@@ -18,12 +18,14 @@ Windows x64.
 
 ## How to play (once released)
 
-1. Every player installs the same mods. The guest's game compares its mod list with the
-   host's and refuses to join on a mismatch.
+1. Every player installs the same mods. When a guest joins, the host's game compares both
+   mod lists and refuses the join on a mismatch, naming the mods that differ.
 2. The host starts or loads a campaign and clicks **Host co-op** on the Avenger. That
    turns a single-player campaign into a co-op one.
-3. Each guest clicks **Join co-op** on the main menu and enters the host's address. The
-   default port is 7778 (UDP); the host may have to open it.
+3. Each guest clicks **Join co-op** on the main menu and enters the host's address: its
+   public IP address over the internet, its local address on the same network. The port
+   is 7778 (UDP). For players over the internet, the host opens that port once (see
+   "Hosting over the internet" below).
 4. On the Armory soldier screen the host gives soldiers to players (**Owner** button). In
    squad select the host sets which player gets each slot.
 5. Only the host saves (Ironman too). After loading, the host's game opens the server by
@@ -32,6 +34,25 @@ Windows x64.
 Map pings and text chat work in missions and on the Avenger. Owner tags next to the unit
 flags show whose soldier is whose (HOST gold, P2 green, P3 pink, P4 orange). A banner
 shows whose turn it is.
+
+### Hosting over the internet
+
+Guests connect to the host directly, so the host's router must pass UDP port 7778 to the
+host's PC. Once per host:
+
+1. Find the PC's local address: run `ipconfig` and note the IPv4 address (for example
+   `192.168.1.20`).
+2. Open the router's admin page (usually `192.168.1.1` or `192.168.0.1`; the address and
+   password are on the router's label) and find **Port forwarding** (also called virtual
+   server or NAT).
+3. Add a rule: protocol **UDP**, external port **7778**, internal port **7778**, internal
+   address the PC's local address from step 1. Save.
+4. The first time the host clicks **Host co-op**, Windows asks whether XCOM 2 may use the
+   network: allow **Private** and **Public** networks.
+5. Give the guests the host's public IP address (search "what is my IP" in a browser).
+
+Another port works too: the host sets `CoopLink.DefaultPort` (see Settings) and forwards
+that port, and guests enter the address as `IP:port`.
 
 ## What works (each item has an automated test)
 
@@ -108,6 +129,7 @@ shows whose turn it is.
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |
 | `CoopGuestRights.bHostDecidesCampaign` | true | Guests manage only their soldiers |
+| `CoopJoin.bGateJoinOnMods` | true | The host refuses a guest whose mod list differs |
 | `CoopSteamJoin.bSteamInvites` | false | Steam invites (untested) |
 | `CoopEditGate.EditScreens` | list | Screens that need the baton |
 
