@@ -18,7 +18,7 @@ from coopkit.lab import TAGS, lease, workspace
 READY_SECONDS = 60
 LAUNCH_TRIES = 3
 # matched case-sensitively: the engine logs e.g. "MaxStaleCacheSize" at start
-FORBIDDEN = re.compile(r"verchain .*bad=[1-9]|DESYNC|Crash Detected|duplicateIDs=[1-9]|STALE loaded=|appError")
+FORBIDDEN = re.compile(r"verchain .*bad=[1-9]|DESYNC|Crash Detected|duplicateIDs=[1-9]|STALE loaded=|appError|WARNING resume")
 EVENT = re.compile(r"CoopTest: (\{.*\})")
 
 
@@ -48,9 +48,9 @@ class RunResult:
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
 
-    def problems(self, expect: dict[str, list[str]] | None = None) -> list[str]:
-        """Every log finished with no wait timeout or forbidden line and holds its expected lines; the final
-        campaign fingerprints agree."""
+    def problems(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None) -> list[str]:
+        """Every log finished with no wait timeout or forbidden line, holds its expected lines and none of its
+        forbidden ones (forbid: error lines of one copy); the final campaign fingerprints agree."""
         found = []
         for key, text in self.logs.items():
             if not text:
@@ -66,13 +66,16 @@ class RunResult:
             for line in (expect or {}).get(key, []):
                 if line not in text:
                     found.append(f"{key}: missing: {line}")
+            for line in (forbid or {}).get(key, []):
+                if line in text:
+                    found.append(f"{key}: forbidden: {_line_at(text, text.index(line))}")
         fps = {k: ([e["fp"] for e in self.events(k, "hist")] or [""])[-1] for k in self.final}
         if not all(fps.values()) or len(set(fps.values())) != 1:
             found.append("final fingerprints differ: " + " ".join(f"{k}={v}" for k, v in fps.items()))
         return found
 
-    def check(self, expect: dict[str, list[str]] | None = None) -> None:
-        found = self.problems(expect)
+    def check(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None) -> None:
+        found = self.problems(expect, forbid)
         assert not found, f"{self.name}: logs in {self.outdir}\n  " + "\n  ".join(found)
 
 
