@@ -3,7 +3,12 @@ name = "coopkit"
 version = "0.1.0"
 description = "Test runner for WOTC Co-op Campaign: leases test copies of the game, runs harness scenarios, checks the logs"
 requires-python = ">=3.12"
-dependencies = ["psutil>=6", "pytest>=8", "pytest-xdist>=3"]
+dependencies = [
+    "psutil>=6",
+    "pycaw>=20260927",
+    "pytest>=8",
+    "pytest-xdist>=3",
+]
 
 [tool.uv]
 package = false

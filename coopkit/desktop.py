@@ -1,0 +1,148 @@
+"""Keep test copies out of the way: muted, on their own monitor, never holding the keyboard focus.
+
+A copy's window goes to its quadrant of the work area of COOP_MONITOR (a monitor index; default: the first
+monitor that is not the primary one, else the primary). Muting uses the copy's Windows audio session, so the
+game's sound engine runs as in normal play. The game takes the focus at start and at map loads, whatever the
+launch flags say; the watcher hands it back unless the mouse cursor is on that copy's window.
+"""
+import ctypes
+import os
+import threading
+import time
+from ctypes import wintypes as w
+
+import psutil
+
+_u32 = ctypes.WinDLL("user32", use_last_error=True)
+_u32.GetForegroundWindow.restype = w.HWND
+_u32.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+_u32.IsWindowVisible.argtypes = [w.HWND]
+_u32.GetWindowRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
+_u32.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
+_u32.SetForegroundWindow.argtypes = [w.HWND]
+
+SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE = 0x1, 0x4, 0x10
+VK_UNASSIGNED = 0x88
+
+_ENUM_WINDOWS = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+_ENUM_MONITORS = ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
+
+
+class _KeyInput(ctypes.Structure):
+    _fields_ = [("wVk", w.WORD), ("wScan", w.WORD), ("dwFlags", w.DWORD), ("time", w.DWORD),
+                ("dwExtraInfo", ctypes.c_size_t)]
+
+
+class _Input(ctypes.Structure):
+    # INPUT's union is as large as MOUSEINPUT: 32 bytes on x64
+    _fields_ = [("type", w.DWORD), ("ki", _KeyInput), ("_pad", ctypes.c_byte * 8)]
+
+
+def _give_focus(hwnd) -> None:
+    """Windows lets the process that sent the last input move the focus, so first send a key no keyboard has.
+    It lands in the game window that holds the focus, and the game ignores it."""
+    keys = (_Input * 2)(_Input(1, _KeyInput(VK_UNASSIGNED, 0, 0, 0, 0)), _Input(1, _KeyInput(VK_UNASSIGNED, 0, 2, 0, 0)))
+    _u32.SendInput(2, keys, ctypes.sizeof(_Input))
+    _u32.SetForegroundWindow(hwnd)
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [("cbSize", w.DWORD), ("rcMonitor", w.RECT), ("rcWork", w.RECT), ("dwFlags", w.DWORD)]
+
+
+def work_area() -> tuple[int, int, int, int]:
+    """(left, top, width, height) of the monitor the copies go to."""
+    monitors = []
+
+    def collect(hmon, _hdc, _rect, _data):
+        info = _MonitorInfo(cbSize=ctypes.sizeof(_MonitorInfo))
+        _u32.GetMonitorInfoW(hmon, ctypes.byref(info))
+        r = info.rcWork
+        monitors.append(((r.left, r.top, r.right - r.left, r.bottom - r.top), bool(info.dwFlags & 1)))
+        return True
+
+    _u32.EnumDisplayMonitors(None, None, _ENUM_MONITORS(collect), 0)
+    if os.environ.get("COOP_MONITOR"):
+        return monitors[int(os.environ["COOP_MONITOR"])][0]
+    return next((area for area, primary in monitors if not primary), monitors[0][0])
+
+
+def _windows_of(pid: int) -> list[int]:
+    found = []
+
+    def check(hwnd, _):
+        owner = w.DWORD()
+        _u32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value == pid and _u32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+
+    _u32.EnumWindows(_ENUM_WINDOWS(check), 0)
+    return found
+
+
+def _mute(pid: int) -> bool:
+    from pycaw.pycaw import AudioUtilities
+
+    for session in AudioUtilities.GetAllSessions():
+        if session.ProcessId == pid:
+            session.SimpleAudioVolume.SetMute(1, None)
+            return True
+    return False
+
+
+# the last foreground window that is not a test copy's: where the focus goes back to
+_home = {"hwnd": None}
+
+
+def _owner(hwnd) -> int:
+    pid = w.DWORD()
+    _u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def _is_copy(pid: int) -> bool:
+    try:
+        return psutil.Process(pid).name().lower() == "xcom2.exe"
+    except psutil.Error:
+        return False
+
+
+def _tame(pid: int, slot: int) -> None:
+    import comtypes
+
+    comtypes.CoInitialize()
+    try:
+        left, top, width, height = work_area()
+        x, y = left + (slot % 2) * width // 2, top + (slot // 2) * height // 2
+        muted = False
+        previous = None
+        while psutil.pid_exists(pid):
+            front = _u32.GetForegroundWindow()
+            if front and not _is_copy(_owner(front)):
+                _home["hwnd"] = front
+            for hwnd in _windows_of(pid):
+                rect = w.RECT()
+                _u32.GetWindowRect(hwnd, ctypes.byref(rect))
+                if (rect.left, rect.top) != (x, y):
+                    _u32.SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
+                cursor = w.POINT()
+                _u32.GetCursorPos(ctypes.byref(cursor))
+                clicked = rect.left <= cursor.x < rect.right and rect.top <= cursor.y < rect.bottom
+                # a copy the user clicked keeps the focus
+                if front == hwnd and front != previous and not clicked and _home["hwnd"]:
+                    _give_focus(_home["hwnd"])
+            previous = front
+            if not muted:
+                muted = _mute(pid)
+            time.sleep(0.25)
+    finally:
+        comtypes.CoUninitialize()
+
+
+def tame(pid: int, slot: int) -> None:
+    """Until the copy exits: keep it muted, keep its window in quadrant `slot` (0-3), hand back the focus."""
+    front = _u32.GetForegroundWindow()
+    if front and not _is_copy(_owner(front)):
+        _home["hwnd"] = front
+    threading.Thread(target=_tame, args=(pid, slot), daemon=True).start()

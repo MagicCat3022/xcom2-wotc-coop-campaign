@@ -75,6 +75,7 @@ def lock(name: str) -> FileLock:
 class Copy:
     tag: str
     install: Path  # ...\test-install-x\XCom2-WarOfTheChosen
+    slot: int      # 0-3: test-install, -b, -c, -d (the window's quadrant)
 
     @property
     def bin(self) -> Path:
@@ -136,7 +137,9 @@ def lease(count: int, timeout: float = 3600):
             time.sleep(2)
     try:
         dirs = [d for i in chosen for d in PAIRS[i]][:count]
-        copies = tuple(Copy(TAGS[n], workspace() / d / "XCom2-WarOfTheChosen") for n, d in enumerate(dirs))
+        order = [d for pair in PAIRS for d in pair]
+        copies = tuple(Copy(TAGS[n], workspace() / d / "XCom2-WarOfTheChosen", order.index(d))
+                       for n, d in enumerate(dirs))
         kill_copies(copies)
         yield Lease(copies, BASE_PORT + PORT_STEP * chosen[0])
     finally:

@@ -180,6 +180,10 @@ uv run pytest -k facility           # one scenario
 - XCOM 2 refuses a second instance while another holds the mutex `UnrealEngine3_<n>`. The
   runner closes that handle inside each copy right after start (same user, no admin), found
   with `handle64.exe`.
+- Copies stay out of the way: their audio sessions are muted, their windows sit in a 2x2 grid
+  on the first monitor that is not the primary one (`COOP_MONITOR=<index>` picks another),
+  and no console window opens. A copy takes the keyboard focus at start and at map loads;
+  the runner gives it back to your window, unless the mouse cursor is on that copy.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
 

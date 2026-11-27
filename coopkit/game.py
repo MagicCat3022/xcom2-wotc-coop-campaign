@@ -13,9 +13,11 @@ import time
 from ctypes import wintypes as w
 from pathlib import Path
 
+from coopkit import desktop
 from coopkit.lab import MOD, Copy, lock, workspace
 
-ARGS = ["-allowconsole", "-nohomedir", "-log", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies"]
+# no -log: it opens a console window, and Launch.log is written without it
+ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies"]
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
 
@@ -76,6 +78,7 @@ def write_steps(copy: Copy, steps: list[str]) -> None:
 def start(copy: Copy) -> subprocess.Popen:
     with lock("launch"):
         proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, f"-coopTag={copy.tag}"], cwd=copy.bin)
+        desktop.tame(proc.pid, copy.slot)
         try:
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
@@ -84,7 +87,7 @@ def start(copy: Copy) -> subprocess.Popen:
                     raise RuntimeError(f"{copy.tag} exited at start with code {proc.returncode}")
                 out = subprocess.run(
                     [_handle_exe(), "-accepteula", "-nobanner", "-a", "-p", str(proc.pid), "UnrealEngine3_"],
-                    capture_output=True, text=True,
+                    capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
                 ).stdout
                 m = MUTEX.search(out)
                 if m:

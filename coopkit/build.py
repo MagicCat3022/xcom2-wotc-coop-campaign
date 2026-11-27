@@ -32,7 +32,8 @@ def build_mod() -> Path:
         with log.open("w", encoding="utf-8") as f:
             done = subprocess.run(
                 ["pwsh", "-NoProfile", "-File", str(REPO / "tools" / "build_mod.ps1"), "-OutDir", str(out / "Mods")],
-                stdout=f, stderr=subprocess.STDOUT,
+                # a hidden console, shared by the Windows PowerShell and compiler processes the build starts
+                stdout=f, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
             )
         if done.returncode != 0:
             tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
