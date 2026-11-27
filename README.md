@@ -131,33 +131,55 @@ shows whose turn it is.
 
 ## Build
 
-Needs the XCOM 2 War of the Chosen SDK (Steam) and a **copy** of the game used only for
-tests (never build into the install you play):
+Needs the XCOM 2 War of the Chosen SDK (Steam), PowerShell 7, Python with
+[uv](https://docs.astral.sh/uv/), and **copies** of the game used only for tests (never build
+into or test with the install you play):
 
 ```powershell
-$env:XCOM2_SDK = "<SDK dir>"          # ...\XCOM 2 War of the Chosen SDK
-$env:COOP_WORKSPACE = "<workspace>"   # holds the test copies of the game
-tools\build_mod.ps1
+$env:XCOM2_SDK = "<SDK dir>"            # ...\XCOM 2 War of the Chosen SDK
+$env:COOP_WORKSPACE = "<workspace>"     # holds the test copies of the game, locks and run logs
+$env:SYSINTERNALS_HANDLE = "<handle64>" # Sysinternals handle64.exe (download it yourself)
+tools\setup_lab.ps1 -Instances 4        # once: clean-reference copy plus test-install, -b, -c, -d
+tools\preflight.ps1                     # checks the tools, the SDK and the test copies
+tools\build_mod.ps1                     # package in .build\Mods\WOTCCoopCampaign
 ```
 
+The build compiles inside the SDK, so `build_mod.ps1` holds `<workspace>\locks\sdk.lock`
+and builds run one at a time.
+
 Build scripts: [X2ModBuildCommon](https://github.com/X2CommunityCore/X2ModBuildCommon)
-(MIT, in `.scripts/`).
+(MIT, in `.scripts/`). They need Windows PowerShell 5.1; `build_mod.ps1` starts them there.
 
-## QA: several game copies on one PC
+## Tests: several game copies on one PC
 
-- Each copy is a hard-link clone of a test install with its own `XComGame/Config`
-  (`tools/hardlink_clone.py`). All run with `-nohomedir`, so saves, config and logs stay
-  inside the copies.
-- XCOM 2 refuses a second instance while the first holds the mutex `UnrealEngine3_<n>`;
-  `tools/launch_pair.ps1` closes that handle inside the first copy (same user, no admin)
-  with Sysinternals `handle64.exe` (download it yourself, set `SYSINTERNALS_HANDLE`) and
-  `tools/close_remote_handle.py`.
-- The mod contains a test bot (`CoopHarness`, `CoopExperiments`, `CoopContentTests`). A
-  runner writes a list of steps per copy (console commands and `@` commands such as
-  `@connect`, `@squad`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`),
-  starts the copies, and asserts on every copy's log (expected lines, no crash, no
-  desync, equal campaign fingerprints). The bot does nothing when its step list is empty
-  (normal play).
+```powershell
+uv run pytest                       # every scenario, one at a time
+uv run pytest -n 2                  # two scenarios at once (two pairs of copies)
+uv run pytest -k facility           # one scenario
+```
+
+- The tests (`tests/`) build the mod once per source state and run scenarios through
+  `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
+  test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
+  `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
+  The bot does nothing when its step list is empty (normal play).
+- The bot logs one `CoopTest: {json}` line per event (ready, step, wait, hist, done). A run
+  checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
+  chain, every expected line, and equal campaign fingerprints at the end. Logs of every run
+  go to `<workspace>\runs\<time>-<test>-<id>`, also when a run fails at start.
+- Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
+  finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
+  its campaign fingerprint equals the sender's).
+- Test copies are hard-link clones of `clean-reference`; files under `Config` and `Mods` are
+  copied, since the game and the runner rewrite them. All run with `-nohomedir`, so saves,
+  config and logs stay inside the copies. `preflight.ps1` checks `clean-reference` against
+  the manifest `setup_lab.ps1` wrote.
+- The copies come in pairs: `test-install` + `-b` (host port 7778) and `-c` + `-d` (7878).
+  A test leases a pair, or both for three or four copies, through lock files in
+  `<workspace>\locks`, so several test processes can share the copies.
+- XCOM 2 refuses a second instance while another holds the mutex `UnrealEngine3_<n>`. The
+  runner closes that handle inside each copy right after start (same user, no admin), found
+  with `handle64.exe`.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
 

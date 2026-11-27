@@ -1,5 +1,5 @@
 # Check the development environment before a build or a test run. Prints PASS/FAIL per check
-# and exits 1 on any failure. Env as for build_mod.ps1 and launch_pair.ps1.
+# and exits 1 on any failure. Env as for build_mod.ps1, plus SYSINTERNALS_HANDLE (handle64.exe).
 $ErrorActionPreference = "Stop"
 $failed = 0
 function Check([string]$name, [bool]$ok, [string]$detail = "") {

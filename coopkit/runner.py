@@ -1,0 +1,142 @@
+"""Run a harness scenario on leased copies and collect what every copy logged.
+
+The harness logs one "CoopTest: {json}" line per event (ready, step, wait, hist, done); the runner reads
+those. Expected lines are the mod's own log messages, and forbidden lines are the game's and the mod's
+error messages (desync, crash, broken version chain), so both stay plain text matches.
+"""
+import json
+import re
+import tempfile
+import time
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+from coopkit import game
+from coopkit.lab import TAGS, lease, workspace
+
+READY_SECONDS = 60
+LAUNCH_TRIES = 3
+# matched case-sensitively: the engine logs e.g. "MaxStaleCacheSize" at start
+FORBIDDEN = re.compile(r"verchain .*bad=[1-9]|DESYNC|Crash Detected|duplicateIDs=[1-9]|STALE loaded=|appError")
+EVENT = re.compile(r"CoopTest: (\{.*\})")
+
+
+def events(text: str) -> list[dict]:
+    """The harness events in a log, in order."""
+    return [json.loads(m.group(1)) for m in EVENT.finditer(text)]
+
+
+@dataclass
+class Scenario:
+    """steps: copy tag -> "delay|command" lines ("{port}" becomes the lease's host port).
+    rejoin: copy tag -> steps for a second process of that copy. Once the first process logs "done" it is
+    killed without a clean disconnect (like a crash), and the second one starts with these steps."""
+
+    steps: dict[str, list[str]]
+    rejoin: dict[str, list[str]] = field(default_factory=dict)
+    timeout: float = 300
+
+
+@dataclass
+class RunResult:
+    name: str
+    outdir: Path
+    logs: dict[str, str]  # "A", "B", ...; a rejoined copy's first process is "B1"
+    final: list[str]      # the logs of the processes still running at the end
+
+    def events(self, key: str, kind: str | None = None) -> list[dict]:
+        return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
+
+    def problems(self, expect: dict[str, list[str]] | None = None) -> list[str]:
+        """Every log finished with no wait timeout or forbidden line and holds its expected lines; the final
+        campaign fingerprints agree."""
+        found = []
+        for key, text in self.logs.items():
+            if not text:
+                found.append(f"{key}: no log")
+                continue
+            if not self.events(key, "done"):
+                found.append(f"{key}: did not finish")
+            for e in self.events(key, "wait"):
+                if e["result"] != "met":
+                    found.append(f"{key}: wait {e['wait']} {e['result']}")
+            for m in list(FORBIDDEN.finditer(text))[:3]:
+                found.append(f"{key}: forbidden: {_line_at(text, m.start())}")
+            for line in (expect or {}).get(key, []):
+                if line not in text:
+                    found.append(f"{key}: missing: {line}")
+        fps = {k: ([e["fp"] for e in self.events(k, "hist")] or [""])[-1] for k in self.final}
+        if not all(fps.values()) or len(set(fps.values())) != 1:
+            found.append("final fingerprints differ: " + " ".join(f"{k}={v}" for k, v in fps.items()))
+        return found
+
+    def check(self, expect: dict[str, list[str]] | None = None) -> None:
+        found = self.problems(expect)
+        assert not found, f"{self.name}: logs in {self.outdir}\n  " + "\n  ".join(found)
+
+
+def _line_at(text: str, pos: int) -> str:
+    end = text.find("\n", pos)
+    return text[text.rfind("\n", 0, pos) + 1:end if end >= 0 else None].strip()
+
+
+def _wait_for(copies, kind: str, deadline: float) -> set[str]:
+    """Wait until every copy's log holds a harness event of this kind; returns the tags that do."""
+    met: set[str] = set()
+    while True:
+        for c in copies:
+            if c.tag not in met and any(e["event"] == kind for e in events(game.read_log(c))):
+                met.add(c.tag)
+        if len(met) == len(copies) or time.monotonic() > deadline:
+            return met
+        time.sleep(2)
+
+
+def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
+    tags = sorted(scenario.steps)
+    if tags != list(TAGS[: len(tags)]):
+        raise ValueError(f"steps must be for copies A, B, ... in order, not {tags}")
+    runs = workspace() / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    # unique even when two worktrees run the same test in the same second
+    outdir = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{name}-", dir=runs))
+    with lease(len(tags)) as held:
+        fmt = lambda steps: [s.replace("{port}", str(held.port)) for s in steps]
+        copies = {c.tag: c for c in held.copies}
+        procs = {}
+        logs: dict[str, str] = {}
+        try:
+            for tag, c in copies.items():
+                game.prepare(c, mod_package, fmt(scenario.steps[tag]))
+            # a copy sometimes hangs at engine start (log stops before any mod code): start all again, so the
+            # steps keep their relative timing
+            for attempt in range(1, LAUNCH_TRIES + 1):
+                for tag, c in copies.items():
+                    procs[tag] = game.start(c)
+                ready = _wait_for(list(copies.values()), "ready", time.monotonic() + READY_SECONDS)
+                if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
+                    break
+                for p in procs.values():
+                    game.stop(p)
+                for c in copies.values():
+                    (outdir / f"Launch-{c.tag}-start{attempt}.log").write_text(game.read_log(c), encoding="utf-8")
+                    c.log.unlink(missing_ok=True)
+            deadline = time.monotonic() + scenario.timeout
+            for tag, steps in scenario.rejoin.items():
+                c = copies[tag]
+                _wait_for([c], "done", deadline)
+                game.stop(procs[tag])
+                logs[f"{tag}1"] = game.read_log(c)
+                game.write_steps(c, fmt(steps))
+                procs[tag] = game.start(c)
+            _wait_for(list(copies.values()), "done", deadline)
+        finally:
+            # the logs are kept whatever happened, an exception at start included
+            for p in procs.values():
+                game.stop(p)
+            for tag, c in copies.items():
+                logs[tag] = game.read_log(c)
+            for key, text in logs.items():
+                (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
+    return RunResult(name, outdir, dict(sorted(logs.items())), final=tags)
