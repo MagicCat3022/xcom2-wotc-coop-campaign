@@ -3,8 +3,8 @@
 A copy's window goes to its quadrant of the work area of COOP_MONITOR (a monitor index; default: the first
 monitor that is not the primary one, else the primary). Muting uses the copy's Windows audio session, so the
 game's sound engine runs as in normal play. The game takes the focus at start and at map loads, whatever the
-launch flags say; the watcher hands it back unless the mouse cursor is on that copy's window. Best effort: an
-Alt+Tab into a copy with the cursor elsewhere is handed back too.
+launch flags say; the watcher hands it back unless the mouse cursor is on that copy's window, or
+COOP_FOCUS_HANDBACK=0. Best effort: an Alt+Tab into a copy with the cursor elsewhere is handed back too.
 """
 import ctypes
 import os
@@ -118,6 +118,7 @@ def _tame(pid: int, slot: int) -> None:
     comtypes.CoInitialize()
     try:
         left, top, width, height = work_area()
+        handback = os.environ.get("COOP_FOCUS_HANDBACK", "1") != "0"
         x, y = left + (slot % 2) * width // 2, top + (slot // 2) * height // 2
         muted = False
         previous = None
@@ -134,7 +135,7 @@ def _tame(pid: int, slot: int) -> None:
                 _u32.GetCursorPos(ctypes.byref(cursor))
                 clicked = rect.left <= cursor.x < rect.right and rect.top <= cursor.y < rect.bottom
                 # a copy the user clicked keeps the focus
-                if front == hwnd and front != previous and not clicked and _home["hwnd"]:
+                if handback and front == hwnd and front != previous and not clicked and _home["hwnd"]:
                     _give_focus(hwnd, _home["hwnd"])
             previous = front
             if not muted:

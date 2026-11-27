@@ -186,6 +186,8 @@ uv run pytest -k facility           # one scenario
   the runner gives it back to your window, unless the mouse cursor is on that copy (Alt+Tab
   into a copy with the cursor elsewhere gets undone too). To give it back, the runner first
   sends a key code no keyboard has, which Windows requires; it lands in the copy.
+  `COOP_FOCUS_HANDBACK=0` turns the hand-back off: copies keep the focus they take, and the
+  runner sends no key.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
 
