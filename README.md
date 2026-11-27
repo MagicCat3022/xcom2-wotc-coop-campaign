@@ -183,7 +183,9 @@ uv run pytest -k facility           # one scenario
 - Copies stay out of the way: their audio sessions are muted, their windows sit in a 2x2 grid
   on the first monitor that is not the primary one (`COOP_MONITOR=<index>` picks another),
   and no console window opens. A copy takes the keyboard focus at start and at map loads;
-  the runner gives it back to your window, unless the mouse cursor is on that copy.
+  the runner gives it back to your window, unless the mouse cursor is on that copy (Alt+Tab
+  into a copy with the cursor elsewhere gets undone too). To give it back, the runner first
+  sends a key code no keyboard has, which Windows requires; it lands in the copy.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
 

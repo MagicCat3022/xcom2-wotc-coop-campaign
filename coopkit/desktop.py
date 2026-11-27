@@ -3,7 +3,8 @@
 A copy's window goes to its quadrant of the work area of COOP_MONITOR (a monitor index; default: the first
 monitor that is not the primary one, else the primary). Muting uses the copy's Windows audio session, so the
 game's sound engine runs as in normal play. The game takes the focus at start and at map loads, whatever the
-launch flags say; the watcher hands it back unless the mouse cursor is on that copy's window.
+launch flags say; the watcher hands it back unless the mouse cursor is on that copy's window. Best effort: an
+Alt+Tab into a copy with the cursor elsewhere is handed back too.
 """
 import ctypes
 import os
@@ -38,12 +39,15 @@ class _Input(ctypes.Structure):
     _fields_ = [("type", w.DWORD), ("ki", _KeyInput), ("_pad", ctypes.c_byte * 8)]
 
 
-def _give_focus(hwnd) -> None:
+def _give_focus(game, home) -> None:
     """Windows lets the process that sent the last input move the focus, so first send a key no keyboard has.
-    It lands in the game window that holds the focus, and the game ignores it."""
+    SendInput goes to whichever window holds the focus: a switch by the user between the check and the call
+    hands that window the key, which apps ignore."""
+    if _u32.GetForegroundWindow() != game:
+        return
     keys = (_Input * 2)(_Input(1, _KeyInput(VK_UNASSIGNED, 0, 0, 0, 0)), _Input(1, _KeyInput(VK_UNASSIGNED, 0, 2, 0, 0)))
     _u32.SendInput(2, keys, ctypes.sizeof(_Input))
-    _u32.SetForegroundWindow(hwnd)
+    _u32.SetForegroundWindow(home)
 
 
 class _MonitorInfo(ctypes.Structure):
@@ -131,7 +135,7 @@ def _tame(pid: int, slot: int) -> None:
                 clicked = rect.left <= cursor.x < rect.right and rect.top <= cursor.y < rect.bottom
                 # a copy the user clicked keeps the focus
                 if front == hwnd and front != previous and not clicked and _home["hwnd"]:
-                    _give_focus(_home["hwnd"])
+                    _give_focus(hwnd, _home["hwnd"])
             previous = front
             if not muted:
                 muted = _mute(pid)
