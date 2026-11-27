@@ -213,6 +213,15 @@ function PollWait()
 			class'CoopHarnessNet'.default.PartnerFp = "";
 		}
 	}
+	else if (WaitKind == 'PostMission')
+	{
+		// the game's post-mission sequence ends with ExitPostMissionSequence, which clears the HQ's mission
+		bMet = XComHeadquartersGame(WorldInfo.Game) != none && `XCOMHQ.MissionRef.ObjectID == 0;
+		if (!bMet)
+		{
+			class'CoopExperiments'.static.EnsureSpawned(self).AfterAction();
+		}
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -389,6 +398,19 @@ function RunHarnessCommand(string Cmd)
 	{
 		// never met on this map: the next map's harness continues with the next step
 		StartWait('MapChange', 0);
+		WaitLeft = 900.0f;
+	}
+	else if (Cmd ~= "waitpostmission")
+	{
+		// after the mission ended: click through its end (summary, drop-ship, after action, loot, recaps; one
+		// stage a second) until the post-mission sequence on the Avenger is over. Off the Avenger it is never
+		// met, and this step runs again on the next map.
+		if (XComHeadquartersGame(WorldInfo.Game) == none)
+		{
+			NextStep--;
+			default.NextStep = NextStep;
+		}
+		StartWait('PostMission', 0);
 		WaitLeft = 900.0f;
 	}
 	else if (Cmd ~= "waitprompt")

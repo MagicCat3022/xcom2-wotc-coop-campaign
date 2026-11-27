@@ -15,6 +15,7 @@ var float RulesLocLeft;       // @rulesloc: seconds left to keep logging
 var Vector CamTestStart;      // @camtest: view point before panning
 var int CamTestTicks;         // @camtest: key presses left
 var int PendingLaunchID;      // @launch: the mission launched after the one-second pause
+var name LastAfterActionScreen;   // AfterAction: the screen it logged last
 
 static function CoopExperiments EnsureSpawned(Actor Spawner)
 {
@@ -852,7 +853,8 @@ function PollMissionStart()
 	}
 }
 
-// Mission summary -> after action -> loot screen, one stage per call.
+// Mission summary -> drop-ship -> after action -> loot -> research unlocked / rewards recap, and alerts on the
+// way, one stage per call.
 function AfterAction()
 {
 	local UIScreen Screen;
@@ -864,7 +866,15 @@ function AfterAction()
 		Screen.CloseScreen();
 		Screen = `SCREENSTACK.GetCurrentScreen();
 	}
-	`log("afteraction screen=" $ Screen.Class.Name,, 'CoopExp');
+	if (Screen == none)
+	{
+		return;
+	}
+	if (Screen.Class.Name != LastAfterActionScreen)
+	{
+		LastAfterActionScreen = Screen.Class.Name;
+		`log("afteraction screen=" $ Screen.Class.Name,, 'CoopExp');
+	}
 	if (UIChosenMissionSummary(Screen) != none)
 	{
 		// after a mission with a Chosen; closing it opens the regular UIMissionSummary
@@ -881,6 +891,27 @@ function AfterAction()
 	else if (UIInventory_LootRecovered(Screen) != none)
 	{
 		UIInventory_LootRecovered(Screen).CloseScreen();
+	}
+	else if (UIResearchUnlocked(Screen) != none)
+	{
+		// closing it opens the rewards recap or ends the post-mission sequence
+		UIResearchUnlocked(Screen).CloseScreen();
+	}
+	else if (UIRewardsRecap(Screen) != none)
+	{
+		UIRewardsRecap(Screen).OnContinue();    // its Continue button: ends the post-mission sequence
+	}
+	else if (UIAlert(Screen) != none)
+	{
+		// as a player clicks it away: its "not now" button where it has one
+		if (UIAlert(Screen).CanBackOut())
+		{
+			UIAlert(Screen).OnCancelClicked(none);
+		}
+		else
+		{
+			UIAlert(Screen).OnConfirmClicked(none);
+		}
 	}
 	else if (UIDropShipBriefing_MissionEnd(Screen) != none && XComPlayerController(GetALocalPlayerController()).bSeamlessTravelDestinationLoaded)
 	{
