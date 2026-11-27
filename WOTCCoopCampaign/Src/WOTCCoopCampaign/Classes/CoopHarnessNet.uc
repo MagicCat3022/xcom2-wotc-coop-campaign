@@ -10,6 +10,8 @@ var config bool bInited;       // the instance is kept alive by the network mana
 var config bool bPeerJoined;   // set by the PlayerJoined event; config only so the default may be written
 var config int JoinCount;      // PlayerJoined events so far (a rejoin is the second)
 var config int ClosedCount;    // ConnectionClosed events so far
+var config int LoadedCount;    // host: "CoopLoaded" commands so far (a guest finished loading a map)
+var config string PartnerFp;  // fingerprint from the partner's last @sendfp, until a @waitfp matches it
 
 static function Init()
 {
@@ -38,6 +40,17 @@ static function SendCommand(string Command)
 	`XCOMNETMANAGER.SendRemoteCommand(Command, Params);
 }
 
+static function SendFingerprint()
+{
+	local array<byte> Params;
+	local string Fp;
+
+	Fp = class'CoopSession'.static.Fingerprint();
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Fp, Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopTestFp", Params);
+	`log("sent fp=" $ Fp,, 'CoopHarness');
+}
+
 function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId UniqueId, bool bSupportsAuth)
 {
 	default.JoinCount++;
@@ -59,6 +72,16 @@ function OnConnectionClosed(int ConnectionIdx)
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	`log("event RemoteCommand cmd=" $ Command @ "bytes=" $ RawParams.Length,, 'CoopHarness');
+	if (Command == "CoopLoaded")
+	{
+		default.LoadedCount++;
+		`log("guest map loads=" $ default.LoadedCount,, 'CoopHarness');
+	}
+	if (Command == "CoopTestFp")
+	{
+		default.PartnerFp = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+		`log("partner fp=" $ default.PartnerFp,, 'CoopHarness');
+	}
 	if (Command == "CoopPing")
 	{
 		SendCommand("CoopPong");

@@ -56,6 +56,7 @@ event PostBeginPlay()
 	NextStep = default.NextStep;
 	`log("ready tag=" $ InstanceTag @ "steps=" $ Steps.Length @ "next=" $ NextStep @ "map=" $ WorldInfo.GetMapName()
 		@ "historyFrames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopHarness');    // does a guest keep its history on the main menu?
+	TestEvent("ready", JNum("step", NextStep) $ "," $ JStr("map", WorldInfo.GetMapName()));
 	ScheduleNext(true);
 }
 
@@ -75,6 +76,7 @@ function ScheduleNext(optional bool bResume)
 	if (NextStep >= Steps.Length)
 	{
 		`log("done tag=" $ InstanceTag,, 'CoopHarness');
+		TestEvent("done", JNum("steps", Steps.Length));
 		return;
 	}
 	Delay = FMax(Steps[NextStep].Delay, 0.01f);
@@ -99,6 +101,7 @@ function RunNext()
 	Cmd = Steps[NextStep].Cmd;
 	default.StepDueAt = 0;
 	`log("step" @ NextStep @ "cmd=" $ Cmd,, 'CoopHarness');
+	TestEvent("step", JNum("step", NextStep) $ "," $ JStr("cmd", Cmd));
 	NextStep++;
 	default.NextStep = NextStep;
 
@@ -169,6 +172,10 @@ function PollWait()
 	{
 		bMet = class'CoopHarnessNet'.default.ClosedCount >= WaitArg;
 	}
+	else if (WaitKind == 'Loaded')
+	{
+		bMet = class'CoopHarnessNet'.default.LoadedCount >= WaitArg;
+	}
 	else if (WaitKind == 'NoBaton')
 	{
 		bMet = !class'CoopSession'.default.bHasBaton;
@@ -193,10 +200,24 @@ function PollWait()
 	{
 		bMet = class'CoopSession'.default.bGrantRequested; // the partner asked while our edit screen is open
 	}
+	else if (WaitKind == 'Prompt')
+	{
+		bMet = class'CoopBatonPrompt'.default.bOpen; // a guest asked this holder for the baton
+	}
+	else if (WaitKind == 'Fp')
+	{
+		// a merge can arrive after the command that follows it, so compare until the merge is in
+		bMet = class'CoopHarnessNet'.default.PartnerFp != "" && class'CoopHarnessNet'.default.PartnerFp == class'CoopSession'.static.Fingerprint();
+		if (bMet)
+		{
+			class'CoopHarnessNet'.default.PartnerFp = "";
+		}
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
 		`log("wait" @ WaitKind @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
+		TestEvent("wait", JStr("wait", string(WaitKind)) $ "," $ JStr("result", bMet ? "met" : "timeout"));
 		ClearTimer(nameof(PollWait));
 		WaitKind = '';
 		ScheduleNext();
@@ -235,6 +256,12 @@ function RunHarnessCommand(string Cmd)
 	{
 		class'CoopLink'.static.HostOpen(int(Mid(Cmd, 5)));
 	}
+	else if (Left(Cmd, 9) ~= "hostcoop ")
+	{
+		// the Avenger's "Host co-op" button on this port: makes the campaign a co-op one, then opens the server
+		class'CoopLink'.default.DefaultPort = int(Mid(Cmd, 9));
+		class'CoopMenu'.static.HostFromAvenger();
+	}
 	else if (Left(Cmd, 8) ~= "connect ")
 	{
 		Connect(Mid(Cmd, 8));
@@ -242,6 +269,21 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "ping")
 	{
 		class'CoopHarnessNet'.static.SendCommand("CoopPing");
+	}
+	else if (Cmd ~= "sendfp")
+	{
+		// barrier, sender side: the partner's @waitfp waits until its campaign fingerprint equals this one
+		class'CoopHarnessNet'.static.SendFingerprint();
+	}
+	else if (Cmd ~= "waitfp")
+	{
+		StartWait('Fp', 0);
+	}
+	else if (Left(Cmd, 7) ~= "waitfp ")
+	{
+		// "@waitfp 500": a longer wait (the partner plays the Geoscape for minutes first)
+		StartWait('Fp', 0);
+		WaitLeft = float(Mid(Cmd, 7));
 	}
 	else if (Cmd ~= "waitconn")
 	{
@@ -306,6 +348,11 @@ function RunHarnessCommand(string Cmd)
 	{
 		StartWait('Closed', int(Mid(Cmd, 11)));
 	}
+	else if (Left(Cmd, 11) ~= "waitloaded ")
+	{
+		// host: the N-th "CoopLoaded" from a guest (it finished loading a map; the host sends merges again)
+		StartWait('Loaded', int(Mid(Cmd, 11)));
+	}
 	else if (Cmd ~= "waitnobaton")
 	{
 		StartWait('NoBaton', 0);
@@ -343,6 +390,11 @@ function RunHarnessCommand(string Cmd)
 		// never met on this map: the next map's harness continues with the next step
 		StartWait('MapChange', 0);
 		WaitLeft = 900.0f;
+	}
+	else if (Cmd ~= "waitprompt")
+	{
+		// the holder's "hand over control?" prompt is up (answer it with @batonanswer yes|no)
+		StartWait('Prompt', 0);
 	}
 	else if (Cmd ~= "waitgrantreq")
 	{
@@ -607,6 +659,24 @@ function LogHistoryInfo()
 	`log("hist frames=" $ History.GetNumGameStates() @ "index=" $ History.GetCurrentHistoryIndex() @ "fp=" $ class'CoopSession'.static.Fingerprint()
 		@ "supplies=" $ XComHQ.GetSupplies() @ "crew=" $ XComHQ.Crew.Length @ "soldiers=" $ Soldiers.Length
 		@ "first=" $ FirstSoldier,, 'CoopHarness');
+	TestEvent("hist", JNum("frames", History.GetNumGameStates()) $ "," $ JNum("index", History.GetCurrentHistoryIndex())
+		$ "," $ JStr("fp", class'CoopSession'.static.Fingerprint()));
+}
+
+// One machine-readable line per harness event, "CoopTest: {json}", for the test runner (coopkit).
+function TestEvent(string Kind, string Fields)
+{
+	`log("{" $ JStr("event", Kind) $ "," $ JStr("tag", InstanceTag) $ "," $ Fields $ "}",, 'CoopTest');
+}
+
+static function string JStr(string Key, string Value)
+{
+	return "\"" $ Key $ "\":\"" $ Repl(Repl(Value, "\\", "\\\\"), "\"", "\\\"") $ "\"";
+}
+
+static function string JNum(string Key, int Value)
+{
+	return "\"" $ Key $ "\":" $ Value;
 }
 
 // The last Count crew members, plus a check that no two crew entries share an ObjectID
@@ -1304,4 +1374,10 @@ function DumpHistory(int Count)
 		Frame = History.GetGameStateFromHistory(i, eReturnType_Reference);
 		`log("frame" @ i @ "objects=" $ Frame.GetNumGameStateObjects() @ "context=" $ Frame.GetContext().SummaryString(),, 'CoopHarness');
 	}
+}
+
+defaultproperties
+{
+	// steps and waits go on while the game is paused (the pause menu pauses a co-op campaign too)
+	bAlwaysTick=true
 }
