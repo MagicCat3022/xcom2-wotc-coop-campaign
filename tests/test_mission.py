@@ -5,6 +5,8 @@ the connection while it builds the mission (single player: aliens and objectives
 turn; the guest goes back to the main menu, reconnects, gets the mission history and loads the map as a
 watcher. At mission start the XCom group splits by owner, so a round runs host group, guest group, aliens.
 """
+import re
+
 from coopkit.runner import Scenario
 from tests.test_strategy import GUEST, HOST
 
@@ -45,11 +47,15 @@ def test_missionend(play):
     # the guest leaves the mission map for the main menu, reconnects and enters the Avenger with it. After the
     # loot screen the host plays the first mission's 98 s movie (CIN_TP_WelcomeResistance), which blocks its
     # game; the guest's connection outlasts it (InitialConnectTimeout 180 s in the mod's XComEngine.ini).
-    play(Scenario({
+    result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-    }, timeout=1200)).check({
+    }, timeout=1200))
+    # the engine logs the movie's played and full length; a skipped movie would leave the timeout check untested
+    played = [float(s) for s in re.findall(r"Movie Finished Event: CIN_TP_WelcomeResistance, ([\d.]+),",
+                                           result.logs["A"])]
+    result.check({
         "A": ["host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
               "afteraction: continue from the mission-end drop-ship",
               "host: back on the Avenger; the server reopens in 5 s",
@@ -58,7 +64,9 @@ def test_missionend(play):
               "guests have the campaign: telling them to enter the Avenger"],
         "B": ["the host is going back to the Avenger; the connection closes until it is there",
               "guest: leaving the mission map now", "guest: reconnected, given player 1"],
-    }, forbid={"B": ["Accessed None 'PRES'", "Connection timed out after"]})
+    }, forbid={"B": ["Accessed None 'PRES'", "Connection timed out after"]},
+        also=[] if any(p >= 90 for p in played) else
+        [f"host did not play CIN_TP_WelcomeResistance in full (played {played} s)"])
 
 
 def test_mission_guestends(play):
