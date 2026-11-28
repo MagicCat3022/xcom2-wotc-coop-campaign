@@ -39,14 +39,19 @@ class _Input(ctypes.Structure):
     _fields_ = [("type", w.DWORD), ("ki", _KeyInput), ("_pad", ctypes.c_byte * 8)]
 
 
+def tap_key(vk: int) -> None:
+    """Sends a key press and release to whichever window holds the focus."""
+    keys = (_Input * 2)(_Input(1, _KeyInput(vk, 0, 0, 0, 0)), _Input(1, _KeyInput(vk, 0, 2, 0, 0)))
+    _u32.SendInput(2, keys, ctypes.sizeof(_Input))
+
+
 def _give_focus(game, home) -> None:
     """Windows lets the process that sent the last input move the focus, so first send a key no keyboard has.
     SendInput goes to whichever window holds the focus: a switch by the user between the check and the call
     hands that window the key, which apps ignore."""
     if _u32.GetForegroundWindow() != game:
         return
-    keys = (_Input * 2)(_Input(1, _KeyInput(VK_UNASSIGNED, 0, 0, 0, 0)), _Input(1, _KeyInput(VK_UNASSIGNED, 0, 2, 0, 0)))
-    _u32.SendInput(2, keys, ctypes.sizeof(_Input))
+    tap_key(VK_UNASSIGNED)
     _u32.SetForegroundWindow(home)
 
 

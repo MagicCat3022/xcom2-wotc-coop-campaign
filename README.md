@@ -207,6 +207,11 @@ uv run pytest -k facility           # one scenario
   sends a key code no keyboard has, which Windows requires; it lands in the copy.
   `COOP_FOCUS_HANDBACK=0` turns the hand-back off: copies keep the focus they take, and the
   runner sends no key.
+- A locked session stops the copies. While a run holds the lab, the runner keeps the PC
+  awake: it asks Windows to keep the system and the display on, and taps F15 (a key no
+  keyboard has) once you have been idle for `COOP_KEEP_AWAKE_SECONDS` (default 60), so the
+  secure screen saver never starts. It stops when the run ends. `COOP_KEEP_AWAKE=0` turns
+  it off; `uv run python -m coopkit.awake [minutes]` holds it by hand.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
 
