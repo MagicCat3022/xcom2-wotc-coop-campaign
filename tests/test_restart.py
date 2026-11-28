@@ -29,7 +29,7 @@ def test_saveload(play):
         "B": GUEST + ["1|@waitfp", "1|@tags", "1|@waitfp 600", "1|@tags", "1|@waittactical", "1|@waitmyturn",
                       "1|@groups", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
     }, restart={
-        "A": ["1|@port {port}", "2|@loadnewest", "1|@waitstrategy", "1|@waitguests 1", "1|@tags", "1|@sendfp",
+        "A": ["1|@port {port}", "2|@loadnewest", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1", "1|@tags", "1|@sendfp",
               "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
              + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
@@ -48,7 +48,7 @@ def test_saveload(play):
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        match={"A1": [r"save done slot=\d+ ok=true"], "B": [GUEST_GROUP_ACTIVE.format(1)]},
-       also=also if owners else ["A1: no @tags line"])
+       also=(also if owners else ["A1: no @tags line"]) + result.reload_problems("A"))
 
 
 def test_dropguest(play):
