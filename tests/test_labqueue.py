@@ -1,0 +1,79 @@
+"""The lab's lease queue, without the game: leases go first come, first served across processes, the ticket of a
+process that ended blocks nothing, and a hold stops new leases."""
+import queue
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from coopkit import lab
+
+REPO = Path(__file__).resolve().parent.parent
+# another test process: it leases copies, says so, and keeps them until it is killed
+CHILD = """import sys, time
+from coopkit import lab
+with lab.lease(int(sys.argv[1]), sys.argv[2], timeout=60):
+    print("leased", flush=True)
+    time.sleep(120)
+"""
+
+
+@pytest.fixture(autouse=True)
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path))
+    monkeypatch.delenv("COOP_PAIR", raising=False)
+
+
+class Child:
+    def __init__(self, count: int, name: str):
+        self.proc = subprocess.Popen([sys.executable, "-c", CHILD, str(count), name], cwd=REPO,
+                                     stdout=subprocess.PIPE, text=True)
+        self.lines: queue.Queue[str] = queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(line) for line in self.proc.stdout], daemon=True).start()
+
+    def says(self, start: str) -> None:
+        while not self.lines.get(timeout=30).startswith(start):
+            pass
+
+    def kill(self) -> None:
+        self.proc.kill()
+        self.proc.wait()
+
+
+def test_two_copies_wait_behind_an_older_four_copy_ticket(capsys):
+    running = lab.lock("pair-1")
+    assert running.try_acquire()
+    four = Child(4, "four")
+    try:
+        four.says("lab: waiting for pair-1")
+        with pytest.raises(TimeoutError), lab.lease(2, "two", timeout=3):
+            pass
+        waits = [line for line in capsys.readouterr().out.splitlines() if "(four, " in line]
+        assert waits and waits[0].startswith("lab: waiting for pair-0 behind ")
+        running.release()
+        four.says("leased")
+    finally:
+        four.kill()
+
+
+def test_the_ticket_of_a_killed_process_blocks_nothing():
+    running = lab.lock("pair-1")
+    assert running.try_acquire()
+    four = Child(4, "four")
+    four.says("lab: waiting for pair-1")
+    four.kill()
+    running.release()
+    with lab.lease(2, "two", timeout=5):
+        pass
+
+
+def test_a_hold_stops_new_leases_until_released(capsys):
+    lab.main(["hold", "LabQueue: rebuilding the copies"])
+    with pytest.raises(TimeoutError), lab.lease(1, "one", timeout=3):
+        pass
+    assert "lab: waiting: the lab is on hold: LabQueue: rebuilding the copies" in capsys.readouterr().out
+    lab.main(["release"])
+    with lab.lease(1, "one", timeout=3):
+        pass
