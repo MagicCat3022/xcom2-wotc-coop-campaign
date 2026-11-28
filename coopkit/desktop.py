@@ -90,14 +90,14 @@ def _windows_of(pid: int) -> list[int]:
     return found
 
 
-def _mute(pid: int) -> bool:
+def _mute(pid: int) -> None:
+    """Mute every audio session of the copy. The game can open a new session after a map load or a device change,
+    and a new session starts unmuted, so this runs for the copy's whole life."""
     from pycaw.pycaw import AudioUtilities
 
     for session in AudioUtilities.GetAllSessions():
-        if session.ProcessId == pid:
+        if session.ProcessId == pid and not session.SimpleAudioVolume.GetMute():
             session.SimpleAudioVolume.SetMute(1, None)
-            return True
-    return False
 
 
 # the last foreground window that is not a test copy's: where the focus goes back to
@@ -125,7 +125,7 @@ def _tame(pid: int, slot: int) -> None:
         left, top, width, height = work_area()
         handback = os.environ.get("COOP_FOCUS_HANDBACK", "1") != "0"
         x, y = left + (slot % 2) * width // 2, top + (slot // 2) * height // 2
-        muted = False
+        polls = 0
         previous = None
         while psutil.pid_exists(pid):
             front = _u32.GetForegroundWindow()
@@ -143,8 +143,9 @@ def _tame(pid: int, slot: int) -> None:
                 if handback and front == hwnd and front != previous and not clicked and _home["hwnd"]:
                     _give_focus(hwnd, _home["hwnd"])
             previous = front
-            if not muted:
-                muted = _mute(pid)
+            if polls % 4 == 0:
+                _mute(pid)
+            polls += 1
             time.sleep(0.25)
     finally:
         comtypes.CoUninitialize()

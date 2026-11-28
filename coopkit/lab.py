@@ -5,8 +5,9 @@ two copies leases one pair; a run of three or four leases both. Each pair has it
 two-copy runs can play at once.
 
 Leases go first come, first served: a waiting lease keeps a ticket in <workspace>\\locks\\queue and takes a pair
-only when no older ticket that could use that pair waits. While <workspace>\\locks\\HOLD exists, no lease starts;
-the leases already running go on.
+only when no older ticket that could use that pair waits, and only when the machine has the commit memory for its
+copies. While <workspace>\\locks\\HOLD exists, no lease starts; the leases already running go on. A hold whose
+reason starts with "legacy:" stops only clients without the memory check (coopkit before 975d532).
 
   uv run python -m coopkit.lab status            # leased pairs and their runs, waiting tickets, the hold
   uv run python -m coopkit.lab hold <reason>     # no new lease starts; say who holds the lab and why
@@ -124,10 +125,13 @@ def kill_copies(copies) -> None:
 
 
 POLL_SECONDS = 2
-# commit charge a copy reaches on the Avenger with a normal campaign (7-8 GB measured); COOP_COPY_COMMIT_GB overrides
-COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "8"))
-# commit left for the rest of the machine once the copies have theirs
-SPARE_COMMIT_GB = 2.0
+# commit charge of a copy: 7-8 GB measured on the Avenger with a normal campaign, 10-12 GB with a 12 MB one;
+# COOP_COPY_COMMIT_GB overrides
+COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "10"))
+# commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
+# other programs on the machine, not only itself
+SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "12"))
+LEGACY_HOLD = "legacy:"
 
 
 class _MemoryStatus(ctypes.Structure):
@@ -253,7 +257,7 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
     """The locks of the first option (a list of pairs) this ticket may take now, and its pairs; else no locks and
     why it waits."""
     hold = hold_text()
-    if hold is not None:
+    if hold is not None and not hold.startswith(LEGACY_HOLD):
         return [], [], f"waiting: the lab is on hold: {hold}"
     older = [t for t in waiting() if t.id < ticket.id]
     why = []
@@ -302,7 +306,13 @@ def lease(count: int, name: str, timeout: float = 3600):
     said = ""
     try:
         while True:
-            held, chosen, why = _take(ticket, options)
+            # one lease at a time checks the memory and publishes its pair records, so two leases never count the
+            # same free commit
+            with lock("admit"):
+                held, chosen, why = _take(ticket, options)
+                records = [_locks() / f"pair-{i}.json" for i in chosen]
+                for r in records:
+                    _write(r, ticket)
             if held:
                 break
             if why != said:
@@ -316,10 +326,7 @@ def lease(count: int, name: str, timeout: float = 3600):
     if said:
         print(f"lab: {name} leased {' and '.join(f'pair-{i}' for i in chosen)} after {time.monotonic() - start:.0f} s",
               flush=True)
-    records = [_locks() / f"pair-{i}.json" for i in chosen]
     try:
-        for r in records:
-            _write(r, ticket)
         dirs = [d for i in chosen for d in PAIRS[i]][:count]
         order = [d for pair in PAIRS for d in pair]
         copies = tuple(Copy(TAGS[n], workspace() / d / "XCom2-WarOfTheChosen", order.index(d))

@@ -27,7 +27,9 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.delenv("COOP_PAIR", raising=False)
     # these leases start no game: the machine's free memory must not hold them up (children read the variable)
     monkeypatch.setenv("COOP_COPY_COMMIT_GB", "0")
+    monkeypatch.setenv("COOP_SPARE_COMMIT_GB", "0")
     monkeypatch.setattr(lab, "COPY_COMMIT_GB", 0.0)
+    monkeypatch.setattr(lab, "SPARE_COMMIT_GB", 0.0)
 
 
 class Child:
@@ -85,6 +87,7 @@ def test_a_hold_stops_new_leases_until_released(capsys):
 
 def test_a_lease_waits_until_its_copies_fit_in_free_commit(capsys, monkeypatch):
     monkeypatch.setattr(lab, "COPY_COMMIT_GB", 8.0)
+    monkeypatch.setattr(lab, "SPARE_COMMIT_GB", 2.0)
     monkeypatch.setattr(lab, "_free_commit_gb", lambda: 17.0)
     with pytest.raises(TimeoutError), lab.lease(2, "two", timeout=3):
         pass
