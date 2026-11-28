@@ -243,7 +243,13 @@ uv run pytest -k facility           # one scenario
   pair waits: a two-copy test behind a waiting four-copy test waits, even with a pair free.
   A waiting test logs whom it waits for (`lab: waiting for pair-0 behind <ticket>`). The
   ticket of a test process that ended counts no more. While `<workspace>\locks\HOLD` exists,
-  no lease starts; the runs already going finish.
+  no lease starts; the runs already going finish. A hold whose reason starts with `legacy:`
+  stops only test processes from before the memory limits below.
+- The lab protects the PC it shares with you. At most two copies run at once
+  (`COOP_MAX_COPIES`; a three- or four-copy test fails at once below its count). A lease also
+  waits until Windows has the commit memory for its copies, 12 GB each
+  (`COOP_COPY_COMMIT_GB`), plus 12 GB left for your own programs (`COOP_SPARE_COMMIT_GB`).
+  Four copies beside other large programs once used up the machine's commit and crashed it.
 
   ```powershell
   uv run python -m coopkit.lab status                             # leased pairs and runs, queue, hold
@@ -254,9 +260,10 @@ uv run pytest -k facility           # one scenario
 - XCOM 2 refuses a second instance while another holds the mutex `UnrealEngine3_<n>`. The
   runner closes that handle inside each copy right after start (same user, no admin), found
   with `handle64.exe`.
-- Copies stay out of the way: their audio sessions are muted, their windows sit in a 2x2 grid
-  on the first monitor that is not the primary one (`COOP_MONITOR=<index>` picks another),
-  and no console window opens. A copy takes the keyboard focus at start and at map loads;
+- Copies stay out of the way: every audio session of a copy stays muted for its whole life,
+  their windows sit in a 2x2 grid on the first monitor that is not the primary one
+  (`COOP_MONITOR=<index>` picks another), and no console window opens. A copy takes the
+  keyboard focus at start and at map loads;
   the runner gives it back to your window, unless the mouse cursor is on that copy (Alt+Tab
   into a copy with the cursor elsewhere gets undone too). To give it back, the runner first
   sends a key code no keyboard has, which Windows requires; it lands in the copy.

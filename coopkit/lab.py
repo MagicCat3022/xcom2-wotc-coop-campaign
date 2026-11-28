@@ -125,9 +125,12 @@ def kill_copies(copies) -> None:
 
 
 POLL_SECONDS = 2
-# commit charge of a copy: 7-8 GB measured on the Avenger with a normal campaign, 10-12 GB with a 12 MB one;
+# commit charge of a copy: 7-8 GB measured on the Avenger with a normal campaign, up to 12 GB with a 12 MB one;
 # COOP_COPY_COMMIT_GB overrides
-COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "10"))
+COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "12"))
+# copies running at once across every lease: two copies beside the user's own programs leave the machine usable;
+# four crashed it. COOP_MAX_COPIES raises it for a run the user allows (3-4 copy tests need it).
+MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "2"))
 # commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
 # other programs on the machine, not only itself
 SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "12"))
@@ -266,6 +269,11 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
         if behind:
             why.append(f"waiting for pair-{behind[0][0]} behind {behind[0][1]}")
             continue
+        running = sum(t.count for t in {_read(_locks() / f"pair-{i}.json") for i in range(len(PAIRS))}
+                      if t is not None and t.alive())
+        if running + ticket.count > MAX_COPIES:
+            why.append(f"waiting: {running} copies run and the lab allows {MAX_COPIES} at once")
+            continue
         short = _memory_wait(ticket, pairs)
         if short:
             why.append(short)
@@ -294,6 +302,8 @@ def lease(count: int, name: str, timeout: float = 3600):
     pinned = os.environ.get("COOP_PAIR")
     if pinned is not None and count > 2:
         raise ValueError(f"COOP_PAIR={pinned} pins a pair; {count} copies need both")
+    if count > MAX_COPIES:
+        raise RuntimeError(f"{count} copies, and the lab allows {MAX_COPIES} at once (COOP_MAX_COPIES)")
     options = [[int(pinned)]] if pinned is not None else [[0], [1]] if count <= 2 else [[0, 1]]
     ticket = Ticket(f"{time.time_ns():020d}-{os.getpid()}", tuple(sorted({i for o in options for i in o})), count,
                     name, os.getpid(), psutil.Process().create_time())

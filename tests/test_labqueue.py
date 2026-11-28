@@ -30,6 +30,8 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.setenv("COOP_SPARE_COMMIT_GB", "0")
     monkeypatch.setattr(lab, "COPY_COMMIT_GB", 0.0)
     monkeypatch.setattr(lab, "SPARE_COMMIT_GB", 0.0)
+    monkeypatch.setenv("COOP_MAX_COPIES", "4")
+    monkeypatch.setattr(lab, "MAX_COPIES", 4)
 
 
 class Child:
@@ -95,4 +97,21 @@ def test_a_lease_waits_until_its_copies_fit_in_free_commit(capsys, monkeypatch):
            "for 2 copies" in capsys.readouterr().out
     monkeypatch.setattr(lab, "_free_commit_gb", lambda: 18.0)
     with lab.lease(2, "two", timeout=3):
+        pass
+
+
+def test_the_lab_runs_at_most_max_copies_at_once(capsys, monkeypatch):
+    monkeypatch.setattr(lab, "MAX_COPIES", 2)
+    two = Child(2, "two")
+    try:
+        two.says("leased")
+        with pytest.raises(TimeoutError), lab.lease(1, "one", timeout=3):
+            pass
+        assert "lab: waiting: 2 copies run and the lab allows 2 at once" in capsys.readouterr().out
+        with pytest.raises(RuntimeError, match="3 copies, and the lab allows 2 at once"):
+            with lab.lease(3, "three", timeout=3):
+                pass
+    finally:
+        two.kill()
+    with lab.lease(2, "two", timeout=5):
         pass
