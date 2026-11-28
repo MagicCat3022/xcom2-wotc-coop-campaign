@@ -3,8 +3,8 @@
 //  PURPOSE: Co-op state shared by both players for the whole game session.
 //           Strategy sync, first version: the player holding the baton is the authority;
 //           the frames it adds to the history are sent to the partner in batches as merge
-//           game states, each announced by "CoopAlign" with a fingerprint (resources, counts,
-//           last ObjectIDs) so the receiver can detect divergence. The baton moves on request
+//           game states, each announced by "CoopAlign" with a fingerprint of the campaign
+//           (Fingerprint) so the receiver can detect divergence. The baton moves on request
 //           (see BatonEpoch).
 //           A plain Object kept alive by the network manager's and history's delegate
 //           arrays (delegates bound to Actors would leak the World across map loads).
@@ -730,6 +730,7 @@ static function string ClockString()
 		$ "h" $ int(TimeState.CurrentTime.m_fTime / 3600);
 }
 
+// The XComHQ summary, then one hash per other part of the campaign (CoopFingerprint).
 static function string Fingerprint()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
@@ -744,7 +745,7 @@ static function string Fingerprint()
 		$ ".ele" $ XComHQ.GetEleriumDust() $ ".crew" $ XComHQ.Crew.Length $ "#" $ LastID(XComHQ.Crew)
 		$ ".fac" $ XComHQ.Facilities.Length $ "#" $ LastID(XComHQ.Facilities)
 		$ ".tech" $ XComHQ.TechsResearched.Length $ "#" $ LastID(XComHQ.TechsResearched)
-		$ ".squad" $ XComHQ.Squad.Length;
+		$ ".squad" $ XComHQ.Squad.Length $ class'CoopFingerprint'.static.Wide();
 }
 
 static function int LastID(const out array<StateObjectReference> Refs)

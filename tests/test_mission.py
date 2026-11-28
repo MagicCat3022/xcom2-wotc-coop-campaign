@@ -8,7 +8,7 @@ watcher. At mission start the XCom group splits by owner, so a round runs host g
 import re
 
 from coopkit.runner import Scenario
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST
 
 # squad of four, two soldiers per player, and a mission to launch
 SQUAD = ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"]
@@ -26,10 +26,6 @@ ANSWER = ["1|@waitprompt", "1|@batonanswer yes", "3|@screens"]
 # the host's launch frames: made without the baton they stay on the host, and its flights never move
 LAUNCH_FRAMES = ["Set Pending Point Of Travel", "Store cross continent mission reference", "Preparing Tactical Battle",
                  "Launch Mission Selected"]
-# a saved campaign (coopkit.fixtures) that its host loads and hosts again by itself (tests/test_soak.py::test_fixture_join)
-FIXTURE_HOST = ["1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1"]
-FIXTURE_START = dict(fixtures={"A": "soak4"},
-                     start_after={"B": ("A", "host: co-op campaign loaded on the Avenger: hosting again")})
 # the golden path's first story objectives in the order they start (X2StrategyElement_DefaultObjectives)
 CHAIN = ["T1_M1_AlienBiotech", "T1_M1_AutopsyACaptain", "T1_M2_HackACaptain", "T1_M2_S3_SKULLJACKCaptain",
          "T1_M3_KillCodex", "T1_M3_S0_RecoverCodexBrain"]

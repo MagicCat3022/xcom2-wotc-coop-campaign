@@ -6,7 +6,9 @@ broken version chain, harness wait timeout), and equal campaign fingerprints at 
 """
 import re
 
-from coopkit.runner import Scenario
+import pytest
+
+from coopkit.runner import RunStopped, Scenario
 
 # the host's "Host co-op" button makes the campaign a co-op one and opens the server; the host holds the baton
 HOST = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
@@ -16,6 +18,19 @@ BATON_RULES = ["1|@hostrules 0"]
 POPUPS = re.compile(r"CoopSoak: popups queued=(\d+) units=(\S*) movies=(\S*)")
 ALERT_CLICK = re.compile(r"CoopSoak: alerts click \S+ unit=(\d+)")
 ALERT_ROUND = re.compile(r"CoopSoak: alerts clicked=(\d+) want=(\S+)")
+# a saved campaign (coopkit.fixtures) that its host loads and hosts again by itself (tests/test_soak.py::test_fixture_join)
+FIXTURE_HOST = ["1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1"]
+FIXTURE_START = dict(fixtures={"A": "soak4"},
+                     start_after={"B": ("A", "host: co-op campaign loaded on the Avenger: hosting again")})
+# CoopSession.Fingerprint: the XComHQ summary ends with the squad size; each wide part is ".name:hash" (CoopFingerprint)
+FP_HQ = re.compile(r".*?\.squad\d+")
+FP_SECTION = re.compile(r"\.([a-z]+):([0-9A-Fa-f]+)")
+
+
+def fp_parts(fp: str) -> tuple[str, dict[str, str]]:
+    """A campaign fingerprint's XComHQ summary and its wide sections (name -> hash)."""
+    hq = FP_HQ.match(fp).group(0)
+    return hq, dict(FP_SECTION.findall(fp[len(hq):]))
 
 
 def test_baton_objects(play):
@@ -227,3 +242,43 @@ def test_panel_replies(play):
         "B": ["waiting for baton cancelled, closing UIChooseResearch", "baton request: already sent",
               "baton request queued by partner", "baton=mine", "baton grant received epoch=2"],
     })
+
+
+def test_desync_guestdoom(play):
+    # The guest, without the baton, activates a Dark Event that adds doom (Minor Breakthrough). Its frame only
+    # modifies objects, so it stays on the guest (CoopStrategyRuleset). The guest checks the host's next merge
+    # against its own campaign: the Alien HQ part of the fingerprints differs, the XComHQ part agrees.
+    with pytest.raises(RunStopped, match="DESYNC") as stopped:
+        play(Scenario({
+            "A": HOST + ["1|@sendfp", "30|GiveResource Supplies 10", "1|@histinfo"],
+            "B": GUEST + ["1|@waitfp", "1|ActivateDarkEvent DarkEvent_MinorBreakthrough", "1|@deepfp", "60|@histinfo"],
+        }))
+    remote, local = (fp_parts(fp) for fp in re.search(r"DESYNC remote=(\S+) local=(\S+)", str(stopped.value)).groups())
+    assert remote[0] == local[0], f"XComHQ parts differ: host {remote[0]}, guest {local[0]}"
+    assert remote[1]["ahq"] != local[1]["ahq"], f"same Alien HQ part: host {remote[1]}, guest {local[1]}"
+
+
+def test_monthend_guestclock(play):
+    # The month ends on the guest's clock: the guest holds the baton, the cheat moves the month's end to now, and
+    # the guest runs its Geoscape for a day (month-end report, Dark Events, Chosen and faction updates happen on its
+    # machine). The host gets all of it by merges: the fingerprints agree at both barriers, and the host's clock
+    # runs on from there with the baton back. No MeetAllFactions: the host queues a new-staff popup per faction
+    # soldier, XComHQ carries it to the guest with the host's callback, and clicking it crashes the guest.
+    result = play(Scenario({
+        "A": FIXTURE_HOST + ["1|MeetAllChosen 1", "1|@deepfp", "1|@histinfo", "1|@grant",
+                             "1|@waitfp 600", "1|@deepfp", "1|@histinfo", "1|@batonreq", "1|@waitbaton",
+                             "1|@geotime 48", "1|@deepfp", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitbaton", "1|TriggerEndOfMonth", "1|@geotime 24", "1|@deepfp", "1|@sendfp", "1|@histinfo",
+                      "1|@waitfp 600", "1|@deepfp", "1|@histinfo"],
+    }, timeout=1500, **FIXTURE_START))
+    host = [e["fp"] for e in result.events("A", "hist")]
+    guest = [e["fp"] for e in result.events("B", "hist")]
+    also = []
+    if len(host) != 4 or len(guest) != 2 or host[2] != guest[0]:
+        also.append(f"fingerprints after the guest's month end: A {host[2:3]}, B {guest[:1]}")
+    else:
+        before, after = fp_parts(host[1])[1], fp_parts(host[2])[1]
+        also += [f"A: {name} part unchanged by the month end: {before[name]}" for name in ("ahq", "res")
+                 if before[name] == after[name]]
+    result.check({"B": ["baton=mine"]}, forbid={"A": ["blocked frame without baton"]},
+                 match={"B": [r"geotime alert=eAlert_CouncilComm"]}, also=also)
