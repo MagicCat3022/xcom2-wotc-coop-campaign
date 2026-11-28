@@ -1,0 +1,228 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopHistoryPacer.uc
+//  PURPOSE: Hands a large outgoing history to the network manager in batches the connection can take.
+//
+//           Why: the engine queues a history as pieces of 608 bytes (SendHistory and QueueData in XCom2.exe,
+//           +0xe01700 and +0xdc4990: 704-byte pieces with a 96-byte header) in
+//           XComGameStateNetworkManager.OutGameData. TickOutData (+0xe05fa0) hands every queued piece to each
+//           connection's XCom channel in a single frame. That channel sends while fewer than 127 reliable
+//           pieces wait for an ack and queues the rest, at most 1024 (UFxsChannel SendBunch +0x9b6ad0,
+//           QueueMessage +0x9b4a60). TickOutData stops once that queue holds 1023, but its stop path still
+//           removes the piece it did not send (+0xe0611c to +0xe06122), and one more in every frame the queue
+//           stays full. The receiver keeps pieces only in order (ReceiveData +0xdf8e20, "Found Out of Order
+//           Data ... removing this data!") and applies a history only once all its pieces are in (TickInData
+//           +0xe05c40). So a history of more than about 1,148 pieces (680 KB), queued at once, never arrives.
+//
+//           How: while a transfer runs, OutGameData holds one batch of BATCH_PIECES pieces at a time; the rest,
+//           and anything queued after it, waits here in order. Once TickOutData has handed a batch to the
+//           channel, the command "CoopHistoryMark" follows it on the same reliable, ordered channel; a peer
+//           answers "CoopHistoryMarkAck" when the mark arrives, so after every piece of the batch. The next
+//           batch goes out once every peer answered. The receiver still gets the engine's own pieces.
+//
+//           Each frame the pacer ticks in the last actor tick group (TG_PostUpdateWork) and moves data queued
+//           since its last tick behind a running transfer. A send made inside a network callback (a remote
+//           command) can reach TickOutData before that tick, so senders in script call TakeOver right after
+//           their send. One pacer per map (Ensure); the state is static.
+//---------------------------------------------------------------------------------------
+class CoopHistoryPacer extends Actor config(CoopCampaign);
+
+// 512 pieces enter the channel at once: 127 go out, 385 wait in its queue of 1024, far from full
+const BATCH_PIECES = 512;
+
+// runtime state (config only so the default may be written)
+var config bool bRunning;           // a transfer runs: until every peer answered the mark of its last batch
+var config array<XComGameStateNetworkManager.PendingGameData> Held;    // pieces not handed to the engine yet, in order
+var config int Mark;                // number of the newest batch released
+var config bool bMarkDue;           // that batch's mark goes out once the engine has handed the batch to the channel
+var config array<int> Awaiting;     // slots whose answer to the mark is missing (-1: any one peer)
+var config int TransferPieces;      // pieces of the running transfer (stats for the log)
+var config int TransferBatches;
+var config int LaterPieces;         // pieces queued by others while the transfer ran
+var config float TransferStart;
+
+static function Ensure()
+{
+	local WorldInfo WI;
+	local CoopHistoryPacer Pacer;
+
+	WI = class'WorldInfo'.static.GetWorldInfo();
+	foreach WI.AllActors(class'CoopHistoryPacer', Pacer)
+	{
+		return;
+	}
+	WI.Spawn(class'CoopHistoryPacer');
+}
+
+// Right after a send from script: what the engine cannot hand to the connection in one frame waits here.
+static function TakeOver()
+{
+	Ensure();
+	Meter();
+}
+
+event Tick(float DeltaTime)
+{
+	Meter();
+}
+
+static function bool Active()
+{
+	return default.bRunning;
+}
+
+static function Meter()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local array<byte> Params;
+	local int First, i;
+
+	NetMgr = `XCOMNETMANAGER;
+	if (NetMgr.Connections.Length == 0)
+	{
+		// the engine drops its queue without a connection (TickOutData); so does this
+		if (Active())
+		{
+			`log("history transfer dropped: no connection;" @ default.Held.Length @ "pieces held",, 'CoopHandoff');
+			EndTransfer();
+		}
+		return;
+	}
+	if (!Active() && NetMgr.OutGameData.Length <= BATCH_PIECES)
+	{
+		return;
+	}
+	// released pieces lead the queue; everything after them waits behind the pieces held
+	for (First = 0; First < NetMgr.OutGameData.Length && NetMgr.OutGameData[First].PendingState == ePDS_Sent; First++)
+	{
+	}
+	if (Active())
+	{
+		default.LaterPieces += NetMgr.OutGameData.Length - First;
+	}
+	else
+	{
+		default.bRunning = true;
+		default.TransferPieces = NetMgr.OutGameData.Length;
+		default.TransferBatches = 0;
+		default.LaterPieces = 0;
+		default.TransferStart = class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
+		`log("history transfer:" @ NetMgr.OutGameData.Length @ "pieces, in batches of" @ BATCH_PIECES,, 'CoopHandoff');
+	}
+	for (i = First; i < NetMgr.OutGameData.Length; i++)
+	{
+		default.Held.AddItem(NetMgr.OutGameData[i]);
+	}
+	NetMgr.OutGameData.Remove(First, NetMgr.OutGameData.Length - First);
+
+	// the released batch has left the queue (TickOutData handed it to the channel): its mark follows it
+	if (default.bMarkDue && NetMgr.OutGameData.Length == 0)
+	{
+		default.bMarkDue = false;
+		default.Awaiting = Peers();
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.Mark, Params);
+		NetMgr.SendRemoteCommand("CoopHistoryMark", Params);
+	}
+	ForgetLeftPeers();
+	if (default.bMarkDue || default.Awaiting.Length > 0)
+	{
+		return;
+	}
+	if (default.Held.Length == 0)
+	{
+		`log("history transfer done:" @ default.TransferPieces @ "pieces in" @ default.TransferBatches @ "batches,"
+			@ (class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds - default.TransferStart) @ "s;"
+			@ default.LaterPieces @ "pieces queued meanwhile went after it",, 'CoopHandoff');
+		EndTransfer();
+		return;
+	}
+	Release(NetMgr);
+}
+
+static function Release(XComGameStateNetworkManager NetMgr)
+{
+	local XComGameStateNetworkManager.PendingGameData Piece;
+	local int Count, i;
+
+	Count = Min(BATCH_PIECES, default.Held.Length);
+	for (i = 0; i < Count; i++)
+	{
+		Piece = default.Held[i];
+		Piece.PendingState = ePDS_Sent;    // tags the piece as released; TickOutData and SendData do not read this field
+		NetMgr.OutGameData.AddItem(Piece);
+	}
+	default.Held.Remove(0, Count);
+	default.Mark++;
+	default.TransferBatches++;
+	default.bMarkDue = true;
+}
+
+// The machines that answer a mark: the host for a guest; for the host, the guests with a slot (any one when
+// none has a slot yet).
+static function array<int> Peers()
+{
+	local array<int> Slots;
+
+	if (class'CoopRole'.static.IsGuest())
+	{
+		Slots.AddItem(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+		return Slots;
+	}
+	Slots = class'CoopRole'.default.ConnectedSlots;
+	if (Slots.Length == 0)
+	{
+		Slots.AddItem(-1);
+	}
+	return Slots;
+}
+
+// Host: a guest that left will not answer.
+static function ForgetLeftPeers()
+{
+	local int i;
+
+	if (class'CoopRole'.static.IsGuest())
+	{
+		return;
+	}
+	for (i = default.Awaiting.Length - 1; i >= 0; i--)
+	{
+		if (default.Awaiting[i] >= 0 && class'CoopRole'.default.ConnectedSlots.Find(default.Awaiting[i]) == INDEX_NONE)
+		{
+			default.Awaiting.Remove(i, 1);
+		}
+	}
+}
+
+// CoopTacticalNet: a peer received the mark AckMark.
+static function OnMarkAck(int AckMark, int Slot)
+{
+	local int Idx;
+
+	if (AckMark != default.Mark || default.Awaiting.Length == 0)
+	{
+		return;
+	}
+	Idx = default.Awaiting.Find(Slot);
+	if (Idx == INDEX_NONE)
+	{
+		Idx = default.Awaiting.Find(-1);
+	}
+	if (Idx != INDEX_NONE)
+	{
+		default.Awaiting.Remove(Idx, 1);
+	}
+}
+
+static function EndTransfer()
+{
+	default.bRunning = false;
+	default.Held.Length = 0;
+	default.bMarkDue = false;
+	default.Awaiting.Length = 0;
+}
+
+defaultproperties
+{
+	TickGroup=TG_PostUpdateWork
+	bAlwaysTick=true    // the network manager also runs while the game is paused
+}
