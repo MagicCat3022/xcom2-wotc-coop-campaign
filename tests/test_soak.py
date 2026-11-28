@@ -33,6 +33,39 @@ TRANSFER_DROPPED = "CoopHandoff: history transfer dropped"
 CONNECTION_CLOSED = "NetComeGo: Close IpNet"
 
 
+def completed_sends(log: str) -> list[float]:
+    """The whole-history sends (kb) in one process's log that reached a guest: the next pacer transfer after the send
+    logged "done", with no dropped transfer, closed connection or newer whole send in between. A send without a
+    connection (growhistory measures the history with one) gets no transfer, so it never counts."""
+    done: list[float] = []
+    pending: float | None = None
+    for line in log.splitlines():
+        if m := HISTORY_SENT.search(line):
+            pending = float(m.group(1))
+        elif TRANSFER_DONE in line:
+            if pending is not None:
+                done.append(pending)
+            pending = None
+        elif TRANSFER_DROPPED in line or CONNECTION_CLOSED in line:
+            pending = None
+    return done
+
+
+def mission_steps(n: int) -> tuple[list[str], list[str]]:
+    """The host's and the guest's steps for soak mission n, from the Avenger back to the Avenger."""
+    # @markloaded right after the mission map loads: the server is closed for the mission build then, so the
+    # next guest map load is the mission it watches
+    host = [f"1|@mark soak mission {n}", f"1|@geotime {GEOSCAPE_HOURS}", "1|@hud", "2|@soakmission",
+            "1|@squad 4", "1|@tagsquad", "2|@launch", "1|@waittactical", "1|@markloaded", "1|@missionstart",
+            "1|@waitmyturn", "1|@waitloadedsince 1"]
+    host += ["2|@endturn", "1|@waitmyturn"] * ROUNDS
+    host += ["1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss",
+             "1|@syncfp", "1|@histinfo"]
+    guest = ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * ROUNDS
+    guest += ["1|@waitstrategy", "1|@waitsynced", f"1|@mark soak back {n}", "1|@histinfo"]
+    return host, guest
+
+
 def soak_scenario(missions: int) -> Scenario:
     host, guest = list(HOST), list(GUEST)
     for n in range(1, missions + 1):
