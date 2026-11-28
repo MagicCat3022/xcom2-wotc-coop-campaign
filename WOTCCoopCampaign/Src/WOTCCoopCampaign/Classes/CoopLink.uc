@@ -515,6 +515,7 @@ static function Tick()
 	}
 	class'CoopMissionLoading'.static.Show();
 	class'CoopMissionLoading'.static.CheckLoadOverdue();
+	class'CoopModCheck'.static.SendHeldAnswer();
 	if (default.LeaveAt > 0)
 	{
 		if (Now() >= default.LeaveAt)
@@ -528,6 +529,7 @@ static function Tick()
 		default.bJoinSendPending = false;
 		class'CoopTacticalNet'.static.HostSendCampaign();
 	}
+	class'CoopTacticalNet'.static.SendHeld();
 	if (class'CoopTacticalNet'.default.bRelayPending)
 	{
 		class'CoopTacticalNet'.static.SendRelay();

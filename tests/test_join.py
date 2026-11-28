@@ -49,3 +49,28 @@ def test_joinmismatch(play, where):
         "A": ["mods match", "joined the running mission", "guests back", "history sent to guests"],
         "B": ["event ReceiveHistory", "entering Avenger"],
     }, match={"A": [refused_with_mod], "B": [refused_with_mod]})
+
+
+def test_joinmismatch_mixed(play):
+    # Two guests join together: B with the host's mods, C with an extra mod. C answers the host's mod list 60 s late
+    # (@answerdelay), and B starts once C has its slot, so C's check still runs when B's campaign is due. Every
+    # history reaches every connection: the host sends the campaign once C is refused and gone. C gets no history;
+    # B gets the campaign once. Each guest asks for its own slot (@remember, three players): B's copy keeps slot 1
+    # for test_join.
+    result = play(Scenario({
+        "A": HOST[:3] + ["0.01|@players 3", "1|@waitrefused", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
+        "B": ["1|@remember 127.0.0.1 {port} 1"] + GUEST + ["1|@waitfp", "1|@histinfo"],
+        "C": ["1|@answerdelay 60", "1|@remember 127.0.0.1 {port} 2"] + GUEST[:1] + ["1|@waitrefused", "10|@netinfo"],
+    }, start_after={"B": ("C", "the host gave us player slot")}, extra_mods={"C": [EXTRA_MOD]}, apart=("C",),
+        timeout=900))
+    refused_with_mod = rf"(?m)mods differ.*: +\+{EXTRA_MOD}\r?$"
+    received = result.logs.get("B", "").count("event ReceiveHistory")
+    result.check({
+        "A": ["peer says lists match=true", "peer says lists match=false", "join refused, partner's mods differ",
+              "refused: its slot is free again"],
+        "B": ["the host gave us player slot 1", "match=true", "entering Avenger as mirror"],
+        "C": ["the host refused the join: mods differ:", "guest: dropped the dead connection to the host"],
+    }, forbid={
+        "C": ["event ReceiveHistory", "entering Avenger"],
+    }, match={"A": [refused_with_mod], "C": [refused_with_mod]},
+        also=[] if received == 1 else [f"B: received {received} histories, not 1"])

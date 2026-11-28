@@ -265,7 +265,7 @@ function bool GuestsOnAvenger(int Count)
 	local int Slot, Nonce;
 
 	if (class'CoopRole'.default.ConnectedSlots.Length != Count || class'CoopLink'.default.bJoinSendPending
-		|| class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0)
+		|| class'CoopTacticalNet'.default.HeldSend != "" || class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0)
 	{
 		return false;
 	}
@@ -485,6 +485,12 @@ function RunHarnessCommand(string Cmd)
 	{
 		// either side: the mod check refused a join (the guest's own, or one on the host)
 		StartWait('Refused', 0);
+	}
+	else if (Left(Cmd, 12) ~= "answerdelay ")
+	{
+		// guest: answer the host's mod list this many seconds late (a join whose check still runs)
+		class'CoopModCheck'.default.TestAnswerDelay = int(Mid(Cmd, 12));
+		`log("answerdelay" @ class'CoopModCheck'.default.TestAnswerDelay,, 'CoopHarness');
 	}
 	else if (Left(Cmd, 5) ~= "port ")
 	{

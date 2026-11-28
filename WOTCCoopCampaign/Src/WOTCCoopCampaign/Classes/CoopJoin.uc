@@ -15,6 +15,9 @@
 //                   no match -> the slot is free again and "CoopJoinRefused"(diff, nonce): no history is
 //                   sent, since a history holding objects of a mod class the guest lacks may not load at
 //                   all; the refused guest disconnects.
+//             Every history goes to every connection, so the host holds a campaign or mission history until every
+//             connection is a guest whose mods matched (AllConnectionsApproved; CoopTacticalNet.HoldSend), and a
+//             guest whose own comparison failed ignores histories (RefusedHere).
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopJoin extends Object config(CoopCampaign);
@@ -87,7 +90,7 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 static function HostOnHello(array<byte> RawParams)
 {
 	local array<byte> Params;
-	local int Nonce, Want, Slot, Idx;
+	local int Nonce, Want, Slot, Idx, i;
 	local XComGameState_CoopCampaign Coop;
 
 	Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
@@ -149,6 +152,14 @@ static function HostOnHello(array<byte> RawParams)
 			{
 				default.ApprovalNonces.AddItem(Nonce);
 			}
+			// an earlier join that had this slot left before it answered: nothing waits for it (AllConnectionsApproved)
+			for (i = default.ApprovalNonces.Length - 1; i >= 0; i--)
+			{
+				if (default.ApprovalNonces[i] != Nonce && default.HelloSlots[default.HelloNonces.Find(default.ApprovalNonces[i])] == Slot)
+				{
+					default.ApprovalNonces.Remove(i, 1);
+				}
+			}
 		}
 		else
 		{
@@ -158,6 +169,37 @@ static function HostOnHello(array<byte> RawParams)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSlotFor", Params);
+}
+
+// Host: every open connection is a guest whose mods matched (always true without the check). False while a join's
+// check runs (from its connection to its answer) and while a refused guest is still connected.
+static function bool AllConnectionsApproved()
+{
+	local int Nonce, Approved;
+
+	if (!default.bGateJoinOnMods || class'CoopRole'.static.IsGuest())
+	{
+		return true;
+	}
+	Approved = class'CoopRole'.default.ConnectedSlots.Length;
+	foreach default.ApprovalNonces(Nonce)
+	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(default.HelloSlots[default.HelloNonces.Find(Nonce)]) != INDEX_NONE)
+		{
+			Approved--;
+		}
+	}
+	return `XCOMNETMANAGER.Connections.Length <= Approved;
+}
+
+// Guest: our own comparison of the host's mod list failed, so the host refuses this join (it decides on our answer),
+// whether its refusal has arrived or not. The host holds its campaign and mission sends while such a guest is
+// connected, but a history can still reach it: in a running mission the host's turn frames go to every connection
+// as partial histories, and the engine itself answers a guest that cannot apply one with the whole history
+// (OnSendError_RequestNewHistory). Such a guest ignores histories: no ack, no Avenger or mission map with them.
+static function bool RefusedHere()
+{
+	return class'CoopRole'.static.IsGuest() && class'CoopModCheck'.default.bHaveResult && !class'CoopModCheck'.default.bMatch;
 }
 
 // Guest: a nonce for this game process, so the host can address our slot.

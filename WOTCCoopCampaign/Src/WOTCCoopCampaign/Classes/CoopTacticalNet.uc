@@ -34,6 +34,7 @@ var config array<int> CampaignAckSlots;    // campaign history sent after a miss
 var config array<int> RelayAckSlots;      // host: a guest's partial history was relayed to all guests, acks missing (by slot)
 var config int PendingSwitchSlot;      // host: a guest's "CoopSwitchTurn" waiting until the relay is acknowledged (-1 = none)
 var config int PendingSwitchInitiative, PendingSwitchIndex, PendingSwitchFlags;   // the rest of that switch
+var config string HeldSend;            // host: "campaign" or "mission" waiting for CoopJoin.AllConnectionsApproved ("" = none)
 
 static function Init()
 {
@@ -89,6 +90,10 @@ static function SendRelay()
 // Host, back on the Avenger after a mission: send the campaign; the guests enter it on "CoopEnterAvenger".
 static function HostSendCampaign()
 {
+	if (HoldSend("campaign"))
+	{
+		return;
+	}
 	if (default.MissionAckSlots.Length > 0)
 	{
 		`log("a pending mission ack is dropped: the campaign replaces it",, 'CoopHandoff');
@@ -118,6 +123,55 @@ static function SendWhole(string Kind)
 	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
 	class'CoopHistoryPacer'.static.TakeOver();
 	class'CoopLink'.default.WholeSendCount++;
+}
+
+// Host: every history reaches every connection, so a campaign or mission history waits while a connection is not a
+// guest whose mods matched (CoopJoin.AllConnectionsApproved): a join whose check runs would get it before its answer,
+// a refused guest before it drops its connection. The newest request is the one sent later, as a mission send
+// replaces a campaign send and the other way round.
+static function bool HoldSend(string Kind)
+{
+	if (class'CoopJoin'.static.AllConnectionsApproved())
+	{
+		default.HeldSend = "";
+		return false;
+	}
+	if (default.HeldSend != Kind)
+	{
+		`log("host:" @ Kind @ "history held: a join's mod check runs or a refused guest is still connected (connections="
+			$ `XCOMNETMANAGER.Connections.Length @ "guests=" $ class'CoopLink'.static.SlotList(class'CoopRole'.default.ConnectedSlots) $ ")",, 'CoopHandoff');
+	}
+	default.HeldSend = Kind;
+	class'CoopLinkTimer'.static.Ensure();
+	return true;
+}
+
+// CoopLink.Tick, host: the held history goes out once every connection is a guest whose mods matched. A coalesced
+// join send still due (CoopLink.bJoinSendPending) sends it for every join instead.
+static function SendHeld()
+{
+	local string Kind;
+
+	if (default.HeldSend == "" || class'CoopLink'.default.bJoinSendPending || !class'CoopJoin'.static.AllConnectionsApproved())
+	{
+		return;
+	}
+	Kind = default.HeldSend;
+	default.HeldSend = "";
+	if (`XCOMNETMANAGER.Connections.Length == 0)
+	{
+		`log("host: the held" @ Kind @ "history is dropped: no guest is connected",, 'CoopHandoff');
+		return;
+	}
+	`log("host: every connection is a guest whose mods matched: sending the held" @ Kind @ "history",, 'CoopHandoff');
+	if (Kind == "mission")
+	{
+		HostSendMission();
+	}
+	else
+	{
+		HostSendCampaign();
+	}
 }
 
 // The partial history is a delta against BaseHistoryData, the last history data both ends hold. A guest that left
@@ -161,6 +215,10 @@ static function RestoreBase(string Who)
 // Avenger, the delayed campaign send went out, and 0.1 s later the host closed the connection to build the mission).
 static function HostSendMission()
 {
+	if (HoldSend("mission"))
+	{
+		return;
+	}
 	if (default.CampaignAckSlots.Length > 0)
 	{
 		`log("a pending campaign ack is dropped: the mission replaces it",, 'CoopHandoff');
@@ -227,6 +285,12 @@ static function OnGuestGone(int Slot)
 function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventManager)
 {
 	local XComGameStateVisualizationMgr VisMgr;
+
+	if (class'CoopJoin'.static.RefusedHere())
+	{
+		`log("history ignored: this join's mods differ from the host's",, 'CoopHandoff');
+		return;
+	}
 
 	class'CoopLink'.default.bHistorySinceJoin = true;    // the join watchdog in CoopLink.Tick
 
@@ -296,6 +360,11 @@ static function ForwardPendingSwitch(string Why)
 
 function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager EventManager)
 {
+	if (class'CoopJoin'.static.RefusedHere())
+	{
+		`log("partial history ignored: this join's mods differ from the host's",, 'CoopHandoff');
+		return;
+	}
 	if (class'CoopRole'.static.IsGuest() && default.bPartialIsWhole)
 	{
 		default.bPartialIsWhole = false;
