@@ -52,7 +52,7 @@ def test_missionend(play):
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-    }, timeout=1200))
+    }, timeout=1200, cutscenes=True))
     # the engine logs the movie's played and full length; a skipped movie would leave the timeout check untested
     played = [float(s) for s in re.findall(r"Movie Finished Event: CIN_TP_WelcomeResistance, ([\d.]+),",
                                            result.logs["A"])]
