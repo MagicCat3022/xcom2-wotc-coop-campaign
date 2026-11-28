@@ -46,7 +46,8 @@ def test_missionend(play):
     # mission end; it closes the connection for the return, reopens it on the Avenger and sends the campaign;
     # the guest leaves the mission map for the main menu, reconnects and enters the Avenger with it. After the
     # loot screen the host plays the first mission's 98 s movie (CIN_TP_WelcomeResistance), which blocks its
-    # game; the guest's connection outlasts it (InitialConnectTimeout 180 s in the mod's XComEngine.ini).
+    # game; the guest's connection outlasts it (InitialConnectTimeout 180 s in the mod's XComEngine.ini). The
+    # scenario keeps its cutscenes for that movie.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],

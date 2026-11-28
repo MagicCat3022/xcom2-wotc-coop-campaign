@@ -10,6 +10,8 @@ barrier that survives the guest's reconnects (@syncfp / @waitsynced) ends each m
 The host's first mission end plays a 98 s movie that blocks its game; the guest's connection outlasts it
 (InitialConnectTimeout 180 s in the mod's XComEngine.ini). The guest comes back from each mission through the main
 menu, so the guest-side waits are the ones that run again after a map change.
+Only test_soak16 and test_soak40 keep the game's cutscenes, as a real campaign plays them; test_soak4 skips them
+(coopkit's default), that movie among them.
 
 test_soak16 and test_soak40 run for hours: they are deselected by default (pyproject: -m "not long"); run them
 with -m long.
@@ -71,13 +73,14 @@ def mission_steps(n: int) -> tuple[list[str], list[str]]:
     return host, guest
 
 
-def soak_scenario(missions: int) -> Scenario:
+def soak_scenario(missions: int, cutscenes: bool) -> Scenario:
     host, guest = list(HOST), list(GUEST)
     for n in range(1, missions + 1):
         host_steps, guest_steps = mission_steps(n)
         host += host_steps
         guest += guest_steps
-    return Scenario({"A": host + ["1|@save"], "B": guest}, timeout=600 + missions * MISSION_SECONDS)
+    return Scenario({"A": host + ["1|@save"], "B": guest}, timeout=600 + missions * MISSION_SECONDS,
+                    cutscenes=cutscenes)
 
 
 def history_sizes(host_log: str) -> dict[int, list[tuple[float, int]]]:
@@ -118,8 +121,8 @@ def check_missions(result: RunResult, host_log: str, missions: int, barriers: in
         f"{result.outdir}: fingerprints by barrier\n  A {host_fps}\n  B {guest_fps}"
 
 
-def play_soak(play, missions: int, past_old_limit: bool = False) -> None:
-    result = play(soak_scenario(missions))
+def play_soak(play, missions: int, past_old_limit: bool = False, cutscenes: bool = False) -> None:
+    result = play(soak_scenario(missions, cutscenes))
     report_sizes(result, result.logs["A"])
     result.check({
         "A": ["host: guests back [1] of [1] : sending the campaign"],
@@ -144,13 +147,13 @@ def test_soak4(play):
 
 @pytest.mark.long
 def test_soak16(play):
-    play_soak(play, 16, past_old_limit=True)
+    play_soak(play, 16, past_old_limit=True, cutscenes=True)
 
 
 @pytest.mark.long
 def test_soak40(play):
     # about a whole campaign's worth of missions, with the history the game itself grows
-    play_soak(play, 40, past_old_limit=True)
+    play_soak(play, 40, past_old_limit=True, cutscenes=True)
 
 
 # grown12mb-m4: test_lategame_soak's save after its fourth mission (@growhistory 12288, then 4 missions; 20261128-090501)

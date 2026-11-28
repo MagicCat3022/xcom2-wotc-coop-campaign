@@ -44,7 +44,9 @@ class Scenario:
     extra_mods: copy tag -> names of empty mods ("CoopDummy...") active in that copy for this run only.
     fixtures: copy tag -> name of a saved campaign (coopkit.fixtures) put in that copy's SaveData before the launch;
     "{fixture}" in that copy's steps becomes its file name there ("@loadfile {fixture}").
-    apart: copies left out of the final fingerprint comparison (a refused guest ends without the campaign)."""
+    apart: copies left out of the final fingerprint comparison (a refused guest ends without the campaign).
+    cutscenes: True keeps the game's cutscenes (movies, mission matinees) in every copy, for a test of what a cutscene
+    does to the run; by default each copy skips them as soon as they start (CoopCutsceneSkip)."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -54,6 +56,7 @@ class Scenario:
     fixtures: dict[str, str] = field(default_factory=dict)
     apart: tuple[str, ...] = ()
     timeout: float = 300
+    cutscenes: bool = False
 
 
 @dataclass
@@ -257,7 +260,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             for tag, fixture in scenario.fixtures.items():
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
-                game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.extra_mods.get(tag, []))
+                game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
+                             scenario.extra_mods.get(tag, []))
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
             # running process once it is done, "restart" waits for it to exit, "first" starts the copy)
             second = {tag: (steps, "rejoin") for tag, steps in scenario.rejoin.items()}
@@ -291,7 +295,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     slots = fixtures.SAVE_LINE.findall(logs[f"{tag}1"])
                     if slots and any("{saved}" in s for s in steps):
                         saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
-                    game.write_steps(c, fmt(tag, steps))
+                    game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2")
                 if second:
                     time.sleep(2)

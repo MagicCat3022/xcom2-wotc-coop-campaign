@@ -205,9 +205,10 @@ def test_finaltransfer(play, by):
 
 def test_doomloss(play):
     # the campaign lost on the Geoscape while the guest is on the Avenger with the host: the doom timer's loss
-    # action on the host (@doomloss, campaign at its normal size). The host's 73 s loss movie blocks its game; the
-    # guest's connection outlasts it, and the lost campaign reaches the guest's Avenger as a merged frame; both
-    # play the end sequence, the guest without reconnecting after the host has left.
+    # action on the host (@doomloss, campaign at its normal size). The host skips its 73 s loss movie
+    # (test_mission.test_missionend keeps a movie the guest's connection outlasts); the lost campaign reaches the
+    # guest's Avenger as a merged frame; both play the end sequence, the guest without reconnecting after the host
+    # has left.
     host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@histinfo", "2|@finale"]
     # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign; its
     # fingerprint is the one both shared before the loss (the loss changes none of its fields)

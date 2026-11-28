@@ -186,10 +186,21 @@ uv run pytest -k facility           # one scenario
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
   `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
   The bot does nothing when its step list is empty (normal play).
-- The bot logs one `CoopTest: {json}` line per event (ready, step, wait, hist, done). A run
+- The bot logs one `CoopTest: {json}` line per event (ready, step, wait, hist, cutscene, done). A run
   checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
   chain, every expected line, and equal campaign fingerprints at the end. Logs of every run
   go to `<workspace>\runs\<time>-<test>-<id>`, also when a run fails at start.
+- Tests skip cutscenes. Each copy's bot (`CoopCutsceneSkip`) stops a movie as soon as it starts, as a
+  player's skip key does, and skips the matinees of mission actions (the drop-ship intro, Chosen reveals,
+  ADVENT troop drops) with `CANCELMATINEE`, the command the Escape key runs. A matinee that is not skippable
+  jumps to its end. A story movie blocks the game until it ends (the first mission's 98 s movie, the 73 s
+  loss movie); in a test it plays without that wait (`CoopCutsceneNarrativeMgr`), and the story goes on as
+  after the movie. The bot also stops the movies the game lets no player skip, such as the final
+  mission's end movie, which plays while the Avenger loads.
+  Each skip logs `cutscene skipped <name> after <s> s`. `Scenario(cutscenes=True)` keeps the cutscenes, for
+  a test of what a cutscene does to the run: `test_missionend` (the guest's connection outlasts the
+  host's 98 s movie), `test_soak16` and `test_soak40` (a real campaign). In normal play nothing is
+  skipped: only the harness file a test run writes sets `bSkipCutscenes`.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, or a copy whose game exited before its last step. The runner then stops the
   copies, keeps every log and frees the copies; the test fails with the copy's tag, the wait
