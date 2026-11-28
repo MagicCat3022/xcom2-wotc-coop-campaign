@@ -14,7 +14,7 @@
 //             "CoopHistoryAck" -> ruleset.OnHistoryAck(); "CoopSwitchTurn"(slot, initiative, index, flags) -> ruleset.OnSwitchTurn
 //           3-4 players (guests connect only to the host): the host waits for every guest's mission ack,
 //           forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
-//           after every guest acknowledged the forwarded frames.
+//           after every guest acknowledged the forwarded frames; the host plays the group of a guest that has left.
 //           Whole and relayed histories leave through CoopHistoryPacer, which hands a large one to the
 //           connection in batches ("CoopHistoryMark" / "CoopHistoryMarkAck").
 //---------------------------------------------------------------------------------------
@@ -160,10 +160,20 @@ static function bool HoldSend(string Kind)
 // Host (CoopHistoryPacer.ConnectionClosed): a paced history send was dropped because a connection closed. A campaign or
 // mission history that guests have not acknowledged goes out again on the held-send path: once every connection is an
 // approved guest, and to nobody when no connection is left.
+// 3-4 players: a relay that guests have not acknowledged goes out again to the guests still connected. They threw away
+// its pieces ("CoopHistoryDropped"), so without it their acks never come: a switch held for them stays held, and the
+// list takes the acks of the host's next handoff, which then waits for good.
 static function TransferDropped()
 {
 	local string Kind;
 
+	if (default.RelayAckSlots.Length > 0 && class'CoopRole'.default.ConnectedSlots.Length > 0)
+	{
+		default.RelayAckSlots = class'CoopRole'.default.ConnectedSlots;
+		default.bRelayPending = true;
+		`log("host: the relay transfer was dropped: it goes out again to the guests still connected",, 'CoopHandoff');
+		class'CoopLinkTimer'.static.Ensure();
+	}
 	if (default.MissionAckSlots.Length > 0)
 	{
 		Kind = "mission";
@@ -311,7 +321,8 @@ static function bool TakeAck(out array<int> Pending, int Slot)
 	}
 	if (Idx == INDEX_NONE)
 	{
-		Idx = 0;    // an ack without a known slot (should not happen): count it as before
+		`log("an ack from player" @ Slot @ "was not awaited (missing:" @ class'CoopLink'.static.SlotList(Pending) $ "): ignored",, 'CoopHandoff');
+		return false;
 	}
 	Pending.Remove(Idx, 1);
 	return Pending.Length == 0;
@@ -403,13 +414,54 @@ static function SendHistoryAck()
 // Host: every guest has the relayed frames; pass on the guest-to-guest switch that waited for them.
 static function ForwardPendingSwitch(string Why)
 {
+	local int Slot;
+
 	if (default.PendingSwitchSlot < 0)
 	{
 		return;
 	}
+	Slot = default.PendingSwitchSlot;
+	default.PendingSwitchSlot = -1;
+	ForwardSwitch(Slot, default.PendingSwitchInitiative, default.PendingSwitchIndex, default.PendingSwitchFlags, Why);
+}
+
+// Host: a guest's "CoopSwitchTurn" for another guest goes on to that guest. The host watches that guest's turn from
+// here on, so it takes the group over if that guest leaves during it (CoopTacticalRuleset.OnGuestDisconnected), and
+// takes it over at once if that guest has left already: nobody else would play it.
+static function ForwardSwitch(int Slot, int InitiativeID, int Index, int Flags, string Why)
+{
+	local CoopTacticalRuleset Rules;
+
+	Rules = CoopTacticalRuleset(`TACTICALRULES);
+	if (Rules != none)
+	{
+		Rules.WatchingSlot = Slot;
+		Rules.HandedInitiativeID = InitiativeID;
+		Rules.HandoverIndex = Index;
+		Rules.HandoverFlags = Flags;
+		if (class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+		{
+			`log(Why $ ": player" @ Slot @ "has left: the host takes over initiative" @ InitiativeID,, 'CoopHandoff');
+			Rules.OnGuestDisconnected(Slot);
+			return;
+		}
+	}
 	class'CoopTacticalKismet'.static.Send();    // the kismet state the host applied from the guest that handed over
-	SendSwitchTurn(default.PendingSwitchSlot, default.PendingSwitchInitiative, default.PendingSwitchIndex, default.PendingSwitchFlags);
-	`log(Why $ ": forwarded switch to player" @ default.PendingSwitchSlot,, 'CoopHandoff');
+	SendSwitchTurn(Slot, InitiativeID, Index, Flags);
+	`log(Why $ ": forwarded switch to player" @ Slot,, 'CoopHandoff');
+}
+
+// Host (CoopLink): the connection closes for a mission's build or its return. No guest answers a relay of the old
+// mission's frames any more, and a list left waiting would take the guests' acks of the next mission's first handoff.
+static function ForgetRelay()
+{
+	if (default.RelayAckSlots.Length > 0 || default.bRelayPending || default.PendingSwitchSlot >= 0)
+	{
+		`log("host: relay dropped with the connection: acks missing" @ class'CoopLink'.static.SlotList(default.RelayAckSlots)
+			@ "pending=" $ class'CoopHarness'.static.BoolStr(default.bRelayPending) @ "held switch to player" @ default.PendingSwitchSlot,, 'CoopHandoff');
+	}
+	default.RelayAckSlots.Length = 0;
+	default.bRelayPending = false;
 	default.PendingSwitchSlot = -1;
 }
 
@@ -441,7 +493,8 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 	// (the sender gets them back too and simply acknowledges)
 	// Sent on the next tick, not from inside this receive callback: sent from here, only the guest that sent
 	// the frames got them back and the other guest never did (run mission3-20261112-185409).
-	if (!class'CoopRole'.static.IsGuest() && class'CoopRole'.default.ConnectedSlots.Length > 1)
+	// Frames that end the mission are not forwarded: the host runs the end and closes the connection for the return.
+	if (!class'CoopRole'.static.IsGuest() && class'CoopRole'.default.ConnectedSlots.Length > 1 && (Rules == none || !Rules.bRemoteEnded))
 	{
 		default.RelayAckSlots = class'CoopRole'.default.ConnectedSlots;
 		default.bRelayPending = true;
@@ -554,10 +607,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	if (Command == "CoopHistoryAck")
 	{
-		if (default.RelayAckSlots.Length > 0 && !class'CoopRole'.static.IsGuest())
+		// an ack for the host's relay, not for a handoff of its own, from a guest the relay still waits for
+		Slot = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : -1;
+		if (!class'CoopRole'.static.IsGuest() && (default.RelayAckSlots.Find(Slot) != INDEX_NONE || default.RelayAckSlots.Find(-1) != INDEX_NONE))
 		{
-			// an ack for the host's relay, not for a handoff of its own
-			Slot = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : -1;
 			if (TakeAck(default.RelayAckSlots, Slot))
 			{
 				ForwardPendingSwitch("relay acknowledged");
@@ -598,8 +651,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			}
 			else
 			{
-				class'CoopTacticalKismet'.static.Send();
-				SendSwitchTurn(Slot, InitiativeID, Index, Flags);
+				ForwardSwitch(Slot, InitiativeID, Index, Flags, "switch from a guest");
 			}
 			return;
 		}

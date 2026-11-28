@@ -142,6 +142,7 @@ static function HostCloseForMission(optional string MissionName)
 	default.bMissionRunning = false;
 	default.bMissionHistorySent = false;
 	default.MissionSlots.Length = 0;
+	class'CoopTacticalNet'.static.ForgetRelay();
 	if (!default.bCloseForMissionBuild || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
 		|| !`XCOMNETMANAGER.HasServerConnection())
 	{
@@ -193,6 +194,7 @@ static function HostCloseForReturn()
 	local int Slot;
 
 	default.bMissionRunning = false;
+	class'CoopTacticalNet'.static.ForgetRelay();
 	if (!class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest() || !`XCOMNETMANAGER.HasServerConnection())
 	{
 		return;
