@@ -15,6 +15,9 @@ struct HarnessStep
 
 var config string InstanceTag;
 var config array<HarnessStep> Steps;
+// test runs: CoopCutsceneSkip skips movies and mission matinees on every map (coopkit sets it unless a scenario
+// keeps its cutscenes)
+var config bool bSkipCutscenes;
 
 // config only so default.NextStep may be written: it carries progress across map loads (never saved)
 var config int NextStep;
@@ -62,6 +65,10 @@ event PostBeginPlay()
 		@ "historyFrames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopHarness');    // does a guest keep its history on the main menu?
 	TestEvent("ready", JNum("step", NextStep) $ "," $ JStr("map", WorldInfo.GetMapName()));
 	ScheduleNext(true);
+	if (bSkipCutscenes && Steps.Length > 0)
+	{
+		class'CoopCutsceneSkip'.static.EnsureSpawned(self);
+	}
 }
 
 function float WallSeconds()

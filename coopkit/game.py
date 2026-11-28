@@ -57,9 +57,10 @@ def replace_file(path: Path, text: str) -> None:
 EXTRA_MOD_PREFIX = "CoopDummy"
 
 
-def prepare(copy: Copy, mod_package: Path, steps: list[str], extra_mods: list[str] = ()) -> None:
+def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = ()) -> None:
     """Install the mod package, make it the only active mod besides extra_mods, and give the harness its steps.
-    extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed and active as well."""
+    cutscenes: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed and active
+    as well."""
     if copy.mod.exists():
         shutil.rmtree(copy.mod)
     shutil.copytree(mod_package, copy.mod)
@@ -75,7 +76,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], extra_mods: list[st
     active = "".join(f"ActiveMods={m}\n" for m in [MOD, *extra_mods])
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
-    write_steps(copy, steps)
+    write_steps(copy, steps, cutscenes)
 
 
 def remove_extra_mods(copy: Copy) -> None:
@@ -83,9 +84,10 @@ def remove_extra_mods(copy: Copy) -> None:
         shutil.rmtree(folder)
 
 
-def write_steps(copy: Copy, steps: list[str]) -> None:
-    """steps: "delay|command" lines; a command starting with '@' is a harness command, any other a console command."""
-    lines = [f"[{MOD}.CoopHarness]", f'InstanceTag="{copy.tag}"']
+def write_steps(copy: Copy, steps: list[str], cutscenes: bool) -> None:
+    """steps: "delay|command" lines; a command starting with '@' is a harness command, any other a console command.
+    cutscenes: the copy plays the game's cutscenes; otherwise its harness skips them (CoopCutsceneSkip)."""
+    lines = [f"[{MOD}.CoopHarness]", f'InstanceTag="{copy.tag}"', f"bSkipCutscenes={str(not cutscenes).lower()}"]
     for step in steps:
         delay, cmd = step.split("|", 1)
         float(delay)
