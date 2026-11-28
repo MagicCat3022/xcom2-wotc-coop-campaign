@@ -189,6 +189,24 @@ uv run pytest -k facility           # one scenario
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
   finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
   its campaign fingerprint equals the sender's).
+- Saved campaigns (fixtures) spare a test the hours of play a long campaign takes. A fixture
+  is a host's save in `<workspace>\fixtures\<name>`, with `fixture.json` beside it (missions,
+  history size, frames, fingerprint, commit, date). `test_soak<N>` keeps `soak<N>` when it
+  passes; a newer run replaces it. `Scenario(fixtures={"A": name})` puts it in that copy's
+  SaveData before the launch, and the host loads it with `@loadfile {fixture}`.
+  `test_fixture_join[<name>]` loads one, a new guest joins, and both play one more mission;
+  it is skipped when the fixture does not exist. By hand:
+
+  ```powershell
+  uv run python -m coopkit.fixtures list
+  uv run python -m coopkit.fixtures install soak4 test-install-c   # then the step @loadfile save_Fixture soak4
+  ```
+
+- A save's ID is its position among the SaveData file names in name order, not a number of
+  its own: `save_Save 103` comes before `save_Save 98`. `@loadfile <file>` loads a file by
+  name; in a restart's steps `{saved}` names the save the first process made last.
+  `@loadnewest` loads the Load screen's top entry, as a player does; that order has minutes
+  only, so a save and an autosave made in the same minute come in either order.
 - Test copies are hard-link clones of `clean-reference`; files under `Config` and `Mods` are
   copied, since the game and the runner rewrite them. All run with `-nohomedir`, so saves,
   config and logs stay inside the copies. `preflight.ps1` checks `clean-reference` against

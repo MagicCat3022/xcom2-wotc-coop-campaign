@@ -15,7 +15,7 @@ from pathlib import Path
 
 import psutil
 
-from coopkit import game
+from coopkit import fixtures, game
 from coopkit.lab import TAGS, lease, workspace
 
 READY_SECONDS = 60
@@ -36,10 +36,14 @@ class Scenario:
     rejoin: copy tag -> steps for a second process of that copy. Once the first process logs "done" it is
     killed without a clean disconnect (like a crash), and the second one starts with these steps.
     restart: copy tag -> steps for a second process of that copy, started once the first one has exited by
-    itself (its last step is "@quit").
+    itself (its last step is "@quit"). "{saved}" in them becomes the file of the save the first process made last
+    ("@loadfile {saved}"): the Load screen's time order (@loadnewest) has minutes only, and a save made in the same
+    minute as an autosave can come after it.
     start_after: copy tag -> (other copy tag, line): that copy's last process (its second one, if it has one, else
     its first) starts only once the other copy's last process has logged this line too. It orders starts.
     extra_mods: copy tag -> names of empty mods ("CoopDummy...") active in that copy for this run only.
+    fixtures: copy tag -> name of a saved campaign (coopkit.fixtures) put in that copy's SaveData before the launch;
+    "{fixture}" in that copy's steps becomes its file name there ("@loadfile {fixture}").
     apart: copies left out of the final fingerprint comparison (a refused guest ends without the campaign)."""
 
     steps: dict[str, list[str]]
@@ -47,6 +51,7 @@ class Scenario:
     restart: dict[str, list[str]] = field(default_factory=dict)
     start_after: dict[str, tuple[str, str]] = field(default_factory=dict)
     extra_mods: dict[str, list[str]] = field(default_factory=dict)
+    fixtures: dict[str, str] = field(default_factory=dict)
     apart: tuple[str, ...] = ()
     timeout: float = 300
 
@@ -203,15 +208,20 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     # unique even when two worktrees run the same test in the same second
     outdir = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{name}-", dir=runs))
     with lease(len(tags)) as held:
-        fmt = lambda steps: [s.replace("{port}", str(held.port)) for s in steps]
         copies = {c.tag: c for c in held.copies}
         procs = {}
         logs: dict[str, str] = {}
+        installed: dict[str, str] = {}   # copy tag -> its fixture's file name
+        saved: dict[str, str] = {}       # copy tag -> the file of its first process's last save
+        fmt = lambda tag, steps: [s.replace("{port}", str(held.port)).replace("{fixture}", installed.get(tag, "{fixture}"))
+                                  .replace("{saved}", saved.get(tag, "{saved}")) for s in steps]
         peaks = _MemoryPeaks(procs)
         peaks.start()
         try:
+            for tag, name in scenario.fixtures.items():
+                installed[tag] = fixtures.install(copies[tag].game, name)
             for tag, c in copies.items():
-                game.prepare(c, mod_package, fmt(scenario.steps[tag]), scenario.extra_mods.get(tag, []))
+                game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.extra_mods.get(tag, []))
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
             # running process once it is done, "restart" waits for it to exit, "first" starts the copy)
             second = {tag: (steps, "rejoin") for tag, steps in scenario.rejoin.items()}
@@ -241,7 +251,10 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     game.stop(procs[tag])
                     logs[f"{tag}1"] = game.read_log(c)
                     peaks.rename(tag, f"{tag}1")
-                    game.write_steps(c, fmt(steps))
+                    slots = fixtures.SAVE_LINE.findall(logs[f"{tag}1"])
+                    if slots and any("{saved}" in s for s in steps):
+                        saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
+                    game.write_steps(c, fmt(tag, steps))
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2")
                 if second:
                     time.sleep(2)

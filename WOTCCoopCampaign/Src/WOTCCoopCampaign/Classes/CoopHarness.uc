@@ -246,6 +246,10 @@ function PollWait()
 	{
 		bMet = class'CoopJoin'.default.bRefused;
 	}
+	else if (WaitKind == 'Marks')
+	{
+		bMet = class'CoopHarnessNet'.default.MarkCount >= WaitArg;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -481,6 +485,15 @@ function RunHarnessCommand(string Cmd)
 		// host: exactly N guests are on the Avenger with the current campaign (0: every guest has left)
 		StartWait('Guests', int(Mid(Cmd, 11)));
 	}
+	else if (Left(Cmd, 10) ~= "waitmarks ")
+	{
+		// guest: N batches of a history have arrived (the host's "CoopHistoryMark" after each)
+		StartWait('Marks', int(Mid(Cmd, 10)));
+	}
+	else if (Cmd ~= "indata")
+	{
+		InData();
+	}
 	else if (Cmd ~= "waitrefused")
 	{
 		// either side: the mod check refused a join (the guest's own, or one on the host)
@@ -626,6 +639,18 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "loadnewest tactical")
 	{
 		LoadNewest(true);    // only saves made inside a mission
+	}
+	else if (Left(Cmd, 9) ~= "loadfile ")
+	{
+		LoadFile(Mid(Cmd, 9));
+	}
+	else if (Cmd ~= "loadscreen")
+	{
+		`PRESBASE.UILoadScreen();
+	}
+	else if (Cmd ~= "loadscreenpick")
+	{
+		LoadScreenPick();
 	}
 	else if (Left(Cmd, 5) ~= "load ")
 	{
@@ -1087,16 +1112,19 @@ function InputAccept(string Text)
 	`log("inputaccept: no input dialog open",, 'CoopHarness');
 }
 
-// Loads the newest save of this copy (highest save ID), e.g. from the main menu after a restart.
-// The ID comes from the file name, as the game's Load screen takes it (UISaveGame.GetSaveID: SaveNameToID); the log
-// names the header's own ID beside it, since the list can pair a header with another file once IDs pass 99.
+// Loads the newest save of this copy, e.g. from the main menu after a restart: the top entry of the game's Load
+// screen, which sorts the list by time (UILoadGame: SortSavedGameListByTimestamp, newest first).
+// A save's ID is no number of its own: the engine numbers the save files in the order of their names in SaveData
+// (header SaveID and SaveNameToID alike), so "save_Save 103" comes before "save_Save 98", and the highest ID is the
+// last name, not the newest save.
 function LoadNewest(bool bTacticalOnly)
 {
 	local array<OnlineSaveGame> Saves;
 	local SaveGameHeader Header;
-	local int i, Best, SaveID;
+	local int i, Best;
 
 	`ONLINEEVENTMGR.GetSaveGames(Saves);
+	`ONLINEEVENTMGR.SortSavedGameListByTimestamp(Saves);
 	Best = -1;
 	for (i = 0; i < Saves.Length; i++)
 	{
@@ -1105,12 +1133,12 @@ function LoadNewest(bool bTacticalOnly)
 			continue;
 		}
 		Header = Saves[i].SaveGames[0].SaveGameHeader;
-		SaveID = `ONLINEEVENTMGR.SaveNameToID(Saves[i].Filename);
-		`log("save id=" $ SaveID @ "headerID=" $ Header.SaveID @ "tactical=" $ BoolStr(Header.bIsTacticalSave) @ "ironman=" $ BoolStr(Header.bIsIronman)
-			@ "auto=" $ BoolStr(Header.bIsAutosave) @ "turn=" $ Header.Turn @ "time=" $ Header.Time,, 'CoopHarness');
-		if ((!bTacticalOnly || Header.bIsTacticalSave) && SaveID > Best)
+		`log("save id=" $ `ONLINEEVENTMGR.SaveNameToID(Saves[i].Filename) @ "file=" $ Saves[i].Filename
+			@ "tactical=" $ BoolStr(Header.bIsTacticalSave) @ "ironman=" $ BoolStr(Header.bIsIronman)
+			@ "auto=" $ BoolStr(Header.bIsAutosave) @ "turn=" $ Header.Turn @ "time=" $ Repl(Header.Time, Chr(10), " "),, 'CoopHarness');
+		if (Best < 0 && (!bTacticalOnly || Header.bIsTacticalSave))
 		{
-			Best = SaveID;
+			Best = i;
 		}
 	}
 	if (Best < 0)
@@ -1119,12 +1147,102 @@ function LoadNewest(bool bTacticalOnly)
 		return;
 	}
 	ClearShellLiveDelegates();
-	LoadSlot(Best);
+	LoadEntry(Saves[Best]);
+}
+
+// "@loadfile save_Fixture soak4": loads the save in this file of SaveData.
+function LoadFile(string FileName)
+{
+	local array<OnlineSaveGame> Saves;
+	local int i;
+
+	`ONLINEEVENTMGR.GetSaveGames(Saves);
+	for (i = 0; i < Saves.Length; i++)
+	{
+		if (Saves[i].SaveGames.Length > 0 && Saves[i].Filename ~= FileName)
+		{
+			ClearShellLiveDelegates();
+			LoadEntry(Saves[i]);
+			return;
+		}
+	}
+	`log("loadfile" @ FileName @ "not found among" @ Saves.Length @ "saves",, 'CoopHarness');
+}
+
+// The ID comes from the file name right before the load, as the Load screen takes it (UILoadGame.GetSaveID).
+function LoadEntry(OnlineSaveGame Save)
+{
+	local int SaveID;
+
+	SaveID = `ONLINEEVENTMGR.SaveNameToID(Save.Filename);
+	`log("load slot=" $ SaveID @ "file=" $ Save.Filename @ "time=" $ Repl(Save.SaveGames[0].SaveGameHeader.Time, Chr(10), " "),, 'CoopHarness');
+	`ONLINEEVENTMGR.LoadGame(SaveID, LoadDone);
+}
+
+// "@loadscreen", then "@loadscreenpick": what a player does on the main menu's Load screen. Logs the list in the
+// order the screen shows it and accepts the entry it selects when it opens, the top one.
+function LoadScreenPick()
+{
+	local UILoadGame Screen;
+	local SaveGameHeader Header;
+	local int i;
+
+	Screen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	if (Screen == none || Screen.m_iCurrentSelection < 0)
+	{
+		`log("loadscreenpick: no Load screen open, or its list is empty" @ (Screen == none ? "" : "(" $ Screen.m_arrSaveGames.Length @ "saves)"),, 'CoopHarness');
+		return;
+	}
+	for (i = 0; i < Screen.m_arrSaveGames.Length; i++)
+	{
+		Header = Screen.m_arrSaveGames[i].SaveGames[0].SaveGameHeader;
+		`log("loadscreen entry=" $ i @ "id=" $ Screen.GetSaveID(i) @ "file=" $ Screen.m_arrSaveGames[i].Filename
+			@ "desc=" $ Header.PlayerSaveDesc @ "time=" $ Repl(Header.Time, Chr(10), " "),, 'CoopHarness');
+	}
+	`log("loadscreen pick entry=" $ Screen.m_iCurrentSelection @ "id=" $ Screen.GetSaveID(Screen.m_iCurrentSelection)
+		@ "file=" $ Screen.m_arrSaveGames[Screen.m_iCurrentSelection].Filename,, 'CoopHarness');
+	ClearShellLiveDelegates();
+	Screen.OnAccept();
 }
 
 function LoadDone(bool bWasSuccessful)
 {
 	`log("load read ok=" $ BoolStr(bWasSuccessful),, 'CoopHarness');
+}
+
+// "@indata": the network manager's received pieces not yet applied (InGameData), one entry per data item
+// (OrderIndex): its type and piece count (TotalBunches), the pieces present and the range of their BunchOffset.
+function InData()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local array<int> Orders, Counts, Lows, Highs, Types, Totals;
+	local int i, Idx;
+	local string S;
+
+	NetMgr = `XCOMNETMANAGER;
+	for (i = 0; i < NetMgr.InGameData.Length; i++)
+	{
+		Idx = Orders.Find(NetMgr.InGameData[i].OrderIndex);
+		if (Idx == INDEX_NONE)
+		{
+			Idx = Orders.Length;
+			Orders.AddItem(NetMgr.InGameData[i].OrderIndex);
+			Types.AddItem(int(NetMgr.InGameData[i].GameDataType));
+			Totals.AddItem(NetMgr.InGameData[i].TotalBunches);
+			Counts.AddItem(0);
+			Lows.AddItem(NetMgr.InGameData[i].BunchOffset);
+			Highs.AddItem(NetMgr.InGameData[i].BunchOffset);
+		}
+		Counts[Idx] = Counts[Idx] + 1;
+		Lows[Idx] = Min(Lows[Idx], NetMgr.InGameData[i].BunchOffset);
+		Highs[Idx] = Max(Highs[Idx], NetMgr.InGameData[i].BunchOffset);
+	}
+	for (i = 0; i < Orders.Length && i < 12; i++)
+	{
+		S @= "order" @ Orders[i] @ "type" @ Types[i] $ ":" @ Counts[i] @ "of" @ Totals[i] @ "pieces, offsets" @ Lows[i] $ "-" $ Highs[i] $ ";";
+	}
+	`log("indata pieces=" $ NetMgr.InGameData.Length @ "items=" $ Orders.Length @ "out=" $ NetMgr.OutGameData.Length
+		@ "marks=" $ class'CoopHarnessNet'.default.MarkCount @ "history=" $ BoolStr(class'CoopLink'.default.bHistorySinceJoin) $ ":" $ S,, 'CoopHarness');
 }
 
 // Follows the previous-version links (PreviousHistoryFrameIndex) of the HQ and every crew

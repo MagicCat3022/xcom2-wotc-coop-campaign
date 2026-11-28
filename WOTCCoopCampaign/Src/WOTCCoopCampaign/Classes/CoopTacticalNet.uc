@@ -157,6 +157,49 @@ static function bool HoldSend(string Kind)
 	return true;
 }
 
+// Host (CoopHistoryPacer.ConnectionClosed): a paced history send was dropped because a connection closed. A campaign or
+// mission history that guests have not acknowledged goes out again on the held-send path: once every connection is an
+// approved guest, and to nobody when no connection is left.
+static function TransferDropped()
+{
+	local string Kind;
+
+	if (default.MissionAckSlots.Length > 0)
+	{
+		Kind = "mission";
+	}
+	else if (default.CampaignAckSlots.Length > 0)
+	{
+		Kind = "campaign";
+	}
+	if (Kind == "" || default.HeldSend != "")
+	{
+		return;
+	}
+	default.HeldSend = Kind;
+	`log("host: the" @ Kind @ "history transfer was dropped: it goes out again to the guests still connected",, 'CoopHandoff');
+	class'CoopLinkTimer'.static.Ensure();
+}
+
+// Guest ("CoopHistoryDropped"): the host stopped the history it was sending and sends it again. The pieces of it that
+// arrived wait in InGameData for the rest, which never comes; the new send's pieces would queue behind them.
+static function DropPartialHistory()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local int i, Removed;
+
+	NetMgr = `XCOMNETMANAGER;
+	for (i = NetMgr.InGameData.Length - 1; i >= 0; i--)
+	{
+		if (NetMgr.InGameData[i].GameDataType == eGDT_History || NetMgr.InGameData[i].GameDataType == eGDT_HistoryDelta)
+		{
+			NetMgr.InGameData.Remove(i, 1);
+			Removed++;
+		}
+	}
+	`log("guest: the host dropped the history it was sending: removed" @ Removed @ "pieces of it; it comes again",, 'CoopHandoff');
+}
+
 // CoopLink.Tick, host: the held history goes out once every connection is a guest whose mods matched. A coalesced
 // join send still due (CoopLink.bJoinSendPending) sends it for every join instead.
 static function SendHeld()
@@ -426,6 +469,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Mark = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		class'CoopHistoryPacer'.static.OnMarkAck(Mark, Slot);
+		return;
+	}
+	if (Command == "CoopHistoryDropped")
+	{
+		if (class'CoopRole'.static.IsGuest())
+		{
+			DropPartialHistory();
+		}
 		return;
 	}
 	if (Command == "CoopMissionHistoryAck" && !class'CoopRole'.static.IsGuest())

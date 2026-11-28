@@ -218,11 +218,15 @@ static function OnMarkAck(int AckMark, int Slot)
 // The transfer then waited for good, and every whole send after it queued up behind it (lategame_soak 2026-11-28: the
 // guest's connection timed out during the 98 s post-mission movie and reconnected in the same frame; the next campaign
 // send sat behind it, 39,562 pieces held, until the guest's watchdog gave up 150 s later). The released pieces still
-// queued are the middle of that history: a new connection must not get them. Guests still connected lose the rest of
-// this history too; they get the next whole send.
+// queued are the middle of that history: a new connection must not get them.
+// Guests still connected hold the first part of this history and wait for the rest (guestquits 2026-11-28: one send
+// to two guests, one quit after 5 batches; the other kept those 2,560 of 21,190 pieces in InGameData and reconnected
+// when its watchdog gave up, 150 s later). "CoopHistoryDropped" tells them to throw that part away; it follows every
+// piece already handed to their channel. Then the history goes out again (CoopTacticalNet.TransferDropped).
 static function ConnectionClosed()
 {
 	local XComGameStateNetworkManager NetMgr;
+	local array<byte> Params;
 	local int Released;
 
 	if (!Active())
@@ -237,6 +241,8 @@ static function ConnectionClosed()
 	`log("history transfer dropped: a connection closed;" @ default.Held.Length @ "pieces held," @ Released
 		@ "released pieces removed from the queue",, 'CoopHandoff');
 	EndTransfer();
+	NetMgr.SendRemoteCommand("CoopHistoryDropped", Params);
+	class'CoopTacticalNet'.static.TransferDropped();
 }
 
 static function EndTransfer()
