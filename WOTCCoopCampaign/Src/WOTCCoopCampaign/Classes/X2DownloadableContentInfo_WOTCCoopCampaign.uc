@@ -16,18 +16,39 @@ static event InstallNewCampaign(XComGameState StartState)
 // (CoopLink explains why).
 static event OnPreMission(XComGameState StartGameState, XComGameState_MissionSite MissionState)
 {
+	class'CoopLink'.static.HostCloseForMission(MissionLabel(MissionState));
+}
+
+// Tactical, host: a multi-part mission goes on to its next map (XComPlayerController.TransferToNewMission, which
+// the kismet's Transfer To New Mission calls; the final mission's lead-up goes on to the showdown). The start
+// state is built, the map travel follows. The next map is built as a launched mission is, without a connection,
+// and the guests come back and load it (CoopTacticalNet.LoadMissionAsWatcher opens BattleData.m_strMapCommand;
+// TransferToNewMission sets only MapData.PlotMapName).
+static event ModifyTacticalTransferStartState(XComGameState TransferStartState)
+{
+	local XComGameState_BattleData BattleData;
+
+	foreach TransferStartState.IterateByClassType(class'XComGameState_BattleData', BattleData)
+	{
+		BattleData.m_strMapCommand = "open" @ BattleData.MapData.PlotMapName $ "?game=XComGame.XComTacticalGame";
+		class'CoopLink'.static.HostCloseForMission(MissionLabel(XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(BattleData.m_iMissionID))));
+	}
+}
+
+// "Operation Iron Shroud - Guerrilla Op" for the guests' loading screen
+static function string MissionLabel(XComGameState_MissionSite MissionState)
+{
 	local string MissionName;
 
 	if (MissionState != none)
 	{
-		// "Operation Iron Shroud - Guerrilla Op" for the guests' loading screen
 		MissionName = MissionState.GeneratedMission.BattleOpName;
 		if (MissionState.GetMissionDescription() != "")
 		{
 			MissionName $= (MissionName == "" ? "" : " - ") $ MissionState.GetMissionDescription();
 		}
 	}
-	class'CoopLink'.static.HostCloseForMission(MissionName);
+	return MissionName;
 }
 
 static event OnPostTemplatesCreated()

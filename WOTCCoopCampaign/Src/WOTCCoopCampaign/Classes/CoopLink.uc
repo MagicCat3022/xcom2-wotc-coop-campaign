@@ -12,7 +12,8 @@
 //           mission intro are single-player only. With the server open the test mission had
 //           "alien=0"; with it closed before launch, the same kind of mission had "alien=6".
 //
-//           Host:  OnPreMission (strategy, just before the map travel) -> remember which guests
+//           Host:  OnPreMission (strategy, just before the map travel), or ModifyTacticalTransferStartState (a
+//                  multi-part mission's next map) -> remember which guests
 //                  were connected, close the server -> the mission is built as single player ->
 //                  first unit actions (CoopTacticalRuleset) -> reopen the server on the same port ->
 //                  guests reconnect -> once every guest that was connected at launch is back (or
@@ -131,7 +132,8 @@ static function HostLoadedGame(string Where)
 	class'CoopMenu'.static.HostFromAvenger();
 }
 
-// X2DownloadableContentInfo.OnPreMission: the start state is built, the map travel follows.
+// X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
+// travel follows.
 static function HostCloseForMission(optional string MissionName)
 {
 	local int Slot;

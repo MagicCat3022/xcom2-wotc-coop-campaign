@@ -8,11 +8,14 @@ end, the guest comes back to the Avenger, and a fingerprint barrier that survive
 
 The final mission (the fortress lead-up, GP_FortressLeadup) ends the campaign: after the win, or the loss, both
 copies are on the Avenger with the campaign over, then each plays the game's end sequence (@finale: the end-game
-stats, the credits, the main menu). test_finaltransfer goes on from the lead-up to the fortress (GP_Fortress) as
-the lead-up's scripts do, and wins there; test_doomloss loses the campaign on the Geoscape (the doom timer's loss).
+stats, the credits, the main menu). test_finaltransfer goes on from the lead-up to the showdown
+(GP_FortressShowdown) by the lead-up's own kismet action, and wins there; test_doomloss loses the campaign on the
+Geoscape (the doom timer's loss).
 """
 import re
 import shutil
+
+import pytest
 
 from coopkit.lab import PAIRS, workspace
 from coopkit.runner import RunResult, Scenario
@@ -111,18 +114,28 @@ def after(text: str, line: str) -> str:
     return text[text.find(line):] if line in text else ""
 
 
-def play_finale(play, won: bool, transfer: bool = False) -> None:
+def play_finale(play, won: bool, transfer: str = "") -> None:
     # After the mission the host returns to the Avenger with the campaign over and opens the end-game stats; the
     # guest rejoins, enters the Avenger with that campaign and opens the same screen. Once both have the same
     # campaign each plays the end sequence: stats pages, credits, their Back button, the main menu. The guest
     # starts 60 s later, so the host leaves while the guest is still on its stats.
-    # transfer: after the lead-up's rounds the host goes on to the fortress itself (GP_Fortress, the mission's
-    # second map), where both play one more round before the end.
+    # transfer ("host" or "guest"): after the lead-up's rounds the player whose turn it is goes on to the showdown
+    # (GP_FortressShowdown, the mission's second map) by the lead-up's own kismet action, where both play one more
+    # round before the end.
     host, guest = mission_rounds([], "MissionSource_Final")
-    if transfer:
-        host += ["1|@markloaded", "1|@transfer GP_Fortress", "1|@waitmapchange", "1|@waittactical", "1|@waitmyturn",
-                 "1|@waitloadedsince 1", "1|@objectives", "1|@groups", "2|@endturn", "1|@waitmyturn"]
+    showdown_round = ["1|@waittactical", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@objectives", "1|@groups",
+                      "2|@endturn", "1|@waitmyturn"]
+    if transfer == "host":
+        # 10 s into the host's turn, as a player completes the lead-up: the turn's autosave is written by then. A
+        # transfer 2 s into the turn, while that save was written, once crashed the showdown's load (UnGame.cpp:3107,
+        # "World CIN_Viper.TheWorld not cleaned up by garbage collection!")
+        host += ["1|@markloaded", "10|@transfer"] + showdown_round
         guest += ["1|@waitmyturn", "2|@endturn"]
+    elif transfer == "guest":
+        # the host hands its turn to the guest and waits on the lead-up until the guest's transfer moves it on; the
+        # guest's last action of the turn completes the lead-up (its soldiers have no action left)
+        host += ["1|@markloaded", "2|@endturn", "1|@waitmapchange"] + showdown_round
+        guest += ["1|@waitmyturn", "1|@transfer spent", "1|@waittactical", "1|@waitmyturn", "2|@endturn"]
     end_mission = ["1|@markloaded", "1|@winmission"] if won else ["1|@markloaded", "1|EndBattle false"]
     host += end_mission + ["1|@waitstrategy", "1|@victory", "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo",
                            "2|@finale"]
@@ -141,17 +154,31 @@ def play_finale(play, won: bool, transfer: bool = False) -> None:
     also = [f"guest after its end screens opened: {line}" for line in ("lost the host", "guest: connecting to",
                                                                         "guest: leaving the Avenger")
             if line in guest_end]
-    if guest_turns(result) != ROUNDS + transfer:
-        also.append(f"guest ended {guest_turns(result)} turns, expected {ROUNDS + transfer}")
-    won_type = "GP_Fortress" if transfer else "GP_FortressLeadup"
+    if guest_turns(result) != ROUNDS + bool(transfer):
+        also.append(f"guest ended {guest_turns(result)} turns, expected {ROUNDS + bool(transfer)}")
+    won_type = "GP_FortressShowdown" if transfer else "GP_FortressLeadup"
     if won and WON.findall(result.logs["A"]) != [(won_type, "true")]:
         also.append(f"won {WON.findall(result.logs['A'])}, expected [('{won_type}', 'true')]")
     if len(shots) < 4:
         also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
+    # the guest's turn stops with its transfer: no turn end and no handoff before it loads the showdown
+    guest_sent = after(result.logs["B"], "on this machine's turn: sent to the host")
+    guest_left = guest_sent[:guest_sent.find("loading the host's mission as a watcher")]
+    if "handing over" in guest_left:
+        also.append("guest handed its turn over after its transfer")
+    # the lead-up's kismet action names the showdown; a guest that fires it hands it to the host, which builds the
+    # showdown, and the guest follows the host there (the showdown's only plot)
+    host_transfer = {"": [], "host": ["transfer to GP_FortressShowdown frames="],
+                     "guest": ["transfer to GP_FortressShowdown from player 1's turn: its frames are in",
+                               "transfer to GP_FortressShowdown frames="]}[transfer]
+    guest_transfer = ["transfer to GP_FortressShowdown on this machine's turn: sent to the host"] \
+        if transfer == "guest" else []
+    showdown = ["loading the host's mission as a watcher: open Plot_ALN_AvatarShowdown_01"] if transfer else []
     result.check({
-        "A": ["launch: fortress made available", "guests at launch: [1] single=true", "split moved=2"] + end,
+        "A": ["launch: fortress made available", "guests at launch: [1] single=true", "split moved=2"]
+             + host_transfer + end,
         "B": ["loading the host's mission as a watcher:", "guest: reconnected, given player 1",
-              "guest: the campaign is over"] + end,
+              "guest: the campaign is over"] + guest_transfer + showdown + end,
     }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
         also=also)
 
@@ -165,9 +192,11 @@ def test_finalmission_lost(play):
     play_finale(play, won=False)
 
 
-def test_finaltransfer(play):
-    # the lead-up's own way on: the kismet's Transfer To New Mission, made by the host on its turn
-    play_finale(play, won=True, transfer=True)
+@pytest.mark.parametrize("by", ["host", "guest"])
+def test_finaltransfer(play, by):
+    # the lead-up's own way on: the kismet's Transfer To New Mission, fired on the turn of the player who completes
+    # the lead-up (the host's or the guest's)
+    play_finale(play, won=True, transfer=by)
 
 
 def test_doomloss(play):

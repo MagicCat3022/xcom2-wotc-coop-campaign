@@ -571,6 +571,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Rules.OnRemoteMissionEnd(UICombatLoseType(Index), Flags != 0);
 	}
+	else if (Command == "CoopTransfer")
+	{
+		Rules.OnRemoteTransfer(RawParams);
+	}
 	else if (Command == "CoopSwitchTurn")
 	{
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
