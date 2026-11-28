@@ -43,6 +43,8 @@ var int ResumeInitiativeID, ResumeIndex, ResumeFlags;   // receiver: what the sw
 var int WatchingSlot;                  // the player whose turn this machine is watching (-1 = none)
 var int HandedInitiativeID;            // the initiative this machine handed over last
 var int StallSeconds;                  // taking over: seconds the replay has waited on a busy visualizer
+var bool bRemoteEndPending;            // host: a guest said the mission ended on its turn; its frames are on the way
+var bool bRemoteEnded;                 // host: those frames are in; the replay stops for the mission end
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence.
 function bool LocalPlaysXComTurn()
@@ -320,13 +322,76 @@ simulated state TurnPhase_UnitActions
 
 // Host: the mission is over; close the connection so the summary, after action and return run as
 // single player (CoopLink.HostCloseForReturn).
+// Guest: the mission ended on its own turn (its soldiers or the map's scripts ended it). The host owns the
+// campaign and runs the end: CoopGuestEndedMission hands it the frames.
 simulated state EndTacticalGame
 {
 	simulated event BeginState(name PreviousStateName)
 	{
+		if (class'CoopRole'.static.IsGuest() && HandoffActive())
+		{
+			GotoState('CoopGuestEndedMission');
+			return;
+		}
 		class'CoopLink'.static.HostCloseForReturn();
 		super.BeginState(PreviousStateName);
 	}
+}
+
+// Guest: send the host the end's loss type, then the frames with the end among them, and wait. The host's
+// return to the Avenger takes this machine off the map, as when the mission ends on the host's turn.
+simulated state CoopGuestEndedMission
+{
+Begin:
+	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+	class'CoopTacticalNet'.static.SendMissionEnd(LoseType, bPromptForRestart);
+	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	`log("mission ended on this machine's turn: frames sent to the host (" $ `XCOMNETMANAGER.OutGameData.Length
+		@ "pieces queued, loss type" @ LoseType $ ", restart prompt" @ bPromptForRestart $ ")",, 'CoopHandoff');
+	class'CoopHistoryPacer'.static.TakeOver();
+}
+
+// Host: "CoopMissionEnd" from the guest whose turn it is; the frames follow it.
+function OnRemoteMissionEnd(UICombatLoseType InLoseType, bool bInPromptForRestart)
+{
+	LoseType = InLoseType;
+	bPromptForRestart = bInPromptForRestart;
+	bRemoteEndPending = true;
+}
+
+// Host: the frames of a guest's turn are in. When that turn ended the mission, stop watching (once the
+// visualizer has shown the frames) and run the end here (EndReplay).
+function OnPartialHistory()
+{
+	local XComGameStateContext_TacticalGameRule Context;
+	local int i, StartIndex;
+
+	if (!bRemoteEndPending)
+	{
+		return;
+	}
+	bRemoteEndPending = false;
+	StartIndex = CachedHistory.FindStartStateIndex();
+	for (i = CachedHistory.GetNumGameStates() - 1; i > StartIndex; --i)
+	{
+		Context = XComGameStateContext_TacticalGameRule(CachedHistory.GetGameStateFromHistory(i).GetContext());
+		if (Context != none && Context.GameRuleType == eGameRule_TacticalGameEnd)
+		{
+			break;
+		}
+	}
+	if (i <= StartIndex)
+	{
+		`log("WARNING mission end announced, but the frames hold no end",, 'CoopHandoff');
+		return;
+	}
+	TacticalGameEndIndex = i;
+	`log("mission ended on player" @ WatchingSlot $ "'s turn: running its end here (end frame" @ i
+		$ ", loss type" @ LoseType $ ", restart prompt" @ bPromptForRestart $ ")",, 'CoopHandoff');
+	WatchingSlot = -1;
+	bRemoteEnded = true;
+	CoopReplay().RequestPauseReplay();    // -> EndReplay -> EndTacticalGame
+	WatchTakeover();
 }
 
 simulated state TurnPhase_CoopHandoff
@@ -410,6 +475,12 @@ simulated state PerformingReplay
 			VisualizationMgr.SetCurrentHistoryFrame(CachedHistory.GetNumGameStates() - 1);
 			VisualizationMgr.EnableBuildVisualization();
 			`log("taking over: visualization of new states enabled at frame" @ (CachedHistory.GetNumGameStates() - 1),, 'CoopHandoff');
+			if (bRemoteEnded)
+			{
+				bRemoteEnded = false;
+				GotoState('EndTacticalGame');
+				return;
+			}
 			bResumeAfterHandoff = true;
 			GotoState('TurnPhase_UnitActions');
 			return;

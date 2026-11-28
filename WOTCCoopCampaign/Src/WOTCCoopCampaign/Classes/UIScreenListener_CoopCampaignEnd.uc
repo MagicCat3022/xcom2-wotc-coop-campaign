@@ -3,7 +3,9 @@
 //  PURPOSE: The end of the campaign on a guest. After the final mission the host's Avenger opens the end-game
 //           stats (XGGeoscape: bXComFullGameVictory -> UIYouWin), whose close opens the credits, whose Back
 //           button ends the game. A guest enters the Avenger by the loaded-save path (CoopHeadquartersGame), which
-//           skips that branch, so it opens the same screen here once the Avenger is up. Campaign over also
+//           skips that branch; a campaign lost on the Geoscape (the doom timer: PlayerLossAction) reaches a guest
+//           as a merged frame, whose 'XComLoss' event runs only on the host. So the guest's Avenger checks the
+//           campaign's end flags every second and opens the same screen once one is set. Campaign over also
 //           means the host's departure after its credits is expected: CoopLink then neither reconnects nor
 //           leaves the guest's end screens (CampaignOver).
 //---------------------------------------------------------------------------------------
@@ -22,21 +24,25 @@ static function bool CampaignOver()
 
 event OnInit(UIScreen Screen)
 {
-	if (UIFacilityGrid(Screen) != none && class'CoopRoster'.static.GuestSide() && class'CoopRole'.static.CoopActive()
-		&& CampaignOver())
+	if (UIFacilityGrid(Screen) != none && class'CoopRoster'.static.GuestSide() && class'CoopRole'.static.CoopActive())
 	{
-		// a screen pushed from inside another screen's OnInit can end up under it
-		Screen.SetTimer(0.5f, false, nameof(OpenEndScreens), self);
+		// a timer, not a call: a screen pushed from inside another screen's OnInit can end up under it
+		Screen.SetTimer(1.0f, true, nameof(CheckCampaignEnd), self);
 	}
 }
 
-function OpenEndScreens()
+function CheckCampaignEnd()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComHQPresentationLayer HQPres;
 
 	HQPres = `HQPRES;
-	if (HQPres == none || HQPres.ScreenStack.GetFirstInstanceOf(class'UIEndGameStats') != none)
+	if (!CampaignOver() || HQPres == none)
+	{
+		return;
+	}
+	HQPres.ScreenStack.GetFirstInstanceOf(class'UIFacilityGrid').ClearTimer(nameof(CheckCampaignEnd), self);
+	if (HQPres.ScreenStack.GetFirstInstanceOf(class'UIEndGameStats') != none)
 	{
 		return;
 	}

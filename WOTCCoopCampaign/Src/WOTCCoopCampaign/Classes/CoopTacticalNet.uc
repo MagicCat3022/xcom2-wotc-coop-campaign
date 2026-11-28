@@ -73,6 +73,17 @@ static function SendSwitchTurn(int TargetSlot, int InitiativeID, int Index, int 
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSwitchTurn", Params);
 }
 
+// Guest, the mission ended on its turn: the loss type of the end (X2TacticalGameRuleset.EndBattle sets it on the
+// machine that ends the battle), ahead of the frames.
+static function SendMissionEnd(UICombatLoseType LoseType, bool bPromptForRestart)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(LoseType, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bPromptForRestart ? 1 : 0, Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopMissionEnd", Params);
+}
+
 // CoopLink.Tick, host: forward the frames a guest sent to every guest.
 // As a full history, not a partial one: a partial history carries the size and hash of the history it builds
 // on ("base"), and once the host has applied guest 1's partial history its base is guest 1's newest frame,
@@ -360,6 +371,8 @@ static function ForwardPendingSwitch(string Why)
 
 function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager EventManager)
 {
+	local CoopTacticalRuleset Rules;
+
 	if (class'CoopJoin'.static.RefusedHere())
 	{
 		`log("partial history ignored: this join's mods differ from the host's",, 'CoopHandoff');
@@ -375,6 +388,11 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 	`log("partial history received frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
 	SendHistoryAck();
 	class'CoopListenerRepair'.static.RepairAll("partial history");
+	Rules = CoopTacticalRuleset(`TACTICALRULES);
+	if (Rules != none && !class'CoopRole'.static.IsGuest())
+	{
+		Rules.OnPartialHistory();
+	}
 	// 3-4 players: guests connect only to the host, so the host forwards a guest's frames to every guest
 	// (the sender gets them back too and simply acknowledges)
 	// Sent on the next tick, not from inside this receive callback: sent from here, only the guest that sent
@@ -495,6 +513,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			return;
 		}
 		Rules.OnHistoryAck();
+	}
+	else if (Command == "CoopMissionEnd")
+	{
+		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Rules.OnRemoteMissionEnd(UICombatLoseType(Index), Flags != 0);
 	}
 	else if (Command == "CoopSwitchTurn")
 	{
