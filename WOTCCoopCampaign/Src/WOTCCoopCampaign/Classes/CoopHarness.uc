@@ -1008,7 +1008,7 @@ function LoadSlot(int SaveID)
 	`ONLINEEVENTMGR.GetSaveGames(Saves);
 	for (i = 0; i < Saves.Length; i++)
 	{
-		if (Saves[i].SaveGames.Length > 0 && Saves[i].SaveGames[0].SaveGameHeader.SaveID == SaveID)
+		if (Saves[i].SaveGames.Length > 0 && `ONLINEEVENTMGR.SaveNameToID(Saves[i].Filename) == SaveID)
 		{
 			`log("load slot=" $ SaveID @ "file=" $ Saves[i].Filename @ "time=" $ Saves[i].SaveGames[0].SaveGameHeader.Time,, 'CoopHarness');
 			`ONLINEEVENTMGR.LoadGame(SaveID, LoadDone);
@@ -1088,11 +1088,13 @@ function InputAccept(string Text)
 }
 
 // Loads the newest save of this copy (highest save ID), e.g. from the main menu after a restart.
+// The ID comes from the file name, as the game's Load screen takes it (UISaveGame.GetSaveID: SaveNameToID); the log
+// names the header's own ID beside it, since the list can pair a header with another file once IDs pass 99.
 function LoadNewest(bool bTacticalOnly)
 {
 	local array<OnlineSaveGame> Saves;
 	local SaveGameHeader Header;
-	local int i, Best;
+	local int i, Best, SaveID;
 
 	`ONLINEEVENTMGR.GetSaveGames(Saves);
 	Best = -1;
@@ -1103,11 +1105,12 @@ function LoadNewest(bool bTacticalOnly)
 			continue;
 		}
 		Header = Saves[i].SaveGames[0].SaveGameHeader;
-		`log("save id=" $ Header.SaveID @ "tactical=" $ BoolStr(Header.bIsTacticalSave) @ "ironman=" $ BoolStr(Header.bIsIronman)
+		SaveID = `ONLINEEVENTMGR.SaveNameToID(Saves[i].Filename);
+		`log("save id=" $ SaveID @ "headerID=" $ Header.SaveID @ "tactical=" $ BoolStr(Header.bIsTacticalSave) @ "ironman=" $ BoolStr(Header.bIsIronman)
 			@ "auto=" $ BoolStr(Header.bIsAutosave) @ "turn=" $ Header.Turn @ "time=" $ Header.Time,, 'CoopHarness');
-		if ((!bTacticalOnly || Header.bIsTacticalSave) && Header.SaveID > Best)
+		if ((!bTacticalOnly || Header.bIsTacticalSave) && SaveID > Best)
 		{
-			Best = Header.SaveID;
+			Best = SaveID;
 		}
 	}
 	if (Best < 0)

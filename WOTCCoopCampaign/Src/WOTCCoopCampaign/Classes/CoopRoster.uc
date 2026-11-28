@@ -327,6 +327,18 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	local int Slot, Colon;
 	local string PlayerText;
 
+	// Guest: a batch of a history arrived (CoopHistoryPacer marks every batch), so the host is sending: the join
+	// watchdog (CoopLink.JoinNoHistorySeconds) counts from the newest batch, not from the slot. A transfer can take
+	// longer than the watchdog's 150 s: lategame_size[64] 2026-11-28 sent 62 MB (105,524 pieces, about 600 a second);
+	// a watchdog counting from the slot cut it at 76,800 pieces twice, and each new join sent the whole history again.
+	if (Command == "CoopHistoryMark")
+	{
+		if (GuestSide() && class'CoopLink'.default.JoinedAt > 0)
+		{
+			class'CoopLink'.default.JoinedAt = class'CoopLink'.static.Now();
+		}
+		return;
+	}
 	if (Command == "CoopLoading" || Command == "CoopLoaded")
 	{
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
@@ -425,12 +437,16 @@ function OnConnectionClosed(int ConnectionIdx)
 	{
 		return;
 	}
+	class'CoopHistoryPacer'.static.ConnectionClosed();
 	default.LiveConnections = Max(0, default.LiveConnections - 1);
 	default.JoiningConnections = Min(default.JoiningConnections, default.LiveConnections);
 }
 
 // Host: hold merge batches (CoopSession.FlushBatch) from a guest's connection until it has loaded the Avenger with
-// the campaign: while it joins, while the campaign waits for its ack, and while it loads the map; at most 60 s.
+// the campaign: while it joins, while the campaign waits for its ack, and while it loads the map; at most 60 s after
+// the history transfer (CoopHistoryPacer) has ended. A merge sent while a transfer ran reached the guest amid the
+// history's pieces, and the guest never applied that history (busyjoin 2026-11-28: a 20 MB join took 61 s, the merge
+// went out at 60 s, the guest waited 150 s and reconnected). The transfer's length grows with the history.
 static function bool HoldMerges()
 {
 	local int Slot, Now;
@@ -441,7 +457,8 @@ static function bool HoldMerges()
 		default.HoldSince = 0;
 		return false;
 	}
-	bLoading = class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0 || default.JoiningConnections > 0;
+	bLoading = class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0 || default.JoiningConnections > 0
+		|| class'CoopHistoryPacer'.static.Active();
 	for (Slot = 1; Slot < default.LoadingFlags.Length; Slot++)
 	{
 		if (default.LoadingFlags[Slot] != 0 && class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)
@@ -463,6 +480,10 @@ static function bool HoldMerges()
 	{
 		default.HoldSince = Now;
 		`log("merges: held while a guest joins or loads the Avenger",, 'CoopRoster');
+	}
+	if (class'CoopHistoryPacer'.static.Active())
+	{
+		default.HoldSince = Now;
 	}
 	if (Now - default.HoldSince > 60 || Now < default.HoldSince)
 	{
