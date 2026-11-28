@@ -7,10 +7,13 @@ error messages (desync, crash, broken version chain), so both stay plain text ma
 import json
 import re
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+
+import psutil
 
 from coopkit import game
 from coopkit.lab import TAGS, lease, workspace
@@ -54,9 +57,24 @@ class RunResult:
     outdir: Path
     logs: dict[str, str]  # "A", "B", ...; a restarted or rejoined copy's first process is "B1"
     final: list[str]      # the logs of the processes still running at the end
+    games: dict[str, Path] = field(default_factory=dict)  # copy tag -> its XComGame folder (SaveData, Config)
+    peak_mb: dict[str, tuple[float, float]] = field(default_factory=dict)  # log key -> peak (working set, private) MB
 
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
+
+    def reload_problems(self, tag: str) -> list[str]:
+        """A copy's second process (tag) loaded the campaign its first process saved last: its first fingerprint
+        ("hist" event, logged after the load) is the one the first process logged with its "@save"."""
+        saved = re.findall(r"CoopHarness: save slot=(\d+) frames=(\d+) fp=(\S+)", self.logs.get(f"{tag}1", ""))
+        if not saved:
+            return [f"{tag}1: no save line"]
+        slot, frames, fp = saved[-1]
+        loaded = [e["fp"] for e in self.events(tag, "hist")]
+        if loaded[:1] != [fp]:
+            return [f"{tag}: the campaign loaded is not the one saved in slot {slot} ({frames} frames, fp {fp}); "
+                    f"first fingerprint after the load: {loaded[:1]}"]
+        return []
 
     def problems(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None,
                  match: dict[str, list[str]] | None = None) -> list[str]:
@@ -141,6 +159,41 @@ def _launch(copies, procs: dict, outdir: Path, key) -> None:
             c.log.unlink(missing_ok=True)
 
 
+class _MemoryPeaks(threading.Thread):
+    """The peak working set and private bytes of every running game process, sampled every 2 s, by log key."""
+
+    def __init__(self, procs: dict):
+        super().__init__(daemon=True)
+        self.procs = procs
+        self.mb: dict[str, tuple[float, float]] = {}
+        self._lock = threading.Lock()
+        self._done = threading.Event()
+
+    def run(self) -> None:
+        while not self._done.wait(2):
+            for tag, p in list(self.procs.items()):
+                if p.poll() is not None:
+                    continue
+                try:
+                    m = psutil.Process(p.pid).memory_info()
+                except psutil.Error:
+                    continue
+                with self._lock:
+                    rss, private = self.mb.get(tag, (0.0, 0.0))
+                    self.mb[tag] = (max(rss, m.rss / 2**20), max(private, m.private / 2**20))
+
+    def rename(self, tag: str, key: str) -> None:
+        """The copy's process so far is logged as `key` (its first process, before a restart or rejoin)."""
+        with self._lock:
+            if tag in self.mb:
+                self.mb[key] = self.mb.pop(tag)
+
+    def stop(self) -> dict[str, tuple[float, float]]:
+        self._done.set()
+        self.join()
+        return {k: (round(rss), round(private)) for k, (rss, private) in sorted(self.mb.items())}
+
+
 def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     tags = sorted(scenario.steps)
     if tags != list(TAGS[: len(tags)]):
@@ -154,6 +207,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         copies = {c.tag: c for c in held.copies}
         procs = {}
         logs: dict[str, str] = {}
+        peaks = _MemoryPeaks(procs)
+        peaks.start()
         try:
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(scenario.steps[tag]), scenario.extra_mods.get(tag, []))
@@ -185,6 +240,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                         continue
                     game.stop(procs[tag])
                     logs[f"{tag}1"] = game.read_log(c)
+                    peaks.rename(tag, f"{tag}1")
                     game.write_steps(c, fmt(steps))
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2")
                 if second:
@@ -194,10 +250,12 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             # the logs are kept whatever happened, an exception at start included
             for p in procs.values():
                 game.stop(p)
+            peak_mb = peaks.stop()
             for tag, c in copies.items():
                 logs[tag] = game.read_log(c)
                 if tag in scenario.extra_mods:
                     game.remove_extra_mods(c)
             for key, text in logs.items():
                 (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
-    return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart])
+    return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
+                     games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb)

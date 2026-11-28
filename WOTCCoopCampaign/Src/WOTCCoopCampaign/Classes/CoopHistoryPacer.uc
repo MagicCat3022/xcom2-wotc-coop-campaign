@@ -213,6 +213,32 @@ static function OnMarkAck(int AckMark, int Slot)
 	}
 }
 
+// Host (CoopRoster): a connection closed. The mark of the batch in flight went down with it, so its answer never
+// comes; a guest that reconnects in the same frame keeps its slot, so ForgetLeftPeers keeps waiting for it as well.
+// The transfer then waited for good, and every whole send after it queued up behind it (lategame_soak 2026-11-28: the
+// guest's connection timed out during the 98 s post-mission movie and reconnected in the same frame; the next campaign
+// send sat behind it, 39,562 pieces held, until the guest's watchdog gave up 150 s later). The released pieces still
+// queued are the middle of that history: a new connection must not get them. Guests still connected lose the rest of
+// this history too; they get the next whole send.
+static function ConnectionClosed()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local int Released;
+
+	if (!Active())
+	{
+		return;
+	}
+	NetMgr = `XCOMNETMANAGER;
+	for (Released = 0; Released < NetMgr.OutGameData.Length && NetMgr.OutGameData[Released].PendingState == ePDS_Sent; Released++)
+	{
+	}
+	NetMgr.OutGameData.Remove(0, Released);
+	`log("history transfer dropped: a connection closed;" @ default.Held.Length @ "pieces held," @ Released
+		@ "released pieces removed from the queue",, 'CoopHandoff');
+	EndTransfer();
+}
+
 static function EndTransfer()
 {
 	default.bRunning = false;

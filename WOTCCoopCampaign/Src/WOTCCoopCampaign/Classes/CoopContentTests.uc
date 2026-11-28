@@ -1356,8 +1356,8 @@ static function GrowHistory(int TargetKB)
 	{
 		Units += AddTrooperFrames(Template, Batch);
 		Bytes = SerializedHistoryBytes();
-		// the units still missing at the bytes per unit so far, plus 5%, at most 1000 per round
-		Batch = Clamp(int(float(TargetKB * 1024 - Bytes) * 1.05f * float(Units) / float(Max(1, Bytes - StartBytes))) + 1, 1, 1000);
+		// the units still missing at the bytes per unit so far, plus 5%, at most 20000 (about 10 MB) per round
+		Batch = Clamp(int(float(TargetKB * 1024 - Bytes) * 1.05f * float(Units) / float(Max(1, Bytes - StartBytes))) + 1, 1, 20000);
 	}
 	`log("growhistory: history" @ Bytes / 1024 @ "KB, was" @ StartBytes / 1024 @ "KB;" @ Units @ "units added; frames="
 		$ `XCOMHISTORY.GetNumGameStates(),, 'CoopContent');

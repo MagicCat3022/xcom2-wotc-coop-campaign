@@ -43,4 +43,4 @@ def test_bighistory_restart(play):
         "A": ["host: co-op campaign loaded on the Avenger: hosting again", "mods match: sending the campaign history",
               "history transfer done:"],
         "B": ["entering Avenger as mirror"],
-    }, match={"A1": [r"save done slot=\d+ ok=true"]})
+    }, match={"A1": [r"save done slot=\d+ ok=true"]}, also=result.reload_problems("A"))
