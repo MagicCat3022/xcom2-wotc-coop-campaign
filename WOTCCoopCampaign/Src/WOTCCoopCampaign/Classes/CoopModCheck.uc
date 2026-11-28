@@ -21,6 +21,9 @@ var config bool bPeerMatch;          // the partner's answer about OUR list
 var config bool bHavePeerAnswer;
 var config string LastDiff;
 var config string PeerDiff;           // the partner's difference report about our list
+var config int TestAnswerDelay;       // test hook (guest): answer a mod list this many seconds late (@answerdelay); 0 in normal play
+var config int AnswerLeft;            // guest: CoopLink ticks (seconds) until the held answer goes out (0 = none held)
+var config array<byte> HeldAnswer;
 
 // list being received
 var array<string> Incoming;
@@ -222,7 +225,31 @@ function Compare()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(default.bMatch, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopJoin'.static.MyNonce(), Params);    // the host's name for this join
+	if (default.TestAnswerDelay > 0)
+	{
+		default.HeldAnswer = Params;
+		default.AnswerLeft = default.TestAnswerDelay;    // counted in CoopLink ticks: a map change resets the game's clocks
+		class'CoopLinkTimer'.static.Ensure();
+		`log("test: the answer goes out in" @ default.TestAnswerDelay @ "s (TestAnswerDelay)",, 'CoopModCheck');
+		return;
+	}
 	`XCOMNETMANAGER.SendRemoteCommand("CoopModsResult", Params);
+}
+
+// CoopLink.Tick, guest: the answer held by TestAnswerDelay is due.
+static function SendHeldAnswer()
+{
+	if (default.AnswerLeft <= 0)
+	{
+		return;
+	}
+	default.AnswerLeft--;
+	if (default.AnswerLeft > 0)
+	{
+		return;
+	}
+	`log("test: sending the held answer",, 'CoopModCheck');
+	`XCOMNETMANAGER.SendRemoteCommand("CoopModsResult", default.HeldAnswer);
 }
 
 static function int FindName(const out array<string> List, string ModName)
