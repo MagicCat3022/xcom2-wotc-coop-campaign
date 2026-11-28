@@ -278,7 +278,12 @@ function OnNewGameState(XComGameState NewGameState)
 		return;
 	}
 	default.LastHandledFrame = NewGameState.HistoryIndex;
-	if (default.bApplyingRemote || !IsConnected() || InTactical())
+	if (default.bApplyingRemote || InTactical())
+	{
+		return;
+	}
+	class'CoopQueuedPopups'.static.NoteLocalFrame(NewGameState);
+	if (!IsConnected())
 	{
 		return;
 	}
@@ -496,6 +501,7 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 	default.LastRemoteFrameTime = Now();
 	ApplyClock(InGameState);
 	RefreshAvenger(InGameState);
+	class'CoopQueuedPopups'.static.KeepOwn(InGameState);
 	LocalFp = Fingerprint();
 	`log("received merge state, frames now=" $ `XCOMHISTORY.GetNumGameStates()
 		@ "objects=" $ InGameState.GetNumGameStateObjects() @ "fp=" $ LocalFp,, 'CoopCampaign');
