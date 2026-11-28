@@ -14,13 +14,16 @@ the lead-up's scripts do, and wins there; test_doomloss loses the campaign on th
 import re
 import shutil
 
+import pytest
+
 from coopkit.lab import PAIRS, workspace
 from coopkit.runner import RunResult, Scenario
 from tests.test_strategy import GUEST, HOST
 
 HISTORY_KB = 12288
 ROUNDS = 3
-TIMEOUT = 3600
+# the longest scenario takes about 9 min; a hang fails the test instead of stalling the run
+TIMEOUT = 1500
 GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}",
               "1|@waitconn", "1|@waitloaded 1"]
 SQUAD = ["1|@hud", "1|@squad 4", "1|@tagsquad"]
@@ -30,13 +33,13 @@ WON = re.compile(r"winmission mission=(\S+) objectives=\d+ strategy=\d+ allDone=
 TRANSFER = re.compile(r"history transfer done: .*")
 
 
-def mission_rounds(spawn: list[str], source: str) -> tuple[list[str], list[str]]:
-    """Host and guest steps up to the host's turn after ROUNDS full rounds. The host waits until the guest watches
-    the mission (a guest map load after @markloaded) before it ends its first turn."""
+def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS) -> tuple[list[str], list[str]]:
+    """Host and guest steps up to the host's turn after `rounds` full rounds. The host waits until the guest
+    watches the mission (a guest map load after @markloaded) before it ends its first turn."""
     host = GROWN_HOST + SQUAD + spawn + ["1|@missions", f"2|@launch {source}", "1|@waittactical", "1|@markloaded",
                                          "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
-    host += ["2|@endturn", "1|@waitmyturn"] * ROUNDS
-    guest = GUEST + ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * ROUNDS
+    host += ["2|@endturn", "1|@waitmyturn"] * rounds
+    guest = GUEST + ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * rounds
     return host, guest
 
 
@@ -57,18 +60,18 @@ def guest_turns(result: RunResult) -> int:
     return len([e for e in result.events("B", "step") if e["cmd"] == "@endturn"])
 
 
-def turn_problems(result: RunResult, won: list[tuple[str, str]], mission_type: str) -> list[str]:
+def turn_problems(result: RunResult, won: list[tuple[str, str]], mission_type: str, rounds: int) -> list[str]:
     """The host won the expected mission with its objectives done, and the guest played all its turns."""
     found = []
     if won != [(mission_type, "true")]:
         found.append(f"won {won}, expected [('{mission_type}', 'true')]")
-    if guest_turns(result) != ROUNDS:
-        found.append(f"guest ended {guest_turns(result)} turns, expected {ROUNDS}")
+    if guest_turns(result) != rounds:
+        found.append(f"guest ended {guest_turns(result)} turns, expected {rounds}")
     return found
 
 
-def play_mission(play, spawn: list[str], source: str, mission_type: str) -> None:
-    host, guest = mission_rounds(spawn, source)
+def play_mission(play, spawn: list[str], source: str, mission_type: str, rounds: int = ROUNDS) -> None:
+    host, guest = mission_rounds(spawn, source, rounds)
     host += ["1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss",
              "1|@syncfp", "1|@histinfo"]
     guest += ["1|@waitstrategy", "1|@waitsynced", "1|@histinfo"]
@@ -78,7 +81,7 @@ def play_mission(play, spawn: list[str], source: str, mission_type: str) -> None
         "A": ["guests at launch: [1] single=true", "split moved=2", "host: guests back [1] of [1] : sending the campaign"],
         "B": ["loading the host's mission as a watcher:", "guest: reconnected, given player 1"],
     }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
-        also=turn_problems(result, WON.findall(result.logs["A"]), mission_type))
+        also=turn_problems(result, WON.findall(result.logs["A"]), mission_type, rounds))
 
 
 def test_stronghold(play):
@@ -90,7 +93,10 @@ def test_chosenassault(play):
 
 
 def test_avengerdefense(play):
-    play_mission(play, ["1|@avengerdefense"], "MissionSource_AvengerDefense", "AvengerDefense")
+    # two rounds: a passive squad loses the Avenger defense at the end of the first XCom turn that starts with an
+    # alien threatening the Avenger, as early as turn 3 in single player (run 20261128-100414;
+    # test_avengerdefense_hqassault)
+    play_mission(play, ["1|@avengerdefense"], "MissionSource_AvengerDefense", "AvengerDefense", rounds=2)
 
 
 def collect_shots(result: RunResult) -> list[str]:
@@ -177,8 +183,9 @@ def test_doomloss(play):
     # guest rejoins and enters the Avenger with the lost campaign; both play the end sequence, the guest without
     # reconnecting after the host has left.
     host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@histinfo", "2|@finale"]
-    # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign
-    guest = GUEST + ["1|@waitsynced", "1|@finale"]
+    # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign; its
+    # fingerprint is the one both shared before the loss (the loss changes none of its fields)
+    guest = GUEST + ["1|@waitsynced", "1|@histinfo", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=1800))
     shots = collect_shots(result)
     end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
@@ -194,3 +201,164 @@ def test_doomloss(play):
                   "B": ["finale on the Avenger: xcomVictory=false alienVictory=true",
                         "guest: the campaign is over (xcomVictory=false)"] + end},
                  forbid={"B": ["Accessed None 'PRES'"]}, also=also)
+
+
+def test_avengerdefense_guestends(play):
+    # the Avenger defense on the 12 MB campaign, won on the guest's first turn (@winmission on the guest: its
+    # objectives complete, then the battle ends, as when its soldiers destroy the disruptor): the guest hands its
+    # frames, the end among them, to the host, which runs the mission end and the return. The bare EndBattle
+    # cheat is no win: with no strategy objective done, XComGameState_BattleData.SetVictoriousPlayer records
+    # the mission as failed (WasMissionSuccessfulFn), and a failed Avenger defense loses the campaign.
+    host, guest = mission_rounds(["1|@avengerdefense"], "MissionSource_AvengerDefense")
+    host = host[:-2 * ROUNDS] + ["2|@endturn", "1|@markloaded", "1|@waitpostmission", "1|@waitloadedsince 1",
+                                 "2|@dismiss", "1|@syncfp", "1|@histinfo"]
+    guest = guest[:-2 * ROUNDS] + ["1|@waitmyturn", "2|@winmission", "1|@waitstrategy", "1|@waitsynced",
+                                   "1|@histinfo"]
+    result = play(Scenario({"A": host, "B": guest}, timeout=1200))
+    report(result)
+    result.check({
+        "A": ["guests at launch: [1] single=true", "split moved=2",
+              "mission ended on player 1's turn: running its end here",
+              "host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
+              "host: guests back [1] of [1] : sending the campaign"],
+        "B": ["loading the host's mission as a watcher:",
+              "winmission mission=AvengerDefense objectives=1 strategy=1 allDone=true",
+              "mission ended on this machine's turn: frames sent to the host"],
+    }, forbid={"A": ["UIEndGameStats"], "B": ["Accessed None 'PRES'", "UICombatLose_0",
+                                              "EndTacticalGame: Start of Begin Block"]})
+
+
+KISMETVARS = re.compile(r"kismetvars turn=(\d+):(.*)")
+UITIMER = re.compile(r"uitimer \d+=(-?\d+)")
+# per mission: the steps from the Avenger to its map, and the counters its kismet keeps. The Avenger defense's
+# are set at mission start and changed by its turn rules (reinforcement timers) and the aliens near the Avenger.
+# A Hack Guerrilla Op (forced through the strategy's mission decks) has the turn timer the player sees
+# (Timer.TurnsRemaining, shown by an XComGameState_UITimer). Local.DebugIndex, on every Guerrilla Op map, feeds
+# only debug output, so a test step may set it as a probe.
+TIMED_MISSIONS = {
+    "avengerdefense": (["1|@avengerdefense", "1|@missions", "2|@launch MissionSource_AvengerDefense"],
+                       ["Mission.Objective", "XCom.Squad.UnitsDeployed", "RNF.OnslaughtMaxWaves", "RNF.OnslaughtTimer",
+                        "XCOM.RNFTimer", "Mission.NumAliensThreateningAvenger"]),
+    "hack": (["1|@forcemission Hack", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
+              "2|@launch MissionSource_GuerillaOp"],
+             ["Timer.TurnsRemaining", "uitimer", "Local.DebugIndex"]),
+}
+PROBE = "Local.DebugIndex"
+
+
+def kismet_counters(log: str, names: list[str]) -> list[dict[str, str | None]]:
+    found = []
+    for _, values in KISMETVARS.findall(log):
+        pairs = dict(item.split("=", 1) for item in values.split("|")[0].split() if "=" in item)
+        pairs["uitimer"] = ",".join(UITIMER.findall(values))
+        found.append({name: pairs.get(name) for name in names})
+    return found
+
+
+def counts_down(rounds: list[dict[str, str | None]]) -> bool:
+    """A turn timer loses one per round, as in single player (one XCom turn per round)."""
+    timers = [int(values["Timer.TurnsRemaining"]) for values in rounds]
+    return timers[0] > 0 and all(b == a - 1 for a, b in zip(timers, timers[1:]))
+
+
+@pytest.mark.parametrize("mission", TIMED_MISSIONS)
+def test_missiontimer_coop(play, mission):
+    # The map's kismet runs on the machine that plays the turn, so its state travels with the turn
+    # (CoopTacticalKismet). Three rounds (campaign at its normal size): the guest's counters at the start of its
+    # turn equal the host's at the start of the host's turn in the same round (the host only ends its turn in
+    # between). On the Hack the timer ticks on the host's machine and reaches the guest with the host's
+    # handoff, and counts down one per round as in single player (test_missiontimer_solo); the probe the guest
+    # sets in its first turn reaches the host with the guest's handoff.
+    launch, names = TIMED_MISSIONS[mission]
+    host = HOST + ["1|@hud", "1|@squad 4", "1|@tagsquad"] + launch + [
+        "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
+    host += ["1|@kismetvars", "2|@endturn", "1|@waitmyturn"] * 3 + ["1|@kismetvars"]
+    probe = [f"1|@kismetset {PROBE} 7"] if mission == "hack" else []
+    guest = GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@kismetvars"] + probe + ["2|@endturn"]
+    guest += ["1|@waitmyturn", "1|@kismetvars", "2|@endturn"] * 2
+    result = play(Scenario({"A": host, "B": guest}, timeout=1500))
+    host_rounds, guest_rounds = kismet_counters(result.logs["A"], names), kismet_counters(result.logs["B"], names)
+    print(f"{result.outdir}\nA: {host_rounds}\nB: {guest_rounds}")
+    assert len(host_rounds) == 4 and len(guest_rounds) == 3, result.outdir
+    assert guest_rounds == host_rounds[:3], result.outdir
+    if mission == "hack":
+        assert counts_down(host_rounds), result.outdir
+        assert [values[PROBE] for values in host_rounds] == ["0", "7", "7", "7"], result.outdir
+    for key in ("A", "B"):
+        log = result.logs[key]
+        assert "kismet state sent:" in log and "kismet state applied:" in log, f"{result.outdir}: {key}"
+        assert "WARNING kismet state not applied" not in log, f"{result.outdir}: {key}"
+
+
+@pytest.mark.parametrize("mission", TIMED_MISSIONS)
+def test_missiontimer_solo(play, mission):
+    # the same mission and turns with no guest: the single-player reference for test_missiontimer_coop (the
+    # Avenger defense, run 20261128-100414: OnslaughtTimer 1, 2, 3 and RNFTimer 0, 2, 1 on turns 1-3, as the
+    # co-op host's in run 20261128-102321)
+    launch, names = TIMED_MISSIONS[mission]
+    host = ["2|@newcampaign", "1|@waitstrategy", "1|@hud", "1|@squad 4"] + launch + [
+        "1|@waittactical", "1|@missionstart", "1|@waitmyturn"]
+    host += ["1|@kismetvars", "2|@endturn", "1|@waitmyturn"] * 3 + ["1|@kismetvars"]
+    result = play(Scenario({"A": host}, timeout=1200))
+    rounds = kismet_counters(result.logs["A"], names)
+    print(f"{result.outdir}\nA: {rounds}")
+    assert len(rounds) == 4, result.outdir
+    if mission == "hack":
+        assert counts_down(rounds), result.outdir
+
+
+def test_kismetrelay(play):
+    # Three players, one soldier each, on a Hack-family Guerrilla Op. Player 1 sets the probe in its turn and
+    # hands over to player 2 through the host (CoopTacticalNet forwards the switch): the host sends the kismet
+    # state it applied from player 1 ahead of the forwarded switch, so player 2's turn starts with the probe.
+    launch, names = TIMED_MISSIONS["hack"]
+    host = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+            "1|@waitloaded 2", "1|@hud", "1|@squad 3", "1|@tagowners 0 1 2"] + launch + [
+        "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 2", "1|@groups",
+        "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@kismetvars"]
+
+    def guest(slot: int, turn: list[str]) -> list[str]:
+        return [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+                "1|@waittactical", "1|@waitmyturn", "1|@kismetvars"] + turn + ["2|@endturn"]
+
+    result = play(Scenario({"A": host, "B": guest(1, [f"1|@kismetset {PROBE} 7"]), "C": guest(2, [])},
+                           timeout=1500))
+    rounds = {key: kismet_counters(result.logs[key], names) for key in ("A", "B", "C")}
+    print(f"{result.outdir}\n{rounds}")
+    assert [values[PROBE] for values in rounds["A"]] == ["0", "7"], result.outdir
+    assert [values[PROBE] for values in rounds["B"]] == ["0"], result.outdir
+    assert [values[PROBE] for values in rounds["C"]] == ["7"], result.outdir
+    for key in ("A", "B", "C"):
+        assert "WARNING kismet state not applied" not in result.logs[key], f"{result.outdir}: {key}"
+
+
+@pytest.mark.parametrize("players", ["coop", "solo"])
+def test_avengerdefense_hqassault(play, players):
+    # Up to five passive rounds of the Avenger defense (campaign at its normal size). The game's rule, single
+    # player included: the XCom turn that starts with an alien threatening the Avenger
+    # (Mission.NumAliensThreateningAvenger, the host's turn start) ends in the HQ-assault loss, and no earlier
+    # turn does. Run 20261128-121945 (solo) lost at the end of turn 5, runs 20261128-123506 and -130029 (co-op)
+    # at the end of round 4, each the first turn with a threatening alien. After a loss the remaining waits time
+    # out.
+    launch, names = TIMED_MISSIONS["avengerdefense"]
+    rounds = 5
+    if players == "coop":
+        host = HOST + ["1|@hud", "1|@squad 4", "1|@tagsquad"] + launch + [
+            "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1",
+            "1|@groups"]
+        guest = GUEST + ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * rounds
+    else:
+        host = ["2|@newcampaign", "1|@waitstrategy", "1|@hud", "1|@squad 4"] + launch + [
+            "1|@waittactical", "1|@missionstart", "1|@waitmyturn"]
+    host += ["1|@kismetvars", "2|@endturn", "1|@waitmyturn"] * rounds + ["1|@kismetvars"]
+    copies = {"A": host, "B": guest} if players == "coop" else {"A": host}
+    result = play(Scenario(copies, timeout=2400))
+    log = result.logs["A"]
+    lost = log.find("UICombatLose_0")
+    threats = [int(values["Mission.NumAliensThreateningAvenger"])
+               for values in kismet_counters(log[:lost] if lost >= 0 else log, names)]
+    print(f"{result.outdir}\nA: threats at the turn starts {threats}, lost={lost >= 0}")
+    if lost >= 0:
+        assert threats[-1] > 0 and not any(threats[:-1]), result.outdir
+    else:
+        assert len(threats) == rounds + 1 and not any(threats[:-1]), result.outdir

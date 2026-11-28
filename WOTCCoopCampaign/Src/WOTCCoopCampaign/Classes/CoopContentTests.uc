@@ -1229,9 +1229,12 @@ static function WinMission()
 
 	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
 	Battle = XGBattle_SP(`BATTLE);
-	if (BattleData == none || Battle == none || `TACTICALRULES == none || !class'CoopRole'.static.IsHost())
+	// the host, or a guest on its own turn (the game states of a guest's turn are its own)
+	if (BattleData == none || Battle == none || `TACTICALRULES == none
+		|| !(class'CoopRole'.static.IsHost() || class'CoopPresence'.static.MyTurn()))
 	{
-		`log("winmission failed: battle=" $ (BattleData != none) @ "host=" $ class'CoopRole'.static.IsHost(),, 'CoopContent');
+		`log("winmission failed: battle=" $ (BattleData != none) @ "host=" $ class'CoopRole'.static.IsHost()
+			@ "myturn=" $ class'CoopPresence'.static.MyTurn(),, 'CoopContent');
 		return;
 	}
 	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: complete mission objectives");
