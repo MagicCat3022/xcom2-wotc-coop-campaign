@@ -91,6 +91,8 @@ function OnConnectionClosed(int ConnectionIdx)
 	default.bGrantPending = false;
 	default.bGrantRequested = false;
 	default.bGrantAfterFlush = false;
+	default.bRequestSent = false;
+	default.bRequestQueued = false;
 	default.bMergeInFlight = false;
 	default.InFlightObjects.Length = 0;
 	default.BatchObjects.Length = 0;

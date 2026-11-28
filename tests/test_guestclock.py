@@ -31,7 +31,7 @@ def test_ambush_guestclock(play):
     # action ends on the guest's clock and is ambushed. The ambush goes to the host, which launches it
     result = play(Scenario({
         "A": HOST + TAGGED + ["1|MeetAllChosen 1", "1|MeetAllFactions 1", "1|RefreshCovertActions", "1|@covert ambush", "1|@grant",
-                              "1|@waitgeoscreen UIMission_ChosenAmbush 420", "2|@missionlaunch"] + HOST_ROUND
+                              "1|@waitgeoscreen UIMission_ChosenAmbush 420", "2|@forcedlaunch"] + HOST_ROUND
              + ["1|@covertstate"],
         "B": GUEST + ["1|@waitbaton", "1|@holdclock 300"] + GUEST_ROUND + ["1|@covertstate"],
     }, timeout=MISSION_TIMEOUT))
@@ -55,7 +55,7 @@ def test_avengerattack_guestclock(play, kind):
     screen = {"ufo": "UIUFOAttack", "chosen": "UIMission_ChosenAvengerAssault"}[kind]
     site = {"ufo": "XComGameState_MissionSiteAvengerDefense", "chosen": "XComGameState_MissionSiteChosenAssault"}[kind]
     result = play(Scenario({
-        "A": HOST + TAGGED + ["1|@grant", f"1|@waitgeoscreen {screen} 420", "2|@missionlaunch",
+        "A": HOST + TAGGED + ["1|@grant", f"1|@waitgeoscreen {screen} 420", "2|@forcedlaunch",
                               "1|@waitgeoscreen UISquadSelect 60", "2|@launchsquad"] + HOST_ROUND,
         "B": GUEST + ["1|@waitbaton", "1|@geoscape"] + setup + ["1|@holdclock 300"] + GUEST_ROUND,
     }, timeout=MISSION_TIMEOUT))

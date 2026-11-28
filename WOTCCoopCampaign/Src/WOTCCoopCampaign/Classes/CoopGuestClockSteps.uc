@@ -62,10 +62,10 @@ static function bool Run(string Cmd)
 		// "@waitcampaignover [SECONDS]": either side has won the campaign in this copy's history
 		EnsureSpawned(World).StartWait('CampaignOver', "", (Len(Cmd) > 17) ? float(Mid(Cmd, 17)) : 300.0f);
 	}
-	else if (Cmd ~= "missionlaunch")
+	else if (Cmd ~= "forcedlaunch")
 	{
-		// the Launch button of the mission screen on top (UIMission and its subclasses: ambush, UFO attack,
-		// Chosen assault), as a click does
+		// the Launch button of the forced mission's screen on top (UIMission and its subclasses: ambush, Chosen
+		// assault; and UIUFOAttack), as a click does. CoopLaunchSteps' @missionlaunch handles a Geoscape launch.
 		MissionLaunch();
 	}
 	else if (Cmd ~= "launchsquad")

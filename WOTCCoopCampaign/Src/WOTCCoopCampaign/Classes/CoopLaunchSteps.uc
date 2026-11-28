@@ -1,0 +1,352 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopLaunchSteps.uc
+//  PURPOSE: Harness commands for a mission launched as a player launches it (tests/test_mission.py
+//           test_geolaunch): a mission in a neighbouring region (@spawnfar), the mission's map item clicked on the
+//           Geoscape (@openmission), the mission screen's Launch button (@missionlaunch), Squad Select's Launch
+//           button (@squadlaunch) once the squad has lined up (@waitlineup), and a wait for a screen (@waitscreen).
+//           The waits hold the harness's step list (CoopHarness.WaitKind, as CoopSoakSteps does), click Geoscape
+//           alerts away as @geotime does, and log the Geoscape clock and the flights of the Avenger and the
+//           Skyranger each time they change. Result lines use the 'CoopLaunch' tag.
+//---------------------------------------------------------------------------------------
+class CoopLaunchSteps extends Actor;
+
+const DEFAULT_WAIT_SECONDS = 240;
+
+var CoopHarness Harness;
+var name Mode;  // the wait under way: 'Screen' or 'Lineup'
+var array<name> WaitClasses;
+var float WaitLeft;
+var string LastState;
+
+static function CoopLaunchSteps EnsureSpawned(Actor Spawner)
+{
+	local CoopLaunchSteps Steps;
+
+	foreach Spawner.AllActors(class'CoopLaunchSteps', Steps)
+	{
+		return Steps;
+	}
+	return Spawner.Spawn(class'CoopLaunchSteps');
+}
+
+// Returns false for commands this class does not know.
+static function bool Run(string Cmd)
+{
+	if (Left(Cmd, 9) ~= "spawnfar ")
+	{
+		// "@spawnfar SOURCE REWARD": a mission of SOURCE in a region next to the Avenger's, as the HQ cheat
+		// SpawnMission makes one in the starting region: its launch flies the Avenger to that region first
+		SpawnFar(Mid(Cmd, 9));
+	}
+	else if (Left(Cmd, 12) ~= "openmission ")
+	{
+		// "@openmission SOURCE" (on the Geoscape): the first available mission of SOURCE, clicked on the map as a
+		// player clicks it (UIStrategyMapItem.OnMouseEvent); its mission screen opens
+		OpenMission(name(Mid(Cmd, 12)));
+	}
+	else if (Cmd ~= "missionlaunch")
+	{
+		// the Launch button of the mission screen on top, as a click on it (every UIMission's Launch button calls
+		// OnLaunchClicked)
+		MissionLaunch();
+	}
+	else if (Left(Cmd, 10) ~= "waitlineup")
+	{
+		// "@waitlineup [SECONDS]": Squad Select's soldiers have walked up and its buttons are up
+		// (UISquadSelect.bReceivedWalkupEvent); a player takes input from then on
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait("UISquadSelect" @ Mid(Cmd, 11), 'Lineup');
+	}
+	else if (Cmd ~= "squadlaunch")
+	{
+		// Squad Select's Launch button, as a click on it: the squad boards and the Skyranger leaves
+		SquadLaunch();
+	}
+	else if (Left(Cmd, 11) ~= "waitscreen ")
+	{
+		// "@waitscreen CLASS[,CLASS] [SECONDS]": a screen of one of the classes is on the stack
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Mid(Cmd, 11), 'Screen');
+	}
+	else
+	{
+		return false;
+	}
+	return true;
+}
+
+static function OpenMission(name Source)
+{
+	local XComGameState_MissionSite Mission, Pick;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local UIStrategyMap Map;
+	local UIScreen Top;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
+	{
+		if (Mission.Source == Source && Mission.Available)
+		{
+			Pick = Mission;
+			break;
+		}
+	}
+	if (Pick == none)
+	{
+		`log("openmission: no available mission of" @ Source,, 'CoopLaunch');
+		return;
+	}
+	XComHQ = `XCOMHQ;
+	`log("openmission id=" $ Pick.ObjectID @ "source=" $ Source @ "region=" $ RegionName(Pick.Region)
+		@ "avengerRegion=" $ RegionName(XComHQ.Region) @ "requiresAvenger=" $ class'CoopHarness'.static.BoolStr(Pick.RequiresAvenger())
+		@ "skyrangerTravel=" $ class'CoopHarness'.static.BoolStr(Pick.GetMissionSource().bRequiresSkyrangerTravel) @ FlightState(),, 'CoopLaunch');
+	ClearTop();
+	// the map item ignores a click unless the Geoscape is the top screen and nothing flies
+	Map = `HQPRES.StrategyMap2D;
+	Top = `SCREENSTACK.GetCurrentScreen();
+	if (Map == none || Top != Map || Map.m_eUIState == eSMS_Flight)
+	{
+		`log("openmission: the Geoscape takes no click (top=" $ ScreenName(Top) $ ")",, 'CoopLaunch');
+		return;
+	}
+	Pick.AttemptSelectionCheckInterruption();
+	`log("openmission top=" $ ScreenName(`SCREENSTACK.GetCurrentScreen()),, 'CoopLaunch');
+}
+
+static function SpawnFar(string Args)
+{
+	local array<string> Parts;
+	local XComGameStateHistory History;
+	local XComGameState NewGameState;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_HeadquartersResistance ResHQ;
+	local XComGameState_WorldRegion Home, Region;
+	local XComGameState_MissionSite MissionState;
+	local X2StrategyElementTemplateManager StratMgr;
+	local X2MissionSourceTemplate MissionSource;
+	local X2RewardTemplate RewardTemplate;
+	local XComGameState_Reward RewardState;
+	local array<XComGameState_Reward> MissionRewards;
+	local StateObjectReference LinkRef;
+
+	Parts = SplitString(Args, " ", true);
+	History = `XCOMHISTORY;
+	XComHQ = `XCOMHQ;
+	Home = XComGameState_WorldRegion(History.GetGameStateForObjectID(XComHQ.Region.ObjectID));
+	if (Home != none)
+	{
+		foreach Home.LinkedRegions(LinkRef)
+		{
+			Region = XComGameState_WorldRegion(History.GetGameStateForObjectID(LinkRef.ObjectID));
+			if (Region != none)
+			{
+				break;
+			}
+		}
+	}
+	StratMgr = class'X2StrategyElementTemplateManager'.static.GetStrategyElementTemplateManager();
+	if (Parts.Length >= 2)
+	{
+		MissionSource = X2MissionSourceTemplate(StratMgr.FindStrategyElementTemplate(name(Parts[0])));
+		RewardTemplate = X2RewardTemplate(StratMgr.FindStrategyElementTemplate(name(Parts[1])));
+	}
+	if (Region == none || MissionSource == none || RewardTemplate == none)
+	{
+		`log("spawnfar: no mission for '" $ Args $ "' (avengerRegion=" $ RegionName(XComHQ.Region) $ ")",, 'CoopLaunch');
+		return;
+	}
+	ResHQ = XComGameState_HeadquartersResistance(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersResistance'));
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopLaunch: spawn a mission in a neighbouring region");
+	RewardState = RewardTemplate.CreateInstanceFromTemplate(NewGameState);
+	RewardState.GenerateReward(NewGameState, ResHQ.GetMissionResourceRewardScalar(RewardState), Region.GetReference());
+	MissionRewards.AddItem(RewardState);
+	MissionState = XComGameState_MissionSite(NewGameState.CreateNewStateObject(class'XComGameState_MissionSite'));
+	MissionState.BuildMission(MissionSource, Region.GetRandom2DLocationInRegion(), Region.GetReference(), MissionRewards);
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	`log("spawnfar id=" $ MissionState.ObjectID @ "source=" $ Parts[0] @ "region=" $ RegionName(Region.GetReference())
+		@ "avengerRegion=" $ RegionName(XComHQ.Region),, 'CoopLaunch');
+}
+
+static function MissionLaunch()
+{
+	local UIMission Screen;
+
+	Screen = UIMission(`SCREENSTACK.GetCurrentScreen());
+	if (Screen == none)
+	{
+		`log("missionlaunch: no mission screen on top (top=" $ ScreenName(`SCREENSTACK.GetCurrentScreen()) $ ")",, 'CoopLaunch');
+		return;
+	}
+	`log("missionlaunch" @ Screen.Class.Name @ FlightState(),, 'CoopLaunch');
+	Screen.OnLaunchClicked(none);
+	`log("missionlaunch top=" $ ScreenName(`SCREENSTACK.GetCurrentScreen()) @ FlightState(),, 'CoopLaunch');
+}
+
+static function SquadLaunch()
+{
+	local UISquadSelect SquadSelect;
+	local UIButton Button;
+
+	SquadSelect = UISquadSelect(`SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect'));
+	if (SquadSelect == none)
+	{
+		`log("squadlaunch: no Squad Select",, 'CoopLaunch');
+		return;
+	}
+	Button = SquadSelect.LaunchButton;
+	`log("squadlaunch canLaunch=" $ class'CoopHarness'.static.BoolStr(SquadSelect.CanLaunchMission())
+		@ "squad=" $ `XCOMHQ.Squad.Length @ "mission=" $ `XCOMHQ.MissionRef.ObjectID @ FlightState(),, 'CoopLaunch');
+	if (Button == none || Button.IsDisabled || Button.OnClickedDelegate == none)
+	{
+		`log("squadlaunch: the Launch button takes no click",, 'CoopLaunch');
+		return;
+	}
+	Button.OnClickedDelegate(Button);
+}
+
+// Kind 'Screen': a screen of one of the classes is on the stack. Kind 'Lineup': Squad Select is the top screen and
+// its soldiers have walked up.
+function StartWait(string Args, name Kind)
+{
+	local array<string> Parts, Names;
+	local string ClassName;
+
+	Parts = SplitString(Args, " ", true);
+	Names = SplitString(Parts[0], ",", true);
+	WaitClasses.Length = 0;
+	foreach Names(ClassName)
+	{
+		WaitClasses.AddItem(name(ClassName));
+	}
+	WaitLeft = Parts.Length > 1 ? float(Parts[1]) : float(DEFAULT_WAIT_SECONDS);
+	LastState = "";
+	Mode = Kind;
+	Harness = class'CoopHarness'.static.EnsureSpawned(self);
+	Harness.WaitKind = Kind;
+	`log("wait" $ Locs(Kind) @ Parts[0] @ "seconds=" $ int(WaitLeft),, 'CoopLaunch');
+	SetTimer(1.0f, true, nameof(PollWait));
+}
+
+function PollWait()
+{
+	local UIScreen Screen, Top, Found;
+	local name ClassName;
+	local string Seen;
+	local bool bMet;
+
+	foreach `SCREENSTACK.Screens(Screen)
+	{
+		foreach WaitClasses(ClassName)
+		{
+			if (Found == none && Screen.IsA(ClassName))
+			{
+				Found = Screen;
+			}
+		}
+	}
+	Top = `SCREENSTACK.GetCurrentScreen();
+	Seen = "top=" $ ScreenName(Top) @ FlightState();
+	if (Seen != LastState)
+	{
+		LastState = Seen;
+		`log("wait" $ Locs(Mode) @ Seen,, 'CoopLaunch');
+	}
+	if (Mode == 'Lineup')
+	{
+		// alerts open over Squad Select as its soldiers line up (UISquadSelect.CheckForWalkupAlerts)
+		ClearTop();
+		bMet = Found != none && Found == `SCREENSTACK.GetCurrentScreen() && UISquadSelect(Found).bReceivedWalkupEvent;
+	}
+	else
+	{
+		bMet = Found != none;
+		if (!bMet)
+		{
+			ClearTop();
+		}
+	}
+	WaitLeft -= 1.0f;
+	if (bMet || WaitLeft <= 0)
+	{
+		ClearTimer(nameof(PollWait));
+		if (bMet)
+		{
+			`log("wait" $ Locs(Mode) @ "found=" $ Found.Class.Name,, 'CoopLaunch');
+		}
+		`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
+		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
+		Harness.WaitKind = '';
+		Harness.ScheduleNext();
+	}
+}
+
+// Who runs the clock and what flies: the baton, the Geoscape's time scale (0: paused, a watcher's clock), the
+// Avenger's destination, and the Skyranger's flight (its target, and "+squad" with the squad on board).
+static function string FlightState()
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Skyranger Skyranger;
+	local XGGeoscape Geo;
+	local string Text;
+
+	if (XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+	{
+		return "baton=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.default.bHasBaton) @ "off the Avenger";
+	}
+	XComHQ = `XCOMHQ;
+	Geo = `GAME.GetGeoscape();
+	Skyranger = XComGameState_Skyranger(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.SkyrangerRef.ObjectID));
+	Text = "baton=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.default.bHasBaton)
+		@ "timescale=" $ (Geo != none ? string(int(Geo.m_fTimeScale)) : "?")
+		@ "destination=" $ XComHQ.SelectedDestination.ObjectID
+		@ "avenger=" $ (XComHQ.IsCurrentlyInFlight() ? "flying" : "landed");
+	if (Skyranger != none)
+	{
+		Text @= "skyranger=" $ (Skyranger.IsCurrentlyInFlight() ? "flying" : "landed") $ "->" $ Skyranger.TargetEntity.ObjectID
+			$ (Skyranger.SquadOnBoard ? "+squad" : "");
+	}
+	return Text;
+}
+
+static function string RegionName(StateObjectReference RegionRef)
+{
+	local XComGameState_WorldRegion Region;
+
+	Region = XComGameState_WorldRegion(`XCOMHISTORY.GetGameStateForObjectID(RegionRef.ObjectID));
+	return Region != none ? string(Region.GetMyTemplateName()) : "none";
+}
+
+static function string ScreenName(UIScreen Screen)
+{
+	return Screen != none ? string(Screen.Class.Name) : "none";
+}
+
+// Debug red screens and alerts sit on top of the stack, where they take a click on the map. The red screens
+// close; each alert goes as a player clicks it away, with its "not now" button where it has one.
+static function ClearTop()
+{
+	local UIScreen Top;
+	local UIAlert Alert;
+	local int Tries;
+
+	Top = `SCREENSTACK.GetCurrentScreen();
+	for (Tries = 0; Tries < 10 && (UIRedScreen(Top) != none || UIAlert(Top) != none); Tries++)
+	{
+		Alert = UIAlert(Top);
+		if (Alert == none)
+		{
+			`log("closing a red screen",, 'CoopLaunch');
+			Top.CloseScreen();
+		}
+		else
+		{
+			`log("clicking away alert=" $ Alert.eAlertName,, 'CoopLaunch');
+			if (Alert.CanBackOut())
+			{
+				Alert.OnCancelClicked(none);
+			}
+			else
+			{
+				Alert.OnConfirmClicked(none);
+			}
+		}
+		Top = `SCREENSTACK.GetCurrentScreen();
+	}
+}

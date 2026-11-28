@@ -6,6 +6,9 @@
 //           a "waiting for partner" dialog until the grant arrives; Cancel closes the
 //           screen. The holder does not hand the baton over while one of its own edit
 //           screens is open: the request waits until the last one closes.
+//           The host's mission launch holds the baton the same way, from its mission screen to
+//           the mission (HostLaunching): the flights of the Avenger and the Skyranger run only on
+//           the holder's clock (CoopGeoWatch).
 //---------------------------------------------------------------------------------------
 class CoopEditGate extends UIScreenListener config(CoopCampaign);
 
@@ -33,6 +36,12 @@ static function bool IsEditScreen(UIScreen Screen)
 	{
 		return false;
 	}
+	// a mission's screens on the host: its launch starts and ends there (HostLaunching). A guest only looks at them:
+	// the host launches every mission (CoopGuestRights)
+	if (IsMissionScreen(Screen))
+	{
+		return class'CoopRole'.static.IsHost();
+	}
 	foreach default.EditScreens(ClassName)
 	{
 		if (Screen.IsA(ClassName))
@@ -43,7 +52,7 @@ static function bool IsEditScreen(UIScreen Screen)
 	return false;
 }
 
-// True while an edit screen other than Ignore is on the local screen stack.
+// True while an edit screen other than Ignore is on the local screen stack, or while the host's launch is under way.
 static function bool IsEditing(optional UIScreen Ignore)
 {
 	local UIScreen Screen;
@@ -59,7 +68,43 @@ static function bool IsEditing(optional UIScreen Ignore)
 			return true;
 		}
 	}
-	return false;
+	return HostLaunching();
+}
+
+// The mission screens (UIMission_GOps, UIMission_Council...), the UFO attack's mission popup and the Skyranger's
+// arrival at the mission.
+static function bool IsMissionScreen(UIScreen Screen)
+{
+	return Screen.IsA('UIMission') || Screen.IsA('UIUFOAttack') || Screen.IsA('UISkyrangerArrives');
+}
+
+// True on the host from its mission screen's Launch button until the mission's map loads: the Avenger flies to the
+// mission's region (CrossContinentMission), the squad boards, the Skyranger flies to the mission (SelectedDestination).
+// Cancelling sends the Skyranger home, which makes the Avenger the destination again.
+static function bool HostLaunching()
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+
+	if (!class'CoopRole'.static.IsHost() || XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+	{
+		return false;
+	}
+	XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
+	return XComHQ != none && (XComHQ.CrossContinentMission.ObjectID != 0
+		|| XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.SelectedDestination.ObjectID)) != none);
+}
+
+// Answers the partner's request that waited for this holder's edit screens and launch.
+static function ReleaseDeferred(string Why, optional UIScreen Closing)
+{
+	// the history is locked while a mission's start state is built (ConfirmMission went on to the mission)
+	if (!class'CoopSession'.default.bGrantRequested || !class'CoopSession'.default.bHasBaton || IsEditing(Closing)
+		|| `XCOMHISTORY.GetStartState() != none)
+	{
+		return;
+	}
+	`log(Why $ ", handing over the requested baton",, 'CoopCampaign');
+	class'CoopSession'.static.GrantBaton();
 }
 
 event OnInit(UIScreen Screen)
@@ -99,11 +144,13 @@ event OnRemoved(UIScreen Screen)
 	{
 		class'CoopSession'.default.WaitingScreenClass = '';
 	}
-	if (class'CoopSession'.default.bGrantRequested && class'CoopSession'.default.bHasBaton && !IsEditing(Screen))
+	if (IsMissionScreen(Screen))
 	{
-		`log("last edit screen closed, handing over the requested baton",, 'CoopCampaign');
-		class'CoopSession'.static.GrantBaton();
+		// a mission screen's Launch button closes the screen before it starts the launch: decide once the click has run
+		class'CoopDeferredGrant'.static.Schedule();
+		return;
 	}
+	ReleaseDeferred("last edit screen closed", Screen);
 }
 
 function ShowWaitDialog(UIScreen Screen, optional bool bForce)
