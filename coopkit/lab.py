@@ -127,13 +127,13 @@ def kill_copies(copies) -> None:
 POLL_SECONDS = 2
 # commit charge of a copy: 7-8 GB measured on the Avenger with a normal campaign, up to 12 GB with a 12 MB one;
 # COOP_COPY_COMMIT_GB overrides
-COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "12"))
+COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "10"))
 # copies running at once across every lease: two copies beside the user's own programs leave the machine usable;
 # four crashed it. COOP_MAX_COPIES raises it for a run the user allows (3-4 copy tests need it).
 MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "2"))
 # commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
 # other programs on the machine, not only itself
-SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "12"))
+SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "8"))
 LEGACY_HOLD = "legacy:"
 
 

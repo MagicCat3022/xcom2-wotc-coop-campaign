@@ -247,8 +247,8 @@ uv run pytest -k facility           # one scenario
   stops only test processes from before the memory limits below.
 - The lab protects the PC it shares with you. At most two copies run at once
   (`COOP_MAX_COPIES`; a three- or four-copy test fails at once below its count). A lease also
-  waits until Windows has the commit memory for its copies, 12 GB each
-  (`COOP_COPY_COMMIT_GB`), plus 12 GB left for your own programs (`COOP_SPARE_COMMIT_GB`).
+  waits until Windows has the commit memory for its copies, 10 GB each
+  (`COOP_COPY_COMMIT_GB`), plus 8 GB left for your own programs (`COOP_SPARE_COMMIT_GB`).
   Four copies beside other large programs once used up the machine's commit and crashed it.
 
   ```powershell
