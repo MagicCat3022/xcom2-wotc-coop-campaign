@@ -52,15 +52,15 @@ static function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "markloaded")
 	{
-		// host: guest map loads from here on count for @waitguests
+		// host: guest map loads from here on count for @waitloadedsince
 		default.LoadedMark = class'CoopHarnessNet'.default.LoadedCount;
 		`log("markloaded loads=" $ default.LoadedMark,, 'CoopSoak');
 	}
-	else if (Left(Cmd, 11) ~= "waitguests ")
+	else if (Left(Cmd, 16) ~= "waitloadedsince ")
 	{
-		// "@waitguests N" (host): N guests are connected and none is loading a map, and a guest finished loading
-		// a map since @markloaded (the mission it watches, or the Avenger after a mission)
-		EnsureSpawned(World).StartWait('Guests', int(Mid(Cmd, 11)), 900);
+		// "@waitloadedsince N" (host): N guests are connected and none is loading a map, and a guest finished
+		// loading a map since @markloaded (the mission it watches, or the Avenger after a mission)
+		EnsureSpawned(World).StartWait('Guests', int(Mid(Cmd, 16)), 900);
 	}
 	else if (Cmd ~= "syncfp")
 	{

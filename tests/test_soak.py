@@ -25,6 +25,8 @@ MISSION_SECONDS = 900
 HISTORY_SENT = re.compile(r"Wrote entire history to network queue: ([\d.]+) kb \((\d+) states\)")
 MISSION_MARK = re.compile(r"CoopContent: mark soak mission (\d+)")
 WON = re.compile(r"winmission mission=(\S+) objectives=\d+ strategy=\d+ allDone=(\w+)")
+# the smallest whole-history send that never arrived before CoopHistoryPacer (upstream run soakstory16)
+OLD_LIMIT_KB = 685.36
 
 
 def soak_scenario(missions: int) -> Scenario:
@@ -34,9 +36,9 @@ def soak_scenario(missions: int) -> Scenario:
         # next guest map load is the mission it watches
         host += [f"1|@mark soak mission {n}", f"1|@geotime {GEOSCAPE_HOURS}", "1|@hud", "2|@soakmission",
                  "1|@squad 4", "1|@tagsquad", "2|@launch", "1|@waittactical", "1|@markloaded", "1|@missionstart",
-                 "1|@waitmyturn", "1|@waitguests 1"]
+                 "1|@waitmyturn", "1|@waitloadedsince 1"]
         host += ["2|@endturn", "1|@waitmyturn"] * ROUNDS
-        host += ["1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitguests 1", "2|@dismiss",
+        host += ["1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss",
                  "1|@syncfp", "1|@histinfo"]
         guest += ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * ROUNDS
         guest += ["1|@waitstrategy", "1|@waitsynced", f"1|@mark soak back {n}", "1|@histinfo"]
@@ -56,7 +58,7 @@ def history_sizes(result: RunResult) -> dict[int, list[tuple[float, int]]]:
     return sizes
 
 
-def play_soak(play, missions: int) -> None:
+def play_soak(play, missions: int, past_old_limit: bool = False) -> None:
     result = play(soak_scenario(missions))
     sizes = history_sizes(result)
     report = "\n".join(f"mission {n}: " + ", ".join(f"{kb} kb ({states} states)" for kb, states in sends)
@@ -81,6 +83,10 @@ def play_soak(play, missions: int) -> None:
     guest_fps = [e["fp"] for e in result.events("B", "hist")]
     assert len(host_fps) == missions and host_fps == guest_fps, \
         f"{result.outdir}: fingerprints by mission\n  A {host_fps}\n  B {guest_fps}"
+    if past_old_limit:
+        # the campaign got big enough that a whole send arrived that the engine alone loses
+        largest = max(kb for sends in sizes.values() for kb, _ in sends)
+        assert largest >= OLD_LIMIT_KB, f"{result.outdir}: largest whole send {largest} kb, below {OLD_LIMIT_KB} kb"
 
 
 def test_soak4(play):
@@ -89,4 +95,4 @@ def test_soak4(play):
 
 @pytest.mark.long
 def test_soak16(play):
-    play_soak(play, 16)
+    play_soak(play, 16, past_old_limit=True)
