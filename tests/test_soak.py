@@ -7,8 +7,9 @@ the host completes every objective and wins (@winmission: story missions go away
 moves on), clicks through the mission end and waits until the guest is back on the Avenger. A fingerprint
 barrier that survives the guest's reconnects (@syncfp / @waitsynced) ends each mission.
 
-The host's first mission end plays a 98 s movie; the guest's connection times out meanwhile and it rejoins from
-the main menu, so the guest-side waits are the ones that run again after a map change.
+The host's first mission end plays a 98 s movie that blocks its game; the guest's connection outlasts it
+(InitialConnectTimeout 180 s in the mod's XComEngine.ini). The guest comes back from each mission through the main
+menu, so the guest-side waits are the ones that run again after a map change.
 
 test_soak16 and test_soak40 run for hours: they are deselected by default (pyproject: -m "not long"); run them
 with -m long.
