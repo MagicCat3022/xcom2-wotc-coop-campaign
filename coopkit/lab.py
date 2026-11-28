@@ -262,6 +262,10 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
         if behind:
             why.append(f"waiting for pair-{behind[0][0]} behind {behind[0][1]}")
             continue
+        short = _memory_wait(ticket, pairs)
+        if short:
+            why.append(short)
+            continue
         got = []
         for i in pairs:
             lk = lock(f"pair-{i}")
