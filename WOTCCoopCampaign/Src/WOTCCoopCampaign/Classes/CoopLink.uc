@@ -406,7 +406,7 @@ static function bool TryConnect()
 // CoopJoin, guest: the connection to the host closed. Slot is the one we had.
 static function GuestLostHost(int Slot)
 {
-	if (default.GuestHost == "" || !class'CoopRole'.static.CoopActive())
+	if (default.GuestHost == "" || !class'CoopRole'.static.CoopActive() || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
 	{
 		return;
 	}
@@ -429,7 +429,7 @@ static function GuestLostHost(int Slot)
 // ConnectionClosed handler ran GuestLostHost. True when CoopLink takes over the way to the main menu.
 static function bool GuestLostHostOnAvenger()
 {
-	return default.GuestHost != "" && default.HostPort == 0 && default.bReconnecting
+	return default.GuestHost != "" && default.HostPort == 0 && (default.bReconnecting || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
 		&& class'CoopRole'.static.CoopActive()
 		&& XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) != none;
 }

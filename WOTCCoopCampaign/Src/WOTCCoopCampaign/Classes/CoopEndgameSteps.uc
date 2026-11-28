@@ -1,0 +1,203 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopEndgameSteps.uc
+//  PURPOSE: Harness commands for the end of a campaign (tests/test_endgame.py). @finale plays the game's end
+//           sequence after the final mission as a player does: the end-game stats pages (UIEndGameStats), the
+//           credits it opens (UICredits), their Back button, which ends the game and goes to the main menu. The
+//           wait holds the harness's step list (CoopHarness.WaitKind, as CoopSoakSteps does), and the step runs
+//           again on each new map until the copy is on the main menu after the credits. @victory logs the
+//           campaign's end flags; @transfer goes on to the next leg of a multi-part mission. Result lines use the
+//           'CoopEndgame' tag.
+//---------------------------------------------------------------------------------------
+class CoopEndgameSteps extends Actor config(CoopHarness);
+
+const STAGE_NONE = 0;
+const STAGE_STATS = 1;      // the end-game stats were up
+const STAGE_CREDITS = 2;    // the credits were up
+const STAGE_LEFT = 3;       // the credits' Back button ended the game
+
+const CREDITS_SECONDS = 5;  // how long the credits roll before the bot presses Back
+
+// carried across map loads (config only so the default may be written; never saved)
+var config int FinaleStage;
+var config bool bFinaleWon;
+
+var CoopHarness Harness;
+var float WaitLeft;
+var float CreditsLeft;
+var name LastScreen;
+
+static function CoopEndgameSteps EnsureSpawned(Actor Spawner)
+{
+	local CoopEndgameSteps Steps;
+
+	foreach Spawner.AllActors(class'CoopEndgameSteps', Steps)
+	{
+		return Steps;
+	}
+	return Spawner.Spawn(class'CoopEndgameSteps');
+}
+
+// Returns false for commands this class does not know.
+static function bool Run(string Cmd)
+{
+	local WorldInfo World;
+
+	World = class'WorldInfo'.static.GetWorldInfo();
+	if (Cmd ~= "finale")
+	{
+		// either side, after the final mission: the end-game stats, the credits and the main menu, as a player
+		// clicks through them
+		EnsureSpawned(World).StartFinale();
+	}
+	else if (Cmd ~= "victory")
+	{
+		LogVictory("victory");
+	}
+	else if (Left(Cmd, 9) ~= "transfer ")
+	{
+		// "@transfer MISSIONTYPE" (host, its turn): the next leg of a multi-part mission, the call the kismet action
+		// Transfer To New Mission makes when it is visualized (X2Action_TransferToNewMission); the final mission's
+		// lead-up (GP_FortressLeadup) goes on to GP_Fortress this way
+		Transfer(Mid(Cmd, 9));
+	}
+	else
+	{
+		return false;
+	}
+	return true;
+}
+
+// The campaign's end flags (XGGeoscape opens the end-game screens on the Avenger when one is set).
+static function LogVictory(string Prefix)
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_HeadquartersAlien AlienHQ;
+
+	XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
+	AlienHQ = XComGameState_HeadquartersAlien(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien', true));
+	`log(Prefix @ "xcomVictory=" $ class'CoopHarness'.static.BoolStr(XComHQ != none && XComHQ.bXComFullGameVictory)
+		@ "alienVictory=" $ class'CoopHarness'.static.BoolStr(AlienHQ != none && AlienHQ.bAlienFullGameVictory)
+		@ "map=" $ class'WorldInfo'.static.GetWorldInfo().GetMapName()
+		@ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopEndgame');
+}
+
+static function Transfer(string MissionType)
+{
+	local array<StateObjectReference> NoUnits;
+
+	`log("transfer to" @ MissionType @ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopEndgame');
+	XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).TransferToNewMission(MissionType, NoUnits, NoUnits);
+}
+
+function StartFinale()
+{
+	Harness = class'CoopHarness'.static.EnsureSpawned(self);
+	// the step runs again on the next map (the credits' Back button loads the main menu)
+	Harness.NextStep--;
+	class'CoopHarness'.default.NextStep = Harness.NextStep;
+	Harness.WaitKind = 'Finale';
+	WaitLeft = 900;
+	`log("finale stage=" $ default.FinaleStage @ "shell=" $ class'CoopHarness'.static.BoolStr(XComShell(WorldInfo.Game) != none)
+		@ "map=" $ WorldInfo.GetMapName(),, 'CoopEndgame');
+	if (XComHeadquartersGame(WorldInfo.Game) != none)
+	{
+		LogVictory("finale on the Avenger:");
+	}
+	SetTimer(1.0f, true, nameof(PollFinale));
+}
+
+function PollFinale()
+{
+	local bool bMet;
+
+	if (XComShell(WorldInfo.Game) != none)
+	{
+		bMet = default.FinaleStage >= STAGE_LEFT;
+	}
+	else if (XComHeadquartersGame(WorldInfo.Game) != none)
+	{
+		ClickThrough();
+	}
+	WaitLeft -= 1.0f;
+	if (bMet || WaitLeft <= 0)
+	{
+		ClearTimer(nameof(PollFinale));
+		if (bMet)
+		{
+			`log("finale: on the main menu after the credits won=" $ class'CoopHarness'.static.BoolStr(default.bFinaleWon)
+				@ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopEndgame');
+		}
+		Harness.NextStep++;
+		class'CoopHarness'.default.NextStep = Harness.NextStep;
+		`log("wait Finale" @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
+		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", "Finale") $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
+		Harness.WaitKind = '';
+		Harness.ScheduleNext();
+	}
+}
+
+// One stage per call, as a player clicks: script warnings away, the stats' "fetching world stats" dialog
+// cancelled, the next stats page, then the credits' Back button after a few seconds of credits.
+function ClickThrough()
+{
+	local UIScreen Screen;
+	local UIEndGameStats Stats;
+	local UICredits Credits;
+
+	Screen = `SCREENSTACK.GetCurrentScreen();
+	while (UIRedScreen(Screen) != none)
+	{
+		Screen.CloseScreen();
+		Screen = `SCREENSTACK.GetCurrentScreen();
+	}
+	if (Screen == none)
+	{
+		return;
+	}
+	if (Screen.Class.Name != LastScreen)
+	{
+		LastScreen = Screen.Class.Name;
+		`log("finale screen=" $ Screen.Class.Name,, 'CoopEndgame');
+	}
+	Stats = UIEndGameStats(`SCREENSTACK.GetFirstInstanceOf(class'UIEndGameStats'));
+	Credits = UICredits(Screen);
+	if (UIProgressDialogue(Screen) != none && Stats != none)
+	{
+		// its Cancel button: the stats show without the world numbers
+		UIProgressDialogue(Screen).OnCancel();
+	}
+	else if (Screen == Stats)
+	{
+		if (default.FinaleStage < STAGE_STATS)
+		{
+			default.FinaleStage = STAGE_STATS;
+			default.bFinaleWon = Stats.bGameWon;
+			`log("finale: end-game stats won=" $ class'CoopHarness'.static.BoolStr(Stats.bGameWon) @ "(shot)",, 'CoopEndgame');
+			// the engine's screenshot (XComGame\ScreenShots\PCConsole); the first page stays up this poll
+			GetALocalPlayerController().ConsoleCommand("shot");
+			return;
+		}
+		// the Continue button: the next page; after the last one the screen closes and opens the credits
+		Stats.OnContinue();
+		`log("finale: stats page" @ Stats.CurrentPage,, 'CoopEndgame');
+	}
+	else if (Credits != none)
+	{
+		if (default.FinaleStage < STAGE_CREDITS)
+		{
+			default.FinaleStage = STAGE_CREDITS;
+			CreditsLeft = CREDITS_SECONDS;
+			`log("finale: credits gameOver=" $ class'CoopHarness'.static.BoolStr(Credits.m_bGameOver) @ "(shot)",, 'CoopEndgame');
+			GetALocalPlayerController().ConsoleCommand("shot");
+		}
+		CreditsLeft -= 1.0f;
+		if (CreditsLeft <= 0 && default.FinaleStage < STAGE_LEFT)
+		{
+			// the Back button (UICredits.OnCancel): with m_bGameOver it ends the game and disconnects to the main menu
+			default.FinaleStage = STAGE_LEFT;
+			`log("finale: credits Back",, 'CoopEndgame');
+			Credits.OnCancel();
+		}
+	}
+}
+
