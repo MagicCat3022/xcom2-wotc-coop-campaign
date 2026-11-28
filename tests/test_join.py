@@ -38,7 +38,7 @@ def test_joinmismatch(play, where):
         host_after = ["1|@waitrefused", "2|@endturn", "1|@waitmyturn", "1|@histinfo"]
         start_after = {"B": ("A", "turn banner: YOUR TURN (player 0)")}
     result = play(Scenario(
-        {"A": MOD_GATE + host + host_after, "B": MOD_GATE + GUEST[:1] + ["1|@waitrefused", "10|@netinfo"]},
+        {"A": host + host_after, "B": GUEST[:1] + ["1|@waitrefused", "10|@netinfo"]},
         start_after=start_after, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900))
     refused_with_mod = rf"(?m)mods differ.*: +\+{EXTRA_MOD}\r?$"
     result.check({
