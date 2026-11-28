@@ -32,6 +32,8 @@ var config string LastSent;          // the roster as last sent (host)
 var config array<string> Toasts;     // waiting to be shown (CoopHUDScreen takes them)
 var config array<int> JoinSeenAt;
 var config array<int> LoadingFlags;  // host, by slot: 1 while that guest loads a map
+var config int LiveConnections;      // host: connections accepted and not closed
+var config int JoiningConnections;   // host: of those, how many have no guest that loaded a map with our history yet
 var config int HoldSince;            // host: clock seconds since merges are held for a loading guest (0 = not holding)    // host, by slot: when a new player first showed as connected (its toast waits for the name)
 
 static function Init()
@@ -47,6 +49,8 @@ static function Init()
 	default.PlayerStates.Length = MAX_PLAYERS;
 	Listener = new class'CoopRoster';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
+	`XCOMNETMANAGER.AddNotifyAcceptedConnectionDelegate(Listener.OnAcceptedConnection);
+	`XCOMNETMANAGER.AddNotifyConnectionClosedDelegate(Listener.OnConnectionClosed);
 }
 
 // This machine joined a host (and is a guest even while it reconnects). CoopRole.IsGuest() is false while the
@@ -337,6 +341,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			{
 				default.LoadingFlags[Slot] = 1;    // not a ternary into an array element (they went wrong in this mod)
 			}
+			else if (default.JoiningConnections > 0)
+			{
+				default.JoiningConnections--;
+			}
 			`log("player" @ Slot @ (Command == "CoopLoading" ? "is loading a map" : "finished loading"),, 'CoopRoster');
 		}
 		return;
@@ -381,8 +389,48 @@ static function MarkLoading(int Slot)
 	default.LoadingFlags[Slot] = 1;
 }
 
-// Host: hold merge batches while a guest loads the map after a campaign send (CoopSession.FlushBatch), or while the
-// campaign itself waits for its ack; at most 60 s.
+// Host: merges go to every connection, and a guest that has not got our history applies one to its old history
+// (soak4 2026-11-27: the guest, back at the main menu after a mission, connected 0.3 s before a merge batch and
+// 0.04 s before its campaign send, and logged a DESYNC). So a connection holds merges from the moment it is
+// accepted, before its hello, until a guest reports a map loaded with our history ("CoopLoaded"). The engine
+// accepts and notifies within one call, and batches go out from a timer, so no merge can reach a connection
+// before this runs: the guest needs no rule of its own.
+// Connections are counted, not tracked by index: the engine's indices shift when an earlier connection closes
+// (a reconnecting guest: accepted 0, accepted 1, closed 0, ...), and commands carry no index. When a connection
+// closes, the joining count can only shrink to the connections left; if a loaded guest's connection closes while
+// another guest joins, the count stays one too high and the 60 s limit below releases the hold.
+static function ServerOpened()
+{
+	Init();    // its connection delegates must see the first connection
+	default.LiveConnections = 0;
+	default.JoiningConnections = 0;
+}
+
+function OnAcceptedConnection(int ConnectionIdx)
+{
+	if (GuestSide())
+	{
+		return;
+	}
+	default.LiveConnections++;
+	default.JoiningConnections++;
+	default.HoldSince = 0;    // the 60 s limit counts from the newest join
+	`log("connection" @ ConnectionIdx @ "accepted: merges wait until its guest has loaded our history (joining"
+		@ default.JoiningConnections @ "of" @ default.LiveConnections $ ")",, 'CoopRoster');
+}
+
+function OnConnectionClosed(int ConnectionIdx)
+{
+	if (GuestSide())
+	{
+		return;
+	}
+	default.LiveConnections = Max(0, default.LiveConnections - 1);
+	default.JoiningConnections = Min(default.JoiningConnections, default.LiveConnections);
+}
+
+// Host: hold merge batches (CoopSession.FlushBatch) from a guest's connection until it has loaded the Avenger with
+// the campaign: while it joins, while the campaign waits for its ack, and while it loads the map; at most 60 s.
 static function bool HoldMerges()
 {
 	local int Slot, Now;
@@ -393,7 +441,7 @@ static function bool HoldMerges()
 		default.HoldSince = 0;
 		return false;
 	}
-	bLoading = class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0;
+	bLoading = class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0 || default.JoiningConnections > 0;
 	for (Slot = 1; Slot < default.LoadingFlags.Length; Slot++)
 	{
 		if (default.LoadingFlags[Slot] != 0 && class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)
@@ -414,7 +462,7 @@ static function bool HoldMerges()
 	if (default.HoldSince == 0)
 	{
 		default.HoldSince = Now;
-		`log("merges: held while a guest loads the Avenger",, 'CoopRoster');
+		`log("merges: held while a guest joins or loads the Avenger",, 'CoopRoster');
 	}
 	if (Now - default.HoldSince > 60 || Now < default.HoldSince)
 	{
@@ -424,6 +472,7 @@ static function bool HoldMerges()
 		{
 			default.LoadingFlags[Slot] = 0;
 		}
+		default.JoiningConnections = 0;
 		return false;
 	}
 	return true;

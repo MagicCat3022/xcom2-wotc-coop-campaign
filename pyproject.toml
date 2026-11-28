@@ -16,3 +16,5 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = ["long: runs for hours; deselected by default, selected with -m long"]
+addopts = "-m 'not long'"

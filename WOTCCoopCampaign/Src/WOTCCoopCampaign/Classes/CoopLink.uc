@@ -99,6 +99,7 @@ static function bool HostOpen(int Port, optional bool bSteam)
 	{
 		ServerURL.Op.AddItem("steamsockets");
 	}
+	class'CoopRoster'.static.ServerOpened();
 	`XCOMNETMANAGER.CreateServer(ServerURL, Error);
 	default.HostPort = Port;
 	default.bHostSteam = bSteam;
