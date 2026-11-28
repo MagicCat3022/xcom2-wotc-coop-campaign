@@ -344,7 +344,9 @@ Begin:
 	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
 	AcksNeeded = class'CoopRole'.static.IsHost() ? Max(1, class'CoopRole'.default.ConnectedSlots.Length) : 1;
 	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
-	`log("handoff: partial history sent, waiting for ack",, 'CoopHandoff');
+	`log("handoff: partial history sent (" $ `XCOMNETMANAGER.OutGameData.Length @ "pieces queued, base"
+		@ `XCOMNETMANAGER.BaseHistoryData.Length @ "bytes), waiting for ack",, 'CoopHandoff');
+	class'CoopHistoryPacer'.static.TakeOver();
 	while (AcksNeeded > 0)
 	{
 		sleep(0.0);

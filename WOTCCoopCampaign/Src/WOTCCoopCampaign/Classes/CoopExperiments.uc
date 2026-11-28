@@ -589,6 +589,10 @@ function LaunchFirstMission(optional name Source)
 {
 	local XComGameState_MissionSite Mission, Pick;
 
+	if (Source == 'MissionSource_Final')
+	{
+		RevealFortress();
+	}
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
 	{
 		if (Source != '' && Mission.Source != Source)
@@ -620,6 +624,30 @@ function LaunchFirstMission(optional name Source)
 	}
 	PendingLaunchID = Pick.ObjectID;
 	SetTimer(1.0, false, nameof(FinishLaunch));
+}
+
+// The fortress mission exists from the campaign's first objective on (CreatePreplacedGoldenPathMissions), not
+// available. The Avatar project's reveal makes it available (X2StrategyElement_DefaultObjectives
+// CameraLookAtFortressOpenUI: AlienHQ.MakeFortressAvailable); the same here, without the camera and the mission
+// screen.
+function RevealFortress()
+{
+	local XComGameState NewGameState;
+	local XComGameState_HeadquartersAlien AlienHQ;
+	local XComGameState_MissionSite Fortress;
+
+	AlienHQ = XComGameState_HeadquartersAlien(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien'));
+	Fortress = AlienHQ.GetFortressMission();
+	if (Fortress == none || Fortress.Available)
+	{
+		`log("launch: fortress" @ (Fortress == none ? "missing" : "already available id=" $ Fortress.ObjectID),, 'CoopExp');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: reveal the fortress");
+	AlienHQ = XComGameState_HeadquartersAlien(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersAlien', AlienHQ.ObjectID));
+	AlienHQ.MakeFortressAvailable(NewGameState);
+	`GAMERULES.SubmitGameState(NewGameState);
+	`log("launch: fortress made available id=" $ Fortress.ObjectID,, 'CoopExp');
 }
 
 function FinishLaunch()

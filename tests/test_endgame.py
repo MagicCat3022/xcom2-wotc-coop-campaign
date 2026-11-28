@@ -1,0 +1,169 @@
+"""Late-game missions on a large campaign: A hosts a cheat-start campaign grown to 12 MB, B joins as guest 1.
+
+Each scenario fills a squad of four (two soldiers per player), launches one late-game mission and plays three
+rounds (host group, guest group, aliens). The Chosen stronghold, the Chosen's attack on the Avenger and the
+Avenger defense end with the host completing every objective (@winmission); the host clicks through the mission
+end, the guest comes back to the Avenger, and a fingerprint barrier that survives the guest's reconnects
+(@syncfp / @waitsynced) ends the run.
+
+The final mission (the fortress lead-up, GP_FortressLeadup) ends the campaign: after the win, or the loss, both
+copies are on the Avenger with the campaign over, then each plays the game's end sequence (@finale: the end-game
+stats, the credits, the main menu).
+"""
+import re
+import shutil
+
+from coopkit.lab import PAIRS, workspace
+from coopkit.runner import RunResult, Scenario
+from tests.test_strategy import GUEST
+
+HISTORY_KB = 12288
+ROUNDS = 3
+TIMEOUT = 3600
+GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}",
+              "1|@waitconn", "1|@waitloaded 1"]
+SQUAD = ["1|@hud", "1|@squad 4", "1|@tagsquad"]
+GROWN = re.compile(r"growhistory: history (\d+) KB")
+HISTORY_SENT = re.compile(r"Wrote entire history to network queue: ([\d.]+) kb \((\d+) states\)")
+WON = re.compile(r"winmission mission=(\S+) objectives=\d+ strategy=\d+ allDone=(\w+)")
+TRANSFER = re.compile(r"history transfer done: .*")
+
+
+def mission_rounds(spawn: list[str], source: str) -> tuple[list[str], list[str]]:
+    """Host and guest steps up to the host's turn after ROUNDS full rounds. The host waits until the guest watches
+    the mission (a guest map load after @markloaded) before it ends its first turn."""
+    host = GROWN_HOST + SQUAD + spawn + ["1|@missions", f"2|@launch {source}", "1|@waittactical", "1|@markloaded",
+                                         "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
+    host += ["2|@endturn", "1|@waitmyturn"] * ROUNDS
+    guest = GUEST + ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * ROUNDS
+    return host, guest
+
+
+def report(result: RunResult) -> None:
+    """Writes the grown size and the host's whole sends after it (growhistory measures with sends of its own)."""
+    host = result.logs["A"]
+    grown = GROWN.findall(host)
+    after = host[host.rfind("growhistory: history"):]
+    lines = [f"grown to {grown[-1] if grown else '?'} KB", "host whole-history sends: "
+             + ", ".join(f"{kb} kb ({states} states)" for kb, states in HISTORY_SENT.findall(after))]
+    lines += [f"{key}: {line}" for key in ("A", "B") for line in TRANSFER.findall(result.logs[key])]
+    (result.outdir / "history-sizes.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"\n{result.outdir}\n" + "\n".join(lines))
+    assert grown and int(grown[-1]) >= HISTORY_KB, f"{result.outdir}: history not grown to {HISTORY_KB} KB: {grown}"
+
+
+def guest_turns(result: RunResult) -> int:
+    return len([e for e in result.events("B", "step") if e["cmd"] == "@endturn"])
+
+
+def turn_problems(result: RunResult, won: list[tuple[str, str]], mission_type: str) -> list[str]:
+    """The host won the expected mission with its objectives done, and the guest played all its turns."""
+    found = []
+    if won != [(mission_type, "true")]:
+        found.append(f"won {won}, expected [('{mission_type}', 'true')]")
+    if guest_turns(result) != ROUNDS:
+        found.append(f"guest ended {guest_turns(result)} turns, expected {ROUNDS}")
+    return found
+
+
+def play_mission(play, spawn: list[str], source: str, mission_type: str) -> None:
+    host, guest = mission_rounds(spawn, source)
+    host += ["1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss",
+             "1|@syncfp", "1|@histinfo"]
+    guest += ["1|@waitstrategy", "1|@waitsynced", "1|@histinfo"]
+    result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
+    report(result)
+    result.check({
+        "A": ["guests at launch: [1] single=true", "split moved=2", "host: guests back [1] of [1] : sending the campaign"],
+        "B": ["loading the host's mission as a watcher:", "guest: reconnected, given player 1"],
+    }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
+        also=turn_problems(result, WON.findall(result.logs["A"]), mission_type))
+
+
+def test_stronghold(play):
+    play_mission(play, ["1|@stronghold"], "MissionSource_ChosenStronghold", "ChosenStrongholdShort")
+
+
+def test_chosenassault(play):
+    play_mission(play, ["1|@chosenassault"], "MissionSource_ChosenAvengerAssault", "ChosenAvengerDefense")
+
+
+def test_avengerdefense(play):
+    play_mission(play, ["1|@avengerdefense"], "MissionSource_AvengerDefense", "AvengerDefense")
+
+
+def collect_shots(result: RunResult) -> list[str]:
+    """Copies the screenshots the copies took during the run (console "shot") into the run folder."""
+    started = result.outdir.stat().st_ctime
+    shots = []
+    for pair in PAIRS:
+        for copy in pair:
+            folder = workspace() / copy / "XCom2-WarOfTheChosen" / "XComGame" / "ScreenShots" / "PCConsole"
+            for shot in folder.glob("*") if folder.is_dir() else []:
+                if shot.stat().st_mtime >= started:
+                    shutil.copy2(shot, result.outdir / f"{copy}-{shot.name}")
+                    shots.append(f"{copy}-{shot.name}")
+    return shots
+
+
+def after(text: str, line: str) -> str:
+    return text[text.find(line):] if line in text else ""
+
+
+def play_finale(play, won: bool, transfer: bool = False) -> None:
+    # After the mission the host returns to the Avenger with the campaign over and opens the end-game stats; the
+    # guest rejoins, enters the Avenger with that campaign and opens the same screen. Once both have the same
+    # campaign each plays the end sequence: stats pages, credits, their Back button, the main menu. The guest
+    # starts 60 s later, so the host leaves while the guest is still on its stats.
+    # transfer: after the lead-up's rounds the host goes on to the fortress itself (GP_Fortress, the mission's
+    # second map), where both play one more round before the end.
+    host, guest = mission_rounds([], "MissionSource_Final")
+    if transfer:
+        host += ["1|@markloaded", "1|@transfer GP_Fortress", "1|@waitmapchange", "1|@waittactical", "1|@waitmyturn",
+                 "1|@waitloadedsince 1", "1|@objectives", "1|@groups", "2|@endturn", "1|@waitmyturn"]
+        guest += ["1|@waitmyturn", "2|@endturn"]
+    end_mission = ["1|@markloaded", "1|@winmission"] if won else ["1|@markloaded", "1|EndBattle false"]
+    host += end_mission + ["1|@waitstrategy", "1|@victory", "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo",
+                           "2|@finale"]
+    # a delay on @finale itself would run again on every map that step reruns on
+    guest += ["1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo", "60|@victory", "1|@finale"]
+    result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
+    report(result)
+    shots = collect_shots(result)
+    print(f"screenshots: {shots}")
+    flags = "xcomVictory=true alienVictory=false" if won else "xcomVictory=false alienVictory=true"
+    outcome = "true" if won else "false"
+    end = [f"victory {flags}", f"finale: end-game stats won={outcome}", "finale: credits gameOver=true",
+           "finale: credits Back", f"finale: on the main menu after the credits won={outcome}"]
+    # the guest's end screens: once they are up, the host's departure leaves it there (no reconnect, no leave)
+    guest_end = after(result.logs["B"], "guest: the campaign is over")
+    also = [f"guest after its end screens opened: {line}" for line in ("lost the host", "guest: connecting to",
+                                                                        "guest: leaving the Avenger")
+            if line in guest_end]
+    if guest_turns(result) != ROUNDS + transfer:
+        also.append(f"guest ended {guest_turns(result)} turns, expected {ROUNDS + transfer}")
+    won_type = "GP_Fortress" if transfer else "GP_FortressLeadup"
+    if won and WON.findall(result.logs["A"]) != [(won_type, "true")]:
+        also.append(f"won {WON.findall(result.logs['A'])}, expected [('{won_type}', 'true')]")
+    if len(shots) < 4:
+        also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
+    result.check({
+        "A": ["launch: fortress made available", "guests at launch: [1] single=true", "split moved=2"] + end,
+        "B": ["loading the host's mission as a watcher:", "guest: reconnected, given player 1",
+              "guest: the campaign is over"] + end,
+    }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
+        also=also)
+
+
+def test_finalmission(play):
+    play_finale(play, won=True)
+
+
+def test_finalmission_lost(play):
+    # the squad loses the final mission (the EndBattle cheat for the aliens): the campaign ends lost on both copies
+    play_finale(play, won=False)
+
+
+def test_finaltransfer(play):
+    # the lead-up's own way on: the kismet's Transfer To New Mission, made by the host on its turn
+    play_finale(play, won=True, transfer=True)
