@@ -12,11 +12,15 @@ the main menu, so the guest-side waits are the ones that run again after a map c
 
 test_soak16 and test_soak40 run for hours: they are deselected by default (pyproject: -m "not long"); run them
 with -m long.
+
+The host saves at the end. A run that passed keeps that save as fixture soak<N> (coopkit.fixtures; a newer run
+replaces it), and test_fixture_join[soak<N>] starts from it: the host loads it, a new guest joins, one more mission.
 """
 import re
 
 import pytest
 
+from coopkit import fixtures
 from coopkit.runner import RunResult, Scenario, events
 from tests.test_strategy import GUEST, HOST
 
@@ -72,7 +76,7 @@ def soak_scenario(missions: int) -> Scenario:
         host_steps, guest_steps = mission_steps(n)
         host += host_steps
         guest += guest_steps
-    return Scenario({"A": host, "B": guest}, timeout=600 + missions * MISSION_SECONDS)
+    return Scenario({"A": host + ["1|@save"], "B": guest}, timeout=600 + missions * MISSION_SECONDS)
 
 
 def history_sizes(host_log: str) -> dict[int, list[tuple[float, int]]]:
@@ -119,13 +123,18 @@ def play_soak(play, missions: int, past_old_limit: bool = False) -> None:
     result.check({
         "A": ["host: guests back [1] of [1] : sending the campaign"],
         "B": ["guest: reconnected, given player 1"],
-    }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]})
+    }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
+       match={"A": [r"save done slot=\d+ ok=true"]})
     check_missions(result, result.logs["A"], missions, missions)
     if past_old_limit:
         # the campaign got big enough that a whole send arrived that the engine alone loses
         largest = max(completed_sends(result.logs["A"]), default=0.0)
         assert largest >= OLD_LIMIT_KB, \
             f"{result.outdir}: largest completed whole send {largest} kb, below {OLD_LIMIT_KB} kb"
+    sent = HISTORY_SENT.findall(result.logs["A"])
+    folder = fixtures.store(result, "A", f"soak{missions}",
+                            {"missions": missions, "history_kb": float(sent[-1][0]) if sent else None})
+    print(f"fixture soak{missions}: {folder}")
 
 
 def test_soak4(play):
@@ -141,3 +150,34 @@ def test_soak16(play):
 def test_soak40(play):
     # about a whole campaign's worth of missions, with the history the game itself grows
     play_soak(play, 40, past_old_limit=True)
+
+
+# grown12mb-m4: test_lategame_soak's save after its fourth mission (@growhistory 12288, then 4 missions; 20261128-090501)
+@pytest.mark.parametrize("name", ["soak4", "soak16", "soak40", "grown12mb-m4"])
+def test_fixture_join(play, name):
+    # The host loads a campaign a soak run kept (coopkit.fixtures) and hosts it again by itself (bAutoHostOnLoad); a
+    # guest that never held it joins and gets the whole history, and both play one more mission.
+    info = fixtures.load(name)
+    if info is None:
+        pytest.skip(f"no fixture {name} in {fixtures.root()}: test_{name} keeps one when it passes")
+    n = info["missions"] + 1
+    host_steps, guest_steps = mission_steps(n)
+    result = play(Scenario({
+        "A": ["1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1"] + host_steps,
+        "B": GUEST + guest_steps,
+    }, fixtures={"A": name}, start_after={"B": ("A", "host: co-op campaign loaded on the Avenger: hosting again")},
+        timeout=600 + MISSION_SECONDS))
+    host_fps = [e["fp"] for e in result.events("A", "hist")]
+    guest_fps = [e["fp"] for e in result.events("B", "hist")]
+    won = WON.findall(result.logs["A"])
+    also = [] if host_fps[:1] == [info["fp"]] else \
+        [f"A: the campaign loaded is not fixture {name} (fp {info['fp']}); first fingerprint after the load: {host_fps[:1]}"]
+    if host_fps[1:] != guest_fps or len(guest_fps) != 1:
+        also.append(f"fingerprints at the mission's end: A {host_fps[1:]}, B {guest_fps}")
+    if [done for _, done in won] != ["true"]:
+        also.append(f"A: won {won}")
+    result.check({
+        "A": ["load read ok=true", "host: co-op campaign loaded on the Avenger: hosting again",
+              "mods match: sending the campaign history", f"CoopContent: mark soak mission {n}"],
+        "B": ["entering Avenger as mirror", f"CoopContent: mark soak back {n}"],
+    }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]}, also=also)

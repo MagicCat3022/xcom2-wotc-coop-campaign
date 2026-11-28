@@ -112,10 +112,14 @@ def kill_copies(copies) -> None:
 
 @contextmanager
 def lease(count: int, timeout: float = 3600):
-    """Lease `count` copies (1-4), tagged A, B, C, D in order. Waits until they are free."""
+    """Lease `count` copies (1-4), tagged A, B, C, D in order. Waits until they are free.
+    COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or settings live on it)."""
     if not 1 <= count <= 4:
         raise ValueError(f"1 to 4 copies, not {count}")
-    options = [[0], [1]] if count <= 2 else [[0, 1]]
+    pinned = os.environ.get("COOP_PAIR")
+    if pinned is not None and count > 2:
+        raise ValueError(f"COOP_PAIR={pinned} pins a pair; {count} copies need both")
+    options = [[int(pinned)]] if pinned is not None else [[0], [1]] if count <= 2 else [[0, 1]]
     deadline = time.monotonic() + timeout
     held: list[FileLock] = []
     while not held:

@@ -138,7 +138,7 @@ def test_lategame_soak(play):
     host += ["1|@save", "1|@quit"]
     # the host quits: the guest goes back to the main menu, keeps reconnecting and enters the Avenger again
     guest += ["1|@waitmapchange", "1|@waitstrategy", "1|@waitsynced", "1|@mark soak rejoined", "1|@histinfo"]
-    restart = ["1|@port {port}", "2|@loadnewest", "1|@waitstrategy", "1|@markloaded", "1|@waitloadedsince 1",
+    restart = ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@markloaded", "1|@waitloadedsince 1",
                "1|@syncfp", "1|@histinfo"]
     last_host, last_guest = mission_steps(SOAK_MISSIONS + 1)
     result = play(Scenario({"A": host, "B": guest + last_guest}, restart={"A": restart + last_host},
@@ -186,7 +186,7 @@ def test_lategame_size(play, mb):
               "1|@quit"],
         "B": GUEST + ["1|@waitfp 900", "1|@histinfo"],
     }, restart={
-        "A": ["1|@port {port}", "2|@loadnewest", "1|@waitstrategy", "1|@markloaded", "1|@waitloadedsince 1",
+        "A": ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@markloaded", "1|@waitloadedsince 1",
               "3|@sendfp", "1|@histinfo"],
     }, start_after={"B": ("A", "host: co-op campaign loaded on the Avenger: hosting again")},
        timeout=1800))

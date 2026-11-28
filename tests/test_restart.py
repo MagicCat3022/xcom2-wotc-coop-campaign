@@ -21,7 +21,7 @@ def _tags(text: str) -> list[str]:
 
 def test_saveload(play):
     # The host gives two soldiers to the guest, saves and quits; the guest goes back to the main menu and keeps
-    # reconnecting. The runner starts the host again: it loads its newest save and hosts again by itself
+    # reconnecting. The runner starts the host again: it loads the save it made and hosts again by itself
     # (bAutoHostOnLoad) on the port set by @port; the guest rejoins and gets the campaign. Then a mission: the
     # host's group, the guest's group, the host's group again (fingerprint barrier there, as in test_mission).
     result = play(Scenario({
@@ -29,17 +29,16 @@ def test_saveload(play):
         "B": GUEST + ["1|@waitfp", "1|@tags", "1|@waitfp 600", "1|@tags", "1|@waittactical", "1|@waitmyturn",
                       "1|@groups", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
     }, restart={
-        "A": ["1|@port {port}", "2|@loadnewest", "1|@waitstrategy", "1|@waitguests 1", "1|@tags", "1|@sendfp",
+        "A": ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1", "1|@tags", "1|@sendfp",
               "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
              + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
-    saved = re.search(r"save slot=(\d+)", result.logs.get("A1", ""))
     owners = _tags(result.logs.get("A1", ""))[-1:]
     also = [f"{key}: owners {seen} after the reload, {owners} before it"
             for key in ("A", "B") for seen in _tags(result.logs[key]) if [seen] != owners]
     result.check({
         "A1": ["tagged 4 half=2"],
-        "A": ["load slot=" + (saved.group(1) if saved else "?"), "load read ok=true",
+        "A": ["load read ok=true",
               "host: co-op campaign loaded on the Avenger: hosting again", "partner joined: player slot 1 (wanted 1)",
               "guests have the campaign: telling them to enter the Avenger", "split moved=2",
               "handoff: switch sent, watching player 1", "turn banner: PLAYER 2'S TURN (player 1)"],
@@ -48,7 +47,18 @@ def test_saveload(play):
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        match={"A1": [r"save done slot=\d+ ok=true"], "B": [GUEST_GROUP_ACTIVE.format(1)]},
-       also=also if owners else ["A1: no @tags line"])
+       also=(also if owners else ["A1: no @tags line"]) + result.reload_problems("A"))
+
+
+def test_loadscreen(play):
+    # A player's way back into a campaign: the main menu's Load screen and its top entry, the newest save. A save's ID
+    # is its file's position in SaveData's name order, so with "save_Save 1xx" beside "save_Save 9x" the highest ID
+    # names an older save; the screen sorts by time and loads the entry by its file name.
+    result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@quit"]},
+                           restart={"A": ["3|@loadscreen", "5|@loadscreenpick", "1|@waitstrategy", "1|@histinfo"]},
+                           timeout=600))
+    result.check({"A": ["loadscreen pick entry=0"]}, match={"A1": [r"save done slot=\d+ ok=true"]},
+                 also=result.reload_problems("A"))
 
 
 def test_dropguest(play):

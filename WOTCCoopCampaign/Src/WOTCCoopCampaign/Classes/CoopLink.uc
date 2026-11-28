@@ -67,7 +67,7 @@ var config bool bTearDownPending;           // guest: drop the dead client conne
 var config float ReconnectUntil;
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
 var config float JoinRetryUntil;
-var config float JoinedAt;                  // guest: when the host gave us a slot (0 = not waiting for a history)
+var config float JoinedAt;                  // guest: when the host gave us a slot or sent the last history batch (0 = not waiting for a history)
 var config bool bHistorySinceJoin;
 var config float ReturnReopenDelay;         // host: seconds after OnPostMission before the server reopens on the Avenger
 var config bool bReturnPending;             // host: closed at the mission's end, the Avenger is loading
@@ -610,7 +610,7 @@ static function Tick()
 		&& !class'CoopSession'.static.InTactical() && `XCOMNETMANAGER.HasClientConnection()
 		&& Now() - default.JoinedAt > default.JoinNoHistorySeconds)
 	{
-		`log("guest: no history" @ int(Now() - default.JoinedAt) @ "s after the host gave us a slot: reconnecting",, 'CoopLink');
+		`log("guest: no history" @ int(Now() - default.JoinedAt) @ "s since the slot or the last history batch: reconnecting",, 'CoopLink');
 		default.JoinedAt = 0;
 		// not GuestLostHost: it does nothing before a co-op campaign is active, which a guest on the main menu
 		// waiting for its first campaign does not have yet (joinwatchdog 2026-11-17: no reconnect followed)

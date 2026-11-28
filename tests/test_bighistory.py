@@ -34,7 +34,7 @@ def test_bighistory_restart(play):
               "1|@quit"],
         "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
     }, restart={
-        "A": ["1|@port {port}", "2|@loadnewest", "1|@waitstrategy", "1|@waitguests 1", "3|@sendfp", "1|@histinfo"],
+        "A": ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@waitguests 1", "3|@sendfp", "1|@histinfo"],
     }, start_after={"B": ("A", "host: co-op campaign loaded on the Avenger: hosting again")}, timeout=900))
     sent = [float(kb) for kb in re.findall(r"Wrote entire history to network queue: ([\d.]+) kb", result.logs["A"])]
     assert sent and sent[0] >= 4096, f"{result.outdir}: first send after the load not over 4 MB: {sent}"
@@ -44,3 +44,27 @@ def test_bighistory_restart(play):
               "history transfer done:"],
         "B": ["entering Avenger as mirror"],
     }, match={"A1": [r"save done slot=\d+ ok=true"]}, also=result.reload_problems("A"))
+
+
+QUIT_KB = 12288
+
+
+def test_bighistory_guestquits(play):
+    # Two guests join a 12 MB campaign together, so one paced send goes to both. C quits after four batches and
+    # stays offline. The host drops that transfer and sends the campaign again; B, still connected, throws away the
+    # pieces it got and takes the new send, without reconnecting (its watchdog reconnects 150 s after the last batch).
+    # @indata logs the history pieces B holds after C left.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {QUIT_KB}", "1|@hostcoop {port}", "0.01|@players 3",
+              "1|@waitguests 1", "3|@sendfp", "1|@histinfo"],
+        "B": GUEST[:1] + ["1|@waitmarks 4", "15|@indata", "30|@indata", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+        "C": GUEST[:1] + ["1|@waitmarks 4", "0.01|@quit"],
+    }, apart=("C",), timeout=1200))
+    joins = re.findall(r"partner joined: player slot (\d)", result.logs["A"])
+    result.check({
+        "A": ["history transfer dropped: a connection closed",
+              "host: the campaign history transfer was dropped: it goes out again to the guests still connected",
+              "sending the held campaign history", "history transfer done:"],
+        "B": ["guest: the host dropped the history it was sending: removed", "entering Avenger as mirror"],
+    }, forbid={"B": ["guest: no history", "Out of Order"]},
+       also=[] if sorted(joins) == ["1", "2"] else [f"A: joins {joins}, not player 1 and player 2 once each"])

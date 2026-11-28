@@ -12,6 +12,7 @@ var config int JoinCount;      // PlayerJoined events so far (a rejoin is the se
 var config int ClosedCount;    // ConnectionClosed events so far
 var config int LoadedCount;    // host: "CoopLoaded" commands so far (a guest finished loading a map)
 var config string PartnerFp;  // fingerprint from the partner's last @sendfp, until a @waitfp matches it
+var config int MarkCount;     // "CoopHistoryMark" commands so far (one per history batch the host released)
 
 static function Init()
 {
@@ -76,6 +77,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		default.LoadedCount++;
 		`log("guest map loads=" $ default.LoadedCount,, 'CoopHarness');
+	}
+	if (Command == "CoopHistoryMark")
+	{
+		default.MarkCount++;
 	}
 	if (Command == "CoopTestFp")
 	{
