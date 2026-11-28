@@ -33,6 +33,7 @@ function StartMatch()
 	`log("entering Avenger as mirror, frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopCampaign');
 	m_kGameCore = Spawn(class'XGStrategy', self);
 	m_kGameCore.OnLoadedGame();
+	class'CoopObjectiveRepair'.static.Repair("entering the Avenger as mirror");
 
 	ModStartMatch();
 }
