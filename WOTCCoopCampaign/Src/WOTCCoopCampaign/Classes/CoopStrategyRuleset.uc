@@ -31,6 +31,7 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 			}
 		}
 	}
+	if (class'CoopClockHandOver'.static.GuestLossToHost(NewStates)) return false;
 	// squad slot ownership: undoes illegal slot changes in the pending frames (the partner's frames were checked on their side)
 	if (!class'CoopSession'.default.bApplyingRemote)
 	{

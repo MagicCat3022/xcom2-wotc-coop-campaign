@@ -143,6 +143,11 @@ static function HostCloseForMission(optional string MissionName)
 	default.bMissionHistorySent = false;
 	default.MissionSlots.Length = 0;
 	class'CoopTacticalNet'.static.ForgetRelay();
+	if (class'CoopRole'.static.IsGuest() && class'CoopRole'.static.CoopActive())
+	{
+		// only the host builds missions (forced ones go to it: CoopClockHandOver); this one is the guest's alone
+		`log("guest: OnPreMission on a guest: this copy builds a mission the host does not have",, 'CoopLink');
+	}
 	if (!default.bCloseForMissionBuild || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
 		|| !`XCOMNETMANAGER.HasServerConnection())
 	{
