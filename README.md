@@ -186,6 +186,10 @@ uv run pytest -k facility           # one scenario
   checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
   chain, every expected line, and equal campaign fingerprints at the end. Logs of every run
   go to `<workspace>\runs\<time>-<test>-<id>`, also when a run fails at start.
+- A run stops at the first failure no later step can undo: a harness wait that timed out, a
+  `DESYNC` line, or a copy whose game exited before its last step. The runner then stops the
+  copies, keeps every log and frees the copies; the test fails with the copy's tag, the wait
+  or the line, and that copy's log.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
   finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
   its campaign fingerprint equals the sender's).
@@ -213,7 +217,21 @@ uv run pytest -k facility           # one scenario
   the manifest `setup_lab.ps1` wrote.
 - The copies come in pairs: `test-install` + `-b` (host port 7778) and `-c` + `-d` (7878).
   A test leases a pair, or both for three or four copies, through lock files in
-  `<workspace>\locks`, so several test processes can share the copies.
+  `<workspace>\locks`, so several test processes can share the copies. `COOP_PAIR=0` or `1`
+  keeps a one- or two-copy test on that pair.
+- Leases go first come, first served. A waiting test puts a ticket in
+  `<workspace>\locks\queue` and takes a pair only when no older ticket that could use that
+  pair waits: a two-copy test behind a waiting four-copy test waits, even with a pair free.
+  A waiting test logs whom it waits for (`lab: waiting for pair-0 behind <ticket>`). The
+  ticket of a test process that ended counts no more. While `<workspace>\locks\HOLD` exists,
+  no lease starts; the runs already going finish.
+
+  ```powershell
+  uv run python -m coopkit.lab status                             # leased pairs and runs, queue, hold
+  uv run python -m coopkit.lab hold "Ann: rebuilding the copies"  # who and why
+  uv run python -m coopkit.lab release                            # new leases start again
+  ```
+
 - XCOM 2 refuses a second instance while another holds the mutex `UnrealEngine3_<n>`. The
   runner closes that handle inside each copy right after start (same user, no admin), found
   with `handle64.exe`.

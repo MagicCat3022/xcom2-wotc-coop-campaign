@@ -3,12 +3,24 @@
 The copies come in pairs: (test-install, test-install-b) and (test-install-c, test-install-d). A run of one or
 two copies leases one pair; a run of three or four leases both. Each pair has its own host port, so two
 two-copy runs can play at once.
+
+Leases go first come, first served: a waiting lease keeps a ticket in <workspace>\\locks\\queue and takes a pair
+only when no older ticket that could use that pair waits. While <workspace>\\locks\\HOLD exists, no lease starts;
+the leases already running go on.
+
+  uv run python -m coopkit.lab status            # leased pairs and their runs, waiting tickets, the hold
+  uv run python -m coopkit.lab hold <reason>     # no new lease starts; say who holds the lab and why
+  uv run python -m coopkit.lab release           # remove the hold
 """
+import getpass
+import json
 import msvcrt
 import os
+import sys
 import time
-from contextlib import contextmanager
-from dataclasses import dataclass
+from contextlib import contextmanager, suppress
+from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 
 import psutil
@@ -110,36 +122,155 @@ def kill_copies(copies) -> None:
             p.wait(10)
 
 
+POLL_SECONDS = 2
+
+
+def _locks() -> Path:
+    return workspace() / "locks"
+
+
+@dataclass(frozen=True)
+class Ticket:
+    """A lease's place in the queue (locks\\queue\\<id>.json) and, once it holds its pairs, their record of who
+    leased them (locks\\pair-<n>.json)."""
+
+    id: str                 # "<time in ns>-<pid>": older tickets sort first
+    pairs: tuple[int, ...]  # every pair the lease could take
+    count: int
+    name: str               # the run
+    pid: int
+    started: float          # the process's create time: Windows gives the pid of a process that ended to new ones
+
+    def alive(self) -> bool:
+        try:
+            return psutil.Process(self.pid).create_time() == self.started
+        except psutil.Error:
+            return False
+
+    def __str__(self) -> str:
+        return f"{self.id} ({self.name}, pid {self.pid}, {self.count} copies)"
+
+
+def _read(path: Path) -> Ticket | None:
+    try:
+        d = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # gone, or a pair record still being written
+        return None
+    return Ticket(**{**d, "pairs": tuple(d["pairs"])})
+
+
+def _write(path: Path, ticket: Ticket) -> None:
+    path.write_text(json.dumps(asdict(ticket)), encoding="utf-8")
+
+
+def _unlink(path: Path) -> None:
+    """Remove a file another process may be reading this instant: Windows refuses the delete until it closes it."""
+    for _ in range(50):
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.1)
+    path.unlink(missing_ok=True)
+
+
+def waiting() -> list[Ticket]:
+    """The tickets in the queue, oldest first. The ticket of a process that ended while it waited is removed."""
+    found = []
+    for path in sorted((_locks() / "queue").glob("*.json")):
+        t = _read(path)
+        if t is None:
+            continue
+        if t.alive():
+            found.append(t)
+        else:
+            with suppress(OSError):
+                path.unlink()
+    return found
+
+
+def hold_text() -> str | None:
+    """What locks\\HOLD says (who holds the lab and why), or None when the lab is not on hold."""
+    try:
+        return (_locks() / "HOLD").read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+
+
+def _holder(pair: int) -> str:
+    t = _read(_locks() / f"pair-{pair}.json")
+    if t is not None and t.alive():
+        return f"{t.name} (pid {t.pid}, {t.count} copies)"
+    return "a process with no lease record (lock() or an older coopkit)"
+
+
+def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], list[int], str]:
+    """The locks of the first option (a list of pairs) this ticket may take now, and its pairs; else no locks and
+    why it waits."""
+    hold = hold_text()
+    if hold is not None:
+        return [], [], f"waiting: the lab is on hold: {hold}"
+    older = [t for t in waiting() if t.id < ticket.id]
+    why = []
+    for pairs in options:
+        behind = [(i, t) for i in pairs for t in older if i in t.pairs]
+        if behind:
+            why.append(f"waiting for pair-{behind[0][0]} behind {behind[0][1]}")
+            continue
+        got = []
+        for i in pairs:
+            lk = lock(f"pair-{i}")
+            if not lk.try_acquire():
+                why.append(f"waiting for pair-{i}, leased by {_holder(i)}")
+                break
+            got.append(lk)
+        else:
+            return got, pairs, ""
+        for lk in got:
+            lk.release()
+    return [], [], "; ".join(why)
+
+
 @contextmanager
-def lease(count: int, timeout: float = 3600):
-    """Lease `count` copies (1-4), tagged A, B, C, D in order. Waits until they are free.
-    COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or settings live on it)."""
+def lease(count: int, name: str, timeout: float = 3600):
+    """Lease `count` copies (1-4), tagged A, B, C, D in order, for the run `name`. Waits its turn in the queue,
+    then until the copies are free. COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or
+    settings live on it)."""
     if not 1 <= count <= 4:
         raise ValueError(f"1 to 4 copies, not {count}")
     pinned = os.environ.get("COOP_PAIR")
     if pinned is not None and count > 2:
         raise ValueError(f"COOP_PAIR={pinned} pins a pair; {count} copies need both")
     options = [[int(pinned)]] if pinned is not None else [[0], [1]] if count <= 2 else [[0, 1]]
-    deadline = time.monotonic() + timeout
-    held: list[FileLock] = []
-    while not held:
-        for pairs in options:
-            locks = [lock(f"pair-{i}") for i in pairs]
-            got = []
-            for lk in locks:
-                if not lk.try_acquire():
-                    break
-                got.append(lk)
-            if len(got) == len(locks):
-                held, chosen = got, pairs
-                break
-            for lk in got:
-                lk.release()
-        else:
-            if time.monotonic() > deadline:
-                raise TimeoutError(f"no free copies for {count} after {timeout:.0f} s")
-            time.sleep(2)
+    ticket = Ticket(f"{time.time_ns():020d}-{os.getpid()}", tuple(sorted({i for o in options for i in o})), count,
+                    name, os.getpid(), psutil.Process().create_time())
+    queued = _locks() / "queue" / f"{ticket.id}.json"
+    queued.parent.mkdir(parents=True, exist_ok=True)
+    # renamed into place, so a lease reading the queue never sees half a ticket
+    _write(queued.with_suffix(".tmp"), ticket)
+    os.replace(queued.with_suffix(".tmp"), queued)
+    start = time.monotonic()
+    said = ""
     try:
+        while True:
+            held, chosen, why = _take(ticket, options)
+            if held:
+                break
+            if why != said:
+                print(f"lab: {why}", flush=True)
+                said = why
+            if time.monotonic() - start > timeout:
+                raise TimeoutError(f"no free copies for {count} after {timeout:.0f} s: {why}")
+            time.sleep(POLL_SECONDS)
+    finally:
+        _unlink(queued)
+    if said:
+        print(f"lab: {name} leased {' and '.join(f'pair-{i}' for i in chosen)} after {time.monotonic() - start:.0f} s",
+              flush=True)
+    records = [_locks() / f"pair-{i}.json" for i in chosen]
+    try:
+        for r in records:
+            _write(r, ticket)
         dirs = [d for i in chosen for d in PAIRS[i]][:count]
         order = [d for pair in PAIRS for d in pair]
         copies = tuple(Copy(TAGS[n], workspace() / d / "XCom2-WarOfTheChosen", order.index(d))
@@ -147,5 +278,49 @@ def lease(count: int, timeout: float = 3600):
         kill_copies(copies)
         yield Lease(copies, BASE_PORT + PORT_STEP * chosen[0])
     finally:
+        for r in records:
+            _unlink(r)
         for lk in held:
             lk.release()
+
+
+def status() -> str:
+    """The pairs and the runs that lease them, the waiting tickets, and the hold."""
+    lines = []
+    for i, dirs in enumerate(PAIRS):
+        lk = lock(f"pair-{i}")
+        free = lk.try_acquire()
+        if free:
+            lk.release()
+        lines.append(f"pair-{i} ({' + '.join(dirs)}, port {BASE_PORT + PORT_STEP * i}): "
+                     + ("free" if free else f"leased by {_holder(i)}"))
+    queue = waiting()
+    lines.append(f"queue: {len(queue)} waiting")
+    for t in queue:
+        since = datetime.fromtimestamp(int(t.id.split("-")[0]) / 1e9)
+        lines.append(f"  {t}, pairs {'+'.join(map(str, t.pairs))}, since {since:%H:%M:%S}")
+    hold = hold_text()
+    lines.append(f"HOLD: {hold}" if hold is not None else "HOLD: none")
+    return "\n".join(lines)
+
+
+def main(argv: list[str]) -> None:
+    hold = _locks() / "HOLD"
+    if argv[:1] == ["hold"] and len(argv) > 1:
+        if hold_text() is not None:
+            raise SystemExit(f"the lab is already on hold: {hold_text()}")
+        hold.parent.mkdir(parents=True, exist_ok=True)
+        hold.write_text(f"{' '.join(argv[1:])} ({getpass.getuser()}, {datetime.now():%Y-%m-%d %H:%M})\n",
+                        encoding="utf-8")
+        print("on hold: no new lease starts until `uv run python -m coopkit.lab release`")
+    elif argv == ["release"]:
+        print("released" if hold.exists() else "the lab was not on hold")
+        _unlink(hold)
+    elif argv == ["status"]:
+        print(status())
+    else:
+        raise SystemExit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

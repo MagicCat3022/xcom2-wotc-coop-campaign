@@ -124,10 +124,38 @@ def _line_at(text: str, pos: int) -> str:
     return text[text.rfind("\n", 0, pos) + 1:end if end >= 0 else None].strip()
 
 
-def _wait_for(copies, kind: str, deadline: float) -> set[str]:
-    """Wait until every copy's log holds a harness event of this kind; returns the tags that do."""
+class RunStopped(AssertionError):
+    """A copy failed in a way no later step undoes, so the runner stopped the run before the scenario's timeout."""
+
+
+def _failure(copies, procs: dict) -> tuple[str, str] | None:
+    """The first copy whose current process failed for good, and how: a harness wait timed out, the campaign
+    desynced, or the game exited before its last step (a crash). problems() fails a run on each of these."""
+    for c in copies:
+        p = procs.get(c.tag)
+        exited = p is not None and p.poll() is not None  # polled before the read: the log read is then complete
+        text = game.read_log(c)
+        step, done = "", False
+        for e in events(text):
+            if e["event"] == "step":
+                step = e["cmd"]
+            elif e["event"] == "wait" and e["result"] != "met":
+                return c.tag, f"wait {e['wait']} {e['result']} (step {step})"
+            elif e["event"] == "done":
+                done = True
+        if (pos := text.find("DESYNC")) >= 0:
+            return c.tag, _line_at(text, pos)
+        if exited and not done:
+            return c.tag, f"the game exited with code {p.returncode} before its last step"
+    return None
+
+
+def _wait_for(copies, kind: str, deadline: float, check=lambda: None) -> set[str]:
+    """Wait until every copy's log holds a harness event of this kind; returns the tags that do. check() runs
+    before every look at the logs; it raises to stop the wait."""
     met: set[str] = set()
     while True:
+        check()
         for c in copies:
             if c.tag not in met and any(e["event"] == kind for e in events(game.read_log(c))):
                 met.add(c.tag)
@@ -207,7 +235,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     runs.mkdir(parents=True, exist_ok=True)
     # unique even when two worktrees run the same test in the same second
     outdir = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{name}-", dir=runs))
-    with lease(len(tags)) as held:
+    with lease(len(tags), outdir.name) as held:
         copies = {c.tag: c for c in held.copies}
         procs = {}
         logs: dict[str, str] = {}
@@ -215,11 +243,19 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         saved: dict[str, str] = {}       # copy tag -> the file of its first process's last save
         fmt = lambda tag, steps: [s.replace("{port}", str(held.port)).replace("{fixture}", installed.get(tag, "{fixture}"))
                                   .replace("{saved}", saved.get(tag, "{saved}")) for s in steps]
+
+        def stop_on_failure():
+            failed = _failure(list(copies.values()), procs)
+            if failed:
+                tag, how = failed
+                raise RunStopped(f"{name}: stopped at the first failure: {tag}: {how}\n"
+                                 f"  log: {outdir / f'Launch-{tag}.log'}")
+
         peaks = _MemoryPeaks(procs)
         peaks.start()
         try:
-            for tag, name in scenario.fixtures.items():
-                installed[tag] = fixtures.install(copies[tag].game, name)
+            for tag, fixture in scenario.fixtures.items():
+                installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.extra_mods.get(tag, []))
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
@@ -231,6 +267,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     lambda c: c.tag)
             deadline = time.monotonic() + scenario.timeout
             while second and time.monotonic() < deadline:
+                stop_on_failure()
                 for tag, (steps, how) in list(second.items()):
                     c = copies[tag]
                     if how == "rejoin":
@@ -258,7 +295,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2")
                 if second:
                     time.sleep(2)
-            _wait_for(list(copies.values()), "done", deadline)
+            _wait_for(list(copies.values()), "done", deadline, stop_on_failure)
         finally:
             # the logs are kept whatever happened, an exception at start included
             for p in procs.values():
