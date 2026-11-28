@@ -5,6 +5,8 @@ the connection while it builds the mission (single player: aliens and objectives
 turn; the guest goes back to the main menu, reconnects, gets the mission history and loads the map as a
 watcher. At mission start the XCom group splits by owner, so a round runs host group, guest group, aliens.
 """
+import re
+
 from coopkit.runner import Scenario
 from tests.test_strategy import GUEST, HOST
 
@@ -13,6 +15,17 @@ SQUAD = ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp 
 # the launch loads the mission map directly; its drop-ship briefing waits there for a key once the map is
 # generated (@missionstart presses it)
 LAUNCH = ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@missionstart"]
+# the launch a player makes on the Geoscape: the mission's map item, then its Launch button, which opens Squad
+# Select once the flights are done; a player clicks there after the squad has lined up. The mission screen gives the
+# host the baton (CoopEditGate): the launch's flights run on the holder's clock.
+OPEN_MISSION = ["2|@openmission MissionSource_GuerillaOp", "1|@waitbaton", "3|@missionlaunch",
+                "1|@waitscreen UISquadSelect 300", "1|@waitlineup"]
+# the guest asks for the baton (its research screen); the host says yes
+ASK = ["1|@open research", "3|@screens"]
+ANSWER = ["1|@waitprompt", "1|@batonanswer yes", "3|@screens"]
+# the host's launch frames: made without the baton they stay on the host, and its flights never move
+LAUNCH_FRAMES = ["Set Pending Point Of Travel", "Store cross continent mission reference", "Preparing Tactical Battle",
+                 "Launch Mission Selected"]
 
 
 def test_mission(play):
@@ -37,6 +50,66 @@ def test_mission(play):
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
               "turn banner: HOST'S TURN (player 0)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]})
+
+
+def test_geolaunch(play):
+    # The host launches missions from its Geoscape while the guest holds the baton and runs the campaign's clock
+    # (the host's Geoscape watches it, paused). Opening a mission screen gives the host the baton, which it keeps
+    # until the mission starts or the launch is cancelled; a guest request in between waits behind the wait dialog
+    # over the guest's screen, and the cancel or the mission ends the wait. One campaign, in order:
+    # 1. a Council mission in a region next to the Avenger's: its launch flies the Avenger there, then Squad Select
+    #    opens; the host backs out. The mission screen's wait dialog is up until the baton arrives; the bot clicks
+    #    Launch 4 s later.
+    # 2. a Guerrilla Op in the starting region: the guest asks while the host's mission screen is open and the host
+    #    closes it: the guest gets the baton. The host opens it again (taken back once the guest closes its
+    #    research) and launches (the Avenger flies back), and the guest asks during Squad Select: backing out gives
+    #    it the baton.
+    # 3. the Guerrilla Op again, the guest's clock running: the guest asks during Squad Select, the host launches,
+    #    the Skyranger flies, the mission starts with the guest in it, one turn each. The mission ends; back on the
+    #    Avenger the guest asks again and gets the baton.
+    # The host's @sendfp / the guest's @waitfp: the guest asks once the host's screen is up.
+    result = play(Scenario({
+        "A": HOST + ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
+                     "1|@spawnfar MissionSource_Council Reward_Supplies", "1|@geoscape", "1|@grant", "15|@screens",
+                     "2|@openmission MissionSource_Council", "4|@missionlaunch", "1|@waitscreen UISquadSelect 300",
+                     "1|@waitlineup", "2|@closescreen UISquadSelect",
+                     "10|@openmission MissionSource_GuerillaOp", "1|@sendfp"] + ANSWER
+             + ["1|@closescreen UIMission", "1|@waitnobaton"] + OPEN_MISSION + ["1|@sendfp"] + ANSWER
+             + ["1|@closescreen UISquadSelect", "1|@waitnobaton", "12|@screens"] + OPEN_MISSION + ["1|@sendfp"] + ANSWER
+             + ["2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
+                "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
+                "1|@waitmyturn", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission", "1|@waitloadedsince 1",
+                "2|@dismiss", "1|@syncfp"] + ANSWER + ["1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
+        "B": GUEST + ["1|@waitbaton", "1|@geoscape", "1|@waitnobaton", "1|@waitfp 600"] + ASK
+             + ["1|@waitbaton", "3|@screens", "2|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfp 600"]
+             + ASK + ["1|@waitbaton", "3|@screens", "2|@closescreen UIChooseResearch", "1|@geoscape", "1|@waitnobaton",
+                      "1|@waitfp 600"] + ASK
+             + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitstrategy", "1|@waitsynced",
+                "2|@batonreq", "1|@waitbaton", "2|@sendfp", "1|@histinfo"],
+    }, timeout=2400))
+    result.check({
+        "A": ["openmission top=UIMission_Council", "edit screen UIMission_Council opened without baton",
+              "baton grant received", "waitscreen found=UISquadSelect", "waitlineup found=UISquadSelect",
+              "openmission top=UIMission_GOps", "mission screen closed, no launch under way, handing over the requested baton",
+              "last edit screen closed, handing over the requested baton",
+              "edit screen UIMission_GOps opened without baton", "squadlaunch canLaunch=true",
+              "waitscreen found=UISkyrangerArrives", "guests at launch: [1] single=true",
+              "host: mission built, server reopened; waiting for guests [1]", "split moved=2",
+              "turn banner: PLAYER 2'S TURN (player 1)", "host: back on the Avenger: server reopened; waiting for guests [1]"],
+        "B": ["baton request queued by partner", "last edit screen closed, handing over the requested baton",
+              "loading the host's mission as a watcher:", "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost="] + [f"local frame without baton: CC {frame}" for frame in LAUNCH_FRAMES],
+               "B": ["Accessed None 'PRES'", "baton request: already sent"]},
+       match={"A": [r"openmission id=\d+ source=MissionSource_Council region=(\S+) avengerRegion=(?!\1 )\S+ ",
+                    # the Avenger flies on the host's running clock
+                    r"waitscreen top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"]})
+    a, b = result.logs["A"], result.logs["B"]
+    assert a.count("baton prompt answered: hand it over") == 4, "the host did not answer four guest requests"
+    assert a.count("edit screen UIMission_GOps opened without baton") == 2, "a Guerrilla Op screen did not ask"
+    assert b.count("baton request queued by partner") == 3, "a guest request did not wait for the host's launch"
+    # what the guest sees while its request waits: the wait dialog over its research screen (stack logged top first)
+    assert len(re.findall(r"CoopHarness: screens .*UIProgressDialogue.*UIChooseResearch", b)) == 3, \
+        "the guest's wait dialog was not over its research screen each time"
 
 
 def test_missionend(play):
