@@ -15,6 +15,8 @@
 //           3-4 players (guests connect only to the host): the host waits for every guest's mission ack,
 //           forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
 //           after every guest acknowledged the forwarded frames.
+//           Whole and relayed histories leave through CoopHistoryPacer, which hands a large one to the
+//           connection in batches ("CoopHistoryMark" / "CoopHistoryMarkAck").
 //---------------------------------------------------------------------------------------
 class CoopTacticalNet extends Object config(CoopCampaign);
 
@@ -80,6 +82,7 @@ static function SendRelay()
 {
 	default.bRelayPending = false;
 	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+	class'CoopHistoryPacer'.static.TakeOver();
 	`log("relayed the history (" $ `XCOMHISTORY.GetNumGameStates() @ "frames) to" @ default.RelayAckSlots.Length @ "guests",, 'CoopHandoff');
 }
 
@@ -92,34 +95,15 @@ static function HostSendCampaign()
 		default.MissionAckSlots.Length = 0;
 	}
 	default.CampaignAckSlots = ExpectedAckSlots();
-	ArchiveBeforeSend();
 	SendWhole("campaign");
 	`log("campaign history sent to guests, waiting for ack",, 'CoopHandoff');
 }
 
-// Host on the Avenger (experiment, CoopLink.bArchiveBeforeCampaignSend): a whole history sent at once stopped
-// arriving above about 670 KB (soakstory16 2026-11-18: 661 KB acknowledged, 685 KB and up never), which a campaign
-// reaches after about 14 bot missions. ArchiveHistory replaces the frames with two full states of every object and,
-// with SkipTacticalTransientTypes, leaves out what earlier missions left behind. Every guest gets this full history
-// next, so no machine is left with the old frame numbers.
-static function ArchiveBeforeSend()
-{
-	local int Before;
-
-	if (!class'CoopLink'.default.bArchiveBeforeCampaignSend || class'CoopSession'.static.InTactical())
-	{
-		return;
-	}
-	Before = `XCOMHISTORY.GetNumGameStates();
-	`XCOMHISTORY.ArchiveHistory("Coop campaign send", true);
-	`log("history archived before the campaign send: frames" @ Before @ "->" @ `XCOMHISTORY.GetNumGameStates(),, 'CoopHandoff');
-}
-
-// Host: a whole history for the guests. A whole-history send stopped arriving above about 670 KB (soakstory16,
-// 2026-11-18), which a long campaign passes. Experiment (CoopLink.bPartialResend): once a whole history went out
-// this session, send the next ones as the engine's partial history, a binary delta against the last history data
-// both ends hold (XComGameStateNetworkManager.BaseHistoryData), announced with "CoopNextIsWhole" so the guest treats
-// it as the whole history. A guest's history survives its trip through the main menu.
+// Host: a whole history for the guests; CoopHistoryPacer hands a large one to the connection in batches.
+// Option (CoopLink.bPartialResend): once a whole history went out this session, send the next ones as the engine's
+// partial history, a binary delta against the last history data both ends hold
+// (XComGameStateNetworkManager.BaseHistoryData), announced with "CoopNextIsWhole" so the guest treats it as the
+// whole history. A guest's history survives its trip through the main menu.
 static function SendWhole(string Kind)
 {
 	if (class'CoopLink'.default.bPartialResend && class'CoopLink'.default.WholeSendCount > 0)
@@ -127,10 +111,12 @@ static function SendWhole(string Kind)
 		RestoreBase("host");
 		Send("CoopNextIsWhole");
 		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+		class'CoopHistoryPacer'.static.TakeOver();
 		`log(Kind @ "history sent as a partial history (delta), frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopHandoff');
 		return;
 	}
 	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+	class'CoopHistoryPacer'.static.TakeOver();
 	class'CoopLink'.default.WholeSendCount++;
 }
 
@@ -335,8 +321,26 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local CoopTacticalRuleset Rules;
-	local int Slot, InitiativeID, Index, Flags, i;
+	local int Slot, InitiativeID, Index, Flags, Mark, i;
+	local array<byte> Params;
 
+	if (Command == "CoopHistoryMark")
+	{
+		// every piece sent before the mark is in (CoopHistoryPacer); a guest answers with the slot the host gave it
+		Mark = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Mark, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.IsGuest()
+			? class'CoopRole'.default.AssignedSlot : class'XComGameState_CoopCampaign'.const.SLOT_HOST, Params);
+		`XCOMNETMANAGER.SendRemoteCommand("CoopHistoryMarkAck", Params);
+		return;
+	}
+	if (Command == "CoopHistoryMarkAck")
+	{
+		Mark = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		class'CoopHistoryPacer'.static.OnMarkAck(Mark, Slot);
+		return;
+	}
 	if (Command == "CoopMissionHistoryAck" && !class'CoopRole'.static.IsGuest())
 	{
 		Slot = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : -1;

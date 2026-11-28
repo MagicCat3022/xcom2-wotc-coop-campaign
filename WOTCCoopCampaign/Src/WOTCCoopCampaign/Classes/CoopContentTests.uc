@@ -4,6 +4,7 @@
 //           enemies of other teams). Run on the machine whose turn it is, like a player's action.
 //           Unit specs: alien | lost | xcom | template:NAME | mc / mcxcom / mcalien (a mind-controlled unit, on any or
 //           that side) | owner:N (a soldier of slot N on the XCom side) | ownerany:N (any side) | unit:ID. Result lines use the 'CoopContent' tag.
+//           Also @growhistory, a campaign history of a given size.
 //---------------------------------------------------------------------------------------
 class CoopContentTests extends Object;
 
@@ -175,6 +176,13 @@ static function bool Run(string Cmd)
 	else if (Left(Cmd, 7) ~= "trysel ")
 	{
 		TrySelect(Mid(Cmd, 7));
+	}
+	else if (Left(Cmd, 12) ~= "growhistory ")
+	{
+		// "@growhistory KB": host on the Avenger with no connection open. Adds frames of new ADVENT troopers with
+		// their weapons, the kind of state objects every mission leaves in a campaign's history, until the
+		// history this machine would send is at least KB kilobytes
+		GrowHistory(int(Mid(Cmd, 12)));
 	}
 	else
 	{
@@ -1289,4 +1297,67 @@ static function RemoveMindControl(string Spec)
 		`log("removemc effect=" $ Effect.ObjectID @ "target=" $ Effect.ApplyEffectParameters.TargetStateObjectRef.ObjectID,, 'CoopContent');
 	}
 	`log("removemc done count=" $ Found.Length,, 'CoopContent');
+}
+
+// The size in bytes of the history as SendHistory serializes it. Only with no connection open: SendHistory then
+// serializes into BaseHistoryData and queues nothing that leaves this machine. BaseHistoryData is put back.
+static function int SerializedHistoryBytes()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local array<byte> KeptBase;
+	local int Bytes;
+
+	NetMgr = `XCOMNETMANAGER;
+	KeptBase = NetMgr.BaseHistoryData;
+	NetMgr.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+	Bytes = NetMgr.BaseHistoryData.Length;
+	NetMgr.BaseHistoryData = KeptBase;
+	NetMgr.OutGameData.Length = 0;
+	return Bytes;
+}
+
+// Frames of 10 new units each, every unit with its character template's loadout. Returns the units added.
+static function int AddTrooperFrames(X2CharacterTemplate Template, int Units)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+	local int Added;
+
+	while (Added < Units)
+	{
+		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: history growth");
+		do
+		{
+			Unit = Template.CreateInstanceFromTemplate(NewGameState);
+			Unit.ApplyInventoryLoadout(NewGameState);
+			Added++;
+		} until (Added == Units || Added % 10 == 0);
+		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	}
+	return Added;
+}
+
+static function GrowHistory(int TargetKB)
+{
+	local X2CharacterTemplate Template;
+	local int StartBytes, Bytes, Units, Batch, Round;
+
+	if (`XCOMNETMANAGER.HasConnections())
+	{
+		`log("growhistory: refused, a connection is open (the size measurement sends the history)",, 'CoopContent');
+		return;
+	}
+	Template = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate('AdvTrooperM1');
+	StartBytes = SerializedHistoryBytes();
+	Bytes = StartBytes;
+	Batch = 100;
+	for (Round = 0; Round < 30 && Bytes < TargetKB * 1024; Round++)
+	{
+		Units += AddTrooperFrames(Template, Batch);
+		Bytes = SerializedHistoryBytes();
+		// the units still missing at the bytes per unit so far, plus 5%, at most 1000 per round
+		Batch = Clamp(int(float(TargetKB * 1024 - Bytes) * 1.05f * float(Units) / float(Max(1, Bytes - StartBytes))) + 1, 1, 1000);
+	}
+	`log("growhistory: history" @ Bytes / 1024 @ "KB, was" @ StartBytes / 1024 @ "KB;" @ Units @ "units added; frames="
+		$ `XCOMHISTORY.GetNumGameStates(),, 'CoopContent');
 }

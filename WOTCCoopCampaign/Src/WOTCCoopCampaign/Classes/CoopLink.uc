@@ -44,7 +44,6 @@ var config float JoinRetrySeconds;          // guest: how long a first join keep
 var config float JoinNoHistorySeconds;      // guest: slot given but no history this long: reconnect
 var config bool bPartialResend;              // host: after the first whole history, send later ones as a delta (experiment)
 var config int WholeSendCount;              // host: whole histories sent this session (runtime)
-var config bool bArchiveBeforeCampaignSend;   // host: compact the history (ArchiveHistory) before each campaign send (experiment)
 var config int TestHoldJoinSends;           // test hook (host): skip the campaign send for this many joins on the Avenger
 var config float WaitForGuestsSeconds;      // host: how long the mission waits for guests before sending the history anyway
 var config bool bCloseForMissionBuild;      // host: close the connection while a mission is built (see above)
@@ -506,6 +505,7 @@ static function Tick()
 	if (class'CoopSession'.static.IsConnected())
 	{
 		class'CoopSquadView'.static.Init();
+		class'CoopHistoryPacer'.static.Ensure();
 	}
 	class'CoopSquadView'.static.HostTick();
 	// the co-op layers on this map, once its presentation layer is ready (the screen listeners can come too early)

@@ -137,9 +137,6 @@ that port, and guests enter the address as `IP:port`.
 
 - Untested with two Steam accounts, over Steam (invites and Steam sockets) and with more
   than two PCs.
-- Very long campaigns: a whole-history send above about 670 KB never arrives (around
-  mission 14 of a test campaign). `CoopLink.bPartialResend=true` sends deltas
-  instead; it passed 16 missions on one PC but is off by default.
 - A guest goes through the main menu during a mission launch (covered by the loading
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
