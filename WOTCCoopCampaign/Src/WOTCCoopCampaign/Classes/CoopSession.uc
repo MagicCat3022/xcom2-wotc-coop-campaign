@@ -504,6 +504,7 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 	ApplyClock(InGameState);
 	RefreshAvenger(InGameState);
 	class'CoopQueuedPopups'.static.KeepOwn(InGameState);
+	class'CoopObjectiveRepair'.static.Repair("merge"); // a merge carries objectives but not their listeners
 	LocalFp = Fingerprint();
 	`log("received merge state, frames now=" $ `XCOMHISTORY.GetNumGameStates()
 		@ "objects=" $ InGameState.GetNumGameStateObjects() @ "fp=" $ LocalFp,, 'CoopCampaign');
