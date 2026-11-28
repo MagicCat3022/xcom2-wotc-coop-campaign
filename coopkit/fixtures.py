@@ -8,6 +8,7 @@ are positions in the SaveData folder's name order, so a number picked before the
 By hand:
     uv run python -m coopkit.fixtures list
     uv run python -m coopkit.fixtures install <name> <copy>    (copy: test-install, test-install-b, ...)
+    uv run python -m coopkit.fixtures refresh <name>           (fingerprint of the current build, after a format change)
 """
 import json
 import re
@@ -18,12 +19,21 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from coopkit.build import REPO
-from coopkit.lab import PAIRS, lock, workspace
+from coopkit.awake import keep_awake
+from coopkit.build import REPO, build_mod
+from coopkit.lab import MOD, PAIRS, lock, workspace
 
 INFO = "fixture.json"
 SAVE_LINE = re.compile(r"CoopHarness: save slot=(\d+) frames=(\d+) fp=(\S+)")
 SAVE_DONE = re.compile(r"CoopHarness: save done slot=(\d+) ok=true")
+FP_FORMAT = re.compile(r"^const FORMAT = (\d+);", re.M)
+
+
+def fp_format() -> int:
+    """The fingerprint format of the mod source (CoopFingerprint.FORMAT): a fixture's fingerprint is comparable with
+    the fingerprints of a build only when both have the same format."""
+    source = REPO / MOD / "Src" / MOD / "Classes" / "CoopFingerprint.uc"
+    return int(FP_FORMAT.search(source.read_text(encoding="utf-8")).group(1))
 
 
 def root() -> Path:
@@ -73,6 +83,7 @@ def store(result, tag: str, name: str, meta: dict) -> Path:
         **meta,
         "frames": int(frames),
         "fp": fp,
+        "fp_format": fp_format(),
         "file": save.name,
         "run": result.outdir.name,
         "commit": git("rev-parse", "HEAD") + ("-dirty" if git("status", "--porcelain") else ""),
@@ -102,6 +113,27 @@ def install(game: Path, name: str) -> str:
     return target.name
 
 
+def refresh(name: str) -> str:
+    """Load fixture `name` on one copy with the current build and keep the fingerprint the host logs right after the
+    load as the fixture's fingerprint, with the current format. Returns the new fingerprint."""
+    from coopkit.runner import Scenario, run    # runner imports this module
+
+    info = load(name)
+    if info is None:
+        raise FileNotFoundError(f"no fixture {name} in {root()}")
+    with keep_awake():
+        result = run(f"refresh-{name}", build_mod(), Scenario(
+            {"A": ["1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo"]},
+            fixtures={"A": name}, timeout=900))
+    result.check()
+    fp = result.events("A", "hist")[0]["fp"]
+    info.update(fp=fp, fp_format=fp_format(), fp_run=result.outdir.name)
+    staging = root() / name / f".{INFO}.new"    # a test reading the fixture meanwhile sees the old file or the new one
+    staging.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    staging.replace(root() / name / INFO)
+    return fp
+
+
 def _copy_game(copy: str) -> tuple[Path, int]:
     """A copy's folder name -> its XComGame folder and its pair."""
     for pair, dirs in enumerate(PAIRS):
@@ -118,11 +150,14 @@ def main(argv: list[str]) -> None:
         for folder in folders:
             info = load(folder.name)
             print(f"{folder.name}: {info.get('missions', '?')} missions, history {info.get('history_kb', '?')} KB, "
-                  f"{info['frames']} frames, fp {info['fp']}, {info['date']}, commit {info['commit'][:12]}, run {info['run']}")
+                  f"{info['frames']} frames, fp {info['fp']} (format {info.get('fp_format', 1)}), {info['date']}, "
+                  f"commit {info['commit'][:12]}, run {info['run']}")
     elif argv[:1] == ["install"] and len(argv) == 3:
         game, pair = _copy_game(argv[2])
         with lock(f"pair-{pair}"):
             print(f"{argv[1]} -> {game / 'SaveData' / install(game, argv[1])}; load it with @loadfile")
+    elif argv[:1] == ["refresh"] and len(argv) == 2:
+        print(f"{argv[1]}: fp {refresh(argv[1])} (format {fp_format()})")
     else:
         raise SystemExit(__doc__)
 

@@ -160,6 +160,8 @@ def test_fixture_join(play, name):
     info = fixtures.load(name)
     if info is None:
         pytest.skip(f"no fixture {name} in {fixtures.root()}: test_{name} keeps one when it passes")
+    if info.get("fp_format") != fixtures.fp_format():
+        pytest.fail(f"fixture {name} has an old fingerprint; run `uv run python -m coopkit.fixtures refresh {name}`")
     n = info["missions"] + 1
     host_steps, guest_steps = mission_steps(n)
     result = play(Scenario({
