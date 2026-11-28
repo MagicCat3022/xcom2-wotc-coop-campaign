@@ -6,18 +6,22 @@
 //             the lowest free one (1-3), and answers "CoopSlotFor"(nonce, slot). Remote commands
 //             reach every connection, so only the guest with that nonce takes it.
 //           With bGateJoinOnMods (XComCoopCampaign.ini), the mod check comes first:
-//             host: partner joined -> send our mod list (CoopModCheck)
-//             guest: compare -> "CoopModsResult"(match, diff)
-//             host: match -> SendHistory (what the MPSendHistory console command does);
-//                   no match -> "CoopJoinRefused"(diff), the history is NOT sent: a history
-//                   holding objects of a mod class the guest lacks may not load at all.
+//             host: partner joined -> send our mod list (CoopModCheck); its hello gives it a slot, nothing more
+//             guest: compare -> "CoopModsResult"(match, diff, nonce); a guest that already has a slot does not
+//                   answer
+//             host: match from a join waiting for its check -> CoopLink.HostGuestJoined (in a mission: the
+//                   mission history); on the Avenger the campaign history goes out JoinCoalesceSeconds later,
+//                   one send for guests joining together; any other answer sends nothing;
+//                   no match -> the slot is free again and "CoopJoinRefused"(diff, nonce): no history is
+//                   sent, since a history holding objects of a mod class the guest lacks may not load at
+//                   all; the refused guest disconnects.
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopJoin extends Object config(CoopCampaign);
 
 var config bool bGateJoinOnMods;
 var config bool bInited;            // config only so the default may be written
-var config bool bHistorySent;       // set when this host sent the history after a matching check
+var config array<int> ApprovalNonces;    // host: joins (hello nonces) whose answer to our mod list has not come yet
 var config bool bRefused;           // set on both sides when a join was refused
 var config int PendingConnectionIdx;    // host: last accepted connection (kept for logs)
 var config int JoinNonce;                 // guest: this process's join nonce (0 = not made yet)
@@ -73,7 +77,6 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 
 	if (default.bGateJoinOnMods)
 	{
-		default.bHistorySent = false;
 		default.bRefused = false;
 		`log("checking mods before sending the campaign",, 'CoopJoin');
 		class'CoopModCheck'.static.SendList();
@@ -139,7 +142,18 @@ static function HostOnHello(array<byte> RawParams)
 		class'CoopRole'.static.SlotConnected(Slot, -1);
 		class'CoopRole'.static.MarkPresent(Slot);
 		`log("partner joined: player slot" @ Slot @ "(wanted" @ Want $ ")",, 'CoopJoin');
-		class'CoopLink'.static.HostGuestJoined(Slot);
+		if (default.bGateJoinOnMods)
+		{
+			// the join goes on (a history) once its mods match: OnModsResult
+			if (default.ApprovalNonces.Find(Nonce) == INDEX_NONE)
+			{
+				default.ApprovalNonces.AddItem(Nonce);
+			}
+		}
+		else
+		{
+			class'CoopLink'.static.HostGuestJoined(Slot);
+		}
 	}
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
@@ -224,43 +238,66 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	if (Command == "CoopJoinRefused" && class'CoopRole'.static.IsGuest())
 	{
+		Diff = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+		Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (Nonce != MyNonce())
+		{
+			return;    // another guest's join
+		}
 		default.bRefused = true;
 		class'CoopLink'.default.bJoinRetry = false;    // a refusal is an answer: stop knocking
-		Diff = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+		class'CoopLink'.default.bTearDownPending = true;    // CoopLink.Tick disconnects, outside this callback
+		class'CoopLinkTimer'.static.Ensure();
 		`log("the host refused the join: mods differ:" @ Diff,, 'CoopJoin');
 		ShowRefusal(Diff);
 	}
 }
 
-// Host: the partner's answer to our mod list (parsed by CoopModCheck, the only reader of "CoopModsResult").
-static function OnModsResult(bool bMatch, string Diff)
+// Host: a guest's answer to our mod list (parsed by CoopModCheck, the only reader of "CoopModsResult").
+static function OnModsResult(bool bMatch, string Diff, int Nonce)
 {
 	local array<byte> Params;
+	local int Slot;
+	local bool bReturnSends;
 
 	if (!default.bGateJoinOnMods || class'CoopRole'.static.IsGuest())
 	{
 		return;
 	}
-	if (bMatch && class'CoopSession'.static.InTactical())
+	if (default.ApprovalNonces.Find(Nonce) == INDEX_NONE)
 	{
-		// a guest rejoining a mission (after the mission build, or after a drop): CoopLink already sends it the
-		// mission. Sending the campaign here replaced the pending mission ack, so the guest's ack matched nothing
-		// and it never got "CoopLoadMission" (two-PC play test 2026-11-19: stuck on "receiving the mission").
-		`log("mods match: in a mission, the mission history goes out (not the campaign)",, 'CoopJoin');
+		`log("mods answer from no join waiting for one: ignored",, 'CoopJoin');
 		return;
 	}
+	default.ApprovalNonces.RemoveItem(Nonce);
+	Slot = default.HelloSlots[default.HelloNonces.Find(Nonce)];
 	if (bMatch)
 	{
-		`log("mods match: sending the campaign history",, 'CoopJoin');
-		class'CoopTacticalNet'.static.HostSendCampaign();    // the guest then enters the Avenger ("CoopEnterAvenger")
-		default.bHistorySent = true;
+		`log("mods match: player" @ Slot @ "is in",, 'CoopJoin');
+		bReturnSends = class'CoopLink'.default.bCampaignWait;    // the return from a mission sends the campaign
+		class'CoopLink'.static.HostGuestJoined(Slot);
+		// In a mission CoopLink sends the mission; the campaign there would replace the pending mission ack, and
+		// the guest would never get "CoopLoadMission" (two-PC play test 2026-11-19).
+		if (!class'CoopSession'.static.InTactical() && !bReturnSends)
+		{
+			// One send for guests joining together, as joins without the check get (CoopLink.Tick sends it).
+			// Every send goes to every guest, and a whole history that starts while a guest still receives the
+			// previous one breaks that guest's receive: the host drops its connection.
+			class'CoopLink'.default.bJoinSendPending = true;
+			class'CoopLink'.default.JoinSendAt = class'CoopLink'.static.Now() + class'CoopLink'.default.JoinCoalesceSeconds;
+			class'CoopLinkTimer'.static.Ensure();
+			`log("mods match: sending the campaign history in" @ int(class'CoopLink'.default.JoinCoalesceSeconds) @ "s",, 'CoopJoin');
+		}
 	}
 	else
 	{
 		default.bRefused = true;
+		class'CoopRole'.default.ConnectedSlots.RemoveItem(Slot);
 		`log("join refused, partner's mods differ (from the partner's side: - = they lack it, + = only they have it):" @ Diff,, 'CoopJoin');
+		`log("player" @ Slot @ "refused: its slot is free again",, 'CoopJoin');
 		class'CoopSyncData'.static.SendHostList();    // the guest saves it for CoopSync, before the refusal arrives
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
 		`XCOMNETMANAGER.SendRemoteCommand("CoopJoinRefused", Params);
 	}
 }

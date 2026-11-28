@@ -131,6 +131,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<string> Parts;
 	local string Part;
+	local int Nonce;
 
 	if (class'CoopSyncData'.static.IsSyncCommand(Command))
 	{
@@ -157,6 +158,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopModsEnd")
 	{
+		// The host sends its list to every connection when a guest joins. A guest's own list arrives before its
+		// slot (CoopJoin: the slot needs the hello's round trip), so a guest that has a slot is not the one
+		// joining and has no join to answer for.
+		if (class'CoopRole'.default.AssignedSlot > 0)
+		{
+			`log("mod list for another player's join: not answered",, 'CoopModCheck');
+			return;
+		}
 		Compare();
 	}
 	else if (Command == "CoopModsResult")
@@ -167,8 +176,9 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		default.bHavePeerAnswer = true;
 		default.bPeerMatch = class'XComGameStateNetworkManager'.static.GetCommandParam_Bool(RawParams);
 		default.PeerDiff = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+		Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		`log("peer says lists match=" $ class'CoopHarness'.static.BoolStr(default.bPeerMatch),, 'CoopModCheck');
-		class'CoopJoin'.static.OnModsResult(default.bPeerMatch, default.PeerDiff);
+		class'CoopJoin'.static.OnModsResult(default.bPeerMatch, default.PeerDiff, Nonce);
 	}
 }
 
@@ -211,6 +221,7 @@ function Compare()
 		@ "diff=" $ Diff,, 'CoopModCheck');
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(default.bMatch, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopJoin'.static.MyNonce(), Params);    // the host's name for this join
 	`XCOMNETMANAGER.SendRemoteCommand("CoopModsResult", Params);
 }
 

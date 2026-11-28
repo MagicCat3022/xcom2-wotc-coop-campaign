@@ -29,6 +29,10 @@ _k32.CloseHandle.argtypes = [w.HANDLE]
 PROCESS_DUP_HANDLE, DUPLICATE_CLOSE_SOURCE = 0x40, 0x1
 
 
+class ExitedAtStart(RuntimeError):
+    """The game process ended before it took its single-instance mutex."""
+
+
 def _handle_exe() -> str:
     return os.environ.get("SYSINTERNALS_HANDLE") or str(workspace() / "tools" / "sysinternals" / "handle" / "handle64.exe")
 
@@ -50,15 +54,33 @@ def replace_file(path: Path, text: str) -> None:
     path.write_bytes(text.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
 
 
-def prepare(copy: Copy, mod_package: Path, steps: list[str]) -> None:
-    """Install the mod package, make it the only active mod, and give the harness its steps."""
+EXTRA_MOD_PREFIX = "CoopDummy"
+
+
+def prepare(copy: Copy, mod_package: Path, steps: list[str], extra_mods: list[str] = ()) -> None:
+    """Install the mod package, make it the only active mod besides extra_mods, and give the harness its steps.
+    extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed and active as well."""
     if copy.mod.exists():
         shutil.rmtree(copy.mod)
     shutil.copytree(mod_package, copy.mod)
+    remove_extra_mods(copy)
+    for name in extra_mods:
+        if not name.startswith(EXTRA_MOD_PREFIX):
+            raise ValueError(f"an extra mod's name starts with {EXTRA_MOD_PREFIX}: {name}")
+        folder = copy.mod.parent / name
+        folder.mkdir()
+        replace_file(folder / f"{name}.XComMod",
+                     f"[mod]\npublishedFileId=0\nTitle={name}\nDescription=Empty lab test mod.\nRequiresXPACK=true\n")
     # the game regenerates XComModOptions.ini from DefaultModOptions.ini
-    replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\nActiveMods={MOD}\n")
+    active = "".join(f"ActiveMods={m}\n" for m in [MOD, *extra_mods])
+    replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
     write_steps(copy, steps)
+
+
+def remove_extra_mods(copy: Copy) -> None:
+    for folder in copy.mod.parent.glob(f"{EXTRA_MOD_PREFIX}*"):
+        shutil.rmtree(folder)
 
 
 def write_steps(copy: Copy, steps: list[str]) -> None:
@@ -84,7 +106,7 @@ def start(copy: Copy) -> subprocess.Popen:
             while time.monotonic() < deadline:
                 time.sleep(1)
                 if proc.poll() is not None:
-                    raise RuntimeError(f"{copy.tag} exited at start with code {proc.returncode}")
+                    raise ExitedAtStart(f"{copy.tag} exited at start with code {proc.returncode}")
                 out = subprocess.run(
                     [_handle_exe(), "-accepteula", "-nobanner", "-a", "-p", str(proc.pid), "UnrealEngine3_"],
                     capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,

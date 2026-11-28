@@ -31,10 +31,20 @@ def events(text: str) -> list[dict]:
 class Scenario:
     """steps: copy tag -> "delay|command" lines ("{port}" becomes the lease's host port).
     rejoin: copy tag -> steps for a second process of that copy. Once the first process logs "done" it is
-    killed without a clean disconnect (like a crash), and the second one starts with these steps."""
+    killed without a clean disconnect (like a crash), and the second one starts with these steps.
+    restart: copy tag -> steps for a second process of that copy, started once the first one has exited by
+    itself (its last step is "@quit").
+    start_after: copy tag -> (other copy tag, line): that copy's last process (its second one, if it has one, else
+    its first) starts only once the other copy's last process has logged this line too. It orders starts.
+    extra_mods: copy tag -> names of empty mods ("CoopDummy...") active in that copy for this run only.
+    apart: copies left out of the final fingerprint comparison (a refused guest ends without the campaign)."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
+    restart: dict[str, list[str]] = field(default_factory=dict)
+    start_after: dict[str, tuple[str, str]] = field(default_factory=dict)
+    extra_mods: dict[str, list[str]] = field(default_factory=dict)
+    apart: tuple[str, ...] = ()
     timeout: float = 300
 
 
@@ -42,15 +52,17 @@ class Scenario:
 class RunResult:
     name: str
     outdir: Path
-    logs: dict[str, str]  # "A", "B", ...; a rejoined copy's first process is "B1"
+    logs: dict[str, str]  # "A", "B", ...; a restarted or rejoined copy's first process is "B1"
     final: list[str]      # the logs of the processes still running at the end
 
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
 
-    def problems(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None) -> list[str]:
-        """Every log finished with no wait timeout or forbidden line, holds its expected lines and none of its
-        forbidden ones (forbid: error lines of one copy); the final campaign fingerprints agree."""
+    def problems(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None,
+                 match: dict[str, list[str]] | None = None) -> list[str]:
+        """Every log finished with no wait timeout or forbidden line, holds its expected lines, matches its regular
+        expressions (match) and holds none of its forbidden lines (forbid: error lines of one copy); the final
+        campaign fingerprints agree."""
         found = []
         for key, text in self.logs.items():
             if not text:
@@ -66,6 +78,9 @@ class RunResult:
             for line in (expect or {}).get(key, []):
                 if line not in text:
                     found.append(f"{key}: missing: {line}")
+            for pattern in (match or {}).get(key, []):
+                if not re.search(pattern, text):
+                    found.append(f"{key}: no line matches: {pattern}")
             for line in (forbid or {}).get(key, []):
                 if line in text:
                     found.append(f"{key}: forbidden: {_line_at(text, text.index(line))}")
@@ -74,8 +89,10 @@ class RunResult:
             found.append("final fingerprints differ: " + " ".join(f"{k}={v}" for k, v in fps.items()))
         return found
 
-    def check(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None) -> None:
-        found = self.problems(expect, forbid)
+    def check(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None,
+              match: dict[str, list[str]] | None = None, also: list[str] | None = None) -> None:
+        """also: problems the test found itself (e.g. comparing two logs)."""
+        found = self.problems(expect, forbid, match) + (also or [])
         assert not found, f"{self.name}: logs in {self.outdir}\n  " + "\n  ".join(found)
 
 
@@ -96,6 +113,34 @@ def _wait_for(copies, kind: str, deadline: float) -> set[str]:
         time.sleep(2)
 
 
+def _start(copy):
+    """game.start. A copy whose previous game process ended seconds earlier sometimes exits at once with code 1 and
+    an empty log: it starts again a little later."""
+    for attempt in range(1, LAUNCH_TRIES + 1):
+        try:
+            return game.start(copy)
+        except game.ExitedAtStart:
+            if attempt == LAUNCH_TRIES:
+                raise
+            time.sleep(10)
+
+
+def _launch(copies, procs: dict, outdir: Path, key) -> None:
+    """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
+    them start again, so their steps keep their relative timing. key(copy): the name of its log."""
+    for attempt in range(1, LAUNCH_TRIES + 1):
+        for c in copies:
+            procs[c.tag] = _start(c)
+        ready = _wait_for(copies, "ready", time.monotonic() + READY_SECONDS)
+        if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
+            return
+        for c in copies:
+            game.stop(procs[c.tag])
+        for c in copies:
+            (outdir / f"Launch-{key(c)}-start{attempt}.log").write_text(game.read_log(c), encoding="utf-8")
+            c.log.unlink(missing_ok=True)
+
+
 def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     tags = sorted(scenario.steps)
     if tags != list(TAGS[: len(tags)]):
@@ -111,28 +156,39 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         logs: dict[str, str] = {}
         try:
             for tag, c in copies.items():
-                game.prepare(c, mod_package, fmt(scenario.steps[tag]))
-            # a copy sometimes hangs at engine start (log stops before any mod code): start all again, so the
-            # steps keep their relative timing
-            for attempt in range(1, LAUNCH_TRIES + 1):
-                for tag, c in copies.items():
-                    procs[tag] = game.start(c)
-                ready = _wait_for(list(copies.values()), "ready", time.monotonic() + READY_SECONDS)
-                if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
-                    break
-                for p in procs.values():
-                    game.stop(p)
-                for c in copies.values():
-                    (outdir / f"Launch-{c.tag}-start{attempt}.log").write_text(game.read_log(c), encoding="utf-8")
-                    c.log.unlink(missing_ok=True)
+                game.prepare(c, mod_package, fmt(scenario.steps[tag]), scenario.extra_mods.get(tag, []))
+            # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
+            # running process once it is done, "restart" waits for it to exit, "first" starts the copy)
+            second = {tag: (steps, "rejoin") for tag, steps in scenario.rejoin.items()}
+            second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
+            second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
+            _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
+                    lambda c: c.tag)
             deadline = time.monotonic() + scenario.timeout
-            for tag, steps in scenario.rejoin.items():
-                c = copies[tag]
-                _wait_for([c], "done", deadline)
-                game.stop(procs[tag])
-                logs[f"{tag}1"] = game.read_log(c)
-                game.write_steps(c, fmt(steps))
-                procs[tag] = game.start(c)
+            while second and time.monotonic() < deadline:
+                for tag, (steps, how) in list(second.items()):
+                    c = copies[tag]
+                    if how == "rejoin":
+                        due = any(e["event"] == "done" for e in events(game.read_log(c)))
+                    elif how == "restart":
+                        due = procs[tag].poll() is not None
+                    else:
+                        due = True
+                    other, line = scenario.start_after.get(tag, (None, ""))
+                    if other is not None:
+                        due = due and other not in second and line in game.read_log(copies[other])
+                    if not due:
+                        continue
+                    del second[tag]
+                    if how == "first":
+                        _launch([c], procs, outdir, lambda c: c.tag)
+                        continue
+                    game.stop(procs[tag])
+                    logs[f"{tag}1"] = game.read_log(c)
+                    game.write_steps(c, fmt(steps))
+                    _launch([c], procs, outdir, lambda c: f"{c.tag}2")
+                if second:
+                    time.sleep(2)
             _wait_for(list(copies.values()), "done", deadline)
         finally:
             # the logs are kept whatever happened, an exception at start included
@@ -140,6 +196,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                 game.stop(p)
             for tag, c in copies.items():
                 logs[tag] = game.read_log(c)
+                if tag in scenario.extra_mods:
+                    game.remove_extra_mods(c)
             for key, text in logs.items():
                 (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
-    return RunResult(name, outdir, dict(sorted(logs.items())), final=tags)
+    return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart])

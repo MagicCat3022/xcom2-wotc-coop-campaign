@@ -32,8 +32,12 @@ var float WaitLeft;
 var float NetWatchLeft;
 var string LastNetWatch;
 
-// @save: the slot being written
+// @save: the slot being written, and whether the game has written it
 var int SaveSlot;
+var bool bSaveWritten;
+
+// index of the step running now
+var int CurrentStep;
 
 static function CoopHarness EnsureSpawned(Actor Spawner)
 {
@@ -102,6 +106,7 @@ function RunNext()
 	default.StepDueAt = 0;
 	`log("step" @ NextStep @ "cmd=" $ Cmd,, 'CoopHarness');
 	TestEvent("step", JNum("step", NextStep) $ "," $ JStr("cmd", Cmd));
+	CurrentStep = NextStep;
 	NextStep++;
 	default.NextStep = NextStep;
 
@@ -124,6 +129,13 @@ function StartWait(name Kind, int Arg)
 	WaitKind = Kind;
 	WaitArg = Arg;
 	WaitLeft = 180.0f;
+	// A map load ends this actor and its wait: the next map's harness runs this step again, so a wait is never
+	// skipped (a guest whose connection times out during @waitfp reloads the main menu). Not for MapChange (its
+	// callers choose the next map's step), EndTurn and Save (they follow a command that must not run twice).
+	if (Kind != 'MapChange' && Kind != 'EndTurn' && Kind != 'Save')
+	{
+		default.NextStep = CurrentStep;
+	}
 	SetTimer(1.0f, true, nameof(PollWait));
 }
 
@@ -222,6 +234,18 @@ function PollWait()
 			class'CoopExperiments'.static.EnsureSpawned(self).AfterAction();
 		}
 	}
+	else if (WaitKind == 'Save')
+	{
+		bMet = bSaveWritten;
+	}
+	else if (WaitKind == 'Guests')
+	{
+		bMet = GuestsOnAvenger(WaitArg);
+	}
+	else if (WaitKind == 'Refused')
+	{
+		bMet = class'CoopJoin'.default.bRefused;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -229,8 +253,38 @@ function PollWait()
 		TestEvent("wait", JStr("wait", string(WaitKind)) $ "," $ JStr("result", bMet ? "met" : "timeout"));
 		ClearTimer(nameof(PollWait));
 		WaitKind = '';
+		default.NextStep = NextStep;
 		ScheduleNext();
 	}
+}
+
+// Host: exactly Count guests have a slot, none is still waiting for the campaign (mod check, send, ack) and
+// none is loading the Avenger with it.
+function bool GuestsOnAvenger(int Count)
+{
+	local int Slot, Nonce;
+
+	if (class'CoopRole'.default.ConnectedSlots.Length != Count || class'CoopLink'.default.bJoinSendPending
+		|| class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0)
+	{
+		return false;
+	}
+	foreach class'CoopJoin'.default.ApprovalNonces(Nonce)
+	{
+		Slot = class'CoopJoin'.default.HelloSlots[class'CoopJoin'.default.HelloNonces.Find(Nonce)];
+		if (class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)
+		{
+			return false;
+		}
+	}
+	foreach class'CoopRole'.default.ConnectedSlots(Slot)
+	{
+		if (Slot < class'CoopRoster'.default.LoadingFlags.Length && class'CoopRoster'.default.LoadingFlags[Slot] != 0)
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 static function string BoolStr(bool b)
@@ -422,6 +476,28 @@ function RunHarnessCommand(string Cmd)
 	{
 		StartWait('GrantReq', 0);
 	}
+	else if (Left(Cmd, 11) ~= "waitguests ")
+	{
+		// host: exactly N guests are on the Avenger with the current campaign (0: every guest has left)
+		StartWait('Guests', int(Mid(Cmd, 11)));
+	}
+	else if (Cmd ~= "waitrefused")
+	{
+		// either side: the mod check refused a join (the guest's own, or one on the host)
+		StartWait('Refused', 0);
+	}
+	else if (Left(Cmd, 5) ~= "port ")
+	{
+		// the port "Host co-op" and hosting again after a load use (CoopLink.DefaultPort)
+		class'CoopLink'.default.DefaultPort = int(Mid(Cmd, 5));
+		`log("port" @ class'CoopLink'.default.DefaultPort,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 9) ~= "remember ")
+	{
+		// "@remember 127.0.0.1 7778 2": the slot this guest asks that host for, as a guest that played there
+		// (CoopGuestMemory, saved to XComCoopGuest.ini)
+		RememberSlot(Mid(Cmd, 9));
+	}
 	else if (Left(Cmd, 9) ~= "histdump ")
 	{
 		DumpHistory(int(Mid(Cmd, 9)));
@@ -522,9 +598,11 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "save")
 	{
-		// a new slot, as the save screen does for an empty entry
+		// a new slot, as the save screen does for an empty entry; the next step waits until the game wrote it
 		SaveSlot = `AUTOSAVEMGR.GetNextSaveID();
+		bSaveWritten = false;
 		`log("save slot=" $ SaveSlot @ "frames=" $ `XCOMHISTORY.GetNumGameStates() @ "fp=" $ class'CoopSession'.static.Fingerprint(),, 'CoopHarness');
+		StartWait('Save', 0);
 		`ONLINEEVENTMGR.SaveGame(SaveSlot, false, false, SaveDone);
 	}
 	else if (Left(Cmd, 8) ~= "clickui ")
@@ -902,7 +980,17 @@ function SendVariant(int Variant)
 
 function SaveDone(bool bWasSuccessful)
 {
+	bSaveWritten = true;
 	`log("save done slot=" $ SaveSlot @ "ok=" $ BoolStr(bWasSuccessful),, 'CoopHarness');
+}
+
+function RememberSlot(string Args)
+{
+	local array<string> Parts;
+
+	Parts = SplitString(Args, " ", true);
+	class'CoopGuestMemory'.static.Remember(Parts[0], int(Parts[1]), int(Parts[2]));
+	`log("remember: player" @ class'CoopGuestMemory'.static.SlotFor(Parts[0], int(Parts[1])) @ "with" @ Parts[0] $ ":" $ Parts[1],, 'CoopHarness');
 }
 
 // Loads a save by its ID (the number "@save" logged), the way UILoadGame does.
