@@ -1,0 +1,114 @@
+"""A game that stops and starts again: the host quits and loads its save, a guest's game dies during its own
+mission turn, guests quit on the Avenger and come back. A hosts, B (and C) join as guests.
+
+The runner starts a copy's second process with Scenario(restart=...) once the first one has quit by itself
+("@quit"), and with Scenario(rejoin=...) once it has killed the first one (like a crash).
+"""
+import re
+
+from coopkit.runner import Scenario
+from tests.test_mission import LAUNCH, SQUAD
+from tests.test_strategy import GUEST, HOST
+
+# the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
+GUEST_GROUP_ACTIVE = r"members=( \d+/1)+ runBy={} remote=false <- ACTIVE"
+
+
+def _tags(text: str) -> list[str]:
+    """The soldier owners of every "@tags" line in a log ("410=0 416=0 422=1 428=1")."""
+    return [m.strip() for m in re.findall(r"tags count=\d+ map=\S+ units=(.*)", text)]
+
+
+def test_saveload(play):
+    # The host gives two soldiers to the guest, saves and quits; the guest goes back to the main menu and keeps
+    # reconnecting. The runner starts the host again: it loads its newest save and hosts again by itself
+    # (bAutoHostOnLoad) on the port set by @port; the guest rejoins and gets the campaign. Then a mission: the
+    # host's group, the guest's group, the host's group again (fingerprint barrier there, as in test_mission).
+    result = play(Scenario({
+        "A": HOST + ["1|@squad 4", "1|@tagsquad", "1|@tags", "1|@sendfp", "1|@save", "1|@quit"],
+        "B": GUEST + ["1|@waitfp", "1|@tags", "1|@waitfp 600", "1|@tags", "1|@waittactical", "1|@waitmyturn",
+                      "1|@groups", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+    }, restart={
+        "A": ["1|@port {port}", "2|@loadnewest", "1|@waitstrategy", "1|@waitguests 1", "1|@tags", "1|@sendfp",
+              "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
+             + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1500))
+    saved = re.search(r"save slot=(\d+)", result.logs.get("A1", ""))
+    owners = _tags(result.logs.get("A1", ""))[-1:]
+    also = [f"{key}: owners {seen} after the reload, {owners} before it"
+            for key in ("A", "B") for seen in _tags(result.logs[key]) if [seen] != owners]
+    result.check({
+        "A1": ["tagged 4 half=2"],
+        "A": ["load slot=" + (saved.group(1) if saved else "?"), "load read ok=true",
+              "host: co-op campaign loaded on the Avenger: hosting again", "partner joined: player slot 1 (wanted 1)",
+              "guests have the campaign: telling them to enter the Avenger", "split moved=2",
+              "handoff: switch sent, watching player 1", "turn banner: PLAYER 2'S TURN (player 1)"],
+        "B": ["guest: lost the host", "guest: leaving the Avenger now", "guest: reconnected, given player 1",
+              "entering the Avenger with the host's campaign", "loading the host's mission as a watcher:",
+              "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0"],
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+       match={"A1": [r"save done slot=\d+ ok=true"], "B": [GUEST_GROUP_ACTIVE.format(1)]},
+       also=also if owners else ["A1: no @tags line"])
+
+
+def test_dropguest(play):
+    # The runner kills the guest 8 s into its own first turn and starts it again. The host takes the guest's
+    # group over and plays it; the restarted guest joins the running mission as a watcher, and in round 2 the
+    # host hands it its group again. Rounds: host group, guest group, aliens. The host waits for the guest's
+    # mission map (its third "CoopLoaded": Avenger, mission, mission again) before it ends its round-2 turn.
+    play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups",
+                                     "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn",
+                                     "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
+    }, rejoin={
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
+              "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1500)).check({
+        "A": ["guest slot 1 disconnected; the host controls its soldiers",
+              "player 1 left during its turn: the host takes over initiative", "resumed unit actions at initiative",
+              "partner joined: player slot 1 (wanted 1)",
+              "host: player 1 joined the running mission: sending the mission history"],
+        "B1": ["turn banner: YOUR TURN (player 1)"],
+        "B": ["slot wanted=1", "the host gave us player slot 1", "loading the host's mission as a watcher:",
+              "entering the mission as a watcher", "switch turn received: taking over initiative",
+              "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
+       match={"A": [GUEST_GROUP_ACTIVE.format(0)], "B": [GUEST_GROUP_ACTIVE.format(1)]})
+
+
+def test_guestrestart(play):
+    # Three players. Each guest remembers its slot with this host (@remember writes XComCoopGuest.ini the way a
+    # join does, so the first slots do not depend on which guest connects first). The host gives soldier 0 to
+    # player 1 and soldier 1 to player 2. Both guests quit on the Avenger. Player 2 (C) starts again first, once
+    # the host has seen player 1 leave, so slot 1 is free when C asks: it must still get slot 2. Player 1 (B)
+    # starts again once C has its slot. The host's fingerprint barrier waits until both are on the Avenger.
+    def first(slot: int) -> list[str]:
+        return [f"1|@remember 127.0.0.1 {{port}} {slot}"] + again() + ["1|@quit"]
+
+    def again() -> list[str]:
+        return ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp", "1|@ownerof 0", "1|@ownerof 1",
+                "1|@histinfo"]
+
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+              "1|@give 0 1", "1|@give 1 2", "1|@sendfp", "1|@histinfo", "1|@waitguests 0", "1|@waitguests 2",
+              "1|@sendfp", "1|@histinfo"],
+        "B": first(1),
+        "C": first(2),
+    }, restart={"B": again(), "C": again()},
+       start_after={"C": ("A", "guest slot 1 disconnected"), "B": ("C", "the host gave us player slot")},
+       timeout=900))
+    a = result.logs["A"]
+    left = a.rfind("disconnected; the host controls its soldiers")
+    rejoined = re.findall(r"partner joined: player slot (\d) \(wanted (\d)\)", a[left:]) if left >= 0 else []
+    owners = [r"ownerof 0 id=\d+ owner=1", r"ownerof 1 id=\d+ owner=2"]
+    result.check({
+        "A": ["players 3", "guest slot 1 disconnected; the host controls its soldiers",
+              "guest slot 2 disconnected; the host controls its soldiers"],
+        "B1": ["the host gave us player slot 1"],
+        "C1": ["the host gave us player slot 2"],
+        "B": ["slot wanted=1", "the host gave us player slot 1"],
+        "C": ["slot wanted=2", "the host gave us player slot 2"],
+    }, match={key: owners for key in ("B1", "C1", "B", "C")},
+       also=[] if rejoined == [("2", "2"), ("1", "1")] else [f"A: joins after both left: {rejoined}, not player 2 then 1"])
