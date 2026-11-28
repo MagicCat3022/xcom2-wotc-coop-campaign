@@ -141,6 +141,10 @@ that port, and guests enter the address as `IP:port`.
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
 - A guest who drops mid-turn loses that turn's actions; the host plays on from there.
+- A player whose network drops or whose game freezes is noticed after 180 s. The mod raises
+  the engine's connection timeout from 60 s (`Config/XComEngine.ini`), because the host's
+  game blocks for 98 s while it plays the movie after the first mission. A game that quits
+  is noticed at once.
 - Mods that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
   `XComHeadquartersController` conflict with the guest's Avenger exit.
 - A guest's visualization that times out while it waits for its turn is finished by the

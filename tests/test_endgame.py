@@ -172,10 +172,9 @@ def test_finaltransfer(play):
 
 def test_doomloss(play):
     # the campaign lost on the Geoscape while the guest is on the Avenger with the host: the doom timer's loss
-    # action on the host (@doomloss, campaign at its normal size). The host's loss movie blocks its game for more
-    # than the 60 s connection timeout (as the first mission's movie in test_mission.test_missionend), so the
-    # guest rejoins and enters the Avenger with the lost campaign; both play the end sequence, the guest without
-    # reconnecting after the host has left.
+    # action on the host (@doomloss, campaign at its normal size). The host's 73 s loss movie blocks its game; the
+    # guest's connection outlasts it, and the lost campaign reaches the guest's Avenger as a merged frame; both
+    # play the end sequence, the guest without reconnecting after the host has left.
     host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@histinfo", "2|@finale"]
     # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign
     guest = GUEST + ["1|@waitsynced", "1|@finale"]
@@ -191,6 +190,5 @@ def test_doomloss(play):
         also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
     result.check({"A": ["doomloss before xcomVictory=false alienVictory=false",
                         "victory xcomVictory=false alienVictory=true"] + end,
-                  "B": ["finale on the Avenger: xcomVictory=false alienVictory=true",
-                        "guest: the campaign is over (xcomVictory=false)"] + end},
+                  "B": ["guest: the campaign is over (xcomVictory=false)"] + end},
                  forbid={"B": ["Accessed None 'PRES'"]}, also=also)
