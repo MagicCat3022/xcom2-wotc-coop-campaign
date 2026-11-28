@@ -10,7 +10,8 @@ barrier that survives the guest's reconnects (@syncfp / @waitsynced) ends each m
 The host's first mission end plays a 98 s movie; the guest's connection times out meanwhile and it rejoins from
 the main menu, so the guest-side waits are the ones that run again after a map change.
 
-test_soak16 runs for hours: it is deselected by default (pyproject: -m "not long"); run it with -m long.
+test_soak16 and test_soak40 run for hours: they are deselected by default (pyproject: -m "not long"); run them
+with -m long.
 """
 import re
 
@@ -96,3 +97,9 @@ def test_soak4(play):
 @pytest.mark.long
 def test_soak16(play):
     play_soak(play, 16, past_old_limit=True)
+
+
+@pytest.mark.long
+def test_soak40(play):
+    # about a whole campaign's worth of missions, with the history the game itself grows
+    play_soak(play, 40, past_old_limit=True)
