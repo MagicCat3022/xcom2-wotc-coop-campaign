@@ -432,6 +432,7 @@ Begin:
 	}
 	else
 	{
+		class'CoopTacticalKismet'.static.Send();    // ahead of the switch: the receiver begins its turn with it
 		class'CoopTacticalNet'.static.SendSwitchTurn(WatchingSlot, HandedInitiativeID, HandoverIndex, HandoverFlags);
 		`log("handoff: switch sent, watching player" @ WatchingSlot,, 'CoopHandoff');
 		bHandingOver = true;            // ResumeReplay enters PerformingReplay before it starts playback itself

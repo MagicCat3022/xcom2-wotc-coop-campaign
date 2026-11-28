@@ -407,6 +407,7 @@ static function ForwardPendingSwitch(string Why)
 	{
 		return;
 	}
+	class'CoopTacticalKismet'.static.Send();    // the kismet state the host applied from the guest that handed over
 	SendSwitchTurn(default.PendingSwitchSlot, default.PendingSwitchInitiative, default.PendingSwitchIndex, default.PendingSwitchFlags);
 	`log(Why $ ": forwarded switch to player" @ default.PendingSwitchSlot,, 'CoopHandoff');
 	default.PendingSwitchSlot = -1;
@@ -565,6 +566,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		}
 		Rules.OnHistoryAck();
 	}
+	else if (Command == "CoopKismet")
+	{
+		class'CoopTacticalKismet'.static.Receive(RawParams);
+	}
 	else if (Command == "CoopMissionEnd")
 	{
 		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
@@ -589,6 +594,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			}
 			else
 			{
+				class'CoopTacticalKismet'.static.Send();
 				SendSwitchTurn(Slot, InitiativeID, Index, Flags);
 			}
 			return;

@@ -67,11 +67,84 @@ static function bool Run(string Cmd)
 		LogVictory("doomloss before");
 		class'X2StrategyElement_DefaultAlienAI'.static.PlayerLossAction();
 	}
+	else if (Cmd ~= "kismetvars")
+	{
+		// tactical: the mission's own counters (named kismet ints and floats) and its UI timers, to compare a timed
+		// mission's state per round between copies and against single player
+		LogKismetVars();
+	}
+	else if (Left(Cmd, 10) ~= "kismetset ")
+	{
+		// "@kismetset NAME VALUE" (tactical, this machine's turn): sets the map's named kismet ints, as a kismet
+		// action of that turn would
+		KismetSet(Mid(Cmd, 10));
+	}
+	else if (Left(Cmd, 13) ~= "forcemission ")
+	{
+		// "@forcemission TYPE" (strategy, before @spawnmission): the next mission generated for a source and
+		// reward whose families include TYPE's is of that type. Strategy takes the first matching family off the
+		// 'MissionFamilies' card deck and the first type of that family off 'MissionTypes'
+		// (XComTacticalMissionManager.GetMissionDefinitionForSourceReward), so the cards above them go to the
+		// bottom.
+		ForceMission(Mid(Cmd, 13));
+	}
 	else
 	{
 		return false;
 	}
 	return true;
+}
+
+static function KismetSet(string Args)
+{
+	local array<SequenceObject> Found;
+	local SequenceObject Entry;
+	local name VarName;
+	local int Value, Count;
+
+	VarName = name(Left(Args, InStr(Args, " ")));
+	Value = int(Mid(Args, InStr(Args, " ") + 1));
+	class'WorldInfo'.static.GetWorldInfo().GetGameSequence().FindSeqObjectsByClass(class'SeqVar_Int', true, Found);
+	foreach Found(Entry)
+	{
+		if (SeqVar_Int(Entry).VarName == VarName)
+		{
+			SeqVar_Int(Entry).IntValue = Value;
+			Count++;
+		}
+	}
+	`log("kismetset" @ VarName $ "=" $ Value @ "in" @ Count @ "variables",, 'CoopEndgame');
+}
+
+static function ForceMission(string MissionType)
+{
+	local X2CardManager Cards;
+	local MissionDefinition MissionDef;
+	local array<string> Deck;
+	local string Family;
+	local int i, Moved;
+
+	if (!`TACTICALMISSIONMGR.GetMissionDefinitionForType(MissionType, MissionDef))
+	{
+		`log("forcemission: no mission type" @ MissionType,, 'CoopEndgame');
+		return;
+	}
+	Family = MissionDef.MissionFamily != "" ? MissionDef.MissionFamily : MissionDef.sType;
+	Cards = class'X2CardManager'.static.GetCardManager();
+	Cards.GetAllCardsInDeck('MissionFamilies', Deck);
+	for (i = 0; i < Deck.Length && Deck[i] != Family; i++)
+	{
+		Cards.MarkCardUsed('MissionFamilies', Deck[i]);
+		Moved++;
+	}
+	Deck.Length = 0;
+	Cards.GetAllCardsInDeck('MissionTypes', Deck);
+	for (i = 0; i < Deck.Length && Deck[i] != MissionDef.sType; i++)
+	{
+		Cards.MarkCardUsed('MissionTypes', Deck[i]);
+		Moved++;
+	}
+	`log("forcemission" @ MissionDef.sType @ "family=" $ Family @ "cards moved=" $ Moved,, 'CoopEndgame');
 }
 
 // The campaign's end flags (XGGeoscape opens the end-game screens on the Avenger when one is set).
@@ -86,6 +159,50 @@ static function LogVictory(string Prefix)
 		@ "alienVictory=" $ class'CoopHarness'.static.BoolStr(AlienHQ != none && AlienHQ.bAlienFullGameVictory)
 		@ "map=" $ class'WorldInfo'.static.GetWorldInfo().GetMapName()
 		@ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopEndgame');
+}
+
+static function LogKismetVars()
+{
+	local WorldInfo World;
+	local array<SequenceObject> Found;
+	local SequenceObject Entry;
+	local SeqVar_Int IntVar;
+	local SeqVar_Float FloatVar;
+	local XComGameState_UITimer Timer;
+	local XComGameState_BattleData BattleData;
+	local string Line;
+
+	World = class'WorldInfo'.static.GetWorldInfo();
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
+	Line = "kismetvars turn=" $ (BattleData != none ? string(BattleData.TacticalTurnCount) : "?") $ ":";
+	if (World.GetGameSequence() != none)
+	{
+		World.GetGameSequence().FindSeqObjectsByClass(class'SeqVar_Int', true, Found);
+		foreach Found(Entry)
+		{
+			IntVar = SeqVar_Int(Entry);
+			if (IntVar.VarName != '')
+			{
+				Line @= IntVar.VarName $ "=" $ IntVar.IntValue;
+			}
+		}
+		Found.Length = 0;
+		World.GetGameSequence().FindSeqObjectsByClass(class'SeqVar_Float', true, Found);
+		foreach Found(Entry)
+		{
+			FloatVar = SeqVar_Float(Entry);
+			if (FloatVar.VarName != '')
+			{
+				Line @= FloatVar.VarName $ "=" $ FloatVar.FloatValue;
+			}
+		}
+	}
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_UITimer', Timer)
+	{
+		Line @= "| uitimer" @ Timer.ObjectID $ "=" $ Timer.TimerValue @ "show=" $ class'CoopHarness'.static.BoolStr(Timer.ShouldShow)
+			@ "state=" $ Timer.UiState;
+	}
+	`log(Line,, 'CoopEndgame');
 }
 
 static function Transfer(string MissionType)

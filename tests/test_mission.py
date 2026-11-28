@@ -62,14 +62,14 @@ def test_missionend(play):
 
 
 def test_mission_guestends(play):
-    # the mission ends on the guest's turn (the EndBattle cheat on the guest: what the map's scripts do when the
-    # guest's soldiers complete the objective or kill the last enemy). The guest hands its frames, the end
-    # among them, to the host; the host runs the mission end as if it had ended there, and both go back to the
-    # Avenger as in test_missionend.
+    # the mission ends on the guest's turn (@winmission on the guest: what the map's scripts do when the guest's
+    # soldiers complete the objective or kill the last enemy). The guest hands its frames, the end among them,
+    # to the host; the host runs the mission end as if it had ended there, and both go back to the Avenger as
+    # in test_missionend.
     play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600",
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@winmission", "1|@waitstrategy", "1|@waitfp 600",
                       "1|@histinfo"],
     }, timeout=1200)).check({
         "A": ["mission ended on player 1's turn: running its end here",
