@@ -12,6 +12,7 @@ the leases already running go on.
   uv run python -m coopkit.lab hold <reason>     # no new lease starts; say who holds the lab and why
   uv run python -m coopkit.lab release           # remove the hold
 """
+import ctypes
 import getpass
 import json
 import msvcrt
@@ -123,6 +124,50 @@ def kill_copies(copies) -> None:
 
 
 POLL_SECONDS = 2
+# commit charge a copy reaches on the Avenger with a normal campaign (7-8 GB measured); COOP_COPY_COMMIT_GB overrides
+COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "8"))
+# commit left for the rest of the machine once the copies have theirs
+SPARE_COMMIT_GB = 2.0
+
+
+class _MemoryStatus(ctypes.Structure):
+    _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+
+
+def _free_commit_gb() -> float:
+    """Commit charge the machine can still give out (GlobalMemoryStatusEx: the commit limit less the charge)."""
+    status = _MemoryStatus(dwLength=ctypes.sizeof(_MemoryStatus))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    return status.ullAvailPageFile / 2**30
+
+
+def _memory_wait(ticket: "Ticket", pairs: list[int]) -> str:
+    """Why `ticket` must wait for memory before it starts its copies on `pairs`, or "". Copies of another lease
+    that are still loading have not reached their charge yet: what they will still take counts as used. A copy
+    that runs out of commit stops with "Ran out of virtual memory" (FMallocTBB.h), which fails its run."""
+    starting = 0.0
+    for i in range(len(PAIRS)):
+        holder = _read(_locks() / f"pair-{i}.json")
+        if i in pairs or holder is None or not holder.alive():
+            continue
+        roots = [str(workspace() / d).lower() + os.sep for d in PAIRS[i]]
+        charged = 0
+        for p in psutil.process_iter(["name", "exe"]):
+            exe = (p.info["exe"] or "").lower()
+            if p.info["name"] and p.info["name"].lower() == "xcom2.exe" and any(exe.startswith(r) for r in roots):
+                with suppress(psutil.Error):
+                    charged += p.memory_info().private
+        starting += max(0.0, min(holder.count, 2) * COPY_COMMIT_GB - charged / 2**30)
+    free = _free_commit_gb() - starting
+    need = ticket.count * COPY_COMMIT_GB + SPARE_COMMIT_GB
+    if free >= need:
+        return ""
+    return (f"waiting for memory: {free:.0f} GB of commit free (another lease's loading copies counted), "
+            f"{need:.0f} GB needed for {ticket.count} copies")
 
 
 def _locks() -> Path:

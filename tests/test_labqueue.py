@@ -1,5 +1,6 @@
 """The lab's lease queue, without the game: leases go first come, first served across processes, the ticket of a
-process that ended blocks nothing, and a hold stops new leases."""
+process that ended blocks nothing, a hold stops new leases, and a lease waits until the machine has the commit
+memory for its copies."""
 import queue
 import subprocess
 import sys
@@ -24,6 +25,9 @@ with lab.lease(int(sys.argv[1]), sys.argv[2], timeout=60):
 def workspace(tmp_path, monkeypatch):
     monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path))
     monkeypatch.delenv("COOP_PAIR", raising=False)
+    # these leases start no game: the machine's free memory must not hold them up (children read the variable)
+    monkeypatch.setenv("COOP_COPY_COMMIT_GB", "0")
+    monkeypatch.setattr(lab, "COPY_COMMIT_GB", 0.0)
 
 
 class Child:
@@ -76,4 +80,16 @@ def test_a_hold_stops_new_leases_until_released(capsys):
     assert "lab: waiting: the lab is on hold: LabQueue: rebuilding the copies" in capsys.readouterr().out
     lab.main(["release"])
     with lab.lease(1, "one", timeout=3):
+        pass
+
+
+def test_a_lease_waits_until_its_copies_fit_in_free_commit(capsys, monkeypatch):
+    monkeypatch.setattr(lab, "COPY_COMMIT_GB", 8.0)
+    monkeypatch.setattr(lab, "_free_commit_gb", lambda: 17.0)
+    with pytest.raises(TimeoutError), lab.lease(2, "two", timeout=3):
+        pass
+    assert "lab: waiting for memory: 17 GB of commit free (another lease's loading copies counted), 18 GB needed " \
+           "for 2 copies" in capsys.readouterr().out
+    monkeypatch.setattr(lab, "_free_commit_gb", lambda: 18.0)
+    with lab.lease(2, "two", timeout=3):
         pass
