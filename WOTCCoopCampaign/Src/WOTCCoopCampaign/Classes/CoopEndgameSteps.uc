@@ -60,6 +60,13 @@ static function bool Run(string Cmd)
 		// lead-up (GP_FortressLeadup) goes on to GP_Fortress this way
 		Transfer(Mid(Cmd, 9));
 	}
+	else if (Cmd ~= "doomloss")
+	{
+		// host, on the Avenger: the campaign lost on the Geoscape, by the action the alien AI runs once the doom
+		// timer has run out (X2StrategyElement_DefaultAlienAI.PlayerLossAction)
+		LogVictory("doomloss before");
+		class'X2StrategyElement_DefaultAlienAI'.static.PlayerLossAction();
+	}
 	else
 	{
 		return false;

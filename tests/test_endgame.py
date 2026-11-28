@@ -8,14 +8,15 @@ end, the guest comes back to the Avenger, and a fingerprint barrier that survive
 
 The final mission (the fortress lead-up, GP_FortressLeadup) ends the campaign: after the win, or the loss, both
 copies are on the Avenger with the campaign over, then each plays the game's end sequence (@finale: the end-game
-stats, the credits, the main menu).
+stats, the credits, the main menu). test_finaltransfer goes on from the lead-up to the fortress (GP_Fortress) as
+the lead-up's scripts do, and wins there; test_doomloss loses the campaign on the Geoscape (the doom timer's loss).
 """
 import re
 import shutil
 
 from coopkit.lab import PAIRS, workspace
 from coopkit.runner import RunResult, Scenario
-from tests.test_strategy import GUEST
+from tests.test_strategy import GUEST, HOST
 
 HISTORY_KB = 12288
 ROUNDS = 3
@@ -167,3 +168,29 @@ def test_finalmission_lost(play):
 def test_finaltransfer(play):
     # the lead-up's own way on: the kismet's Transfer To New Mission, made by the host on its turn
     play_finale(play, won=True, transfer=True)
+
+
+def test_doomloss(play):
+    # the campaign lost on the Geoscape while the guest is on the Avenger with the host: the doom timer's loss
+    # action on the host (@doomloss, campaign at its normal size). The host's loss movie blocks its game for more
+    # than the 60 s connection timeout (as the first mission's movie in test_mission.test_missionend), so the
+    # guest rejoins and enters the Avenger with the lost campaign; both play the end sequence, the guest without
+    # reconnecting after the host has left.
+    host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@histinfo", "2|@finale"]
+    # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign
+    guest = GUEST + ["1|@waitsynced", "1|@finale"]
+    result = play(Scenario({"A": host, "B": guest}, timeout=1800))
+    shots = collect_shots(result)
+    end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
+           "finale: on the main menu after the credits won=false"]
+    guest_end = after(result.logs["B"], "guest: the campaign is over")
+    also = [f"guest after its end screens opened: {line}" for line in ("lost the host", "guest: connecting to",
+                                                                        "guest: leaving the Avenger")
+            if line in guest_end]
+    if len(shots) < 4:
+        also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
+    result.check({"A": ["doomloss before xcomVictory=false alienVictory=false",
+                        "victory xcomVictory=false alienVictory=true"] + end,
+                  "B": ["finale on the Avenger: xcomVictory=false alienVictory=true",
+                        "guest: the campaign is over (xcomVictory=false)"] + end},
+                 forbid={"B": ["Accessed None 'PRES'"]}, also=also)

@@ -59,3 +59,23 @@ def test_missionend(play):
         "B": ["the host is going back to the Avenger; the connection closes until it is there",
               "guest: leaving the mission map now", "guest: reconnected, given player 1"],
     }, forbid={"B": ["Accessed None 'PRES'"]})
+
+
+def test_mission_guestends(play):
+    # the mission ends on the guest's turn (the EndBattle cheat on the guest: what the map's scripts do when the
+    # guest's soldiers complete the objective or kill the last enemy). The guest hands its frames, the end
+    # among them, to the host; the host runs the mission end as if it had ended there, and both go back to the
+    # Avenger as in test_missionend.
+    play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitpostmission",
+                                     "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600",
+                      "1|@histinfo"],
+    }, timeout=1200)).check({
+        "A": ["mission ended on player 1's turn: running its end here",
+              "host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
+              "afteraction: continue from the mission-end drop-ship",
+              "guests have the campaign: telling them to enter the Avenger"],
+        "B": ["mission ended on this machine's turn: frames sent to the host",
+              "guest: leaving the mission map now", "guest: reconnected, given player 1"],
+    }, forbid={"B": ["Accessed None 'PRES'", "UICombatLose_0", "EndTacticalGame: Start of Begin Block"]})
