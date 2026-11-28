@@ -7,9 +7,14 @@
 //           and runs post-mission processing (dock Skyranger, squad cleanup...), which
 //           adds frames and ObjectIDs the host does not have. The client instead takes
 //           the loaded-save path, minus FinishLoadGame (there is no save file).
-//           Also swaps in CoopStrategyRuleset (baton rules for submitted frames).
+//           Also swaps in CoopStrategyRuleset (baton rules for submitted frames), and holds
+//           this machine's own queued popups for this Avenger map (CoopQueuedPopups).
 //---------------------------------------------------------------------------------------
 class CoopHeadquartersGame extends XComHeadquartersGame;
+
+// The XComHQ popup queue as this machine's own frames left it. Here, not in a class default: the callbacks are
+// bound to this map's presentation layer, and the map must take them along when it goes.
+var array<X2StrategyGameRulesetDataStructures.DynamicPropertySet> OwnPopups;
 
 simulated function class<X2GameRuleset> GetGameRulesetClass()
 {

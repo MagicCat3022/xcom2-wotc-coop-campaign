@@ -4,6 +4,8 @@ Each scenario checks, besides its own expected lines: both copies finish, no for
 broken version chain, harness wait timeout), and equal campaign fingerprints at the end. The copies meet at
 "@sendfp" / "@waitfp": the waiting copy goes on once its campaign fingerprint equals the sender's.
 """
+import re
+
 from coopkit.runner import Scenario
 
 # the host's "Host co-op" button makes the campaign a co-op one and opens the server; the host holds the baton
@@ -11,6 +13,9 @@ HOST = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitconn"
 GUEST = ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy"]
 # guests change the campaign through the baton (the strategy prototype's rules)
 BATON_RULES = ["1|@hostrules 0"]
+POPUPS = re.compile(r"CoopSoak: popups queued=(\d+) units=(\S*) movies=(\S*)")
+ALERT_CLICK = re.compile(r"CoopSoak: alerts click \S+ unit=(\d+)")
+ALERT_ROUND = re.compile(r"CoopSoak: alerts clicked=(\d+) want=(\S+)")
 
 
 def test_baton_objects(play):
@@ -100,6 +105,55 @@ def test_projects(play):
               "room 3 swap AVG_ER_BuildState_A -> AVG_Laboratory_A", "projects=0 techs=21 facilities=19"],
         "B": ["baton=mine", "room 3 swap AVG_ER_A -> AVG_ER_BuildState_A", "projects=0 techs=21 facilities=19"],
     })
+
+
+def test_queued_popups(play):
+    # A popup the game cannot show at once waits in XComHQ.QueuedDynamicPopups with a callback bound to the objects
+    # of the machine that queued it; a merged copy shown and clicked on the partner stops the partner's game
+    # ("Failed to find function NewStaffAvailableCB in UIAlert"). Both ways: the holder gets three faction soldiers
+    # (new-soldier alerts with a callback) while its research screen is open; the partner sits on the Avenger and
+    # must show none. The holder clicks all of its own once the screen closes, then B holds the baton and does the
+    # same. "@popups" logs the queue with each alert's unit.
+    result = play(Scenario({
+        "A": BATON_RULES + HOST + ["15|@dismiss", "2|@hud", "2|@open research", "2|@screens", "1|GiveFactionSoldiers",
+                                   "2|@popups", "1|@sendfp", "25|@closescreen UIChooseResearch", "1|@alerts all 180",
+                                   "2|@popups", "1|@grant", "1|@waitfp 300", "1|@alerts 0 15", "1|@popups",
+                                   "1|@waitfp 300", "1|@popups", "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["10|@dismiss", "2|@hud", "1|@screens", "1|@waitfp 300", "1|@screens",
+                                    "1|@alerts 0 15", "1|@popups", "1|@waitbaton", "2|@dismiss", "1|@hud",
+                                    "2|@open research", "2|@screens", "1|GiveFactionSoldiers", "2|@popups", "1|@sendfp",
+                                    "25|@closescreen UIChooseResearch", "1|@alerts all 180", "2|@popups", "1|@sendfp",
+                                    "1|@histinfo"],
+    }, timeout=600))
+    also = []
+    queues = {tag: POPUPS.findall(result.logs[tag]) for tag in "AB"}
+    # A's own alerts come first (its first @popups lists them), B's second
+    for tag, own_first in (("A", True), ("B", False)):
+        units = queues[tag][0 if own_first else 1][1] if len(queues[tag]) > 1 else ""
+        if not units:
+            also.append(f"{tag}: no alerts queued after its GiveFactionSoldiers: {queues[tag]}")
+            continue
+        own = units.split(",")
+        rounds = ALERT_ROUND.findall(result.logs[tag])
+        wanted = [(str(len(own)), "all"), ("0", "0")]
+        if not own_first:
+            wanted.reverse()
+        if rounds != wanted:
+            also.append(f"{tag}: alert rounds {rounds}, not {wanted}")
+        # every alert this copy queued is clicked here, once, and the partner's none
+        clicked = ALERT_CLICK.findall(result.logs[tag])
+        if sorted(clicked) != sorted(own):
+            also.append(f"{tag}: clicked alerts of units {clicked}, queued {own}")
+    last = {tag: queues[tag][-1:] for tag in "AB"}
+    if last["A"] != last["B"] or not last["A"] or last["A"][0][0] != "0":
+        also.append(f"last queues differ or one is left: {last}")
+    result.check({
+        "A": ["baton granted epoch=1"],
+        "B": ["baton=mine"],
+    }, match={
+        "A": [r"queued popups: kept 0 own, dropped [1-9]\d* from the partner"],
+        "B": [r"queued popups: kept 0 own, dropped [1-9]\d* from the partner"],
+    }, also=also)
 
 
 def test_rejoin(play):

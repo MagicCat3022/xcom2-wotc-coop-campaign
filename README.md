@@ -71,6 +71,10 @@ that port, and guests enter the address as `IP:port`.
   (`CoopSquadView`).
 - **One editor at a time:** a machine without the baton cannot create game state objects
   (`CoopStrategyRuleset`), otherwise two machines would hand out the same ObjectID.
+- **Queued popups stay with their player** (`CoopQueuedPopups`): an alert the game holds
+  back while its player is on another screen (a new soldier while research is open) shows
+  only on that player's machine, which runs its button's action once. The other machine
+  never shows it.
 - **Soldier ownership** (`CoopOwnership`, `CoopHostActions`, `CoopSquadRules`): the host
   gives or takes back any soldier at any time; squad slots are assigned per mission.
 

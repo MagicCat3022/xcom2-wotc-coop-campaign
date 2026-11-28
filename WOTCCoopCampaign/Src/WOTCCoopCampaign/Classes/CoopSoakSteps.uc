@@ -1,6 +1,7 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSoakSteps.uc
-//  PURPOSE: Harness commands for the campaign soak (tests/test_soak.py): Geoscape time, a mission to launch, and
+//  PURPOSE: Harness commands for the campaign soak (tests/test_soak.py) and the queued-popup test
+//           (tests/test_strategy.py): Geoscape time, a mission to launch, alerts clicked as a player would, and
 //           waits for the guest that hold across its reconnects. A wait holds the harness's step list (it sets
 //           CoopHarness.WaitKind, as CoopHarness.StartWait does) and goes on with it once met, with the harness's
 //           own "wait" event. A map change ends a wait here, as it does a harness wait. Result lines use the
@@ -17,6 +18,8 @@ var int WaitArg;
 var float WaitLeft;
 var TDateTime GeoStart;      // @geotime: Geoscape clock when the wait started
 var float ResendLeft;        // @syncfp: seconds until the fingerprint goes out again
+var int AlertsClicked;       // @alerts: alerts clicked since the wait started
+var int CinematicSeconds;    // @alerts: seconds a soldier class movie has been on top
 
 const SYNC_RESEND_SECONDS = 5;
 
@@ -82,6 +85,21 @@ static function bool Run(string Cmd)
 		class'CoopHarnessNet'.default.PartnerFp = "";
 		Soak.StartWait('Synced', 0, 900);
 	}
+	else if (Left(Cmd, 7) ~= "alerts ")
+	{
+		// "@alerts N SECONDS": clicks the alerts this copy shows, as a player would, for up to SECONDS. Met once N
+		// are clicked; with "all", once one is clicked and none is left queued or on top; with 0, at the end if none
+		// was shown.
+		Soak = EnsureSpawned(World);
+		Soak.AlertsClicked = 0;
+		Soak.CinematicSeconds = 0;
+		Soak.StartWait('Alerts', Left(Mid(Cmd, 7), 4) ~= "all " ? -1 : int(Mid(Cmd, 7)), float(Mid(Cmd, InStr(Mid(Cmd, 7), " ") + 8)));
+	}
+	else if (Cmd ~= "popups")
+	{
+		// the queued popups of this copy's XComHQ, and the soldier class movies seen
+		LogPopups();
+	}
 	else
 	{
 		return false;
@@ -126,6 +144,10 @@ function PollWait()
 			ResendLeft = SYNC_RESEND_SECONDS;
 		}
 	}
+	else if (WaitKind == 'Alerts')
+	{
+		bMet = PollAlerts();
+	}
 	else if (WaitKind == 'Synced')
 	{
 		bMet = XComHeadquartersGame(WorldInfo.Game) != none && class'CoopHarnessNet'.default.PartnerFp != ""
@@ -149,6 +171,10 @@ function PollWait()
 		{
 			`GAME.GetGeoscape().Pause();
 			`log("geotime end=" $ class'CoopHarness'.static.DateStr(`GAME.GetGeoscape().m_kDateTime),, 'CoopSoak');
+		}
+		else if (WaitKind == 'Alerts')
+		{
+			`log("alerts clicked=" $ AlertsClicked @ "want=" $ (WaitArg < 0 ? "all" : string(WaitArg)),, 'CoopSoak');
 		}
 		`log("wait" @ WaitKind @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(WaitKind)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
@@ -222,6 +248,78 @@ function bool PollGeoTime()
 		Top.CloseScreen();
 	}
 	return false;
+}
+
+// One stage per call: the top alert clicked (its "not now" button where it has one), a debug red screen closed, or
+// a soldier class movie (the new-soldier alert's callback plays one) ended once it has run for 3 s. True once the
+// wait is met (see Run).
+function bool PollAlerts()
+{
+	local UIScreen Top;
+	local UIAlert Alert;
+	local XComGameState_HeadquartersXCom XComHQ;
+
+	Top = `SCREENSTACK.GetCurrentScreen();
+	Alert = UIAlert(Top);
+	if (Alert != none)
+	{
+		AlertsClicked++;
+		`log("alerts click" @ Alert.eAlertName @ "unit=" $ class'X2StrategyGameRulesetDataStructures'.static.GetDynamicIntProperty(Alert.DisplayPropertySet, 'UnitRef'),, 'CoopSoak');
+		if (Alert.CanBackOut())
+		{
+			Alert.OnCancelClicked(none);
+		}
+		else
+		{
+			Alert.OnConfirmClicked(none);
+		}
+		return WaitArg > 0 && AlertsClicked >= WaitArg;
+	}
+	if (UIRedScreen(Top) != none)
+	{
+		`log("alerts closed=" $ Top.Class.Name,, 'CoopSoak');
+		Top.CloseScreen();
+		return false;
+	}
+	if (UISoldierIntroCinematic(Top) != none)
+	{
+		CinematicSeconds++;
+		if (CinematicSeconds >= 3)
+		{
+			// the movie's own end (its finished remote event calls this)
+			`log("alerts ended" @ Top.Class.Name,, 'CoopSoak');
+			CinematicSeconds = 0;
+			UISoldierIntroCinematic(Top).DismissScreen();
+		}
+		return false;
+	}
+	if (WaitArg < 0)
+	{
+		XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
+		return AlertsClicked > 0 && XComHQ.QueuedDynamicPopups.Length == 0;
+	}
+	return WaitArg == 0 && WaitLeft <= 1.0f && AlertsClicked == 0;
+}
+
+// "popups queued=N units=<each queued popup's unit, 0 for none> movies=<soldier class movies seen>", lists comma-separated
+static function LogPopups()
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local X2StrategyGameRulesetDataStructures.DynamicPropertySet Popup;
+	local string Units, Movies;
+	local int i;
+
+	XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
+	for (i = 0; i < XComHQ.QueuedDynamicPopups.Length; i++)
+	{
+		Popup = XComHQ.QueuedDynamicPopups[i];
+		Units $= (i > 0 ? "," : "") $ class'X2StrategyGameRulesetDataStructures'.static.GetDynamicIntProperty(Popup, 'UnitRef');
+	}
+	for (i = 0; i < XComHQ.SeenClassMovies.Length; i++)
+	{
+		Movies $= (i > 0 ? "," : "") $ XComHQ.SeenClassMovies[i];
+	}
+	`log("popups queued=" $ XComHQ.QueuedDynamicPopups.Length @ "units=" $ Units @ "movies=" $ Movies,, 'CoopSoak');
 }
 
 function EnsureMission()
