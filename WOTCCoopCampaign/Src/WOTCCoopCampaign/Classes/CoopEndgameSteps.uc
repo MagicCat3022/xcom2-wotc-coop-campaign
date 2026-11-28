@@ -41,6 +41,7 @@ static function CoopEndgameSteps EnsureSpawned(Actor Spawner)
 static function bool Run(string Cmd)
 {
 	local WorldInfo World;
+	local CoopHarness StepHarness;
 
 	World = class'WorldInfo'.static.GetWorldInfo();
 	if (Cmd ~= "finale")
@@ -53,12 +54,23 @@ static function bool Run(string Cmd)
 	{
 		LogVictory("victory");
 	}
-	else if (Left(Cmd, 9) ~= "transfer ")
+	else if (Cmd ~= "transfer" || Cmd ~= "transfer spent")
 	{
-		// "@transfer MISSIONTYPE" (host, its turn): the next leg of a multi-part mission, the call the kismet action
-		// Transfer To New Mission makes when it is visualized (X2Action_TransferToNewMission); the final mission's
-		// lead-up (GP_FortressLeadup) goes on to GP_Fortress this way
-		Transfer(Mid(Cmd, 9));
+		// "@transfer" (host or guest, on its turn): the next leg of a multi-part mission, by the map's own kismet
+		// action Transfer To New Mission (the final mission's lead-up goes on to the showdown this way). Its kismet
+		// frame's visualization calls XComPlayerController.TransferToNewMission (X2Action_TransferToNewMission);
+		// CoopTacticalController's override hands a guest's transfer to the host. The next map's harness goes on
+		// with the next step (a @waitmapchange step would run there and wait for another change); a guest's next
+		// map is the main menu, where it waits for the host's build.
+		// "@transfer spent": the turn's last action completes the lead-up, so its soldiers have no action left.
+		StepHarness = class'CoopHarness'.static.EnsureSpawned(World);
+		StepHarness.StartWait('MapChange', 0);
+		StepHarness.WaitLeft = 900;
+		if (Cmd ~= "transfer spent")
+		{
+			SpendTurnActionPoints();
+		}
+		KismetTransfer();
 	}
 	else if (Cmd ~= "doomloss")
 	{
@@ -205,12 +217,76 @@ static function LogKismetVars()
 	`log(Line,, 'CoopEndgame');
 }
 
-static function Transfer(string MissionType)
+// The soldiers of the group whose turn it is lose their action points, in the frame before the transfer's kismet
+// frame: the ruleset checks for actions left only after the visualizer has shown both frames.
+static function SpendTurnActionPoints()
 {
-	local array<StateObjectReference> NoUnits;
+	local X2TacticalGameRuleset Rules;
+	local XComGameState_AIGroup Group;
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+	local StateObjectReference Ref;
 
-	`log("transfer to" @ MissionType @ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopEndgame');
-	XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).TransferToNewMission(MissionType, NoUnits, NoUnits);
+	Rules = `TACTICALRULES;
+	Group = XComGameState_AIGroup(`XCOMHISTORY.GetGameStateForObjectID(Rules.CachedUnitActionInitiativeRef.ObjectID));
+	if (Group == none)
+	{
+		`log("transfer: no group has the turn; action points left as they are",, 'CoopEndgame');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopEndgame: turn's action points spent");
+	foreach Group.m_arrMembers(Ref)
+	{
+		Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Ref.ObjectID));
+		Unit.ActionPoints.Length = 0;
+	}
+	`log("transfer: action points spent for" @ Group.m_arrMembers.Length @ "soldiers of group" @ Group.ObjectID,, 'CoopEndgame');
+	Rules.SubmitGameState(NewGameState);
+}
+
+// The first Transfer To New Mission in the map's kismet (the lead-up's is in its objective map's sequence) runs as
+// a gameplay kismet stream runs each op it reaches (SeqEvent_X2GameState.BuildContextForSeqOp): its input
+// activated, in a kismet context submitted to the ruleset. The context's visualization calls TransferToNewMission
+// with the action's own mission type (CoopTacticalController logs it). Gameplay kismet does not run through the
+// usual kismet ticks (SeqEvent_X2GameState), so an input impulse alone (ForceActivateInput) does nothing.
+static function KismetTransfer()
+{
+	local Sequence Root, Sub;
+	local array<SequenceObject> Found, InSub;
+	local SequenceObject Obj;
+	local SequenceOp Op;
+	local XComGameStateContext_Kismet Context;
+
+	Root = class'WorldInfo'.static.GetWorldInfo().GetGameSequence();
+	if (Root != none)
+	{
+		Root.FindSeqObjectsByClass(class'SeqAct_TransferToNewMission', true, Found);
+		foreach Root.NestedSequences(Sub)
+		{
+			InSub.Length = 0;
+			Sub.FindSeqObjectsByClass(class'SeqAct_TransferToNewMission', true, InSub);
+			foreach InSub(Obj)
+			{
+				if (Found.Find(Obj) == INDEX_NONE)
+				{
+					Found.AddItem(Obj);
+				}
+			}
+		}
+	}
+	`log("transfer: Transfer To New Mission actions in the kismet:" @ Found.Length,, 'CoopEndgame');
+	if (Found.Length == 0)
+	{
+		return;
+	}
+	Op = SequenceOp(Found[0]);
+	`log("transfer: kismet action" @ PathName(Op) @ "frames=" $ `XCOMHISTORY.GetNumGameStates()
+		@ "checkpoint serializing=" $ class'CoopHarness'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsSerializing)
+		@ "writing=" $ class'CoopHarness'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsWritingToDisk),, 'CoopEndgame');
+	Op.InputLinks[0].bHasImpulse = true;
+	Context = new class'XComGameStateContext_Kismet';
+	Context.SetSequenceOp(Op);
+	`XCOMGAME.GameRuleset.SubmitGameStateContext(Context);
 }
 
 function StartFinale()

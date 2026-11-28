@@ -150,6 +150,48 @@ auto state PlayerWaiting
 	}
 }
 
+// The kismet's Transfer To New Mission calls this from its visualization (X2Action_TransferToNewMission), on the
+// machine that plays the turn and on every machine that watches its frames. Only the host builds the next map: it
+// closes the connection for that build (X2DownloadableContentInfo_WOTCCoopCampaign.ModifyTacticalTransferStartState),
+// and the guests leave for the main menu and load the new map from there, as for a mission launched on the Avenger.
+// A watching machine leaves the transfer to the machine that plays the turn; a guest that plays it hands it to the
+// host with the turn's frames (CoopTacticalRuleset.GuestTransfer).
+exec function TransferToNewMission(string MissionType, array<StateObjectReference> ForcedCapturedSoldiers, array<StateObjectReference> ForcedEvacSoldiers)
+{
+	local CoopTacticalRuleset Rules;
+
+	Rules = CoopTacticalRuleset(`TACTICALRULES);
+	if (class'CoopRole'.static.CoopActive() && Rules != none)
+	{
+		if (Rules.IsInState('PerformingReplay'))
+		{
+			`log("transfer to" @ MissionType @ "seen while watching: the machine that plays the turn moves the mission on",, 'CoopTactical');
+			return;
+		}
+		if (class'CoopRole'.static.IsGuest())
+		{
+			if (Rules.HandoffActive())
+			{
+				Rules.GuestTransfer(MissionType, ForcedCapturedSoldiers, ForcedEvacSoldiers);
+			}
+			else
+			{
+				`log("transfer to" @ MissionType @ "left to the host (no connection)",, 'CoopTactical');
+			}
+			return;
+		}
+	}
+	HostTransfer(MissionType, ForcedCapturedSoldiers, ForcedEvacSoldiers);
+}
+
+// The game's transfer, on the host or in a game without co-op. CoopTacticalRuleset.EndReplay runs it for a transfer
+// on a guest's turn.
+function HostTransfer(string MissionType, array<StateObjectReference> ForcedCapturedSoldiers, array<StateObjectReference> ForcedEvacSoldiers)
+{
+	`log("transfer to" @ MissionType @ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopTactical');
+	super.TransferToNewMission(MissionType, ForcedCapturedSoldiers, ForcedEvacSoldiers);
+}
+
 // Console command, bound to Alt + left click (Config/XComInput.ini): mark the tile under the 3D cursor for the
 // other players, at the tile's centre.
 // The tile under the mouse, picked as the game's own cursor picks it (XComTacticalHUD.GetMousePickActor): along the

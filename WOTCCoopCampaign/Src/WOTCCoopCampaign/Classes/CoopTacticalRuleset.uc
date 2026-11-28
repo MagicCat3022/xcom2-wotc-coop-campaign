@@ -45,6 +45,10 @@ var int HandedInitiativeID;            // the initiative this machine handed ove
 var int StallSeconds;                  // taking over: seconds the replay has waited on a busy visualizer
 var bool bRemoteEndPending;            // host: a guest said the mission ended on its turn; its frames are on the way
 var bool bRemoteEnded;                 // host: those frames are in; the replay stops for the mission end
+var string RemoteTransferType;         // host: a guest's turn moved the mission on to this type ("" = none)
+var array<StateObjectReference> RemoteTransferCaptured;   // its kismet's soldier lists
+var array<StateObjectReference> RemoteTransferEvac;
+var bool bRemoteTransfer;              // host: that turn's frames are in; the replay stops for the transfer
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence.
 function bool LocalPlaysXComTurn()
@@ -359,13 +363,84 @@ function OnRemoteMissionEnd(UICombatLoseType InLoseType, bool bInPromptForRestar
 	bRemoteEndPending = true;
 }
 
-// Host: the frames of a guest's turn are in. When that turn ended the mission, stop watching (once the
-// visualizer has shown the frames) and run the end here (EndReplay).
+// Guest: the map's scripts moved the mission on to its next map (Transfer To New Mission) on this machine's turn.
+// The host builds that map: send it the transfer, then the frames with the kismet's frame among them, and stop the
+// turn (CoopGuestTransferred). The host's close for the build takes this machine off the map, as for a transfer on
+// the host's turn.
+function GuestTransfer(string MissionType, array<StateObjectReference> Captured, array<StateObjectReference> Evac)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(MissionType, Params);
+	AddRefsParam(Captured, Params);
+	AddRefsParam(Evac, Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopTransfer", Params);
+	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	`log("transfer to" @ MissionType @ "on this machine's turn: sent to the host with the turn's frames ("
+		$ `XCOMNETMANAGER.OutGameData.Length @ "pieces queued)",, 'CoopHandoff');
+	class'CoopHistoryPacer'.static.TakeOver();
+	GotoState('CoopGuestTransferred');
+}
+
+// Guest: its turn moved the mission on (GuestTransfer). The turn stops here, as the travel stops it in a single
+// player game: with no action left (the turn's last action completed the lead-up) TurnPhase_UnitActions would
+// end the turn and hand it over while the host builds the next map.
+simulated state CoopGuestTransferred
+{
+}
+
+// Host: "CoopTransfer" from the guest whose turn it is; its frames follow.
+function OnRemoteTransfer(array<byte> Params)
+{
+	RemoteTransferType = class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params);
+	RemoteTransferCaptured = GetRefsParam(Params);
+	RemoteTransferEvac = GetRefsParam(Params);
+	`log("transfer to" @ RemoteTransferType @ "announced on player" @ WatchingSlot $ "'s turn; waiting for its frames",, 'CoopHandoff');
+}
+
+static function AddRefsParam(array<StateObjectReference> Refs, out array<byte> Params)
+{
+	local StateObjectReference Ref;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Refs.Length, Params);
+	foreach Refs(Ref)
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Ref.ObjectID, Params);
+	}
+}
+
+static function array<StateObjectReference> GetRefsParam(out array<byte> Params)
+{
+	local array<StateObjectReference> Refs;
+	local StateObjectReference Ref;
+	local int Count;
+
+	Count = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	while (Refs.Length < Count)
+	{
+		Ref.ObjectID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+		Refs.AddItem(Ref);
+	}
+	return Refs;
+}
+
+// Host: the frames of a guest's turn are in. When that turn moved the mission on, or ended it, stop watching
+// (once the visualizer has shown the frames) and run the transfer or the end here (EndReplay).
 function OnPartialHistory()
 {
 	local XComGameStateContext_TacticalGameRule Context;
 	local int i, StartIndex;
 
+	if (RemoteTransferType != "" && !bRemoteTransfer)
+	{
+		`log("transfer to" @ RemoteTransferType @ "from player" @ WatchingSlot $ "'s turn: its frames are in, the host builds the next map",, 'CoopHandoff');
+		WatchingSlot = -1;
+		bRemoteTransfer = true;
+		CoopReplay().RequestPauseReplay();    // -> EndReplay -> the transfer
+		WatchTakeover();
+		return;
+	}
 	if (!bRemoteEndPending)
 	{
 		return;
@@ -480,6 +555,13 @@ simulated state PerformingReplay
 			{
 				bRemoteEnded = false;
 				GotoState('EndTacticalGame');
+				return;
+			}
+			if (bRemoteTransfer)
+			{
+				bRemoteTransfer = false;
+				CoopTacticalController(GetALocalPlayerController()).HostTransfer(RemoteTransferType, RemoteTransferCaptured, RemoteTransferEvac);
+				RemoteTransferType = "";
 				return;
 			}
 			bResumeAfterHandoff = true;
