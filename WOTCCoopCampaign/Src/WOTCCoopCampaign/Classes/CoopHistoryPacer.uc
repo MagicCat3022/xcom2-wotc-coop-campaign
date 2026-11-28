@@ -223,11 +223,14 @@ static function OnMarkAck(int AckMark, int Slot)
 // to two guests, one quit after 5 batches; the other kept those 2,560 of 21,190 pieces in InGameData and reconnected
 // when its watchdog gave up, 150 s later). "CoopHistoryDropped" tells them to throw that part away; it follows every
 // piece already handed to their channel. Then the history goes out again (CoopTacticalNet.TransferDropped).
+// Items queued behind the transfer and never released (the host's own handoff history during a relay, a merge) are
+// whole: they go back to the engine's queue for the guests still connected, after "CoopHistoryDropped".
 static function ConnectionClosed()
 {
 	local XComGameStateNetworkManager NetMgr;
+	local array<XComGameStateNetworkManager.PendingGameData> Later;
 	local array<byte> Params;
-	local int Released;
+	local int Released, Dropped, HeldCount, i;
 
 	if (!Active())
 	{
@@ -238,8 +241,21 @@ static function ConnectionClosed()
 	{
 	}
 	NetMgr.OutGameData.Remove(0, Released);
-	`log("history transfer dropped: a connection closed;" @ default.Held.Length @ "pieces held," @ Released
-		@ "released pieces removed from the queue",, 'CoopHandoff');
+	// the held pieces keep the queue's order, so every item from the first held piece that starts one (offset 0) on
+	// was never released; the pieces before it end an item that was
+	HeldCount = default.Held.Length;
+	for (Dropped = 0; Dropped < HeldCount && default.Held[Dropped].BunchOffset != 0; Dropped++)
+	{
+	}
+	Later = NetMgr.OutGameData;    // queued since the pacer's last tick
+	default.Held.Remove(0, Dropped);
+	NetMgr.OutGameData = default.Held;
+	for (i = 0; i < Later.Length; i++)
+	{
+		NetMgr.OutGameData.AddItem(Later[i]);
+	}
+	`log("history transfer dropped: a connection closed;" @ HeldCount @ "pieces held," @ (HeldCount - Dropped) @ "of them queued again,"
+		@ Released @ "released pieces removed from the queue",, 'CoopHandoff');
 	EndTransfer();
 	NetMgr.SendRemoteCommand("CoopHistoryDropped", Params);
 	class'CoopTacticalNet'.static.TransferDropped();

@@ -250,6 +250,10 @@ function PollWait()
 	{
 		bMet = class'CoopHarnessNet'.default.MarkCount >= WaitArg;
 	}
+	else if (WaitKind == 'InData')
+	{
+		bMet = `XCOMNETMANAGER.InGameData.Length >= WaitArg;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -489,6 +493,13 @@ function RunHarnessCommand(string Cmd)
 	{
 		// guest: N batches of a history have arrived (the host's "CoopHistoryMark" after each)
 		StartWait('Marks', int(Mid(Cmd, 10)));
+	}
+	else if (Left(Cmd, 11) ~= "waitindata ")
+	{
+		// guest: N pieces of a history wait in InGameData, so a history of at least N pieces is arriving (the engine
+		// applies one only once all its pieces are in)
+		StartWait('InData', int(Mid(Cmd, 11)));
+		WaitLeft = 600.0f;
 	}
 	else if (Cmd ~= "indata")
 	{
