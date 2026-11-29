@@ -7,7 +7,8 @@
 //           test "client-local-alloc"). Such frames are rejected here. Frames that only
 //           change existing objects (UI bookkeeping: alert seen, entered facility...) pass;
 //           the baton holder's merges overwrite them. A frame that starts a scan is rejected
-//           too: the scan waits for the baton (CoopEditGate.HoldGeoAction).
+//           too: the scan waits for the baton (CoopEditGate.HoldGeoAction). So is a Geoscape
+//           pause frame: the history's clock is the holder's.
 //---------------------------------------------------------------------------------------
 class CoopStrategyRuleset extends X2StrategyGameRuleset;
 
@@ -21,7 +22,7 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 		// a scan runs on the clock of the Geoscape that starts it, and only the holder's clock runs (CoopGeoWatch).
 		// The Scan button, the scan key and the alerts' "scan" buttons all start it in this frame
 		// (XComGameState_HeadquartersXCom.ToggleSiteScanning); a watcher has no scan of its own to stop.
-		if (StartsScan(NewStates))
+		if (HasChange(NewStates, "Update Scanning Site"))
 		{
 			`log("blocked frame without baton (starts a scan)",, 'CoopCampaign');
 			foreach NewStates(NewState)
@@ -29,6 +30,18 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 				CachedHistory.CleanupPendingGameState(NewState);
 			}
 			class'CoopEditGate'.static.HoldGeoAction('Scan');
+			return false;
+		}
+		// the holder's clock reaches the history in its pause frames and at a grant (CoopSession.CommitClock). A
+		// watcher's Geoscape pauses each time its map loses focus, and its pause frame would put the clock it last
+		// received (CoopGeoWatch) into its own history alone
+		if (HasChange(NewStates, "Geoscape Pause"))
+		{
+			`log("dropped frame without baton (Geoscape Pause): the history keeps the holder's clock",, 'CoopCampaign');
+			foreach NewStates(NewState)
+			{
+				CachedHistory.CleanupPendingGameState(NewState);
+			}
 			return false;
 		}
 		foreach NewStates(NewState)
@@ -77,7 +90,7 @@ simulated function int FindNewObject(XComGameState NewState)
 	return 0;
 }
 
-simulated function bool StartsScan(array<XComGameState> NewStates)
+simulated function bool HasChange(array<XComGameState> NewStates, string ChangeInfo)
 {
 	local XComGameState NewState;
 	local XComGameStateContext_ChangeContainer Context;
@@ -85,7 +98,7 @@ simulated function bool StartsScan(array<XComGameState> NewStates)
 	foreach NewStates(NewState)
 	{
 		Context = XComGameStateContext_ChangeContainer(NewState.GetContext());
-		if (Context != none && Context.ChangeInfo == "Update Scanning Site")
+		if (Context != none && Context.ChangeInfo == ChangeInfo)
 		{
 			return true;
 		}

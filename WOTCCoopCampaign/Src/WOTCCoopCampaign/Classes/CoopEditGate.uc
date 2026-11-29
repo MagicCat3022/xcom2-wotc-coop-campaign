@@ -9,19 +9,23 @@
 //           The host's mission launch holds the baton the same way, from its mission screen to
 //           the mission (HostLaunching), and so does a flight of the Avenger until it lands (AvengerFlying):
 //           the flights of the Avenger and the Skyranger run only on the holder's clock (CoopGeoWatch).
-//           A Geoscape action that flies the Avenger or starts a scan is an edit too: without the baton it
-//           waits for the baton behind the same dialog, then runs (HoldGeoAction, RunGeoAction).
+//           A Geoscape action that flies the Avenger, starts a scan or launches a mission is an edit too: without the
+//           baton it waits for the baton behind the same dialog, then runs (HoldGeoAction, RunGeoAction). So do the
+//           alerts whose buttons fly the Avenger, pay for a region's contact or radio relay, or start a UFO's chase
+//           (EditAlerts).
 //---------------------------------------------------------------------------------------
 class CoopEditGate extends UIScreenListener config(CoopCampaign);
 
 var config array<name> EditScreens;
 var config array<name> ViewScreens;   // exact classes a player may open to look without the baton (the barracks)
+var config array<name> EditAlerts;    // UIAlert.eAlertName of the alerts that are edit screens
 
 var localized string m_strWaitTitle;
 var localized string m_strWaitText;
 var localized string m_strCancel;
 
-// the Geoscape action that waits for the baton (HoldGeoAction): 'Select' (EntityID: the site picked) or 'Scan'
+// the Geoscape action that waits for the baton (HoldGeoAction): 'Select', 'Press' or 'Contact' (EntityID: the site),
+// 'Launch' (EntityID: the mission) or 'Scan'
 var config name PendingGeoAction;
 var config int PendingGeoEntity;
 
@@ -47,6 +51,12 @@ static function bool IsEditScreen(UIScreen Screen)
 	if (IsMissionScreen(Screen))
 	{
 		return class'CoopRole'.static.IsHost();
+	}
+	// the alerts whose buttons fly the Avenger (a point of interest's or resource cache's "fly there", the return to
+	// Resistance HQ...), pay for a contact or relay, or start a UFO's chase: their callback runs on this machine
+	if (UIAlert(Screen) != none && default.EditAlerts.Find(UIAlert(Screen).eAlertName) != INDEX_NONE)
+	{
+		return true;
 	}
 	foreach default.EditScreens(ClassName)
 	{
@@ -117,9 +127,12 @@ static function bool AvengerFlying()
 }
 
 // A Geoscape action of the player without the baton: picking a site as the Avenger's destination ('Select', from
-// CoopScanButton, CoopMissionIcon and HoldSiteClick) or starting a scan ('Scan', from CoopStrategyRuleset). Either
-// runs the Geoscape's clock, which only the holder runs (CoopGeoWatch). Returns true when the action waits: the
-// baton is requested as for an edit screen, and RunGeoAction runs the action once it arrives.
+// CoopScanButton, CoopMissionIcon and HoldSiteClick), the controller's A button on a site's map item ('Press', from
+// HoldPress), a region's Make Contact button ('Contact', from CoopMapItemRegion), starting a scan ('Scan', from
+// CoopStrategyRuleset) or a mission screen's Launch button with the host rules off ('Launch', from CoopGuestRights).
+// Each runs the Geoscape's clock, which only the holder runs (CoopGeoWatch), or changes the campaign. Returns true
+// when the action waits: the baton is requested as for an edit screen, and RunGeoAction runs the action once it
+// arrives.
 static function bool HoldGeoAction(name Action, optional int EntityID)
 {
 	local CoopEditGate Gate;
@@ -144,9 +157,19 @@ static function bool HoldGeoAction(name Action, optional int EntityID)
 	return true;
 }
 
-// A click on a map item's mesh on the Geoscape (CoopMapItem3D, CoopMapItemAnim3D). On a scan site the map item picks
-// the site as the Avenger's destination when the map takes the click (UIStrategyMapItem.OnMouseEvent); a mission's
-// click opens its mission screen, which IsEditScreen gates.
+// The controller's A button on the selected map item of a scan site (CoopMapItemPOI, CoopMapItemBlackMarket,
+// CoopMapItemResourceCache, CoopMapItemResistanceHQ, CoopMapItemRegion): the item picks the site as the Avenger's
+// destination, starts its scan or opens its contact or relay alert (the items' OnUnrealCommand). The Geoscape screen
+// takes no input in flight mode, so a press reaches the item only outside it (UIStrategyMap.OnUnrealCommand).
+static function bool HoldPress(UIStrategyMapItem MapItem, int Cmd, int Arg)
+{
+	return Cmd == class'UIUtilities_Input'.const.FXS_BUTTON_A && MapItem.CheckInputIsReleaseOrDirectionRepeat(Cmd, Arg)
+		&& HoldGeoAction('Press', MapItem.GeoscapeEntityRef.ObjectID);
+}
+
+// A click on a map item's mesh on the Geoscape (CoopMapItem3D, CoopMapItemAnim3D) or on a region's label
+// (CoopMapItemRegion). On a scan site the map item picks the site as the Avenger's destination when the map takes
+// the click (UIStrategyMapItem.OnMouseEvent); a mission's click opens its mission screen, which IsEditScreen gates.
 static function bool HoldSiteClick(UIStrategyMapItem MapItem, int Cmd)
 {
 	local UIStrategyMap Map;
@@ -165,10 +188,13 @@ static function bool HoldSiteClick(UIStrategyMapItem MapItem, int Cmd)
 }
 
 // CoopGeoWatch.GuestTick, ten times a second while this player holds the baton: the Geoscape action that waited
-// for it runs as soon as the map takes a click again. A closed Geoscape drops it.
+// for it runs as soon as the map takes a click again, a launch once its mission screen is on top again. A closed
+// Geoscape or mission screen drops it.
 static function RunGeoAction()
 {
 	local XComGameState_GeoscapeEntity Entity;
+	local UIStrategyMap Map;
+	local UIMission Mission;
 	local name Action;
 
 	if (default.PendingGeoAction == '' || !class'CoopSession'.default.bHasBaton)
@@ -181,13 +207,32 @@ static function RunGeoAction()
 		default.PendingGeoAction = '';
 		return;
 	}
-	if (`SCREENSTACK.GetCurrentScreen() != `HQPRES.StrategyMap2D || `HQPRES.StrategyMap2D.m_eUIState == eSMS_Flight)
+	if (default.PendingGeoAction == 'Launch')
+	{
+		Mission = UIMission(`SCREENSTACK.GetFirstInstanceOf(class'UIMission'));
+		if (Mission == none || Mission.MissionRef.ObjectID != default.PendingGeoEntity)
+		{
+			`log("geoscape action Launch dropped: the mission screen closed",, 'CoopCampaign');
+			default.PendingGeoAction = '';
+			return;
+		}
+		if (`SCREENSTACK.GetCurrentScreen() != Mission)
+		{
+			return;
+		}
+	}
+	else if (`SCREENSTACK.GetCurrentScreen() != `HQPRES.StrategyMap2D || `HQPRES.StrategyMap2D.m_eUIState == eSMS_Flight)
 	{
 		return;
 	}
 	Action = default.PendingGeoAction;
 	default.PendingGeoAction = '';
 	`log("geoscape action" @ Action @ default.PendingGeoEntity @ "runs with the baton",, 'CoopCampaign');
+	if (Action == 'Launch')
+	{
+		Mission.OnLaunchClicked(none);
+		return;
+	}
 	if (Action == 'Scan')
 	{
 		if (!`GAME.GetGeoscape().IsScanning())
@@ -198,10 +243,24 @@ static function RunGeoAction()
 		return;
 	}
 	Entity = XComGameState_GeoscapeEntity(`XCOMHISTORY.GetGameStateForObjectID(default.PendingGeoEntity));
-	if (Entity != none)
+	if (Entity == none)
 	{
-		Entity.AttemptSelectionCheckInterruption();
+		return;
 	}
+	if (Action == 'Press')
+	{
+		// the A button again, on the map item it was pressed on
+		Map = `HQPRES.StrategyMap2D;
+		Map.SetSelectedMapItem(Map.GetMapItem(Entity));
+		Map.OnUnrealCommand(class'UIUtilities_Input'.const.FXS_BUTTON_A, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
+		return;
+	}
+	if (Action == 'Contact')
+	{
+		`HQPRES.UIMakeContact(XComGameState_WorldRegion(Entity));
+		return;
+	}
+	Entity.AttemptSelectionCheckInterruption();
 }
 
 // Answers the partner's request that waited for this holder's edit screens, launch and flight.

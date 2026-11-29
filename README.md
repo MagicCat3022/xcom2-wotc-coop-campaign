@@ -64,7 +64,9 @@ that port, and guests enter the address as `IP:port`.
   `CoopBatonPrompt`): the host has it from the start. A guest that asks (button, or by
   opening an edit screen) gets it when the holder answers Yes; the host can always take
   it back. Guests edit their own soldiers without asking. With control a guest may do
-  everything the host can except launch missions. The Barracks, the memorial and a
+  everything the host can except launch missions. A Geoscape action of a guest without
+  control (a flight, a scan, Make Contact, or a Launch when `bHostDecidesCampaign` is off)
+  asks first and runs once the guest has control. The Barracks, the memorial and a
   soldier's overview are open to everyone.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
   (`CoopGeoWatch`) and see the squad the host is picking, with the mission name
@@ -136,6 +138,7 @@ that port, and guests enter the address as `IP:port`.
 | `CoopJoin.bGateJoinOnMods` | true | The host refuses a guest whose mod list differs |
 | `CoopSteamJoin.bSteamInvites` | false | Steam invites (untested) |
 | `CoopEditGate.EditScreens` | list | Screens that need the baton |
+| `CoopEditGate.EditAlerts` | list | Alerts that need the baton: a button flies the Avenger, pays or starts a UFO chase |
 
 ## Known issues
 
@@ -150,7 +153,11 @@ that port, and guests enter the address as `IP:port`.
   game blocks for 98 s while it plays the movie after the first mission. A game that quits
   is noticed at once.
 - Mods that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
-  `XComHeadquartersController` conflict with the guest's Avenger exit.
+  `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that replace
+  `UIStrategyMapItem_Region`, `UIStrategyMapItem_POI`, `UIStrategyMapItem_BlackMarket`,
+  `UIStrategyMapItem_ResourceCache`, `UIStrategyMapItem_ResistanceHQ`, `UIScanButton`,
+  `UIStrategyMapItem3D`, `UIStrategyMapItemAnim3D` or `UIStrategyMap_MissionIcon` conflict
+  with the Geoscape's baton checks.
 - A guest's visualization that times out while it waits for its turn is finished by the
   mod so the turn can start. The cause (an AI reveal timing out on the guest) is unknown.
 - Popups (research done, new missions) show only on the machine on the Geoscape, which is

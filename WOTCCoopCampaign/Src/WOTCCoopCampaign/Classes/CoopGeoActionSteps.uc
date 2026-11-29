@@ -1,14 +1,20 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopGeoActionSteps.uc
-//  PURPOSE: Harness commands for Geoscape actions as a player makes them (tests/test_strategy.py test_geoactions):
-//           a point of interest far from the Avenger (@spawnpoi), a click on its pin (@clicksite), on its mesh on the
-//           globe (@click3d) or on its icon in the mission bar (@clickicon), the Scan button of the site where the
-//           Avenger is (@scanbutton) and the scan key (@scankey), each step logging this machine's clock for a few
-//           seconds; waits for the Avenger in flight (@waitflying), for its arrival (@waitarrive), for a scan on the
-//           holder's clock (@waitholderscan), and for the dialog that asks whether to leave a site's scan
-//           (@dialogyes); and the Geoscape's state (@geostate).
+//  PURPOSE: Harness commands for Geoscape actions as a player makes them (tests/test_strategy.py test_geoactions,
+//           test_georegions): a point of interest far from the Avenger (@spawnpoi), a click on its pin (@clicksite),
+//           on its mesh on the globe (@click3d) or on its icon in the mission bar (@clickicon), the controller's A
+//           button on it (@padpress), the Scan button of the site where the Avenger is (@scanbutton) and the scan key
+//           (@scankey), each step logging this machine's clock for a few seconds; two regions next to the starting
+//           region, one to contact and one with contact for a radio relay (@regionsetup), their Make Contact and
+//           Build Relay buttons (@contact, @outpost), a click on a region's label (@regionclick), the alert of a new
+//           point of interest (@poialert), the Launch button of the mission screen on top (@launchbutton) and the
+//           holder's flight back to Resistance HQ (@flyhome); waits for the Avenger in flight (@waitflying), for its
+//           arrival (@waitarrive, @waitarriveregion, @waitarrivehome), for a scan on the holder's clock
+//           (@waitholderscan), for the Geoscape on top (@waitmaptop), for the dialog that asks whether to leave a
+//           site's scan (@dialogyes) and for an alert to confirm (@alertyes); and the Geoscape's state (@geostate).
 //           A point of interest is named by its scan length in days, which @spawnpoi sets: each comes from a deck,
-//           so its object ID does not follow the order of the spawns.
+//           so its object ID does not follow the order of the spawns. A region is named by its index among the
+//           starting region's links (RegionAt).
 //           The waits hold the harness's step list (CoopHarness.WaitKind) and click Geoscape alerts away
 //           (CoopLaunchSteps.ClearTop). Result lines use the 'CoopGeoAction' tag.
 //---------------------------------------------------------------------------------------
@@ -19,8 +25,9 @@ const DEFAULT_WAIT_SECONDS = 180;
 const SCAN_CLICK_SECONDS = 5;
 
 var CoopHarness Harness;
-var name Mode;      // the wait under way: 'Flying', 'Arrive', 'HolderScan', 'Dialog' or 'ScanClick'
-var int WaitDays;   // 'Arrive': the point of interest
+var name Mode;      // the wait under way: 'Flying', 'Arrive', 'HolderScan', 'MapTop', 'Dialog', 'Alert' or 'ScanClick'
+var int WaitSite;   // 'Arrive': the object ID of the point of interest, region or haven
+var name WaitAlert; // 'Alert': the alert's name (UIAlert.eAlertName)
 var float WaitLeft;
 var string LastState;
 
@@ -105,13 +112,79 @@ static function bool Run(string Cmd)
 		// "@waitarrive DAYS [SECONDS]": the Avenger has landed at that point of interest and this machine's map has
 		// left its flight mode
 		Steps = EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
-		Steps.WaitDays = int(Parts[1]);
+		Steps.WaitSite = FindPOI(int(Parts[1])) != none ? FindPOI(int(Parts[1])).ObjectID : 0;
 		Steps.StartWait('Arrive', Parts.Length > 2 ? int(Parts[2]) : DEFAULT_WAIT_SECONDS);
+	}
+	else if (Parts[0] ~= "waitarriveregion" && Parts.Length > 1)
+	{
+		// "@waitarriveregion INDEX [SECONDS]": as @waitarrive, at that region
+		Steps = EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
+		Steps.WaitSite = RegionAt(int(Parts[1])) != none ? RegionAt(int(Parts[1])).ObjectID : 0;
+		Steps.StartWait('Arrive', Parts.Length > 2 ? int(Parts[2]) : DEFAULT_WAIT_SECONDS);
+	}
+	else if (Parts[0] ~= "waitarrivehome")
+	{
+		// "@waitarrivehome [SECONDS]": as @waitarrive, at Resistance HQ
+		Steps = EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
+		Steps.WaitSite = `XCOMHQ.StartingHaven.ObjectID;
+		Steps.StartWait('Arrive', Parts.Length > 1 ? int(Parts[1]) : DEFAULT_WAIT_SECONDS);
+	}
+	else if (Parts[0] ~= "flyhome")
+	{
+		// the holder: the Avenger flies to Resistance HQ, as the "return to Resistance HQ" buttons of the alerts
+		// send it
+		`log("flyhome" @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+		`XCOMHQ.ReturnToResistanceHQ();
+	}
+	else if (Parts[0] ~= "regionsetup")
+	{
+		// the host, with the baton: the Resistance Communications and Resistance Radio research, room for three
+		// more contacts and a free next contact; region 0 ready for contact, region 1 in contact (no popup)
+		RegionSetup();
+	}
+	else if ((Parts[0] ~= "contact" || Parts[0] ~= "outpost") && Parts.Length > 1)
+	{
+		// "@contact INDEX", "@outpost INDEX": a click on that region's Make Contact or Build Relay button
+		ClickRegionButton(int(Parts[1]), Parts[0] ~= "contact");
+	}
+	else if (Parts[0] ~= "regionclick" && Parts.Length > 1)
+	{
+		// "@regionclick INDEX": a click on that region's label on the map (UIStrategyMapItem_Region.BGPanel)
+		RegionClick(int(Parts[1]));
+	}
+	else if (Parts[0] ~= "padpress" && Parts.Length > 1)
+	{
+		// "@padpress DAYS": that point of interest under the controller's cursor, then the A button
+		PadPress(int(Parts[1]));
+	}
+	else if (Parts[0] ~= "alertyes" && Parts.Length > 1)
+	{
+		// "@alertyes NAME [SECONDS]": the alert NAME (eAlert_Contact...) on top, its confirm button clicked
+		Steps = EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
+		Steps.WaitAlert = name(Parts[1]);
+		Steps.StartWait('Alert', Parts.Length > 2 ? int(Parts[2]) : DEFAULT_WAIT_SECONDS);
+	}
+	else if (Parts[0] ~= "poialert" && Parts.Length > 1)
+	{
+		// "@poialert DAYS": the alert the game raises when that point of interest appears (eAlert_NewScanningSite),
+		// queued as a popup that shows only while the Geoscape is idle (bDisplayOnGeoscapeIdle) and shown on this
+		// machine
+		POIAlert(int(Parts[1]));
+	}
+	else if (Parts[0] ~= "launchbutton")
+	{
+		// a click on the Launch button of the mission screen on top, as a player clicks it
+		LaunchButton();
 	}
 	else if (Parts[0] ~= "waitholderscan")
 	{
 		// "@waitholderscan [SECONDS]": this machine watches, and the clock it receives scans
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('HolderScan', Parts.Length > 1 ? int(Parts[1]) : DEFAULT_WAIT_SECONDS);
+	}
+	else if (Parts[0] ~= "waitmaptop")
+	{
+		// "@waitmaptop [SECONDS]": the Geoscape is the top screen, out of flight mode: its map items take a click
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('MapTop', Parts.Length > 1 ? int(Parts[1]) : DEFAULT_WAIT_SECONDS);
 	}
 	else if (Parts[0] ~= "geostate")
 	{
@@ -186,6 +259,196 @@ static function SpawnPOI(int Days)
 	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	`log("spawnpoi id=" $ POI.ObjectID @ "days=" $ Days @ "continent=" $ Far.GetMyTemplateName()
 		@ "distance=" $ FarDistance,, 'CoopGeoAction');
+}
+
+// The region at INDEX among the starting region's links: the same region on every copy.
+static function XComGameState_WorldRegion RegionAt(int Index)
+{
+	local XComGameState_WorldRegion Start;
+
+	Start = XComGameState_WorldRegion(`XCOMHISTORY.GetGameStateForObjectID(`XCOMHQ.StartingRegion.ObjectID));
+	if (Start == none || Index < 0 || Index >= Start.LinkedRegions.Length)
+	{
+		return none;
+	}
+	return XComGameState_WorldRegion(`XCOMHISTORY.GetGameStateForObjectID(Start.LinkedRegions[Index].ObjectID));
+}
+
+// As the HQ cheats GiveTech and SetRegionResLevel do, without their popups.
+static function RegionSetup()
+{
+	local XComGameStateHistory History;
+	local XComGameState NewGameState;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Tech Tech;
+	local XComGameState_WorldRegion ToContact, InContact;
+
+	History = `XCOMHISTORY;
+	ToContact = RegionAt(0);
+	InContact = RegionAt(1);
+	if (ToContact == none || InContact == none)
+	{
+		`log("regionsetup: the starting region has fewer than two links",, 'CoopGeoAction');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopGeoAction: regions for contact and a relay");
+	XComHQ = XComGameState_HeadquartersXCom(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', `XCOMHQ.ObjectID));
+	foreach History.IterateByClassType(class'XComGameState_Tech', Tech)
+	{
+		if ((Tech.GetMyTemplateName() == 'ResistanceCommunications' || Tech.GetMyTemplateName() == 'ResistanceRadio')
+			&& !XComHQ.IsTechResearched(Tech.GetMyTemplateName()))
+		{
+			Tech = XComGameState_Tech(NewGameState.ModifyStateObject(class'XComGameState_Tech', Tech.ObjectID));
+			Tech.TimesResearched++;
+			Tech.bSeenResearchCompleteScreen = true;
+			XComHQ.TechsResearched.AddItem(Tech.GetReference());
+		}
+	}
+	XComHQ.BonusCommCapacity += 3;
+	XComHQ.bFreeContact = true;
+	if (ToContact.ResistanceLevel != eResLevel_Unlocked)
+	{
+		ToContact = XComGameState_WorldRegion(NewGameState.ModifyStateObject(class'XComGameState_WorldRegion', ToContact.ObjectID));
+		ToContact.SetResistanceLevel(NewGameState, eResLevel_Unlocked);
+	}
+	if (InContact.ResistanceLevel != eResLevel_Contact)
+	{
+		InContact = XComGameState_WorldRegion(NewGameState.ModifyStateObject(class'XComGameState_WorldRegion', InContact.ObjectID));
+		InContact.SetResistanceLevel(NewGameState, eResLevel_Contact);
+	}
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	`log("regionsetup contact=" $ ToContact.ObjectID $ ":" $ ToContact.GetMyTemplateName() @ "relay=" $ InContact.ObjectID $ ":"
+		$ InContact.GetMyTemplateName() @ "start=" $ `XCOMHQ.StartingRegion.ObjectID @ "contactsLeft=" $ `XCOMHQ.GetRemainingContactCapacity(),, 'CoopGeoAction');
+}
+
+static function ClickRegionButton(int Index, bool bContact)
+{
+	local XComGameState_WorldRegion Region;
+	local UIStrategyMapItem_Region Item;
+	local UIButton Button;
+	local string Step;
+	local bool bClicked;
+
+	Step = bContact ? "contact" : "outpost";
+	Region = RegionAt(Index);
+	if (Region == none || !TopIsMap(Step))
+	{
+		`log(Step $ ": no click (region=" $ (Region != none ? Region.ObjectID : 0) $ ")",, 'CoopGeoAction');
+		return;
+	}
+	Item = UIStrategyMapItem_Region(`HQPRES.StrategyMap2D.GetMapItem(Region));
+	if (Item == none)
+	{
+		`log(Step $ ": no pin for region=" $ Region.ObjectID,, 'CoopGeoAction');
+		return;
+	}
+	// the pin shows its buttons as the region's state stands (the map refreshes them on its next update)
+	Item.UpdateFlyoverText();
+	Button = bContact ? Item.ContactButton : Item.OutpostButton;
+	`log(Step @ "region=" $ Region.ObjectID @ "level=" $ int(Region.ResistanceLevel) @ "visible=" $ class'CoopHarness'.static.BoolStr(Button.bIsVisible)
+		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+	bClicked = Button.Click();
+	`log(Step @ "done clicked=" $ class'CoopHarness'.static.BoolStr(bClicked)
+		@ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen()) @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+}
+
+static function RegionClick(int Index)
+{
+	local XComGameState_WorldRegion Region;
+	local UIStrategyMapItem_Region Item;
+	local array<string> Args;
+
+	Region = RegionAt(Index);
+	if (Region == none || !TopIsMap("regionclick"))
+	{
+		`log("regionclick: no click (region=" $ (Region != none ? Region.ObjectID : 0) $ ")",, 'CoopGeoAction');
+		return;
+	}
+	Item = UIStrategyMapItem_Region(`HQPRES.StrategyMap2D.GetMapItem(Region));
+	if (Item == none || Item.BGPanel == none)
+	{
+		`log("regionclick: no label for region=" $ Region.ObjectID,, 'CoopGeoAction');
+		return;
+	}
+	`log("regionclick region=" $ Region.ObjectID @ "item=" $ Item.Class.Name @ "scannable=" $ class'CoopHarness'.static.BoolStr(Region.CanBeScanned())
+		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+	Item.BGPanel.OnMouseEvent(class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, Args);
+	`log("regionclick done top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen())
+		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+}
+
+static function PadPress(int Days)
+{
+	local XComGameState_PointOfInterest POI;
+	local UIStrategyMap Map;
+	local UIStrategyMapItem Item;
+
+	POI = FindPOI(Days);
+	if (POI == none || !TopIsMap("padpress"))
+	{
+		`log("padpress: no press (poi=" $ (POI != none ? POI.ObjectID : 0) $ ")",, 'CoopGeoAction');
+		return;
+	}
+	Map = `HQPRES.StrategyMap2D;
+	Item = Map.GetMapItem(POI);
+	`log("padpress poi=" $ POI.ObjectID @ "map=" $ Map.Class.Name @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+	// the map item nearest the controller's cursor is the selected one (UIStrategyMap.SelectMapItemNearestLocation)
+	Map.SetSelectedMapItem(Item);
+	Map.OnUnrealCommand(class'UIUtilities_Input'.const.FXS_BUTTON_A, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
+	`log("padpress done top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen())
+		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+}
+
+static function LaunchButton()
+{
+	local UIMission Screen;
+	local UIButton Button;
+	local bool bClicked;
+
+	// the mission screen's first look opens alerts over it (the sitrep intro)
+	class'CoopLaunchSteps'.static.ClearTop();
+	Screen = UIMission(`SCREENSTACK.GetCurrentScreen());
+	if (Screen == none)
+	{
+		`log("launchbutton: no mission screen on top (top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen()) $ ")",, 'CoopGeoAction');
+		return;
+	}
+	// with a mouse the Launch button is ConfirmButton; with a controller most mission screens show Button1
+	Button = (Screen.ConfirmButton != none && Screen.ConfirmButton.bIsVisible) ? Screen.ConfirmButton : Screen.Button1;
+	if (Button == none)
+	{
+		`log("launchbutton: no Launch button on" @ Screen.Class.Name,, 'CoopGeoAction');
+		return;
+	}
+	`log("launchbutton" @ Screen.Class.Name @ "button=" $ Button.MCName @ "disabled=" $ class'CoopHarness'.static.BoolStr(Button.IsDisabled)
+		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+	bClicked = Button.Click();
+	`log("launchbutton done clicked=" $ class'CoopHarness'.static.BoolStr(bClicked)
+		@ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen()) @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+}
+
+static function POIAlert(int Days)
+{
+	local XComGameState_PointOfInterest POI;
+	local XComHQPresentationLayer HQPres;
+	local DynamicPropertySet PropertySet;
+
+	POI = FindPOI(Days);
+	if (POI == none)
+	{
+		`log("poialert: no point of interest of" @ Days @ "days",, 'CoopGeoAction');
+		return;
+	}
+	// XComHQPresentationLayer.UIPointOfInterestAlert, not shown at once: it shows when the Geoscape screen is on top
+	// (XComPresentationLayerBase.IsPropertySetApplicableForDisplay)
+	HQPres = `HQPRES;
+	class'XComPresentationLayerBase'.static.BuildUIAlert(PropertySet, 'eAlert_NewScanningSite', HQPres.POIAlertCB, '',
+		"Geoscape_POIReveal", false);
+	class'X2StrategyGameRulesetDataStructures'.static.AddDynamicIntProperty(PropertySet, 'POIRef', POI.ObjectID);
+	class'XComPresentationLayerBase'.static.QueueDynamicPopup(PropertySet);
+	HQPres.DisplayQueuedDynamicPopups();
+	`log("poialert poi=" $ POI.ObjectID @ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen())
+		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 }
 
 // True when the Geoscape is the top screen and not in flight mode: the map items take a click only then.
@@ -320,14 +583,14 @@ function StartWait(name Kind, int Seconds)
 	Mode = Kind;
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
-	`log("wait" $ Locs(Kind) @ (Kind == 'Arrive' ? "days=" $ WaitDays : "") @ "seconds=" $ Seconds,, 'CoopGeoAction');
+	`log("wait" $ Locs(Kind) @ (Kind == 'Arrive' ? "site=" $ WaitSite : (Kind == 'Alert' ? string(WaitAlert) : "")) @ "seconds=" $ Seconds,, 'CoopGeoAction');
 	SetTimer(1.0f, true, nameof(PollWait));
 }
 
 function PollWait()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
-	local XComGameState_PointOfInterest POI;
+	local UIAlert Alert;
 	local UIStrategyMap Map;
 	local UIScreen Top;
 	local TDialogueBoxData Dialog;
@@ -338,7 +601,7 @@ function PollWait()
 	XComHQ = `XCOMHQ;
 	Map = `HQPRES.StrategyMap2D;
 	Geo = `GAME.GetGeoscape();
-	if (Mode != 'Dialog')
+	if (Mode != 'Dialog' && Mode != 'Alert')
 	{
 		// a time-sensitive mission's alert: its "not now" scans anyway (TimeSensitiveMissionCB)
 		class'CoopLaunchSteps'.static.ClearTop();
@@ -359,9 +622,11 @@ function PollWait()
 		bMet = XComHQ.IsCurrentlyInFlight();
 		break;
 	case 'Arrive':
-		POI = FindPOI(WaitDays);
-		bMet = POI != none && XComHQ.CurrentLocation.ObjectID == POI.ObjectID && !XComHQ.IsCurrentlyInFlight()
+		bMet = WaitSite != 0 && XComHQ.CurrentLocation.ObjectID == WaitSite && !XComHQ.IsCurrentlyInFlight()
 			&& (Map == none || Map.m_eUIState != eSMS_Flight);
+		break;
+	case 'MapTop':
+		bMet = Map != none && Top == Map && Map.m_eUIState != eSMS_Flight;
 		break;
 	case 'HolderScan':
 		bMet = !class'CoopSession'.default.bHasBaton && class'CoopGeoWatch'.default.HostScale >= class'XGGeoscape'.const.TWELVE_HOURS;
@@ -377,6 +642,16 @@ function PollWait()
 		{
 			`log("dialogyes: none, the Avenger flies",, 'CoopGeoAction');
 			bMet = true;
+		}
+		break;
+	case 'Alert':
+		Alert = UIAlert(Top);
+		if (Alert != none && Alert.eAlertName == WaitAlert && Alert.Button1 != none)
+		{
+			`log("alertyes" @ WaitAlert @ "disabled=" $ class'CoopHarness'.static.BoolStr(Alert.Button1.IsDisabled) @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+			bMet = Alert.Button1.Click();
+			`log("alertyes done clicked=" $ class'CoopHarness'.static.BoolStr(bMet) @ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen())
+				@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 		}
 		break;
 	case 'ScanClick':
@@ -401,12 +676,14 @@ function PollWait()
 }
 
 // What the history holds of the Avenger's flight, compared across the copies; then each point of interest's scan,
-// for the log (its percentage follows the local clock).
+// for the log (its percentage follows the local clock); then each region with contact or a scan for one (object
+// ID, resistance level, c: contact scan, o: relay scan), compared across the copies.
 static function LogGeoState()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_PointOfInterest POI;
-	local string Scans;
+	local XComGameState_WorldRegion Region;
+	local string Scans, Regions;
 
 	XComHQ = `XCOMHQ;
 	`log("geostate location=" $ XComHQ.CurrentLocation.ObjectID @ "destination=" $ XComHQ.SelectedDestination.ObjectID
@@ -419,4 +696,13 @@ static function LogGeoState()
 		}
 	}
 	`log("geoscans" $ Scans,, 'CoopGeoAction');
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_WorldRegion', Region)
+	{
+		if (Region.ResistanceLevel >= eResLevel_Contact || Region.bCanScanForContact || Region.bCanScanForOutpost)
+		{
+			Regions @= Region.ObjectID $ ":" $ int(Region.ResistanceLevel) $ (Region.bCanScanForContact ? "c" : "")
+				$ (Region.bCanScanForOutpost ? "o" : "");
+		}
+	}
+	`log("georegions" $ Regions,, 'CoopGeoAction');
 }
