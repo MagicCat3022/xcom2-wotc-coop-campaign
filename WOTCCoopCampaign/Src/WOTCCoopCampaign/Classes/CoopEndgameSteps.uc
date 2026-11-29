@@ -100,6 +100,20 @@ static function bool Run(string Cmd)
 		// bottom.
 		ForceMission(Mid(Cmd, 13));
 	}
+	else if (Left(Cmd, 10) ~= "forceplot ")
+	{
+		// "@forceplot MAP" (strategy, after @spawnmission): the newest mission site gets plot MAP. Its sitreps lose
+		// those its previous plot's type forced and get those of MAP's plot type (XComGameState_MissionSite
+		// .GenerateMission). MAP must suit the mission's type.
+		ForcePlot(Mid(Cmd, 10));
+	}
+	else if (Left(Cmd, 12) ~= "forceparcel ")
+	{
+		// "@forceparcel MAP" (strategy, before the launch): the next map's layout tries parcel MAP first in every
+		// parcel slot. XComParcelManager.GetRandomizedParcelDefinitions orders the parcel definitions by the
+		// 'Parcels' card deck.
+		ForceCard('Parcels', Mid(Cmd, 12));
+	}
 	else
 	{
 		return false;
@@ -130,11 +144,9 @@ static function KismetSet(string Args)
 
 static function ForceMission(string MissionType)
 {
-	local X2CardManager Cards;
 	local MissionDefinition MissionDef;
-	local array<string> Deck;
 	local string Family;
-	local int i, Moved;
+	local int Moved;
 
 	if (!`TACTICALMISSIONMGR.GetMissionDefinitionForType(MissionType, MissionDef))
 	{
@@ -142,21 +154,114 @@ static function ForceMission(string MissionType)
 		return;
 	}
 	Family = MissionDef.MissionFamily != "" ? MissionDef.MissionFamily : MissionDef.sType;
-	Cards = class'X2CardManager'.static.GetCardManager();
-	Cards.GetAllCardsInDeck('MissionFamilies', Deck);
-	for (i = 0; i < Deck.Length && Deck[i] != Family; i++)
-	{
-		Cards.MarkCardUsed('MissionFamilies', Deck[i]);
-		Moved++;
-	}
-	Deck.Length = 0;
-	Cards.GetAllCardsInDeck('MissionTypes', Deck);
-	for (i = 0; i < Deck.Length && Deck[i] != MissionDef.sType; i++)
-	{
-		Cards.MarkCardUsed('MissionTypes', Deck[i]);
-		Moved++;
-	}
+	Moved = ForceCard('MissionFamilies', Family) + ForceCard('MissionTypes', MissionDef.sType);
 	`log("forcemission" @ MissionDef.sType @ "family=" $ Family @ "cards moved=" $ Moved,, 'CoopEndgame');
+}
+
+static function ForcePlot(string MapName)
+{
+	local XComParcelManager ParcelMgr;
+	local XComGameState NewGameState;
+	local XComGameState_MissionSite Mission, Newest;
+	local PlotTypeDefinition OldType, NewType;
+	local BiomeDefinition NoBiome;
+	local name SitRep;
+	local int Index;
+
+	ParcelMgr = `PARCELMGR;
+	Index = ParcelMgr.arrPlots.Find('MapName', MapName);
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
+	{
+		if (Newest == none || Mission.ObjectID > Newest.ObjectID)
+		{
+			Newest = Mission;
+		}
+	}
+	if (Index == INDEX_NONE || Newest == none)
+	{
+		`log("forceplot: plot found=" $ class'CoopHarness'.static.BoolStr(Index != INDEX_NONE) @ "mission site found="
+			$ class'CoopHarness'.static.BoolStr(Newest != none),, 'CoopEndgame');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopTest: force plot");
+	Mission = XComGameState_MissionSite(NewGameState.ModifyStateObject(class'XComGameState_MissionSite', Newest.ObjectID));
+	OldType = ParcelMgr.GetPlotTypeDefinition(Mission.GeneratedMission.Plot.strType);
+	NewType = ParcelMgr.GetPlotTypeDefinition(ParcelMgr.arrPlots[Index].strType);
+	foreach OldType.ForcedSitReps(SitRep)
+	{
+		Mission.GeneratedMission.SitReps.RemoveItem(SitRep);
+	}
+	foreach NewType.ForcedSitReps(SitRep)
+	{
+		if (Mission.GeneratedMission.SitReps.Find(SitRep) == INDEX_NONE)
+		{
+			Mission.GeneratedMission.SitReps.AddItem(SitRep);
+		}
+	}
+	`log("forceplot" @ MapName @ "mission=" $ Mission.ObjectID @ "type=" $ Mission.GeneratedMission.Mission.sType
+		@ "was=" $ Mission.GeneratedMission.Plot.MapName,, 'CoopEndgame');
+	Mission.GeneratedMission.Plot = ParcelMgr.arrPlots[Index];
+	if (Mission.GeneratedMission.Plot.ValidBiomes.Length == 0)
+	{
+		Mission.GeneratedMission.Biome = NoBiome;
+	}
+	else if (Mission.GeneratedMission.Plot.ValidBiomes.Find(Mission.GeneratedMission.Biome.strType) == INDEX_NONE)
+	{
+		Mission.GeneratedMission.Biome = ParcelMgr.GetBiomeDefinition(Mission.GeneratedMission.Plot.ValidBiomes[0]);
+	}
+	`GAMERULES.SubmitGameState(NewGameState);
+}
+
+// Puts Card on top of its card deck: every card above it goes to the bottom. A deck holds only the cards the game has
+// added so far (the 'Parcels' deck fills at the first map generation), so the parcel deck gets its missing maps
+// first. Returns the number of cards moved.
+static function int ForceCard(name Deck, string Card)
+{
+	local X2CardManager Cards;
+	local XComParcelManager ParcelMgr;
+	local array<string> InDeck, Known;
+	local ParcelDefinition Parcel;
+	local string Label;
+	local int i, Moved, Pass;
+
+	Cards = class'X2CardManager'.static.GetCardManager();
+	Cards.GetAllCardsInDeck(Deck, InDeck);
+	ParcelMgr = `PARCELMGR;
+	if (Deck == 'Parcels')
+	{
+		foreach ParcelMgr.arrAllParcelDefinitions(Parcel)
+		{
+			Known.AddItem(Parcel.MapName);
+		}
+	}
+	foreach Known(Label)
+	{
+		if (InDeck.Find(Label) == INDEX_NONE)
+		{
+			Cards.AddCardToDeck(Deck, Label);
+		}
+	}
+	// Marking a card used can shuffle the deck (X2CardManager: "a cross between a shuffle bag and a card deck"), so the
+	// marking repeats until Card is on top.
+	for (Pass = 0; Pass < 4; Pass++)
+	{
+		InDeck.Length = 0;
+		Cards.GetAllCardsInDeck(Deck, InDeck);
+		if (InDeck.Length == 0 || InDeck[0] == Card)
+		{
+			break;
+		}
+		for (i = 0; i < InDeck.Length && InDeck[i] != Card; i++)
+		{
+			Cards.MarkCardUsed(Deck, InDeck[i]);
+			Moved++;
+		}
+	}
+	InDeck.Length = 0;
+	Cards.GetAllCardsInDeck(Deck, InDeck);
+	`log("forcecard" @ Deck @ Card @ "moved=" $ Moved @ "passes=" $ Pass @ "top=" $ (InDeck.Length > 0 ? InDeck[0] : "none"),,
+		'CoopEndgame');
+	return Moved;
 }
 
 // The campaign's end flags (XGGeoscape opens the end-game screens on the Avenger when one is set).
