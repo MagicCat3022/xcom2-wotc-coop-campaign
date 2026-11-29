@@ -50,6 +50,7 @@ static function Init()
 	class'CoopChat'.static.Init();
 	class'CoopTurnBanner'.static.Init();
 	class'CoopSteamJoin'.static.Init();    // only when bSteamInvites
+	class'CoopMirrorKeeper'.static.Init();    // before the first connection builds its mirrors
 	Join = new class'CoopJoin';
 	NetMgr = `XCOMNETMANAGER;
 	NetMgr.AddNotifyAcceptedConnectionDelegate(Join.OnAcceptedConnection);

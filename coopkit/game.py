@@ -48,8 +48,18 @@ _k32.DuplicateHandle.argtypes = [w.HANDLE, w.HANDLE, w.HANDLE, ctypes.POINTER(w.
 _k32.CloseHandle.argtypes = [w.HANDLE]
 _k32.OpenMutexW.restype = w.HANDLE
 _k32.OpenMutexW.argtypes = [w.DWORD, w.BOOL, w.LPCWSTR]
-PROCESS_DUP_HANDLE, DUPLICATE_CLOSE_SOURCE = 0x40, 0x1
+_k32.VirtualAllocEx.restype = w.LPVOID
+_k32.VirtualAllocEx.argtypes = [w.HANDLE, w.LPVOID, ctypes.c_size_t, w.DWORD, w.DWORD]
+_k32.WriteProcessMemory.argtypes = [w.HANDLE, w.LPVOID, w.LPCVOID, ctypes.c_size_t, ctypes.c_void_p]
+_k32.GetModuleHandleW.restype = w.HMODULE
+_k32.GetProcAddress.restype = ctypes.c_void_p
+_k32.GetProcAddress.argtypes = [w.HMODULE, w.LPCSTR]
+_k32.CreateRemoteThread.restype = w.HANDLE
+_k32.CreateRemoteThread.argtypes = [w.HANDLE, w.LPVOID, ctypes.c_size_t, w.LPVOID, w.LPVOID, w.DWORD, w.LPVOID]
+_k32.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+PROCESS_DUP_HANDLE, DUPLICATE_CLOSE_SOURCE, PROCESS_ALL_ACCESS = 0x40, 0x1, 0x1FFFFF
 SYNCHRONIZE, ERROR_FILE_NOT_FOUND = 0x100000, 2
+MEM_COMMIT_RESERVE, PAGE_READWRITE = 0x3000, 0x04
 
 
 class ExitedAtStart(LabFailure):
@@ -110,6 +120,42 @@ def _close_remote_handle(pid: int, handle: int) -> None:
             raise OSError(f"closing handle {handle:#x} in {pid} failed: {ctypes.get_last_error()}")
     finally:
         _k32.CloseHandle(proc)
+
+
+def _load_dll(pid: int, dll: Path) -> None:
+    """Load a DLL into a running game: LoadLibraryW on a remote thread (same user, no admin)."""
+    proc = _k32.OpenProcess(PROCESS_ALL_ACCESS, False, pid)
+    if not proc:
+        raise OSError(f"OpenProcess({pid}) failed: {ctypes.get_last_error()}")
+    try:
+        path = ctypes.create_unicode_buffer(str(dll))
+        remote = _k32.VirtualAllocEx(proc, None, ctypes.sizeof(path), MEM_COMMIT_RESERVE, PAGE_READWRITE)
+        _k32.WriteProcessMemory(proc, remote, path, ctypes.sizeof(path), None)
+        load = _k32.GetProcAddress(_k32.GetModuleHandleW("kernel32.dll"), b"LoadLibraryW")
+        thread = _k32.CreateRemoteThread(proc, None, 0, load, remote, 0, None)
+        if not thread:
+            raise OSError(f"loading {dll} into {pid} failed: {ctypes.get_last_error()}")
+        _k32.WaitForSingleObject(thread, 30000)
+        _k32.CloseHandle(thread)
+    finally:
+        _k32.CloseHandle(proc)
+
+
+def _attach_procdump(pid: int, tag: str) -> None:
+    """COOP_DIAG_DUMPS (a folder): ProcDump (COOP_PROCDUMP) attaches to the copy and writes a full dump into
+    <folder>\\<tag> at its first access violation, or at the first double free the heap check reports (exception
+    E0C0DF01, tools\\coophook)."""
+    dumps = os.environ.get("COOP_DIAG_DUMPS")
+    if not dumps:
+        return
+    folder = Path(dumps) / tag
+    folder.mkdir(parents=True, exist_ok=True)
+    procdump = os.environ.get("COOP_PROCDUMP") or str(workspace().parent / "tools" / "sysinternals" / "procdump"
+                                                      / "procdump64.exe")
+    with (folder / f"procdump-{pid}.txt").open("w") as out:
+        subprocess.Popen([procdump, "-accepteula", "-ma", "-e", "1", "-f", "C0000005,E0C0DF01", "-fx", "406D1388",
+                          "-n", "2", str(pid), str(folder)], stdout=out, stderr=subprocess.STDOUT,
+                         creationflags=subprocess.CREATE_NO_WINDOW)
 
 
 def replace_file(path: Path, text: str) -> None:
@@ -178,11 +224,18 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool) -> None:
     copy.log.unlink(missing_ok=True)
 
 
-def start(copy: Copy) -> subprocess.Popen:
+def start(copy: Copy, heap_check: tuple[Path, Path] | None = None) -> subprocess.Popen:
+    """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs."""
+    env = None
+    if heap_check:
+        heap_check[1].mkdir(parents=True, exist_ok=True)
+        # with ProcDump attached, the first double free also writes a dump
+        env = {**os.environ, "COOPHOOK_DIR": str(heap_check[1]),
+               "COOPHOOK_RAISE": "1" if os.environ.get("COOP_DIAG_DUMPS") else "0"}
     # the SDK lock: no mod build starts its compiler, which creates the same mutex, between the check and the close
     with lock("launch"), lock("sdk"):
         _wait_for_mutex()
-        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, f"-coopTag={copy.tag}"], cwd=copy.bin)
+        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
         desktop.tame(proc.pid, copy.slot)
         try:
             deadline = time.monotonic() + 60
@@ -199,6 +252,9 @@ def start(copy: Copy) -> subprocess.Popen:
                 m = MUTEX.search(out)
                 if m:
                     _close_remote_handle(proc.pid, int(m.group(1), 16))
+                    if heap_check:
+                        _load_dll(proc.pid, heap_check[0])
+                    _attach_procdump(proc.pid, copy.tag)
                     return proc
             raise LabFailure(f"{copy.tag}: no {MUTEX_NAME} mutex within 60 s")
         except BaseException:

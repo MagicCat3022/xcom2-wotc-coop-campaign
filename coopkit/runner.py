@@ -6,6 +6,7 @@ error messages (desync, crash, broken version chain), so both stay plain text ma
 """
 import json
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import psutil
 
-from coopkit import fixtures, game
+from coopkit import build, fixtures, game
 from coopkit.lab import TAGS, lease, workspace
 
 READY_SECONDS = 60
@@ -51,7 +52,9 @@ class Scenario:
     after an expected outcome (a lost mission); failures before it still stop the run.
     desync: copies whose "DESYNC" lines the test expects (a test of the resync that heals them, CoopResync): the run
     does not stop on them and problems() does not report them. Every other copy, and every other forbidden line,
-    still fails the run."""
+    still fails the run.
+    heap_check: True loads the double-free detector (tools\\coophook) into every process of every copy; its reports
+    are RunResult.heap."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -64,6 +67,7 @@ class Scenario:
     cutscenes: bool = False
     end_on: tuple[str, str] | None = None
     desync: tuple[str, ...] = ()
+    heap_check: bool = False
 
 
 @dataclass
@@ -75,6 +79,7 @@ class RunResult:
     games: dict[str, Path] = field(default_factory=dict)  # copy tag -> its XComGame folder (SaveData, Config)
     peak_mb: dict[str, tuple[float, float]] = field(default_factory=dict)  # log key -> peak (working set, private) MB
     desync: tuple[str, ...] = ()  # Scenario.desync
+    heap: dict[str, str] = field(default_factory=dict)  # copy tag -> the heap check's log of all its processes
 
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
@@ -186,12 +191,13 @@ def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lamb
         time.sleep(2)
 
 
-def _launch(copies, procs: dict, outdir: Path, key) -> None:
+def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
-    them start again, so their steps keep their relative timing. key(copy): the name of its log."""
+    them start again, so their steps keep their relative timing. key(copy): the name of its log. hook: the heap
+    check's DLL, or None."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
-            procs[c.tag] = game.start(c)
+            procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None)
         ready = _wait_for(copies, "ready", time.monotonic() + READY_SECONDS)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return
@@ -262,6 +268,11 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     runs.mkdir(parents=True, exist_ok=True)
     # unique even when two worktrees run the same test in the same second
     outdir = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{name}-", dir=runs))
+    hook = None
+    if scenario.heap_check:
+        # a copy per run: a game still holding a DLL keeps cargo from writing it
+        hook = outdir / "coophook.dll"
+        shutil.copyfile(build.build_heap_hook(), hook)
     with lease(len(tags), outdir.name) as held:
         copies = {c.tag: c for c in held.copies}
         procs = {}
@@ -292,7 +303,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
-                    lambda c: c.tag)
+                    lambda c: c.tag, hook)
             deadline = time.monotonic() + scenario.timeout
             while second and time.monotonic() < deadline:
                 stop_on_failure()
@@ -311,7 +322,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                         continue
                     del second[tag]
                     if how == "first":
-                        _launch([c], procs, outdir, lambda c: c.tag)
+                        _launch([c], procs, outdir, lambda c: c.tag, hook)
                         continue
                     game.stop(procs[tag])
                     logs[f"{tag}1"] = game.read_log(c)
@@ -320,7 +331,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     if slots and any("{saved}" in s for s in steps):
                         saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
-                    _launch([c], procs, outdir, lambda c: f"{c.tag}2")
+                    _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook)
                 if second:
                     time.sleep(2)
             end_tag, end_line = scenario.end_on or (None, "")
@@ -337,5 +348,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     game.remove_extra_mods(c)
             for key, text in logs.items():
                 (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
+    heap = {tag: "".join(p.read_text(encoding="utf-8", errors="replace")
+                         for p in sorted((outdir / "heap" / tag).glob("*.log"))) for tag in tags} if hook else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
-                     games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync)
+                     games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,
+                     heap=heap)
