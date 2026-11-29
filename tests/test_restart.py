@@ -6,6 +6,8 @@ The runner starts a copy's second process with Scenario(restart=...) once the fi
 """
 import re
 
+import pytest
+
 from coopkit.runner import Scenario
 from tests.test_mission import LAUNCH, SQUAD
 from tests.test_strategy import GUEST, HOST
@@ -122,3 +124,51 @@ def test_guestrestart(play):
         "C": ["slot wanted=2", "the host gave us player slot 2"],
     }, match={key: owners for key in ("B1", "C1", "B", "C")},
        also=[] if rejoined == [("2", "2"), ("1", "1")] else [f"A: joins after both left: {rejoined}, not player 2 then 1"])
+
+
+def _last_ustate(text: str) -> list[str]:
+    """The unit lines of the last "@ustate * any" in a log: every unit as of the last ability frame."""
+    start = max(text.rfind("ustate-frame * any"), text.rfind("ustate * any none"))
+    return re.findall(r"ustate \* any (unit=.*)", text[start:]) if start >= 0 else []
+
+
+@pytest.mark.parametrize("where", ["hostturn", "guestturn", "ironman"])
+def test_midsave(play, where):
+    # The host saves inside a mission and quits; the runner starts it again, it loads that save and hosts again by
+    # itself (no "Host co-op" button exists inside a mission); the guest, sent to the main menu, rejoins the running
+    # mission as a watcher and both play on. hostturn: a save in the host's second turn. guestturn: a save while the
+    # host watches the guest's first turn (the guest's move in that turn is not in the host's history, so after the
+    # reload the guest plays that turn again). ironman: no save of its own; Ironman writes its autosave as the XCom
+    # turn begins, and the host loads the newest mission save. The guest moves a soldier in its first turn, so the
+    # units' last ability frame differs between the two variants. After the reload the host's units as of its last
+    # ability frame (@ustate, before it hands over in its second turn) equal the guest's (in its second turn, once it
+    # has the host's frames).
+    ironman = where == "ironman"
+    before = {"hostturn": ["2|@endturn", "1|@waitmyturn", "2|@save", "1|@quit"],
+              "guestturn": ["2|@endturn", "10|@save", "1|@quit"],
+              "ironman": ["2|@endturn", "1|@waitmyturn", "5|@quit"]}[where]
+    host = HOST[:2] + ["1|@ironman"] + HOST[2:] if ironman else HOST
+    guest_first = ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4"] + ([] if where == "guestturn" else ["3|@endturn"])
+    guest_replay = ["1|@waitmyturn", "2|@endturn"] if where == "guestturn" else []
+    result = play(Scenario({
+        "A": host + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + before,
+        "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waittactical"] + guest_replay
+             + ["1|@waitmyturn", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+    }, restart={
+        "A": ["1|@port {port}", "1|@loadnewest tactical" if ironman else "2|@loadfile {saved}", "1|@waittactical",
+              "1|@waitmyturn", "1|@waitloaded 1", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn",
+              "1|@groups", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1800))
+    a, b = _last_ustate(result.logs["A"]), _last_ustate(result.logs["B"])
+    also = [] if a and a == b else [f"units after the reload: A {a}, B {b}"]
+    for line in ("turn banner: YOUR TURN (player 1)", "loading the host's mission as a watcher:"):
+        if result.logs["B"].count(line) < 2:
+            also.append(f"B: {line!r} not both before and after the rejoin")
+    result.check({
+        "A1": ["autosave requested ironman=true tactical=true client=false"] if ironman else [],
+        "A": ([] if ironman else ["load read ok=true"]) + ["host: co-op campaign loaded on a mission: hosting again",
+                                                          "host: guests back [1] of", "mission history sent to guests"],
+        "B": ["guest: lost the host"],
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+       match={"A1": [] if ironman else [r"save done slot=\d+ ok=true"]},
+       also=also + ([] if ironman else result.reload_problems("A")))

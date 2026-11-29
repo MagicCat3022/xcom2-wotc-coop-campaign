@@ -110,7 +110,8 @@ static function int SplitXComGroup(XComGameState NewGameState)
 // would also hand the whole host group to that guest (ControllerOfInitiative takes the first guest-owned
 // member). Moves each such soldier into its owner's group: the XCom group with priority = lowest XCom
 // group priority + slot, as SplitXComGroup makes it, or a new one. Mind-controlled soldiers are on the
-// alien team and skipped; the game puts them back itself (m_arrDisplaced). Returns the number moved.
+// alien team and skipped; the game puts them back itself (m_arrDisplaced), and so it does with a soldier in
+// an interrupt step's group (HeldByEffect). Returns the number moved.
 static function int RegroupOwnedUnits(XComGameState NewGameState)
 {
 	local XComGameStateHistory History;
@@ -123,7 +124,7 @@ static function int RegroupOwnedUnits(XComGameState NewGameState)
 	BasePrio = MaxInt;
 	foreach History.IterateByClassType(class'XComGameState_AIGroup', Group)
 	{
-		if (Group.TeamName == eTeam_XCom && Group.InitiativePriority < BasePrio)
+		if (Group.TeamName == eTeam_XCom && Group.InitiativePriority < BasePrio && !HoldsUnitForEffect(Group))
 		{
 			BasePrio = Group.InitiativePriority;
 		}
@@ -137,7 +138,7 @@ static function int RegroupOwnedUnits(XComGameState NewGameState)
 	{
 		Slot = Group.InitiativePriority - BasePrio;
 		if (Group.TeamName == eTeam_XCom && Slot > class'XComGameState_CoopCampaign'.const.SLOT_HOST
-			&& Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && SlotGroups[Slot] == none)
+			&& Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && SlotGroups[Slot] == none && !HoldsUnitForEffect(Group))
 		{
 			SlotGroups[Slot] = Group;
 		}
@@ -148,7 +149,7 @@ static function int RegroupOwnedUnits(XComGameState NewGameState)
 		Current = Unit.GetGroupMembership(NewGameState);
 		if (Unit.GetTeam() != eTeam_XCom || Slot <= class'XComGameState_CoopCampaign'.const.SLOT_HOST
 			|| Slot >= class'XComGameState_CoopCampaign'.const.MAX_PLAYERS || Current == none
-			|| !Unit.IsAlive() || Unit.bRemovedFromPlay)
+			|| !Unit.IsAlive() || Unit.bRemovedFromPlay || HeldByEffect(Unit))
 		{
 			continue;
 		}
@@ -182,10 +183,36 @@ static function int RegroupOwnedUnits(XComGameState NewGameState)
 	return Moved;
 }
 
+// X2Effect_SkirmisherInterrupt and X2Effect_Battlelord give a unit an interrupt step: they move it into a
+// one-member group of their own, record the group it came from in a unit value, and as they end they delete
+// whatever group the unit is in and put it back into the recorded one. A regroup in between would leave it in
+// a group the removal then deletes (an owner's main group). True while such an effect holds the unit.
+static function bool HeldByEffect(XComGameState_Unit Unit)
+{
+	local UnitValue Value;
+
+	return Unit != none && (Unit.GetUnitValue('SkirmisherInterruptOriginalGroup', Value) || Unit.GetUnitValue('BattlelordOriginalGroup', Value));
+}
+
+static function bool HoldsUnitForEffect(XComGameState_AIGroup Group)
+{
+	local StateObjectReference Ref;
+
+	foreach Group.m_arrMembers(Ref)
+	{
+		if (HeldByEffect(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID))))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 // A unit with no owner (or the host's) that joins XCOM mid-mission can come in its own XCom group with the host's
 // priority (seen with the DropUnit cheat, joinxcom 2026-11-17): the host then had a second turn step for it, and in
 // its first step the unit had no action points. As in single player all of the host's units act in one turn: move
 // them into the host's main group (the host-priority XCom group with the most members). Returns the groups emptied.
+// A group that holds a unit for an interrupt step is left alone (HeldByEffect).
 static function int MergeHostSideGroups(XComGameState NewGameState, int BasePrio, out int Moved)
 {
 	local XComGameState_AIGroup Group, Main, Other;
@@ -202,7 +229,7 @@ static function int MergeHostSideGroups(XComGameState NewGameState, int BasePrio
 		{
 			Group = XComGameState_AIGroup(NewGameState.GetGameStateForObjectID(Group.ObjectID));
 		}
-		if (Group.TeamName != eTeam_XCom || Group.InitiativePriority != BasePrio)
+		if (Group.TeamName != eTeam_XCom || Group.InitiativePriority != BasePrio || HoldsUnitForEffect(Group))
 		{
 			continue;
 		}

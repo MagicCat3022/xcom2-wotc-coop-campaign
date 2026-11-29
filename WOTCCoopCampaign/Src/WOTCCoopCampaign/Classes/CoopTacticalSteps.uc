@@ -1,0 +1,235 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopTacticalSteps.uc
+//  PURPOSE: Harness commands for mission turns that leave a unit's usual group (tests/test_tactical.py): the
+//           Skirmisher's interrupt step, and what a unit carries (effects, group). Unit specs as in
+//           CoopContentTests. Result lines use the 'CoopTacSteps' tag.
+//---------------------------------------------------------------------------------------
+class CoopTacticalSteps extends Actor;
+
+var string InterruptSource, InterruptTarget;
+var bool bInterruptArmed;
+
+static function CoopTacticalSteps EnsureSpawned(Actor Spawner)
+{
+	local CoopTacticalSteps Steps;
+
+	foreach Spawner.AllActors(class'CoopTacticalSteps', Steps)
+	{
+		return Steps;
+	}
+	return Spawner.Spawn(class'CoopTacticalSteps');
+}
+
+// Returns false for commands this class does not know.
+static function bool Run(string Cmd)
+{
+	local array<string> Args;
+
+	if (Left(Cmd, 8) ~= "effects ")
+	{
+		// "@effects SPEC": that unit's active effects with their turns left, its action points and its group
+		LogEffects(Mid(Cmd, 8));
+	}
+	else if (Cmd ~= "xgroups")
+	{
+		// "@xgroups": every group with an XCom unit in it, whether or not it is in the turn order
+		LogXComGroups();
+	}
+	else if (Left(Cmd, 4) ~= "hit ")
+	{
+		// "@hit SRC ABILITY SLOT N [contest:K]": SRC uses ABILITY on the N-th (from 0, by object ID) living soldier of
+		// player SLOT, on whichever side it is, as @useability does
+		Args = SplitString(Mid(Cmd, 4), " ", true);
+		if (Args.Length < 4)
+		{
+			`log("hit: needs SRC ABILITY SLOT N",, 'CoopTacSteps');
+		}
+		else
+		{
+			Hit(Args[0], name(Args[1]), int(Args[2]), int(Args[3]), (Args.Length > 4 && Left(Args[4], 8) ~= "contest:") ? int(Mid(Args[4], 8)) : -1);
+		}
+	}
+	else if (Left(Cmd, 10) ~= "interrupt ")
+	{
+		// "@interrupt SPEC TARGET" (the machine that runs the aliens' turns): at the next alien group's turn
+		// begin, SPEC interrupts it as the Skirmisher's reaction does when TARGET moves in its view
+		// (XComGameState_Ability.SkirmisherInterruptListener): SkirmisherInterrupt on TARGET, then
+		// InterruptInitiativeTurn with the one-member group its effect makes
+		Args = SplitString(Mid(Cmd, 10), " ", true);
+		if (Args.Length < 2)
+		{
+			`log("interrupt: needs SPEC TARGET",, 'CoopTacSteps');
+		}
+		else
+		{
+			EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).ArmInterrupt(Args[0], Args[1]);
+		}
+	}
+	else
+	{
+		return false;
+	}
+	return true;
+}
+
+static function string GroupStr(XComGameState_AIGroup Group)
+{
+	local XComGameState_BattleData BattleData;
+	local XComGameState_Unit Unit;
+	local StateObjectReference Ref;
+	local string Members;
+
+	if (Group == none)
+	{
+		return "none";
+	}
+	foreach Group.m_arrMembers(Ref)
+	{
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID));
+		Members $= ((Members != "") ? "," : "") $ Ref.ObjectID $ "/" $ ((Unit != none) ? string(class'CoopOwnership'.static.OwnerOf(Unit)) : "?");
+	}
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	return Group.ObjectID @ "groupTeam=" $ class'CoopContentTests'.static.TeamStr(Group.TeamName) @ "prio=" $ Group.InitiativePriority
+		@ "members=" $ Members @ "inOrder=" $ class'CoopHarness'.static.BoolStr(BattleData.PlayerTurnOrder.Find('ObjectID', Group.ObjectID) != INDEX_NONE)
+		@ "runBy=" $ class'CoopTactical'.static.ControllerOfInitiative(Group) @ "removed=" $ class'CoopHarness'.static.BoolStr(Group.bRemoved);
+}
+
+static function Hit(string SourceSpec, name AbilityName, int Slot, int Index, int Contest)
+{
+	local XComGameState_Unit Unit;
+	local int Seen;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (class'CoopContentTests'.static.UnitMatches(Unit, "ownerany:" $ Slot) && Seen++ == Index)
+		{
+			`log("hit" @ AbilityName @ "slot=" $ Slot @ "index=" $ Index @ "unit=" $ Unit.ObjectID,, 'CoopTacSteps');
+			class'CoopContentTests'.static.UseAbility(SourceSpec, AbilityName, "unit:" $ Unit.ObjectID, Contest);
+			return;
+		}
+	}
+	`log("hit" @ AbilityName @ "slot=" $ Slot @ "index=" $ Index @ "no such soldier among" @ Seen,, 'CoopTacSteps');
+}
+
+static function LogEffects(string Spec)
+{
+	local XComGameStateHistory History;
+	local XComGameState_Unit Unit;
+	local XComGameState_Effect Effect;
+	local StateObjectReference Ref;
+	local string Names;
+
+	History = `XCOMHISTORY;
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("effects" @ Spec @ "no such unit",, 'CoopTacSteps');
+		return;
+	}
+	foreach Unit.AffectedByEffects(Ref)
+	{
+		Effect = XComGameState_Effect(History.GetGameStateForObjectID(Ref.ObjectID));
+		if (Effect != none && !Effect.bRemoved && Effect.GetX2Effect() != none)
+		{
+			Names $= ((Names != "") ? "," : "") $ Effect.GetX2Effect().EffectName $ ":" $ Effect.iTurnsRemaining;
+		}
+	}
+	`log("effects" @ Spec @ "unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
+		@ "team=" $ class'CoopContentTests'.static.TeamStr(Unit.GetTeam()) @ "ap=" $ Unit.ActionPoints.Length
+		@ "reserve=" $ Unit.ReserveActionPoints.Length @ "list=" $ ((Names != "") ? Names : "none")
+		@ "group=" $ GroupStr(Unit.GetGroupMembership()),, 'CoopTacSteps');
+}
+
+static function LogXComGroups()
+{
+	local XComGameStateHistory History;
+	local XComGameState_BattleData BattleData;
+	local XComGameState_AIGroup Group;
+	local XComGameState_Unit Unit;
+	local StateObjectReference Ref;
+	local bool bXCom;
+
+	History = `XCOMHISTORY;
+	foreach History.IterateByClassType(class'XComGameState_AIGroup', Group)
+	{
+		bXCom = Group.TeamName == eTeam_XCom;
+		foreach Group.m_arrMembers(Ref)
+		{
+			Unit = XComGameState_Unit(History.GetGameStateForObjectID(Ref.ObjectID));
+			bXCom = bXCom || (Unit != none && Unit.GetTeam() == eTeam_XCom);
+		}
+		if (bXCom)
+		{
+			`log("xgroup" @ GroupStr(Group),, 'CoopTacSteps');
+		}
+	}
+	// a turn order entry whose group this machine no longer has, or has removed
+	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	foreach BattleData.PlayerTurnOrder(Ref)
+	{
+		if (History.GetGameStateForObjectID(Ref.ObjectID) == none || History.GetGameStateForObjectID(Ref.ObjectID).bRemoved)
+		{
+			`log("xgroup order entry" @ Ref.ObjectID @ "is missing or removed",, 'CoopTacSteps');
+		}
+	}
+}
+
+function ArmInterrupt(string Source, string Target)
+{
+	local Object SelfObj;
+
+	InterruptSource = Source;
+	InterruptTarget = Target;
+	SelfObj = self;
+	if (!bInterruptArmed)
+	{
+		`XEVENTMGR.RegisterForEvent(SelfObj, 'UnitGroupTurnBegun', OnGroupTurnBegun, ELD_OnStateSubmitted);
+	}
+	bInterruptArmed = true;
+	`log("interrupt armed source=" $ Source @ "target=" $ Target,, 'CoopTacSteps');
+}
+
+function EventListenerReturn OnGroupTurnBegun(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
+{
+	local XComGameState_AIGroup Group;
+	local Object SelfObj;
+
+	Group = XComGameState_AIGroup(EventData);
+	if (!bInterruptArmed || Group == none || Group.TeamName != eTeam_Alien)
+	{
+		return ELR_NoInterrupt;
+	}
+	bInterruptArmed = false;
+	SelfObj = self;
+	`XEVENTMGR.UnRegisterFromEvent(SelfObj, 'UnitGroupTurnBegun');
+	FireInterrupt(Group);
+	return ELR_NoInterrupt;
+}
+
+function FireInterrupt(XComGameState_AIGroup Interrupted)
+{
+	local XComGameState_Unit Unit;
+	local XComGameState_AIGroup Before, After;
+	local XComGameState NewGameState;
+
+	Unit = class'CoopContentTests'.static.FindUnit(InterruptSource);
+	if (Unit == none)
+	{
+		`log("interrupt: no unit" @ InterruptSource,, 'CoopTacSteps');
+		return;
+	}
+	Before = Unit.GetGroupMembership();
+	class'CoopContentTests'.static.UseAbility(InterruptSource, 'SkirmisherInterrupt', InterruptTarget);
+	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Unit.ObjectID));
+	After = Unit.GetGroupMembership();
+	if (After == none || Before == none || After.ObjectID == Before.ObjectID)
+	{
+		`log("interrupt: unit" @ Unit.ObjectID @ "has no group of its own after SkirmisherInterrupt (group" @ GroupStr(After) $ ")",, 'CoopTacSteps');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Skirmisher Interrupt Initiative");
+	`TACTICALRULES.InterruptInitiativeTurn(NewGameState, After.GetReference());
+	`TACTICALRULES.SubmitGameState(NewGameState);
+	`log("interrupt fired unit=" $ Unit.ObjectID @ "interrupts group" @ Interrupted.ObjectID @ "from group" @ Before.ObjectID
+		@ "into group" @ GroupStr(XComGameState_AIGroup(`XCOMHISTORY.GetGameStateForObjectID(After.ObjectID))),, 'CoopTacSteps');
+}
