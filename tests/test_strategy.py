@@ -284,6 +284,18 @@ def test_monthend_guestclock(play):
                  match={"B": [r"geotime alert=eAlert_CouncilComm"]}, also=also)
 
 
+def screen_lookup_warnings(logs):
+    # "Accessed None 'Screens'": a lookup of a screen by its exact class found none (UIScreenStack.GetScreen). The
+    # game's own UIStrategyScreenListener logs a few while the Avenger loads, before its HUD exists.
+    found = []
+    for key, text in logs.items():
+        functions = re.findall(r"Accessed None 'Screens'\s+\S+ \S+\s+Function (\S+)", text)
+        others = [f for f in functions if not f.startswith("XComGame.UIStrategyScreenListener:")]
+        if others:
+            found.append(f"{key}: {len(others)} screen lookups found none, first in {others[0]}")
+    return found
+
+
 def test_geoactions(play):
     # Geoscape actions of the player without the baton, whose Geoscape watches the holder's clock (paused). A site
     # picked on the map flies the Avenger there, and a scan runs, on the clock of the player who starts it: each
@@ -297,9 +309,10 @@ def test_geoactions(play):
     # 3. the host hands the baton over and clicks the first point of interest's mesh on the globe: it takes the
     #    baton, confirms leaving the second site's scan, and the Avenger flies on its clock.
     # 4. the host hands the baton over and presses the scan key: it takes the baton back and scans, then pauses.
-    # A point of interest is named by its scan length in days (@spawnpoi).
+    # A point of interest is named by its scan length in days (@spawnpoi). The host first closes the new campaign's
+    # point of interest alert: an edit screen (CoopEditGate.EditAlerts) that would hold the baton.
     result = play(Scenario({
-        "A": HOST + ["2|@spawnpoi 20", "1|@spawnpoi 25", "1|@geoscape",
+        "A": HOST + ["2|@spawnpoi 20", "1|@spawnpoi 25", "1|@dismiss", "1|@geoscape",
                      "1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton", "1|@waitflying 60", "1|@batonreq",
                      "1|@waitbaton",
                      "1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton", "1|@waitholderscan 60",
@@ -331,6 +344,7 @@ def test_geoactions(play):
     states = {key: re.findall(r"CoopGeoAction: geostate (.*)", text) for key, text in result.logs.items()}
     if len(states["A"]) != 1 or states["A"] != states["B"]:
         also.append(f"the Geoscape states differ: {states}")
+    also += screen_lookup_warnings(result.logs)
     result.check({
         "A": ["baton request queued by partner", "click3d poi=", "dialogyes title=",
               "blocked frame without baton (starts a scan)", "geoscape action Scan 0 without baton: taking it",
@@ -343,4 +357,102 @@ def test_geoactions(play):
                     flying, scanning],
               "B": [r"geoscape action Select \d+ without baton: asking", r"geoscape action Select \d+ runs with",
                     flying, scanning]},
+       also=also)
+
+
+def test_georegions(play):
+    # Geoscape actions of the guest without the baton beyond the picks and scans of test_geoactions. One campaign,
+    # in order:
+    # 1. the host closes the new campaign's point of interest alert, which keeps its Geoscape paused, and its clock
+    #    runs. The guest leaves the Geoscape: leaving pauses the guest's Geoscape, and its pause frame would put the
+    #    host's running clock into the guest's history alone; the guest's history keeps the host's last saved time.
+    #    Then the host pauses, which saves its clock into both histories.
+    # 2. the guest clicks Make Contact on a region next to the starting region: the click asks, the host says yes,
+    #    the guest confirms the alert and the Avenger flies there on the guest's clock (the contact is free:
+    #    @regionsetup).
+    # 3. the guest presses the controller's A button on a point of interest on the farthest continent: it asks, the
+    #    host says yes, the guest confirms leaving the contact scan, and the Avenger flies there.
+    # 4. the guest clicks the label of the region of step 2: as step 3.
+    # 5. a second point of interest's alert opens on the guest: it asks, the host says yes, the guest confirms the
+    #    alert and leaving the contact scan, and the Avenger flies there.
+    # 6. the host flies the Avenger back to Resistance HQ, in the region of a guerrilla op.
+    # 7. the guest opens the op's mission screen and clicks Launch: only the host launches missions, and the button
+    #    refuses the click.
+    # 8. with the host rules off on the guest, the guest clicks Launch again: it asks, the host says yes, and the
+    #    launch runs on the guest, which backs out of Squad Select and hands the baton back.
+    # 9. the guest clicks Build Relay on the region in contact and confirms the alert: the alert asks, the host says
+    #    yes, and the Avenger flies there.
+    # The host takes the baton back after each landing. The guest also asks for the baton after each action, so
+    # the step list runs on a build where an action does not wait for the baton too.
+    take = ["1|@batonreq", "1|@waitbaton"]
+    answer = ["1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton"]
+    result = play(Scenario({
+        "A": HOST + ["2|@spawnpoi 20", "1|@spawnpoi 25", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
+                     "1|@regionsetup", "1|@dismiss", "1|@screens", "1|@geoscape", "1|@sendfp",
+                     "1|@time", "10|@pause", "1|@time"]
+        + answer + ["1|@waitarriveregion 0 240"] + take
+        + answer + ["1|@waitarrive 20 240"] + take
+        + answer + ["1|@waitarriveregion 0 240"] + take
+        + answer + ["1|@waitarrive 25 240"] + take
+        + ["1|@flyhome", "1|@waitarrivehome 300", "1|@sendfp"]
+        + answer + ["1|@waitbaton"]
+        + answer + ["1|@waitarriveregion 1 240"] + take
+        + ["1|@sendfp", "1|@geostate", "1|@histinfo"],
+        "B": GUEST + ["1|@geoscape", "1|@waitfp 300",
+                      "1|@time", "1|@closescreen UIStrategyMap", "1|@time", "1|@geoscape", "10|@time",
+                      "1|@contact 0", "1|@alertyes eAlert_Contact 120"] + take
+        + ["1|@waitarriveregion 0 240", "1|@waitnobaton", "3|@padpress 20", "1|@dialogyes 60"] + take
+        + ["1|@waitarrive 20 240", "1|@waitnobaton", "3|@regionclick 0", "1|@dialogyes 60"] + take
+        + ["1|@waitarriveregion 0 240", "1|@waitnobaton", "3|@poialert 25",
+           "1|@alertyes eAlert_NewScanningSite 120", "1|@dialogyes 60"] + take
+        + ["1|@waitarrive 25 240", "1|@waitnobaton", "1|@waitfp 300", "1|@waitmaptop 60",
+           "2|@openmission MissionSource_GuerillaOp", "2|@launchbutton", "2|@screens",
+           "1|@closescreen UIMission", "1|@closescreen UISquadSelect", "1|@waitmaptop 60", "1|@screens",
+           "1|@hostrules 0", "2|@openmission MissionSource_GuerillaOp", "2|@launchbutton", "1|@waitbaton",
+           "1|@waitlineup 120", "2|@closescreen UISquadSelect", "1|@waitmaptop 60",
+           "1|@grant", "1|@hostrules 1", "1|@screens", "3|@outpost 1", "1|@alertyes eAlert_Outpost 120"] + take
+        + ["1|@waitarriveregion 1 240", "1|@waitnobaton", "1|@waitfp 300", "1|@geostate", "1|@histinfo"],
+    }, timeout=1800))
+    # made without the baton, these frames stay on that machine: its Avenger flies, its intel and supplies pay,
+    # its launch starts and its clock moves on that machine alone
+    region_frames = [f"local frame without baton: CC {frame}"
+                     for frame in ("Set Pending Point Of Travel", "Airship Course Change", "Initiate Making Contact",
+                                   "Initiate Building Outpost", "Trigger Making Contact Event",
+                                   "Trigger Event POI Selected", "Store cross continent mission reference",
+                                   "Preparing Tactical Battle", "Enter Squad Select Event Hook", "Geoscape Pause")]
+    flying = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"
+    a, b = result.logs["A"], result.logs["B"]
+    also = []
+    if a.count("baton prompt answered: hand it over") != 6:
+        also.append("A: the host did not answer the guest's six actions")
+    if b.count("edit screen UIAlert opened without baton") != 2:
+        also.append("B: the point of interest and relay alerts did not each wait for the baton")
+    host_scale = re.search(r"CoopHarness: time history=\S+ rules=\S+ geoscape=\S+ scale=(\S+)", a)
+    if not host_scale or float(host_scale.group(1)) == 0:
+        also.append(f"A: the host's clock did not run while the guest left the Geoscape: {host_scale and host_scale.group(0)}")
+    clocks = re.findall(r"CoopHarness: time history=(\S+)", b)
+    if len(clocks) < 2 or clocks[0] != clocks[1]:
+        also.append(f"B: leaving the Geoscape changed the guest's history clock: {clocks[:2]}")
+    setup = re.search(r"regionsetup contact=(\d+):\S+ relay=(\d+):", a)
+    contact, relay = setup.groups() if setup else (r"\d+", r"\d+")
+    for name in ("geostate", "georegions"):
+        states = {key: re.findall(rf"CoopGeoAction: {name}(.*)", text) for key, text in result.logs.items()}
+        if len(states["A"]) != 1 or states["A"] != states["B"]:
+            also.append(f"the {name} lines differ: {states}")
+    also += screen_lookup_warnings(result.logs)
+    result.check({
+        "A": ["regionsetup contact="],
+        "B": ["guest locked Launch on UIMission_GOps",
+              "guest refused Launch on UIMission_GOps: only the host launches missions",
+              "guest Launch on UIMission_GOps waits for the baton", "waitlineup found=UISquadSelect",
+              "dropped frame without baton (Geoscape Pause)", "alertyes eAlert_Contact disabled=false",
+              "alertyes eAlert_NewScanningSite disabled=false", "alertyes eAlert_Outpost disabled=false"],
+    }, forbid={"A": region_frames, "B": region_frames},
+       match={"A": [rf"georegions.* {contact}:1c(\s|$)", rf"georegions.* {relay}:2o(\s|$)"],
+              "B": [r"geoscape action Launch \d+ without baton: asking", r"geoscape action Launch \d+ runs with the baton",
+                    rf"geoscape action Contact {contact} without baton: asking",
+                    rf"geoscape action Contact {contact} runs with the baton",
+                    r"geoscape action Press \d+ without baton: asking", r"geoscape action Press \d+ runs with the baton",
+                    rf"geoscape action Select {contact} without baton: asking",
+                    rf"geoscape action Select {contact} runs with the baton", flying]},
        also=also)
