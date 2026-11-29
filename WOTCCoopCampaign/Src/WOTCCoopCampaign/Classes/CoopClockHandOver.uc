@@ -7,8 +7,8 @@
 //               (UIUFOAttack) and a Chosen's attack on the Avenger (UIMission_ChosenAvengerAssault); the last two
 //               open a Squad Select with no way back. Only the host builds a mission (CoopLink).
 //             - the campaign's loss (PlayerLossAction: the doom timer, or an Avenger attack with nobody to send):
-//               its frame triggers the loss movie, which blocks the game for longer than the connection lasts,
-//               so the frame would never leave the guest.
+//               its 'XComLoss' event (the loss movie, then the end screens) runs only on the copy that runs the
+//               action, so a guest's loss frame merged into the host's campaign would open nothing there.
 //           Guest: closes the mission's popup as it opens, or drops the loss frame before it is submitted
 //           (CoopStrategyRuleset); then names the mission or the loss to the host ("CoopForcedMission",
 //           "CoopForcedLoss") and hands control back with its frames (CoopSession.GrantBaton).

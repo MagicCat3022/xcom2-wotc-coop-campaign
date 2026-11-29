@@ -6,9 +6,11 @@ the Avenger, a Chosen's attack on the Avenger. Only the host builds a mission, s
 to the host with control, the host launches it with the game's own squad rules, and both play it. A doom loss run
 by the guest's clock ends the campaign on both copies, each with its end screens.
 """
+import re
+
 import pytest
 
-from coopkit.runner import RunResult, Scenario
+from coopkit.runner import Scenario
 from tests.test_endgame import after, collect_shots
 from tests.test_strategy import GUEST, HOST
 
@@ -21,6 +23,8 @@ HOST_ROUND = ["1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyt
               "1|@waitloadedsince 1", "2|@dismiss", "1|@syncfp", "1|@histinfo"]
 GUEST_ROUND = ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitstrategy", "1|@waitsynced", "1|@histinfo"]
 MISSION_TIMEOUT = 1500
+# @covert: the staffed soldiers' owners and unit IDs, in slot order
+COVERT = re.compile(r"covert id=\d+ \S+ slots=\d+ owners=\[([-\d,]*)\] units=\[([\d,]*)\]")
 # the guest's copy must not show the forced mission or build a mission itself
 GUEST_FORBID = ["holdclock screen UIMission", "holdclock screen UIUFOAttack", "holdclock screen UISquadSelect",
                 "guest closed UISquadSelect", "OnPreMission on a guest", "Accessed None 'PRES'"]
@@ -28,7 +32,8 @@ GUEST_FORBID = ["holdclock screen UIMission", "holdclock screen UIUFOAttack", "h
 
 def test_ambush_guestclock(play):
     # the host staffs a covert action with one soldier of each player and gives control to the guest; the
-    # action ends on the guest's clock and is ambushed. The ambush goes to the host, which launches it
+    # action ends on the guest's clock and is ambushed. The ambush goes to the host, which launches it with the
+    # covert action's soldiers: the guest's soldier is in the guest's group and the guest plays its turn
     result = play(Scenario({
         "A": HOST + TAGGED + ["1|MeetAllChosen 1", "1|MeetAllFactions 1", "1|RefreshCovertActions", "1|@covert ambush", "1|@grant",
                               "1|@waitgeoscreen UIMission_ChosenAmbush 420", "2|@forcedlaunch"] + HOST_ROUND
@@ -39,6 +44,14 @@ def test_ambush_guestclock(play):
               for key in ("A", "B")}
     also = [] if states["A"] and [s[s.find("covertstate"):] for s in states["A"]] == \
         [s[s.find("covertstate"):] for s in states["B"]] else [f"covert action state differs: {states}"]
+    covert = COVERT.search(result.logs["A"])
+    guest_units = [unit for owner, unit in zip(covert[1].split(","), covert[2].split(",")) if owner == "1"] if covert else []
+    if not guest_units:
+        also.append(f"no guest soldier on the covert action: {covert[0] if covert else 'no @covert line'}")
+    also += [f"the guest's covert soldier {unit} is not in the guest's group on the mission" for unit in guest_units
+             if not re.search(rf"group team=eTeam_XCom prio=\d+ members=[^\n]* {unit}/1 [^\n]*runBy=1", result.logs["A"])]
+    if not any(e["wait"] == "MyTurn" and e["result"] == "met" for e in result.events("B", "wait")):
+        also.append("the guest got no turn on the ambush")
     result.check({
         "A": ["ambushAvailable=true", "host: forced mission XComGameState_MissionSiteChosenAmbush",
               "guests at launch: [1] single=true", "winmission mission="],
@@ -67,26 +80,25 @@ def test_avengerattack_guestclock(play, kind):
 
 
 def test_doomloss_guestclock(play):
-    # the guest in control runs the doom timer's loss action on its Geoscape. The loss goes to the host, whose
-    # movie and end screens play; the guest gets the lost campaign from it, and each plays the end sequence
-    # (stats, credits, main menu)
+    # the guest in control runs the doom timer's loss action on its Geoscape. The loss goes to the host, which runs
+    # it and opens its end screens; the host skips its loss movie (test_mission.test_missionend keeps a movie the
+    # guest's connection outlasts). The lost campaign reaches the guest's Geoscape as a merged frame, without a
+    # reconnect, and each copy plays the end sequence (stats, credits, main menu). B's first fingerprint is the
+    # campaign before the loss; the barrier after the loss (@sendfp / @waitfp) gives the one the runner compares.
     result = play(Scenario({
         "A": HOST + ["1|@syncfp", "1|@grant", "1|@waitcampaignover 300", "1|@victory",
-                     "1|@waitgeoscreen UIEndGameStats 120", "1|@histinfo", "2|@finale"],
-        "B": GUEST + ["1|@waitsynced", "1|@waitbaton", "1|@histinfo", "1|@geoscape", "3|@doomloss", "1|@finale"],
+                     "1|@waitgeoscreen UIEndGameStats 120", "1|@sendfp", "1|@histinfo", "2|@finale"],
+        "B": GUEST + ["1|@waitsynced", "1|@waitbaton", "1|@histinfo", "1|@geoscape", "3|@doomloss",
+                      "1|@waitcampaignover 300", "1|@waitfp", "1|@histinfo", "1|@finale"],
     }, timeout=1500))
-    report_end(result)
-
-
-def report_end(result: RunResult) -> None:
     shots = collect_shots(result)
     end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
            "finale: on the main menu after the credits won=false"]
-    guest_end = after(result.logs["B"], "finale: end-game stats")
+    guest_end = after(result.logs["B"], "guest: the campaign is over")
     also = [f"guest after its end screens opened: {line}" for line in ("guest: connecting to", "guest: leaving the Avenger")
             if line in guest_end]
     if len(shots) < 4:
         also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
     result.check({"A": ["host: the campaign is lost on player 1's clock", "victory xcomVictory=false alienVictory=true"] + end,
                   "B": ["guest: this copy's clock lost the campaign", "guest: the campaign is over (xcomVictory=false)"] + end},
-                 forbid={"B": ["Accessed None 'PRES'", "Movie Started Event: CIN_Loss"]}, also=also)
+                 forbid={"B": ["Accessed None 'PRES'", "Movie Started Event: CIN_Loss", "lost the host"]}, also=also)
