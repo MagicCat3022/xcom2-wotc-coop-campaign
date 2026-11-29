@@ -18,6 +18,7 @@ var config int HostDay, HostMonth, HostYear;
 var config float HostScale;
 var config int HostAt;          // clock seconds of the last host time (CoopMissionLoading.ClockSeconds)
 var config bool bWatching;      // for the log: this guest is watching
+var config bool bHolderFlying;  // HostTick: the Avenger flew at the last tick on the holder
 
 static function Init()
 {
@@ -37,17 +38,56 @@ static function bool GeoscapeOpen()
 	return `HQPRES != none && `HQPRES.ScreenStack != none && `HQPRES.ScreenStack.GetFirstInstanceOf(class'UIStrategyMap') != none;
 }
 
+// Not holding the baton, on the Geoscape: this player watches the holder's clock.
+static function bool Watching()
+{
+	return class'CoopSession'.static.IsConnected() && !class'CoopSession'.default.bHasBaton && `HQGAME != none && GeoscapeOpen();
+}
+
+// CoopHeadquartersGame.Tick, every frame before the Geoscape's own tick (the game spawns the Geoscape after itself):
+// a watcher's clock stays at time scale 0 (XGGeoscape.PAUSED: no local time, no game state; the visuals still
+// refresh), whatever set it in between. A scan started here and held for the baton sets TWELVE_HOURS after its
+// frame is refused (UIStrategyMap.ToggleScan).
+static function HoldClock()
+{
+	if (Watching() && `GAME.GetGeoscape() != none)
+	{
+		`GAME.GetGeoscape().m_fTimeScale = 0;
+	}
+}
+
+// CoopSession.GrantBaton: a scan on this Geoscape stops, as the Scan button stops it, so the site's scan pauses in
+// the history. The next holder's clock does not scan.
+static function StopScan()
+{
+	if (`HQGAME == none || !GeoscapeOpen() || `GAME.GetGeoscape() == none || !`GAME.GetGeoscape().IsScanning()
+		|| `HQPRES.StrategyMap2D == none)
+	{
+		return;
+	}
+	`log("geoscape: control leaves while scanning, scan stopped",, 'CoopGeo');
+	`HQPRES.StrategyMap2D.ToggleScan();
+}
+
 // CoopLink.Tick, every second: the holder of the baton on its Geoscape sends its clock.
 static function HostTick()
 {
 	local XGGeoscape Geo;
 	local array<byte> Params;
+	local bool bFlying;
 
 	if (!class'CoopSession'.default.bHasBaton || !class'CoopSession'.static.IsConnected() || `HQGAME == none || !GeoscapeOpen())
 	{
 		return;
 	}
 	Init();
+	// the partner's request that waited for the flight (CoopEditGate.AvengerFlying)
+	bFlying = class'CoopEditGate'.static.AvengerFlying();
+	if (default.bHolderFlying && !bFlying)
+	{
+		class'CoopEditGate'.static.ReleaseDeferred("the Avenger landed");
+	}
+	default.bHolderFlying = bFlying;
 	Geo = `GAME.GetGeoscape();
 	if (Geo == none)
 	{
@@ -68,7 +108,7 @@ static function GuestTick()
 	local bool bWatch;
 
 	Init();
-	bWatch = class'CoopSession'.static.IsConnected() && !class'CoopSession'.default.bHasBaton && `HQGAME != none && GeoscapeOpen();
+	bWatch = Watching();
 	if (bWatch != default.bWatching)
 	{
 		default.bWatching = bWatch;
@@ -81,6 +121,7 @@ static function GuestTick()
 	}
 	if (!bWatch)
 	{
+		class'CoopEditGate'.static.RunGeoAction();
 		return;
 	}
 	Geo = `GAME.GetGeoscape();
@@ -88,7 +129,7 @@ static function GuestTick()
 	{
 		return;
 	}
-	Geo.m_fTimeScale = 0;    // XGGeoscape.PAUSED: no local time, no game state; the visuals still refresh
+	HoldClock();
 	if (default.bHaveHostTime)
 	{
 		Geo.m_kDateTime.m_fTime = default.HostTime;

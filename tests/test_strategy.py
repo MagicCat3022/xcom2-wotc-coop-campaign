@@ -282,3 +282,65 @@ def test_monthend_guestclock(play):
                  if before[name] == after[name]]
     result.check({"B": ["baton=mine"]}, forbid={"A": ["blocked frame without baton"]},
                  match={"B": [r"geotime alert=eAlert_CouncilComm"]}, also=also)
+
+
+def test_geoactions(play):
+    # Geoscape actions of the player without the baton, whose Geoscape watches the holder's clock (paused). A site
+    # picked on the map flies the Avenger there, and a scan runs, on the clock of the player who starts it: each
+    # action waits for the baton, then runs (CoopEditGate.HoldGeoAction). One campaign, in order:
+    # 1. the guest clicks the pin of a point of interest on the continent farthest from the Avenger: it asks, the
+    #    host says yes, and the Avenger flies on the guest's clock. The host takes the baton back during the
+    #    flight: its request waits for the landing.
+    # 2. the guest clicks the Scan button there: it asks, the host says yes, and the guest scans. The host clicks a
+    #    second point of interest in the mission bar: it takes the baton, the guest's scan stops, the host confirms
+    #    leaving the first site's scan, and the Avenger flies on the host's clock.
+    # 3. the host hands the baton over and clicks the first point of interest's mesh on the globe: it takes the
+    #    baton, confirms leaving the second site's scan, and the Avenger flies on its clock.
+    # 4. the host hands the baton over and presses the scan key: it takes the baton back and scans, then pauses.
+    # A point of interest is named by its scan length in days (@spawnpoi).
+    result = play(Scenario({
+        "A": HOST + ["2|@spawnpoi 20", "1|@spawnpoi 25", "1|@geoscape",
+                     "1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton", "1|@waitflying 60", "1|@batonreq",
+                     "1|@waitbaton",
+                     "1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton", "1|@waitholderscan 60",
+                     "1|@clickicon 25", "1|@waitbaton", "1|@dialogyes 30", "1|@waitarrive 25 240",
+                     "2|@grant", "1|@waitnobaton", "2|@click3d 20", "1|@waitbaton", "1|@dialogyes 30",
+                     "1|@waitarrive 20 240",
+                     "2|@grant", "1|@waitnobaton", "2|@scankey", "1|@waitbaton", "1|@pause", "1|@sendfp",
+                     "1|@geostate", "1|@histinfo"],
+        # the host clicks as soon as the guest's scan runs and takes the baton within seconds: the guest's
+        # "scan stopped" shows that its scan ran
+        "B": GUEST + ["1|@geoscape", "8|@clicksite 20", "1|@waitbaton", "1|@waitarrive 20 240", "1|@waitnobaton",
+                      "3|@scanbutton", "1|@waitarrive 25 240", "1|@waitbaton", "1|@waitnobaton",
+                      "1|@waitarrive 20 240", "1|@waitbaton", "1|@waitnobaton", "1|@waitfp 300", "1|@geostate",
+                      "1|@histinfo"],
+    }, timeout=1200))
+    # made without the baton, these frames stay on that machine and its Avenger never moves
+    geo_frames = [f"local frame without baton: CC {frame}"
+                  for frame in ("Set Pending Point Of Travel", "Airship Course Change", "Update Scanning Site")]
+    # the Avenger flies, and a scan runs, on the running clock of the player who started it (an alert can pause a
+    # scan seconds later: each scan click's step logs the clock once a second)
+    flying = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"
+    scanning = r"waitscanclick top=\S+ baton=true timescale=43200 "
+    a = result.logs["A"]
+    also = []
+    if a.count("baton prompt answered: hand it over") != 2:
+        also.append("A: the host did not answer the guest's two actions")
+    if len(re.findall(r"geoscape action Select \d+ runs with the baton", a)) != 2:
+        also.append("A: a site the host picked (mission bar, mesh) did not wait for the baton")
+    states = {key: re.findall(r"CoopGeoAction: geostate (.*)", text) for key, text in result.logs.items()}
+    if len(states["A"]) != 1 or states["A"] != states["B"]:
+        also.append(f"the Geoscape states differ: {states}")
+    result.check({
+        "A": ["baton request queued by partner", "click3d poi=", "dialogyes title=",
+              "blocked frame without baton (starts a scan)", "geoscape action Scan 0 without baton: taking it",
+              "geoscape action Scan 0 runs with the baton"],
+        "B": ["the Avenger landed, handing over the requested baton",
+              "blocked frame without baton (starts a scan)", "geoscape action Scan 0 without baton: asking",
+              "geoscape action Scan 0 runs with the baton", "geoscape: control leaves while scanning, scan stopped"],
+    }, forbid={"A": geo_frames, "B": geo_frames},
+       match={"A": [r"geoscape action Select \d+ without baton: taking it", r"geoscape action Select \d+ runs with",
+                    flying, scanning],
+              "B": [r"geoscape action Select \d+ without baton: asking", r"geoscape action Select \d+ runs with",
+                    flying, scanning]},
+       also=also)

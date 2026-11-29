@@ -6,7 +6,8 @@
 //           out again; its merge state then silently replaces the local object (seen in
 //           test "client-local-alloc"). Such frames are rejected here. Frames that only
 //           change existing objects (UI bookkeeping: alert seen, entered facility...) pass;
-//           the baton holder's merges overwrite them.
+//           the baton holder's merges overwrite them. A frame that starts a scan is rejected
+//           too: the scan waits for the baton (CoopEditGate.HoldGeoAction).
 //---------------------------------------------------------------------------------------
 class CoopStrategyRuleset extends X2StrategyGameRuleset;
 
@@ -17,6 +18,19 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 
 	if (class'CoopSession'.static.IsConnected() && !class'CoopSession'.default.bHasBaton && !class'CoopSession'.default.bApplyingRemote)
 	{
+		// a scan runs on the clock of the Geoscape that starts it, and only the holder's clock runs (CoopGeoWatch).
+		// The Scan button, the scan key and the alerts' "scan" buttons all start it in this frame
+		// (XComGameState_HeadquartersXCom.ToggleSiteScanning); a watcher has no scan of its own to stop.
+		if (StartsScan(NewStates))
+		{
+			`log("blocked frame without baton (starts a scan)",, 'CoopCampaign');
+			foreach NewStates(NewState)
+			{
+				CachedHistory.CleanupPendingGameState(NewState);
+			}
+			class'CoopEditGate'.static.HoldGeoAction('Scan');
+			return false;
+		}
 		foreach NewStates(NewState)
 		{
 			NewObjectID = FindNewObject(NewState);
@@ -61,4 +75,20 @@ simulated function int FindNewObject(XComGameState NewState)
 		}
 	}
 	return 0;
+}
+
+simulated function bool StartsScan(array<XComGameState> NewStates)
+{
+	local XComGameState NewState;
+	local XComGameStateContext_ChangeContainer Context;
+
+	foreach NewStates(NewState)
+	{
+		Context = XComGameStateContext_ChangeContainer(NewState.GetContext());
+		if (Context != none && Context.ChangeInfo == "Update Scanning Site")
+		{
+			return true;
+		}
+	}
+	return false;
 }

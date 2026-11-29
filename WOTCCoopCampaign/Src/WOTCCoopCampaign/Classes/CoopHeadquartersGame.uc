@@ -7,8 +7,9 @@
 //           and runs post-mission processing (dock Skyranger, squad cleanup...), which
 //           adds frames and ObjectIDs the host does not have. The client instead takes
 //           the loaded-save path, minus FinishLoadGame (there is no save file).
-//           Also swaps in CoopStrategyRuleset (baton rules for submitted frames), and holds
-//           this machine's own queued popups for this Avenger map (CoopQueuedPopups).
+//           Also swaps in CoopStrategyRuleset (baton rules for submitted frames), holds
+//           this machine's own queued popups for this Avenger map (CoopQueuedPopups), and keeps
+//           a watcher's Geoscape clock paused every frame (CoopGeoWatch.HoldClock).
 //---------------------------------------------------------------------------------------
 class CoopHeadquartersGame extends XComHeadquartersGame;
 
@@ -41,4 +42,10 @@ function StartMatch()
 	class'CoopObjectiveRepair'.static.Repair("entering the Avenger as mirror");
 
 	ModStartMatch();
+}
+
+event Tick(float DeltaTime)
+{
+	super.Tick(DeltaTime);
+	class'CoopGeoWatch'.static.HoldClock();
 }
