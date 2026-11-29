@@ -179,24 +179,12 @@ def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lamb
         time.sleep(2)
 
 
-def _start(copy):
-    """game.start. A copy whose previous game process ended seconds earlier sometimes exits at once with code 1 and
-    an empty log: it starts again a little later."""
-    for attempt in range(1, LAUNCH_TRIES + 1):
-        try:
-            return game.start(copy)
-        except game.ExitedAtStart:
-            if attempt == LAUNCH_TRIES:
-                raise
-            time.sleep(10)
-
-
 def _launch(copies, procs: dict, outdir: Path, key) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
-            procs[c.tag] = _start(c)
+            procs[c.tag] = game.start(c)
         ready = _wait_for(copies, "ready", time.monotonic() + READY_SECONDS)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return

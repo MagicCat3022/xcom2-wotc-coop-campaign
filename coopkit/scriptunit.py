@@ -28,7 +28,7 @@ from pathlib import Path
 
 from coopkit import fixtures
 from coopkit.build import REPO, SCRIPT_TESTS, build_script_tests
-from coopkit.lab import MOD, FileLock
+from coopkit.lab import MOD, FileLock, lock
 
 COMMANDLET = f"{SCRIPT_TESTS}.CoopScriptTestsCommandlet"
 COMMANDLET_SOURCE = (REPO / "tests" / "script" / SCRIPT_TESTS / "Src" / SCRIPT_TESTS / "Classes"
@@ -143,14 +143,17 @@ def run(names: list[str] | tuple[str, ...] = ()) -> Result:
         default_ini.write_text(base + ENGINE_INI.format(script=script), encoding="utf-8")
         args = [f"test={name}" for name in names] + _fixture_args(sdk, work)
         loaded = _loaded(script)
-        start = time.monotonic()
-        subprocess.run(
-            [str(sdk / "Binaries" / "Win64" / "XComGame.com"), "run", COMMANDLET, *args, "-unattended", "-nopause",
-             f"-DEFENGINEINI={default_ini}", f"-ENGINEINI={engine_ini}", f"-ABSLOG={log}"],
-            cwd=sdk / "Binaries" / "Win64", capture_output=True, timeout=RUN_SECONDS,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        seconds = time.monotonic() - start
+        # the engine creates the game's single-instance mutex, and a lab copy that starts meanwhile exits at once
+        # (coopkit.game); lab starts take the SDK lock as well
+        with lock("sdk"):
+            start = time.monotonic()
+            subprocess.run(
+                [str(sdk / "Binaries" / "Win64" / "XComGame.com"), "run", COMMANDLET, *args, "-unattended", "-nopause",
+                 f"-DEFENGINEINI={default_ini}", f"-ENGINEINI={engine_ini}", f"-ABSLOG={log}"],
+                cwd=sdk / "Binaries" / "Win64", capture_output=True, timeout=RUN_SECONDS,
+                creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            seconds = time.monotonic() - start
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
     if f"Caching packages from path {script}:" not in text:
         raise RuntimeError(f"the engine did not load the build's script packages from {script}; see {log}")
