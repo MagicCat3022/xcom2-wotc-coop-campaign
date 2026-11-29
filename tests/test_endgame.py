@@ -321,6 +321,7 @@ TIMED_MISSIONS = {
              ["Timer.TurnsRemaining", "uitimer", "Local.DebugIndex"]),
 }
 PROBE = "Local.DebugIndex"
+STOP_AI = {"avengerdefense": ["1|SkipAI"], "hack": []}
 
 
 def kismet_counters(log: str, names: list[str]) -> list[dict[str, str | None]]:
@@ -345,10 +346,12 @@ def test_missiontimer_coop(play, mission):
     # turn equal the host's at the start of the host's turn in the same round (the host only ends its turn in
     # between). On the Hack the timer ticks on the host's machine and reaches the guest with the host's
     # handoff, and counts down one per round as in single player (test_missiontimer_solo); the probe the guest
-    # sets in its first turn reaches the host with the guest's handoff.
+    # sets in its first turn reaches the host with the guest's handoff. On the Avenger defense the aliens skip their
+    # actions (SkipAI): with the squad idle, aliens reaching the Avenger lose it on turn 3 on some maps.
     launch, names = TIMED_MISSIONS[mission]
     host = HOST + ["1|@hud", "1|@squad 4", "1|@tagsquad"] + launch + [
-        "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
+        "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn"] + STOP_AI[mission] + [
+        "1|@waitloadedsince 1", "1|@groups"]
     host += ["1|@kismetvars", "2|@endturn", "1|@waitmyturn"] * 3 + ["1|@kismetvars"]
     probe = [f"1|@kismetset {PROBE} 7"] if mission == "hack" else []
     guest = GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@kismetvars"] + probe + ["2|@endturn"]
@@ -374,7 +377,7 @@ def test_missiontimer_solo(play, mission):
     # co-op host's in run 20261128-102321)
     launch, names = TIMED_MISSIONS[mission]
     host = ["2|@newcampaign", "1|@waitstrategy", "1|@hud", "1|@squad 4"] + launch + [
-        "1|@waittactical", "1|@missionstart", "1|@waitmyturn"]
+        "1|@waittactical", "1|@missionstart", "1|@waitmyturn"] + STOP_AI[mission]
     host += ["1|@kismetvars", "2|@endturn", "1|@waitmyturn"] * 3 + ["1|@kismetvars"]
     result = play(Scenario({"A": host}, timeout=1200))
     rounds = kismet_counters(result.logs["A"], names)
