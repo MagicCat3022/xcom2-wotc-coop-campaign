@@ -1,5 +1,6 @@
 BuildCache/
 *.log
+!tests/offline/data/*.log
 __pycache__/
 .build/
 .venv/

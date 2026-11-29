@@ -1,0 +1,249 @@
+"""Checks every lab test's scenarios and checks against the mod's sources, without the game (tests.offline.dryrun
+records them): each step names a harness command the harness runs (or an exec function the game has), the copy tags
+and step strings are ones the runner takes, every copy the runner compares logs a fingerprint, every fingerprint
+barrier has a sender, and every line a run waits for, expects or forbids is one the mod can log or a known line of
+the engine (KNOWN_LINES).
+
+    uv run python -m tests.offline.scenario_lint       (prints the findings of every lab test)
+"""
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from functools import cache
+from pathlib import Path
+
+from tests.offline import ucsource
+
+REPO = ucsource.REPO
+TAGS = "ABCD"
+EXTRA_MOD_PREFIX = "CoopDummy"
+# what the runner puts for each placeholder of a step (coopkit.runner.run)
+PLACEHOLDERS = {"{port}": "7778", "{fixture}": "save_Fixture soak4", "{saved}": "save_Save 12"}
+# Lines of the engine and the base game that tests name (and mod lines whose named text is a value), each copied from
+# a lab run's log with the run in a comment above it. A line a test names is known when one of these holds it.
+KNOWN_LINES = Path(__file__).parent / "data" / "known_lines.log"
+# barrier steps that wait for a step of another copy
+BARRIERS = {"@waitfp": "@sendfp", "@waitsynced": "@syncfp"}
+
+
+def log_keys(scenario: dict) -> set[str]:
+    tags = set(scenario["steps"])
+    return tags | {f"{t}1" for t in {*scenario["rejoin"], *scenario["restart"]}}
+
+
+@cache
+def known_lines() -> tuple[str, ...]:
+    return tuple(line for line in KNOWN_LINES.read_text(encoding="utf-8").splitlines() if not line.startswith("#"))
+
+
+@cache
+def line_problem(line: str) -> str | None:
+    """Why neither the mod nor a known engine line can hold this line (None: one can)."""
+    if not line.strip():
+        return "an empty line matches every log"
+    if any(line in known for known in known_lines()) or ucsource.find_format(line):
+        return None
+    return "no format in the mod's sources holds it, and no known engine line (data/known_lines.log)"
+
+
+def regex_samples(pattern: str) -> list[str]:
+    """Shortest texts the regular expression matches, with "1" for a digit class and "x" for any other class or
+    character, one for each part between its wildcard runs (".*", ".+": any text, spaces included), so the lint can
+    look each up like an expected line."""
+    c = re._constants
+
+    def chars(items) -> str:
+        negate = any(op is c.NEGATE for op, _ in items)
+        for op, arg in items:
+            if negate:
+                return "y" if (c.LITERAL, ord("x")) in items else "x"
+            if op is c.LITERAL:
+                return chr(arg)
+            if op is c.RANGE:
+                return chr(arg[0])
+            if op is c.CATEGORY:
+                return {c.CATEGORY_DIGIT: "1", c.CATEGORY_SPACE: " "}.get(arg, "x")
+        return "x"
+
+    def text(items) -> str:
+        out = ""
+        for op, arg in items:
+            if op is c.LITERAL:
+                out += chr(arg)
+            elif op is c.NOT_LITERAL:
+                out += "y" if chr(arg) == "x" else "x"
+            elif op is c.ANY:
+                out += "x"
+            elif op is c.IN:
+                out += chars(arg)
+            elif op in (c.MAX_REPEAT, c.MIN_REPEAT, c.POSSESSIVE_REPEAT):
+                out += "\0" if list(arg[2]) == [(c.ANY, None)] else text(arg[2]) * arg[0]
+            elif op in (c.SUBPATTERN, c.ATOMIC_GROUP):
+                out += text(arg[-1])
+            elif op is c.BRANCH:
+                out += text(arg[1][0])
+            elif op is c.CATEGORY:
+                out += chars([(op, arg)])
+        return out
+
+    return [s for s in text(re._parser.parse(pattern)).split("\0") if len(re.sub(r"\W", "", s)) >= 4]
+
+
+def step_problems(step: str, where: str, scenario: dict, tag: str, second: bool, sdk) -> list[str]:
+    found = []
+    if "|" not in step:
+        return [f"{where}: {step!r} has no delay (\"delay|command\")"]
+    delay, cmd = step.split("|", 1)
+    try:
+        if float(delay) < 0:
+            found.append(f"{where}: {step!r} has a negative delay")
+    except ValueError:
+        found.append(f"{where}: {step!r}: the delay {delay!r} is not a number")
+    if '"' in cmd:
+        found.append(f"{where}: {step!r} holds a double quote (write_steps refuses it)")
+    for ph in re.findall(r"\{[^}]*\}", cmd):
+        if ph not in PLACEHOLDERS:
+            found.append(f"{where}: {step!r}: the runner fills no {ph} (an f-string without its f?)")
+        elif ph == "{fixture}" and tag not in scenario["fixtures"]:
+            found.append(f"{where}: {step!r}: copy {tag} has no fixture for {{fixture}}")
+        elif ph == "{saved}" and not second:
+            found.append(f"{where}: {step!r}: {{saved}} names the first process's save; only a restart or rejoin "
+                         "has one")
+    for ph, value in PLACEHOLDERS.items():
+        cmd = cmd.replace(ph, value)
+    if cmd.startswith("@"):
+        if ucsource.harness_handler(cmd[1:]) is None:
+            found.append(f"{where}: {step!r}: no harness branch takes @{cmd[1:].split(' ')[0]} "
+                         "(the harness logs \"unknown harness command\")")
+    elif sdk is not None:
+        name = cmd.split(" ", 1)[0].lower()
+        if name not in ucsource.exec_functions(sdk):
+            found.append(f"{where}: {step!r}: no exec function {name} in the mod or the SDK sources")
+    return found
+
+
+def commands(steps: list[str]) -> list[str]:
+    return [s.split("|", 1)[1].split(" ", 1)[0] for s in steps if "|" in s]
+
+
+def scenario_problems(n: int, sc: dict, sdk) -> list[str]:
+    at = f"scenario {n}" if n else "scenario"
+    found = []
+    tags = sorted(sc["steps"])
+    if tags != list(TAGS[:len(tags)]):
+        found.append(f"{at}: steps for copies {tags}; the runner takes A, B, ... in order")
+    for field in ("rejoin", "restart", "start_after", "extra_mods", "fixtures"):
+        for tag in sc[field]:
+            if tag not in sc["steps"]:
+                found.append(f"{at}: {field} names copy {tag}, which has no steps")
+    for tag in sc["apart"]:
+        if tag not in sc["steps"]:
+            found.append(f"{at}: apart names copy {tag}, which has no steps")
+    for tag in set(sc["rejoin"]) & set(sc["restart"]):
+        found.append(f"{at}: copy {tag} has rejoin and restart steps; the runner keeps only the restart")
+    for tag, names in sc["extra_mods"].items():
+        found += [f"{at}: extra mod {m} of copy {tag} does not start with {EXTRA_MOD_PREFIX}" for m in names
+                  if not m.startswith(EXTRA_MOD_PREFIX)]
+    for field, second in (("steps", False), ("rejoin", True), ("restart", True)):
+        for tag, steps in sc[field].items():
+            for i, step in enumerate(steps):
+                found += step_problems(step, f"{at} {field}[{tag}][{i}]", sc, tag, second, sdk)
+            delays = sum(float(s.split("|", 1)[0]) for s in steps if re.match(r"[\d.]+\|", s))
+            if delays > sc["timeout"]:
+                found.append(f"{at} {field}[{tag}]: its delays add up to {delays:.0f} s, past the run's timeout "
+                             f"of {sc['timeout']:.0f} s")
+    for tag, (other, line) in sc["start_after"].items():
+        if other not in sc["steps"]:
+            found.append(f"{at}: copy {tag} starts after copy {other}, which has no steps")
+        if why := line_problem(line):
+            found.append(f"{at}: copy {tag} starts after {other} logs {line!r}: {why}")
+    if sc["end_on"]:
+        tag, line = sc["end_on"]
+        if tag not in sc["steps"]:
+            found.append(f"{at}: end_on names copy {tag}, which has no steps")
+        if why := line_problem(line):
+            found.append(f"{at}: end_on {line!r}: {why}")
+    every = [c for field in ("steps", "rejoin", "restart") for steps in sc[field].values() for c in commands(steps)]
+    for barrier, sender in BARRIERS.items():
+        if barrier in every and sender not in every:
+            found.append(f"{at}: {barrier} waits for a {sender} step, and no copy has one")
+    return found
+
+
+def fingerprint_problems(n: int, sc: dict) -> list[str]:
+    """problems() compares the last "hist" event (logged by @histinfo) of the final log of every copy not apart."""
+    at = f"scenario {n}" if n else "scenario"
+    found = []
+    for tag in sc["steps"]:
+        if tag in sc["apart"]:
+            continue
+        field = "restart" if tag in sc["restart"] else "rejoin" if tag in sc["rejoin"] else "steps"
+        if "@histinfo" not in commands(sc[field][tag]):
+            found.append(f"{at}: {field}[{tag}] has no @histinfo step: problems() reports \"final fingerprints "
+                         f"differ: {tag}=\" (or put {tag} in apart)")
+    return found
+
+
+def check_problems(n: int, check: dict, keys: set[str]) -> list[str]:
+    at = f"check {n}" if n else "check"
+    found = []
+    for kind in ("expect", "forbid", "match"):
+        for key, lines in check[kind].items():
+            if key not in keys and kind != "forbid":
+                found.append(f"{at}: {kind} lines for log {key}, which the run does not have: problems() never "
+                             "reads them")
+            for line in lines:
+                if kind == "match":
+                    try:
+                        samples = regex_samples(line)
+                    except re.error as e:
+                        found.append(f"{at}: match[{key}] {line!r} is no regular expression: {e}")
+                        continue
+                    if any(re.search(line, known) for known in known_lines()):
+                        continue
+                    found += [f"{at}: match[{key}] {line!r} (text it matches: {sample!r}): {why}"
+                              for sample in samples if (why := line_problem(sample))]
+                elif why := line_problem(line):
+                    found.append(f"{at}: {kind}[{key}] {line!r}: {why}")
+    return found
+
+
+def lint(rec: dict, sdk=None) -> list[str]:
+    """The findings of one recorded lab test."""
+    found = []
+    if not rec["played"]:
+        found.append(f"the test ended before it played a scenario: {rec['error']}")
+    found += [f"reads log {key}, which its run does not have" for key in rec["missing_logs"]]
+    keys = set()
+    for n, sc in enumerate(rec["scenarios"]):
+        keys |= log_keys(sc)
+        found += scenario_problems(n if len(rec["scenarios"]) > 1 else 0, sc, sdk)
+        if rec["checks"]:
+            found += fingerprint_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
+    for n, check in enumerate(rec["checks"]):
+        found += check_problems(n if len(rec["checks"]) > 1 else 0, check, keys)
+    return found
+
+
+def record() -> list[dict]:
+    """Runs tests.offline.dryrun in a python -O process and returns its records."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "records.json"
+        subprocess.run([sys.executable, "-O", "-m", "tests.offline.dryrun", str(out)], cwd=REPO, check=True,
+                       capture_output=True, text=True)
+        return json.loads(out.read_text(encoding="utf-8"))
+
+
+def main() -> None:
+    sdk = ucsource.sdk_root()
+    if sdk is None:
+        print("SDK sources not found (XCOM2_SDK): console commands are not checked")
+    for rec in record():
+        for problem in lint(rec, sdk):
+            print(f"{rec['id']}: {problem}")
+
+
+if __name__ == "__main__":
+    main()

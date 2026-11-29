@@ -1,0 +1,128 @@
+"""The file work of coopkit.game and coopkit.fixtures on a lab copy laid out in tmp_path.
+
+Every test names its break: the change to the code under test that turns it red.
+"""
+import os
+import struct
+from pathlib import Path
+
+import pytest
+
+from coopkit import fixtures, game
+from coopkit.lab import Copy
+
+# the first 24 bytes of fixture soak4's "save_Save 500", which run 20261129-102203-test_soak4 logged as
+# "CoopHarness: save slot=500"
+SOAK4_HEADER = Path(__file__).parent / "data" / "soak4-save-header.bin"
+
+ENGINE_INI = "[SystemSettings]\nShadows=True\nMaxAnisotropy=16\n[SystemSettingsEditor]\nShadows=True\n"
+
+
+def test_ini_key_is_set_in_its_section_only(tmp_path):
+    # break: set the key in the first section that has it, or in every section
+    ini = tmp_path / "XComEngine.ini"
+    ini.write_text(ENGINE_INI)
+    game.set_ini_keys(ini, "SystemSettingsEditor", {"Shadows": "False"})
+    assert ini.read_bytes() == (b"[SystemSettings]\r\nShadows=True\r\nMaxAnisotropy=16\r\n"
+                                b"[SystemSettingsEditor]\r\nShadows=False\r\n")
+
+
+def test_ini_key_the_section_lacks_is_added_at_its_end(tmp_path):
+    # break: append the key at the end of the file (inside the next section)
+    ini = tmp_path / "XComEngine.ini"
+    ini.write_text(ENGINE_INI)
+    game.set_ini_keys(ini, "SystemSettings", {"MotionBlur": "False"})
+    assert ini.read_bytes() == (b"[SystemSettings]\r\nShadows=True\r\nMaxAnisotropy=16\r\nMotionBlur=False\r\n"
+                                b"[SystemSettingsEditor]\r\nShadows=True\r\n")
+
+
+def test_ini_write_does_not_go_through_a_hard_link(tmp_path):
+    # a lab copy's files can be hard links to another copy's. break: write the file in place (no unlink first)
+    ini, other = tmp_path / "XComEngine.ini", tmp_path / "other.ini"
+    ini.write_text(ENGINE_INI)
+    os.link(ini, other)
+    game.set_ini_keys(ini, "SystemSettings", {"Shadows": "False"})
+    assert other.read_text() == ENGINE_INI
+
+
+@pytest.fixture
+def copy(tmp_path) -> Copy:
+    c = Copy("B", tmp_path / "XCom2-WarOfTheChosen", 1)
+    (c.game / "Config").mkdir(parents=True)
+    c.log.parent.mkdir(parents=True)
+    return c
+
+
+def test_steps_are_written_where_and_as_the_harness_reads_them(copy):
+    # CoopHarness reads its config from the mod's XComCoopHarness.ini. break: invert bSkipCutscenes, or change the
+    # .Steps line
+    copy.mod.joinpath("Config").mkdir(parents=True)
+    game.write_steps(copy, ["2|@connect 127.0.0.1 7778", "0.5|@waitstrategy"], cutscenes=False)
+    assert copy.mod.joinpath("Config", "XComCoopHarness.ini").read_bytes() == (
+        b'[WOTCCoopCampaign.CoopHarness]\r\nInstanceTag="B"\r\nbSkipCutscenes=true\r\n'
+        b'.Steps=(Delay=2,Cmd="@connect 127.0.0.1 7778")\r\n.Steps=(Delay=0.5,Cmd="@waitstrategy")\r\n')
+
+
+def test_writing_steps_removes_the_last_runs_log_and_harness_config(copy):
+    # a log left from the last run would hold its events. break: keep the old Launch.log, or the game's own
+    # XComCoopHarness.ini (the game would read it instead of the mod's)
+    copy.mod.joinpath("Config").mkdir(parents=True)
+    copy.log.write_text('CoopTest: {"event":"done","tag":"B","steps":4}\n')
+    copy.game.joinpath("Config", "XComCoopHarness.ini").write_text("[WOTCCoopCampaign.CoopHarness]\n")
+    game.write_steps(copy, ["1|@histinfo"], cutscenes=True)
+    assert not copy.log.exists() and not copy.game.joinpath("Config", "XComCoopHarness.ini").exists()
+
+
+def test_step_with_a_double_quote_is_refused(copy):
+    # the ini string would end at the quote. break: drop the check
+    copy.mod.joinpath("Config").mkdir(parents=True)
+    with pytest.raises(ValueError):
+        game.write_steps(copy, ['1|@say "hi"'], cutscenes=False)
+
+
+def test_mod_and_extra_mods_are_the_only_active_mods(copy, tmp_path):
+    # the game rebuilds XComModOptions.ini from DefaultModOptions.ini. break: keep the old XComModOptions.ini, or
+    # leave out the extra mods
+    package = tmp_path / "package"
+    package.joinpath("Config").mkdir(parents=True)
+    copy.game.joinpath("Config", "XComEngine.ini").write_text(ENGINE_INI)
+    copy.game.joinpath("Config", "XComModOptions.ini").write_text("[Engine.XComModOptions]\nActiveMods=OtherMod\n")
+    game.prepare(copy, package, ["1|@histinfo"], cutscenes=False, extra_mods=["CoopDummyMod"])
+    assert copy.game.joinpath("Config", "DefaultModOptions.ini").read_bytes() == (
+        b"[Engine.XComModOptions]\r\nActiveMods=WOTCCoopCampaign\r\nActiveMods=CoopDummyMod\r\n")
+    assert not copy.game.joinpath("Config", "XComModOptions.ini").exists()
+
+
+def test_save_header_names_the_slot_it_was_saved_in():
+    # break: read another field of the header
+    assert fixtures.header_save_id(SOAK4_HEADER) == 500
+
+
+def test_saved_file_is_the_newest_save_of_the_slot_since_the_run_started(tmp_path):
+    # break: drop the slot or the time filter, or take the oldest match
+    saves = tmp_path / "SaveData"
+    saves.mkdir()
+    header = SOAK4_HEADER.read_bytes()
+    other_slot = header[:20] + struct.pack("<i", 480)
+    for name, data, mtime in [("save_Save 1", header, 100), ("save_Save 2", header, 300), ("save_Save 3", header, 200),
+                              ("save_Save 4", other_slot, 400)]:
+        saves.joinpath(name).write_bytes(data)
+        os.utime(saves / name, (mtime, mtime))
+    assert fixtures.saved_file(tmp_path, 500, since=150).name == "save_Save 2"
+
+
+def test_fixture_install_replaces_the_copy_without_writing_through_a_hard_link(tmp_path, monkeypatch):
+    # break: copy over the old file in place (it can be a hard link to the fixture), or name it otherwise
+    monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path / "lab"))
+    stored = tmp_path / "lab" / "fixtures" / "soak4"
+    stored.mkdir(parents=True)
+    stored.joinpath("fixture.json").write_text('{"file": "save_Save 500"}')
+    stored.joinpath("save_Save 500").write_bytes(b"new campaign")
+    game_dir = tmp_path / "XComGame"
+    game_dir.joinpath("SaveData").mkdir(parents=True)
+    old = tmp_path / "old save"
+    old.write_bytes(b"old campaign")
+    os.link(old, game_dir / "SaveData" / "save_Fixture soak4")
+    assert fixtures.install(game_dir, "soak4") == "save_Fixture soak4"
+    assert game_dir.joinpath("SaveData", "save_Fixture soak4").read_bytes() == b"new campaign"
+    assert old.read_bytes() == b"old campaign"
