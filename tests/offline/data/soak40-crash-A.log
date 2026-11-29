@@ -1,0 +1,69 @@
+# copied from lab run 20261129-074221-test_soak40-vcltj__4/Launch-A.log: lines 31705-31772; the process exited with code 3221225477 after the last line
+[2140.75] CoopTest: {"event":"step","tag":"A","step":333,"cmd":"@launch"}
+[2140.75] CoopExp: launch id=10069 source=MissionSource_GuerillaOp squad=4
+[2141.75] CoopExp: launch now id=10069 paused=true
+[2141.75] ScriptWarning: Accessed None 'StrategyMap2D'
+	XComGameState_HeadquartersXCom Transient.XComEngine_0:XComGameStateHistory_0.XComGameState_340736.XComGameState_HeadquartersXCom_1017
+	Function XComGame.XComGameState_HeadquartersXCom:SetPendingPointOfTravel:0197
+[2141.75] Log: --- LOADING MOVIE START ---
+[2141.75] ScriptWarning: Control reached the end of non-void function (make certain that all paths through the function 'return <value>'
+	XComGameState_AlienRulerManager Transient.XComEngine_0:XComGameStateHistory_0.XComGameState_340744.XComGameState_AlienRulerManager_74171
+	Function DLC_2.XComGameState_AlienRulerManager:GetRulerLocatedAtMission:00AD
+[2141.75] NetComeGo: Close IpNetDriverSteamworks_28 IpNetConnectionSteamworks_29 127.0.0.1:31002 11/29/26 08:18:04
+[2141.75] NetComeGo: UXComGameStateNetworkManager::NotifyConnectionClosed XComGameStateNetworkManager_0 11/29/26 08:18:04 127.0.0.1
+[2141.75] CoopHarness: event ConnectionClosed idx=0 closed=30
+[2141.75] CoopCampaign: connection closed: the partner left; the host takes the baton back (had it: yes)
+[2141.75] Exit: IpNetDriverSteamworks_28 shut down
+[2141.75] CoopLink: host: connection closed while the mission is built (single player); guests at launch: [1] single=true
+[2141.87] Warning: @jweinhoffer Tried to create a Rookie Covert Action, but no met Factions were found.
+
+[2141.87] Warning: @jweinhoffer @gameplay No Factions could not be found for Resistance Op mission.
+
+[2141.87] Warning: ***Game State Created but Never Added to History***
+
+New Game State: CC Entity Locations Updated -- XComGameState_340727
+
+Pending Game States:
+	==> CC CHEAT: Spawn Mission -- XComGameState_340726
+
+Stack:
+Script call stack:
+	(Default__XComGameStateContext_ChangeContainer) XComGameStateContext_ChangeContainer::CreateChangeState
+	(UIStrategyMap_14) UIStrategyMap::GetMapItem
+	(XComGameState_WorldRegion_5186) XComGameState_WorldRegion::GetRandomLocationInRegion
+	(XComGameState_WorldRegion_5186) XComGameState_WorldRegion::GetRandom2DLocationInRegion
+	(XComHeadquartersCheatManager_14) XComHeadquartersCheatManager::SpawnMission
+	(CoopExperiments_28) CoopExperiments::SpawnMissionOf
+	(CoopSoakSteps_28) CoopSoakSteps::EnsureMission
+	(Default__CoopSoakSteps) CoopSoakSteps::Run
+	(Default__CoopContentTests) CoopContentTests::Run
+	(CoopHarness_29) CoopHarness::RunHarnessCommand
+	(CoopHarness_29) CoopHarness::RunNext
+
+
+[2141.87] Warning: ***Game State Added to History Without Known Creation***
+PendingGameStates:
+
+Stack:
+Script call stack:
+	(CoopStrategyRuleset_14) X2GameRuleset::SubmitGameStateInternal
+	(CoopStrategyRuleset_14) X2GameRuleset::SubmitGameStates
+	(CoopStrategyRuleset_14) CoopStrategyRuleset::SubmitGameStates
+	(CoopStrategyRuleset_14) X2GameRuleset::SubmitGameState
+	(XComHeadquartersCheatManager_14) XComHeadquartersCheatManager::SpawnMission
+	(CoopExperiments_28) CoopExperiments::SpawnMissionOf
+	(CoopSoakSteps_28) CoopSoakSteps::EnsureMission
+	(Default__CoopSoakSteps) CoopSoakSteps::Run
+	(Default__CoopContentTests) CoopContentTests::Run
+	(CoopHarness_29) CoopHarness::RunHarnessCommand
+	(CoopHarness_29) CoopHarness::RunNext
+
+
+[2141.89] Log: ###### OnlineEventMgr waited 0.00 seconds for saves to complete
+[2141.89] Log: LoadMap: Plot_ABN_Sabotage_Waterfront?Name=Player?Team=255?game=XComGame.XComTacticalGame
+[2141.93] ScriptWarning: Accessed None
+	X2Photobooth_StrategyAutoGen Avenger_Root.TheWorld:PersistentLevel.X2Photobooth_StrategyAutoGen_14
+	Function XComGame.X2Photobooth_AutoGenBase:Cleanup:0024
+[2141.93] ScriptWarning: Accessed None
+	X2Photobooth_StrategyAutoGen Avenger_Root.TheWorld:PersistentLevel.X2Photobooth_StrategyAutoGen_14
+	Function XComGame.X2Photobooth_AutoGenBase:Cleanup:010D

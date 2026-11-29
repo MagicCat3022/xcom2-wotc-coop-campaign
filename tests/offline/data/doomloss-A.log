@@ -1,0 +1,21 @@
+# copied from lab run 20261128-091924-test_doomloss-crtt27ff/Launch-A.log: the lines matching /CoopTest: /
+[0010.63] CoopTest: {"event":"ready","tag":"A","step":0,"map":"XComShell_Arid_Day"}
+[0012.76] CoopTest: {"event":"step","tag":"A","step":0,"cmd":"@newcampaign"}
+[0013.30] CoopTest: {"event":"ready","tag":"A","step":1,"map":"Avenger_Root"}
+[0016.85] CoopTest: {"event":"step","tag":"A","step":1,"cmd":"@waitstrategy"}
+[0017.84] CoopTest: {"event":"step","tag":"A","step":2,"cmd":"@hostcoop 7778"}
+[0020.03] CoopTest: {"event":"step","tag":"A","step":3,"cmd":"@waitconn"}
+[0021.34] CoopTest: {"event":"wait","tag":"A","wait":"Conn","result":"met"}
+[0022.34] CoopTest: {"event":"step","tag":"A","step":4,"cmd":"@waitloaded 1"}
+[0031.34] CoopTest: {"event":"wait","tag":"A","wait":"Loaded","result":"met"}
+[0032.34] CoopTest: {"event":"step","tag":"A","step":5,"cmd":"@syncfp"}
+[0034.34] CoopTest: {"event":"wait","tag":"A","wait":"SyncFp","result":"met"}
+[0035.35] CoopTest: {"event":"step","tag":"A","step":6,"cmd":"@doomloss"}
+[0109.09] CoopTest: {"event":"step","tag":"A","step":7,"cmd":"@victory"}
+[0110.09] CoopTest: {"event":"step","tag":"A","step":8,"cmd":"@histinfo"}
+[0110.09] CoopTest: {"event":"hist","tag":"A","frames":229,"index":228,"fp":"t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2132.fac19#2169.tech20#302.squad4"}
+[0112.09] CoopTest: {"event":"step","tag":"A","step":9,"cmd":"@finale"}
+[0124.71] CoopTest: {"event":"ready","tag":"A","step":9,"map":"XComShell_Arid_Day"}
+[0126.56] CoopTest: {"event":"step","tag":"A","step":9,"cmd":"@finale"}
+[0127.56] CoopTest: {"event":"wait","tag":"A","wait":"Finale","result":"met"}
+[0127.56] CoopTest: {"event":"done","tag":"A","steps":10}

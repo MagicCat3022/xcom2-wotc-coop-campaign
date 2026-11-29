@@ -1,0 +1,23 @@
+# copied from lab run 20261129-113817-test_retaliation_projects-3hc20wz4/Launch-A.log: the lines matching /mark next part|objstate N_XP|room 3 swap|baton=mine|research started|construct 3|geotime alert=|spawnmission source=|"event":"done"/
+[0023.23] CoopCampaign: baton=mine
+[0035.31] CoopExp: spawnmission source=MissionSource_Retaliation id=2344 type=Terror skyranger=true expires=true
+[0036.31] CoopHarness: step 7 cmd=@objstate N_XPFirstChosenLocated N_XPChosenLocated
+[0036.31] CoopTest: {"event":"step","tag":"A","step":7,"cmd":"@objstate N_XPFirstChosenLocated N_XPChosenLocated"}
+[0036.31] CoopObjective: objstate N_XPFirstChosenLocated=in_progress
+[0036.31] CoopObjective: objstate N_XPChosenLocated=not_started
+[0039.31] CoopSoak: geotime alert=eAlert_NewScanningSite hours=0
+[0043.31] CoopSoak: geotime alert=eAlert_MissionExpired hours=24
+[0046.31] CoopHarness: step 9 cmd=@objstate N_XPFirstChosenLocated N_XPChosenLocated
+[0046.31] CoopTest: {"event":"step","tag":"A","step":9,"cmd":"@objstate N_XPFirstChosenLocated N_XPChosenLocated"}
+[0046.31] CoopObjective: objstate N_XPFirstChosenLocated=complete
+[0046.31] CoopObjective: objstate N_XPChosenLocated=in_progress
+[0049.32] CoopHarness: step 12 cmd=@mark next part
+[0049.32] CoopTest: {"event":"step","tag":"A","step":12,"cmd":"@mark next part"}
+[0049.32] CoopContent: mark next part
+[0055.32] CoopCampaign: room 3 swap AVG_Laboratory_A -> AVG_ER_A
+[0060.32] CoopHarness: step 15 cmd=@construct 3 Laboratory
+[0060.32] CoopTest: {"event":"step","tag":"A","step":15,"cmd":"@construct 3 Laboratory"}
+[0060.33] CoopHarness: construct 3 Laboratory started
+[0065.34] CoopHarness: research started AlienBiotech tech#197
+[0238.83] CoopCampaign: room 3 swap AVG_ER_BuildState_A -> AVG_Laboratory_A
+[0267.37] CoopTest: {"event":"done","tag":"A","steps":24}

@@ -1,0 +1,15 @@
+# copied from lab run 20261129-110046-test_desync_guestdoom-kpl63ohn/Launch-B.log: lines 1249-1253 and the lines matching /CoopTest: /
+[0007.67] CoopTest: {"event":"ready","tag":"B","step":0,"map":"XPACK_Shell_Intro"}
+[0008.67] CoopTest: {"event":"step","tag":"B","step":0,"cmd":"@connect 127.0.0.1 7778"}
+[0009.67] CoopTest: {"event":"step","tag":"B","step":1,"cmd":"@waitstrategy"}
+[0016.10] CoopTest: {"event":"ready","tag":"B","step":1,"map":"Avenger_Root"}
+[0019.30] CoopTest: {"event":"step","tag":"B","step":1,"cmd":"@waitstrategy"}
+[0020.32] CoopTest: {"event":"step","tag":"B","step":2,"cmd":"@waitfp"}
+[0023.33] CoopTest: {"event":"wait","tag":"B","wait":"FP","result":"met"}
+[0024.33] CoopTest: {"event":"step","tag":"B","step":3,"cmd":"ActivateDarkEvent DarkEvent_MinorBreakthrough"}
+[0025.34] CoopTest: {"event":"step","tag":"B","step":4,"cmd":"@deepfp"}
+[0053.22] CoopHarness: event RemoteCommand cmd=CoopAlign bytes=193
+[0053.22] CoopCampaign: history aligned for merge in frame 229 added=1 ahead=0
+[0053.23] CoopCampaign: received merge state, frames now=230 objects=2 fp=t2035-3-1h0.sup4010.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#301.squad4.ahq:6BAA442D.ch:FB1EBBF3.res:AB5AB823.ca:E4AFFDE3.ms:5E6E2EAE.obj:1E2E21B3.bm:7AF893A5.sol:6E847B20
+[0053.23] CoopCampaign: DESYNC remote=t2035-3-1h0.sup4010.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#301.squad4.ahq:580E3044.ch:FB1EBBF3.res:AB5AB823.ca:E4AFFDE3.ms:22194830.obj:1E2E21B3.bm:7AF893A5.sol:6E847B20 local=t2035-3-1h0.sup4010.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#301.squad4.ahq:6BAA442D.ch:FB1EBBF3.res:AB5AB823.ca:E4AFFDE3.ms:5E6E2EAE.obj:1E2E21B3.bm:7AF893A5.sol:6E847B20
+[0054.01] CoopHarness: event RemoteCommand cmd=CoopGeoTime bytes=34

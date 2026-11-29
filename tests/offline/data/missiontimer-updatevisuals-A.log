@@ -1,0 +1,9 @@
+# copied from lab run 20261128-100414-test_missiontimer_solo-f67792y8/Launch-A.log: lines 904-911
+[0026.94] CoopHarness: step 6 cmd=@launch MissionSource_AvengerDefense
+[0026.94] CoopTest: {"event":"step","tag":"A","step":6,"cmd":"@launch MissionSource_AvengerDefense"}
+[0026.94] CoopExp: launch id=2320 source=MissionSource_AvengerDefense squad=4
+[0027.93] CoopExp: launch now id=2320 paused=true
+[0027.94] ScriptWarning: Accessed None 'Screens'
+	UIStrategyMapItem_Avenger Avenger_Root.TheWorld:PersistentLevel.UIStrategyMapItem_Avenger_1
+	Function XComGame.UIStrategyMapItem:UpdateVisuals:00BC
+[0027.94] Log: --- LOADING MOVIE START ---

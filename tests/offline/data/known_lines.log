@@ -1,0 +1,20 @@
+# Lines of the engine and the base game that lab tests name, and mod lines whose named text is a value (an extra
+# mod's name). Each line is copied from the lab run log in the comment above it; scenario_lint.KNOWN_LINES lists them.
+# 20261127-123542-test_facility/Launch-B.log line 885
+[0035.49] ScriptWarning: Accessed None 'PRES'
+# 20261128-102632-test_avengerdefense-46fnl6f5/Launch-A.log line 3577
+	UICombatLose Plot_WLD_AvDef_LgObj_Ravine.TheWorld:PersistentLevel.UICombatLose_0
+# 20261128-102632-test_avengerdefense-46fnl6f5/Launch-A.log line 3575
+[0455.54] Log: CoopTacticalRuleset_0 EndTacticalGame: Start of Begin Block
+# 20261128-010936-test_finalmission-js0e3imr/Launch-A.log line 6726
+	UIEndGameStats Avenger_Root.TheWorld:PersistentLevel.UIEndGameStats_0
+# 20261128-025058-test_doomloss-tltjoj23/Launch-A.log line 896
+[0037.58] Log: Movie Started Event: CIN_Loss
+# 20261128-105205-test_finaltransfer[guest]-l1srjhrr/Launch-A.log line 10319
+[0350.46] Log: LoadMap: Plot_ALN_AvatarShowdown_01?Name=Player?Team=255?game=XComGame.XComTacticalGame
+# 20261127-144110-test_missionend-twlkkv9e/Launch-B.log line 1331
+[0136.19] Log: IpNetDriverSteamworks_2 Connection timed out after 60.000000 seconds (60.002305), Actor=NULL
+# 20261127-195530-test_bighistory_join-2p0v577j/Launch-B.log line 787
+[0019.39] XCom_Net: UXComGameStateNetworkManager::ReceiveData - Found Out of Order Data @ 1148, removing this data! InGameData(DataIdx).GameDataType=1  InGameData(Index).GameDataType=1  InGameData(DataIdx).HistoryIndex=-2  InGameData(Index).HistoryIndex=-2  InGameData(DataIdx).OrderIndex=1147  InGameData(Index).OrderIndex=1150
+# 20261127-205026-test_joinmismatch[avenger]-32n44mlr/Launch-B.log line 775
+[0018.78] CoopJoin: the host refused the join: mods differ:  +CoopDummyMod
