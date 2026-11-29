@@ -12,6 +12,9 @@
 //                 unless its grant to a guest is in flight (that guest takes it once it has the new campaign) ->
 //                 "CoopResyncFp" (fingerprint of the history sent) and the campaign -> each guest acknowledges it,
 //                 loads the Avenger with it and compares fingerprints ("resync done: in sync").
+//           Once the host holds the baton ("CoopResyncFp" flag 1), a guest drops a grant still pending and a baton it
+//           took meanwhile (CoopSession.HostTookBaton), so one copy holds it.
+//           A resync that ends with no guest's result (they left, or a mission began) does not count (Tick).
 //           3-4 players: the engine hands every queued history piece to every connection (XCom2.exe TickOutData
 //           +0xe05fa0, SendData +0xe00f10: PendingGameData.ConnectionIndex is never read), and ReceiveHistory replaces
 //           the live history before any script runs. So every guest gets the campaign and reloads the Avenger, as for
@@ -38,6 +41,7 @@ var config array<int> ReadySlots;  // guests whose "CoopResyncReady" is missing
 var config int StartedAt;
 var config bool bGrantOut;         // a guest waits on the host's baton grant: the grant stays in flight
 var config bool bSendDue;          // the next campaign send is the resync's (Sending)
+var config array<int> DoneSlots;   // guests the last resync went to, until one reports "CoopResyncDone"
 // guest
 var config bool bAsked;            // "CoopResyncRequest" sent, no resync history announced yet
 var config int AskedAt;
@@ -125,7 +129,6 @@ static function Ask(string Why)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Why, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopResyncRequest", Params);
-	class'CoopRoster'.static.Toast("Out of sync with the host: asking for its campaign");
 }
 
 // CoopHUDScreen, guest: the map it loaded is up. After a resync, the campaign just loaded is the host's: compare it.
@@ -199,13 +202,7 @@ static function Release()
 
 	if (class'CoopSession'.default.bHasBaton)
 	{
-		class'CoopSession'.static.SetBaton(false);
-		class'CoopSession'.default.BatchObjects.Length = 0;
-		class'CoopSession'.default.BatchFrames = 0;
-		class'CoopSession'.default.InFlightObjects.Length = 0;
-		class'CoopSession'.default.bMergeInFlight = false;
-		class'CoopSession'.default.bGrantAfterFlush = false;
-		class'CoopSession'.default.bGrantRequested = false;
+		class'CoopSession'.static.DropBaton();
 		`log("resync: the baton goes to the host; frames not sent yet are dropped",, 'CoopCampaign');
 	}
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
@@ -261,6 +258,26 @@ static function Start()
 // not answer (it left, or is loading a map) is not waited for.
 static function Tick()
 {
+	local int i;
+
+	// a resync that ends without any guest's result (each guest it went to left, or a mission began during the
+	// transfer) does not count towards MaxAttempts: only a result shows whether the copies still differ
+	for (i = default.DoneSlots.Length - 1; i >= 0; i--)
+	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(default.DoneSlots[i]) == INDEX_NONE)
+		{
+			default.DoneSlots.Remove(i, 1);
+			if (default.DoneSlots.Length == 0)
+			{
+				EndedWithoutResult("every guest it went to left");
+			}
+		}
+	}
+	if (default.DoneSlots.Length > 0 && class'CoopSession'.static.InTactical())
+	{
+		default.DoneSlots.Length = 0;
+		EndedWithoutResult("a mission began");
+	}
 	if (!default.bStarting)
 	{
 		return;
@@ -273,6 +290,12 @@ static function Tick()
 	{
 		Send("no answer from players" @ class'CoopLink'.static.SlotList(default.ReadySlots) @ "after" @ ReadySeconds @ "s");
 	}
+}
+
+static function EndedWithoutResult(string Why)
+{
+	default.Attempts = Max(default.Attempts - 1, 0);
+	`log("resync ended without a result (" $ Why $ "); it does not count",, 'CoopCampaign');
 }
 
 static function Send(string Why)
@@ -331,6 +354,7 @@ static function Sending()
 	}
 	default.bSendDue = false;
 	default.Attempts++;
+	default.DoneSlots = class'CoopRole'.default.ConnectedSlots;
 	Fp = class'CoopSession'.static.Fingerprint();
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Fp, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopSession'.default.bHasBaton ? 1 : 0, Params);
@@ -359,10 +383,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		if (class'CoopRole'.static.IsGuest() && !class'CoopSession'.static.InTactical())
 		{
-			if (!default.bAsked)    // the guest that asked showed its own (Ask)
-			{
-				class'CoopRoster'.static.Toast("Resyncing with the host: loading its campaign");
-			}
+			class'CoopRoster'.static.Toast(default.bAsked ? "Out of sync with the host: loading its campaign"
+				: "Resyncing with the host: loading its campaign");
 			Release();
 		}
 	}
@@ -392,10 +414,9 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		default.bHostTookBaton = Flag != 0;
 		default.bLoading = true;
 		default.bAsked = false;
-		if (default.bHostTookBaton && class'CoopSession'.default.bGrantPending)
+		if (default.bHostTookBaton)
 		{
-			class'CoopSession'.default.bGrantPending = false;
-			`log("resync: the pending baton grant is void, the host holds the baton",, 'CoopCampaign');
+			class'CoopSession'.static.HostTookBaton("the host holds the baton for the resynced campaign");
 		}
 		`log("resync: the host's campaign is coming, fp=" $ Text,, 'CoopCampaign');
 	}
@@ -409,6 +430,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		}
 		`log("resync: player" @ Slot @ (Flag != 0 ? "is in sync" : "is still out of sync"),, 'CoopCampaign');
 		default.Finished++;
+		default.DoneSlots.Length = 0;
 		if (Flag != 0)
 		{
 			default.Attempts = 0;

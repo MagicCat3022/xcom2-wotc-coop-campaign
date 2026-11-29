@@ -208,6 +208,15 @@ static function GrantBaton()
 		`log("baton grant waits for the save to finish",, 'CoopCampaign');
 		return;
 	}
+	if (class'CoopRoster'.static.HoldMerges())
+	{
+		// the batch is held until a campaign send and the guests' loads end (FlushBatch); the grant goes out with it,
+		// so the guest's wait (GrantResyncSeconds) never counts a hold
+		default.bGrantAfterFlush = true;
+		RescheduleFlush();
+		`log("baton grant waits for the held batch",, 'CoopCampaign');
+		return;
+	}
 	FlushBatch();
 	SetBaton(false);
 	default.bGrantRequested = false;
@@ -217,6 +226,34 @@ static function GrantBaton()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MaxObjectID(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonGrant", Params);
 	`log("baton granted epoch=" $ default.BatonEpoch @ "fp=" $ Fingerprint() @ "maxID=" $ MaxObjectID(),, 'CoopCampaign');
+}
+
+// Guest: the host holds the baton ("CoopBatonTaken", or a resync's "CoopResyncFp"). A grant still pending here is void,
+// and a baton taken here in the meantime goes back: one copy holds it.
+static function HostTookBaton(string Why)
+{
+	if (default.bGrantPending)
+	{
+		default.bGrantPending = false;
+		`log("baton grant void:" @ Why,, 'CoopCampaign');
+	}
+	if (default.bHasBaton)
+	{
+		DropBaton();
+		`log("baton dropped:" @ Why $ "; frames not sent yet are dropped",, 'CoopCampaign');
+	}
+}
+
+// Gives up the baton without a grant: the host's campaign wins, so the batch not sent yet is dropped.
+static function DropBaton()
+{
+	SetBaton(false);
+	default.BatchObjects.Length = 0;
+	default.BatchFrames = 0;
+	default.InFlightObjects.Length = 0;
+	default.bMergeInFlight = false;
+	default.bGrantAfterFlush = false;
+	default.bGrantRequested = false;
 }
 
 // Highest ObjectID in the history. Unlike History.GetNextObjectID() it allocates nothing.
@@ -702,7 +739,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			`log("baton: nobody held it; the host takes it",, 'CoopCampaign');
 			SetBaton(true);
+			`XCOMNETMANAGER.SendRemoteCommand("CoopBatonTaken", Params);
 		}
+	}
+	else if (Command == "CoopBatonTaken")
+	{
+		HostTookBaton("the host took the baton");
 	}
 	else if (Command == "CoopBatonAck")
 	{

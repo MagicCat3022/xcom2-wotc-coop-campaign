@@ -84,4 +84,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_PacerStaleMark')
 	Tests.Add(class'CoopTest_PacerConnectionClosed')
 	Tests.Add(class'CoopTest_ResyncAttemptsBounded')
+	Tests.Add(class'CoopTest_ResyncNoResultUncounted')
+	Tests.Add(class'CoopTest_BatonTakenVoidsGrant')
+	Tests.Add(class'CoopTest_GrantWaitsForHeldBatch')
 }
