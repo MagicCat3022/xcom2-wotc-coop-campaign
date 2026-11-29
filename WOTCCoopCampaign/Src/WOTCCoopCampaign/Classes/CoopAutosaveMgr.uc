@@ -6,12 +6,8 @@
 //           ("FWriteHistoryObjects", XCom2.exe+0x4ce235 reading null+0xe0), reproduced in tests
 //           "autosave-burst" and "client-send-then-save"; the host did not crash in the same
 //           pattern. Its saves would not be loadable as the shared campaign anyway.
-//           It also tracks whether a save it started is still being written (SaveWriting).
 //---------------------------------------------------------------------------------------
 class CoopAutosaveMgr extends XComAutosaveMgr;
-
-var bool bSaveWriting;   // a save this manager started has not reported its completion yet
-var delegate<XComOnlineEventMgr.WriteSaveGameComplete> CallerSaveCallback;   // that save's caller's callback
 
 static function bool IsCoopClient()
 {
@@ -36,33 +32,15 @@ function DoAutosave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> AutoSaveC
 	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
 	`log("autosave requested ironman=" $ class'CoopHarness'.static.BoolStr(Settings != none && Settings.bIronmanEnabled)
 		@ "tactical=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.static.InTactical()) @ "client=" $ class'CoopHarness'.static.BoolStr(IsCoopClient()),, 'CoopCampaign');
-	bSaveWriting = true;
-	CallerSaveCallback = AutoSaveCompleteCallback;
-	super.DoAutosave(SaveFinished, bDebugSave, bPreMissionSave, bPostMissionSave, PartialHistoryLength);
+	super.DoAutosave(AutoSaveCompleteCallback, bDebugSave, bPreMissionSave, bPostMissionSave, PartialHistoryLength);
 }
 
-// XComOnlineEventMgr.SaveGame adds a copy of the history, outered to the current world, to the root set. The copy
-// leaves the root set when the save completes (OnSaveCompleteInternal, right after the save's callback). A map load
-// before then cannot collect the old world: "World ... not cleaned up by garbage collection!" (UnGame.cpp).
-// CoopAction_TransferToNewMission waits while this is true.
-function bool SaveWriting()
+// The completion of every save this manager starts (a refused save never gets here). Logged so tests see when a
+// save was written.
+function OnSaveGameComplete(bool bWasSuccessful)
 {
-	return bSaveWriting;
-}
-
-// The callback of every save this manager starts. A refused save calls it at once, with false.
-function SaveFinished(bool bWasSuccessful)
-{
-	local delegate<XComOnlineEventMgr.WriteSaveGameComplete> Callback;
-
-	bSaveWriting = false;
 	`log("save finished ok=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful),, 'CoopCampaign');
-	Callback = CallerSaveCallback;
-	CallerSaveCallback = none;
-	if (Callback != none)
-	{
-		Callback(bWasSuccessful);
-	}
+	super.OnSaveGameComplete(bWasSuccessful);
 }
 
 function DoQuicksave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> QuicksaveCompleteCallback = none)
@@ -76,14 +54,12 @@ function DoQuicksave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> Quicksav
 		}
 		return;
 	}
-	bSaveWriting = true;
-	CallerSaveCallback = QuicksaveCompleteCallback;
 	if (class'CoopRole'.static.CoopActive() && class'Engine'.static.GetEngine().IsMultiPlayerGame())
 	{
-		HostQuicksave(SaveFinished);
+		HostQuicksave(QuicksaveCompleteCallback);
 		return;
 	}
-	super.DoQuicksave(SaveFinished);
+	super.DoQuicksave(QuicksaveCompleteCallback);
 }
 
 // The base refuses to quicksave while IsMultiPlayerGame(), which is true whenever the co-op connection is open

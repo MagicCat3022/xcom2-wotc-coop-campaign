@@ -282,8 +282,7 @@ static function KismetTransfer()
 	Op = SequenceOp(Found[0]);
 	`log("transfer: kismet action" @ PathName(Op) @ "frames=" $ `XCOMHISTORY.GetNumGameStates()
 		@ "checkpoint serializing=" $ class'CoopHarness'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsSerializing)
-		@ "writing=" $ class'CoopHarness'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsWritingToDisk)
-		@ "save writing=" $ class'CoopHarness'.static.BoolStr(CoopAutosaveMgr(`AUTOSAVEMGR).SaveWriting()),, 'CoopEndgame');
+		@ "writing=" $ class'CoopHarness'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsWritingToDisk),, 'CoopEndgame');
 	Op.InputLinks[0].bHasImpulse = true;
 	Context = new class'XComGameStateContext_Kismet';
 	Context.SetSequenceOp(Op);

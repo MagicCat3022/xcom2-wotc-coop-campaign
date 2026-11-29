@@ -207,17 +207,20 @@ STAMP = re.compile(r"\[(\d+\.\d+)\]")
 
 
 def save_timing(log: str) -> str:
-    """The host's last autosave before its transfer, the transfer, the showdown's map load and its wait for saves,
-    and the save's end, in seconds after the save started."""
+    """The host's last autosave before its transfer, its F5 quicksave, the transfer, the showdown's map load and its
+    wait for saves, and the save's end, in seconds after the save started."""
     transfer = log.find("cmd=@transfer")
     if transfer < 0:
         return "no transfer"
     save = log.rfind("autosave requested", 0, transfer)
     start = float(STAMP.findall(log[:save])[-1]) if save >= 0 else 0.0
-    parts = [f"transfer +{float(STAMP.findall(log[:transfer])[-1]) - start:.2f} s"]
+    parts = []
+    if (quick := log.find("cmd=@quicksave", save)) >= 0:
+        parts.append(f"quicksave +{float(STAMP.findall(log[:quick])[-1]) - start:.2f} s")
+    parts.append(f"transfer +{float(STAMP.findall(log[:transfer])[-1]) - start:.2f} s")
     if waited := SAVE_WAIT.search(log, transfer):
         parts.append(f"map load +{float(waited.group(1)) - start:.2f} s waited {waited.group(2)} s")
-    if (written := log.find("save finished", save)) >= 0:
+    if (written := log.find("save finished ok=true", save)) >= 0:
         parts.append(f"save written +{float(STAMP.findall(log[:written])[-1]) - start:.2f} s")
     return ", ".join(parts)
 
@@ -227,8 +230,11 @@ def test_transfer_during_save(play, players):
     # The lead-up's transfer about 1.5 s into an XCom turn, while the turn's autosave of the 12 MB campaign is still
     # being written (4-7 s). A map load before the save completes cannot collect the old world ("World
     # CIN_Viper.TheWorld not cleaned up by garbage collection!", UnGame.cpp:3107); the transfer waits for the save.
-    # Solo: one copy, on its first turn. Co-op: the host's turn after one round; a fingerprint barrier on the
-    # showdown map ends the run.
+    # Solo: one copy, on its first turn. Co-op: the host's turn after one round; the host presses F5 while the
+    # autosave is written, right before the transfer, and the game refuses that second save (AllowSaving is false
+    # during a save); a fingerprint barrier on the showdown map ends the run.
+    expect = ["transfer to GP_FortressShowdown waits for the save being written",
+              "transfer to GP_FortressShowdown frames=", "Plot_ALN_AvatarShowdown_01"]
     if players == "solo":
         host = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hud", "1|@squad 4",
                 "1|@missions", "2|@launch MissionSource_Final", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
@@ -237,16 +243,15 @@ def test_transfer_during_save(play, players):
     else:
         host, guest = mission_rounds([], "MissionSource_Final", rounds=1)
         # the co-op save of this campaign is written 1.7-2.7 s after the turn starts
-        host += ["0.1|@markloaded", "0.1|@transfer", "1|@waittactical", "1|@waitloadedsince 1", "1|@sendfp",
-                 "1|@histinfo"]
+        host += ["0.1|@markloaded", "0.1|@quicksave", "0.1|@transfer", "1|@waittactical", "1|@waitloadedsince 1",
+                 "1|@sendfp", "1|@histinfo"]
         guest += ["1|@waitmapchange", "1|@waittactical", "1|@waitfp 600", "1|@histinfo"]
         copies = {"A": host, "B": guest}
+        expect += ["quicksave: checkpoint serializing=true", "quicksave refused"]
     result = play(Scenario(copies, timeout=TIMEOUT))
     print(f"\n{result.outdir}\nA: {save_timing(result.logs['A'])}")
     # without the wait line the save was written before the transfer, and the run did not test the wait
-    result.check({"A": ["transfer to GP_FortressShowdown waits for the save being written",
-                        "transfer to GP_FortressShowdown frames=", "Plot_ALN_AvatarShowdown_01"]},
-                 forbid={"A": ["save written=false"]})
+    result.check({"A": expect}, forbid={"A": ["save written=false"]})
 
 
 def test_doomloss(play):
