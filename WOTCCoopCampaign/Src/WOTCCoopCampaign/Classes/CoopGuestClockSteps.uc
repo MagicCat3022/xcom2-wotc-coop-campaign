@@ -65,7 +65,9 @@ static function bool Run(string Cmd)
 	else if (Cmd ~= "forcedlaunch")
 	{
 		// the Launch button of the forced mission's screen on top (UIMission and its subclasses: ambush, Chosen
-		// assault; and UIUFOAttack), as a click does. CoopLaunchSteps' @missionlaunch handles a Geoscape launch.
+		// assault; and UIUFOAttack), as a click does. Alerts over it are confirmed first, as a player does (a
+		// mission with a SITREP raises the SITREP intro over its screen once per campaign: UIMission.UpdateSitreps).
+		// CoopLaunchSteps' @missionlaunch handles a Geoscape launch.
 		MissionLaunch();
 	}
 	else if (Cmd ~= "launchsquad")
@@ -90,7 +92,7 @@ static function CovertAmbush()
 	local XComGameState_HeadquartersResistance ResHQ;
 	local XComGameState_Unit Unit;
 	local array<XComGameState_Unit> Soldiers;
-	local array<int> Owners;
+	local array<int> Owners, Units;
 	local StaffUnitInfo UnitInfo;
 	local CovertActionRisk Risk;
 	local X2CovertActionRiskTemplate RiskTemplate;
@@ -172,6 +174,7 @@ static function CovertAmbush()
 		Slot = XComGameState_StaffSlot(NewGameState.ModifyStateObject(class'XComGameState_StaffSlot', Slot.ObjectID));
 		Slot.FillSlot(UnitInfo, NewGameState);
 		Owners.AddItem(class'CoopOwnership'.static.OwnerOf(Unit));
+		Units.AddItem(Unit.ObjectID);
 		Filled++;
 	}
 	`GAMERULES.SubmitGameState(NewGameState);
@@ -205,7 +208,7 @@ static function CovertAmbush()
 	`GAMERULES.SubmitGameState(NewGameState);
 
 	RiskTemplate = X2CovertActionRiskTemplate(class'X2StrategyElementTemplateManager'.static.GetStrategyElementTemplateManager().FindStrategyElementTemplate('CovertActionRisk_Ambush'));
-	`log("covert id=" $ Pick.ObjectID @ Pick.GetMyTemplateName() @ "slots=" $ Filled @ "owners=" $ IntList(Owners)
+	`log("covert id=" $ Pick.ObjectID @ Pick.GetMyTemplateName() @ "slots=" $ Filled @ "owners=" $ IntList(Owners) @ "units=" $ IntList(Units)
 		@ "started=" $ class'CoopHarness'.static.BoolStr(Pick.bStarted)
 		@ "ambushAvailable=" $ class'CoopHarness'.static.BoolStr(RiskTemplate != none && RiskTemplate.IsRiskAvailableFn(Pick.GetFaction()))
 		@ "end=" $ class'CoopHarness'.static.DateStr(Action.EndDateTime),, 'CoopClock');
@@ -272,9 +275,17 @@ static function LogCovertActions()
 
 static function MissionLaunch()
 {
-	local UIScreen Top;
+	local UIScreen Top, Confirmed;
 
 	Top = `SCREENSTACK.GetCurrentScreen();
+	// an alert that stays open after its confirm would loop forever
+	while (UIAlert(Top) != none && Top != Confirmed)
+	{
+		`log("missionlaunch: alert=" $ UIAlert(Top).eAlertName @ "confirmed",, 'CoopClock');
+		Confirmed = Top;
+		UIAlert(Top).OnConfirmClicked(none);
+		Top = `SCREENSTACK.GetCurrentScreen();
+	}
 	if (UIMission(Top) != none)
 	{
 		`log("missionlaunch" @ Top.Class.Name @ "mission=" $ UIMission(Top).MissionRef.ObjectID,, 'CoopClock');
