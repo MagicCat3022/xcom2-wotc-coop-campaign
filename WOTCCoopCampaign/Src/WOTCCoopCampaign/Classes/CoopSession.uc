@@ -6,6 +6,8 @@
 //           frame (SweepInPlace), are sent to the partner in batches as merge game states,
 //           each announced by "CoopAlign" with a fingerprint of the campaign (Fingerprint)
 //           so the receiver can detect divergence. The baton moves on request (see BatonEpoch).
+//           A divergence on the Avenger heals by itself: the host's whole campaign replaces the guests' copies
+//           (CoopResync).
 //           A plain Object kept alive by the network manager's and history's delegate
 //           arrays (delegates bound to Actors would leak the World across map loads).
 //---------------------------------------------------------------------------------------
@@ -31,7 +33,12 @@ var config bool bGrantPending;
 var config string GrantFp;
 var config int GrantMaxID;
 var config float LastRemoteFrameTime;
+var config int GrantAt;              // wall clock when the grant arrived (CoopMissionLoading.ClockSeconds)
 const GrantQuietSeconds = 1.0;
+// The holder's frames sent before a grant arrive within seconds; a grant that waits longer on a mismatch never
+// completes by itself: the copies differ, and a resync (CoopResync) brings them together.
+const GrantResyncSeconds = 15;
+const GrantRetrySeconds = 2.0;
 
 var config array<int> BatchObjects;    // ObjectIDs touched since the last flush (OnNewGameState)
 var config int BatchFrames;
@@ -82,6 +89,7 @@ static function Init()
 	NetMgr.AddReceiveMergeGameStateDelegate(Session.OnReceiveMergeGameState);
 	NetMgr.AddReceiveRemoteCommandDelegate(Session.OnRemoteCommand);
 	NetMgr.AddNotifyConnectionClosedDelegate(Session.OnConnectionClosed);
+	class'CoopResync'.static.Init();
 	`log("session ready",, 'CoopCampaign');
 }
 
@@ -106,6 +114,7 @@ function OnConnectionClosed(int ConnectionIdx)
 	if (default.bMirrorClient)
 	{
 		`log("connection closed: the host left; this copy of the campaign is no longer shared",, 'CoopCampaign');
+		class'CoopResync'.static.HostLost();
 		SetBaton(false);
 		return;
 	}
@@ -229,13 +238,14 @@ static function float Now()
 }
 
 // Takes a received grant once the holder's frames sent before it have been applied.
-// Retried on every merge state and by a timer while waiting for the quiet period.
+// Retried on every merge state and by a timer while waiting for the frames or the quiet period.
 function TryAcceptGrant()
 {
 	local array<byte> Params;
 	local string LocalFp;
 	local int LocalMaxID;
 	local float Quiet;
+	local int Waited;
 
 	if (!default.bGrantPending)
 	{
@@ -246,6 +256,16 @@ function TryAcceptGrant()
 	if (LocalFp != default.GrantFp || LocalMaxID < default.GrantMaxID)
 	{
 		`log("baton grant waiting: local=" $ LocalFp @ "maxID=" $ LocalMaxID @ "grant=" $ default.GrantFp @ "maxID=" $ default.GrantMaxID,, 'CoopCampaign');
+		Waited = class'CoopResync'.static.SecondsSince(default.GrantAt);
+		if (Waited >= GrantResyncSeconds)
+		{
+			class'CoopResync'.static.Mismatch("baton grant waited" @ Waited @ "s: local=" $ LocalFp @ "maxID=" $ LocalMaxID
+				@ "grant=" $ default.GrantFp @ "maxID=" $ default.GrantMaxID);
+		}
+		else if (!class'CoopGrantRetry'.static.Pending())
+		{
+			class'CoopGrantRetry'.static.Schedule(self, GrantRetrySeconds);
+		}
 		return;
 	}
 	Quiet = Now() - default.LastRemoteFrameTime;
@@ -573,6 +593,14 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 	if (ExpectedRemoteFp != "")
 	{
 		`log((ExpectedRemoteFp == LocalFp ? "in sync" : "DESYNC") @ "remote=" $ ExpectedRemoteFp @ "local=" $ LocalFp,, 'CoopCampaign');
+		if (ExpectedRemoteFp == LocalFp)
+		{
+			class'CoopResync'.static.InSync();
+		}
+		else
+		{
+			class'CoopResync'.static.Mismatch("fingerprint differs after a batch: remote=" $ ExpectedRemoteFp @ "local=" $ LocalFp);
+		}
 		ExpectedRemoteFp = "";
 	}
 	TryAcceptGrant();
@@ -648,6 +676,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Epoch = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		default.GrantFp = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 		default.GrantMaxID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		default.GrantAt = class'CoopMissionLoading'.static.ClockSeconds();
 		default.BatonEpoch = Epoch;
 		default.bGrantPending = true;
 		`log("baton grant received epoch=" $ Epoch @ "fp=" $ default.GrantFp @ "maxID=" $ default.GrantMaxID,, 'CoopCampaign');

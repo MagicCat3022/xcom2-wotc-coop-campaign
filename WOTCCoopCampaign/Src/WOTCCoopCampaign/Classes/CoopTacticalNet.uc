@@ -111,6 +111,7 @@ static function HostSendCampaign()
 		default.MissionAckSlots.Length = 0;
 	}
 	default.CampaignAckSlots = ExpectedAckSlots();
+	class'CoopResync'.static.Sending();
 	SendWhole("campaign");
 	`log("campaign history sent to guests, waiting for ack",, 'CoopHandoff');
 }

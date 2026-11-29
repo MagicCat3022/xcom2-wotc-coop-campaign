@@ -261,6 +261,10 @@ function PollWait()
 	{
 		bMet = `XCOMNETMANAGER.InGameData.Length >= WaitArg;
 	}
+	else if (WaitKind == 'Resync')
+	{
+		bMet = class'CoopResync'.default.Finished >= WaitArg;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -511,6 +515,11 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "indata")
 	{
 		InData();
+	}
+	else if (Left(Cmd, 11) ~= "waitresync ")
+	{
+		// guest: N resyncs loaded here; host: N reports of a guest that loaded one (CoopResync)
+		StartWait('Resync', int(Mid(Cmd, 11)));
 	}
 	else if (Cmd ~= "waitrefused")
 	{

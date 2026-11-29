@@ -3,7 +3,8 @@
 //  PURPOSE: Harness command @deepfp: the campaign fingerprint (CoopSession.Fingerprint), then each wide part's
 //           hash and the values it covers, one line per object (CoopFingerprint), so two copies' logs show
 //           which object differs. @fpcost N computes the wide parts N times and logs the time they took
-//           (CoopSession.SweepInPlace computes them once per batch sent). Result lines use the 'CoopFingerprint' tag.
+//           (CoopSession.SweepInPlace computes them once per batch sent). @breaksync puts this copy out of sync
+//           (tests/test_resync.py). Result lines use the 'CoopFingerprint' tag.
 //---------------------------------------------------------------------------------------
 class CoopFingerprintSteps extends Object;
 
@@ -17,6 +18,10 @@ static function bool Run(string Cmd)
 	else if (Left(Cmd, 7) ~= "fpcost ")
 	{
 		LogCost(int(Mid(Cmd, 7)));
+	}
+	else if (Cmd ~= "breaksync")
+	{
+		BreakSync();
 	}
 	else
 	{
@@ -65,6 +70,26 @@ static function int NowMs()
 
 	`XENGINE.GetSystemTime(Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec);
 	return ((Hour * 60 + Min) * 60 + Sec) * 1000 + MSec;
+}
+
+// The class of write the base game makes outside frames (CoopSession.SweepInPlace): the first objective not started
+// is completed on the version the history holds, with no frame. Only this copy's fingerprint moves; nothing sends the
+// change, since only the baton holder sweeps for such writes.
+static function BreakSync()
+{
+	local XComGameState_Objective Objective;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Objective', Objective)
+	{
+		if (Objective.ObjState == eObjectiveState_NotStarted)
+		{
+			Objective.ObjState = eObjectiveState_Completed;
+			`log("breaksync objective=" $ Objective.GetMyTemplateName() @ "id=" $ Objective.ObjectID @ "fp="
+				$ class'CoopSession'.static.Fingerprint(),, 'CoopFingerprint');
+			return;
+		}
+	}
+	`log("breaksync: no objective left to complete",, 'CoopFingerprint');
 }
 
 // Hash: the part's hash; its function has just filled Fp.Lines

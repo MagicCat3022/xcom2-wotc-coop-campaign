@@ -48,7 +48,10 @@ class Scenario:
     cutscenes: True keeps the game's cutscenes (movies, mission matinees) in every copy, for a test of what a cutscene
     does to the run; by default each copy skips them as soon as they start (CoopCutsceneSkip).
     end_on: (copy tag, line): the run ends once that copy logs the line, for a test whose later steps cannot run
-    after an expected outcome (a lost mission); failures before it still stop the run."""
+    after an expected outcome (a lost mission); failures before it still stop the run.
+    desync: copies whose "DESYNC" lines the test expects (a test of the resync that heals them, CoopResync): the run
+    does not stop on them and problems() does not report them. Every other copy, and every other forbidden line,
+    still fails the run."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -60,6 +63,7 @@ class Scenario:
     timeout: float = 300
     cutscenes: bool = False
     end_on: tuple[str, str] | None = None
+    desync: tuple[str, ...] = ()
 
 
 @dataclass
@@ -70,6 +74,7 @@ class RunResult:
     final: list[str]      # the logs of the processes still running at the end
     games: dict[str, Path] = field(default_factory=dict)  # copy tag -> its XComGame folder (SaveData, Config)
     peak_mb: dict[str, tuple[float, float]] = field(default_factory=dict)  # log key -> peak (working set, private) MB
+    desync: tuple[str, ...] = ()  # Scenario.desync
 
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
@@ -101,7 +106,8 @@ class RunResult:
             for e in self.events(key, "wait"):
                 if e["result"] != "met":
                     found.append(f"{key}: wait {e['wait']} {e['result']}")
-            for m in list(FORBIDDEN.finditer(text))[:3]:
+            forbidden = [m for m in FORBIDDEN.finditer(text) if not (m.group(0) == "DESYNC" and key[0] in self.desync)]
+            for m in forbidden[:3]:
                 found.append(f"{key}: forbidden: {_line_at(text, m.start())}")
         found += line_problems(self.logs, expect, forbid, match)
         fps = {k: ([e["fp"] for e in self.events(k, "hist")] or [""])[-1] for k in self.final}
@@ -143,9 +149,10 @@ class RunStopped(AssertionError):
     """A copy failed in a way no later step undoes, so the runner stopped the run before the scenario's timeout."""
 
 
-def _failure(copies, procs: dict) -> tuple[str, str] | None:
+def _failure(copies, procs: dict, desync: tuple[str, ...] = ()) -> tuple[str, str] | None:
     """The first copy whose current process failed for good, and how: a harness wait timed out, the campaign
-    desynced, or the game exited before its last step (a crash). problems() fails a run on each of these."""
+    desynced, or the game exited before its last step (a crash). problems() fails a run on each of these. A copy in
+    desync (Scenario.desync) may log DESYNC."""
     for c in copies:
         p = procs.get(c.tag)
         exited = p is not None and p.poll() is not None  # polled before the read: the log read is then complete
@@ -158,7 +165,7 @@ def _failure(copies, procs: dict) -> tuple[str, str] | None:
                 return c.tag, f"wait {e['wait']} {e['result']} (step {step})"
             elif e["event"] == "done":
                 done = True
-        if (pos := text.find("DESYNC")) >= 0:
+        if c.tag not in desync and (pos := text.find("DESYNC")) >= 0:
             return c.tag, _line_at(text, pos)
         if exited and not done:
             return c.tag, f"the game exited with code {p.returncode} before its last step"
@@ -260,7 +267,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                                   .replace("{saved}", saved.get(tag, "{saved}")) for s in steps]
 
         def stop_on_failure():
-            failed = _failure(list(copies.values()), procs)
+            failed = _failure(list(copies.values()), procs, scenario.desync)
             if failed:
                 tag, how = failed
                 raise RunStopped(f"{name}: stopped at the first failure: {tag}: {how}\n"
@@ -326,4 +333,4 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             for key, text in logs.items():
                 (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
-                     games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb)
+                     games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync)
