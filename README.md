@@ -73,6 +73,12 @@ that port, and guests enter the address as `IP:port`.
   (`CoopSquadView`).
 - **One editor at a time:** a machine without the baton cannot create game state objects
   (`CoopStrategyRuleset`), otherwise two machines would hand out the same ObjectID.
+- **Out-of-sync copies heal** (`CoopResync`): a guest whose campaign fingerprint differs
+  from the host's after a batch, or whose baton grant waits more than 15 s on a mismatch,
+  asks the host for its campaign. The host sends its whole history as on a join, and every
+  guest reloads the Avenger from it: the host's campaign wins. A toast tells the players.
+  After two resyncs in a row that leave the copies apart, both sides stop (`resync gave
+  up`). In a mission nothing happens; every guest gets the campaign whole after it.
 - **Queued popups stay with their player** (`CoopQueuedPopups`): an alert the game holds
   back while its player is on another screen (a new soldier while research is open) shows
   only on that player's machine, which runs its button's action once. The other machine
@@ -148,6 +154,8 @@ that port, and guests enter the address as `IP:port`.
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
 - A guest who drops mid-turn loses that turn's actions; the host plays on from there.
+- A resync reloads the Avenger on every guest, also on guests still in sync: the engine
+  sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises
   the engine's connection timeout from 60 s (`Config/XComEngine.ini`), because the host's
   game blocks for 98 s while it plays the movie after the first mission. A game that quits
@@ -242,6 +250,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `DESYNC` line, or a copy whose game exited before its last step. The runner then stops the
   copies, keeps every log and frees the copies; the test fails with the copy's tag, the wait
   or the line, and that copy's log.
+- `Scenario(desync=("B",))` lets copy B's `DESYNC` lines pass, for a test that breaks a
+  guest's campaign on purpose (`@breaksync`) and expects the resync to heal it
+  (`@waitresync N`, `test_resync`).
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
   finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
   its campaign fingerprint equals the sender's).

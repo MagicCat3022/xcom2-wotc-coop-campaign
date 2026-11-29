@@ -59,6 +59,7 @@ static function Ensure()
 	if (class'CoopRoster'.static.GuestSide() && XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)
 	{
 		class'CoopRoster'.static.GuestLoading(false);
+		class'CoopResync'.static.GuestLoaded();
 	}
 }
 
