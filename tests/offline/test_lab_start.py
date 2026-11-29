@@ -59,7 +59,7 @@ class World:
             self.at.remove((when, action))
             action()
 
-    def popen(self, args, cwd):
+    def popen(self, args, cwd, env=None):
         self.on_popen()
         g = FakeGame(self, 4242 + len(self.games))
         self.games.append((self.now, g))

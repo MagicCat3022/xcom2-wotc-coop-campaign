@@ -330,6 +330,16 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   it off; `uv run python -m coopkit.awake [minutes]` holds it by hand.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
+- `Scenario(heap_check=True)` loads a double-free detector into every game process of the run:
+  `tools/coophook`, a Rust DLL the runner builds with cargo (the Rust toolchain is needed only for this).
+  It watches the game's allocator (tbbmalloc) and logs each block freed twice, with the native stack, to
+  `<run>\heap\<tag>\<pid>.log`; `RunResult.heap` holds those logs. It drops the second free, so the game
+  goes on. `test_soak2_heap` plays two missions with it and fails on any report.
+- `COOP_DIAG_DUMPS=<folder>` attaches ProcDump (`COOP_PROCDUMP`, default
+  `<workspace>\..\tools\sysinternals\procdump\procdump64.exe`) to each copy. It writes a full dump
+  (about 6 GB) at the first access violation, and with the heap check at its first report. The host
+  also raises an unhandled thread-naming exception (406D1388), which ProcDump dumps too and which can
+  use up its two dumps. `tools/mdmem.py` reads memory from a full dump.
 
 Last results: see the Co-op Anything write-up (`games/xcom-2/README.md`).
 

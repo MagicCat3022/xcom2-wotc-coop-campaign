@@ -16,11 +16,13 @@ Only test_soak40 and test_soak40_solo keep the game's cutscenes, as a real campa
 test_soak40 runs for hours: it is deselected by default (pyproject: -m "not long"); run it with -m long.
 test_soak40_solo plays test_soak40's missions on the host alone, as single player, for as long; it is a reference
 run (-m reference), selected by its node id.
+test_soak2_heap plays two missions with the double-free detector (Scenario.heap_check) in both copies.
 
 The host saves at the end. A run that passed keeps that save as fixture soak<N> (coopkit.fixtures; a newer run
 replaces it), and test_fixture_join[soak<N>] starts from it: the host loads it, a new guest joins, one more mission.
 """
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -43,6 +45,8 @@ OLD_LIMIT_KB = 685.36
 TRANSFER_DONE = "CoopHandoff: history transfer done:"
 TRANSFER_DROPPED = "CoopHandoff: history transfer dropped"
 CONNECTION_CLOSED = "NetComeGo: Close IpNet"
+# the first line of each report of the heap check (tools\coophook)
+DOUBLE_FREE = re.compile(r"^(?:double free|realloc of a freed block) .*", re.M)
 
 
 def completed_sends(log: str) -> list[float]:
@@ -168,6 +172,18 @@ def play_soak(play, missions: int, past_old_limit: bool = False, cutscenes: bool
 
 def test_soak4(play):
     play_soak(play, 4)
+
+
+def test_soak2_heap(play):
+    # Two missions with the double-free detector in both copies (Scenario.heap_check): no block is freed twice. Each
+    # mission opens a connection per guest and closes it; every connection's mirror event manager shares the critical
+    # section of Default__X2EventManager, and each mirror the game collects frees it (CoopMirrorKeeper).
+    result = play(replace(soak_scenario(2, cutscenes=False), heap_check=True))
+    result.check()
+    loaded = {tag: "coophook loaded" in text for tag, text in result.heap.items()}
+    assert loaded == {"A": True, "B": True}, f"{result.outdir}: heap check loaded {loaded}"
+    reports = {tag: DOUBLE_FREE.findall(text) for tag, text in result.heap.items()}
+    assert reports == {"A": [], "B": []}, f"{result.outdir}: {reports}"
 
 
 @pytest.mark.long

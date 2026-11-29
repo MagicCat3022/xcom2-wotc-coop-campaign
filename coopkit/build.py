@@ -52,3 +52,18 @@ def build_script_tests() -> Path:
     out = REPO / ".build"
     return _build(out / "ScriptMods" / SCRIPT_TESTS, out / "scripttests.sha256", out / "scripttests.log",
                   (MOD, ".scripts", "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
+
+
+def build_heap_hook() -> Path:
+    """Returns <repo>\\.build\\coophook\\release\\coophook.dll, the double-free detector (tools\\coophook), built with
+    cargo when its source changed."""
+    out = REPO / ".build" / "coophook"
+    with FileLock(REPO / ".build" / "build.lock"):
+        done = subprocess.run(
+            ["cargo", "build", "--release", "--quiet", "--manifest-path", str(REPO / "tools" / "coophook" / "Cargo.toml"),
+             "--target-dir", str(out)],
+            capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    if done.returncode != 0:
+        raise RuntimeError(f"coophook build failed ({done.returncode}):\n{done.stdout}{done.stderr}")
+    return out / "release" / "coophook.dll"
