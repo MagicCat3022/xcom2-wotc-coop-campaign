@@ -1,0 +1,22 @@
+# copied from lab run 20261129-110627-test_georegions-hljtu8vh/Launch-A.log: lines 779-799
+[0010.55] ScriptWarning: Accessed None 'Screens'
+	UIStrategyScreenListener XComGame.Default__UIStrategyScreenListener
+	Function XComGame.UIStrategyScreenListener:RealizeSoldierStatusIndicators:0137
+[0010.55] ScriptWarning: Accessed None 'Screens'
+	UIStrategyScreenListener XComGame.Default__UIStrategyScreenListener
+	Function XComGame.UIStrategyScreenListener:RealizeSoldierStatusIndicators:0137
+[0010.55] ScriptWarning: Accessed None 'Screens'
+	UIStrategyScreenListener XComGame.Default__UIStrategyScreenListener
+	Function XComGame.UIStrategyScreenListener:RealizeSoldierStatusIndicators:0137
+[0010.55] ScriptWarning: Accessed None 'Screens'
+	UIStrategyScreenListener XComGame.Default__UIStrategyScreenListener
+	Function XComGame.UIStrategyScreenListener:RealizeSoldierStatusIndicators:0137
+[0010.55] ScriptWarning: Accessed None 'Screens'
+	UIStrategyScreenListener XComGame.Default__UIStrategyScreenListener
+	Function XComGame.UIStrategyScreenListener:RealizeSoldierStatusIndicators:0137
+[0010.55] ScriptWarning: Accessed None 'Screens'
+	UIStrategyScreenListener XComGame.Default__UIStrategyScreenListener
+	Function XComGame.UIStrategyScreenListener:RealizeSoldierStatusIndicators:0137
+[0012.79] Log: Decal Regeneration: 0 times,     0.125 ms
+[0012.83] CoopHarness: step 1 cmd=@waitstrategy
+[0012.83] CoopTest: {"event":"step","tag":"A","step":1,"cmd":"@waitstrategy"}

@@ -1,0 +1,20 @@
+# copied from lab run 20261129-100928-test_saveload-48ww1e0z/Launch-A1.log: the lines matching /CoopTest: |CoopHarness: save/
+[0008.31] CoopTest: {"event":"ready","tag":"A","step":0,"map":"TLP_Shell_Docks"}
+[0010.64] CoopTest: {"event":"step","tag":"A","step":0,"cmd":"@newcampaign"}
+[0011.09] CoopTest: {"event":"ready","tag":"A","step":1,"map":"Avenger_Root"}
+[0014.07] CoopTest: {"event":"step","tag":"A","step":1,"cmd":"@waitstrategy"}
+[0015.07] CoopTest: {"event":"step","tag":"A","step":2,"cmd":"@hostcoop 7778"}
+[0016.07] CoopTest: {"event":"step","tag":"A","step":3,"cmd":"@waitconn"}
+[0017.07] CoopTest: {"event":"wait","tag":"A","wait":"Conn","result":"met"}
+[0018.07] CoopTest: {"event":"step","tag":"A","step":4,"cmd":"@waitloaded 1"}
+[0026.08] CoopTest: {"event":"wait","tag":"A","wait":"Loaded","result":"met"}
+[0027.08] CoopTest: {"event":"step","tag":"A","step":5,"cmd":"@squad 4"}
+[0028.08] CoopTest: {"event":"step","tag":"A","step":6,"cmd":"@tagsquad"}
+[0029.08] CoopTest: {"event":"step","tag":"A","step":7,"cmd":"@tags"}
+[0030.08] CoopTest: {"event":"step","tag":"A","step":8,"cmd":"@sendfp"}
+[0031.08] CoopTest: {"event":"step","tag":"A","step":9,"cmd":"@save"}
+[0031.08] CoopHarness: save slot=480 frames=229 fp=t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2137.fac19#2174.tech20#303.squad4.ahq:2AF8E412.ch:702FB02C.res:2A4DDEA4.ca:C799ED87.ms:A55D0230.obj:B815EAF2.bm:31D690F7.sol:3609DBB0
+[0031.14] CoopHarness: save done slot=480 ok=true
+[0032.09] CoopTest: {"event":"wait","tag":"A","wait":"Save","result":"met"}
+[0033.09] CoopTest: {"event":"step","tag":"A","step":10,"cmd":"@quit"}
+[0033.09] CoopTest: {"event":"done","tag":"A","steps":11}

@@ -1,0 +1,15 @@
+# copied from lab run 20261129-082019-test_bighistory_guestquits-eaj8ug_8/Launch-A.log: the lines matching /Wrote entire history|history transfer|NetComeGo: Close IpNet|growhistory: history|\"cmd\":\"@hostcoop/
+[0015.65] Log: ######### UXComGameStateNetworkManager::SendHistory   eGDT_History(1) ######### Wrote entire history to network queue: 337.60 kb (116 states)
+[0015.67] Log: ######### UXComGameStateNetworkManager::SendHistory   eGDT_History(1) ######### Wrote entire history to network queue: 394.62 kb (126 states)
+[0019.16] Log: ######### UXComGameStateNetworkManager::SendHistory   eGDT_History(1) ######### Wrote entire history to network queue: 11033.88 kb (2126 states)
+[0021.02] Log: ######### UXComGameStateNetworkManager::SendHistory   eGDT_History(1) ######### Wrote entire history to network queue: 12356.98 kb (2374 states)
+[0021.02] CoopContent: growhistory: history 12356 KB, was 337 KB; 22575 units added; frames=2374
+[0022.22] CoopTest: {"event":"step","tag":"A","step":3,"cmd":"@hostcoop 7778"}
+[0027.76] Log: ######### UXComGameStateNetworkManager::SendHistory   eGDT_History(1) ######### Wrote entire history to network queue: 12632.58 kb (2483 states)
+[0027.76] CoopHandoff: history transfer: 21276 pieces, in batches of 512
+[0030.72] NetComeGo: Close IpNetDriverSteamworks_0 IpNetConnectionSteamworks_0 127.0.0.1:61317 11/29/26 08:20:52
+[0030.72] CoopHandoff: history transfer dropped: a connection closed; 19228 pieces held, 0 of them queued again, 0 released pieces removed from the queue
+[0030.72] CoopHandoff: host: the campaign history transfer was dropped: it goes out again to the guests still connected
+[0032.90] Log: ######### UXComGameStateNetworkManager::SendHistory   eGDT_History(1) ######### Wrote entire history to network queue: 12632.58 kb (2483 states)
+[0032.90] CoopHandoff: history transfer: 21276 pieces, in batches of 512
+[0060.74] CoopHandoff: history transfer done: 21276 pieces in 42 batches, 28.0252 s; 0 pieces queued meanwhile went after it

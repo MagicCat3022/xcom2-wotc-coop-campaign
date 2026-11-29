@@ -1,0 +1,17 @@
+# copied from lab run 20261127-195530-test_bighistory_join-2p0v577j/Launch-A.log: the lines matching /CoopTest: /
+[0008.01] CoopTest: {"event":"ready","tag":"A","step":0,"map":"XPACK_Shell_Intro"}
+[0009.01] CoopTest: {"event":"step","tag":"A","step":0,"cmd":"@joingate 1"}
+[0011.01] CoopTest: {"event":"step","tag":"A","step":1,"cmd":"@newcampaign"}
+[0011.55] CoopTest: {"event":"ready","tag":"A","step":2,"map":"Avenger_Root"}
+[0015.06] CoopTest: {"event":"step","tag":"A","step":2,"cmd":"@waitstrategy"}
+[0016.38] CoopTest: {"event":"step","tag":"A","step":3,"cmd":"@growhistory 800"}
+[0018.06] CoopTest: {"event":"step","tag":"A","step":4,"cmd":"@watchqueue 120"}
+[0019.06] CoopTest: {"event":"step","tag":"A","step":5,"cmd":"@hostcoop 7778"}
+[0020.07] CoopTest: {"event":"step","tag":"A","step":6,"cmd":"@waitconn"}
+[0021.07] CoopTest: {"event":"wait","tag":"A","wait":"Conn","result":"met"}
+[0022.07] CoopTest: {"event":"step","tag":"A","step":7,"cmd":"@waitloaded 1"}
+[0202.07] CoopTest: {"event":"wait","tag":"A","wait":"Loaded","result":"timeout"}
+[0205.07] CoopTest: {"event":"step","tag":"A","step":8,"cmd":"@sendfp"}
+[0206.07] CoopTest: {"event":"step","tag":"A","step":9,"cmd":"@histinfo"}
+[0206.07] CoopTest: {"event":"hist","tag":"A","frames":320,"index":319,"fp":"t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2133.fac19#2170.tech20#301.squad4"}
+[0206.07] CoopTest: {"event":"done","tag":"A","steps":10}

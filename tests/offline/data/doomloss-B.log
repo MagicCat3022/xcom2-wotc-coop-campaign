@@ -1,0 +1,18 @@
+# copied from lab run 20261128-091924-test_doomloss-crtt27ff/Launch-B.log: the lines matching /CoopTest: /
+[0011.02] CoopTest: {"event":"ready","tag":"B","step":0,"map":"XPACK_Shell_Intro"}
+[0012.01] CoopTest: {"event":"step","tag":"B","step":0,"cmd":"@connect 127.0.0.1 7778"}
+[0013.02] CoopTest: {"event":"step","tag":"B","step":1,"cmd":"@waitstrategy"}
+[0023.21] CoopTest: {"event":"ready","tag":"B","step":1,"map":"Avenger_Root"}
+[0026.79] CoopTest: {"event":"step","tag":"B","step":1,"cmd":"@waitstrategy"}
+[0027.90] CoopTest: {"event":"step","tag":"B","step":2,"cmd":"@waitsynced"}
+[0032.37] CoopTest: {"event":"wait","tag":"B","wait":"Synced","result":"met"}
+[0033.38] CoopTest: {"event":"step","tag":"B","step":3,"cmd":"@finale"}
+[0096.44] CoopTest: {"event":"ready","tag":"B","step":3,"map":"XPACK_Shell_Intro"}
+[0097.27] CoopTest: {"event":"step","tag":"B","step":3,"cmd":"@finale"}
+[0111.84] CoopTest: {"event":"ready","tag":"B","step":3,"map":"Avenger_Root"}
+[0115.76] CoopTest: {"event":"step","tag":"B","step":3,"cmd":"@finale"}
+[0129.63] CoopTest: {"event":"ready","tag":"B","step":3,"map":"XPACK_Shell_Intro"}
+[0130.90] CoopTest: {"event":"ready","tag":"B","step":3,"map":"XPACK_Shell_Intro"}
+[0130.94] CoopTest: {"event":"step","tag":"B","step":3,"cmd":"@finale"}
+[0131.82] CoopTest: {"event":"wait","tag":"B","wait":"Finale","result":"met"}
+[0131.82] CoopTest: {"event":"done","tag":"B","steps":4}

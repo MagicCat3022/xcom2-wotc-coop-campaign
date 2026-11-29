@@ -1,0 +1,18 @@
+# copied from lab run 20261129-094651-test_join-ji_brr8b/Launch-B.log: the lines matching /CoopTest: |the host gave us|compare received|match=|entering Avenger as mirror|CoopChat: |in sync/
+[0007.82] CoopTest: {"event":"ready","tag":"B","step":0,"map":"XPACK_Shell_Intro"}
+[0008.82] CoopTest: {"event":"step","tag":"B","step":0,"cmd":"@connect 127.0.0.1 7778"}
+[0009.82] CoopTest: {"event":"step","tag":"B","step":1,"cmd":"@waitstrategy"}
+[0011.78] CoopModCheck: compare received=2/2 match=true modsHash peer=91828433 mine=91828433 iniHash equal=true diff=
+[0011.80] CoopJoin: the host gave us player slot 1
+[0016.38] CoopTest: {"event":"ready","tag":"B","step":1,"map":"Avenger_Root"}
+[0016.47] CoopCampaign: entering Avenger as mirror, frames=224
+[0019.56] CoopTest: {"event":"step","tag":"B","step":1,"cmd":"@waitstrategy"}
+[0020.58] CoopTest: {"event":"step","tag":"B","step":2,"cmd":"@say hello from player 2"}
+[0020.58] CoopChat: chat Player 2: hello from player 2
+[0021.59] CoopTest: {"event":"step","tag":"B","step":3,"cmd":"@waitfp"}
+[0021.59] CoopCampaign: in sync remote=t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#302.squad4.ahq:78C30CFF.ch:62C418C1.res:9306F4AC.ca:B24557B9.ms:22194830.obj:1E2E21B3.bm:2802AE7A.sol:A12F2208 local=t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#302.squad4.ahq:78C30CFF.ch:62C418C1.res:9306F4AC.ca:B24557B9.ms:22194830.obj:1E2E21B3.bm:2802AE7A.sol:A12F2208
+[0023.29] CoopChat: chat Host: hello from the host
+[0026.59] CoopTest: {"event":"wait","tag":"B","wait":"FP","result":"met"}
+[0027.59] CoopTest: {"event":"step","tag":"B","step":4,"cmd":"@histinfo"}
+[0027.59] CoopTest: {"event":"hist","tag":"B","frames":225,"index":224,"fp":"t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#302.squad4.ahq:78C30CFF.ch:62C418C1.res:9306F4AC.ca:B24557B9.ms:22194830.obj:1E2E21B3.bm:2802AE7A.sol:A12F2208"}
+[0027.59] CoopTest: {"event":"done","tag":"B","steps":5}

@@ -1,0 +1,23 @@
+# copied from lab run 20261129-094651-test_join-ji_brr8b/Launch-A.log: the lines matching /CoopTest: |partner joined|checking mods|peer says lists|mods match|CoopChat: |in sync/
+[0007.27] CoopTest: {"event":"ready","tag":"A","step":0,"map":"TLP_Shell_Skyranger"}
+[0009.43] CoopTest: {"event":"step","tag":"A","step":0,"cmd":"@newcampaign"}
+[0009.87] CoopTest: {"event":"ready","tag":"A","step":1,"map":"Avenger_Root"}
+[0012.81] CoopTest: {"event":"step","tag":"A","step":1,"cmd":"@waitstrategy"}
+[0013.99] CoopTest: {"event":"step","tag":"A","step":2,"cmd":"@hostcoop 7778"}
+[0014.48] CoopJoin: partner joined: waiting for its hello
+[0014.48] CoopJoin: checking mods before sending the campaign
+[0014.50] CoopJoin: partner joined: player slot 1 (wanted 1)
+[0014.50] CoopModCheck: peer says lists match=true
+[0014.50] CoopJoin: mods match: player 1 is in
+[0014.50] CoopJoin: mods match: sending the campaign history in 3 s
+[0014.99] CoopTest: {"event":"step","tag":"A","step":3,"cmd":"@waitconn"}
+[0015.99] CoopTest: {"event":"wait","tag":"A","wait":"Conn","result":"met"}
+[0016.99] CoopTest: {"event":"step","tag":"A","step":4,"cmd":"@waitloaded 1"}
+[0023.30] CoopChat: chat Player 2: hello from player 2
+[0025.00] CoopTest: {"event":"wait","tag":"A","wait":"Loaded","result":"met"}
+[0026.00] CoopTest: {"event":"step","tag":"A","step":5,"cmd":"@say hello from the host"}
+[0026.00] CoopChat: chat Host: hello from the host
+[0029.00] CoopTest: {"event":"step","tag":"A","step":6,"cmd":"@sendfp"}
+[0030.00] CoopTest: {"event":"step","tag":"A","step":7,"cmd":"@histinfo"}
+[0030.00] CoopTest: {"event":"hist","tag":"A","frames":225,"index":224,"fp":"t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#302.squad4.ahq:78C30CFF.ch:62C418C1.res:9306F4AC.ca:B24557B9.ms:22194830.obj:1E2E21B3.bm:2802AE7A.sol:A12F2208"}
+[0030.00] CoopTest: {"event":"done","tag":"A","steps":8}

@@ -1,0 +1,32 @@
+# copied from lab run 20261129-100928-test_saveload-48ww1e0z/Launch-A.log: the lines matching /CoopTest: |CoopHarness: load/
+[0008.08] CoopTest: {"event":"ready","tag":"A","step":0,"map":"XPACK_Shell_Intro"}
+[0009.27] CoopTest: {"event":"step","tag":"A","step":0,"cmd":"@port 7778"}
+[0011.27] CoopTest: {"event":"step","tag":"A","step":1,"cmd":"@loadfile save_Save 480"}
+[0011.27] CoopHarness: load slot=477 file=save_Save 480 time=11/29/2026 10:10
+[0011.35] CoopHarness: load read ok=true
+[0012.42] CoopTest: {"event":"ready","tag":"A","step":2,"map":"Avenger_Root"}
+[0012.45] CoopTest: {"event":"step","tag":"A","step":2,"cmd":"@waitstrategy"}
+[0015.65] CoopTest: {"event":"step","tag":"A","step":3,"cmd":"@histinfo"}
+[0015.65] CoopTest: {"event":"hist","tag":"A","frames":229,"index":228,"fp":"t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2137.fac19#2174.tech20#303.squad4.ahq:2AF8E412.ch:702FB02C.res:2A4DDEA4.ca:C799ED87.ms:A55D0230.obj:B815EAF2.bm:31D690F7.sol:3609DBB0"}
+[0016.66] CoopTest: {"event":"step","tag":"A","step":4,"cmd":"@waitguests 1"}
+[0027.66] CoopTest: {"event":"wait","tag":"A","wait":"Guests","result":"met"}
+[0028.66] CoopTest: {"event":"step","tag":"A","step":5,"cmd":"@tags"}
+[0029.67] CoopTest: {"event":"step","tag":"A","step":6,"cmd":"@sendfp"}
+[0030.67] CoopTest: {"event":"step","tag":"A","step":7,"cmd":"@spawnmission MissionSource_GuerillaOp Reward_Supplies"}
+[0032.67] CoopTest: {"event":"step","tag":"A","step":8,"cmd":"@launch MissionSource_GuerillaOp"}
+[0035.05] CoopTest: {"event":"ready","tag":"A","step":9,"map":"Plot_TUN_SubwayExit_Guerilla_TLE"}
+[0035.06] CoopTest: {"event":"step","tag":"A","step":9,"cmd":"@waittactical"}
+[0036.99] CoopTest: {"event":"step","tag":"A","step":10,"cmd":"@missionstart"}
+[0037.89] CoopTest: {"event":"step","tag":"A","step":11,"cmd":"@waitmyturn"}
+[0039.57] CoopTest: {"event":"cutscene","tag":"A","name":"X2Action_DropshipIntro:Intro C3 (4.1 s long)","after":"0.0","how":"matinee, CANCELMATINEE"}
+[0048.19] CoopTest: {"event":"wait","tag":"A","wait":"MyTurn","result":"met"}
+[0049.19] CoopTest: {"event":"step","tag":"A","step":12,"cmd":"@waitloaded 2"}
+[0050.19] CoopTest: {"event":"wait","tag":"A","wait":"Loaded","result":"met"}
+[0052.19] CoopTest: {"event":"step","tag":"A","step":13,"cmd":"@endturn"}
+[0053.19] CoopTest: {"event":"wait","tag":"A","wait":"EndTurn","result":"met"}
+[0054.19] CoopTest: {"event":"step","tag":"A","step":14,"cmd":"@waitmyturn"}
+[0065.19] CoopTest: {"event":"wait","tag":"A","wait":"MyTurn","result":"met"}
+[0066.20] CoopTest: {"event":"step","tag":"A","step":15,"cmd":"@sendfp"}
+[0067.20] CoopTest: {"event":"step","tag":"A","step":16,"cmd":"@histinfo"}
+[0067.20] CoopTest: {"event":"hist","tag":"A","frames":511,"index":510,"fp":"t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2137.fac19#2174.tech20#303.squad4.ahq:CD01980C.ch:702FB02C.res:94368980.ca:00000000.ms:316804A5.obj:B815EAF2.bm:31D690F7.sol:3609DBB0"}
+[0067.20] CoopTest: {"event":"done","tag":"A","steps":17}

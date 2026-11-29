@@ -1,0 +1,27 @@
+# copied from lab run 20261129-110627-test_georegions-hljtu8vh/Launch-B.log: lines 1505-1530
+[0156.59] CoopHarness: step 36 cmd=@openmission MissionSource_GuerillaOp
+[0156.59] CoopTest: {"event":"step","tag":"B","step":36,"cmd":"@openmission MissionSource_GuerillaOp"}
+[0156.59] CoopLaunch: openmission id=2343 source=MissionSource_GuerillaOp region=WorldRegion_EastAS avengerRegion=WorldRegion_EastAS requiresAvenger=false skyrangerTravel=true baton=false timescale=0 destination=25 avenger=landed skyranger=landed->362
+[0156.59] CoopCampaign: dropped frame without baton (Geoscape Pause): the history keeps the holder's clock
+[0156.59] ScriptWarning: Accessed None 'CenteredNavHelp'
+	UIStrategyMap Avenger_Root.TheWorld:PersistentLevel.UIStrategyMap_1
+	Function XComGame.UIStrategyMap:OnLoseFocus:018A
+[0156.59] CoopCampaign: local frame without baton: CC UIMission: Update Chosen Spawning Tags total=10
+[0156.59] CoopCampaign: local frame without baton: CC UIMission: UpdateMissionTacticalTags total=11
+[0156.59] CoopCampaign: local frame without baton: CC UIMission: AddMissionTacticalTags total=12
+[0156.59] ScriptWarning: Control reached the end of non-void function (make certain that all paths through the function 'return <value>'
+	X2DownloadableContentInfo_DLC_Day60 DLC_2.Default__X2DownloadableContentInfo_DLC_Day60
+	Function DLC_2.X2DownloadableContentInfo_DLC_Day60:ShouldUpdateMissionSpawningInfo:0096
+[0156.60] ScriptWarning: Control reached the end of non-void function (make certain that all paths through the function 'return <value>'
+	XComGameState_AlienRulerManager Transient.XComEngine_0:XComGameStateHistory_0.XComGameState_79191.XComGameState_AlienRulerManager_15565
+	Function DLC_2.XComGameState_AlienRulerManager:GetRulerLocatedAtMission:00AD
+[0156.60] CoopCampaign: local frame without baton: CC Update Cached Mission Data total=13
+[0156.60] CoopCampaign: local frame without baton: CC Trigger Event: On Shadow Chamber UI Display total=14
+[0156.60] CoopCampaign: local frame without baton: CC Trigger Objective Narrative Moment total=15
+[0156.60] CoopCampaign: local frame without baton: CC Sitrep Intro alert seen total=16
+[0156.60] ScriptWarning: Accessed None 'Screens'
+	XComHQPresentationLayer Avenger_Root.TheWorld:PersistentLevel.XComHQPresentationLayer_0
+	Function XComGame.XComHQPresentationLayer:OnMissionSelected:0080
+[0156.60] CoopLaunch: openmission top=UIAlert
+[0156.65] CoopCampaign: local frame without baton: CC New Popup Event total=17
+[0156.65] CoopRights: guest locked Launch on UIMission_GOps

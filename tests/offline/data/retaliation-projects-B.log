@@ -1,0 +1,12 @@
+# copied from lab run 20261129-113817-test_retaliation_projects-3hc20wz4/Launch-B.log: the lines matching /mark next part|objstate N_XP|room 3 swap|baton=mine|research started|construct 3|geotime alert=|spawnmission source=|"event":"done"/
+[0047.08] CoopHarness: step 4 cmd=@objstate N_XPFirstChosenLocated N_XPChosenLocated
+[0047.08] CoopTest: {"event":"step","tag":"B","step":4,"cmd":"@objstate N_XPFirstChosenLocated N_XPChosenLocated"}
+[0047.08] CoopObjective: objstate N_XPFirstChosenLocated=complete
+[0047.08] CoopObjective: objstate N_XPChosenLocated=in_progress
+[0049.08] CoopHarness: step 6 cmd=@mark next part
+[0049.08] CoopTest: {"event":"step","tag":"B","step":6,"cmd":"@mark next part"}
+[0049.08] CoopContent: mark next part
+[0053.30] CoopCampaign: room 3 swap AVG_Laboratory_A -> AVG_ER_A
+[0058.30] CoopCampaign: room 3 swap AVG_ER_A -> AVG_ER_BuildState_A
+[0066.11] CoopCampaign: baton=mine
+[0262.44] CoopTest: {"event":"done","tag":"B","steps":77}
