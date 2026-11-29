@@ -3,7 +3,10 @@
 # Env: XCOM2_SDK = "...\XCOM 2 War of the Chosen SDK"; COOP_WORKSPACE (holds locks\ and test-install).
 # The build compiles inside the SDK (Development\Src, XComGame\Script, XComGame\Mods), so one build runs at a
 # time on this PC: the build waits for locks\sdk.lock.
-param([string]$Config = "default", [string]$OutDir = "")
+# -ScriptTests builds the script test project instead (tests\script\WOTCCoopScriptTests, compiled with the mod's
+# source) into OutDir\WOTCCoopScriptTests, and copies every script package of the SDK into its Script folder
+# while the lock is held: coopkit.scriptunit runs the tests on that copy, never on the SDK's shared packages.
+param([string]$Config = "default", [string]$OutDir = "", [switch]$ScriptTests)
 $ErrorActionPreference = "Stop"
 if (-not $env:XCOM2_SDK -or -not $env:COOP_WORKSPACE) { throw "set XCOM2_SDK and COOP_WORKSPACE" }
 $repo = Split-Path $PSScriptRoot -Parent
@@ -25,10 +28,21 @@ try {
   $env:X2MBC_MODS_ROOT = (Resolve-Path $OutDir).Path
   # X2ModBuildCommon needs Windows PowerShell 5.1: under PowerShell 7 its package list holds full
   # paths (DirectoryInfo.ToString), and the copy of the compiled .u files fails.
-  & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass `
-    -File "$repo\.scripts\build.ps1" -srcDirectory $repo -sdkPath $env:XCOM2_SDK `
-    -gamePath "$env:COOP_WORKSPACE\clean-reference\XCom2-WarOfTheChosen" -config $Config
-  if ($LASTEXITCODE -ne 0) { throw "build failed ($LASTEXITCODE)" }
+  $common = @("-sdkPath", $env:XCOM2_SDK, "-gamePath", "$env:COOP_WORKSPACE\clean-reference\XCom2-WarOfTheChosen", "-config", $Config)
+  if ($ScriptTests) {
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass `
+      -File "$repo\.scripts\build.ps1" -srcDirectory "$repo\tests\script" @common -mod WOTCCoopScriptTests `
+      -include "$repo\WOTCCoopCampaign\Src"
+    if ($LASTEXITCODE -ne 0) { throw "build failed ($LASTEXITCODE)" }
+    Copy-Item "$env:XCOM2_SDK\XComGame\Script\*.u" "$OutDir\WOTCCoopScriptTests\Script" -Force
+    # the SDK keeps the mod's packages only, as after a build of the mod
+    Remove-Item -Recurse -Force "$env:XCOM2_SDK\XComGame\Script\WOTCCoopScriptTests.u", "$env:XCOM2_SDK\XComGame\Mods\WOTCCoopScriptTests",
+      "$env:XCOM2_SDK\Development\Src\WOTCCoopScriptTests" -ErrorAction SilentlyContinue
+  } else {
+    & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass `
+      -File "$repo\.scripts\build.ps1" -srcDirectory $repo @common
+    if ($LASTEXITCODE -ne 0) { throw "build failed ($LASTEXITCODE)" }
+  }
 } finally {
   $lock.Dispose()
 }

@@ -6,37 +6,49 @@ from pathlib import Path
 from coopkit.lab import MOD, FileLock
 
 REPO = Path(__file__).resolve().parent.parent
+SCRIPT_TESTS = "WOTCCoopScriptTests"
 
 
-def source_hash() -> str:
+def source_hash(roots: tuple[str, ...] = (MOD, ".scripts")) -> str:
     h = hashlib.sha256()
-    for root in (REPO / MOD, REPO / ".scripts"):
-        for p in sorted(root.rglob("*")):
+    for root in roots:
+        for p in sorted((REPO / root).rglob("*")):
             if p.is_file():
                 h.update(p.relative_to(REPO).as_posix().encode())
                 h.update(p.read_bytes())
     return h.hexdigest()
 
 
-def build_mod() -> Path:
-    """Returns the built package folder (<repo>\\.build\\Mods\\WOTCCoopCampaign)."""
-    out = REPO / ".build"
-    package = out / "Mods" / MOD
-    stamp = out / "source.sha256"
-    with FileLock(out / "build.lock"):
-        digest = source_hash()
+def _build(package: Path, stamp: Path, log: Path, roots: tuple[str, ...], args: list[str]) -> Path:
+    with FileLock(REPO / ".build" / "build.lock"):
+        digest = source_hash(roots)
         if package.exists() and stamp.exists() and stamp.read_text() == digest:
             return package
         stamp.unlink(missing_ok=True)
-        log = out / "build.log"
         with log.open("w", encoding="utf-8") as f:
             done = subprocess.run(
-                ["pwsh", "-NoProfile", "-File", str(REPO / "tools" / "build_mod.ps1"), "-OutDir", str(out / "Mods")],
+                ["pwsh", "-NoProfile", "-File", str(REPO / "tools" / "build_mod.ps1"), *args],
                 # a hidden console, shared by the Windows PowerShell and compiler processes the build starts
                 stdout=f, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW,
             )
         if done.returncode != 0:
-            tail = log.read_text(encoding="utf-8", errors="replace").splitlines()[-30:]
-            raise RuntimeError(f"build failed ({done.returncode}), {log}:\n" + "\n".join(tail))
+            lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+            errors = [line for line in lines if ": Error," in line]
+            raise RuntimeError(f"build failed ({done.returncode}), {log}:\n" + "\n".join(errors + lines[-30:]))
         stamp.write_text(digest)
         return package
+
+
+def build_mod() -> Path:
+    """Returns the built package folder (<repo>\\.build\\Mods\\WOTCCoopCampaign)."""
+    out = REPO / ".build"
+    return _build(out / "Mods" / MOD, out / "source.sha256", out / "build.log", (MOD, ".scripts"),
+                  ["-OutDir", str(out / "Mods")])
+
+
+def build_script_tests() -> Path:
+    """Returns <repo>\\.build\\ScriptMods\\WOTCCoopScriptTests, the script tests compiled with the mod's source. Its
+    Script folder holds every script package the test commandlet loads, copied from the SDK in the same build."""
+    out = REPO / ".build"
+    return _build(out / "ScriptMods" / SCRIPT_TESTS, out / "scripttests.sha256", out / "scripttests.log",
+                  (MOD, ".scripts", "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
