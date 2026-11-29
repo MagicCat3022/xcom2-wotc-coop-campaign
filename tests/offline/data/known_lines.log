@@ -18,3 +18,5 @@
 [0019.39] XCom_Net: UXComGameStateNetworkManager::ReceiveData - Found Out of Order Data @ 1148, removing this data! InGameData(DataIdx).GameDataType=1  InGameData(Index).GameDataType=1  InGameData(DataIdx).HistoryIndex=-2  InGameData(Index).HistoryIndex=-2  InGameData(DataIdx).OrderIndex=1147  InGameData(Index).OrderIndex=1150
 # 20261127-205026-test_joinmismatch[avenger]-32n44mlr/Launch-B.log line 775
 [0018.78] CoopJoin: the host refused the join: mods differ:  +CoopDummyMod
+# 20261129-124911-test_soak40_solo-nsulr_u8/Launch-A.log line 21565
+[2047.39] Error: Redscreen: Action X2Action_PlayMatinee Plot_SLM_Guerilla_MdObj_Overpass.TheWorld:PersistentLevel.X2Action_PlayMatinee_1 detected a time out, which will likely result in a hang! Use X2DebugVisualizers to inspect the visualization tree and locate the timed-out action.

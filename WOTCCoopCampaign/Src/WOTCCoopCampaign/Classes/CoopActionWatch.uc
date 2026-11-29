@@ -2,7 +2,8 @@
 //  FILE:    CoopActionWatch.uc
 //  PURPOSE: Test probe ("@actionwatch SECONDS"): for that long, polls 5 times a second and logs each visualization
 //           action class (X2Action is an actor) and each cinematic actor the first time it appears on this
-//           machine, so a test can tell whether a story moment (a narrative, a matinee) played here.
+//           machine, so a test can tell whether a story moment (a narrative, a matinee) played here. Each matinee
+//           action also logs where it came from (LogMatinee).
 //---------------------------------------------------------------------------------------
 class CoopActionWatch extends Actor;
 
@@ -27,13 +28,17 @@ function Note(Actor A, string Kind)
 
 	C = A.Class.Name;
 	// story and movement actions: every new instance, with its time (the others: the first of each class)
-	if (C == 'X2Action_PlayNarrative' || C == 'X2Action_PlayMatinee' || C == 'X2Action_CameraFade' || C == 'X2Action_Interact'
+	if (C == 'X2Action_PlayNarrative' || X2Action_PlayMatinee(A) != none || C == 'X2Action_CameraFade' || C == 'X2Action_Interact'
 		|| C == 'X2Action_MoveBegin' || C == 'X2Action_StartCinescriptCamera')
 	{
 		if (SeenKey.Find(A) == INDEX_NONE)
 		{
 			SeenKey.AddItem(A);
 			`log("actionwatch instance" @ C @ "(" $ A.Name $ ")",, 'CoopContent');
+			if (X2Action_PlayMatinee(A) != none)
+			{
+				LogMatinee(X2Action_PlayMatinee(A));
+			}
 		}
 	}
 	if (Seen.Find(C) != INDEX_NONE)
@@ -42,6 +47,49 @@ function Note(Actor A, string Kind)
 	}
 	Seen.AddItem(A.Class.Name);
 	`log("actionwatch saw" @ Kind @ A.Class.Name @ "(" $ A.Name $ ")",, 'CoopContent');
+}
+
+// The history frames before the action's own (a kismet frame names its op: "Kismet: SeqAct_..."), and for each
+// matinee it plays, the events of that matinee's kismet sequence: trigger count, activation time (WorldInfo.TimeSeconds,
+// logged here as now=) and the actors that triggered it.
+function LogMatinee(X2Action_PlayMatinee Action)
+{
+	local XComGameStateHistory History;
+	local XComGameStateContext Context;
+	local SeqAct_Interp Matinee;
+	local SequenceObject Obj;
+	local SequenceEvent Evt;
+	local int Frame, Index;
+
+	History = `XCOMHISTORY;
+	Context = Action.StateChangeContext;
+	Frame = Context.AssociatedState != none ? Context.AssociatedState.HistoryIndex : -1;
+	`log("actionwatch matinee" @ Action.Name @ "frame=" $ Frame @ "chain=" $ Context.EventChainStartIndex
+		@ "now=" $ WorldInfo.TimeSeconds,, 'CoopContent');
+	for (Index = Max(0, Frame - 12); Index <= Frame; Index++)
+	{
+		`log("actionwatch matinee frame" @ Index $ ":" @ History.GetGameStateFromHistory(Index).GetContext().SummaryString(),, 'CoopContent');
+	}
+	foreach Action.Matinees(Matinee)
+	{
+		if (Matinee == none)
+		{
+			continue;
+		}
+		`log("actionwatch matinee plays" @ Matinee.ObjComment @ PathName(Matinee),, 'CoopContent');
+		foreach Matinee.ParentSequence.SequenceObjects(Obj)
+		{
+			Evt = SequenceEvent(Obj);
+			if (Evt != none)
+			{
+				`log("actionwatch matinee event" @ PathName(Evt)
+					@ "name=" $ (SeqEvent_RemoteEvent(Evt) != none ? string(SeqEvent_RemoteEvent(Evt).EventName) : "-")
+					@ "triggers=" $ Evt.TriggerCount @ "at=" $ Evt.ActivationTime
+					@ "enabled=" $ class'CoopHarness'.static.BoolStr(Evt.bEnabled)
+					@ "originator=" $ PathName(Evt.Originator) @ "instigator=" $ PathName(Evt.Instigator),, 'CoopContent');
+			}
+		}
+	}
 }
 
 function Poll()

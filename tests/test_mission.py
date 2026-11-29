@@ -228,3 +228,44 @@ def test_story_objectives(play):
               "objlisteners T1_M3_S0_RecoverCodexBrain PostMissionLoot registered=true"],
     }, forbid={"A": ["registered=false"], "B": ["Accessed None 'PRES'", "registered=false"]},
         match={"B": [r"useability SKULLJACKAbility source=\d+ .*submitted=true"]}, also=also)
+
+
+# A kismet game state finds its sequence op by name in the plot's package, which holds every parcel level. On a
+# SabotageTransmitter mission, the transmitter's start matinee (BP_PsionicTransmitter's SeqAct_PlayGameStateMatinee_0)
+# can resolve to the op of that name in the Slums parcel md_Propaganda_Park_01: a level designer's test shot,
+# "statuecam" (14 s), with no base actor. X2Action_PlayMatinee gives a matinee a camera only when it has a base, and
+# advances it (UpdateMatinee) only through that camera, so without CoopAction_PlayMatinee, which stops such a matinee
+# at once, the action never ends and the first turn never comes. The forcing steps make the mission of the hangs the
+# soaks met: a SabotageTransmitter Guerrilla Op on Plot_SLM_Guerilla_MdObj_Overpass, its layout trying the park parcel
+# first. @actionwatch logs each matinee's kismet frames and the events of its sequence.
+PARK = ["1|@forcemission SabotageTransmitter", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
+        "1|@forceplot Plot_SLM_Guerilla_MdObj_Overpass", "1|@forceparcel md_Propaganda_Park_01",
+        "2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@actionwatch 300", "1|@missionstart"]
+PARK_MATINEE = "actionwatch matinee plays statuecam"
+MATINEE_STOPPED = "has no camera: stopped without playing"
+MATINEE_TIMEOUT = "detected a time out, which will likely result in a hang!"
+
+
+def assert_park_matinee(result, key: str) -> None:
+    """The forced layout put the park parcel on the map: its matinee started on this copy."""
+    assert PARK_MATINEE in result.logs[key], f"{result.outdir}: {key} started no statuecam matinee"
+
+
+def test_parkmatinee_solo(play):
+    # single player with the mod loaded: the first turn comes
+    result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@squad 4"] + PARK
+                                 + ["1|@waitmyturn", "1|@histinfo"]}, timeout=900))
+    result.check({"A": [MATINEE_STOPPED]}, forbid={"A": [MATINEE_TIMEOUT]})
+    assert_park_matinee(result, "A")
+
+
+def test_parkmatinee(play):
+    # co-op: the host's first turn, then the guest's on the same map
+    result = play(Scenario({
+        "A": HOST + ["1|@squad 4", "1|@tagsquad"] + PARK + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
+                                                           "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@actionwatch 300", "1|@waitmyturn", "2|@endturn", "1|@waitfp 600",
+                      "1|@histinfo"],
+    }, timeout=1500))
+    result.check({"A": [MATINEE_STOPPED]}, forbid={"A": [MATINEE_TIMEOUT], "B": [MATINEE_TIMEOUT]})
+    assert_park_matinee(result, "A")
