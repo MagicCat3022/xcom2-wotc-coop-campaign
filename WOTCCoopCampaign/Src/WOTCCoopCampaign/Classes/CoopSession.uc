@@ -2,10 +2,10 @@
 //  FILE:    CoopSession.uc
 //  PURPOSE: Co-op state shared by both players for the whole game session.
 //           Strategy sync, first version: the player holding the baton is the authority;
-//           the frames it adds to the history are sent to the partner in batches as merge
-//           game states, each announced by "CoopAlign" with a fingerprint of the campaign
-//           (Fingerprint) so the receiver can detect divergence. The baton moves on request
-//           (see BatonEpoch).
+//           the frames it adds to the history, and the objects the game changes outside a
+//           frame (SweepInPlace), are sent to the partner in batches as merge game states,
+//           each announced by "CoopAlign" with a fingerprint of the campaign (Fingerprint)
+//           so the receiver can detect divergence. The baton moves on request (see BatonEpoch).
 //           A plain Object kept alive by the network manager's and history's delegate
 //           arrays (delegates bound to Actors would leak the World across map loads).
 //---------------------------------------------------------------------------------------
@@ -38,6 +38,11 @@ var config int BatchFrames;
 var config bool bFlushScheduled;
 var config bool bGrantAfterFlush;     // a grant waits for a save to finish (GrantBaton)
 const BatchDelaySeconds = 0.2;
+
+// The holder's objects of the fingerprint's parts and their hashes (CoopFingerprint.ObjectIDs/ObjectHashes) as its
+// last batch left them (SweepInPlace)
+var config array<int> SweepIDs;
+var config array<int> SweepHashes;
 
 var config int AlignTarget;          // frame the next merge should land in (AlignHistory)
 
@@ -136,6 +141,7 @@ static function SetBaton(bool bHolder)
 		default.bRequestSent = false;
 		default.bRequestQueued = false;
 		class'CoopEditGate'.static.CloseWaitDialog();
+		SweepInPlace(true);
 	}
 }
 
@@ -337,6 +343,7 @@ static function FlushBatch()
 	local XComGameState_BaseObject StateObject;
 	local array<byte> AlignParams;
 	local int ObjectID, Frames;
+	local string Fp;
 
 	default.bFlushScheduled = false;
 	if (InTactical())
@@ -390,6 +397,10 @@ static function FlushBatch()
 		}
 		default.bMergeInFlight = false;
 	}
+	if (default.bHasBaton)
+	{
+		SweepInPlace();
+	}
 	if (default.BatchObjects.Length == 0)
 	{
 		default.BatchFrames = 0;
@@ -431,14 +442,64 @@ static function FlushBatch()
 	default.bApplyingRemote = false;
 	// the partner pads its history first, so the merge lands in the batch's frame number,
 	// after every frame its versions can name (AlignHistory); it checks our fingerprint after the merge
+	Fp = Fingerprint();
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(History.GetCurrentHistoryIndex(), AlignParams);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Fingerprint(), AlignParams);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Fp, AlignParams);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopAlign", AlignParams);
 	`XCOMNETMANAGER.SendMergeGameState(History.GetGameStateFromHistory(-1));
 	default.bMergeInFlight = true;
 	default.MergeSentTime = Now();
 	RescheduleFlush(); // polls for the ack, then sends what collected meanwhile
-	`log("sent batch of" @ Frames @ "frames," @ Batch.GetNumGameStateObjects() @ "objects, fp=" $ Fingerprint(),, 'CoopCampaign');
+	`log("sent batch of" @ Frames @ "frames," @ Batch.GetNumGameStateObjects() @ "objects, fp=" $ Fp,, 'CoopCampaign');
+}
+
+// The holder: every object of the fingerprint's parts (CoopFingerprint) whose hash differs from the snapshot joins the
+// batch, and the snapshot takes the new hashes. The batch holds only the objects of frames (OnNewGameState), and the
+// base game changes some objects in place, on the version the history holds:
+// XComGameState_WorldRegion.AttemptMeetChosen meets a Chosen and completes N_XPFirstChosenLocated on contact with
+// the Chosen's region; X2StrategyElement_DefaultMissionSources.RetaliationOnExpire completes that objective;
+// XComGameState_CovertAction.StartAction takes the items of its soldiers. Such a change reaches the partner only in
+// this batch. A hash can also move with another object (Alien HQ's doom counts its facilities' doom); that object
+// goes along unchanged. bSnapshotOnly: the snapshot alone, when the partner has every change (the baton taken after
+// the partner's batches, a whole history sent).
+static function SweepInPlace(optional bool bSnapshotOnly)
+{
+	local XComGameStateHistory History;
+	local CoopFingerprint Fp;
+	local XComGameState_BaseObject StateObject;
+	local int i, j, Shift, ID;
+
+	Fp = new class'CoopFingerprint';
+	Fp.Parts();
+	if (!bSnapshotOnly && default.SweepIDs.Length > 0)
+	{
+		History = `XCOMHISTORY;
+		Shift = 0;
+		for (i = 0; i < Fp.ObjectIDs.Length; i++)
+		{
+			ID = Fp.ObjectIDs[i];
+			// the parts keep their order between passes; Shift follows the objects added or removed since the snapshot
+			j = i + Shift;
+			if (j < 0 || j >= default.SweepIDs.Length || default.SweepIDs[j] != ID)
+			{
+				j = default.SweepIDs.Find(ID);
+				if (j == INDEX_NONE)
+				{
+					continue; // a new object, in the batch with its frame
+				}
+				Shift = j - i;
+			}
+			if (default.SweepHashes[j] == Fp.ObjectHashes[i] || default.BatchObjects.Find(ID) != INDEX_NONE)
+			{
+				continue;
+			}
+			default.BatchObjects.AddItem(ID);
+			StateObject = History.GetGameStateForObjectID(ID);
+			`log("hash changed outside the batch's frames, sent:" @ ID @ StateObject.Class.Name @ StateObject.GetMyTemplateName(),, 'CoopCampaign');
+		}
+	}
+	default.SweepIDs = Fp.ObjectIDs;
+	default.SweepHashes = Fp.ObjectHashes;
 }
 
 // A merged object version keeps the sender's PreviousHistoryFrameIndex (the history frame

@@ -300,6 +300,25 @@ def test_retaliation_expiry(play):
     }, match={"A": [r"spawnmission source=MissionSource_Retaliation .* expires=true"]})
 
 
+def test_chosen_contact(play):
+    # The host activates the Chosen and contacts a region that an unmet Chosen controls. The contact meets that Chosen
+    # and, as N_XPFirstChosenLocated is in progress (a cheat start has it from the first day), completes that objective
+    # (XComGameState_WorldRegion.AttemptMeetChosen). The guest gets both from the host's merges.
+    obj = "@objstate N_XPFirstChosenLocated N_XPChosenLocated"
+    result = play(Scenario({
+        "A": HOST + ["1|ActivateChosen", "1|" + obj, "1|@contactchosen", "1|" + obj, "1|@chosenstate", "1|@sendfp",
+                     "1|@histinfo"],
+        "B": GUEST + ["1|@waitfp", "1|" + obj, "1|@chosenstate", "1|@histinfo"],
+    }))
+    contact = re.search(r"contactchosen region=\S+ chosen=(\S+) met=true", result.logs["A"])
+    also = [] if not contact or f"chosenstate {contact.group(1)} met=true" in result.logs["B"] else \
+        [f"B: {contact.group(1)} not met"]
+    result.check({
+        "A": ["objstate N_XPFirstChosenLocated=in_progress", "objstate N_XPFirstChosenLocated=complete"],
+        "B": ["objstate N_XPFirstChosenLocated=complete"],
+    }, match={"A": [r"contactchosen region=\S+ chosen=\S+ met=true"]}, also=also)
+
+
 def screen_lookup_warnings(logs):
     # "Accessed None 'Screens'": a lookup of a screen by its exact class found none (UIScreenStack.GetScreen). The
     # game's own UIStrategyScreenListener logs a few while the Avenger loads, before its HUD exists.
