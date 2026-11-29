@@ -209,10 +209,10 @@ def test_doomloss(play):
     # (test_mission.test_missionend keeps a movie the guest's connection outlasts); the lost campaign reaches the
     # guest's Avenger as a merged frame; both play the end sequence, the guest without reconnecting after the host
     # has left.
-    host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@histinfo", "2|@finale"]
-    # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign; its
-    # fingerprint is the one both shared before the loss (the loss changes none of its fields)
-    guest = GUEST + ["1|@waitsynced", "1|@histinfo", "1|@finale"]
+    host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@sendfp", "1|@histinfo", "2|@finale"]
+    # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign. The wide
+    # fingerprint covers the alien HQ's victory, so the runner compares the one after the loss (@sendfp / @waitfp)
+    guest = GUEST + ["1|@waitsynced", "1|@waitcampaignover 300", "1|@waitfp", "1|@histinfo", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=1800))
     shots = collect_shots(result)
     end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
