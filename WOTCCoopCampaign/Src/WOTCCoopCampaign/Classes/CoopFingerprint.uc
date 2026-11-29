@@ -4,27 +4,35 @@
 //           campaign outside the XComHQ summary. Alien HQ with its Dark Events (doom, force level, Chosen
 //           activation), the Chosen (knowledge, met, monthly action), Resistance HQ with its factions (month,
 //           orders, influence), covert actions, mission sites, story objectives, the black market, and the
-//           soldiers (class, rank, HP, will, status, abilities, bonds).
+//           soldiers (class, rank, HP, will, status, abilities, bonds, items carried).
 //           Only values the baton holder's frames set are read. A machine also changes the campaign for its own
 //           screens (seen flags, narrative moments played, queued popups): on a watcher those frames stay local
 //           (CoopStrategyRuleset), so such values differ between two machines with the same campaign.
-//           Objects are hashed one by one and their hashes added, so the order of the history's object lists
-//           does not matter. With bDetail each object's values are kept as text too (@deepfp, CoopFingerprintSteps).
+//           Each object is hashed by itself: FNV-1a over its ObjectID and values, then the MurmurHash3 finalizer
+//           (Finish). A part's hash is the sum of its objects' hashes, so the order of the history's object lists
+//           does not matter, and a change of one object moves the sum by a value that a change of another object
+//           cancels only by a 1 in 2^32 chance. FNV-1a alone moves an object's hash by a small multiple of the
+//           prime when a small value changes, so two objectives changing state can cancel out.
+//           Every object's hash stays in ObjectIDs/ObjectHashes (CoopSession.SweepInPlace compares them between
+//           batches). With bDetail each object's values are kept as text too (@deepfp, CoopFingerprintSteps).
 //---------------------------------------------------------------------------------------
 class CoopFingerprint extends Object;
 
 // Raise when CoopSession.Fingerprint changes what it covers. coopkit.fixtures stores it with a fixture's fingerprint,
 // and test_fixture_join stops on a fixture stored with another format (it needs a refresh).
-const FORMAT = 2;
+const FORMAT = 3;
 
 const HASH_START = -2128831035;     // FNV-1a offset basis
 const HASH_PRIME = 16777619;
 
 var bool bDetail;
+var int ObjectID;                   // the object BeginObject started
 var int ObjectHash;
 var int PartHash;
 var string Entry;
 var array<string> Lines;            // with bDetail: the last part's objects as text, one entry each
+var array<int> ObjectIDs;           // every object hashed by this instance, and its hash
+var array<int> ObjectHashes;
 
 // ".ahq:<hash>.ch:<hash>...", 8 hex digits per part
 static function string Wide()
@@ -32,9 +40,14 @@ static function string Wide()
 	local CoopFingerprint Fp;
 
 	Fp = new class'CoopFingerprint';
-	return ".ahq:" $ ToHex(Fp.AlienPart()) $ ".ch:" $ ToHex(Fp.ChosenPart()) $ ".res:" $ ToHex(Fp.ResistancePart())
-		$ ".ca:" $ ToHex(Fp.CovertPart()) $ ".ms:" $ ToHex(Fp.MissionPart()) $ ".obj:" $ ToHex(Fp.ObjectivePart())
-		$ ".bm:" $ ToHex(Fp.BlackMarketPart()) $ ".sol:" $ ToHex(Fp.SoldierPart());
+	return Fp.Parts();
+}
+
+function string Parts()
+{
+	return ".ahq:" $ ToHex(AlienPart()) $ ".ch:" $ ToHex(ChosenPart()) $ ".res:" $ ToHex(ResistancePart())
+		$ ".ca:" $ ToHex(CovertPart()) $ ".ms:" $ ToHex(MissionPart()) $ ".obj:" $ ToHex(ObjectivePart())
+		$ ".bm:" $ ToHex(BlackMarketPart()) $ ".sol:" $ ToHex(SoldierPart());
 }
 
 function BeginPart()
@@ -43,25 +56,43 @@ function BeginPart()
 	Lines.Length = 0;
 }
 
-// Label: text for @deepfp only; the values added after it make the object's hash
-function BeginObject(string Label)
+// Label: text for @deepfp only; the ObjectID and the values added after it make the object's hash
+function BeginObject(int ID, string Label)
 {
+	ObjectID = ID;
 	ObjectHash = HASH_START;
-	Entry = Label;
+	Mix(ID);
+	if (bDetail)
+	{
+		Entry = ID @ Label;
+	}
 }
 
 function EndObject()
 {
-	PartHash += ObjectHash;
+	local int Hash;
+
+	Hash = Finish(ObjectHash);
+	PartHash += Hash;
+	ObjectIDs.AddItem(ObjectID);
+	ObjectHashes.AddItem(Hash);
 	if (bDetail)
 	{
-		Lines.AddItem(Entry);
+		Lines.AddItem(Entry @ "hash=" $ ToHex(Hash));
 	}
 }
 
 function Mix(int Value)
 {
 	ObjectHash = (ObjectHash ^ Value) * HASH_PRIME;
+}
+
+// MurmurHash3's 32-bit finalizer (fmix32): each input bit changes about half of the output bits
+static function int Finish(int Hash)
+{
+	Hash = (Hash ^ (Hash >>> 16)) * -2048144789;    // 0x85EBCA6B
+	Hash = (Hash ^ (Hash >>> 13)) * -1028477387;    // 0xC2B2AE35
+	return Hash ^ (Hash >>> 16);
 }
 
 function AddInt(string Key, int Value)
@@ -135,7 +166,7 @@ function int AlienPart()
 	AlienHQ = XComGameState_HeadquartersAlien(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien', true));
 	if (AlienHQ != none)
 	{
-		BeginObject("alienhq");
+		BeginObject(AlienHQ.ObjectID, "alienhq");
 		AddInt("doom", AlienHQ.GetCurrentDoom(true));    // pending doom is the doom meter's animation
 		AddInt("hqdoom", AlienHQ.Doom);
 		AddInt("forcelevel", AlienHQ.ForceLevel);
@@ -148,8 +179,7 @@ function int AlienPart()
 	}
 	foreach History.IterateByClassType(class'XComGameState_DarkEvent', DarkEvent)
 	{
-		BeginObject(DarkEvent.ObjectID @ DarkEvent.GetMyTemplateName());
-		Mix(DarkEvent.ObjectID);
+		BeginObject(DarkEvent.ObjectID, string(DarkEvent.GetMyTemplateName()));
 		AddInt("played", DarkEvent.TimesPlayed);
 		AddInt("succeeded", DarkEvent.TimesSucceeded);
 		AddInt("weight", DarkEvent.Weight);
@@ -166,8 +196,7 @@ function int ChosenPart()
 	BeginPart();
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_AdventChosen', Chosen)
 	{
-		BeginObject(Chosen.ObjectID @ Chosen.GetMyTemplateName());
-		Mix(Chosen.ObjectID);
+		BeginObject(Chosen.ObjectID, string(Chosen.GetMyTemplateName()));
 		AddBool("met", Chosen.bMetXCom);
 		AddBool("defeated", Chosen.bDefeated);
 		AddInt("knowledge", int(Chosen.CurrentKnowledgeLevel));
@@ -196,7 +225,7 @@ function int ResistancePart()
 	ResHQ = XComGameState_HeadquartersResistance(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersResistance', true));
 	if (ResHQ != none)
 	{
-		BeginObject("reshq");
+		BeginObject(ResHQ.ObjectID, "reshq");
 		AddInt("months", ResHQ.NumMonths);
 		AddDate("monthend", ResHQ.MonthIntervalEndTime);
 		AddRefs("orders", ResHQ.WildCardSlots);
@@ -207,7 +236,7 @@ function int ResistancePart()
 	Cache = XComGameState_ResourceCache(History.GetSingleGameStateObjectForClass(class'XComGameState_ResourceCache', true));
 	if (Cache != none)
 	{
-		BeginObject("supplydrop");
+		BeginObject(Cache.ObjectID, "supplydrop");
 		AddBool("needsscan", Cache.bNeedsScan);
 		AddInt("remaining", Cache.ResourcesRemainingInCache);
 		AddInt("nextscan", Cache.ResourcesToGiveNextScan);
@@ -216,8 +245,7 @@ function int ResistancePart()
 	}
 	foreach History.IterateByClassType(class'XComGameState_ResistanceFaction', Faction)
 	{
-		BeginObject(Faction.ObjectID @ Faction.GetMyTemplateName());
-		Mix(Faction.ObjectID);
+		BeginObject(Faction.ObjectID, string(Faction.GetMyTemplateName()));
 		AddBool("met", Faction.bMetXCom);
 		AddInt("influence", int(Faction.Influence));
 		AddInt("score", Faction.InfluenceScore);
@@ -235,8 +263,7 @@ function int CovertPart()
 	BeginPart();
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_CovertAction', Action)
 	{
-		BeginObject(Action.ObjectID @ Action.GetMyTemplateName());
-		Mix(Action.ObjectID);
+		BeginObject(Action.ObjectID, string(Action.GetMyTemplateName()));
 		AddBool("available", Action.bAvailable);
 		AddBool("started", Action.bStarted);
 		AddBool("completed", Action.bCompleted);
@@ -253,8 +280,7 @@ function int MissionPart()
 	BeginPart();
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
 	{
-		BeginObject(Mission.ObjectID @ Mission.Source);
-		Mix(Mission.ObjectID);
+		BeginObject(Mission.ObjectID, string(Mission.Source));
 		AddBool("available", Mission.Available);
 		AddBool("expiring", Mission.Expiring);
 		AddInt("doom", Mission.Doom);
@@ -270,8 +296,7 @@ function int ObjectivePart()
 	BeginPart();
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Objective', Objective)
 	{
-		BeginObject(Objective.ObjectID @ Objective.GetMyTemplateName());
-		Mix(Objective.ObjectID);
+		BeginObject(Objective.ObjectID, string(Objective.GetMyTemplateName()));
 		AddInt("state", int(Objective.ObjState));
 		EndObject();
 	}
@@ -288,7 +313,7 @@ function int BlackMarketPart()
 	Market = XComGameState_BlackMarket(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BlackMarket', true));
 	if (Market != none)
 	{
-		BeginObject("blackmarket");
+		BeginObject(Market.ObjectID, "blackmarket");
 		AddBool("open", Market.bIsOpen);
 		AddInt("appeared", Market.NumTimesAppeared);
 		AddInt("reserve", Market.SupplyReserve);
@@ -311,6 +336,7 @@ function int SoldierPart()
 	local StateObjectReference Ref;
 	local SCATProgression Ability;
 	local SoldierBond Bond;
+	local array<StateObjectReference> Items;
 
 	BeginPart();
 	History = `XCOMHISTORY;
@@ -326,8 +352,7 @@ function int SoldierPart()
 		{
 			continue;
 		}
-		BeginObject(Unit.ObjectID @ Repl(Unit.GetFullName(), " ", "_"));
-		Mix(Unit.ObjectID);
+		BeginObject(Unit.ObjectID, Repl(Unit.GetFullName(), " ", "_"));
 		AddText("class", string(Unit.GetSoldierClassTemplateName()));
 		AddInt("rank", Unit.GetSoldierRank());
 		AddInt("hp", int(Unit.GetCurrentStat(eStat_HP)));
@@ -347,6 +372,8 @@ function int SoldierPart()
 				AddInt("cohesion", Bond.Cohesion);
 			}
 		}
+		Items = Unit.InventoryItems;
+		AddRefs("items", Items);
 		EndObject();
 	}
 	return PartHash;

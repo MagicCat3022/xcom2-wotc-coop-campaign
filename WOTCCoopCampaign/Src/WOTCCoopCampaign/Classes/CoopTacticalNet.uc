@@ -122,6 +122,7 @@ static function HostSendCampaign()
 // whole history. A guest's history survives its trip through the main menu.
 static function SendWhole(string Kind)
 {
+	class'CoopSession'.static.SweepInPlace(true);
 	if (class'CoopLink'.default.bPartialResend && class'CoopLink'.default.WholeSendCount > 0)
 	{
 		RestoreBase("host");

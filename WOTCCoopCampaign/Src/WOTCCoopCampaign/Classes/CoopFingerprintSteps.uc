@@ -2,19 +2,33 @@
 //  FILE:    CoopFingerprintSteps.uc
 //  PURPOSE: Harness command @deepfp: the campaign fingerprint (CoopSession.Fingerprint), then each wide part's
 //           hash and the values it covers, one line per object (CoopFingerprint), so two copies' logs show
-//           which object differs. Result lines use the 'CoopFingerprint' tag.
+//           which object differs. @fpcost N computes the wide parts N times and logs the time they took
+//           (CoopSession.SweepInPlace computes them once per batch sent). Result lines use the 'CoopFingerprint' tag.
 //---------------------------------------------------------------------------------------
 class CoopFingerprintSteps extends Object;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
 {
-	local CoopFingerprint Fp;
-
-	if (!(Cmd ~= "deepfp"))
+	if (Cmd ~= "deepfp")
+	{
+		LogDeep();
+	}
+	else if (Left(Cmd, 7) ~= "fpcost ")
+	{
+		LogCost(int(Mid(Cmd, 7)));
+	}
+	else
 	{
 		return false;
 	}
+	return true;
+}
+
+static function LogDeep()
+{
+	local CoopFingerprint Fp;
+
 	`log("deepfp fp=" $ class'CoopSession'.static.Fingerprint(),, 'CoopFingerprint');
 	Fp = new class'CoopFingerprint';
 	Fp.bDetail = true;
@@ -26,7 +40,31 @@ static function bool Run(string Cmd)
 	LogPart(Fp, "obj", Fp.ObjectivePart());
 	LogPart(Fp, "bm", Fp.BlackMarketPart());
 	LogPart(Fp, "sol", Fp.SoldierPart());
-	return true;
+}
+
+// "fpcost passes=N objects=N totalms=N frames=N"; the clock counts whole milliseconds
+static function LogCost(int Passes)
+{
+	local CoopFingerprint Fp;
+	local int i, Start;
+
+	Start = NowMs();
+	for (i = 0; i < Passes; i++)
+	{
+		Fp = new class'CoopFingerprint';
+		Fp.Parts();
+	}
+	`log("fpcost passes=" $ Passes @ "objects=" $ Fp.ObjectIDs.Length @ "totalms=" $ (NowMs() - Start)
+		@ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopFingerprint');
+}
+
+// milliseconds since midnight, by the system clock
+static function int NowMs()
+{
+	local int Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec;
+
+	`XENGINE.GetSystemTime(Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec);
+	return ((Hour * 60 + Min) * 60 + Sec) * 1000 + MSec;
 }
 
 // Hash: the part's hash; its function has just filled Fp.Lines

@@ -4,7 +4,9 @@
 //           tests/test_mission.py::test_story_objectives. @objstate NAME... logs the state of each named objective;
 //           @objlisteners logs, for every objective in progress with a completion event, whether this machine's event
 //           manager has its listener on that event; @skipnarratives NAME... marks the narrative moments of the named
-//           objectives as played. Result lines use the 'CoopObjective' tag.
+//           objectives as played. @contactchosen contacts a region an unmet Chosen controls, and @chosenstate logs
+//           whether XCOM has met each Chosen (tests/test_strategy.py::test_chosen_contact). Result lines use the
+//           'CoopObjective' tag.
 //---------------------------------------------------------------------------------------
 class CoopObjectiveSteps extends Object;
 
@@ -32,6 +34,15 @@ static function bool Run(string Cmd)
 		// "@skipnarratives NAME..." (the baton holder): as the harness's cheat start does for the first mission's moments,
 		// so no story movie blocks the game (CIN_Welcome_Labs_Part2 runs 90 s when T1_M1_AutopsyACaptain starts)
 		SkipNarratives(SplitString(Mid(Cmd, 15), " ", true));
+	}
+	else if (Cmd ~= "contactchosen")
+	{
+		ContactChosenRegion();
+	}
+	else if (Cmd ~= "chosenstate")
+	{
+		// one line per Chosen, "chosenstate NAME met=<true|false>"
+		LogChosen();
 	}
 	else
 	{
@@ -95,6 +106,62 @@ static function SkipNarratives(array<string> Names)
 	}
 	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	`log("skipnarratives objectives=" $ Objectives @ "moments=" $ Moments,, 'CoopObjective');
+}
+
+// The baton holder: contact with the first region without contact that an unmet Chosen controls, as the HQ cheat
+// SetRegionResLevel makes it (XComGameState_WorldRegion.SetResistanceLevel, the call a finished contact scan makes),
+// without its popups. "met" is the Chosen's state in the history after the frame.
+static function ContactChosenRegion()
+{
+	local XComGameStateHistory History;
+	local XComGameState NewGameState;
+	local XComGameState_AdventChosen Chosen, Found;
+	local XComGameState_WorldRegion Region;
+	local StateObjectReference RegionRef;
+
+	History = `XCOMHISTORY;
+	foreach History.IterateByClassType(class'XComGameState_AdventChosen', Chosen)
+	{
+		if (Chosen.bMetXCom)
+		{
+			continue;
+		}
+		foreach Chosen.TerritoryRegions(RegionRef)
+		{
+			Region = XComGameState_WorldRegion(History.GetGameStateForObjectID(RegionRef.ObjectID));
+			if (Region != none && !Region.HaveMadeContact())
+			{
+				Found = Chosen;
+				break;
+			}
+		}
+		if (Found != none)
+		{
+			break;
+		}
+	}
+	if (Found == none)
+	{
+		`log("contactchosen: no region without contact that an unmet Chosen controls",, 'CoopObjective');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: contact a Chosen's region");
+	Region = XComGameState_WorldRegion(NewGameState.ModifyStateObject(class'XComGameState_WorldRegion', Region.ObjectID));
+	Region.SetResistanceLevel(NewGameState, eResLevel_Contact);
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	Found = XComGameState_AdventChosen(History.GetGameStateForObjectID(Found.ObjectID));
+	`log("contactchosen region=" $ Region.GetMyTemplateName() @ "chosen=" $ Found.GetMyTemplateName()
+		@ "met=" $ class'CoopHarness'.static.BoolStr(Found.bMetXCom),, 'CoopObjective');
+}
+
+static function LogChosen()
+{
+	local XComGameState_AdventChosen Chosen;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_AdventChosen', Chosen)
+	{
+		`log("chosenstate" @ Chosen.GetMyTemplateName() @ "met=" $ class'CoopHarness'.static.BoolStr(Chosen.bMetXCom),, 'CoopObjective');
+	}
 }
 
 // The listener XComGameState_Objective.StartObjective registers on the template's completion event.
