@@ -183,6 +183,7 @@ static function GrantBaton()
 {
 	local array<byte> Params;
 
+	class'CoopGeoWatch'.static.StopScan();
 	CommitClock(); // still the holder: the clock frame goes out before the grant
 	if (`ONLINEEVENTMGR.SaveInProgress())
 	{
