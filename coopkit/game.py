@@ -1,8 +1,11 @@
 """Start, script and stop test copies of the game.
 
-The game refuses a second instance while another holds the mutex "UnrealEngine3_<n>". Every copy started here
-has that handle closed inside it right after start (same user, no admin), under a machine-wide launch lock, so
-any number of copies from any runner can start one after the other.
+The first thing the game does is create the mutex "UnrealEngine3_8". When that mutex already exists, the game exits
+with code 1 before it opens its log (XCom2.exe WinMain, RVA 0xac04d0). Two kinds of process hold it: a copy of the
+game, until start() closes the handle inside it (same user, no admin), and the SDK's script compiler (XComGame.exe
+make, the same engine), for its whole run. start() runs under a machine-wide launch lock and the SDK lock that mod
+builds hold (tools\\build_mod.ps1), and starts the game only while the mutex does not exist, so any number of copies
+from any runner can start one after the other, between mod builds.
 """
 import ctypes
 import os
@@ -13,15 +16,21 @@ import time
 from ctypes import wintypes as w
 from pathlib import Path
 
+import psutil
+
 from coopkit import desktop
-from coopkit.lab import MOD, Copy, lock, workspace
+from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 
 # no -log: it opens a console window, and Launch.log is written without it. No -nosound: without an audio device
 # UINarrativeMgr.FinishConversation0 hits a None AudioComponent, the conversation never ends, and the next
 # X2Action_PlayNarrative stalls the visualizer (the host's turn never comes). The desktop helper mutes each copy.
 ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies"]
+MUTEX_NAME = "UnrealEngine3_8"
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
+# how long a start waits for a holder outside the lab's locks (a compile not run by build_mod.ps1, XCOM 2 started
+# from Steam) to let go of the mutex
+MUTEX_WAIT_SECONDS = 300
 # [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
 # the tests check game logic, not rendering
 LOW_GRAPHICS = {
@@ -37,11 +46,55 @@ _k32.OpenProcess.restype = w.HANDLE
 _k32.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
 _k32.DuplicateHandle.argtypes = [w.HANDLE, w.HANDLE, w.HANDLE, ctypes.POINTER(w.HANDLE), w.DWORD, w.BOOL, w.DWORD]
 _k32.CloseHandle.argtypes = [w.HANDLE]
+_k32.OpenMutexW.restype = w.HANDLE
+_k32.OpenMutexW.argtypes = [w.DWORD, w.BOOL, w.LPCWSTR]
 PROCESS_DUP_HANDLE, DUPLICATE_CLOSE_SOURCE = 0x40, 0x1
+SYNCHRONIZE, ERROR_FILE_NOT_FOUND = 0x100000, 2
 
 
-class ExitedAtStart(RuntimeError):
-    """The game process ended before it took its single-instance mutex."""
+class ExitedAtStart(LabFailure):
+    """The game process ended before start() closed its single-instance mutex."""
+
+
+class MutexHeld(LabFailure):
+    """The game's single-instance mutex existed for longer than a start waits for it."""
+
+
+def _mutex_exists() -> bool:
+    """The game's single-instance mutex exists: a game started now exits with code 1."""
+    handle = _k32.OpenMutexW(SYNCHRONIZE, False, MUTEX_NAME)
+    if handle:
+        _k32.CloseHandle(handle)
+        return True
+    # any other error (access denied, an object of another type under the name) fails the game's CreateMutexW too
+    return ctypes.get_last_error() != ERROR_FILE_NOT_FOUND
+
+
+def _mutex_holders() -> str:
+    """The running processes that can hold the mutex: the SDK's compiler, and a game outside the lab's copies (a copy
+    started here has its handle closed)."""
+    lab = str(workspace()).lower() + os.sep
+    found = [f"{p.info['name']} (pid {p.info['pid']}, {p.info['exe'] or 'path unknown'})"
+             for p in psutil.process_iter(["pid", "name", "exe"])
+             if (p.info["name"] or "").lower() == "xcomgame.exe"
+             or (p.info["name"] or "").lower() == "xcom2.exe" and not (p.info["exe"] or "").lower().startswith(lab)]
+    return ", ".join(found) or "no XComGame.exe, and no XCom2.exe outside the lab's copies"
+
+
+def _wait_for_mutex() -> None:
+    """Wait until the game's single-instance mutex does not exist. Under the SDK lock no mod build compiles, so a
+    holder is a process outside the lab's locks."""
+    deadline = time.monotonic() + MUTEX_WAIT_SECONDS
+    said = False
+    while _mutex_exists():
+        if time.monotonic() > deadline:
+            raise MutexHeld(f"{MUTEX_NAME} still exists after {MUTEX_WAIT_SECONDS} s, so no copy can start; "
+                            f"it can be held by: {_mutex_holders()}")
+        if not said:
+            print(f"lab: waiting: {MUTEX_NAME} exists, and a game started now exits with code 1; "
+                  f"it can be held by: {_mutex_holders()}", flush=True)
+            said = True
+        time.sleep(1)
 
 
 def _handle_exe() -> str:
@@ -126,7 +179,9 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool) -> None:
 
 
 def start(copy: Copy) -> subprocess.Popen:
-    with lock("launch"):
+    # the SDK lock: no mod build starts its compiler, which creates the same mutex, between the check and the close
+    with lock("launch"), lock("sdk"):
+        _wait_for_mutex()
         proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, f"-coopTag={copy.tag}"], cwd=copy.bin)
         desktop.tame(proc.pid, copy.slot)
         try:
@@ -134,7 +189,9 @@ def start(copy: Copy) -> subprocess.Popen:
             while time.monotonic() < deadline:
                 time.sleep(1)
                 if proc.poll() is not None:
-                    raise ExitedAtStart(f"{copy.tag} exited at start with code {proc.returncode}")
+                    cause = (f" before it opened its log: {MUTEX_NAME} existed (it can be held by: {_mutex_holders()})"
+                             if proc.returncode == 1 and not copy.log.exists() else f"; log: {copy.log}")
+                    raise ExitedAtStart(f"{copy.tag} exited at start with code {proc.returncode}{cause}")
                 out = subprocess.run(
                     [_handle_exe(), "-accepteula", "-nobanner", "-a", "-p", str(proc.pid), "UnrealEngine3_"],
                     capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
@@ -143,7 +200,7 @@ def start(copy: Copy) -> subprocess.Popen:
                 if m:
                     _close_remote_handle(proc.pid, int(m.group(1), 16))
                     return proc
-            raise RuntimeError(f"{copy.tag}: no UnrealEngine3 mutex within 60 s")
+            raise LabFailure(f"{copy.tag}: no {MUTEX_NAME} mutex within 60 s")
         except BaseException:
             stop(proc)
             raise
