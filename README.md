@@ -187,11 +187,18 @@ Build scripts: [X2ModBuildCommon](https://github.com/X2CommunityCore/X2ModBuildC
 ## Tests: several game copies on one PC
 
 ```powershell
-uv run pytest                       # every scenario, one at a time
-uv run pytest -n 2                  # two scenarios at once (two pairs of copies)
+uv run pytest                       # the default suite, two scenarios at once (two pairs of copies)
+uv run pytest -n 0                  # the default suite, one scenario at a time
 uv run pytest -k facility           # one scenario
+uv run pytest -m long               # the long runs, an hour or more each
+uv run pytest -m reference          # the single-player runs that co-op tests compare against
 ```
 
+- The default suite leaves out two marks: `long` (`test_soak40`, the late-game runs) and
+  `reference` (a single-player run of what a co-op test compares against, such as
+  `test_interrupt[solo]`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
+  scenarios; a worker with no tests left takes the waiting tests of a busy one
+  (`--dist worksteal`), so a long run holds up no queue of short ones.
 - The tests (`tests/`) build the mod once per source state and run scenarios through
   `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
@@ -210,7 +217,7 @@ uv run pytest -k facility           # one scenario
   mission's end movie, which plays while the Avenger loads.
   Each skip logs `cutscene skipped <name> after <s> s`. `Scenario(cutscenes=True)` keeps the cutscenes, for
   a test of what a cutscene does to the run: `test_missionend` (the guest's connection outlasts the
-  host's 98 s movie), `test_soak16` and `test_soak40` (a real campaign). In normal play nothing is
+  host's 98 s movie) and `test_soak40` (a real campaign). In normal play nothing is
   skipped: only the harness file a test run writes sets `bSkipCutscenes`.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, or a copy whose game exited before its last step. The runner then stops the
@@ -221,8 +228,10 @@ uv run pytest -k facility           # one scenario
   its campaign fingerprint equals the sender's).
 - Saved campaigns (fixtures) spare a test the hours of play a long campaign takes. A fixture
   is a host's save in `<workspace>\fixtures\<name>`, with `fixture.json` beside it (missions,
-  history size, frames, fingerprint, commit, date). `test_soak<N>` keeps `soak<N>` when it
-  passes; a newer run replaces it. `Scenario(fixtures={"A": name})` puts it in that copy's
+  history size, frames, fingerprint, commit, date). `test_soak4` and `test_soak40` keep
+  `soak4` and `soak40` when they pass; a newer run replaces it. `soak16` stays as it is:
+  `test_soak16` made it at commit 987f429, and the comment above `test_fixture_join` says how
+  to make it again. `Scenario(fixtures={"A": name})` puts it in that copy's
   SaveData before the launch, and the host loads it with `@loadfile {fixture}`.
   `test_fixture_join[<name>]` loads one, a new guest joins, and both play one more mission;
   it is skipped when the fixture does not exist. By hand:
@@ -252,9 +261,10 @@ uv run pytest -k facility           # one scenario
   ticket of a test process that ended counts no more. While `<workspace>\locks\HOLD` exists,
   no lease starts; the runs already going finish. A hold whose reason starts with `legacy:`
   stops only test processes from before the memory limits below.
-- The lab protects the PC it shares with you. At most two copies run at once
-  (`COOP_MAX_COPIES`; a three- or four-copy test fails at once below its count). A lease also
-  waits until Windows has the commit memory for its copies, 10 GB each
+- The lab protects the PC it shares with you. At most four copies, both pairs, run at once;
+  `COOP_MAX_COPIES` raises or lowers that limit, and a test with more copies than the limit
+  fails at once. A lease waits in the queue as long as the runs ahead of it take, which can
+  be hours. A lease also waits until Windows has the commit memory for its copies, 10 GB each
   (`COOP_COPY_COMMIT_GB`), plus 8 GB left for your own programs (`COOP_SPARE_COMMIT_GB`).
   Four copies beside other large programs once used up the machine's commit and crashed it.
 

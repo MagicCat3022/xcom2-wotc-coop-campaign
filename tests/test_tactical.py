@@ -41,7 +41,7 @@ def _interrupt_problems(label: str, before: dict, during: dict | None, after: li
     return found
 
 
-@pytest.mark.parametrize("mode", ["solo", "coop"])
+@pytest.mark.parametrize("mode", [pytest.param("solo", marks=pytest.mark.reference), "coop"])
 def test_interrupt(play, mode):
     # A soldier readies the Skirmisher's Interrupt in its owner's turn (SkirmisherInterruptInput). At the next alien
     # group's turn the host makes it interrupt that group as the game does when an enemy moves in its view:

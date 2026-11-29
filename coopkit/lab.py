@@ -128,9 +128,8 @@ POLL_SECONDS = 2
 # commit charge of a copy: 7-8 GB measured on the Avenger with a normal campaign, up to 12 GB with a 12 MB one;
 # COOP_COPY_COMMIT_GB overrides
 COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "10"))
-# copies running at once across every lease: two copies beside the user's own programs leave the machine usable;
-# four crashed it. COOP_MAX_COPIES raises it for a run the user allows (3-4 copy tests need it).
-MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "2"))
+# copies running at once across every lease: both pairs. COOP_MAX_COPIES raises or lowers it.
+MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "4"))
 # commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
 # other programs on the machine, not only itself
 SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "8"))
@@ -293,10 +292,10 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
 
 
 @contextmanager
-def lease(count: int, name: str, timeout: float = 3600):
+def lease(count: int, name: str, timeout: float | None = None):
     """Lease `count` copies (1-4), tagged A, B, C, D in order, for the run `name`. Waits its turn in the queue,
-    then until the copies are free. COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or
-    settings live on it)."""
+    then until the copies are free: without a timeout as long as that takes, since an older lease may run for hours.
+    COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or settings live on it)."""
     if not 1 <= count <= 4:
         raise ValueError(f"1 to 4 copies, not {count}")
     pinned = os.environ.get("COOP_PAIR")
@@ -328,7 +327,7 @@ def lease(count: int, name: str, timeout: float = 3600):
             if why != said:
                 print(f"lab: {why}", flush=True)
                 said = why
-            if time.monotonic() - start > timeout:
+            if timeout is not None and time.monotonic() - start > timeout:
                 raise TimeoutError(f"no free copies for {count} after {timeout:.0f} s: {why}")
             time.sleep(POLL_SECONDS)
     finally:
