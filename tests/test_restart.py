@@ -1,5 +1,6 @@
 """A game that stops and starts again: the host quits and loads its save, a guest's game dies during its own
-mission turn, guests quit on the Avenger and come back. A hosts, B (and C) join as guests.
+mission turn or on its way back from a mission, guests quit on the Avenger and come back. A hosts, B (and C) join as
+guests.
 
 The runner starts a copy's second process with Scenario(restart=...) once the first one has quit by itself
 ("@quit"), and with Scenario(rejoin=...) once it has killed the first one (like a crash).
@@ -87,6 +88,35 @@ def test_dropguest(play):
               "turn banner: YOUR TURN (player 1)"],
     }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0)], "B": [GUEST_GROUP_ACTIVE.format(1)]})
+
+
+def test_guestdies_return(play):
+    # The host wins the mission and goes back to the Avenger: it closes the connection for the return, and reopens it
+    # on the Avenger. The runner kills the guest right after that close (the guest's second closed connection; the
+    # first one is the host's close for the mission build), before the guest reconnects, and starts it again. The
+    # restarted game joins from the main menu and asks for its old slot (CoopGuestMemory); the host, waiting on the
+    # Avenger for the mission's guests, takes it as the mission's guest back and sends it the campaign at once
+    # (CoopLink.HostGuestJoined), without waiting out WaitForGuestsSeconds. Both end on the same campaign.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
+                                     "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitclosed 2"],
+    }, rejoin={
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1200))
+    first = result.logs.get("B1", "")
+    closed = first.find("the host is going back to the Avenger")
+    also = [f"B1: {line!r} after the host closed for the return: the guest died after it reconnected"
+            for line in ("guest: reconnected", "the host gave us player slot") if closed >= 0 and line in first[closed:]]
+    result.check({
+        "A": ["host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
+              "host: back on the Avenger: server reopened; waiting for guests [1]",
+              "host: guests back [1] of [1] : sending the campaign",
+              "guests have the campaign: telling them to enter the Avenger"],
+        "B1": ["the host is going back to the Avenger; the connection closes until it is there"],
+        "B": ["slot wanted=1", "the host gave us player slot 1", "entering Avenger as mirror"],
+    }, forbid={"A": ["host: stopped waiting for guests on the Avenger"], "B1": ["Accessed None 'PRES'"],
+               "B": ["Accessed None 'PRES'"]}, also=also)
 
 
 def test_guestrestart(play):

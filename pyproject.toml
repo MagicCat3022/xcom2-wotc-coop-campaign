@@ -16,5 +16,10 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-markers = ["long: runs for hours; deselected by default, selected with -m long"]
-addopts = "-m 'not long'"
+markers = [
+    "long: runs for hours; deselected by default, selected with -m long",
+    "reference: a single-player run of what a co-op test compares against; deselected by default, selected with -m reference",
+]
+# two workers, one per pair of copies; worksteal hands a free worker the waiting tests of the busy one, so tests of very
+# different lengths keep both busy. The lab's first-come queue orders the leases across the workers.
+addopts = "-m 'not long and not reference' -n 2 --dist worksteal"

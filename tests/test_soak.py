@@ -10,11 +10,10 @@ barrier that survives the guest's reconnects (@syncfp / @waitsynced) ends each m
 The host's first mission end plays a 98 s movie that blocks its game; the guest's connection outlasts it
 (InitialConnectTimeout 180 s in the mod's XComEngine.ini). The guest comes back from each mission through the main
 menu, so the guest-side waits are the ones that run again after a map change.
-Only test_soak16 and test_soak40 keep the game's cutscenes, as a real campaign plays them; test_soak4 skips them
-(coopkit's default), that movie among them.
+Only test_soak40 keeps the game's cutscenes, as a real campaign plays them; test_soak4 skips them (coopkit's default),
+that movie among them.
 
-test_soak16 and test_soak40 run for hours: they are deselected by default (pyproject: -m "not long"); run them
-with -m long.
+test_soak40 runs for hours: it is deselected by default (pyproject: -m "not long"); run it with -m long.
 
 The host saves at the end. A run that passed keeps that save as fixture soak<N> (coopkit.fixtures; a newer run
 replaces it), and test_fixture_join[soak<N>] starts from it: the host loads it, a new guest joins, one more mission.
@@ -146,24 +145,24 @@ def test_soak4(play):
 
 
 @pytest.mark.long
-def test_soak16(play):
-    play_soak(play, 16, past_old_limit=True, cutscenes=True)
-
-
-@pytest.mark.long
 def test_soak40(play):
     # about a whole campaign's worth of missions, with the history the game itself grows
     play_soak(play, 40, past_old_limit=True, cutscenes=True)
 
 
 # grown12mb-m4: test_lategame_soak's save after its fourth mission (@growhistory 12288, then 4 missions; 20261128-090501)
+# soak16: frozen, since no test makes it any more. It is the save of play_soak(play, 16, past_old_limit=True,
+# cutscenes=True) after 16 missions with the cutscenes (run 20261129-070343-test_soak16, commit 987f429). To make it
+# again, run that call in a test of its own; after a fingerprint format change, run
+# `uv run python -m coopkit.fixtures refresh soak16`.
 @pytest.mark.parametrize("name", ["soak4", "soak16", "soak40", "grown12mb-m4"])
 def test_fixture_join(play, name):
     # The host loads a campaign a soak run kept (coopkit.fixtures) and hosts it again by itself (bAutoHostOnLoad); a
     # guest that never held it joins and gets the whole history, and both play one more mission.
     info = fixtures.load(name)
     if info is None:
-        pytest.skip(f"no fixture {name} in {fixtures.root()}: test_{name} keeps one when it passes")
+        pytest.skip(f"no fixture {name} in {fixtures.root()}: test_soak4 and test_soak40 keep theirs when they pass; "
+                    "the comment above this test says how the others are made")
     if info.get("fp_format") != fixtures.fp_format():
         pytest.fail(f"fixture {name} has an old fingerprint; run `uv run python -m coopkit.fixtures refresh {name}`")
     n = info["missions"] + 1

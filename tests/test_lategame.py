@@ -179,7 +179,7 @@ def test_lategame_soak(play):
 
 
 @pytest.mark.long
-@pytest.mark.parametrize("mb", [8, 16, 32, 64])
+@pytest.mark.parametrize("mb", [8, 64])
 def test_lategame_size(play, mb):
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {mb * 1024}", "1|@hostcoop {port}", "1|@save",

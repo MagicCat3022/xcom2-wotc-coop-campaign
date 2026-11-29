@@ -370,6 +370,7 @@ def test_missiontimer_coop(play, mission):
         assert "WARNING kismet state not applied" not in log, f"{result.outdir}: {key}"
 
 
+@pytest.mark.reference
 @pytest.mark.parametrize("mission", TIMED_MISSIONS)
 def test_missiontimer_solo(play, mission):
     # the same mission and turns with no guest: the single-player reference for test_missiontimer_coop (the
@@ -412,7 +413,7 @@ def test_kismetrelay(play):
         assert "WARNING kismet state not applied" not in result.logs[key], f"{result.outdir}: {key}"
 
 
-@pytest.mark.parametrize("players", ["coop", "solo"])
+@pytest.mark.parametrize("players", ["coop", pytest.param("solo", marks=pytest.mark.reference)])
 def test_avengerdefense_hqassault(play, players):
     # Up to five passive rounds of the Avenger defense (campaign at its normal size). The game's rule, single
     # player included: the XCom turn that starts with an alien threatening the Avenger

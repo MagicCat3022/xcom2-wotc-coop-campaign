@@ -89,9 +89,8 @@ class RunResult:
 
     def problems(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None,
                  match: dict[str, list[str]] | None = None) -> list[str]:
-        """Every log finished with no wait timeout or forbidden line, holds its expected lines, matches its regular
-        expressions (match) and holds none of its forbidden lines (forbid: error lines of one copy); the final
-        campaign fingerprints agree."""
+        """Every log finished with no wait timeout or forbidden line and passes line_problems; the final campaign
+        fingerprints agree."""
         found = []
         for key, text in self.logs.items():
             if not text:
@@ -104,15 +103,7 @@ class RunResult:
                     found.append(f"{key}: wait {e['wait']} {e['result']}")
             for m in list(FORBIDDEN.finditer(text))[:3]:
                 found.append(f"{key}: forbidden: {_line_at(text, m.start())}")
-            for line in (expect or {}).get(key, []):
-                if line not in text:
-                    found.append(f"{key}: missing: {line}")
-            for pattern in (match or {}).get(key, []):
-                if not re.search(pattern, text):
-                    found.append(f"{key}: no line matches: {pattern}")
-            for line in (forbid or {}).get(key, []):
-                if line in text:
-                    found.append(f"{key}: forbidden: {_line_at(text, text.index(line))}")
+        found += line_problems(self.logs, expect, forbid, match)
         fps = {k: ([e["fp"] for e in self.events(k, "hist")] or [""])[-1] for k in self.final}
         if not all(fps.values()) or len(set(fps.values())) != 1:
             found.append("final fingerprints differ: " + " ".join(f"{k}={v}" for k, v in fps.items()))
@@ -123,6 +114,24 @@ class RunResult:
         """also: problems the test found itself (e.g. comparing two logs)."""
         found = self.problems(expect, forbid, match) + (also or [])
         assert not found, f"{self.name}: logs in {self.outdir}\n  " + "\n  ".join(found)
+
+
+def line_problems(logs: dict[str, str], expect: dict[str, list[str]] | None = None,
+                  forbid: dict[str, list[str]] | None = None, match: dict[str, list[str]] | None = None) -> list[str]:
+    """Each log (key -> text) holds its expected lines, matches its regular expressions (match) and holds none of its
+    forbidden lines (forbid: error lines of one copy)."""
+    found = []
+    for key, text in logs.items():
+        for line in (expect or {}).get(key, []):
+            if line not in text:
+                found.append(f"{key}: missing: {line}")
+        for pattern in (match or {}).get(key, []):
+            if not re.search(pattern, text):
+                found.append(f"{key}: no line matches: {pattern}")
+        for line in (forbid or {}).get(key, []):
+            if line in text:
+                found.append(f"{key}: forbidden: {_line_at(text, text.index(line))}")
+    return found
 
 
 def _line_at(text: str, pos: int) -> str:
