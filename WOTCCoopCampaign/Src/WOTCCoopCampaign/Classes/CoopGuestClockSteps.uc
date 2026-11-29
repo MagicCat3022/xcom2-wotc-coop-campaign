@@ -384,7 +384,9 @@ function bool PollHoldClock()
 		return true;
 	}
 	Top = `SCREENSTACK.GetCurrentScreen();
-	if (Top == none)
+	// a screen pushed but not yet loaded by Flash: its screen listeners (CoopClockHandOver closes a forced mission's
+	// popup) see it only at its OnInit (UIMovie.FlashRaiseInit), and a poll before that would note a screen they close
+	if (Top == none || !Top.bIsInited)
 	{
 		return false;
 	}

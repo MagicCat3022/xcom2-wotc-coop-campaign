@@ -321,11 +321,15 @@ def test_chosen_contact(play):
 
 def screen_lookup_warnings(logs):
     # "Accessed None 'Screens'": a lookup of a screen by its exact class found none (UIScreenStack.GetScreen). The
-    # game's own UIStrategyScreenListener logs a few while the Avenger loads, before its HUD exists.
+    # game's own UIStrategyScreenListener logs a few while the Avenger loads, before its HUD exists, and
+    # XComHQPresentationLayer.OnMissionSelected logs one when the first mission with a sitrep opens: the Sitrep
+    # Intro alert opens over the mission screen that OnMissionSelected then takes from the top of the stack.
     found = []
     for key, text in logs.items():
         functions = re.findall(r"Accessed None 'Screens'\s+\S+ \S+\s+Function (\S+)", text)
-        others = [f for f in functions if not f.startswith("XComGame.UIStrategyScreenListener:")]
+        others = [f for f in functions if not f.startswith("XComGame.UIStrategyScreenListener:")
+                  and not (f.startswith("XComGame.XComHQPresentationLayer:OnMissionSelected:")
+                           and "Sitrep Intro alert seen" in text)]
         if others:
             found.append(f"{key}: {len(others)} screen lookups found none, first in {others[0]}")
     return found
