@@ -16,10 +16,10 @@ from pathlib import Path
 from coopkit import desktop
 from coopkit.lab import MOD, Copy, lock, workspace
 
-# no -log: it opens a console window, and Launch.log is written without it. -nosound: the engine starts no sound
-# engine (Launch.log has no "Wwise(R) SDK Version" or XAudio2 line with it); Windows still lists an audio session
-# for the copy, which the desktop helper mutes
-ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies", "-nosound"]
+# no -log: it opens a console window, and Launch.log is written without it. No -nosound: without an audio device
+# UINarrativeMgr.FinishConversation0 hits a None AudioComponent, the conversation never ends, and the next
+# X2Action_PlayNarrative stalls the visualizer (the host's turn never comes). The desktop helper mutes each copy.
+ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies"]
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
 # [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
