@@ -284,6 +284,22 @@ def test_monthend_guestclock(play):
                  match={"B": [r"geotime alert=eAlert_CouncilComm"]}, also=also)
 
 
+def test_retaliation_expiry(play):
+    # A Retaliation mission expires on the host's Geoscape while N_XPFirstChosenLocated is in progress (a cheat start
+    # has it from the first day). The expiry completes that objective, and the completion starts N_XPChosenLocated
+    # (X2StrategyElement_DefaultMissionSources.RetaliationOnExpire). The guest gets both objectives from the host's
+    # merges.
+    obj = "@objstate N_XPFirstChosenLocated N_XPChosenLocated"
+    play(Scenario({
+        "A": HOST + ["1|@spawnmission MissionSource_Retaliation Reward_None expires", "1|" + obj, "1|@geotime 30",
+                     "1|" + obj, "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitfp", "1|" + obj, "1|@histinfo"],
+    })).check({
+        "A": ["objstate N_XPFirstChosenLocated=in_progress", "geotime alert=eAlert_MissionExpired"],
+        "B": ["objstate N_XPFirstChosenLocated=complete", "objstate N_XPChosenLocated=in_progress"],
+    }, match={"A": [r"spawnmission source=MissionSource_Retaliation .* expires=true"]})
+
+
 def screen_lookup_warnings(logs):
     # "Accessed None 'Screens'": a lookup of a screen by its exact class found none (UIScreenStack.GetScreen). The
     # game's own UIStrategyScreenListener logs a few while the Avenger loads, before its HUD exists.

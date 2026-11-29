@@ -54,6 +54,7 @@ static function string MissionLabel(XComGameState_MissionSite MissionState)
 static event OnPostTemplatesCreated()
 {
 	class'CoopRules'.static.SwapAimCalcs();
+	class'CoopRetaliationExpiry'.static.Install();
 }
 
 // Strategy, while the Avenger loads after a mission: the host reopens the connection shortly (CoopLink).

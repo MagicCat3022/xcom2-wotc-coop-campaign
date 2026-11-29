@@ -60,16 +60,10 @@ function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 13) ~= "spawnmission ")
 	{
-		// "@spawnmission SOURCE [REWARD]": one mission of that source (HQ cheat SpawnMission)
+		// "@spawnmission SOURCE [REWARD] [expires]": one mission of that source (HQ cheat SpawnMission); "expires": the
+		// mission expires a day later
 		Args = SplitString(Mid(Cmd, 13), " ", true);
-		if (Args.Length > 1)
-		{
-			SpawnMissionOf(name(Args[0]), name(Args[1]));
-		}
-		else
-		{
-			SpawnMissionOf(name(Args[0]), 'Reward_Supplies');
-		}
+		SpawnMissionOf(name(Args[0]), (Args.Length > 1) ? name(Args[1]) : 'Reward_Supplies', Args.Length > 2 && Args[2] ~= "expires");
 	}
 	else if (Left(Cmd, 12) ~= "tagbarracks ")
 	{
@@ -551,7 +545,7 @@ function SpawnTestMission()
 	`log("spawnmission launchable before=" $ Before @ "after=" $ CountLaunchableMissions(),, 'CoopExp');
 }
 
-function SpawnMissionOf(name Source, name Reward)
+function SpawnMissionOf(name Source, name Reward, optional bool bExpires)
 {
 	local XComHeadquartersCheatManager Cheats;
 	local XComGameState_MissionSite Mission;
@@ -570,14 +564,15 @@ function SpawnMissionOf(name Source, name Reward)
 			Before++;
 		}
 	}
-	Cheats.SpawnMission(Source, Reward);
+	Cheats.SpawnMission(Source, Reward, bExpires);
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
 	{
 		if (Mission.Source == Source && Mission.Available)
 		{
 			After++;
 			`log("spawnmission source=" $ Source @ "id=" $ Mission.ObjectID @ "type=" $ Mission.GeneratedMission.Mission.sType
-				@ "skyranger=" $ class'CoopHarness'.static.BoolStr(Mission.GetMissionSource().bRequiresSkyrangerTravel),, 'CoopExp');
+				@ "skyranger=" $ class'CoopHarness'.static.BoolStr(Mission.GetMissionSource().bRequiresSkyrangerTravel)
+				@ "expires=" $ class'CoopHarness'.static.BoolStr(Mission.Expiring),, 'CoopExp');
 		}
 	}
 	`log("spawnmission" @ Source @ "reward=" $ Reward @ "before=" $ Before @ "after=" $ After,, 'CoopExp');
