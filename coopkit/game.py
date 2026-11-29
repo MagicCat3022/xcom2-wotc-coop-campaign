@@ -16,8 +16,10 @@ from pathlib import Path
 from coopkit import desktop
 from coopkit.lab import MOD, Copy, lock, workspace
 
-# no -log: it opens a console window, and Launch.log is written without it
-ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies"]
+# no -log: it opens a console window, and Launch.log is written without it. -nosound: the engine's own sound off;
+# the copy still opens an audio session, which the desktop helper mutes (run 20261128-185706-test_mission: both
+# sessions muted on first sight, peak meter 0 throughout)
+ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies", "-nosound"]
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
 
