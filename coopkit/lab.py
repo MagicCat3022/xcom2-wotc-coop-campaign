@@ -41,8 +41,14 @@ def workspace() -> Path:
     return Path(root)
 
 
+class LabFailure(RuntimeError):
+    """The lab could not run the scenario (a lock stayed held, a copy did not start): the run is no result for the
+    test or the mod."""
+
+
 class FileLock:
-    """Exclusive lock on a file; Windows drops it when the holding process exits, so a crash never leaves it held."""
+    """Exclusive lock on a file; Windows drops it when the holding process exits, so a crash never leaves it held.
+    A process that opens the file shared with no one holds it too (tools\\build_mod.ps1 on locks\\sdk.lock)."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -50,7 +56,10 @@ class FileLock:
 
     def try_acquire(self) -> bool:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self.path, os.O_RDWR | os.O_CREAT)
+        try:
+            fd = os.open(self.path, os.O_RDWR | os.O_CREAT)
+        except PermissionError:  # sharing violation: an exclusive opener holds it
+            return False
         try:
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
         except OSError:
@@ -63,7 +72,7 @@ class FileLock:
         deadline = time.monotonic() + timeout
         while not self.try_acquire():
             if time.monotonic() > deadline:
-                raise TimeoutError(f"{self.path} still held after {timeout:.0f} s")
+                raise LabFailure(f"{self.path} still held after {timeout:.0f} s")
             time.sleep(0.5)
 
     def release(self) -> None:
