@@ -207,6 +207,16 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `@histinfo` step. They also run the runner's and the tests' log readers on lines copied from real lab
   runs (`tests/offline/data`), and coopkit's file work on a copy laid out in a temporary folder.
   `uv run python -m tests.offline.scenario_lint` prints the lint findings of every lab test.
+- The script tests (`tests/offline/test_script.py`, `coopkit/scriptunit.py`) run the mod's UnrealScript
+  without a game: the SDK's `XComGame.com` runs the commandlet of `tests/script/WOTCCoopScriptTests`, a
+  test project compiled with the mod's source that never ships. Each test builds campaign state in a
+  history of its own and calls the mod's code: the fingerprint, the holder's sweep, the squad slot
+  rules, relay acks, the history pacer. The fixtures stored with the mod's fingerprint format load as
+  histories, and their fingerprint parts must equal the ones the game logged. The first run after a
+  source change builds the project (about 20 s, under the SDK lock); a run takes about 9 s and loads
+  only this checkout's build. `uv run python -m coopkit.scriptunit [name ...]` runs them by hand. A
+  commandlet has no template managers, so code that looks a template up (a soldier's `IsSoldier`, the
+  squad size of a mission with sitreps) cannot run there.
 - The tests (`tests/`) build the mod once per source state and run scenarios through
   `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
