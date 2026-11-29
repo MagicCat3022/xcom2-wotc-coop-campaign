@@ -63,13 +63,15 @@ def test_ambush_guestclock(play):
 def test_avengerattack_guestclock(play, kind):
     # the guest in control makes the attack happen on its clock: a UFO that intercepts at once (SpawnUFO's
     # bForceAttack) or a Chosen's attack on the Avenger (the HQ cheat a Chosen's monthly action matches). The
-    # defense goes to the host, whose Squad Select launches it
+    # defense goes to the host, whose Squad Select launches it once the squad has lined up: an alert over Squad
+    # Select (eAlert_SparkSquadSelectInfo) holds the lineup, and a launch before it loaded no mission
     setup = {"ufo": ["2|SpawnUFO 1"], "chosen": ["1|MeetAllChosen 1", "2|@chosenassault"]}[kind]
     screen = {"ufo": "UIUFOAttack", "chosen": "UIMission_ChosenAvengerAssault"}[kind]
     site = {"ufo": "XComGameState_MissionSiteAvengerDefense", "chosen": "XComGameState_MissionSiteChosenAssault"}[kind]
     result = play(Scenario({
         "A": HOST + TAGGED + ["1|@grant", f"1|@waitgeoscreen {screen} 420", "2|@forcedlaunch",
-                              "1|@waitgeoscreen UISquadSelect 60", "2|@launchsquad"] + HOST_ROUND,
+                              "1|@waitgeoscreen UISquadSelect 60", "1|@waitlineup 60", "2|@launchsquad"]
+             + HOST_ROUND,
         "B": GUEST + ["1|@waitbaton", "1|@geoscape"] + setup + ["1|@holdclock 300"] + GUEST_ROUND,
     }, timeout=MISSION_TIMEOUT))
     result.check({
