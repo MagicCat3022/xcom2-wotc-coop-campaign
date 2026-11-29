@@ -1,0 +1,154 @@
+"""Mission turns that leave a soldier's usual group or its usual action points: the Skirmisher's interrupt step in
+the aliens' turn, and stun, daze and mind control on a guest's soldier across the turn handoffs. A hosts a
+cheat-start campaign and B joins as guest 1, as in tests/test_mission.py.
+"""
+import re
+
+import pytest
+
+from coopkit.runner import Scenario
+from tests.test_mission import LAUNCH, SQUAD
+from tests.test_strategy import GUEST, HOST
+
+
+def _fields(line: str) -> dict[str, str]:
+    return dict(re.findall(r"(\w+)=(\S+)", line))
+
+
+def _effects(text: str, spec: str) -> list[dict[str, str]]:
+    """The fields of every "@effects SPEC" line in a log, in order."""
+    return [_fields(m) for m in re.findall(rf"CoopTacSteps: effects {re.escape(spec)} (unit=.*)", text)]
+
+
+def _interrupt_problems(label: str, before: dict, during: dict | None, after: list[dict]) -> list[str]:
+    """The soldier's @effects lines: before its interrupt (in its owner's group), during its interrupt step (alone in
+    a group of the effect's, out of the turn order, one action point) and after the effect ended at the next XCom turn
+    (the same group as before, not removed, with as many members)."""
+    found = []
+    if during is None:
+        return [f"{label}: no line from the interrupt step"]
+    if ("SkirmisherInterrupt:" not in during.get("list", "") or during.get("members") != f"{during.get('unit')}/{during.get('owner')}"
+            or during.get("inOrder") != "false" or during.get("ap") != "1"):
+        found.append(f"{label}: during the interrupt step {during}, not the effect, a one-member group out of the turn "
+                     "order and one action point")
+    for seen in after:
+        if seen.get("removed") != "false":
+            found.append(f"{label}: after the interrupt its group {seen.get('group')} is removed: {seen}")
+        if ("SkirmisherInterrupt:" in seen.get("list", "") or seen.get("group") != before.get("group")
+                or len(seen.get("members", "").split(",")) != len(before.get("members", "").split(","))):
+            found.append(f"{label}: after the interrupt {seen}, not back in group {before.get('group')} "
+                         f"(members {before.get('members')}) without the effect")
+    return found
+
+
+@pytest.mark.parametrize("mode", ["solo", "coop"])
+def test_interrupt(play, mode):
+    # A soldier readies the Skirmisher's Interrupt in its owner's turn (SkirmisherInterruptInput). At the next alien
+    # group's turn the host makes it interrupt that group as the game does when an enemy moves in its view:
+    # SkirmisherInterrupt puts the soldier into a one-member group of its own (X2Effect_SkirmisherInterrupt) and that
+    # group takes an interrupt step before the aliens go on. At the next XCom turn the effect ends and puts the
+    # soldier back into the group it came from. solo: single player (no "Host co-op"), the game's own order. coop:
+    # the guest's soldier interrupts in round 1 (the host hands the step to the guest and gets the aliens' turn back),
+    # the host's in round 2; the host moves guest-owned soldiers into their owner's group and merges its own extra
+    # groups as each XCom turn begins (CoopTactical.RegroupOwnedUnits). The aliens skip their actions (SkipAI), so
+    # no soldier goes down before its effect ends.
+    def ready(slot):
+        return [f"1|@useability owner:{slot} SkirmisherInterruptInput owner:{slot}"]
+
+    def look(slot):
+        return [f"1|@effects owner:{slot}", "1|@xgroups", "1|@groups"]
+
+    def arm(slot):
+        return [f"1|@interrupt owner:{slot} newest:AdvTrooperM1"]
+
+    turn = ["2|@endturn", "1|@waitmyturn"]
+    drop = ["1|SkipAI", "1|@dropunit AdvTrooperM1 alien 12"]
+    if mode == "solo":
+        steps = {"A": ["2|@newcampaign", "1|@waitstrategy"] + SQUAD + LAUNCH + ["1|@waitmyturn"] + drop + arm(0)
+                 + ready(0) + look(0) + turn + look(0) + turn + look(0) + turn + look(0) + ["1|@histinfo"]}
+    else:
+        steps = {"A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + drop + arm(1) + look(1) + turn
+                 + look(1) + ready(0) + arm(0) + look(0) + turn + look(0) + turn + look(0) + turn
+                 + ["1|@xgroups", "1|@groups", "1|@sendfp", "1|@histinfo"],
+                 "B": GUEST + ["1|@waittactical", "1|@waitmyturn"] + ready(1) + look(1) + turn + look(1) + turn
+                 + look(1) + turn + look(0) + ["2|@endturn", "1|@waitfp 600", "1|@histinfo"]}
+    result = play(Scenario(steps, timeout=1800))
+    a, b = (_effects(result.logs.get(key, ""), f"owner:{slot}") for key, slot in (("A", 0), ("B", 1)))
+    if mode == "solo":
+        also = _interrupt_problems("A", a[0] if a else {}, a[1] if len(a) > 1 else None, a[2:])
+    else:
+        a1, b0 = _effects(result.logs["A"], "owner:1"), _effects(result.logs["B"], "owner:0")
+        also = (_interrupt_problems("guest's soldier", b[0] if b else {}, b[1] if len(b) > 1 else None, a1[1:2] + b[2:3])
+                + _interrupt_problems("host's soldier", a[0] if a else {}, a[1] if len(a) > 1 else None, a[2:3] + b0[:1]))
+    result.check({"A": ["interrupt fired unit="]},
+                 forbid={"A": ["alien=0 lost=", "xgroup order entry"], "B": ["Accessed None 'PRES'", "xgroup order entry"]},
+                 match={} if mode == "solo" else {
+                     "B": [r"switch turn received: taking over initiative \d+ index \d+ flags 1"],
+                     "A": [r"switch turn received: taking over initiative \d+ index \d+ flags 2"]},
+                 also=also)
+
+
+# Squad of six, three soldiers per player. In the host's first turn three aliens dropped next to the squad hit the
+# guest's three soldiers, one each, with the outcome forced: contest 3-4 of the Stun Lancer's stun contest
+# (StunImpairingAbility, which its StunLance triggers) stuns, Mind Scorch's 1-4 band dazes, the Avatar's mind control
+# takes the third.
+SQUAD6 = ["1|@squad 6", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"]
+HITS = ["1|@dropunit AdvStunLancerM1 alien 3", "1|@hit newest:AdvStunLancerM1 StunImpairingAbility 1 0 contest:3",
+        "1|@dropunit ChosenWarlock alien 4", "1|@hit newest:ChosenWarlock MindScorch 1 1 contest:1",
+        "1|@dropunit AdvPsiWitchM3 alien 4", "1|@hit newest:AdvPsiWitchM3 PsiMindControl 1 2"]
+# Each hit soldier, as the game's numbers have it (single player; NOTES 2026-11-14/15). Host: right after the hits,
+# then at its turns 2, 3, 4. Guest: at its turns 1 to 4.
+# StunImpairingAbility: the turn setup of the soldier's next group turn spends the one stunned action point and the
+# effect's tick removes the effect there (X2Effect_Stunned ticks on the group's turn begin): guest turn 1 has one
+# action point.
+# MindScorch: 4 stun points (X2Effect_Dazed) cost guest turns 1 and 2; the tick ends the daze at turn 3.
+# PsiMindControl: MIND_CONTROL_AI_TURNS_DURATION 2, +1 for the turn it lands, ticking as the XCom turn begins: back
+#   with its owner, two action points, at XCom turn 4.
+EXPECT = {
+    "StunImpairingAbility": ([{"stunned": "true", "stunAP": "1"}, {"stunned": "false"}, {"stunned": "false"}, {"stunned": "false"}],
+                             [{"ap": "1", "stunned": "false"}, {"ap": "2", "stunned": "false"}, {"ap": "2"}, {"ap": "2"}]),
+    "MindScorch": ([{"stunAP": "4", "dazed": "true"}, {"stunAP": "2", "dazed": "true"}, {"stunAP": "0", "dazed": "true"},
+                    {"dazed": "false"}],
+                   [{"ap": "0", "stunAP": "2", "dazed": "true"}, {"ap": "0", "stunAP": "0", "dazed": "true"},
+                    {"ap": "2", "dazed": "false"}, {"ap": "2", "dazed": "false"}]),
+    "PsiMindControl": ([{"mc": "true", "team": "eTeam_Alien"}, {"mc": "true"}, {"mc": "true"},
+                        {"mc": "false", "team": "eTeam_XCom"}],
+                       [{"mc": "true"}, {"mc": "true"}, {"mc": "true"}, {"mc": "false", "team": "eTeam_XCom", "ap": "2"}]),
+}
+# the machine that runs the effect's tick repairs its listener after a handoff: the guest for the group-turn ticks of
+# its own soldiers, the host for the XCom player's turn
+REPAIRED = {"StunImpairingAbility": ("B", r"listener repair: effect \d+ Stunned "), "MindScorch": ("B", r"listener repair: effect \d+ Dazed "),
+            "PsiMindControl": ("A", r"listener repair: effect \d+ MindControl ")}
+
+
+def test_effects_guest(play):
+    # Four rounds after the hits: host group, guest group, aliens (SkipAI: the aliens stop acting, so nobody dies).
+    # Each copy logs the soldiers' control lines (@mcstate) once per own turn. The guest runs its own group's turns,
+    # so effects that tick on that group's turn tick there; the mind control ticks on the XCom player's turn, which
+    # begins on the host.
+    look = ["1|@stunned 1", "1|@mcstate"]
+    result = play(Scenario({
+        "A": HOST + SQUAD6 + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + HITS + ["1|SkipAI"] + look
+             + (["2|@endturn", "1|@waitmyturn"] + look) * 3 + ["2|@endturn", "3|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical"] + (["1|@waitmyturn"] + look + ["2|@endturn"]) * 3 + ["1|@waitmyturn"] + look
+             + ["1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1500))
+    targets = dict(re.findall(r"CoopTacSteps: hit (\w+) slot=1 index=\d+ unit=(\d+)", result.logs["A"]))
+    also = []
+    for ability, (expect_a, expect_b) in EXPECT.items():
+        unit = targets.get(ability)
+        if not unit or f"target={unit} (eTeam_XCom owner=1) submitted=true" not in result.logs["A"]:
+            also.append(f"{ability}: the hit on the guest's soldier was not submitted")
+            continue
+        for key, expected in (("A", expect_a), ("B", expect_b)):
+            seen = [_fields(line) for line in re.findall(rf"CoopContent: (control unit={unit} .*)", result.logs[key])]
+            if len(seen) != len(expected):
+                also.append(f"{ability} {key}: {len(seen)} control lines of soldier {unit}, not {len(expected)}")
+            for turn, (want, got) in enumerate(zip(expected, seen), 1):
+                wrong = {k: got.get(k) for k, v in want.items() if got.get(k) != v}
+                if wrong:
+                    also.append(f"{ability} {key}: soldier {unit} at look {turn}: {wrong}, not {want}")
+        key, pattern = REPAIRED[ability]
+        if not re.search(pattern, result.logs[key]):
+            also.append(f"{ability} {key}: no line matches {pattern!r}")
+    result.check(forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]}, also=also)
