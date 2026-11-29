@@ -629,6 +629,12 @@ function RunHarnessCommand(string Cmd)
 		// what the camera does when going from the Geoscape back to the Avenger (BaseRoomView)
 		`AUTOSAVEMGR.DoAutosave();
 	}
+	else if (Cmd ~= "quicksave")
+	{
+		// the tactical F5 key (XComTacticalInput.Key_F5)
+		`log("quicksave: checkpoint serializing=" $ BoolStr(`ONLINEEVENTMGR.CheckpointIsSerializing),, 'CoopHarness');
+		`AUTOSAVEMGR.DoQuicksave();
+	}
 	else if (Left(Cmd, 9) ~= "walkback ")
 	{
 		WalkBack(int(Mid(Cmd, 9)));
