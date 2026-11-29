@@ -22,6 +22,15 @@ from coopkit.lab import MOD, Copy, lock, workspace
 ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies", "-nosound"]
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
+# [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
+# the tests check game logic, not rendering
+LOW_GRAPHICS = {
+    "TextureLODBias": "2", "DetailMode": "0", "DecalDetailMode": "0", "MaxAnisotropy": "1", "FXAAQuality": "0",
+    "DynamicShadows": "False", "LightEnvironmentShadows": "False", "bAllowWholeSceneDominantShadows": "False",
+    "MaxShadowResolution": "512", "MaxWholeSceneDominantShadowResolution": "512", "SSAO": "False",
+    "AmbientOcclusion": "False", "ScreenSpaceReflections": "False", "DepthOfField": "False", "Bloom": "False",
+    "MotionBlur": "False",
+}
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _k32.OpenProcess.restype = w.HANDLE
@@ -56,6 +65,20 @@ def replace_file(path: Path, text: str) -> None:
     path.write_bytes(text.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
 
 
+def set_ini_keys(path: Path, section: str, keys: dict[str, str]) -> None:
+    """Set existing keys of one ini section; a key the section lacks is added at its end."""
+    lines = path.read_text(encoding="ascii").splitlines()
+    start = lines.index(f"[{section}]")
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+    missing = dict(keys)
+    for i in range(start + 1, end):
+        name = lines[i].split("=", 1)[0]
+        if name in missing:
+            lines[i] = f"{name}={missing.pop(name)}"
+    lines[end:end] = [f"{k}={v}" for k, v in missing.items()]
+    replace_file(path, "\n".join(lines) + "\n")
+
+
 EXTRA_MOD_PREFIX = "CoopDummy"
 
 
@@ -79,6 +102,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
     write_steps(copy, steps, cutscenes)
+    set_ini_keys(copy.game / "Config" / "XComEngine.ini", "SystemSettings", LOW_GRAPHICS)
 
 
 def remove_extra_mods(copy: Copy) -> None:
