@@ -46,7 +46,9 @@ class Scenario:
     "{fixture}" in that copy's steps becomes its file name there ("@loadfile {fixture}").
     apart: copies left out of the final fingerprint comparison (a refused guest ends without the campaign).
     cutscenes: True keeps the game's cutscenes (movies, mission matinees) in every copy, for a test of what a cutscene
-    does to the run; by default each copy skips them as soon as they start (CoopCutsceneSkip)."""
+    does to the run; by default each copy skips them as soon as they start (CoopCutsceneSkip).
+    end_on: (copy tag, line): the run ends once that copy logs the line, for a test whose later steps cannot run
+    after an expected outcome (a lost mission); failures before it still stop the run."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -57,6 +59,7 @@ class Scenario:
     apart: tuple[str, ...] = ()
     timeout: float = 300
     cutscenes: bool = False
+    end_on: tuple[str, str] | None = None
 
 
 @dataclass
@@ -153,16 +156,16 @@ def _failure(copies, procs: dict) -> tuple[str, str] | None:
     return None
 
 
-def _wait_for(copies, kind: str, deadline: float, check=lambda: None) -> set[str]:
-    """Wait until every copy's log holds a harness event of this kind; returns the tags that do. check() runs
-    before every look at the logs; it raises to stop the wait."""
+def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lambda: False) -> set[str]:
+    """Wait until every copy's log holds a harness event of this kind, or ended() is true; returns the tags that
+    hold it. check() runs before every look at the logs; it raises to stop the wait."""
     met: set[str] = set()
     while True:
         check()
         for c in copies:
             if c.tag not in met and any(e["event"] == kind for e in events(game.read_log(c))):
                 met.add(c.tag)
-        if len(met) == len(copies) or time.monotonic() > deadline:
+        if len(met) == len(copies) or ended() or time.monotonic() > deadline:
             return met
         time.sleep(2)
 
@@ -299,7 +302,9 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2")
                 if second:
                     time.sleep(2)
-            _wait_for(list(copies.values()), "done", deadline, stop_on_failure)
+            end_tag, end_line = scenario.end_on or (None, "")
+            _wait_for(list(copies.values()), "done", deadline, stop_on_failure,
+                      lambda: end_tag is not None and end_line in game.read_log(copies[end_tag]))
         finally:
             # the logs are kept whatever happened, an exception at start included
             for p in procs.values():

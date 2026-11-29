@@ -418,8 +418,7 @@ def test_avengerdefense_hqassault(play, players):
     # player included: the XCom turn that starts with an alien threatening the Avenger
     # (Mission.NumAliensThreateningAvenger, the host's turn start) ends in the HQ-assault loss, and no earlier
     # turn does. Run 20261128-121945 (solo) lost at the end of turn 5, runs 20261128-123506 and -130029 (co-op)
-    # at the end of round 4, each the first turn with a threatening alien. After a loss the remaining waits time
-    # out.
+    # at the end of round 4, each the first turn with a threatening alien. The run ends at the loss screen.
     launch, names = TIMED_MISSIONS["avengerdefense"]
     rounds = 5
     if players == "coop":
@@ -432,7 +431,7 @@ def test_avengerdefense_hqassault(play, players):
             "1|@waittactical", "1|@missionstart", "1|@waitmyturn"]
     host += ["1|@kismetvars", "2|@endturn", "1|@waitmyturn"] * rounds + ["1|@kismetvars"]
     copies = {"A": host, "B": guest} if players == "coop" else {"A": host}
-    result = play(Scenario(copies, timeout=2400))
+    result = play(Scenario(copies, timeout=2400, end_on=("A", "UICombatLose_0")))
     log = result.logs["A"]
     lost = log.find("UICombatLose_0")
     threats = [int(values["Mission.NumAliensThreateningAvenger"])
