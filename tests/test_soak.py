@@ -10,10 +10,12 @@ barrier that survives the guest's reconnects (@syncfp / @waitsynced) ends each m
 The host's first mission end plays a 98 s movie that blocks its game; the guest's connection outlasts it
 (InitialConnectTimeout 180 s in the mod's XComEngine.ini). The guest comes back from each mission through the main
 menu, so the guest-side waits are the ones that run again after a map change.
-Only test_soak40 keeps the game's cutscenes, as a real campaign plays them; test_soak4 skips them (coopkit's default),
-that movie among them.
+Only test_soak40 and test_soak40_solo keep the game's cutscenes, as a real campaign plays them; test_soak4 skips them
+(coopkit's default), that movie among them.
 
 test_soak40 runs for hours: it is deselected by default (pyproject: -m "not long"); run it with -m long.
+test_soak40_solo plays test_soak40's missions on the host alone, as single player, for as long; it is a reference
+run (-m reference), selected by its node id.
 
 The host saves at the end. A run that passed keeps that save as fixture soak<N> (coopkit.fixtures; a newer run
 replaces it), and test_fixture_join[soak<N>] starts from it: the host loads it, a new guest joins, one more mission.
@@ -31,6 +33,10 @@ GEOSCAPE_HOURS = 72
 MISSION_SECONDS = 900
 HISTORY_SENT = re.compile(r"Wrote entire history to network queue: ([\d.]+) kb \((\d+) states\)")
 MISSION_MARK = re.compile(r"CoopContent: mark soak mission (\d+)")
+# the host's mark at the start of each mission and the guest's when it is back on the Avenger, with the log's seconds
+MEMORY_MARK = re.compile(r"\[(\d+\.\d+)\] CoopContent: mark soak (?:mission|back) (\d+)")
+# the host's steps that need a co-op session: soldier owners, the guest's map loads, the fingerprint barrier
+COOP_ONLY = ("@tagsquad", "@markloaded", "@waitloadedsince", "@syncfp")
 WON = re.compile(r"winmission mission=(\S+) objectives=\d+ strategy=\d+ allDone=(\w+)")
 # the smallest whole-history send that never arrived before CoopHistoryPacer (upstream run soakstory16)
 OLD_LIMIT_KB = 685.36
@@ -72,14 +78,15 @@ def mission_steps(n: int) -> tuple[list[str], list[str]]:
     return host, guest
 
 
-def soak_scenario(missions: int, cutscenes: bool) -> Scenario:
-    host, guest = list(HOST), list(GUEST)
+def soak_scenario(missions: int, cutscenes: bool, solo: bool = False) -> Scenario:
+    """solo: the host's missions alone, as single player with the mod loaded (no co-op session, no guest)."""
+    host, guest = (["2|@newcampaign", "1|@waitstrategy"], []) if solo else (list(HOST), list(GUEST))
     for n in range(1, missions + 1):
         host_steps, guest_steps = mission_steps(n)
-        host += host_steps
+        host += [s for s in host_steps if not (solo and s.split("|")[1].split(" ")[0] in COOP_ONLY)]
         guest += guest_steps
-    return Scenario({"A": host + ["1|@save"], "B": guest}, timeout=600 + missions * MISSION_SECONDS,
-                    cutscenes=cutscenes)
+    copies = {"A": host + ["1|@save"]} if solo else {"A": host + ["1|@save"], "B": guest}
+    return Scenario(copies, timeout=600 + missions * MISSION_SECONDS, cutscenes=cutscenes)
 
 
 def history_sizes(host_log: str) -> dict[int, list[tuple[float, int]]]:
@@ -120,9 +127,28 @@ def check_missions(result: RunResult, host_log: str, missions: int, barriers: in
         f"{result.outdir}: fingerprints by barrier\n  A {host_fps}\n  B {guest_fps}"
 
 
+def report_memory(result: RunResult) -> None:
+    """Each copy's private bytes and handle count at each of its soak marks (the first sample of the runner's
+    memory.csv at or after the mark), written to memory-by-mission.txt in the run's folder and printed: a leak shows
+    as growth from mission to mission."""
+    samples: dict[str, list[tuple[int, str, str]]] = {}
+    for line in (result.outdir / "memory.csv").read_text(encoding="utf-8").splitlines()[1:]:
+        key, seconds, _, private, handles = line.split(",")
+        samples.setdefault(key, []).append((int(seconds), private, handles))
+    lines = []
+    for key, text in result.logs.items():
+        for at, n in MEMORY_MARK.findall(text):
+            after = [s for s in samples.get(key, []) if s[0] >= float(at)]
+            if after:
+                lines.append(f"{key} mark {n} at {at} s: private {after[0][1]} MB, handles {after[0][2]}")
+    (result.outdir / "memory-by-mission.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+
+
 def play_soak(play, missions: int, past_old_limit: bool = False, cutscenes: bool = False) -> None:
     result = play(soak_scenario(missions, cutscenes))
     report_sizes(result, result.logs["A"])
+    report_memory(result)
     result.check({
         "A": ["host: guests back [1] of [1] : sending the campaign"],
         "B": ["guest: reconnected, given player 1"],
@@ -148,6 +174,17 @@ def test_soak4(play):
 def test_soak40(play):
     # about a whole campaign's worth of missions, with the history the game itself grows
     play_soak(play, 40, past_old_limit=True, cutscenes=True)
+
+
+@pytest.mark.reference
+def test_soak40_solo(play):
+    # the single-player reference for test_soak40: its missions with no guest and no co-op session
+    result = play(soak_scenario(40, cutscenes=True, solo=True))
+    report_memory(result)
+    result.check(forbid={"A": ["launch: no available mission", "winmission failed"]},
+                 match={"A": [r"save done slot=\d+ ok=true"]})
+    won = WON.findall(result.logs["A"])
+    assert [done for _, done in won] == ["true"] * 40, f"{result.outdir}: won {won}"
 
 
 # grown12mb-m4: test_lategame_soak's save after its fourth mission (@growhistory 12288, then 4 missions; 20261128-090501)

@@ -208,37 +208,54 @@ def _launch(copies, procs: dict, outdir: Path, key) -> None:
 
 
 class _MemoryPeaks(threading.Thread):
-    """The peak working set and private bytes of every running game process, sampled every 2 s, by log key."""
+    """The peak working set and private bytes of every running game process, sampled every 2 s, by log key. Every
+    fifth sample also goes to memory.csv in the run's folder: key, seconds since the process started (the clock of
+    its log's "[secs]" stamps, to a few seconds), working set MB, private MB, handle count."""
 
-    def __init__(self, procs: dict):
+    def __init__(self, procs: dict, outdir: Path):
         super().__init__(daemon=True)
         self.procs = procs
+        self.outdir = outdir
         self.mb: dict[str, tuple[float, float]] = {}
+        self.series: list[list] = []
         self._lock = threading.Lock()
         self._done = threading.Event()
 
     def run(self) -> None:
+        count = 0
         while not self._done.wait(2):
+            count += 1
             for tag, p in list(self.procs.items()):
                 if p.poll() is not None:
                     continue
                 try:
-                    m = psutil.Process(p.pid).memory_info()
+                    proc = psutil.Process(p.pid)
+                    m = proc.memory_info()
+                    row = [tag, round(time.time() - proc.create_time()), round(m.rss / 2**20),
+                           round(m.private / 2**20), proc.num_handles()] if count % 5 == 0 else None
                 except psutil.Error:
                     continue
                 with self._lock:
                     rss, private = self.mb.get(tag, (0.0, 0.0))
                     self.mb[tag] = (max(rss, m.rss / 2**20), max(private, m.private / 2**20))
+                    if row:
+                        self.series.append(row)
 
     def rename(self, tag: str, key: str) -> None:
         """The copy's process so far is logged as `key` (its first process, before a restart or rejoin)."""
         with self._lock:
             if tag in self.mb:
                 self.mb[key] = self.mb.pop(tag)
+            for row in self.series:
+                if row[0] == tag:
+                    row[0] = key
 
     def stop(self) -> dict[str, tuple[float, float]]:
         self._done.set()
         self.join()
+        (self.outdir / "memory.csv").write_text("key,seconds,ws_mb,private_mb,handles\n"
+                                                + "".join(",".join(map(str, row)) + "\n" for row in self.series),
+                                                encoding="utf-8")
         return {k: (round(rss), round(private)) for k, (rss, private) in sorted(self.mb.items())}
 
 
@@ -266,7 +283,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                 raise RunStopped(f"{name}: stopped at the first failure: {tag}: {how}\n"
                                  f"  log: {outdir / f'Launch-{tag}.log'}")
 
-        peaks = _MemoryPeaks(procs)
+        peaks = _MemoryPeaks(procs, outdir)
         peaks.start()
         try:
             for tag, fixture in scenario.fixtures.items():
