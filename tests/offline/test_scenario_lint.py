@@ -1,0 +1,113 @@
+"""Every lab test's scenarios and checks hold up against the mod's sources (scenario_lint), the harness dispatch has
+no shadowed or unreachable step, and the lint finds the mistakes past lab runs paid for.
+
+Every test names its break: the change that turns it red.
+"""
+import importlib
+import inspect
+
+import pytest
+
+from coopkit.runner import Scenario
+from tests.offline import dryrun, scenario_lint, ucsource
+from tests.test_strategy import GUEST, HOST
+
+RECORDS = scenario_lint.record()
+
+
+@pytest.mark.parametrize("rec", RECORDS, ids=[rec["id"] for rec in RECORDS])
+def test_lab_test_scenarios(rec):
+    # break: a step the harness does not have, a line the mod does not log, a copy whose fingerprint the runner
+    # compares without an @histinfo step, ... (scenario_lint's docstring)
+    assert scenario_lint.lint(rec, ucsource.sdk_root()) == []
+
+
+def test_every_lab_test_is_recorded():
+    # break: dryrun skips a lab test (one with a parameter it does not fill), whose scenarios then go unchecked
+    lab_tests = {f"{name.split('.')[-1]}.py::{fname}" for name in dryrun.lab_modules()
+                 for fname, func in inspect.getmembers(importlib.import_module(name), inspect.isfunction)
+                 if fname.startswith("test_") and "play" in inspect.signature(func).parameters}
+    assert lab_tests == {rec["id"].split("[")[0] for rec in RECORDS}
+
+
+def test_no_harness_step_is_shadowed_by_an_earlier_branch():
+    # commit ee565c8: the soak step @waitguests never ran, CoopHarness's own @waitguests took it first. break: a
+    # branch that takes a command an earlier branch (of this class or of one dispatched before it) already takes
+    assert ucsource.overlapping_handlers() == []
+
+
+def test_left_lengths_match_their_text():
+    # break: Left(Cmd, 11) ~= "waitloaded " (11 is the length of another text), a branch that never runs
+    assert ucsource.left_length_mismatches() == []
+
+
+def test_every_step_class_is_dispatched():
+    # break: a step class whose Run no dispatch chain calls
+    assert ucsource.unreached_dispatchers() == []
+
+
+def lint_of(lab_test, tmp_path) -> list[str]:
+    """The lint findings of a lab test function, recorded as dryrun records every lab test."""
+    return scenario_lint.lint(dryrun.record_test(lab_test, {}, tmp_path))
+
+
+def test_lint_finds_a_step_the_harness_does_not_have(tmp_path):
+    # run 20261127-195530-test_bighistory_join ran "@watchqueue 120", which no commit's harness has. break: skip the
+    # lookup of "@" steps
+    def lab_test(play):
+        play(Scenario({"A": ["1|@newcampaign", "1|@watchqueue 120", "1|@histinfo"]})).check()
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "@watchqueue" in found[0]
+
+
+def test_lint_finds_an_expected_line_the_mod_no_longer_logs(tmp_path):
+    # commit 05c7b75 dropped the log line "handoff: partial history sent, waiting for ack". break: skip the lookup
+    # of expected lines
+    def lab_test(play):
+        play(Scenario({"A": HOST + ["1|@histinfo"], "B": GUEST + ["1|@histinfo"]})).check(
+            {"A": ["handoff: partial history sent, waiting for ack"]})
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "handoff: partial history sent" in found[0]
+
+
+def test_lint_finds_expected_lines_of_a_log_the_run_does_not_have(tmp_path):
+    # "B1" is the first process of a copy that restarts or rejoins; this scenario has neither. break: skip the key
+    # check
+    def lab_test(play):
+        play(Scenario({"A": HOST + ["1|@histinfo"], "B": GUEST + ["1|@histinfo"]})).check(
+            {"B1": ["Movie Started Event: CIN_Loss"]})
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "B1" in found[0]
+
+
+def test_lint_finds_a_placeholder_the_runner_does_not_fill(tmp_path):
+    # a step written without its f-string's f, or a misspelt placeholder. break: skip the placeholder check
+    def lab_test(play):
+        play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {prot}", "1|@histinfo"]})).check()
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "{prot}" in found[0]
+
+
+def test_lint_finds_a_compared_copy_without_a_fingerprint(tmp_path):
+    # commit ac4dc12's test_doomloss: its guest had no @histinfo, and run 20261128-091924 failed after 7 minutes
+    # with "final fingerprints differ: A=... B=". break: drop the @histinfo rule
+    def lab_test(play):
+        host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@histinfo", "2|@finale"]
+        guest = GUEST + ["1|@waitsynced", "1|@finale"]
+        play(Scenario({"A": host, "B": guest}, timeout=1800)).check()
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "steps[B]" in found[0] and "@histinfo" in found[0]
+
+
+def test_lint_finds_a_fingerprint_wait_no_copy_sends(tmp_path):
+    # @waitfp waits for the partner's @sendfp until its timeout. break: drop the barrier rule
+    def lab_test(play):
+        play(Scenario({"A": HOST + ["1|@histinfo"], "B": GUEST + ["1|@waitfp", "1|@histinfo"]})).check()
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "@waitfp" in found[0]

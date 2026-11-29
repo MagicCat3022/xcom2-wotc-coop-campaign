@@ -192,6 +192,7 @@ uv run pytest -n 0                  # the default suite, one scenario at a time
 uv run pytest -k facility           # one scenario
 uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
+uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
 - The default suite leaves out two marks: `long` (`test_soak40`, the late-game runs) and
@@ -199,6 +200,13 @@ uv run pytest -m reference          # the single-player runs that co-op tests co
   `test_interrupt[solo]`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
   scenarios; a worker with no tests left takes the waiting tests of a busy one
   (`--dist worksteal`), so a long run holds up no queue of short ones.
+- The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
+  the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
+  test waits for, expects or forbids is one the mod logs or a known engine line
+  (`tests/offline/data/known_lines.log`), and each copy whose fingerprint the runner compares has an
+  `@histinfo` step. They also run the runner's and the tests' log readers on lines copied from real lab
+  runs (`tests/offline/data`), and coopkit's file work on a copy laid out in a temporary folder.
+  `uv run python -m tests.offline.scenario_lint` prints the lint findings of every lab test.
 - The tests (`tests/`) build the mod once per source state and run scenarios through
   `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
