@@ -979,27 +979,22 @@ static function GoToObjective(string Spec)
 }
 
 // What a screenshot shows: each screen of the 2D movie (the stack's and those loaded beside it, CoopHUDScreen) and of
-// the modal movie (CoopLoadingScreen on the main menu), shown or hidden, and each co-op text drawn
-// ("shot: drawn CoopStatusText on UIFinalShell: ...").
+// the modal movie (CoopLoadingScreen on the main menu), shown or hidden, a line for each shown one
+// ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text drawn
+// ("shot: drawn CoopStatusText on UIFinalShell: ...") and the dialog a dialog box shows (DialogTitle, DialogText).
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
 	local UIScreen Screen;
 	local UIText T;
+	local TDialogueBoxData Dialog;
 	local string Line, Text;
 
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
-	foreach Pres.Get2DMovie().Screens(Screen)
-	{
-		Line @= Screen.Class.Name $ (Drawn(Screen) ? "(shown)" : "(hidden)");
-	}
+	Line = ScreensOf(Pres.Get2DMovie(), "2D");
 	if (Pres.GetModalMovie() != none)
 	{
-		Line @= "| modal:";
-		foreach Pres.GetModalMovie().Screens(Screen)
-		{
-			Line @= Screen.Class.Name $ (Drawn(Screen) ? "(shown)" : "(hidden)");
-		}
+		Line @= "| modal:" $ ScreensOf(Pres.GetModalMovie(), "modal");
 	}
 	`log("shot: screens" $ Line @ "| cinematic=" $ class'CoopHarness'.static.BoolStr(Pres.ScreenStack.bCinematicMode),, 'CoopContent');
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIText', T)
@@ -1007,20 +1002,52 @@ static function LogDrawn()
 		Text = PlainText(T.HtmlText);
 		if (Left(string(T.MCName), 4) == "Coop" && Text != "" && Drawn(T))
 		{
-			`log("shot: drawn" @ T.MCName @ "on" @ T.Screen.Class.Name $ ":" @ Text,, 'CoopContent');
+			LogText(T.MCName, T.Screen, Text);
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIScreen', Screen)
+	{
+		if (UIDialogueBox(Screen) != none && UIDialogueBox(Screen).GetTopDialogBoxData(Dialog) && Drawn(Screen))
+		{
+			LogText('DialogTitle', Screen, Dialog.strTitle);
+			LogText('DialogText', Screen, Repl(Dialog.strText, "\n", " / "));
 		}
 	}
 }
 
-// The panel and every panel it sits in are shown, in script and in their Flash clips (the main menu's UIShell is shown
-// in script from the menu's load, while its clip stays hidden for the menu's first seconds), in a movie that is shown.
+static function LogText(name Panel, UIScreen Screen, string Text)
+{
+	`log("shot: drawn" @ Panel @ "on" @ Screen.Class.Name $ ":" @ Text,, 'CoopContent');
+}
+
+// The movie's screens as " Class(shown) Class(hidden) ...", with a line for each shown one.
+static function string ScreensOf(UIMovie Movie, string Kind)
+{
+	local UIScreen Screen;
+	local string Line;
+
+	foreach Movie.Screens(Screen)
+	{
+		Line @= Screen.Class.Name $ (Drawn(Screen) ? "(shown)" : "(hidden)");
+		if (Drawn(Screen))
+		{
+			`log("shot: shown" @ Screen.Class.Name @ "in the" @ Kind @ "movie",, 'CoopContent');
+		}
+	}
+	return Line;
+}
+
+// The panel's Flash clip and every clip it sits in are shown, in a movie that is shown. The clips decide, not the
+// panels' script flags: the main menu's UIShell is shown in script from the menu's load while its clip stays hidden
+// for the menu's first seconds, and a screen's own UIPanel.Remove marks it removed in script while its clip stays
+// on screen (UIMovie.RemoveScreen takes it out).
 static function bool Drawn(UIPanel Panel)
 {
 	local UIPanel Up;
 
 	for (Up = Panel; Up != none; Up = Up.ParentPanel)
 	{
-		if (!Up.bIsVisible || Up.bIsRemoved || Up.Movie == none || !Up.Movie.GetVariableBool(string(Up.MCPath) $ "._visible")
+		if (Up.Movie == none || !Up.Movie.GetVariableBool(string(Up.MCPath) $ "._visible")
 			|| Up.Movie.GetVariableNumber(string(Up.MCPath) $ "._alpha") <= 0)
 		{
 			return false;

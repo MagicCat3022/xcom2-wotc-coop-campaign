@@ -80,7 +80,9 @@ simulated function Refresh()
 	{
 		ClearTimer(nameof(Refresh));
 		`log("loading screen closed: the guest is in the mission or stopped waiting",, 'CoopLoading');
-		Remove();
+		// through the movie: UIPanel.Remove takes a loaded screen out of script only, and its clip stays drawn over
+		// everything under the modal movie (a refused join's dialog on the main menu)
+		Movie.RemoveScreen(self);
 		return;
 	}
 	Tick++;
