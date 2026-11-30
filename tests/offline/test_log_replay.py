@@ -9,7 +9,7 @@ from pathlib import Path
 from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
-from tests.test_follow import follow_problems, shot_problems
+from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_restart import tower_problems, towers
 from tests.test_soak import completed_sends, mission_turns
@@ -285,10 +285,10 @@ MENU = "UIArmory_MainMenu{{obj={},sel=0,tpl=None,tab=-1,x=-1}}"
 LOADOUT = MENU + " > UIArmory_Loadout{{obj={},sel=0,tpl=None,tab=1,x=0}}"
 
 
-def follow_logs(**changes: dict[str, str | None]) -> dict[str, str]:
-    """The two excerpts, with the first line of each stamp in changes (copy tag -> stamp -> line) replaced by the line
-    given (None: dropped)."""
-    logs = {"A": excerpt("follow-A.log"), "B": excerpt("follow-B.log")}
+def follow_logs(name: str = "follow", **changes: dict[str, str | None]) -> dict[str, str]:
+    """The excerpts <name>-A.log and <name>-B.log, with the first line of each stamp in changes (copy tag -> stamp ->
+    line) replaced by the line given (None: dropped)."""
+    logs = {"A": excerpt(f"{name}-A.log"), "B": excerpt(f"{name}-B.log")}
     for key, lines in changes.items():
         for stamp, line in lines.items():
             old = re.search(rf"^\[{re.escape(stamp)}\] [^\r\n]*\r\n", logs[key], re.M)[0]
@@ -422,3 +422,99 @@ def test_follower_shot_without_stop_following_is_reported():
         "[0289.89] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following\r\n", "")
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
         "B: its shot on UIInventory_BuildItems does not draw 'drawn CoopFollowStop on CoopHUDScreen: Stop following'"]
+
+
+def test_follower_shot_with_room_parts_the_holder_hides_is_reported():
+    # B's research list shows the Laboratory's header, staff slots and upgrade button behind it, as in run
+    # 20261130-171505, and A's research list hides them. break: check only that the follower draws each part the
+    # holder draws
+    research = "[0060.59] CoopContent: shot: drawn SelectedItem on UIChooseResearch: Experimental Weapons\r\n"
+    follower = excerpt("follow-shots-B.log").replace(research, research
+        + "[0060.59] CoopContent: shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory\r\n"
+        + "[0060.59] CoopContent: shot: drawn StaffSlots on UIFacility_Labs: STAFF / 2 slots\r\n"
+        + "[0060.59] CoopContent: shot: drawn UpgradeButton on UIFacility_Labs: UPGRADE\r\n")
+    assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
+        "B: its shot on UIChooseResearch draws ['drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory'], "
+        "A's draws []",
+        "B: its shot on UIChooseResearch draws ['drawn StaffSlots on UIFacility_Labs: STAFF / 2 slots'], A's draws []",
+        "B: its shot on UIChooseResearch draws ['drawn UpgradeButton on UIFacility_Labs: UPGRADE'], A's draws []"]
+
+
+def test_follower_bar_that_sticks_out_of_its_box_is_reported():
+    # B's bar wraps the long name and the activity text onto a second line, as in run 20261130-171505. break: check
+    # only the bar's text and buttons
+    follower = excerpt("follow-shots-B.log").replace(
+        "[0198.58] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits",
+        "[0198.58] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: the text is 47 high and ends below the "
+        "box (44)")
+    assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
+        "B: its shot on UIArmory_MainMenu does not draw 'drawn CoopFollowBarFit on CoopHUDScreen: fits'"]
+
+
+def test_follower_shot_with_the_control_box_buttons_is_reported():
+    # B's Control box draws Ask for control and Chat over the research list, as in runs 20261130-153153 and
+    # 20261130-171505. break: leave out the check of the Control box's buttons
+    label = ("[0060.59] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten "
+             "Extraordinaire\r\n")
+    follower = excerpt("follow-shots-B.log").replace(label, label
+        + "[0060.59] CoopContent: shot: drawn CoopBatonAsk on UIAvengerHUD: Ask for control\r\n"
+        + "[0060.59] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat\r\n")
+    assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
+        "B: its shot on UIChooseResearch draws 'drawn CoopBatonAsk on UIAvengerHUD: Ask for control'",
+        "B: its shot on UIChooseResearch draws 'drawn CoopChatButton on UIAvengerHUD: Chat'"]
+
+
+# control_problems (test_follow): follow-control-A.log and follow-control-B.log hold the lines the checks read from run
+# 20261130-164740. B chats from its follow bar, asks for control twice from the bar (A says no, then yes) and clicks
+# the Laboratory once following has ended. The script warnings of UIArmory_Loadout on both copies come from the base
+# game.
+def test_follow_control_run_that_kept_every_rule_has_no_problems():
+    # break: report the script warnings of every class, the base game's included
+    assert control_problems(follow_logs("follow-control")) == []
+
+
+def test_chat_that_opened_no_input_is_reported():
+    # B's follow bar had no Chat button, as in run 20261130-171505. break: check only that the chat line reached both
+    # copies
+    found = control_problems(follow_logs("follow-control", B={
+        "0131.78": "CoopFollow: follow: chat input failed: not open"}))
+    assert found == ["B: its chat input while it followed: ['CoopFollow: follow: chat input failed: not open']"]
+
+
+def test_chat_line_the_holder_did_not_get_is_reported():
+    # break: look for the chat line in the follower's log only
+    assert control_problems(follow_logs("follow-control", A={"0135.24": None})) == ["A: no chat line 'Watching along'"]
+
+
+def test_follower_that_stopped_following_at_its_first_ask_is_reported():
+    # B's control button ends following and then asks, as in run 20261130-171505: B does not follow when A says no,
+    # and the grant finds no following to end. break: compare only the clicks and the holder's answer, without the
+    # follow state
+    logs = follow_logs("follow-control", B={"0401.40": "CoopFollow: followbar take clicked following=false",
+                                            "0402.92": None})
+    logs["B"] = logs["B"].replace("[0398.40] CoopFollow: followbar take clicked following=true\r\n",
+                                  "[0398.40] CoopFollow: follow: stopped: taking control\r\n"
+                                  "[0398.40] CoopFollow: followbar take clicked following=false\r\n")
+    found = control_problems(logs)
+    assert len(found) == 1 and found[0].startswith(
+        "B: asked for control with ['CoopFollow: follow: stopped: taking control', 'CoopFollow: followbar take clicked "
+        "following=false', 'CoopCampaign: baton request: the holder said no', 'CoopFollow: followbar take clicked "
+        "following=false'], not ")
+
+
+def test_room_click_that_opened_no_room_is_reported():
+    # B's click on the Laboratory after following ended reached an Avenger view without the focus and the mouse, as in
+    # run 20261130-171505. break: accept any top screen after the click
+    found = control_problems(follow_logs("follow-control", B={
+        "0404.41": "CoopFollow: roomclick Laboratory grid focused=false mouse=false locked=false mouseactive=true "
+                   "alttab=false",
+        "0404.42": "CoopFollow: roomclick Laboratory top=UIFacilityGrid"}))
+    assert found == ["B: its clicks on the Laboratory left on top: ['UIFacilityGrid']"]
+
+
+def test_script_warning_from_a_follow_class_is_reported():
+    # follow-warning-A.log: CoopFollowArmory.Read on the Armory main menu, run 20261130-153153. break: match the class
+    # CoopFollow only, not the classes whose names start with it
+    logs = follow_logs("follow-control")
+    logs["A"] += excerpt("follow-warning-A.log")
+    assert control_problems(logs) == ["A: accessed None in CoopFollowArmory:Read"]
