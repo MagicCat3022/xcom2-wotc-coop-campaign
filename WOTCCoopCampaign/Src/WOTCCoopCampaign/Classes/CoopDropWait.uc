@@ -48,6 +48,7 @@ var config array<int> AwaySince;     // wall clock the guest went away
 var config array<int> AwaitLimit;    // seconds the wait lasts in all
 var config array<int> AwaitKind;     // KIND_LAUNCH or KIND_DROP
 var config array<int> Watching;      // 1 once the guest's ruleset watches this mission ("CoopWatching")
+var config array<int> MissionAcked;  // 1 once the guest acknowledged a whole history of this mission since it took its slot (CoopTacticalNet)
 var config int HostTurnSlot;         // the guest whose group the host plays right now (-1 = none): it stays the host's turn
 var config string LastSent;
 var config int SentAt;
@@ -108,6 +109,7 @@ static function Arrays()
 		default.AwaitLimit.Length = MAX_PLAYERS;
 		default.AwaitKind.Length = MAX_PLAYERS;
 		default.Watching.Length = MAX_PLAYERS;
+		default.MissionAcked.Length = MAX_PLAYERS;
 	}
 }
 
@@ -158,6 +160,22 @@ static function bool IsReady(int Slot)
 		return false;
 	}
 	return Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0;
+}
+
+// Host: the guest holds this mission's history: it loads the map or watches the mission.
+static function bool HasMission(int Slot)
+{
+	return ValidSlot(Slot) && Slot < default.MissionAcked.Length && default.MissionAcked[Slot] != 0;
+}
+
+// Host (CoopTacticalNet): the guest acknowledged a whole history of this mission.
+static function NoteMissionAck(int Slot)
+{
+	if (ValidSlot(Slot))
+	{
+		Arrays();
+		default.MissionAcked[Slot] = 1;
+	}
 }
 
 static function int Phase(int Slot)
@@ -251,8 +269,9 @@ static function bool GuestLeft(int Slot)
 	return false;
 }
 
-// Host (CoopRole.SlotConnected): a game took this slot. It watches the mission only once it says so; in a mission its
-// soldiers wait for it until then (a guest coming back is awaited already).
+// Host (CoopRole.SlotConnected): a game took this slot. It holds the mission's history only once it acknowledges one, and
+// watches the mission only once it says so; in a mission its soldiers wait for it until then (a guest coming back is
+// awaited already).
 static function SlotJoined(int Slot)
 {
 	if (!ValidSlot(Slot) || class'CoopRoster'.static.GuestSide())
@@ -261,6 +280,7 @@ static function SlotJoined(int Slot)
 	}
 	Arrays();
 	default.Watching[Slot] = 0;
+	default.MissionAcked[Slot] = 0;
 	if (class'CoopLink'.default.bMissionRunning && !IsAwaited(Slot))
 	{
 		Await(Slot, int(class'CoopLink'.default.WaitForGuestsSeconds), KIND_LAUNCH, "joined the running mission");
@@ -289,6 +309,7 @@ static function Reset()
 	{
 		default.AwaitUntil[Slot] = 0;
 		default.Watching[Slot] = 0;
+		default.MissionAcked[Slot] = 0;
 	}
 	default.HostTurnSlot = -1;
 	default.LastSent = "";

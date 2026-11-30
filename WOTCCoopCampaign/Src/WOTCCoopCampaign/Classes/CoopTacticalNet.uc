@@ -12,8 +12,8 @@
 //           Handoff during the mission:
 //             partial history received -> "CoopHistoryAck" to the sender
 //             "CoopHistoryAck" -> ruleset.OnHistoryAck(); "CoopSwitchTurn"(slot, initiative, index, flags) -> ruleset.OnSwitchTurn
-//           3-4 players (guests connect only to the host): the host waits for every guest's mission ack,
-//           forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
+//           3-4 players (guests connect only to the host): the host waits for the mission ack of every guest that has yet
+//           to load the map, forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
 //           after every guest acknowledged the forwarded frames (a guest outside the mission with
 //           "CoopMissionHistoryAck"); the host plays the group of a guest that has left.
 //           Whole and relayed histories leave through CoopHistoryPacer, which hands a large one to the
@@ -316,8 +316,13 @@ static function RestoreBase(string Who)
 // stale campaign wait took the guest's ack of the mission and told it to enter the Avenger with the mission's
 // history; the guest crashed building unit visuals there (chosenassault 2026-11-16: the guest rejoined on the
 // Avenger, the delayed campaign send went out, and 0.1 s later the host closed the connection to build the mission).
+// A guest that holds the mission's history already (CoopDropWait.HasMission) acknowledges a whole history with
+// "CoopHistoryAck" once it is on the map, never with "CoopMissionHistoryAck": a send for a guest joining the running
+// mission waits only for the guests that have yet to load the map.
 static function HostSendMission()
 {
+	local int Slot;
+
 	if (HoldSend("mission"))
 	{
 		return;
@@ -328,8 +333,15 @@ static function HostSendMission()
 		default.CampaignAckSlots.Length = 0;
 	}
 	default.MissionAckSlots = ExpectedAckSlots();
+	foreach class'CoopRole'.default.ConnectedSlots(Slot)
+	{
+		if (class'CoopDropWait'.static.HasMission(Slot))
+		{
+			default.MissionAckSlots.RemoveItem(Slot);
+		}
+	}
 	SendWhole("mission");
-	`log("mission history sent to guests, waiting for ack",, 'CoopHandoff');
+	`log("mission history sent to guests, waiting for the acks of" @ class'CoopLink'.static.SlotList(default.MissionAckSlots),, 'CoopHandoff');
 }
 
 static function array<int> ExpectedAckSlots()
@@ -704,6 +716,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (class'CoopRole'.static.IsGuest())
 		{
 			return;
+		}
+		// in a mission the guest holds the mission's history: a later send for a guest joining the mission does not wait
+		// for it
+		if (class'CoopLink'.default.bMissionRunning)
+		{
+			class'CoopDropWait'.static.NoteMissionAck(Slot);
 		}
 		// A guest outside the mission (one that rejoined and has not loaded the map yet) acknowledges every whole
 		// history this way, a relay too. Acks come in the order of the sends: the mission send that awaits this guest

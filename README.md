@@ -220,6 +220,10 @@ port, and only the players on the tailnet can reach the game.
 - A guest goes through the main menu during a mission launch (covered by the loading
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
+- A campaign keeps no record of which player slots have had a player. When the host hosts a
+  campaign again on the Avenger (Host co-op, or a loaded save), a new player who joins before a
+  returning player takes the lowest free slot, and with it the soldiers of the player who had
+  that slot. The returning player then gets another slot. Let the returning players join first.
 - A resync reloads the Avenger on every guest, also on guests still in sync: the engine
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises
