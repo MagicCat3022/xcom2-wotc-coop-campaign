@@ -1,0 +1,20 @@
+# copied from lab run 20261129-203856-test_midsave[hostturn]-j8irak3b/heap/A/27372.log: lines 1-19 (the host's exit after its @quit)
+coophook loaded t=548086390 pid=27372 raise=false hooked=["scalable_aligned_realloc", "scalable_aligned_malloc", "scalable_malloc", "scalable_realloc", "scalable_free"]
+stats t=548121390 frees=67108864
+double free t=548173312 tid=78344 p=0x7ff4a76b3fd0 n=0 frees=98108048
+  bytes 0000000000000000ffffffffffffffffffffffff0000000000000000000000000000000000000000a00f0002000000000000000000000000c1d8e2a189afc7e3
+  utf16 ....￿￿￿￿￿￿..........ྠȀ......�ꇢ꾉
+  coophook.dll+0x4f5f
+  XCom2.exe+0xb2d32
+  XCom2.exe+0xad5d54
+  XCom2.exe+0x1559bd
+  XCom2.exe+0x178b8e
+  XCom2.exe+0x189344
+  XCom2.exe+0xab6bf8
+  XCom2.exe+0xab52fd
+  XCom2.exe+0xab7a0f
+  XCom2.exe+0xab7a4a
+  XCom2.exe+0xac0523
+  XCom2.exe+0x10a45f3
+  KERNEL32.DLL+0x2dda7
+  ntdll.dll+0xc9c5c

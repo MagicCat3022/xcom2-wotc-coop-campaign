@@ -36,6 +36,8 @@ EVENT = re.compile(r"CoopTest: (\{.*\})")
 HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a time out")
 # a report of the heap check (tools\coophook): its first line, then the indented lines of its bytes and stack
 HEAP_REPORT = re.compile(r"^(?:double free|realloc of a freed block) .*(?:\n  .*)*", re.M)
+# the heap check's report of the engine's own double free at exit (tools\coophook: engine_exit_free): no failure
+HEAP_EXIT = re.compile(r"^engine exit double free ", re.M)
 # The start of a STUN binding request (RFC 5389: type, length, magic cookie; 12 random bytes follow). Most internet
 # hosts that the host's game port accepted as connections sent from STUN's port 3478 (runs 20261127-195541-
 # test_guestrestart, 20261129-200533-test_lategame_soak).
@@ -73,7 +75,9 @@ class Scenario:
     by default the runner stops the run at the first one.
     heap_check: loads the double-free detector (tools\\coophook) into every process of every copy (the default): at
     the first block freed twice it logs a report and ends the game, and the runner stops the run with the report. Its
-    logs are RunResult.heap. False runs the game's allocator as it ships (test_soak40).
+    logs are RunResult.heap. One double free is the engine's at every exit after a network connection: the hook logs it
+    as "engine exit double free" and lets the exit go on, and RunResult.notes() counts it. False runs the game's
+    allocator as it ships (test_soak40).
     strangers: (copy tag, line, line) per stranger: a UDP socket of the runner's, not a game. Once that copy's first
     process logs the first line, the stranger sends a STUN binding request to the lease's host port, and the host's
     engine accepts its address as a connection that never logs in. Once the copy logs the second line after the
@@ -149,11 +153,23 @@ class RunResult:
             found.append("final fingerprints differ: " + " ".join(f"{k}={v}" for k, v in fps.items()))
         return found
 
+    def notes(self) -> list[str]:
+        """What the run shows that is no failure: the engine's double frees at exit (HEAP_EXIT) per copy."""
+        return [f"{tag}: heap check: {n} engine exit double free(s): UObject::StaticExit destroys every X2EventManager, "
+                f"and each one built from the class default object frees the default's critical section again "
+                f"(an engine defect)"
+                for tag, text in self.heap.items() if (n := len(HEAP_EXIT.findall(text)))]
+
     def check(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None,
               match: dict[str, list[str]] | None = None, also: list[str] | None = None) -> None:
-        """also: problems the test found itself (e.g. comparing two logs)."""
+        """also: problems the test found itself (e.g. comparing two logs). The notes() are printed, and listed after
+        the problems of a failed check."""
         found = self.problems(expect, forbid, match) + (also or [])
-        assert not found, f"{self.name}: logs in {self.outdir}\n  " + "\n  ".join(found)
+        notes = self.notes()
+        for note in notes:
+            print(f"{self.name}: {note}")
+        assert not found, f"{self.name}: logs in {self.outdir}\n  " + "\n  ".join(
+            found + (["information:", *notes] if notes else []))
 
 
 def line_problems(logs: dict[str, str], expect: dict[str, list[str]] | None = None,

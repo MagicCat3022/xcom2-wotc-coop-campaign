@@ -39,6 +39,10 @@ var string LastNetWatch;
 var int SaveSlot;
 var bool bSaveWritten;
 
+// config only so default.SavedFile may be written: the file of this process's last save the game wrote, for a
+// @loadsaved after a map load (never saved)
+var config string SavedFile;
+
 // @waitturn: the game had ended this copy's turn before the wait saw it; the @endturn after it ends nothing
 var bool bTurnOver;
 
@@ -781,6 +785,10 @@ function RunHarnessCommand(string Cmd)
 	{
 		LoadFile(Mid(Cmd, 9));
 	}
+	else if (Cmd ~= "loadsaved")
+	{
+		LoadSaved();
+	}
 	else if (Cmd ~= "loadscreen")
 	{
 		`PRESBASE.UILoadScreen();
@@ -811,6 +819,10 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "pausemenu")
 	{
 		`HQPRES.UIPauseMenu();
+	}
+	else if (Cmd ~= "mainmenu")
+	{
+		ExitToMainMenu();
 	}
 	else if (Cmd ~= "savescreen")
 	{
@@ -1148,8 +1160,15 @@ function SendVariant(int Variant)
 
 function SaveDone(bool bWasSuccessful)
 {
+	local string File;
+
 	bSaveWritten = true;
-	`log("save done slot=" $ SaveSlot @ "ok=" $ BoolStr(bWasSuccessful),, 'CoopHarness');
+	if (bWasSuccessful)
+	{
+		`ONLINEEVENTMGR.SaveIDToFileName(SaveSlot, File);
+		default.SavedFile = File;
+	}
+	`log("save done slot=" $ SaveSlot @ "ok=" $ BoolStr(bWasSuccessful) @ "file=" $ File,, 'CoopHarness');
 }
 
 function RememberSlot(string Args)
@@ -1304,6 +1323,34 @@ function LoadFile(string FileName)
 		}
 	}
 	`log("loadfile" @ FileName @ "not found among" @ Saves.Length @ "saves",, 'CoopHarness');
+}
+
+// "@loadsaved": loads the file this process wrote last with @save (a map load in between, e.g. back on the main
+// menu, keeps it). By file, not by the slot in a save's header: an older save can hold the same slot (run
+// 20261129-213112-test_menu_trips loaded "save_Save 92" for slot 661). The list is read again first: the game's cached
+// list misses a save made since the last read.
+function LoadSaved()
+{
+	`ONLINEEVENTMGR.UpdateSaveGameList();
+	LoadFile(default.SavedFile);
+}
+
+// "@mainmenu": the pause menu's "Exit to main menu", accepted in its dialog (UIPauseMenu.ExitGameDialogueCallback);
+// it resets the history and disconnects. The next step runs on the main menu's map: the load starts within a second.
+function ExitToMainMenu()
+{
+	local UIPauseMenu Menu;
+
+	`PRESBASE.UIPauseMenu();
+	Menu = UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu'));
+	if (Menu == none)
+	{
+		`log("mainmenu: the pause menu did not open",, 'CoopHarness');
+		return;
+	}
+	`log("mainmenu: exit to the main menu accepted",, 'CoopHarness');
+	Menu.ExitGameDialogueCallback('eUIAction_Accept');
+	StartWait('MapChange', 0);
 }
 
 // The ID comes from the file name right before the load, as the Load screen takes it (UILoadGame.GetSaveID).

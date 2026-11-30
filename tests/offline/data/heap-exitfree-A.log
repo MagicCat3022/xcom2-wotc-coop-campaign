@@ -1,0 +1,37 @@
+# copied from lab run 20261129-212455-test_midsave[hostturn]-9tn7mfrs/heap/A/25220.log: lines 1-36 (the host's exit after its @quit)
+coophook loaded t=550870218 pid=25220 raise=false hooked=["scalable_aligned_realloc", "scalable_aligned_malloc", "scalable_malloc", "scalable_realloc", "scalable_free"]
+stats t=550938140 frees=67108864
+engine exit double free t=550952343 tid=81532 p=0x7ff4633988e0 n=0 frees=72233785
+  bytes 60843963f47f0000ffffffffffffffffffffffff0000000000000000000000000000000000000000a00f00020000000054006f00670067006c00650041006c00
+  utf16 葠挹翴.￿￿￿￿￿￿..........ྠȀ..ToggleAl
+  coophook.dll+0x2673
+  XCom2.exe+0xb2d32
+  XCom2.exe+0xad5d54
+  XCom2.exe+0x1559bd
+  XCom2.exe+0x178b8e
+  XCom2.exe+0x189344
+  XCom2.exe+0xab6bf8
+  XCom2.exe+0xab52fd
+  XCom2.exe+0xab7a0f
+  XCom2.exe+0xab7a4a
+  XCom2.exe+0xac0523
+  XCom2.exe+0x10a45f3
+  KERNEL32.DLL+0x2dda7
+  ntdll.dll+0xc9c5c
+engine exit double free t=550952500 tid=81532 p=0x7ff4633988e0 n=0 frees=72250695
+  bytes 60843963f47f0000ffffffffffffffffffffffff0000000000000000000000000000000000000000a00f00020000000054006f00670067006c00650041006c00
+  utf16 葠挹翴.￿￿￿￿￿￿..........ྠȀ..ToggleAl
+  coophook.dll+0x2673
+  XCom2.exe+0xb2d32
+  XCom2.exe+0xad5d54
+  XCom2.exe+0x1559bd
+  XCom2.exe+0x178b8e
+  XCom2.exe+0x189344
+  XCom2.exe+0xab6bf8
+  XCom2.exe+0xab52fd
+  XCom2.exe+0xab7a0f
+  XCom2.exe+0xab7a4a
+  XCom2.exe+0xac0523
+  XCom2.exe+0x10a45f3
+  KERNEL32.DLL+0x2dda7
+  ntdll.dll+0xc9c5c

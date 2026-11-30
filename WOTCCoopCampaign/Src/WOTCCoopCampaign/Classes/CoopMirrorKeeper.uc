@@ -9,9 +9,12 @@
 //           repeated frees corrupt tbbmalloc's list of free 48-byte blocks, and a later allocation of that size
 //           crashes the game (tbbmalloc.dll+0x29c9, in soak40 runs at missions 15 to 30). Co-op opens a
 //           connection per guest for each map, so every mission collects mirrors; single player has none.
-//           A kept mirror is never collected, and the class default's critical section is never freed. In a dump
-//           taken as the game collected a mirror, the mirror held no listeners, so each kept mirror costs a few
-//           hundred bytes.
+//           A kept mirror is never collected while the game runs. At exit UObject::StaticExit destroys every
+//           object, the class default and each kept mirror among them, so each of them frees the block once
+//           more; in 11 lab exits without the heap check the game still closed its log normally. No script
+//           reaches the pointer: it is private native state, and only PostLoad sets one of an object's own.
+//           In a dump taken as the game collected a mirror, the mirror held no listeners, so each kept mirror
+//           costs a few hundred bytes.
 //           A plain Object, kept alive by the network manager's delegate arrays.
 //---------------------------------------------------------------------------------------
 class CoopMirrorKeeper extends Object config(CoopCampaign);

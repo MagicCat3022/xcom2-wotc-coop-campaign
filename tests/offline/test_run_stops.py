@@ -1,7 +1,7 @@
 """What else stops a lab run before its timeout (runner._failure; a failed wait, a desync and an exit are in
-test_log_replay): an engine line that comes before a hang, and a report of the heap check (tools/coophook). Run on
-lines copied from real lab runs; each file in data/ names its run and its lines in its first line, and the expected
-values below are read off those lines.
+test_log_replay): an engine line that comes before a hang, and a report of the heap check (tools/coophook), but not
+the engine's double free at exit the hook lets through (RunResult.notes). Run on lines copied from real lab runs; each
+file in data/ names its run and its lines in its first line, and the expected values below are read off those lines.
 
 Every test names its break: the change to the code under test that turns it red.
 """
@@ -86,3 +86,21 @@ def test_heap_report_is_a_problem_of_its_copy():
     run = result(["A", "B"], A="join-A.log", B="join-B.log")
     run.heap = {"A": heap_text("heap-doublefree-A.log"), "B": heap_text("heap-clean-A.log")}
     assert [problem.splitlines()[0] for problem in run.problems()] == [f"A: heap check: {REPORT_FIRST}"]
+
+
+def test_engine_exit_double_free_fails_nothing(tmp_path):
+    # run 20261129-212455-test_midsave[hostturn]: the host's game exited after its @quit, and the hook logged the
+    # engine's two frees of the event managers' shared critical section and let them through (tools/coophook,
+    # engine_exit_free). break: take an "engine exit double free" line for a report (HEAP_REPORT without its "^")
+    copies = [copy_with_log(tmp_path, "A", "join-A.log")]
+    stopped = runner._failure(copies, {"A": Proc()}, heap=heap_folder(tmp_path, "A", "heap-exitfree-A.log"))
+    run = result(["A", "B"], A="join-A.log", B="join-B.log")
+    run.heap = {"A": heap_text("heap-exitfree-A.log"), "B": heap_text("heap-clean-A.log")}
+    assert (stopped, run.problems()) == (None, [])
+
+
+def test_engine_exit_double_frees_are_counted_per_copy():
+    # the same run: two frees in the host's log. break: leave RunResult.heap out of notes()
+    run = result(["A", "B"], A="join-A.log", B="join-B.log")
+    run.heap = {"A": heap_text("heap-exitfree-A.log"), "B": heap_text("heap-clean-A.log")}
+    assert [note.split(" engine")[0] for note in run.notes()] == ["A: heap check: 2"]
