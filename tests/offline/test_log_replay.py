@@ -9,6 +9,7 @@ from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
 from tests.test_lategame import transfers
+from tests.test_restart import tower_problems, towers
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import fp_parts, screen_lookup_warnings, split_parts
 
@@ -256,3 +257,18 @@ def test_kismet_counters_of_each_round():
 def test_turn_timer_that_loses_one_per_round_counts_down():
     # the same run. break: require an equal timer each round
     assert counts_down(kismet_counters(excerpt("missiontimer-hack-A.log"), ["Timer.TurnsRemaining"]))
+
+
+def test_tower_copies_with_states_of_their_own_are_reported():
+    # run 20261130-011451-test_towercopies (no binding): the guest's load put three towers on tile 31,27,5, where the
+    # host has tower 2930; two copies made states 2935 and 2936. break: compare the guest's last line with the host's
+    # last line, or accept any state ID a copy names
+    assert tower_problems("B1", towers(excerpt("towercopies-red-B1.log")), towers(excerpt("towercopies-red-A.log"))) == [
+        "B1: the towers name states [2932, 2930, 2935, 2936] (0 unbound, 0 stale), the tower states are [2930, 2932]",
+        "B1: states [2930, 2932, 2935, 2936] on the towers' tiles, [2930, 2932] as built"]
+
+
+def test_tower_copies_bound_to_the_hosts_state_pass():
+    # run 20261130-011942-test_towercopies: the rejoined guest's three towers on tile 31,27,5 all name the host's tower
+    # 2926. break: require one tower actor per state, or compare the ID lists as lists
+    assert tower_problems("B", towers(excerpt("towercopies-green-B.log")), towers(excerpt("towercopies-green-A.log"))) == []

@@ -275,6 +275,68 @@ simulated function name GetNextTurnPhase(name CurrentState, optional name Defaul
 	return super.GetNextTurnPhase(CurrentState, DefaultPhaseName);
 }
 
+// A loaded map gets one copy of a hackable's blueprint (the ADVENT tower) for each replacement marker on the
+// hackable's tile (XComAISpawnManager.CleanupReplacementActorsOnLevelLoad); the mission's creation spawned one
+// (SelectAndSpawnHackables). The load binds one copy to the hackable's state before it creates map actor states, and
+// XComDestructibleActor.FindExistingState passes over a state another actor visualizes, so each other copy makes a
+// state of its own there, in the start state. A single-player load does the same (run
+// 20261130-011451-test_towercopies_solo). On a guest those are states the host does not have: the host ended a
+// mission with a rejoined guest's tower states 2943 and 2944 in its history (run 20261130-011451-test_towercopies),
+// and a guest crashed in the visibility manager as copy 288 submitted a new state
+// from its tick at the guest's take-over (run 20261130-001715-test_evac_rejoin).
+// Each copy binds to the state of the bound actor of the same archetype on its tile; no actor is destroyed, since
+// world data may hold any of them.
+function BindReplacementCopies()
+{
+	local XComInteractiveLevelActor Actor;
+	local array<XComInteractiveLevelActor> Bound, Unbound;
+	local XComGameState_InteractiveObject ObjectState;
+	local XComWorldData World;
+	local TTile Tile;
+	local int i, Copies;
+
+	foreach AllActors(class'XComInteractiveLevelActor', Actor)
+	{
+		if (Actor.ObjectID > 0)
+		{
+			Bound.AddItem(Actor);
+		}
+		else
+		{
+			Unbound.AddItem(Actor);
+		}
+	}
+	World = `XWORLD;
+	foreach Unbound(Actor)
+	{
+		Tile = World.GetTileCoordinatesFromPosition(Actor.Location);
+		for (i = 0; i < Bound.Length; i++)
+		{
+			if (Bound[i].ObjectArchetype == Actor.ObjectArchetype && World.GetTileCoordinatesFromPosition(Bound[i].Location) == Tile)
+			{
+				ObjectState = XComGameState_InteractiveObject(CachedHistory.GetGameStateForObjectID(Bound[i].ObjectID));
+				if (ObjectState != none)
+				{
+					Actor.SetObjectIDFromState(ObjectState);
+					Copies++;
+					`log("replacement copy" @ PathName(Actor) @ "bound to state" @ ObjectState.ObjectID @ "of" @ PathName(Bound[i]),, 'CoopTactical');
+				}
+				break;
+			}
+		}
+	}
+	`log("replacement copies: bound" @ Copies @ "of" @ Unbound.Length @ "unbound interactive actors; bound before:" @ Bound.Length,, 'CoopTactical');
+}
+
+simulated state LoadTacticalGame
+{
+	simulated function CreateMapActorGameStates()
+	{
+		BindReplacementCopies();
+		super.CreateMapActorGameStates();
+	}
+}
+
 simulated state TurnPhase_UnitActions
 {
 	simulated event BeginState(name PreviousStateName)
