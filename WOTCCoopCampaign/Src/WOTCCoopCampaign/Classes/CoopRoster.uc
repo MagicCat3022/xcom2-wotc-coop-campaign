@@ -194,9 +194,13 @@ static function Tick()
 }
 
 // Host: a guest that was connected when the connection closed for a mission build or the way back to the
-// Avenger, while the host still waits for it.
+// Avenger, while the host still waits for it; or a guest whose soldiers wait for it in the mission (CoopDropWait).
 static function bool ExpectedBack(int Slot)
 {
+	if (class'CoopDropWait'.static.IsAwaited(Slot))
+	{
+		return true;
+	}
 	if (class'CoopLink'.default.MissionSlots.Find(Slot) == INDEX_NONE)
 	{
 		return false;

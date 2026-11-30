@@ -6,7 +6,9 @@
 //             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back;
 //             - in a mission, what the player whose turn it is does (CoopPresence): a marker in their colour on
 //               the tile under their cursor, a tag over the soldier they selected, a line under the turn banner
-//               ("Player 2 is aiming at ... with ...") and their units' abilities as they use them.
+//               ("Player 2 is aiming at ... with ...") and their units' abilities as they use them;
+//             - what this machine waits for (CoopStatusLine), every map but under the loading overlay; in a mission
+//               the host's Take over now button while it waits for a guest who is away (CoopDropWait).
 //           Loaded into the 2D movie the way the game loads its message managers (UIMovie_2D.OnInit: InitScreen +
 //           LoadScreen), not pushed on the screen stack: a pushed screen takes the focus and the screen under it
 //           (the Avenger HUD) hides itself (UIScreen.bHideOnLoseFocus). So it never takes input and stays up
@@ -21,12 +23,15 @@ const PANEL_X = -520;     // from the right edge
 const PANEL_Y = 250;
 const ROW_H = 27;
 const TOAST_W = 640;
+const TOAST_W_LONG = 960;
+const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
 const TOAST_Y = 190;
 const TOAST_SECONDS = 4.0;
 
-var UIBGBox BG, ToastBG, LineBG, SquadBG;
-var UIText Header, Rows, ToastText, LineText, MarkerText, UnitTag, SquadText;
-var string SquadShown;
+var UIBGBox BG, ToastBG, LineBG, SquadBG, StatusBG;
+var UIText Header, Rows, ToastText, LineText, MarkerText, UnitTag, SquadText, StatusText;
+var UIButton TakeOverButton;
+var string SquadShown, StatusShown, ToastNow;
 var UIPanel MarkerDot;
 var string Shown, LineShown, MarkerShown;
 var float ToastUntil, FeedUntil;
@@ -35,6 +40,9 @@ var int PresenceTicks;
 
 const LINE_W = 760;
 const LINE_Y = 250;
+const STATUS_W = 900;
+const STATUS_Y = 330;          // under the presence line (LINE_Y, up to 66 high)
+const STATUS_LINE_CHARS = 80;  // characters per line of the status box's font
 
 static function Ensure()
 {
@@ -121,6 +129,21 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	MarkerDot.Hide();
 	MarkerText.Hide();
 	UnitTag.Hide();
+	StatusBG = Spawn(class'UIBGBox', self);
+	StatusBG.InitBG('CoopWaitBox', 0, 0, STATUS_W, 40, eUIState_Normal);
+	StatusBG.AnchorTopCenter();
+	StatusBG.SetPosition(-STATUS_W / 2, STATUS_Y);
+	StatusText = Spawn(class'UIText', self);
+	StatusText.InitText('CoopWaitText', "");
+	StatusText.AnchorTopCenter();
+	StatusText.SetPosition(-STATUS_W / 2, STATUS_Y + 7);
+	StatusText.SetWidth(STATUS_W);
+	TakeOverButton = Spawn(class'UIButton', self);
+	TakeOverButton.InitButton('CoopTakeOverButton', "Take over now", OnTakeOverClicked);
+	TakeOverButton.AnchorTopCenter();
+	StatusBG.Hide();
+	StatusText.Hide();
+	TakeOverButton.Hide();
 
 	ShowPanel(false);
 	ToastBG.Hide();
@@ -318,6 +341,7 @@ simulated function Refresh()
 	local int Slot, Count, PState, MySlot;
 
 	ShowNextToast();
+	ShowStatus();
 	if (XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		class'CoopBarracksTags'.static.Decorate();
@@ -445,9 +469,54 @@ simulated function ShowSquadView()
 	`log("squad view shown:" @ Repl(SquadShown, "|", " / "),, 'CoopHUD');
 }
 
+// The status box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.
+simulated function ShowStatus()
+{
+	local array<string> Lines;
+	local string S, Line;
+	local int Count;
+
+	S = class'CoopStatusLine'.static.Text();
+	class'CoopStatusLine'.static.LogChange(S);
+	if (class'CoopMissionLoading'.default.bActive && !class'CoopSession'.static.InTactical())
+	{
+		S = "";
+	}
+	TakeOverButton.SetVisible(S != "" && class'CoopDropWait'.static.ShowTakeOver());
+	if (S == StatusShown)
+	{
+		return;
+	}
+	StatusShown = S;
+	if (S == "")
+	{
+		StatusBG.Hide();
+		StatusText.Hide();
+		return;
+	}
+	ParseStringIntoArray(S, Lines, "<br/>", true);
+	foreach Lines(Line)
+	{
+		Count += 1 + (Len(Line) - 1) / STATUS_LINE_CHARS;
+	}
+	StatusText.SetHTMLText("<p align='CENTER'><font size='20' color='#FFFFFF'>" $ S $ "</font></p>");
+	StatusBG.SetHeight(16 + Count * 26);
+	TakeOverButton.SetPosition(-90, STATUS_Y + 24 + Count * 26);
+	StatusBG.Show();
+	StatusText.Show();
+}
+
+simulated function OnTakeOverClicked(UIButton Button)
+{
+	`log("Take over now pressed",, 'CoopHUD');
+	class'CoopDropWait'.static.TakeOverAll();
+	ShowStatus();
+}
+
 simulated function ShowNextToast()
 {
 	local string Text;
+	local bool bLong;
 
 	if (ToastUntil > 0 && WorldInfo.RealTimeSeconds < ToastUntil)
 	{
@@ -465,15 +534,39 @@ simulated function ShowNextToast()
 	}
 	Text = class'CoopRoster'.default.Toasts[0];
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
-	ToastText.SetHTMLText("<p align='CENTER'><font size='24' color='#FFFFFF'><b>" $ Text $ "</b></font></p>");
+	bLong = Len(Text) > TOAST_LONG_CHARS;
+	ToastBG.SetSize(bLong ? TOAST_W_LONG : TOAST_W, 50);
+	ToastBG.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y);
+	ToastText.SetWidth(bLong ? TOAST_W_LONG : TOAST_W);
+	ToastText.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y + (bLong ? 12 : 9));
+	ToastText.SetHTMLText("<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ Text $ "</b></font></p>");
 	ToastBG.Show();
 	ToastText.Show();
 	ToastUntil = WorldInfo.RealTimeSeconds + TOAST_SECONDS;
+	ToastNow = Text;
 	`log("toast shown:" @ Text,, 'CoopHUD');
+}
+
+// The toast on screen now ("" = none), for the test harness.
+static function string ToastShown(Actor AnyActor)
+{
+	local CoopHUDScreen HUD;
+
+	foreach AnyActor.AllActors(class'CoopHUDScreen', HUD)
+	{
+		if (HUD.ToastUntil > 0 && HUD.WorldInfo.RealTimeSeconds < HUD.ToastUntil)
+		{
+			return HUD.ToastNow;
+		}
+	}
+	return "";
 }
 
 defaultproperties
 {
 	InputState = eInputState_None;
 	bHideOnLoseFocus = false;
+	// the Take over now button: this screen is never focused (it is not on the screen stack), and the movie passes
+	// mouse events only to a focused screen or one with this flag (UIMovie.FlashRaiseMouseEvent)
+	bProcessMouseEventsIfNotFocused = true;
 }

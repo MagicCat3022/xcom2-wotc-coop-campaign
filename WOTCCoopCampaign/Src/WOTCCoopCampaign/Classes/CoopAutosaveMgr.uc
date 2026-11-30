@@ -80,7 +80,8 @@ function HostQuicksave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> Quicks
 	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
 	bIsIronman = Settings != none && Settings.bIronmanEnabled;
 	Rules = `TACTICALRULES;
-	if (!SavingEnabled() || bIsIronman || (Rules != none && (Rules.IsInState('PerformingReplay') || Rules.IsInState('TurnPhase_CoopHandoff'))))
+	if (!SavingEnabled() || bIsIronman || (Rules != none && (Rules.IsInState('PerformingReplay') || Rules.IsInState('TurnPhase_CoopHandoff')
+		|| Rules.IsInState('TurnPhase_CoopAwait'))))
 	{
 		`log("quicksave refused: ironman, saving disabled, or another player's turn",, 'CoopCampaign');
 		if (QuicksaveCompleteCallback != none)

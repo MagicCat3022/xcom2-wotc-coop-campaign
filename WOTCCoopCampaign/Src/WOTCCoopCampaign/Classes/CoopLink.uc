@@ -39,7 +39,7 @@
 class CoopLink extends Object config(CoopCampaign);
 
 var config int DefaultPort;                 // used when the server was opened some other way (console MPCreateServer)
-var config float ReconnectSeconds;          // guest: how long to keep trying after losing the host
+var config float ReconnectSeconds;          // guest: how long to keep trying after losing the host; host: how long a dropped guest's soldiers wait for it in a mission (CoopDropWait)
 var config float ReconnectInterval;         // guest: seconds between attempts
 var config float JoinRetrySeconds;          // guest: how long a first join keeps trying
 var config float JoinNoHistorySeconds;      // guest: slot given but no history this long: reconnect
@@ -65,7 +65,7 @@ var config int WantSlot;                    // guest: slot to ask for when recon
 var config bool bReconnecting;
 var config bool bForcePending;              // guest: CreateClient done, ForceConnectionAttempt on the next tick
 var config bool bTearDownPending;           // guest: drop the dead client connection on the next tick
-var config float ReconnectUntil;
+var config float ReconnectUntil;           // guest: wall clock (CoopMissionLoading.ClockSeconds) the reconnecting stops
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
 var config float JoinRetryUntil;
 var config float JoinedAt;                  // guest: when the host gave us a slot or sent the last history batch (0 = not waiting for a history)
@@ -85,6 +85,12 @@ var config float LeaveAt;                   // guest: leave for the main menu at
 static function float Now()
 {
 	return class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
+}
+
+// Guest: seconds left to reconnect (wall clock: the guest changes maps meanwhile, which resets Now()).
+static function int ReconnectLeft()
+{
+	return -class'CoopDropWait'.static.Since(int(default.ReconnectUntil));
 }
 
 // ---------------------------------------------------------------- host
@@ -123,6 +129,7 @@ static function bool HostOpen(int Port, optional bool bSteam)
 // close/reopen (those reopen by themselves) and not while a server is open.
 static function HostLoadedGame(string Where)
 {
+	class'CoopDropWait'.static.Reset();    // waits of a game played before the load
 	if (!default.bAutoHostOnLoad || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
 		|| `XCOMNETMANAGER.HasServerConnection() || default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn)
 	{
@@ -130,6 +137,10 @@ static function HostLoadedGame(string Where)
 	}
 	`log("host: co-op campaign loaded on" @ Where $ ": hosting again",, 'CoopLink');
 	class'CoopMenu'.static.HostFromAvenger();
+	if (Where == "a mission")
+	{
+		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
+	}
 }
 
 // X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
@@ -142,6 +153,7 @@ static function HostCloseForMission(optional string MissionName)
 	default.bMissionRunning = false;
 	default.bMissionHistorySent = false;
 	default.MissionSlots.Length = 0;
+	class'CoopDropWait'.static.Reset();
 	class'CoopTacticalNet'.static.ForgetRelay();
 	if (class'CoopRole'.static.IsGuest() && class'CoopRole'.static.CoopActive())
 	{
@@ -184,11 +196,13 @@ static function HostMissionReady()
 		HostOpen(default.HostPort, default.bHostSteam);
 		default.WaitUntil = Now() + default.WaitForGuestsSeconds;
 		`log("host: mission built, server reopened; waiting for guests" @ SlotList(default.MissionSlots),, 'CoopLink');
+		class'CoopDropWait'.static.AwaitMissionGuests(default.MissionSlots, int(default.WaitForGuestsSeconds));
 		class'CoopLinkTimer'.static.Ensure();
 		return;
 	}
 	if (class'CoopRole'.default.ConnectedSlots.Length > 0)
 	{
+		class'CoopDropWait'.static.AwaitMissionGuests(class'CoopRole'.default.ConnectedSlots, int(default.WaitForGuestsSeconds));
 		HostSendMissionOnce();
 	}
 }
@@ -199,6 +213,7 @@ static function HostCloseForReturn()
 	local int Slot;
 
 	default.bMissionRunning = false;
+	class'CoopDropWait'.static.Reset();
 	class'CoopTacticalNet'.static.ForgetRelay();
 	if (!class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest() || !`XCOMNETMANAGER.HasServerConnection())
 	{
@@ -425,10 +440,11 @@ static function GuestLostHost(int Slot)
 	}
 	default.bReconnecting = true;
 	default.bTearDownPending = true;
-	default.ReconnectUntil = Now() + default.ReconnectSeconds;
+	default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
 	if (!class'CoopMissionLoading'.default.bActive)
 	{
 		class'CoopRoster'.static.GuestLink(false);    // not the planned close for a mission build: tell the player
+		class'CoopMissionLoading'.static.BeginHostLeft();
 	}
 	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting for" @ int(default.ReconnectSeconds) @ "s as player" @ default.WantSlot,, 'CoopLink');
 	class'CoopLinkTimer'.static.Ensure();
@@ -554,6 +570,7 @@ static function Tick()
 	{
 		class'CoopRole'.static.RollCallDone();
 	}
+	class'CoopDropWait'.static.Tick();
 	if (default.bReopenAfterReturn && Now() >= default.ReopenAt)
 	{
 		default.bReopenAfterReturn = false;
@@ -606,11 +623,13 @@ static function Tick()
 	}
 	if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection())
 	{
-		if (Now() > default.ReconnectUntil)
+		if (ReconnectLeft() < 0)
 		{
 			default.bReconnecting = false;
 			class'CoopMissionLoading'.static.End("gave up reconnecting");
 			`log("guest: gave up reconnecting to" @ default.GuestHost,, 'CoopLink');
+			class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
+				$ ". Join again when the host is back.");
 		}
 		else if (int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
 		{
@@ -631,7 +650,7 @@ static function Tick()
 		// waiting for its first campaign does not have yet (joinwatchdog 2026-11-17: no reconnect followed)
 		default.bReconnecting = true;
 		default.bTearDownPending = true;
-		default.ReconnectUntil = Now() + default.ReconnectSeconds;
+		default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
 		return;
 	}
 	if (default.bJoinRetry && !default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection())
@@ -695,7 +714,8 @@ static function SweepNotices()
 static function bool NeedsTimer()
 {
 	// once this game has hosted or joined: SweepNotices
-	return default.LeaveAt > 0 || default.GuestHost != "" || default.HostPort > 0 || default.bJoinSendPending || class'CoopTacticalNet'.default.bRelayPending || class'CoopRole'.default.RollToken > 0 || default.bReconnecting || default.bForcePending || default.bTearDownPending || default.bReopenAfterReturn || default.bCampaignWait || (default.bMissionRunning && !default.bMissionHistorySent && default.MissionSlots.Length > 0);
+	return default.LeaveAt > 0 || default.GuestHost != "" || default.HostPort > 0 || default.bJoinSendPending || class'CoopTacticalNet'.default.bRelayPending || class'CoopRole'.default.RollToken > 0 || default.bReconnecting || default.bForcePending || default.bTearDownPending || default.bReopenAfterReturn || default.bCampaignWait || (default.bMissionRunning && !default.bMissionHistorySent && default.MissionSlots.Length > 0)
+		|| class'CoopDropWait'.static.AnyAwaited();
 }
 
 static function string SlotList(array<int> Slots)

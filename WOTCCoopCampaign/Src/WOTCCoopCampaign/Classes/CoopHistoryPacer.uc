@@ -120,6 +120,9 @@ static function Meter()
 		default.bMarkDue = false;
 		default.Awaiting = Peers();
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.Mark, Params);
+		// how far the transfer is, for the receiver's progress line (CoopStatusLine)
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Min(default.TransferBatches * BATCH_PIECES, default.TransferPieces), Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.TransferPieces, Params);
 		NetMgr.SendRemoteCommand("CoopHistoryMark", Params);
 	}
 	ForgetLeftPeers();

@@ -463,8 +463,9 @@ static function ForwardPendingSwitch(string Why)
 }
 
 // Host: a guest's "CoopSwitchTurn" for another guest goes on to that guest. The host watches that guest's turn from
-// here on, so it takes the group over if that guest leaves during it (CoopTacticalRuleset.OnGuestDisconnected), and
-// takes it over at once if that guest has left already: nobody else would play it.
+// here on, so it handles that guest's drop during it (CoopTacticalRuleset.OnGuestDisconnected). A guest who is away
+// gets the turn once it is back (CoopDropWait; the ruleset sends the switch again); the host takes the turn over at
+// once from a guest who does not play: nobody else would play it.
 static function ForwardSwitch(int Slot, int InitiativeID, int Index, int Flags, string Why)
 {
 	local CoopTacticalRuleset Rules;
@@ -476,10 +477,14 @@ static function ForwardSwitch(int Slot, int InitiativeID, int Index, int Flags, 
 		Rules.HandedInitiativeID = InitiativeID;
 		Rules.HandoverIndex = Index;
 		Rules.HandoverFlags = Flags;
-		if (class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+		if (class'CoopDropWait'.static.IsAwaited(Slot))
 		{
-			`log(Why $ ": player" @ Slot @ "has left: the host takes over initiative" @ InitiativeID,, 'CoopHandoff');
-			Rules.OnGuestDisconnected(Slot);
+			`log(Why $ ": player" @ Slot @ "is away: its turn waits for it (initiative" @ InitiativeID $ ")",, 'CoopHandoff');
+			return;
+		}
+		if (!class'CoopDropWait'.static.GuestPlays(Slot))
+		{
+			Rules.TakeTurnBack(Why $ ": player" @ Slot @ "has left");
 			return;
 		}
 	}
@@ -609,6 +614,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		// every piece sent before the mark is in (CoopHistoryPacer); a guest answers with the slot the host gave it
 		Mark = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (RawParams.Length >= 8)
+		{
+			i = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+			class'CoopStatusLine'.static.NoteProgress(i, class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+		}
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Mark, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.IsGuest()
 			? class'CoopRole'.default.AssignedSlot : class'XComGameState_CoopCampaign'.const.SLOT_HOST, Params);

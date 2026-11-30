@@ -56,4 +56,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_KismetOneSidedLevels')
 	Tests.Add(class'CoopTest_KismetUnmatchedObject')
 	Tests.Add(class'CoopTest_KismetCodeCollision')
+	Tests.Add(class'CoopTest_DropWaitUntilWatching')
+	Tests.Add(class'CoopTest_DropWaitTimeout')
+	Tests.Add(class'CoopTest_DropWaitTakeOver')
+	Tests.Add(class'CoopTest_LaunchWaitOnly')
+	Tests.Add(class'CoopTest_ReconnectPastMidnight')
 }

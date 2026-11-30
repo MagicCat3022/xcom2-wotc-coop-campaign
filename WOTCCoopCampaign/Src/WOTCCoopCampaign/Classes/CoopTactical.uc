@@ -15,8 +15,15 @@ var config bool bHandoff;
 var config bool bEnterMissionWatching;   // guest: the next mission map loads in replay (set by CoopTacticalNet, cleared on entry)      // CoopTacticalRuleset hands missions between machines (draft, needs the ruleset registered)
 
 // The player slot whose machine runs an initiative entry: an XCom group belongs to the owner of
-// its members (the host while that guest is away); players, alien and other groups to the host.
+// its members, or to the host while that guest does not play (CoopRole.ControllerOf); players, alien and
+// other groups to the host.
 static function int ControllerOfInitiative(XComGameState_BaseObject Entry)
+{
+	return class'CoopRole'.static.ControllerOf(GuestOfInitiative(Entry));
+}
+
+// The guest whose soldiers make up an XCom group (the owner of its first guest-owned member), or the host.
+static function int GuestOfInitiative(XComGameState_BaseObject Entry)
 {
 	local XComGameState_AIGroup Group;
 	local XComGameState_Unit Unit;
@@ -32,7 +39,7 @@ static function int ControllerOfInitiative(XComGameState_BaseObject Entry)
 		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID));
 		if (Unit != none && class'CoopOwnership'.static.OwnerOf(Unit) > class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 		{
-			return class'CoopRole'.static.ControllerOf(class'CoopOwnership'.static.OwnerOf(Unit));
+			return class'CoopOwnership'.static.OwnerOf(Unit);
 		}
 	}
 	return class'XComGameState_CoopCampaign'.const.SLOT_HOST;

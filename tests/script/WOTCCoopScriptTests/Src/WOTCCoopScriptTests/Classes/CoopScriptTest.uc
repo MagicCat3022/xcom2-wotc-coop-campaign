@@ -112,6 +112,76 @@ static function array<int> Ints(int A, optional int B = -999, optional int C = -
 	return Values;
 }
 
+// A remote command's parameters: one int, as the sender's AddCommandParam_Int writes it
+static function array<byte> IntParam(int Value)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Value, Params);
+	return Params;
+}
+
+function ExpectText(string What, string Actual, string Part)
+{
+	Expect(InStr(Actual, Part) != INDEX_NONE, What $ ": \"" $ Actual $ "\", expected it to contain \"" $ Part $ "\"");
+}
+
+// The toasts queued since the test cleared CoopRoster.Toasts, joined with " | "
+static function string Toasts()
+{
+	local string Out, Text;
+
+	foreach class'CoopRoster'.default.Toasts(Text)
+	{
+		Out $= (Out == "" ? "" : " | ") $ Text;
+	}
+	return Out;
+}
+
+// The host in a mission, no guest connected, no wait. Default settings: ReconnectSeconds 600, WaitForGuestsSeconds 120.
+static function HostInMission()
+{
+	class'CoopLink'.default.GuestHost = "";
+	class'CoopRole'.default.LocalSlotOverride = -1;
+	class'CoopLink'.default.bMissionRunning = true;
+	class'CoopLink'.default.bCampaignWait = false;
+	class'CoopLink'.default.bReopenAfterReturn = false;
+	class'CoopLink'.default.ReconnectSeconds = 600;
+	class'CoopLink'.default.WaitForGuestsSeconds = 120;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRoster'.default.LoadingFlags.Length = 0;
+	class'CoopRoster'.default.PlayerNames.Length = 0;
+	class'CoopRoster'.default.Toasts.Length = 0;
+	class'CoopTacticalNet'.default.MissionAckSlots.Length = 0;
+	class'CoopTacticalNet'.default.CampaignAckSlots.Length = 0;
+	class'CoopTacticalNet'.default.RelayAckSlots.Length = 0;
+	class'CoopStatusLine'.default.bTransferSave = false;
+	class'CoopDropWait'.static.Reset();
+}
+
+// CoopRole's roll call, which no connected guest answers, then CoopLink's tick
+static function RollCallUnanswered()
+{
+	class'CoopRole'.default.RollToken = 1;
+	class'CoopRole'.default.RollReplies.Length = 0;
+	class'CoopRole'.static.RollCallDone();
+	class'CoopDropWait'.static.Tick();
+}
+
+// The host in a mission with guest Slot watching it (its "CoopLoaded" for the mission map and its "CoopWatching" are in),
+// then that guest's connection closes.
+static function DropGuestInMission(int Slot)
+{
+	local CoopDropWait Listener;
+
+	HostInMission();
+	class'CoopRole'.default.ConnectedSlots = Ints(Slot);
+	Listener = new class'CoopDropWait';
+	Listener.OnRemoteCommand("CoopLoaded", IntParam(Slot));
+	Listener.OnRemoteCommand("CoopWatching", IntParam(Slot));
+	RollCallUnanswered();
+}
+
 static function XComGameState NewFrame()
 {
 	return class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("script test");
