@@ -269,6 +269,14 @@ function PollWait()
 	{
 		bMet = !class'CoopSession'.default.bHasBaton;
 	}
+	else if (WaitKind == 'Tutorial')
+	{
+		bMet = `TUTORIAL != none && `TUTORIAL.IsInState('WaitForPlayerInput');
+		if (bMet)
+		{
+			`log("waittutorial: the tutorial waits for the player",, 'CoopHarness');
+		}
+	}
 	else if (WaitKind == 'MyTurn')
 	{
 		CloseChosenReveal();
@@ -512,6 +520,18 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "newcampaign")
 	{
 		StartDebugCampaign();
+	}
+	else if (Left(Cmd, 8) ~= "newgame ")
+	{
+		// "@newgame tutorial|notutorial": the main menu's new game, the difficulty screen at Veteran with the tutorial on
+		// or off; its buttons go on (@clickui difficultyLaunchButton, then narrativeLaunchButton or the Ironman screen's)
+		NewGame(Mid(Cmd, 8) ~= "tutorial");
+	}
+	else if (Cmd ~= "waittutorial")
+	{
+		// the tutorial mission waits for the player's first input (XComTutorialMgr)
+		StartWait('Tutorial', 0);
+		WaitLeft = 900.0f;
 	}
 	else if (Cmd ~= "avenger")
 	{
@@ -1060,6 +1080,27 @@ function StartDebugCampaign()
 	}
 	`log("campaign created frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopHarness');
 	GetALocalPlayerController().ConsoleCommand("open Avenger_Root?game=XComGame.XComHeadQuartersGame");
+}
+
+// The main menu's new game (UIFinalShell): the difficulty screen, at Veteran, with its tutorial checkbox on or off. A
+// player who starts without the tutorial has answered the screen's first-time tutorial question.
+function NewGame(bool bTutorial)
+{
+	local UIShellDifficulty Difficulty;
+
+	ClearShellLiveDelegates();
+	XComShellPresentationLayer(`PRESBASE).UIDifficulty();
+	Difficulty = UIShellDifficulty(`SCREENSTACK.GetFirstInstanceOf(class'UIShellDifficulty'));
+	if (Difficulty == none)
+	{
+		`log("newgame: no difficulty screen (not on the main menu)",, 'CoopHarness');
+		return;
+	}
+	Difficulty.m_iSelectedDifficulty = 1;
+	Difficulty.m_bControlledStart = bTutorial;
+	Difficulty.m_TutorialMechaItem.Checkbox.SetChecked(bTutorial, false);
+	Difficulty.m_bShowedFirstTimeTutorialNotice = true;
+	`log("newgame: the difficulty screen at Veteran, tutorial" @ (bTutorial ? "on" : "off"),, 'CoopHarness');
 }
 
 // One line that two instances can compare to tell whether they hold the same campaign.
