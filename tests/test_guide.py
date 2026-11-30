@@ -252,9 +252,10 @@ def test_guide_avenger_hud(play):
         r"shot: drawn CoopToastText on CoopHUDScreen: You have control",))
     feed = r"shot: drawn CoopFeedText\d on CoopHUDScreen: "
     follow = r"shot: drawn CoopFollowButton on CoopHUDScreen: Follow "
-    feed_live = shot.problems(result, "B", "feed-live", shows=(feed + r".+ started research on ", follow))
+    feed_live = shot.problems(result, "B", "feed-live", shows=(feed + r".+ started research on ", follow, label))
     pause = shot.problems(result, "B", "pause-hides", shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
-                          hides=(feed, follow, rows, r"shot: drawn CoopPlayersButton "))
+                          hides=(feed, follow, rows, r"shot: drawn CoopPlayersButton ", label,
+                                 r"shot: drawn CoopChatButton ", r"shot: drawn CoopBatonAsk "))
     ticks = re.findall(r"CoopHarness: geo ticks: (\d+) paused=(\w+)", result.logs.get("B", ""))
     paused = [int(n) for n, state in ticks if state == "true"]
     after = [int(n) for n, state in ticks if state == "false"]
