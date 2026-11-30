@@ -3,7 +3,6 @@ queued at once never arrives (CoopHistoryPacer)."""
 import re
 
 from coopkit.runner import Scenario
-from tests.test_endgame import collect_shots
 from tests.test_strategy import GUEST
 
 HISTORY_KB = 4300
@@ -22,7 +21,7 @@ def test_bighistory_join(play):
     }, timeout=600))
     grown = re.findall(r"growhistory: history (\d+) KB", result.logs["A"])
     assert grown and int(grown[-1]) >= 4096, f"{result.outdir}: history not grown to 4 MB: {grown}"
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     result.check({
         "A": ["mods match: sending the campaign history", "history transfer done:"],
         "B": ["entering Avenger as mirror", "wait Line met"],
