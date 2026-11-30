@@ -35,6 +35,12 @@ static function bool Run(string Cmd)
 		// "@xgroups": every group with an XCom unit in it, whether or not it is in the turn order
 		LogXComGroups();
 	}
+	else if (Cmd ~= "towers")
+	{
+		// "@towers": every ADVENT tower actor with the state object it names, and the interactive-object states on
+		// the towers' tiles
+		LogTowers();
+	}
 	else if (Left(Cmd, 4) ~= "hit ")
 	{
 		// "@hit SRC ABILITY SLOT N [contest:K]": SRC uses ABILITY on the N-th (from 0, by object ID) living soldier of
@@ -172,6 +178,54 @@ static function LogXComGroups()
 			`log("xgroup order entry" @ Ref.ObjectID @ "is missing or removed",, 'CoopTacSteps');
 		}
 	}
+}
+
+// A tower whose ObjectID is 0 (unbound) or names no interactive object (stale) makes a state of its own the next
+// time it ticks while new states are allowed (XComInteractiveLevelActor._Pristine.Tick -> GetState).
+static function LogTowers()
+{
+	local XComGameStateHistory History;
+	local XComWorldData World;
+	local XComInteractiveLevelActor Tower;
+	local XComGameState_InteractiveObject ObjectState;
+	local array<TTile> Tiles;
+	local TTile Tile;
+	local string Ids, States;
+	local int Unbound, Stale, i;
+
+	History = `XCOMHISTORY;
+	World = `XWORLD;
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'XComInteractiveLevelActor', Tower)
+	{
+		if (Tower.ActorType != Type_AdventTower)
+		{
+			continue;
+		}
+		Tile = World.GetTileCoordinatesFromPosition(Tower.Location);
+		Tiles.AddItem(Tile);
+		Ids $= ((Ids != "") ? "," : "") $ Tower.ObjectID;
+		if (Tower.ObjectID == 0)
+		{
+			Unbound++;
+		}
+		else if (XComGameState_InteractiveObject(History.GetGameStateForObjectID(Tower.ObjectID)) == none)
+		{
+			Stale++;
+		}
+		`log("tower" @ PathName(Tower) @ "state=" $ Tower.ObjectID @ "tile=" $ Tile.X $ "," $ Tile.Y $ "," $ Tile.Z,, 'CoopTacSteps');
+	}
+	foreach History.IterateByClassType(class'XComGameState_InteractiveObject', ObjectState)
+	{
+		for (i = 0; i < Tiles.Length; i++)
+		{
+			if (Tiles[i] == ObjectState.TileLocation)
+			{
+				States $= ((States != "") ? "," : "") $ ObjectState.ObjectID;
+				break;
+			}
+		}
+	}
+	`log("towers actors=" $ Tiles.Length @ "unbound=" $ Unbound @ "stale=" $ Stale @ "ids=" $ Ids @ "states=" $ States,, 'CoopTacSteps');
 }
 
 function ArmInterrupt(string Source, string Target)
