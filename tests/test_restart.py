@@ -25,10 +25,10 @@ def _tags(text: str) -> list[str]:
 
 # A ProtectDevice Guerrilla Op on Plot_SLM_Guerilla_LgObj_Wash: the mission's creation spawns one ADVENT tower per
 # tower tile, and a load of the mission map streams three copies of the tower on tile 31,27,5 (runs
-# 20261130-001715-test_evac_rejoin, 20261130-011451-test_towercopies). The mission's creation put a tower on that tile
-# in 8 of 9 runs, and in both runs with level seed 1.
+# 20261130-001715-test_evac_rejoin, 20261130-011451-test_towercopies). The creation picks the tower tiles at random: it
+# put a tower on 31,27,5 in 11 of 13 runs, with or without a fixed level seed.
 WASH = ["1|@forcemission ProtectDevice", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
-        "1|@forceplot Plot_SLM_Guerilla_LgObj_Wash", "1|@forceseed 1"]
+        "1|@forceplot Plot_SLM_Guerilla_LgObj_Wash"]
 TOWERS = re.compile(r"towers actors=(\d+) unbound=(\d+) stale=(\d+) ids=(\S*) states=(\S*)")
 
 
@@ -41,21 +41,25 @@ def towers(text: str) -> list[dict]:
 
 
 def tower_problems(key: str, loaded: list[dict], built: list[dict]) -> list[str]:
-    """The mission map as the last @towers line of a load (loaded) sees it has more tower actors than the map as the
-    mission built it (the first line of built), each names one of the built map's tower states, and no other state
-    lies on the towers' tiles."""
+    """On the mission map as the last @towers line of a load (loaded) sees it, each tower names one of the tower states
+    of the map as the mission built it (the first line of built), and no other state lies on the towers' tiles."""
     if not loaded or not built:
         return [f"{key}: no @towers line on the loaded map ({len(loaded)}) or on the map as built ({len(built)})"]
     got, want = loaded[-1], built[0]
     problems = []
-    if got["actors"] <= want["actors"]:
-        problems.append(f"{key}: {got['actors']} tower actor(s), {want['actors']} as built: the load made no copies")
     if got["unbound"] or got["stale"] or not set(got["ids"]) <= set(want["states"]):
         problems.append(f"{key}: the towers name states {got['ids']} ({got['unbound']} unbound, {got['stale']} stale),"
                         f" the tower states are {want['states']}")
     if got["states"] != want["states"]:
         problems.append(f"{key}: states {got['states']} on the towers' tiles, {want['states']} as built")
     return problems
+
+
+def skip_without_copies(loaded: list[dict], built: list[dict]) -> None:
+    """A run whose mission put no tower on a tile with copies (the load has no more tower actors than the map as
+    built) shows nothing of the copies: it is skipped once its checks pass."""
+    if loaded and built and loaded[-1]["actors"] <= built[0]["actors"]:
+        pytest.skip(f"no tower copies: {loaded[-1]['actors']} tower actor(s) after the load, {built[0]['actors']} as built")
 
 
 def test_saveload(play):
@@ -232,14 +236,15 @@ def test_towercopies_solo(play):
                                              "1|@waitmyturn", "1|@towers", "1|@histinfo"]}, timeout=900))
     lines = towers(result.logs["A"])
     result.check({"A": ["load read ok=true"]}, also=tower_problems("A", lines, lines))
+    skip_without_copies(lines, lines)
 
 
 def test_towercopies(play):
     # test_dropguest on the Wash plot: the runner kills the guest 6 s into its first turn, the host plays the guest's
     # group, and the restarted guest joins the running mission and gets its group back in round 2: it moves a soldier
-    # and ends its turn, and the fingerprint barrier follows at the host's next turn. Each of the guest's loads of
-    # the mission map has tower copies, each names a tower state of the host's, and the guest holds no state of its
-    # own on the towers' tiles; the host ends with the tower states it built.
+    # and ends its turn, and the fingerprint barrier follows at the host's next turn. On each of the guest's loads of
+    # the mission map, each tower copy names a tower state of the host's, and the guest holds no state of its own on
+    # the towers' tiles; the host ends with the tower states it built.
     result = play(Scenario({
         "A": HOST + ["1|@squad 4", "1|@tagsquad"] + WASH + LAUNCH
         + ["1|@waitmyturn", "1|@towers", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
@@ -261,6 +266,7 @@ def test_towercopies(play):
        match={"B": [r"move unit=\d+ owner=1"]},
        also=also + tower_problems("B1", towers(result.logs.get("B1", "")), host)
        + tower_problems("B", towers(result.logs.get("B", "")), host))
+    skip_without_copies(towers(result.logs.get("B", "")), host)
 
 
 def test_guestdies_return(play):
