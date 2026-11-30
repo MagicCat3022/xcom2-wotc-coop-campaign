@@ -94,7 +94,7 @@ def test_guide_hosting(play):
 
 
 def test_guide_campaign(play):
-    # One campaign from the join to the second round of a mission.
+    # One campaign from the join to the return to the Avenger after a mission.
     # Avenger: the guest joins a 4 MB campaign (the join screen's progress). It opens research without control: the
     # host keeps control, then hands it over on the second request; the host takes it back while the guest's research
     # is open. The host chats and opens a soldier's Armory screen, the guest the soldier list. The guest starts a
@@ -105,6 +105,9 @@ def test_guide_campaign(play):
     # starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to"; the guest moves while the host watches.
+    # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
+    # Back on the Avenger the guest's copy goes out of sync (@breaksync, as in test_resync): the host's next batch
+    # shows it, and the host sends its campaign again.
     shot = Shots()
     host = (["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", shot("A", "joined", 2),
@@ -128,7 +131,9 @@ def test_guide_campaign(play):
                "3|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5)]
             + [shot("A", f"watch-guest-{n}", 2.5) for n in range(1, 7)]
-            + ["1|@waitmyturn", "1|@sendfp", "1|@histinfo"])
+            + ["1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
+               "2|@dismiss", "1|@syncfp", "20|GiveResource Supplies 10", "1|@waittoast out of sync",
+               shot("A", "resync-host", 0.3), "1|@waitresync 1", "1|@sendfp", "1|@histinfo"])
     guest = (["1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's game", shot("B", "join-receiving", 1),
               "1|@waitstrategy", shot("B", "avenger-guest", 5),
               "2|@open research", shot("B", "baton-asking", 2), "1|@waittoast kept control", shot("B", "baton-kept", 0.5),
@@ -141,14 +146,16 @@ def test_guide_campaign(play):
     rejoin = (["1|@holdack 6", "1|@connect 127.0.0.1 {port}", shot("B", "rejoin-loading", 10), "1|@waittactical"]
               + [shot("B", f"watch-host-{n}", 2.5) for n in range(1, 7)]
               + ["1|@waitmyturn", shot("B", "turn-guest", 0.5), "2|@move owner:1 4", "3|@move owner:1 4",
-                 "3|@endturn", "1|@waitfp 600", "1|@histinfo"])
+                 "3|@endturn", "1|@passturns", shot("B", "return-loading", 6), "1|@waitstrategy", "1|@waitsynced",
+                 "1|@breaksync", "1|@waittoast Out of sync with the host", shot("B", "resync-guest", 0.3), "1|@waitfp",
+                 "1|@histinfo"])
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin},
                            start_after={"B": ("A", "host: stopped waiting for guests after")},
-                           normal_graphics=True, timeout=2400))
+                           desync=("B",), normal_graphics=True, timeout=2400))
     result.check({
         "A": ["baton prompt answered: keep it", "baton prompt answered: hand it over",
               "player 1 did not load the mission in 2:00: the host plays its soldiers", "status line: Handing the turn to"],
-        "B": ["turn banner: YOUR TURN (player 1)"],
+        "B": ["turn banner: YOUR TURN (player 1)", "mission loading: begin (back to the Avenger)", "resync done: in sync"],
     }, also=shot.save(result))
 
 
