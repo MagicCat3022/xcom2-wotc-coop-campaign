@@ -1,44 +1,65 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTurnBannerPanel.uc
-//  PURPOSE: The "YOUR TURN" / "PLAYER 2'S TURN" text of CoopTurnBanner, drawn by the mod: a box at the
-//           top of the screen, below the turn order icons. "YOUR TURN" for a few seconds; another player's turn
-//           stays up while that player plays (a two-PC test: the host's player missed a 3.5 s "PLAYER 2'S TURN"
-//           and saw nothing telling them the guest was playing), until the next banner or an enemy turn. The game's own turn overlay
-//           draws no text at the start of an XCom turn (XComPresentationLayer.UIEndTurn: "do not show any
-//           banner for the start of the XCom turn"), so text set on it never showed (screenshots of run
-//           mission-20261113-102541). A child of the turn overlay screen, which stays visible on every
-//           machine, also while the tactical HUD is hidden on a watching player's screen.
+//  PURPOSE: The top-centre column of a mission, on CoopHUDScreen: the turn banner ("YOUR TURN" / "PLAYER 2'S TURN",
+//           CoopTurnBanner) and under it what the player whose turn it is does (CoopPresence's line and feed,
+//           CoopHUDScreen.SetLine), in a box sized to its text. The column starts below the base game's SQUAD
+//           CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after the tactical screens, so the
+//           column draws over the world's objective markers. "YOUR TURN" goes after a few seconds; another player's
+//           turn stays up while that player plays (a two-PC test: the host's player missed a 3.5 s "PLAYER 2'S TURN"
+//           and saw nothing telling them the guest was playing), until the next banner or an enemy turn. Each box
+//           slides in and out (CoopMotion), so each sits in an unanchored clip of this anchored holder.
 //---------------------------------------------------------------------------------------
 class CoopTurnBannerPanel extends UIPanel;
 
+const BANNER_Y = 160;
 const BANNER_WIDTH = 460;
 const BANNER_HEIGHT = 54;
 const BANNER_SECONDS = 3.5;
+const GAP = 6;
+const LINE_HEIGHT = 36;
+const FEED_HEIGHT = 60;
+const LINE_CHAR_PX = 8;     // UI px per character of the presence line (font size 20, bold), rounded up
+const FEED_CHAR_PX = 7;     // of the feed line (font size 17)
+const TEXT_PAD = 32;
 
-var UIBGBox Box;
-var UIText Label;
+var UIPanel Banner, Presence;
+var UIBGBox BannerBox, PresenceBox;
+var UIText BannerText, PresenceText;
+var string BannerShown, PresenceShown;
+var int PresenceHeight;
 
 simulated function CoopTurnBannerPanel InitBanner()
 {
 	InitPanel('CoopTurnBanner');
 	AnchorTopCenter();
-	SetSize(BANNER_WIDTH, BANNER_HEIGHT);
-	SetPosition(-BANNER_WIDTH / 2, 120);
-	Box = Spawn(class'UIBGBox', self);
-	Box.InitBG('CoopTurnBannerBox', 0, 0, BANNER_WIDTH, BANNER_HEIGHT, eUIState_Normal);
-	Label = Spawn(class'UIText', self);
-	Label.InitText('CoopTurnBannerText');
-	Label.SetPosition(0, 6);
-	Label.SetWidth(BANNER_WIDTH);
-	Hide();
+	SetPosition(0, BANNER_Y);
+	Banner = Spawn(class'UIPanel', self).InitPanel('CoopTurnBannerClip');
+	Banner.SetPosition(-BANNER_WIDTH / 2, 0);
+	BannerBox = Spawn(class'UIBGBox', Banner);
+	BannerBox.InitBG('CoopTurnBannerBox', 0, 0, BANNER_WIDTH, BANNER_HEIGHT, eUIState_Normal);
+	BannerText = Spawn(class'UIText', Banner);
+	BannerText.InitText('CoopTurnBannerText');
+	BannerText.SetPosition(0, 6);
+	BannerText.SetWidth(BANNER_WIDTH);
+	Banner.Hide();
+	Presence = Spawn(class'UIPanel', self).InitPanel('CoopLineClip');
+	Presence.SetY(BANNER_HEIGHT + GAP);
+	PresenceBox = Spawn(class'UIBGBox', Presence);
+	PresenceBox.InitBG('CoopLineBox', 0, 0, BANNER_WIDTH, LINE_HEIGHT, eUIState_Normal);
+	PresenceText = Spawn(class'UIText', Presence);
+	PresenceText.InitText('CoopLineText');
+	PresenceText.SetY(6);
+	Presence.Hide();
+	class'CoopTurnBanner'.static.ShowPending(self);
 	return self;
 }
 
 // Shows Text in the player's color, for a few seconds or (bStay) until hidden.
-simulated function ShowText(string Text, string HexColor, optional bool bStay)
+simulated function ShowText(string Text, string HexColor, bool bStay)
 {
-	Label.SetHTMLText("<p align='CENTER'><font size='30' color='#" $ HexColor $ "'><b>" $ Text $ "</b></font></p>");
-	Show();
+	BannerText.SetHTMLText("<p align='CENTER'><font size='30' color='#" $ HexColor $ "'><b>" $ Text $ "</b></font></p>");
+	BannerShown = Text;
+	class'CoopMotion'.static.SlideIn(Banner);
 	ClearTimer(nameof(HideBanner));
 	if (!bStay)
 	{
@@ -48,9 +69,61 @@ simulated function ShowText(string Text, string HexColor, optional bool bStay)
 
 simulated function HideBanner()
 {
-	if (bIsVisible)
+	if (BannerShown != "")
 	{
 		`log("turn banner hidden",, 'CoopBanner');
 	}
-	Hide();
+	BannerShown = "";
+	class'CoopMotion'.static.SlideOut(Banner);
+}
+
+// The presence line under the banner, in the player's color, and the feed line under it; both "" hide the box.
+simulated function SetPresence(string Line, string Feed, string HexColor)
+{
+	local string Html;
+	local int BoxWidth;
+
+	PresenceShown = Line $ ((Line != "" && Feed != "") ? " / " : "") $ Feed;
+	if (PresenceShown == "")
+	{
+		class'CoopMotion'.static.SlideOut(Presence);
+		return;
+	}
+	if (Line != "")
+	{
+		Html = "<font size='20' color='#" $ HexColor $ "'><b>" $ Line $ "</b></font>";
+	}
+	if (Feed != "")
+	{
+		Html $= (Line != "" ? "<br/>" : "") $ "<font size='17' color='#FDCE2B'>" $ Feed $ "</font>";
+	}
+	BoxWidth = Max(Len(Line) * LINE_CHAR_PX, Len(Feed) * FEED_CHAR_PX) + TEXT_PAD;
+	PresenceHeight = (Line != "" && Feed != "") ? FEED_HEIGHT : LINE_HEIGHT;
+	PresenceText.SetWidth(BoxWidth);
+	PresenceText.SetHTMLText("<p align='CENTER'>" $ Html $ "</p>");
+	PresenceBox.SetSize(BoxWidth, PresenceHeight);
+	Presence.SetX(-BoxWidth / 2);
+	class'CoopMotion'.static.SlideIn(Presence);
+}
+
+// The UI y under the column's boxes, where CoopWaitPanel goes in a mission.
+simulated function int BottomY()
+{
+	if (PresenceShown != "")
+	{
+		return BANNER_Y + BANNER_HEIGHT + GAP + PresenceHeight + GAP;
+	}
+	return BANNER_Y + BANNER_HEIGHT + GAP;
+}
+
+// What the column shows now, "<banner> | <presence line>" ("" for a hidden part), for the test harness (@waitbanner).
+static function string Shown(Actor AnyActor)
+{
+	local CoopTurnBannerPanel Panel;
+
+	foreach AnyActor.AllActors(class'CoopTurnBannerPanel', Panel)
+	{
+		return Panel.BannerShown @ "|" @ Panel.PresenceShown;
+	}
+	return "";
 }

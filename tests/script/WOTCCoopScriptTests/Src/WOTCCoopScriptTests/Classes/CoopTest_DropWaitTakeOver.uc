@@ -1,7 +1,8 @@
 // The host's Take over now ends a drop wait at once, also while the guest is back but still loads the mission: the host
-// plays that guest's soldiers until the guest watches the mission again, then the guest plays them, and the host is told.
+// plays that guest's soldiers until the guest watches the mission again, then the guest plays them, and the host is told
+// with the guest's name once.
 // Break: CoopDropWait.GuestPlays counts a connected guest that still loads (the turn goes to it again in place of the host),
-// TakeOverAll leaves the wait running, or no toast tells the host.
+// TakeOverAll leaves the wait running, or the toast is missing or names the guest twice.
 class CoopTest_DropWaitTakeOver extends CoopScriptTest;
 
 function Run()
@@ -20,7 +21,7 @@ function Run()
 	class'CoopDropWait'.static.TakeOverAll();
 	Expect(!class'CoopDropWait'.static.IsAwaited(1), "the wait goes on after Take over now");
 	ExpectInt("who gives orders to the loading guest's soldiers after Take over now", class'CoopRole'.static.ControllerOf(1), 0);
-	ExpectText("toasts", Toasts(), "You play Player 2's soldiers until Player 2 is back");
+	ExpectText("toasts", Toasts(), "You play Player 2's soldiers until they are back");
 
 	Roster.OnRemoteCommand("CoopLoaded", IntParam(1));
 	Listener.OnRemoteCommand("CoopWatching", IntParam(1));
