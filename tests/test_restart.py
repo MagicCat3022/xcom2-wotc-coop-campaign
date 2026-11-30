@@ -68,7 +68,9 @@ def test_dropguest(play):
     # The runner kills the guest 8 s into its own first turn and starts it again. The host takes the guest's
     # group over and plays it; the restarted guest joins the running mission as a watcher, and in round 2 the
     # host hands it its group again. Rounds: host group, guest group, aliens. The host waits for the guest's
-    # mission map (its third "CoopLoaded": Avenger, mission, mission again) before it ends its round-2 turn.
+    # mission map (its third "CoopLoaded": Avenger, mission, mission again) before it ends its round-2 turn. Each
+    # machine applies the kismet state handed over with a turn: the restarted guest, which never loaded the Avenger,
+    # numbers its parcel levels lower than the host does (run 20261129-181608-test_dropguest).
     play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups",
                                      "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn",
@@ -86,7 +88,8 @@ def test_dropguest(play):
         "B": ["slot wanted=1", "the host gave us player slot 1", "loading the host's mission as a watcher:",
               "entering the mission as a watcher", "switch turn received: taking over initiative",
               "turn banner: YOUR TURN (player 1)"],
-    }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
+    }, forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied"], "B1": ["Accessed None 'PRES'"],
+               "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0)], "B": [GUEST_GROUP_ACTIVE.format(1)]})
 
 

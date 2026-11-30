@@ -8,8 +8,12 @@
 //           0 (host 4) (run 20261128-102321-test_missiontimer_coop).
 //           The machine that hands the turn over sends, ahead of the switch: every kismet int, float, bool and
 //           game-state object variable, every event's trigger count and enabled flag, and every gate's open
-//           flag. The receiver applies them before it begins its turn. Both machines load the same map
-//           packages, so the objects sorted by path name line up; a count and a path-length sum check that.
+//           flag. The receiver applies them before it begins its turn. Both machines load the same maps, and the
+//           objects sorted by a key line up; a count and a key-length sum check that. The key is the object's path
+//           name, except for a parcel the game streams in as a copy of its map: that level's name carries an
+//           instance number each process counts for itself (lg_Factory_03_153 on the host, lg_Factory_03_259 on
+//           a guest, run 20261129-190949-test_kismetrelay; a host that loaded a mid-mission save has two-digit
+//           ones), so the key names such a level by its map and its offset on the plot.
 //           Not carried, counted and named by class in the "kismet state sent" line: latent actions still
 //           running when the turn passes (SeqAct_Latent: their actors live on the sender's map), object
 //           variables holding actors other than units (map actors, pawns), and state kept inside other actions
@@ -19,26 +23,38 @@ class CoopTacticalKismet extends Object config(CoopCampaign);
 
 const CHUNK = 200;    // values per remote command
 
+struct KismetObject
+{
+	var string Key;
+	var SequenceObject Object;
+};
+
 var config array<int> Incoming;      // receiver: values of the transfer so far
 var config int IncomingTotal;        // receiver: values the transfer has in all
 var config int IncomingObjects, IncomingCheck;
 
-function int SortByPath(SequenceObject A, SequenceObject B)
+function int SortByKey(KismetObject A, KismetObject B)
 {
-	return PathName(A) < PathName(B) ? 1 : -1;
+	return A.Key < B.Key ? 1 : -1;
 }
 
 // The kismet objects whose state travels, in an order both machines share.
-function array<SequenceObject> Collect()
+function array<KismetObject> Collect()
 {
 	local array<SequenceObject> All, Found;
+	local array<KismetObject> Empty;
+	local array<Object> Levels;
+	local array<string> LevelKeys;
+	local WorldInfo World;
+	local LevelStreaming Streaming;
 	local Sequence Root;
 	local SequenceObject Entry;
 
-	Root = class'WorldInfo'.static.GetWorldInfo().GetGameSequence();
+	World = class'WorldInfo'.static.GetWorldInfo();
+	Root = World.GetGameSequence();
 	if (Root == none)
 	{
-		return All;
+		return Empty;
 	}
 	Root.FindSeqObjectsByClass(class'SeqVar_Int', true, Found);
 	foreach Found(Entry) All.AddItem(Entry);
@@ -57,18 +73,70 @@ function array<SequenceObject> Collect()
 	Found.Length = 0;
 	Root.FindSeqObjectsByClass(class'SeqAct_Gate', true, Found);
 	foreach Found(Entry) All.AddItem(Entry);
-	All.Sort(SortByPath);
-	return All;
+	// a map streamed in as itself keeps its package's name and the level name PersistentLevel
+	foreach World.StreamingLevels(Streaming)
+	{
+		if (Streaming.LoadedLevel != none && Streaming.LoadedLevel.Name != 'PersistentLevel')
+		{
+			Levels.AddItem(Streaming.LoadedLevel);
+			LevelKeys.AddItem(LevelKey(Streaming.LoadedLevel.Name, Streaming.Offset));
+		}
+	}
+	return Order(All, Levels, LevelKeys);
 }
 
-static function int PathCheck(array<SequenceObject> Objects)
+// Objects sorted by key. LevelKeys[i] stands for Levels[i]'s path name in the key of each object inside that level.
+function array<KismetObject> Order(array<SequenceObject> Objects, array<Object> Levels, array<string> LevelKeys)
 {
+	local array<KismetObject> Keyed;
+	local KismetObject Item;
 	local SequenceObject Entry;
-	local int Sum;
+	local Object Holder;
+	local int Index;
 
 	foreach Objects(Entry)
 	{
-		Sum += Len(PathName(Entry));    // the sort lines the paths up; the sum checks both have the same ones
+		Item.Object = Entry;
+		Item.Key = PathName(Entry);
+		for (Holder = Entry.Outer; Holder != none; Holder = Holder.Outer)
+		{
+			Index = Levels.Find(Holder);
+			if (Index != INDEX_NONE)
+			{
+				Item.Key = LevelKeys[Index] $ Mid(Item.Key, Len(PathName(Holder)));
+				break;
+			}
+		}
+		Keyed.AddItem(Item);
+	}
+	Keyed.Sort(SortByKey);
+	return Keyed;
+}
+
+// A level streamed in as a copy of map M is named M_<instance number>: the key is M and the level's offset
+static function string LevelKey(name LevelName, vector Offset)
+{
+	local string Map, Suffix;
+	local int Cut;
+
+	Map = string(LevelName);
+	Cut = InStr(Map, "_", true);
+	Suffix = Mid(Map, Cut + 1);
+	if (Cut != INDEX_NONE && string(int(Suffix)) == Suffix)
+	{
+		Map = Left(Map, Cut);
+	}
+	return Map $ "@" $ Round(Offset.X) $ "," $ Round(Offset.Y) $ "," $ Round(Offset.Z);
+}
+
+static function int KeyCheck(array<KismetObject> Objects)
+{
+	local KismetObject Item;
+	local int Sum;
+
+	foreach Objects(Item)
+	{
+		Sum += Len(Item.Key);    // the sort lines the keys up; the sum checks both have the same ones
 	}
 	return Sum;
 }
@@ -95,7 +163,8 @@ static function int ObjectCode(Object Value)
 static function Send()
 {
 	local CoopTacticalKismet Kismet;
-	local array<SequenceObject> Objects;
+	local array<KismetObject> Objects;
+	local KismetObject Item;
 	local array<int> Values;
 	local array<byte> Params;
 	local SequenceObject Entry;
@@ -106,8 +175,9 @@ static function Send()
 	Kismet = new class'CoopTacticalKismet';
 	ActorClasses = "";
 	Objects = Kismet.Collect();
-	foreach Objects(Entry)
+	foreach Objects(Item)
 	{
+		Entry = Item.Object;
 		if (SeqVar_Int(Entry) != none)
 		{
 			Values.AddItem(SeqVar_Int(Entry).IntValue);
@@ -156,7 +226,7 @@ static function Send()
 		Params.Length = 0;
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Values.Length, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Objects.Length, Params);
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(PathCheck(Objects), Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(KeyCheck(Objects), Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Offset, Params);
 		for (i = Offset; i < Min(Values.Length, Offset + CHUNK); ++i)
 		{
@@ -169,7 +239,7 @@ static function Send()
 		@ "latent actions running (" $ LatentClasses @ ")",, 'CoopHandoff');
 }
 
-// "CoopKismet"(total, objects, path check, offset, values...): applied once every chunk is in.
+// "CoopKismet"(total, objects, key check, offset, values...): applied once every chunk is in.
 static function Receive(array<byte> Params)
 {
 	local int Total, Offset, i;
@@ -195,22 +265,24 @@ static function Receive(array<byte> Params)
 
 static function Apply()
 {
-	local array<SequenceObject> Objects;
+	local array<KismetObject> Objects;
+	local KismetObject Item;
 	local SequenceObject Entry;
 	local CoopTacticalKismet Kismet;
 	local int i, Code, Changed;
 
 	Kismet = new class'CoopTacticalKismet';
 	Objects = Kismet.Collect();
-	if (Objects.Length != default.IncomingObjects || PathCheck(Objects) != default.IncomingCheck)
+	if (Objects.Length != default.IncomingObjects || KeyCheck(Objects) != default.IncomingCheck)
 	{
-		`log("WARNING kismet state not applied: this map has" @ Objects.Length @ "objects (path check" @ PathCheck(Objects)
+		`log("WARNING kismet state not applied: this map has" @ Objects.Length @ "objects (key check" @ KeyCheck(Objects)
 			$ "), the sender's has" @ default.IncomingObjects @ "(" $ default.IncomingCheck $ ")",, 'CoopHandoff');
 		default.Incoming.Length = 0;
 		return;
 	}
-	foreach Objects(Entry)
+	foreach Objects(Item)
 	{
+		Entry = Item.Object;
 		if (SeqVar_Int(Entry) != none)
 		{
 			Changed += SeqVar_Int(Entry).IntValue != default.Incoming[i] ? 1 : 0;
