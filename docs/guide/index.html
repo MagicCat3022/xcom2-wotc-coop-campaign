@@ -354,15 +354,49 @@ control asks for control first, with the dialog above. The action runs once cont
 action, for example "Ann started research on Alien Biotech". Each line shows for 8 seconds. Up to four lines show at
 once. The feed shows on the Avenger and the Geoscape.</p>
 <p>Above the feed, the <span class="ui">Follow</span> button names the player with control, for example
-<span class="ui">Follow Ann: off</span>. A click turns it on or off. While it is on, your camera moves to the room
-where that player has a screen open. When the player leaves the room, the camera shows the whole Avenger again. No
-screen opens on your PC. The game keeps your choice; it is off at first.</p>
+<span class="ui">Follow Ann</span>. It shows while you look around the Avenger with no screen open. A click starts
+following that player: see <a href="#follow">Following another player</a>.</p>
 <figure>
-  <img src="img/feed-live.png" width="1280" height="720" alt="The guest's Avenger with the Follow button and, under it, the feed line: the host started research on Alien Biotech">
+  <img src="img/follow-button.png" width="1280" height="720" alt="The guest's Avenger with the Follow button and, under it, the feed line: the host started research on Alien Biotech">
   <figcaption>The guest's feed after the host started research.</figcaption>
 </figure>
 
-<!-- FOLLOWING ANOTHER PLAYER: the section on follow mode (FollowLead2) and its screenshots go here once it merges. -->
+<h3 id="follow">Following another player</h3>
+<p>While you follow a player, your game opens the screens that player has open and shows each selection as it
+changes. You watch; you change nothing. The follow bar at the top says <span class="ui">Watching</span> and the
+player's name. It has two buttons:</p>
+<ul>
+  <li><span class="ui">Stop following</span> closes the mirrored screens. You look around the Avenger
+    yourself again.</li>
+  <li><span class="ui">Take control</span> stops following and asks for control, like
+    <span class="ui">Ask for control</span> in the Control box.</li>
+</ul>
+<figure>
+  <img src="img/follow-research.png" width="1280" height="720" alt="The guest's research list as the host sees it, with the follow bar: Watching the host, Stop following, Take control">
+  <figcaption>The guest follows the host into the research list. The host's selection shows on the guest's
+  list.</figcaption>
+</figure>
+<p>Follow mode opens most facility rooms, the Armory screens (the soldier's menu, the loadout, promotion, PCS
+implants, weapon upgrades) and the lists: research, the Shadow Chamber, Proving Ground projects, the Guerrilla
+Tactics School, class and psionic training, Engineering's items, facilities and upgrades, storage, recruits and
+personnel. When the player is in a room that follow mode does not open, your camera turns to that room. When the
+player leaves the room, the camera shows the whole Avenger again.</p>
+<p>Some screens are not mirrored, for example customization and the photo booth. Your game then stays on the last
+mirrored screen, and the bar says what the player does, for example
+<span class="ui">Watching Ann - Customizing a soldier</span>.</p>
+<figure>
+  <img src="img/follow-customize.png" width="1280" height="720" alt="The guest's Armory soldier menu with the follow bar: Watching the host - Customizing a soldier">
+  <figcaption>The host customizes a soldier. The guest stays on the soldier's Armory menu.</figcaption>
+</figure>
+<p>Following stops by itself when you get control, when the connection closes, when you leave the Avenger, or when
+a mission starts. A toast says why.</p>
+<div class="do">
+<p><b>What you do:</b> watch. Clicks and keys on the mirrored screens do nothing. To act yourself, click
+<span class="ui">Stop following</span> or <span class="ui">Take control</span> in the follow bar.</p>
+</div>
+<p class="note">Known limits: the camera still pans while you follow. On a room's list, such as the research list,
+you also see the room's header, staff panel and <span class="ui">Upgrade</span> button behind the list. The player
+with control does not see them.</p>
 
 <h3>Chat</h3>
 <p>Click <span class="ui">Chat</span> in the Control box, type a line of up to 120 characters, and press Enter. A
@@ -611,6 +645,11 @@ reconnect.</p>
   <tr>
     <td>The Control box says that a player hands over control after closing their screen.</td>
     <td>Wait. Control moves once that player closes the screen.</td>
+  </tr>
+  <tr>
+    <td>Clicks and keys do nothing, and a bar at the top says <span class="ui">Watching</span> and a name.</td>
+    <td>You follow that player. Click <span class="ui">Stop following</span> to look around yourself, or
+      <span class="ui">Take control</span> to ask for control.</td>
   </tr>
   <tr>
     <td>A screen closes as soon as it opens.</td>
