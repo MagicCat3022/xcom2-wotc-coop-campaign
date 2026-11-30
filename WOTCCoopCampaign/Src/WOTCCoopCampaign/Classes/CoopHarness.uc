@@ -203,6 +203,28 @@ static function int OwnGroupTurn()
 	return 0;
 }
 
+// The mission on this map has ended: the history holds the game's end frame (X2TacticalGameRuleset.EndBattle, also
+// the one of another machine's turn) after this map's start state. The mission's end screens follow on this map. A
+// transfer to the mission's next map makes no end frame.
+static function bool MissionEnded()
+{
+	local XComGameStateHistory History;
+	local XComGameStateContext_TacticalGameRule Context;
+	local int i, StartIndex;
+
+	History = `XCOMHISTORY;
+	StartIndex = History.FindStartStateIndex();
+	for (i = History.GetNumGameStates() - 1; i > StartIndex; --i)
+	{
+		Context = XComGameStateContext_TacticalGameRule(History.GetGameStateFromHistory(i).GetContext());
+		if (Context != none && Context.GameRuleType == eGameRule_TacticalGameEnd)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 function PollWait()
 {
 	local bool bMet;
