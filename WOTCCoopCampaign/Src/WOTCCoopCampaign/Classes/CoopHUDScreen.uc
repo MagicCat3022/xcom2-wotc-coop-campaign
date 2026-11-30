@@ -36,6 +36,7 @@ var UIPanel MarkerDot;
 var string Shown, LineShown, MarkerShown;
 var float ToastUntil, FeedUntil;
 var string FeedShown;
+var int FeedShownSlot;
 var int PresenceTicks;
 
 const LINE_W = 760;
@@ -199,15 +200,13 @@ simulated function PresenceTick()
 		class'CoopPresence'.static.Tick();
 	}
 	// the feed: abilities the other player's units used, each for a few seconds
-	if (FeedUntil > 0 && WorldInfo.RealTimeSeconds >= FeedUntil)
+	if (FeedUntil > 0 && (WorldInfo.RealTimeSeconds >= FeedUntil || FeedShownSlot == class'CoopPresence'.default.LeftSlot))
 	{
 		FeedUntil = 0;
 		FeedShown = "";
 	}
-	if (FeedUntil == 0 && class'CoopPresence'.default.Feed.Length > 0)
+	if (FeedUntil == 0 && class'CoopPresence'.static.TakeFeed(FeedShown, FeedShownSlot))
 	{
-		FeedShown = class'CoopPresence'.default.Feed[0];
-		class'CoopPresence'.default.Feed.Remove(0, 1);
 		FeedUntil = WorldInfo.RealTimeSeconds + 4.0;
 		`log("feed shown:" @ FeedShown,, 'CoopHUD');
 	}

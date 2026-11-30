@@ -249,6 +249,7 @@ static function RollCallDone()
 		{
 			`log("guest slot" @ Slot @ "disconnected; the host controls its soldiers",, 'CoopRole');
 		}
+		class'CoopPresence'.static.PlayerLeft(Slot);
 		class'CoopTacticalNet'.static.OnGuestGone(Slot);
 		if (class'CoopSession'.static.InTactical() && CoopTacticalRuleset(`TACTICALRULES) != none)
 		{

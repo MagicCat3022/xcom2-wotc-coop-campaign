@@ -31,6 +31,8 @@ var config int Doing;
 var config int TargetID;
 var config int At;           // clock seconds of the last presence received
 var config array<string> Feed;   // lines waiting to be shown (CoopHUDScreen takes them)
+var config array<int> FeedSlots; // the player of each line of Feed
+var config int LeftSlot;         // the player whose connection closed last: its presence and feed are dropped; -1 = none
 
 static function Init()
 {
@@ -42,6 +44,7 @@ static function Init()
 	}
 	default.bInited = true;
 	default.Slot = -1;
+	default.LeftSlot = -1;
 	Listener = new class'CoopPresence';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
 }
@@ -229,6 +232,46 @@ static function AbilityUsed(Object EventData, Object EventSource, XComGameState 
 	SendFeed(class'CoopRole'.static.LocalSlot(), Text);
 }
 
+// The next line of the feed to show, and its player; false when none waits.
+static function bool TakeFeed(out string Line, out int FromSlot)
+{
+	if (default.Feed.Length == 0)
+	{
+		return false;
+	}
+	Line = default.Feed[0];
+	FromSlot = default.FeedSlots.Length > 0 ? default.FeedSlots[0] : -1;
+	default.Feed.Remove(0, 1);
+	if (default.FeedSlots.Length > 0)
+	{
+		default.FeedSlots.Remove(0, 1);
+	}
+	return true;
+}
+
+// The connection of PlayerSlot's player closed (CoopRole on the host, CoopLink and CoopDropWait on a guest): what
+// it did last is no longer going on. Its presence and its feed lines go at once, not when they go stale.
+static function PlayerLeft(int PlayerSlot)
+{
+	local int i;
+
+	Init();
+	default.LeftSlot = PlayerSlot;
+	if (default.Slot == PlayerSlot)
+	{
+		default.Slot = -1;
+	}
+	for (i = default.Feed.Length - 1; i >= 0; i--)
+	{
+		if (i < default.FeedSlots.Length && default.FeedSlots[i] == PlayerSlot)
+		{
+			default.Feed.Remove(i, 1);
+			default.FeedSlots.Remove(i, 1);
+		}
+	}
+	`log("presence and feed of player" @ PlayerSlot @ "dropped: its connection closed",, 'CoopPresence');
+}
+
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<string> Parts;
@@ -249,6 +292,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			if (default.Slot != FromSlot || int(Parts[4]) != default.Doing || int(Parts[0]) != default.PresUnit || int(Parts[5]) != default.TargetID)
 			{
 				`log("presence of player" @ FromSlot $ ":" @ DoingText(int(Parts[4])) @ "unit" @ Parts[0] @ "target" @ Parts[5],, 'CoopPresence');
+			}
+			if (default.LeftSlot == FromSlot)
+			{
+				default.LeftSlot = -1;
 			}
 			default.Slot = FromSlot;
 			default.PresUnit = int(Parts[0]);
@@ -274,7 +321,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			return;
 		}
 		`log("feed from player" @ FromSlot $ ":" @ Encoded,, 'CoopPresence');
+		if (default.LeftSlot == FromSlot)
+		{
+			default.LeftSlot = -1;
+		}
 		default.Feed.AddItem(class'CoopRoster'.static.DisplayName(FromSlot) $ ": " $ Encoded);
+		default.FeedSlots.AddItem(FromSlot);
 		if (!class'CoopRole'.static.IsGuest() && class'CoopRole'.default.ConnectedSlots.Length > 1)
 		{
 			SendFeed(FromSlot, Encoded);

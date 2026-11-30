@@ -443,6 +443,7 @@ static function GuestLostHost(int Slot)
 		class'CoopRoster'.static.GuestLink(false);    // not the planned close for a mission build: tell the player
 		class'CoopMissionLoading'.static.BeginHostLeft();
 	}
+	class'CoopPresence'.static.PlayerLeft(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting for" @ int(default.ReconnectSeconds) @ "s as player" @ default.WantSlot,, 'CoopLink');
 	class'CoopLinkTimer'.static.Ensure();
 }

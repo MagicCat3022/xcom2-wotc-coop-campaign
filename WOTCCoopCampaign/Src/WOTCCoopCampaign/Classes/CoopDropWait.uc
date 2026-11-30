@@ -513,8 +513,9 @@ static function SendWatching()
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<string> Entries, Parts;
+	local array<int> WasReconnecting;
 	local string Entry;
-	local int Slot, Kind;
+	local int Slot, Kind, i;
 
 	if (Command == "CoopWatching")
 	{
@@ -537,6 +538,13 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopAwayState" && class'CoopRoster'.static.GuestSide())
 	{
+		for (i = 0; i < default.SeenSlots.Length && i < default.SeenPhases.Length; i++)
+		{
+			if (default.SeenPhases[i] == PHASE_RECONNECTING)
+			{
+				WasReconnecting.AddItem(default.SeenSlots[i]);
+			}
+		}
 		default.SeenSlots.Length = 0;
 		default.SeenPhases.Length = 0;
 		default.SeenLeft.Length = 0;
@@ -552,6 +560,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 				default.SeenPhases.AddItem(int(Parts[1]));
 				default.SeenLeft.AddItem(int(Parts[2]));
 				default.SeenAway.AddItem(int(Parts[3]));
+				// another guest's connection to the host closed
+				if (int(Parts[1]) == PHASE_RECONNECTING && WasReconnecting.Find(int(Parts[0])) == INDEX_NONE
+					&& int(Parts[0]) != class'CoopRoster'.static.MySlot())
+				{
+					class'CoopPresence'.static.PlayerLeft(int(Parts[0]));
+				}
 			}
 		}
 	}
