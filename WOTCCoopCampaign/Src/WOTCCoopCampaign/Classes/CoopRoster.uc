@@ -457,6 +457,26 @@ function OnConnectionClosed(int ConnectionIdx)
 	default.JoiningConnections = Min(default.JoiningConnections, default.LiveConnections);
 }
 
+// Host: a guest joins, waits for the campaign's ack, gets a history transfer or loads the Avenger.
+static function bool GuestsJoining()
+{
+	local int Slot;
+
+	if (class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0 || default.JoiningConnections > 0
+		|| class'CoopRole'.static.LoginsPending() > 0 || class'CoopHistoryPacer'.static.Active())
+	{
+		return true;
+	}
+	for (Slot = 1; Slot < default.LoadingFlags.Length; Slot++)
+	{
+		if (default.LoadingFlags[Slot] != 0 && class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 // Host: hold merge batches (CoopSession.FlushBatch) from a guest's connection until it has loaded the Avenger with
 // the campaign: while it joins, while the campaign waits for its ack, and while it loads the map; at most 60 s after
 // the history transfer (CoopHistoryPacer) has ended. A merge sent while a transfer ran reached the guest amid the
@@ -465,23 +485,13 @@ function OnConnectionClosed(int ConnectionIdx)
 static function bool HoldMerges()
 {
 	local int Slot, Now;
-	local bool bLoading;
 
 	if (GuestSide() || class'CoopSession'.static.InTactical())
 	{
 		default.HoldSince = 0;
 		return false;
 	}
-	bLoading = class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0 || default.JoiningConnections > 0
-		|| class'CoopRole'.static.LoginsPending() > 0 || class'CoopHistoryPacer'.static.Active();
-	for (Slot = 1; Slot < default.LoadingFlags.Length; Slot++)
-	{
-		if (default.LoadingFlags[Slot] != 0 && class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)
-		{
-			bLoading = true;
-		}
-	}
-	if (!bLoading)
+	if (!GuestsJoining())
 	{
 		if (default.HoldSince != 0)
 		{

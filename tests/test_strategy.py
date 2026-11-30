@@ -34,6 +34,7 @@ SCREEN_LOOKUP = re.compile(r"(?:^\[([\d.]+)\] ([^\r\n]*)\s+)?^\[([\d.]+)\] Scrip
                            r"\s+\S+ \S+\s+Function (\S+)", re.M)
 # the Avenger flies on the running clock of the player who started the flight
 FLYING = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"
+AVENGER_AUTOSAVE = "Avenger autosave: a guest's changes merged since the last autosave"
 
 
 def fp_parts(fp: str) -> tuple[str, dict[str, str]]:
@@ -118,6 +119,23 @@ def test_clock(play):
         "A": ["research started AlienBiotech", "clock set to t2035-3-"],
         "B": ["clock set to t2035-3-", "baton=mine"],
     })
+
+
+def test_avenger_autosave(play):
+    # The guest takes the baton and gives the campaign an engineer. The base game autosaves on the Avenger only on a
+    # switch to or from the Geoscape and after a mission, so the host autosaves once a guest's batch has merged: when
+    # the guest's frames have stopped for 5 s and nothing is being sent, joined, edited or launched, at most once per
+    # AvengerAutosaveSeconds (60 s). The host stays on the Avenger past that limit.
+    result = play(Scenario({
+        "A": BATON_RULES + HOST + ["1|@waitprompt", "1|@batonanswer yes", "1|@waitfp", "70|@histinfo"],
+        "B": BATON_RULES + GUEST + ["3|@ask", "1|@waitbaton", "1|GiveEngineer", "1|@sendfp", "1|@histinfo"],
+    }))
+    a = result.logs["A"]
+    merged = a.find("received merge state")
+    saved = a.find(AVENGER_AUTOSAVE, merged) if merged >= 0 else -1
+    also = [] if saved >= 0 and "save finished ok=true" in a[saved:] else [
+        f"A: no finished autosave after the guest's merge (merge at {merged}, autosave at {saved})"]
+    result.check({"A": [AVENGER_AUTOSAVE, "autosave requested ironman=false tactical=false client=false"]}, also=also)
 
 
 def test_queued_popups(play):

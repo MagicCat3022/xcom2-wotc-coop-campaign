@@ -571,6 +571,7 @@ static function Tick()
 		class'CoopRole'.static.RollCallDone();
 	}
 	class'CoopDropWait'.static.Tick();
+	class'CoopAutosaveMgr'.static.AvengerTick();
 	if (default.bReopenAfterReturn && Now() >= default.ReopenAt)
 	{
 		default.bReopenAfterReturn = false;

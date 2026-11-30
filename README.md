@@ -134,7 +134,9 @@ that port, and guests enter the address as `IP:port`.
 - **Mission start and end:** the connection closes while a map loads and reopens when
   everyone is back (`CoopLink`).
 - **Saves:** host only, mid-mission and Ironman included (`CoopAutosaveMgr`,
-  `CoopSaveGate`).
+  `CoopSaveGate`). In a mission the host autosaves at the start of every XCom turn. On the
+  Avenger it also autosaves once a guest's changes have merged, at most once a minute
+  (`AvengerAutosaveSeconds`), so a host crash there loses little of the guests' work.
 - **Crash fixes:** the game's PvP lost-connection handling is skipped in co-op missions,
   and a guest leaving the Avenger pauses the world for a second first. Without that, the
   game's sound callback could run after the map was gone (`CoopHeadquartersController`).
@@ -148,6 +150,7 @@ that port, and guests enter the address as `IP:port`.
 | `CoopLink.DefaultPort` | 7778 | Port the host listens on |
 | `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect, and how long a dropped guest's turn waits for it |
 | `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for guests after a map load, and how long a guest's soldiers wait for it to load the mission |
+| `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |
 | `CoopLink.bAutoHostOnLoad` | true | Loading a co-op save opens the server |
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |

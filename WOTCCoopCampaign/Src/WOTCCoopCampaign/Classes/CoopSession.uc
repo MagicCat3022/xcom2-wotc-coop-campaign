@@ -625,6 +625,10 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 		`log("merge applied in frame" @ `XCOMHISTORY.GetCurrentHistoryIndex() @ "target=" $ default.AlignTarget,, 'CoopCampaign');
 	}
 	default.LastRemoteFrameTime = Now();
+	if (class'CoopRole'.static.IsHost())
+	{
+		class'CoopAutosaveMgr'.default.bGuestChanges = true;    // CoopAutosaveMgr.AvengerTick saves it
+	}
 	ApplyClock(InGameState);
 	RefreshAvenger(InGameState);
 	class'CoopQueuedPopups'.static.KeepOwn(InGameState);

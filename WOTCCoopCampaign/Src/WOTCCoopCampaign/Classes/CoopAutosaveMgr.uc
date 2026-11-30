@@ -6,12 +6,53 @@
 //           ("FWriteHistoryObjects", XCom2.exe+0x4ce235 reading null+0xe0), reproduced in tests
 //           "autosave-burst" and "client-send-then-save"; the host did not crash in the same
 //           pattern. Its saves would not be loadable as the shared campaign anyway.
+//           On the Avenger the base game autosaves only on a switch between the Avenger and the
+//           Geoscape and after a mission: a host that crashed there lost every guest's changes since
+//           then. The host also autosaves once a guest's batch has merged (AvengerTick).
 //---------------------------------------------------------------------------------------
-class CoopAutosaveMgr extends XComAutosaveMgr;
+class CoopAutosaveMgr extends XComAutosaveMgr config(CoopCampaign);
+
+const AVENGER_QUIET_SECONDS = 5;      // host: no guest frame for this long before an Avenger autosave
+
+var config int AvengerAutosaveSeconds; // host: at most one Avenger autosave for guests' changes this often; 0 = none
+var config bool bGuestChanges;         // host: a guest's batch merged since the last autosave
+var config int AutosavedAt;            // wall clock (CoopMissionLoading.ClockSeconds) of the last autosave; 0 = none
 
 static function bool IsCoopClient()
 {
 	return `XCOMNETMANAGER.HasClientConnection();
+}
+
+// CoopLink.Tick, every second. The host autosaves the game's own way (DoAutosave: the autosave slots, the player's
+// autosave option, Ironman's save) once a guest's batch has merged, at most every AvengerAutosaveSeconds, at a rest
+// point: no save running, no batch of the host's going out, no guest joining or loading, no resync, no edit screen,
+// mission launch or Avenger flight (CoopEditGate), no Geoscape scan, and no guest frame for AVENGER_QUIET_SECONDS.
+static function AvengerTick()
+{
+	local XGGeoscape Geoscape;
+	local float SinceFrame;
+
+	if (!default.bGuestChanges || default.AvengerAutosaveSeconds <= 0 || !class'CoopRole'.static.IsHost()
+		|| XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+	{
+		return;
+	}
+	if (default.AutosavedAt != 0 && class'CoopDropWait'.static.Since(default.AutosavedAt) < default.AvengerAutosaveSeconds)
+	{
+		return;
+	}
+	Geoscape = `GAME.GetGeoscape();
+	// a frame from the previous map has a later time than this map's clock: no guest frame on this map yet
+	SinceFrame = class'CoopSession'.static.Now() - class'CoopSession'.default.LastRemoteFrameTime;
+	if (`ONLINEEVENTMGR.SaveInProgress() || class'CoopSession'.default.bMergeInFlight || class'CoopSession'.default.bFlushScheduled
+		|| class'CoopRoster'.static.GuestsJoining() || class'CoopResync'.default.bStarting || class'CoopResync'.default.bSendDue
+		|| class'CoopEditGate'.static.IsEditing() || (Geoscape != none && Geoscape.IsScanning())
+		|| (SinceFrame >= 0 && SinceFrame < AVENGER_QUIET_SECONDS))
+	{
+		return;
+	}
+	`log("Avenger autosave: a guest's changes merged since the last autosave",, 'CoopCampaign');
+	`AUTOSAVEMGR.DoAutosave();
 }
 
 function bool AutosaveEnabled(bool bIsIronman)
@@ -32,6 +73,8 @@ function DoAutosave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> AutoSaveC
 	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
 	`log("autosave requested ironman=" $ class'CoopHarness'.static.BoolStr(Settings != none && Settings.bIronmanEnabled)
 		@ "tactical=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.static.InTactical()) @ "client=" $ class'CoopHarness'.static.BoolStr(IsCoopClient()),, 'CoopCampaign');
+	default.bGuestChanges = false;
+	default.AutosavedAt = Max(1, class'CoopMissionLoading'.static.ClockSeconds());
 	super.DoAutosave(AutoSaveCompleteCallback, bDebugSave, bPreMissionSave, bPostMissionSave, PartialHistoryLength);
 }
 
