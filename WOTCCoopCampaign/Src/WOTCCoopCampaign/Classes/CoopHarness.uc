@@ -1263,6 +1263,8 @@ function SaveDone(bool bWasSuccessful)
 function ConcealSquad()
 {
 	local XComGameState_Player PlayerState;
+	local UITacticalHUD TacHUD;
+	local XComTacticalController Controller;
 
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Player', PlayerState)
 	{
@@ -1273,6 +1275,13 @@ function ConcealSquad()
 	}
 	`log("conceal: squad concealed before=" $ BoolStr(PlayerState.bSquadIsConcealed),, 'CoopHarness');
 	PlayerState.SetSquadConcealment(true);
+	// The HUD shows its SQUAD CONCEALED label when its concealment mode changes, as at the first turn of a concealed
+	// mission; while the squad stays concealed it shows only the icon. Hide the display and realize it again.
+	TacHUD = `PRES.GetTacticalHUD();
+	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	TacHUD.MC.FunctionVoid("HideConcealmentHUD");
+	TacHUD.ConcealmentMode = eUIConcealment_None;
+	TacHUD.RealizeConcealmentStatus(Controller.GetActiveUnitStateRef().ObjectID, false, -1);
 }
 
 function RememberSlot(string Args)

@@ -429,19 +429,19 @@ def test_guestdies_launch(play, dies):
     # the launch wait only: WaitForGuestsSeconds (120 s) from the host's reopen, with the line "Waiting for <name> to
     # load the mission. You take over in m:ss." load: the rest of that time after it left, so a quick restart still
     # plays its own round 1 turn; the host's group ends its turn and the wait runs out (@shot). wait: the host's YOUR
-    # TURN shows over the wait's box with its Start without them button (@shot); the host conceals its squad and
-    # presses the button, which ends the wait as its time limit does (@shot of the toast). Then the host plays the
-    # guest's group in round 1 by itself, with no Take over. wait: the host's round-2 YOUR TURN shows under SQUAD
-    # CONCEALED (@shot). The restarted guest starts once the host plays the guest's group (load: its @groups step
+    # TURN shows over the wait's box with its Start without them button (@shot); the host presses the button, which
+    # ends the wait as its time limit does (@shot of the toast). Then the host plays the guest's group in round 1 by
+    # itself, with no Take over. wait: the host conceals its squad at its round-2 YOUR TURN, which shows under the SQUAD
+    # CONCEALED label (@shot). The restarted guest starts once the host plays the guest's group (load: its @groups step
     # there, 2 s before it ends that turn; a guest takes longer to start and join) or once the host has stopped waiting
     # (wait). It joins the running mission as a watcher and gets its group in round 2: the host waits for its join and
     # its mission map before it ends its round-2 turn.
     load = dies == "load"
     rounds = (["1|@waitmyturn", "1|@waitclosed 2", "4|@endturn", "1|@waitline to load the mission", "1|@shot",
                "1|@waitmyturn", "1|@groups", "2|@endturn"] if load
-              else ["1|@waitbanner YOUR TURN", "0.5|@shot", "1|@waitmyturn", "1|@conceal",
+              else ["1|@waitbanner YOUR TURN", "0.5|@shot", "1|@waitmyturn",
                     "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back", "0.5|@shot", "2|@endturn",
-                    "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitbanner YOUR TURN", "0.5|@shot"])
+                    "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitbanner YOUR TURN", "0.1|@conceal", "1|@shot"])
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + rounds
         + ["1|@waitmyturn", f"1|@waitjoins {3 if load else 2}", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
