@@ -283,7 +283,7 @@ control asks for control first. The action runs once control arrives.</p>
 press Enter. Every player sees the line with the sender's slot.</p>
 <figure>
   <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat input box">
-  <figcaption>The host types a line.</figcaption>
+  <figcaption>The host opens the chat box.</figcaption>
 </figure>
 <figure>
   <img src="img/chat-received.png" width="1280" height="720" alt="The guest's Avenger with the host's chat line">
@@ -306,6 +306,22 @@ colour.</p>
   <img src="img/barracks.png" width="1280" height="720" alt="The guest's soldier list with the owner tags">
   <figcaption>The guest's soldier list.</figcaption>
 </figure>
+
+<h3>Out of sync</h3>
+<p>After each change on the Avenger, the games compare their campaigns. When a guest's campaign differs from the
+host's, the host's game sends its whole campaign again. The host's campaign wins.</p>
+<figure>
+  <img src="img/resync-host.png" width="1280" height="720" alt="The host's Avenger with the toast: A player is out of sync: sending the campaign again">
+  <figcaption>The host's game sends the campaign again.</figcaption>
+</figure>
+<figure>
+  <img src="img/resync-guest.png" width="1280" height="720" alt="The guest's Avenger with the toast: Out of sync with the host: loading its campaign">
+  <figcaption>The guest's game loads the host's campaign.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> nothing. The guest's game loads the Avenger again by itself. The guest can lose a change it
+made in the last seconds before the resync.</p>
+</div>
 
 <!-- ============================================================ -->
 <h2 id="launch">5. Launch a mission</h2>
@@ -337,8 +353,8 @@ steps. Under this screen the guest's game goes through the main menu and joins t
 <span class="ui">YOUR TURN</span> shows when your turn starts. During another player's turn the banner names that
 player.</p>
 <figure>
-  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the YOUR TURN banner">
-  <figcaption>The host's turn starts.</figcaption>
+  <img src="img/turn-guest.png" width="1280" height="720" alt="The guest's mission with the YOUR TURN banner">
+  <figcaption>The guest's turn starts.</figcaption>
 </figure>
 <p>You select only your own soldiers. A tag next to each unit flag names the owner: HOST gold, P2 green, P3 pink,
 P4 orange.</p>
@@ -347,8 +363,8 @@ P4 orange.</p>
 <p>During another player's turn you see their cursor, the soldier they selected, a line that says what they do, and
 a feed of their actions.</p>
 <figure>
-  <img src="img/watch.png" width="1280" height="720" alt="The guest watches the host's turn: the banner, the presence line and the action feed">
-  <figcaption>The guest watches the host's turn.</figcaption>
+  <img src="img/watch.png" width="1280" height="720" alt="The host watches the guest's turn: the PLAYER 2'S TURN banner, the line that says what the guest does, and the action feed">
+  <figcaption>The host watches the guest's turn.</figcaption>
 </figure>
 
 <h3>Pings</h3>
@@ -366,6 +382,17 @@ a feed of their actions.</p>
 </figure>
 <div class="do">
 <p><b>What you do:</b> end your turn as usual. The line goes away by itself.</p>
+</div>
+
+<h3>Back to the Avenger</h3>
+<p>When the mission ends, the host's game goes back to the Avenger first. Each guest's game shows
+<span class="ui">THE HOST IS RETURNING TO THE AVENGER</span> and follows by itself.</p>
+<figure>
+  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS RETURNING TO THE AVENGER, Mission complete">
+  <figcaption>The guest's loading screen after the mission.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> guests wait and click nothing. The game opens the Avenger by itself.</p>
 </div>
 
 <!-- ============================================================ -->
@@ -426,8 +453,12 @@ from <span class="ui">Join co-op</span> once the host is back.</p>
 
 <!-- ============================================================ -->
 <h2 id="saves">8. Saves</h2>
-<p>Only the host saves the campaign, Ironman included. A guest's Save button is greyed out: <span class="ui">In co-op
-only the host saves the campaign</span>.</p>
+<p>Only the host saves the campaign, Ironman included. A guest's Save item in the pause menu is greyed out. Its
+tooltip says <span class="ui">In co-op only the host saves the campaign</span>.</p>
+<figure>
+  <img src="img/save-greyed.png" width="1280" height="720" alt="The guest's pause menu with the Save item greyed out">
+  <figcaption>The guest's pause menu.</figcaption>
+</figure>
 <p class="note">No screenshot: autosaves show nothing on screen. In a mission the host's game saves at the start of
 each XCOM turn. On the Avenger it also saves after a guest's changes, at most once a minute.</p>
 <p>The Load screen tags each save of a co-op campaign with <span class="ui">CO-OP</span> and the players who
