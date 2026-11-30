@@ -16,12 +16,15 @@ from tests.test_strategy import GUEST, HOST
 
 # two soldiers per player in the squad: the soldiers the covert action and Squad Select take
 TAGGED = ["1|@squad 4", "1|@tagsquad"]
-# the host plays its turn and the guest's turn passes; then the host wins and both are back on the Avenger with
-# the same campaign (@syncfp / @waitsynced survive the guest's reconnects)
+# the host and the guest each play their first turn; then the host wins and both are back on the Avenger with
+# the same campaign (@syncfp / @waitsynced survive the guest's reconnects). The guest ends every further turn it gets
+# until then (@passturns): the game passes over a group none of whose soldiers can act, which gives the host its turn
+# a round later.
 HOST_ROUND = ["1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1",
               "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission",
               "1|@waitloadedsince 1", "2|@dismiss", "1|@syncfp", "1|@histinfo"]
-GUEST_ROUND = ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitstrategy", "1|@waitsynced", "1|@histinfo"]
+GUEST_ROUND = ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@passturns", "1|@waitstrategy", "1|@waitsynced",
+               "1|@histinfo"]
 MISSION_TIMEOUT = 1500
 # @covert: the staffed soldiers' owners and unit IDs, in slot order
 COVERT = re.compile(r"covert id=\d+ \S+ slots=\d+ owners=\[([-\d,]*)\] units=\[([\d,]*)\]")

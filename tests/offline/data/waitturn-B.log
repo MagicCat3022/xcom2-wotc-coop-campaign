@@ -1,0 +1,13 @@
+# copied from lab run 20261129-193148-test_stronghold-2xfu3vnq/Launch-B.log: the lines matching /CoopHarness: (waitturn|wait Turn|step [0-9]+ cmd=@(waitturn|endturn))/
+[0146.41] CoopHarness: step 3 cmd=@waitturn 1
+[0159.19] CoopHarness: waitturn: this copy's group began its turn in XCom turn 1
+[0159.19] CoopHarness: wait Turn met
+[0161.19] CoopHarness: step 4 cmd=@endturn
+[0165.60] CoopHarness: step 5 cmd=@waitturn 2
+[0184.37] CoopHarness: waitturn: this copy's group began its turn in XCom turn 2
+[0184.37] CoopHarness: wait Turn met
+[0186.37] CoopHarness: step 6 cmd=@endturn
+[0190.48] CoopHarness: step 7 cmd=@waitturn 3
+[0209.46] CoopHarness: waitturn: this copy's group began its turn in XCom turn 3
+[0209.46] CoopHarness: wait Turn met
+[0211.46] CoopHarness: step 8 cmd=@endturn

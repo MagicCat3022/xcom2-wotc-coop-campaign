@@ -9,7 +9,7 @@ from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
 from tests.test_lategame import transfers
-from tests.test_soak import completed_sends
+from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import fp_parts, screen_lookup_warnings, split_parts
 
 DATA = Path(__file__).parent / "data"
@@ -222,6 +222,28 @@ def test_transfer_dropped_by_a_closed_connection_is_a_drop_not_a_problem():
         ["[0030.72] CoopHandoff: history transfer dropped: a connection closed; 19228 pieces held, 0 of them queued "
          "again, 0 released pieces removed from the queue"],
         [])
+
+
+def test_each_turn_a_waitturn_step_saw_is_a_played_turn():
+    # run 20261129-193148-test_stronghold: the guest's three rounds, none passed over, and no soak mark (one list).
+    # break: miss the harness's waitturn line, or read another number than the XCom turn
+    assert mission_turns(excerpt("waitturn-B.log")) == [[(1, True), (2, True), (3, True)]]
+
+
+def test_turn_the_game_passed_over_is_not_played():
+    # the same run, with turn 2's line as the harness logs it when the game had ended the group's turn before the
+    # wait saw it (CoopHarness's 'Turn' wait). break: ignore that ending
+    text = excerpt("waitturn-B.log").replace(
+        "XCom turn 2", "XCom turn 2; the game has ended it (none of its soldiers could act)")
+    assert mission_turns(text) == [[(1, True), (2, False), (3, True)]]
+
+
+def test_turns_split_into_missions_at_the_guests_back_marks():
+    # the same run's turns as two soak missions: the guest's mark once back on the Avenger (@mark soak back 1) after
+    # its turn 2. break: split at no mark
+    text = excerpt("waitturn-B.log").replace(
+        "step 6 cmd=@endturn\r\n", "step 6 cmd=@endturn\r\n[0188.00] CoopContent: mark soak back 1\r\n")
+    assert mission_turns(text) == [[(1, True), (2, True)], [(3, True)]]
 
 
 def test_kismet_counters_of_each_round():

@@ -141,8 +141,9 @@ function StartWait(name Kind, int Arg)
 	WaitLeft = 180.0f;
 	// A map load ends this actor and its wait: the next map's harness runs this step again, so a wait is never
 	// skipped (a guest whose connection times out during @waitfp reloads the main menu). Not for MapChange (its
-	// callers choose the next map's step), EndTurn and Save (they follow a command that must not run twice).
-	if (Kind != 'MapChange' && Kind != 'EndTurn' && Kind != 'Save')
+	// callers choose the next map's step), PassTurns (it ends with the map: a transfer's next map is a mission map
+	// too, where the steps after it play), EndTurn and Save (they follow a command that must not run twice).
+	if (Kind != 'MapChange' && Kind != 'PassTurns' && Kind != 'EndTurn' && Kind != 'Save')
 	{
 		default.NextStep = CurrentStep;
 	}
@@ -266,8 +267,7 @@ function PollWait()
 	}
 	else if (WaitKind == 'PassTurns')
 	{
-		// met on the next map: the mission is over
-		bMet = !class'CoopSession'.static.InTactical();
+		bMet = !class'CoopSession'.static.InTactical() || MissionEnded();
 		if (!bMet && IsMyXComTurn() && int(WaitLeft) % 3 == 0)
 		{
 			`log("passturns: endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
@@ -520,8 +520,10 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "passturns")
 	{
-		// until the mission ends, end each turn the game gives this copy after its scripted turns (another copy's
-		// group passed over in its last round gives this one a round more)
+		// end each turn the game gives this copy after its scripted turns (another copy's group passed over in its
+		// last round gives this one a round more) until the mission ends on this map (its end screens follow here)
+		// or this copy leaves the map, at the mission's end or a transfer to the mission's next map: the next map's
+		// harness goes on with the next step
 		StartWait('PassTurns', 0);
 		WaitLeft = 900.0f;
 	}
