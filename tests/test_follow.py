@@ -238,20 +238,21 @@ LOCK_TESTS = ["1|@followclick", "2|@followkey", "2|@followframes"]
 
 
 def screen(key: str, top: str, *changes: str) -> list[tuple]:
-    """The holder opens a screen from the Avenger (@fopen key), makes each change (@fselect, @ftab) and closes it."""
+    """The holder opens a screen from the Avenger (@fopen key), makes each change (@fselect, @ftab, @closescreen of a
+    popup over it) and closes it."""
     return [(f"fopen {key}", top), *((change, top) for change in changes), (f"closescreen {top}", "base", FOLLOW_FRAMES)]
 
 
 # the research list on top of the Laboratory, whose staff slot list is open beneath it, three more rooms with a staff
 # slot list (CoopFollowRooms: fselect n opens slot n's list, fselect -1 closes it), and the Hangar, whose screen class
-# with the Alien Hunters DLC is UIFacility_HuntersLodge
+# with the Alien Hunters DLC is UIFacility_HuntersLodge. The Psi Lab's first visit shows its intro alert over the room.
 ROOMS = [("fopen room Laboratory", "UIFacility_Labs"), ("fselect 0", "UIFacility_Labs"),
          ("fopen research", "UIChooseResearch"), ("fselect 1", "UIChooseResearch"),
          ("fselect 2", "UIChooseResearch", LOCK_TESTS), ("closescreen UIChooseResearch", "UIFacility_Labs"),
          ("fselect -1", "UIFacility_Labs"), ("closescreen UIFacility_Labs", "base", FOLLOW_FRAMES)] \
     + screen("room Workshop", "UIFacility_Workshop", "fselect 0") \
     + screen("room ProvingGround", "UIFacility_ProvingGround", "fselect 0") \
-    + screen("room PsiChamber", "UIFacility_PsiLab", "fselect 0") \
+    + screen("room PsiChamber", "UIFacility_PsiLab", "closescreen UIAlert", "fselect 0") \
     + screen("room Hangar", "UIFacility_HuntersLodge")
 # a soldier change on the main menu; the loadout's primary weapon list (ftab 1), where the equip makes a merge for
 # the redraw; customization, which no family mirrors, over the main menu
@@ -267,7 +268,8 @@ ARMORY = [(f"fopen armory {SOLDIER}", "UIArmory_MainMenu"), (f"fselect {OTHER_SO
           ("fopen customize", "UIArmory_MainMenu", [f"0.2|@mark {CUSTOMIZE_MARK}", "1|@followclick", "2|@followframes"]),
           (f"closescreen {CUSTOMIZE}", "UIArmory_MainMenu"),
           ("closescreen UIArmory_MainMenu", "base", FOLLOW_FRAMES)]
-# the facility upgrade list has one or two rows; build mode's lists open on top of UIBuildFacilities
+# the facility upgrade list has one or two rows and the facility list one (the Power Relay); build mode's lists open
+# on top of UIBuildFacilities
 LISTS = screen("shadowchamber", "UIChooseResearch") \
     + screen("project", "UIChooseProject", "fselect 1", "fselect 2") \
     + screen("gts", "UIOfficerTrainingSchool", "fselect 1", "fselect 2") \
@@ -275,7 +277,6 @@ LISTS = screen("shadowchamber", "UIChooseResearch") \
     + screen("psi", "UIChoosePsiAbility", "fselect 1") \
     + screen("builditems", "UIInventory_BuildItems", "fselect 2", "ftab 1", "fselect 1") \
     + [("fopen buildfacilities", "UIBuildFacilities"), ("fopen choosefacility", "UIChooseFacility"),
-       ("fselect 1", "UIChooseFacility"), ("fselect 2", "UIChooseFacility"),
        ("closescreen UIChooseFacility", "UIBuildFacilities"), ("fopen upgradefacility", "UIChooseUpgrade"),
        ("fselect 0", "UIChooseUpgrade"), ("closescreen UIChooseUpgrade", "UIBuildFacilities"),
        ("closescreen UIBuildFacilities", "base", FOLLOW_FRAMES)] \
