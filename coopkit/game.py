@@ -35,7 +35,7 @@ MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
 # from Steam) to let go of the mutex
 MUTEX_WAIT_SECONDS = 300
 # [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
-# the tests check game logic, not rendering. Scenario.normal_graphics sets these keys to the engine's shipped values.
+# the tests check game logic, not rendering. Scenario.normal_graphics writes the game's Medium preset instead.
 LOW_GRAPHICS = {
     "TextureLODBias": "2", "DetailMode": "0", "DecalDetailMode": "0", "MaxAnisotropy": "1", "FXAAQuality": "0",
     "DynamicShadows": "False", "LightEnvironmentShadows": "False", "bAllowWholeSceneDominantShadows": "False",
@@ -43,6 +43,8 @@ LOW_GRAPHICS = {
     "AmbientOcclusion": "False", "ScreenSpaceReflections": "False", "DepthOfField": "False", "Bloom": "False",
     "MotionBlur": "False",
 }
+# the game's Medium preset: the compat bucket the engine applies on a first start (XComGame/Config/DefaultCompat.ini)
+MEDIUM_BUCKET = "AppCompatBucket3"
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _k32.OpenProcess.restype = w.HANDLE
@@ -173,6 +175,12 @@ def _section(lines: list[str], section: str) -> tuple[int, int]:
     return start, next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
 
 
+def _keys(path: Path, section: str) -> dict[str, str]:
+    lines = path.read_text(encoding="ascii").splitlines()
+    start, end = _section(lines, section)
+    return {k.strip(): v.strip() for k, v in (line.split("=", 1) for line in lines[start + 1:end] if "=" in line)}
+
+
 def set_ini_keys(path: Path, section: str, keys: dict[str, str]) -> None:
     """Set existing keys of one ini section; a key the section lacks is added at its end."""
     lines = path.read_text(encoding="ascii").splitlines()
@@ -193,8 +201,9 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
             normal_graphics: bool = False) -> None:
     """Install the mod package, make it the only active mod besides extra_mods, and give the harness its steps.
     cutscenes: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed and active
-    as well. normal_graphics: the keys of LOW_GRAPHICS get the values the engine ships (BaseEngine.ini); the copy's
-    XComEngine.ini keeps the values the last run wrote otherwise."""
+    as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
+    (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the values the
+    last run wrote otherwise."""
     if copy.mod.exists():
         shutil.rmtree(copy.mod)
     shutil.copytree(mod_package, copy.mod)
@@ -213,10 +222,8 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     write_steps(copy, steps, cutscenes)
     graphics = LOW_GRAPHICS
     if normal_graphics:
-        base = (copy.install / "Engine" / "Config" / "BaseEngine.ini").read_text(encoding="ascii").splitlines()
-        start, end = _section(base, "SystemSettings")
-        graphics = {k: v for k, v in (line.split("=", 1) for line in base[start + 1:end] if "=" in line)
-                    if k in LOW_GRAPHICS}
+        base = _keys(copy.install / "Engine" / "Config" / "BaseEngine.ini", "SystemSettings")
+        graphics = {k: base[k] for k in LOW_GRAPHICS} | _keys(copy.game / "Config" / "DefaultCompat.ini", MEDIUM_BUCKET)
     set_ini_keys(copy.game / "Config" / "XComEngine.ini", "SystemSettings", graphics)
 
 

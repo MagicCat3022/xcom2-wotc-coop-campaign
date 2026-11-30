@@ -84,10 +84,9 @@ class Scenario:
     engine accepts its address as a connection that never logs in. Once the copy logs the second line after the
     first, the socket closes: the host's next packet to it comes back as port unreachable, and the engine closes the
     connection. Each stranger writes what it did to Stranger-<n>.log in the run's folder.
-    normal_graphics: every copy runs the engine's shipped graphics settings in a game.NORMAL_SIZE window, for
-    screenshots a person reads (tests/test_guide.py); by default it runs game.LOW_GRAPHICS in a game.LAB_SIZE window.
-    Run at most two such copies at once: a copy's peak private bytes are about 8.2 GB on the shipped settings,
-    against 4.7 GB on the lowest."""
+    normal_graphics: every copy runs the game's Medium graphics preset (game.MEDIUM_BUCKET) in a game.NORMAL_SIZE
+    window, for screenshots a person reads (tests/test_guide.py); by default it runs game.LOW_GRAPHICS in a
+    game.LAB_SIZE window. Run at most two such copies at once: they take more memory than the lab's copies."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
