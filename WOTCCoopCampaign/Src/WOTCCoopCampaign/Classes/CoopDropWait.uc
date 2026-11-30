@@ -2,9 +2,9 @@
 //  FILE:    CoopDropWait.uc
 //  PURPOSE: Host, in a mission: which guest plays its own soldiers, and the wait for a guest who is away.
 //           Two waits. The launch wait: from the host's map load (a mission build, a transfer to the next map, a
-//           loaded save) or a guest's join, until that guest has loaded the mission; it lasts
-//           CoopLink.WaitForGuestsSeconds, and a guest who leaves before it loaded the mission keeps only the rest of it.
-//           The drop wait: a guest who had loaded this mission ("CoopLoaded" arrived) and whose connection closes
+//           loaded save) or a guest's join, until that guest watches the mission; it lasts
+//           CoopLink.WaitForGuestsSeconds, and a guest who leaves before it watched the mission keeps only the rest of it.
+//           The drop wait: a guest who watched this mission ("CoopWatching" arrived) and whose connection closes
 //           (CoopRole's roll call); it lasts CoopLink.ReconnectSeconds, and the host can end it at once (Take over now,
 //           CoopHUDScreen). While a guest is awaited its group's turn waits for it (CoopTacticalRuleset:
 //           TurnPhase_CoopAwait, or the turn it dropped in, which the host keeps watching); the other groups and the
@@ -13,6 +13,9 @@
 //           that only reconnected or acknowledged the mission history is still loading, and a turn handed to it then
 //           would arrive before its ruleset can take it. A wait that runs out, or Take over now, leaves that guest's
 //           soldiers to the host until the guest watches the mission again.
+//           One wait per absence: a guest that drops again before it watches the mission keeps the rest of the wait it
+//           has, and a guest whose wait ran out or was taken over gets no new wait until it watched the mission again.
+//           A game that dies on every load attempt does not hold its group past the first deadline.
 //           The host sends the waits to the guests ("CoopAwayState") and tells everyone what happened to a turn
 //           ("CoopDropNote"). CoopStatusLine shows the waits; CoopRoster shows an awaited guest as reconnecting.
 //           A plain Object; the state lives in class defaults (they survive map changes).
@@ -43,7 +46,7 @@ var config array<int> AwaySince;     // wall clock the guest went away
 var config array<int> AwaitLimit;    // seconds the wait lasts in all
 var config array<int> AwaitKind;     // KIND_LAUNCH or KIND_DROP
 var config array<int> Watching;      // 1 once the guest's ruleset watches this mission ("CoopWatching")
-var config array<int> MissionLoaded; // 1 once the guest's "CoopLoaded" for this mission's map arrived
+var config array<int> WaitSpent;     // 1 once a wait for the guest ran out or was taken over on this map
 var config int HostTurnSlot;         // the guest whose group the host plays right now (-1 = none): it stays the host's turn
 var config string LastSent;
 var config int SentAt;
@@ -102,7 +105,7 @@ static function Arrays()
 		default.AwaitLimit.Length = MAX_PLAYERS;
 		default.AwaitKind.Length = MAX_PLAYERS;
 		default.Watching.Length = MAX_PLAYERS;
-		default.MissionLoaded.Length = MAX_PLAYERS;
+		default.WaitSpent.Length = MAX_PLAYERS;
 	}
 }
 
@@ -208,23 +211,33 @@ static function Await(int Slot, int Seconds, int Kind, string Why)
 	`log("player" @ Slot @ Why $ ": its soldiers wait for it up to" @ MinSec(Seconds),, 'CoopDropWait');
 }
 
-// CoopRole.RollCallDone, host: a guest's connection closed. True when its soldiers wait for it. A guest that had loaded
-// this mission gets the drop wait; one that had not keeps the rest of its launch wait, and no more.
+// CoopRole.RollCallDone, host: a guest's connection closed. True when its soldiers wait for it. A guest that watched
+// this mission gets the drop wait. One that had not watched it since its last wait keeps the rest of that wait (a
+// launch wait, or a drop wait it drops again in while it loads), and no more.
 static function bool GuestLeft(int Slot)
 {
+	local bool bWasWatching;
+
 	if (!ValidSlot(Slot))
 	{
 		return false;
 	}
 	Arrays();
+	bWasWatching = default.Watching[Slot] != 0;
 	default.Watching[Slot] = 0;
 	if (!class'CoopLink'.default.bMissionRunning || class'CoopRoster'.static.GuestSide())
 	{
 		return false;
 	}
-	if (default.MissionLoaded[Slot] != 0)
+	if (bWasWatching)
 	{
 		Await(Slot, int(class'CoopLink'.default.ReconnectSeconds), KIND_DROP, "left the mission");
+		return true;
+	}
+	if (InDropWait(Slot))
+	{
+		`log("player" @ Slot @ "left again before it watched the mission: its soldiers wait for it the rest of the drop wait,"
+			@ MinSec(SecondsLeft(Slot)),, 'CoopDropWait');
 		return true;
 	}
 	if (IsAwaited(Slot))
@@ -237,7 +250,8 @@ static function bool GuestLeft(int Slot)
 }
 
 // Host (CoopRole.SlotConnected): a game took this slot. It watches the mission only once it says so; in a mission its
-// soldiers wait for it until then (a guest coming back is awaited already).
+// soldiers wait for it until then (a guest coming back is awaited already), unless its last wait ran out or was taken
+// over and it has not watched the mission since.
 static function SlotJoined(int Slot)
 {
 	if (!ValidSlot(Slot) || class'CoopRoster'.static.GuestSide())
@@ -246,7 +260,7 @@ static function SlotJoined(int Slot)
 	}
 	Arrays();
 	default.Watching[Slot] = 0;
-	if (class'CoopLink'.default.bMissionRunning && !IsAwaited(Slot))
+	if (class'CoopLink'.default.bMissionRunning && !IsAwaited(Slot) && default.WaitSpent[Slot] == 0)
 	{
 		Await(Slot, int(class'CoopLink'.default.WaitForGuestsSeconds), KIND_LAUNCH, "joined the running mission");
 	}
@@ -274,7 +288,7 @@ static function Reset()
 	{
 		default.AwaitUntil[Slot] = 0;
 		default.Watching[Slot] = 0;
-		default.MissionLoaded[Slot] = 0;
+		default.WaitSpent[Slot] = 0;
 	}
 	default.HostTurnSlot = -1;
 	default.LastSent = "";
@@ -322,6 +336,7 @@ static function TakeOver(int Slot, int Kind)
 		return;
 	}
 	default.AwaitUntil[Slot] = 0;
+	default.WaitSpent[Slot] = 1;
 	if (Kind == NOTE_TIMEOUT)
 	{
 		`log("player" @ Slot @ "did not come back in" @ MinSec(default.AwaitLimit[Slot]) $ ": the host plays its soldiers until it is back",, 'CoopDropWait');
@@ -514,16 +529,6 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			Arrays();
 			default.Watching[Slot] = 1;
 			`log("player" @ Slot @ "watches the mission",, 'CoopDropWait');
-		}
-	}
-	else if (Command == "CoopLoaded")
-	{
-		// a guest's map loads end here; inside a mission on the host, that map is this mission's
-		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		if (!class'CoopRoster'.static.GuestSide() && class'CoopLink'.default.bMissionRunning && ValidSlot(Slot))
-		{
-			Arrays();
-			default.MissionLoaded[Slot] = 1;
 		}
 	}
 	else if (Command == "CoopDropNote")

@@ -23,7 +23,6 @@ function Run()
 	ExpectText("toasts", Toasts(), "You play Player 2's soldiers until Player 2 is back");
 
 	Roster.OnRemoteCommand("CoopLoaded", IntParam(1));
-	Listener.OnRemoteCommand("CoopLoaded", IntParam(1));
 	Listener.OnRemoteCommand("CoopWatching", IntParam(1));
 	ExpectInt("who gives orders to the guest's soldiers once it watches the mission", class'CoopRole'.static.ControllerOf(1), 1);
 }

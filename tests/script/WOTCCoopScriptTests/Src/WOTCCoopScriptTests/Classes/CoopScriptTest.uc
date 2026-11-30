@@ -168,8 +168,7 @@ static function RollCallUnanswered()
 	class'CoopDropWait'.static.Tick();
 }
 
-// The host in a mission with guest Slot watching it (its "CoopLoaded" for the mission map and its "CoopWatching" are in),
-// then that guest's connection closes.
+// The host in a mission with guest Slot watching it (its "CoopWatching" is in), then that guest's connection closes.
 static function DropGuestInMission(int Slot)
 {
 	local CoopDropWait Listener;
@@ -177,7 +176,6 @@ static function DropGuestInMission(int Slot)
 	HostInMission();
 	class'CoopRole'.default.ConnectedSlots = Ints(Slot);
 	Listener = new class'CoopDropWait';
-	Listener.OnRemoteCommand("CoopLoaded", IntParam(Slot));
 	Listener.OnRemoteCommand("CoopWatching", IntParam(Slot));
 	RollCallUnanswered();
 }
