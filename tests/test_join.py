@@ -61,7 +61,7 @@ def test_joinrefused_dialog(play):
         "A": HOST[:3] + ["1|@waitrefused", "1|@waitguests 0", "1|@histinfo"],
         "B": GUEST[:1] + ["1|@waitrefused", "3|@shot"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     result.check({"B": ["the host refused the join: mods differ:"]},
                  forbid={"B": ["shot: shown CoopLoadingScreen"]},
                  match={"B": [r"shot: drawn DialogTitle on UIDialogueBox: Co-op: mods do not match"]})
