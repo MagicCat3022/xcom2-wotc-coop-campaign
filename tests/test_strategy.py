@@ -122,12 +122,13 @@ def test_clock(play):
 
 
 def test_avenger_autosave(play):
-    # The guest takes the baton and gives the campaign an engineer. The base game autosaves on the Avenger only on a
-    # switch to or from the Geoscape and after a mission, so the host autosaves once a guest's batch has merged: when
+    # The guest takes the baton and gives the campaign an engineer (the host first closes the campaign's opening alert,
+    # an edit screen that would hold the baton back, as in test_clock). The base game autosaves on the Avenger only on
+    # a switch to or from the Geoscape and after a mission, so the host autosaves once a guest's batch has merged: when
     # the guest's frames have stopped for 5 s and nothing is being sent, joined, edited or launched, at most once per
     # AvengerAutosaveSeconds (60 s). The host stays on the Avenger past that limit.
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["1|@waitprompt", "1|@batonanswer yes", "1|@waitfp", "70|@histinfo"],
+        "A": BATON_RULES + HOST + ["15|@close", "1|@waitprompt", "1|@batonanswer yes", "1|@waitfp", "70|@histinfo"],
         "B": BATON_RULES + GUEST + ["3|@ask", "1|@waitbaton", "1|GiveEngineer", "1|@sendfp", "1|@histinfo"],
     }))
     a = result.logs["A"]
