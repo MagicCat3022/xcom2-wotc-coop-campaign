@@ -65,6 +65,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_LaunchWaitOnly')
 	Tests.Add(class'CoopTest_LaunchWaitStartWithout')
 	Tests.Add(class'CoopTest_PresenceSelected')
+	Tests.Add(class'CoopTest_ChatEscapesHtml')
 	Tests.Add(class'CoopTest_ReconnectPastMidnight')
 	Tests.Add(class'CoopTest_DropAgainKeepsDeadline')
 	Tests.Add(class'CoopTest_RecentHostsNewestFirst')
