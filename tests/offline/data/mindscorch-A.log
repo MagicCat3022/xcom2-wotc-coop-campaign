@@ -1,0 +1,26 @@
+# copied from lab run 20261129-111336-test_effects_guest-797plsha/Launch-A.log: lines 2124, 2147, 2152, 2160, 2520, 2522, 2526, 2536, 2543, 2557, 2846, 2848, 2852, 2861, 2868, 2882, 3228, 3231, 3234, 3242, 3254, 3257, 3260, 3262, 3264 (the run passed in pass final-987f429)
+[0061.62] CoopTest: {"event":"step","tag":"A","step":22,"cmd":"@endturn"}
+[0077.14] Error: Redscreen: Action X2Action_Fire_MindScorch Plot_SLM_GOps_Train_TLE.TheWorld:PersistentLevel.X2Action_Fire_MindScorch_0 detected a time out, which will likely result in a hang! Use X2DebugVisualizers to inspect the visualization tree and locate the timed-out action.
+[0077.62] CoopTest: {"event":"wait","tag":"A","wait":"EndTurn","result":"met"}
+[0078.62] CoopTest: {"event":"step","tag":"A","step":23,"cmd":"@waitmyturn"}
+[0116.62] CoopTest: {"event":"wait","tag":"A","wait":"MyTurn","result":"met"}
+[0117.62] CoopTest: {"event":"step","tag":"A","step":24,"cmd":"@stunned 1"}
+[0118.63] CoopTest: {"event":"step","tag":"A","step":25,"cmd":"@mcstate"}
+[0120.63] CoopTest: {"event":"step","tag":"A","step":26,"cmd":"@endturn"}
+[0121.63] CoopTest: {"event":"wait","tag":"A","wait":"EndTurn","result":"met"}
+[0122.63] CoopTest: {"event":"step","tag":"A","step":27,"cmd":"@waitmyturn"}
+[0130.63] CoopTest: {"event":"wait","tag":"A","wait":"MyTurn","result":"met"}
+[0131.63] CoopTest: {"event":"step","tag":"A","step":28,"cmd":"@stunned 1"}
+[0132.63] CoopTest: {"event":"step","tag":"A","step":29,"cmd":"@mcstate"}
+[0134.63] CoopTest: {"event":"step","tag":"A","step":30,"cmd":"@endturn"}
+[0135.63] CoopTest: {"event":"wait","tag":"A","wait":"EndTurn","result":"met"}
+[0136.63] CoopTest: {"event":"step","tag":"A","step":31,"cmd":"@waitmyturn"}
+[0152.93] CoopTest: {"event":"wait","tag":"A","wait":"MyTurn","result":"met"}
+[0153.93] CoopTest: {"event":"step","tag":"A","step":32,"cmd":"@stunned 1"}
+[0154.93] CoopTest: {"event":"step","tag":"A","step":33,"cmd":"@mcstate"}
+[0156.94] CoopTest: {"event":"step","tag":"A","step":34,"cmd":"@endturn"}
+[0157.94] CoopTest: {"event":"wait","tag":"A","wait":"EndTurn","result":"met"}
+[0160.94] CoopTest: {"event":"step","tag":"A","step":35,"cmd":"@sendfp"}
+[0161.94] CoopTest: {"event":"step","tag":"A","step":36,"cmd":"@histinfo"}
+[0161.94] CoopTest: {"event":"hist","tag":"A","frames":954,"index":953,"fp":"t2035-3-1h0.sup4000.int1000.all1000.ele1000.crew25#2137.fac19#2174.tech20#301.squad6.ahq:0F3F04C2.ch:FB1EBBF3.res:AF272B6B.ca:00000000.ms:1E8AB405.obj:B815EAF2.bm:7AF893A5.sol:A48A373D"}
+[0161.94] CoopTest: {"event":"done","tag":"A","steps":37}

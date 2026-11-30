@@ -1,0 +1,22 @@
+# copied from lab run 20261129-154936-test_soak2_heap-jau0679m/heap/A/60136.log: lines 1-21 (a build of tools/coophook that let the game go on after a report)
+coophook loaded t=530724921 pid=60136 pass=false raise=0 hooked=["scalable_aligned_realloc", "scalable_aligned_malloc", "scalable_free", "scalable_malloc", "scalable_realloc"]
+double free #1 t=530821937 tid=77320 p=0x7ff4609f5840 n=0 frees=63657398
+  bytes d04c9f60f47f0000ffffffffffffffffffffffff0000000000000000000000000000000000000000a00f00020000000030569f60f47f00005300680065006c00
+  utf16 䳐悟翴.￿￿￿￿￿￿..........ྠȀ..嘰悟翴.Shel
+  coophook.dll+0x2875
+  XCom2.exe+0xb2d32
+  XCom2.exe+0xad5d54
+  XCom2.exe+0x1559bd
+  XCom2.exe+0x18f471
+  XCom2.exe+0x55d416
+  XCom2.exe+0x56c23a
+  XCom2.exe+0x4fc09d
+  XCom2.exe+0xbb77f0
+  XCom2.exe+0xabe2f3
+  XCom2.exe+0xab79fc
+  XCom2.exe+0xab7a4a
+  XCom2.exe+0xac0523
+  XCom2.exe+0x10a45f3
+  KERNEL32.DLL+0x2dda7
+  ntdll.dll+0xc9c5c
+stats t=530826062 frees=67108864 found=1

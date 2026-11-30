@@ -212,8 +212,12 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
   the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
   test waits for, expects or forbids is one the mod logs or a known engine line
-  (`tests/offline/data/known_lines.log`), and each copy whose fingerprint the runner compares has an
-  `@histinfo` step. They also run the runner's and the tests' log readers on lines copied from real lab
+  (`tests/offline/data/known_lines.log`), each copy whose fingerprint the runner compares has an
+  `@histinfo` step, and no mission is played to its end on counted turns: a copy that ends a fixed
+  number of turns and then waits for the mission's end, which another copy brings after its own
+  turns, hangs when the game gives a copy one turn more or less (it passes over a group none of
+  whose soldiers can act). `scenario_lint.TURN_COUNT_PENDING` lists the tests whose scripts still
+  do this. They also run the runner's and the tests' log readers on lines copied from real lab
   runs (`tests/offline/data`), and coopkit's file work on a copy laid out in a temporary folder.
   `uv run python -m tests.offline.scenario_lint` prints the lint findings of every lab test.
 - The script tests (`tests/offline/test_script.py`, `coopkit/scriptunit.py`) run the mod's UnrealScript
@@ -249,12 +253,16 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   host's 98 s movie) and `test_soak40` (a real campaign). In normal play nothing is
   skipped: only the harness file a test run writes sets `bSkipCutscenes`.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
-  `DESYNC` line, or a copy whose game exited before its last step. The runner then stops the
-  copies, keeps every log and frees the copies; the test fails with the copy's tag, the wait
-  or the line, and that copy's log.
+  `DESYNC` line, a report of the heap check (below), an engine line that came before a hang
+  every time (`coopkit.runner.HANG`: the time-out of `X2Action_PlayMatinee` or
+  `X2Action_PlayNarrative`), or a copy whose game exited before its last step. The runner then
+  stops the copies, keeps every log and frees the copies; the test fails with the copy's tag,
+  the wait, the line or the report, and that copy's log. A hang line stops the run 8 to 10
+  minutes before the wait behind it would time out.
 - `Scenario(desync=("B",))` lets copy B's `DESYNC` lines pass, for a test that breaks a
   guest's campaign on purpose (`@breaksync`) and expects the resync to heal it
-  (`@waitresync N`, `test_resync`).
+  (`@waitresync N`, `test_resync`). `Scenario(allow_hang=True)` lets a run go on past a hang
+  line, for a test of what follows one.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
   finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
   its campaign fingerprint equals the sender's).
@@ -332,11 +340,14 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   it off; `uv run python -m coopkit.awake [minutes]` holds it by hand.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
-- `Scenario(heap_check=True)` loads a double-free detector into every game process of the run:
-  `tools/coophook`, a Rust DLL the runner builds with cargo (the Rust toolchain is needed only for this).
-  It watches the game's allocator (tbbmalloc) and logs each block freed twice, with the native stack, to
-  `<run>\heap\<tag>\<pid>.log`; `RunResult.heap` holds those logs. It drops the second free, so the game
-  goes on. `test_soak2_heap` plays two missions with it and fails on any report.
+- Every lab run loads a double-free detector into every game process (the heap check):
+  `tools/coophook`, a Rust DLL the runner builds with cargo, so lab runs need the Rust toolchain.
+  It watches the game's allocator (tbbmalloc). At the first block freed twice it logs the native
+  stack to `<run>\heap\<tag>\<pid>.log` and ends the game with exit code `E0C0DF01`, before the
+  allocator gets the second free; the runner stops the run, and the test fails with the report.
+  `RunResult.heap` holds the logs. `Scenario(heap_check=False)` runs the game's allocator as it
+  ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak2_heap` also checks
+  that the detector loaded in both copies.
 - `COOP_DIAG_DUMPS=<folder>` attaches ProcDump (`COOP_PROCDUMP`, default
   `<workspace>\..\tools\sysinternals\procdump\procdump64.exe`) to each copy. It writes a full dump
   (about 6 GB) at the first access violation, and with the heap check at its first report. The host

@@ -1,0 +1,7 @@
+# copied from lab run 20261128-204813-test_chosenassault-8t946zfc/Launch-A.log: lines 1085, 1093, 1298, 1434, 1602, 1649; its next harness line (1720) is the time-out of the @waitmyturn wait, at [0701.97]
+[0095.49] CoopTest: {"event":"step","tag":"A","step":12,"cmd":"@waittactical"}
+[0096.52] CoopTest: {"event":"step","tag":"A","step":13,"cmd":"@markloaded"}
+[0099.26] CoopTest: {"event":"step","tag":"A","step":14,"cmd":"@missionstart"}
+[0099.51] CoopTest: {"event":"cutscene","tag":"A","name":"X2Action_DropshipIntro:AvengerDefense_Intro (9.6 s long)","after":"0.0","how":"matinee not skippable: jumped to its end"}
+[0101.97] CoopTest: {"event":"step","tag":"A","step":15,"cmd":"@waitmyturn"}
+[0131.36] Error: Redscreen: Action X2Action_PlayNarrative Plot_WLD_ChosenDef_Stream_02.TheWorld:PersistentLevel.X2Action_PlayNarrative_4 detected a time out, which will likely result in a hang! Use X2DebugVisualizers to inspect the visualization tree and locate the timed-out action.
