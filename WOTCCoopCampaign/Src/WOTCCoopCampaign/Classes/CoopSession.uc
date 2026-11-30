@@ -380,6 +380,7 @@ function OnNewGameState(XComGameState NewGameState)
 	{
 		return; // still building a start state (tactical/strategy start), not a normal frame
 	}
+	class'CoopAvengerFeed'.static.FrameMade(NewGameState);
 	// Frames are not sent one by one: the network layer lost most of a 10- and a 20-frame
 	// burst (test "burst-2", 30 sent, 3 merge callbacks). The objects a frame touched are
 	// collected and sent as one merge state with their newest versions (see FlushBatch).

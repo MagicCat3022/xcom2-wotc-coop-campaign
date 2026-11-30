@@ -86,7 +86,7 @@ def test_join_noanswer(play):
     # the host through the same box.
     result = play(Scenario({
         "A": HOST + ["3|@sendfp", "1|@histinfo"],
-        "B": ["30|@menurebuild", "3|@shot"] + OPEN_ADDRESS_BOX
+        "B": ["30|@menurebuild", "8|@shot"] + OPEN_ADDRESS_BOX
         + ["2|@inputaccept host.example.com", "2|@shot", "1|@dialogcancel", "2|@shot", f"1|@inputaccept {NO_ANSWER}",
            "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot", "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
         + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host", "1|@shot", "1|@dialogcancel",
@@ -101,7 +101,7 @@ def test_join_noanswer(play):
         ([r"shot: drawn DialogTitle on UIDialogueBox: Host address",
           r"shot: drawn DialogText on UIDialogueBox: That is not an IP address\. Example: 192\.168\.1\.20:7778"], []),
         ([r"shot: drawn InputTitle on UIInputDialogue: Host address \(IP or IP:port\)",
-          r"shot: drawn InputText on UIInputDialogue: host\.example\.com"], []),
+          r"shot: drawn inputText on UIInputDialogue: host\.example\.com"], []),
         ([rf"shot: drawn CoopLoadingSteps on CoopLoadingScreen: \W*Connecting to {re.escape(NO_ANSWER)}",
           r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: "
           r"No answer yet\. Check the address, the port forward, or Tailscale\.",

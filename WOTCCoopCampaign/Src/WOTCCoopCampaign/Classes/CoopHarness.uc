@@ -370,6 +370,10 @@ function PollWait()
 		bMet = `PRESBASE.Get2DMovie().DialogBox.ShowingDialog() && `PRESBASE.Get2DMovie().DialogBox.GetTopDialogBoxData(Dialog)
 			&& InStr(Locs(Dialog.strTitle), Locs(WaitText)) != INDEX_NONE;
 	}
+	else if (WaitKind == 'Banner')
+	{
+		bMet = InStr(Locs(class'CoopTurnBannerPanel'.static.Shown(self)), Locs(WaitText)) != INDEX_NONE;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -728,6 +732,17 @@ function RunHarnessCommand(string Cmd)
 		// the dialog box shows a dialog whose title contains this text (any case)
 		WaitText = Mid(Cmd, 11);
 		StartWait('Dialog', 0);
+	}
+	else if (Left(Cmd, 11) ~= "waitbanner ")
+	{
+		// the turn banner or the presence line under it (CoopTurnBannerPanel) shows this text (any case)
+		WaitText = Mid(Cmd, 11);
+		StartWait('Banner', 0);
+	}
+	else if (Cmd ~= "conceal")
+	{
+		// the XCOM squad enters concealment, as at a mission start that has it (XComTacticalCheatManager.ToggleSquadConcealment)
+		ConcealSquad();
 	}
 	else if (Left(Cmd, 9) ~= "remember ")
 	{
@@ -1278,6 +1293,30 @@ function SaveDone(bool bWasSuccessful)
 		default.SavedFiles.AddItem(File);
 	}
 	`log("save done slot=" $ SaveSlot @ "ok=" $ BoolStr(bWasSuccessful) @ "file=" $ File,, 'CoopHarness');
+}
+
+function ConcealSquad()
+{
+	local XComGameState_Player PlayerState;
+	local UITacticalHUD TacHUD;
+	local XComTacticalController Controller;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Player', PlayerState)
+	{
+		if (PlayerState.GetTeam() == eTeam_XCom)
+		{
+			break;
+		}
+	}
+	`log("conceal: squad concealed before=" $ BoolStr(PlayerState.bSquadIsConcealed),, 'CoopHarness');
+	PlayerState.SetSquadConcealment(true);
+	// The HUD shows its SQUAD CONCEALED label when its concealment mode changes, as at the first turn of a concealed
+	// mission; while the squad stays concealed it shows only the icon. Hide the display and realize it again.
+	TacHUD = `PRES.GetTacticalHUD();
+	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	TacHUD.MC.FunctionVoid("HideConcealmentHUD");
+	TacHUD.ConcealmentMode = eUIConcealment_None;
+	TacHUD.RealizeConcealmentStatus(Controller.GetActiveUnitStateRef().ObjectID, false, -1);
 }
 
 function RememberSlot(string Args)

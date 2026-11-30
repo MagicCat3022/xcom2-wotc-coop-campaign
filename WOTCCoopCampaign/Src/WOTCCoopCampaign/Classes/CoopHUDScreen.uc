@@ -4,11 +4,12 @@
 //             - the player panel (main menu and Avenger): every player by name in their colour, their slot,
 //               their connection state (CoopRoster) and, on the Avenger, what they are doing (CoopActivity);
 //             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back;
-//             - in a mission, what the player whose turn it is does (CoopPresence): a marker in their colour on
-//               the tile under their cursor, a tag over the soldier they selected, a line under the turn banner
-//               ("Player 2 is aiming at ... with ...") and their units' abilities as they use them;
-//             - what this machine waits for (CoopStatusLine), every map but under the loading overlay; in a mission
-//               the host's Take over now button while it waits for a guest who is away (CoopDropWait).
+//             - in a mission, the turn banner and under it what the player whose turn it is does (CoopPresence):
+//               a line ("Player 2 is aiming at ... with ...") and their units' abilities as they use them
+//               (CoopTurnBannerPanel), a marker in their colour on the tile under their cursor and a tag over the
+//               soldier they selected;
+//             - what this machine waits for (CoopStatusLine, CoopWaitPanel), every map but under the loading overlay;
+//               in a mission the host's buttons that end a guest's wait (CoopDropWait).
 //           Loaded into the 2D movie the way the game loads its message managers (UIMovie_2D.OnInit: InitScreen +
 //           LoadScreen), not pushed on the screen stack: a pushed screen takes the focus and the screen under it
 //           (the Avenger HUD) hides itself (UIScreen.bHideOnLoseFocus). So it never takes input and stays up
@@ -26,24 +27,21 @@ const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
 const TOAST_Y = 190;
+const TOAST_Y_MISSION = 360;   // under the turn banner, the presence line and the wait box
 const TOAST_SECONDS = 4.0;
 
-var UIBGBox BG, ToastBG, LineBG, SquadBG, StatusBG;
-var UIText Header, Rows, ToastText, LineText, MarkerText, UnitTag, SquadText, StatusText;
-var UIButton TakeOverButton;
-var string SquadShown, StatusShown, ToastNow;
+var UIBGBox BG, ToastBG, SquadBG;
+var UIText Header, Rows, ToastText, MarkerText, UnitTag, SquadText;
+var string SquadShown, ToastNow;
 var UIPanel MarkerDot;
+var UIPanel ToastPanel;
 var string Shown, LineShown, MarkerShown;
 var float ToastUntil, FeedUntil;
 var string FeedShown;
 var int FeedShownSlot;
 var int PresenceTicks;
-
-const LINE_W = 760;
-const LINE_Y = 250;
-const STATUS_W = 900;
-const STATUS_Y = 330;          // under the presence line (LINE_Y, up to 66 high)
-const STATUS_LINE_CHARS = 80;  // characters per line of the status box's font
+var CoopTurnBannerPanel TurnBanner;
+var CoopWaitPanel WaitPanel;
 
 static function Ensure()
 {
@@ -74,6 +72,8 @@ static function Ensure()
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
+	local UIPanel ToastHolder;
+
 	super.InitScreen(InitController, InitMovie, InitName);
 	BG = Spawn(class'UIBGBox', self);
 	BG.InitBG('CoopHUDBox', 0, 0, PANEL_W, 80, eUIState_Normal);
@@ -90,25 +90,21 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Rows.SetPosition(PANEL_X + 12, PANEL_Y + 34);
 	Rows.SetWidth(PANEL_W - 24);
 
-	ToastBG = Spawn(class'UIBGBox', self);
-	ToastBG.InitBG('CoopToastBox', 0, 0, TOAST_W, 50, eUIState_Highlight);
-	ToastBG.AnchorTopCenter();
-	ToastBG.SetPosition(-TOAST_W / 2, TOAST_Y);
-	ToastText = Spawn(class'UIText', self);
+	ToastHolder = Spawn(class'UIPanel', self).InitPanel('CoopToastHolder');
+	ToastHolder.AnchorTopCenter();
+	ToastHolder.SetY(class'CoopSession'.static.InTactical() ? TOAST_Y_MISSION : TOAST_Y);
+	ToastPanel = Spawn(class'UIPanel', ToastHolder).InitPanel('CoopToastPanel');
+	ToastBG = Spawn(class'UIBGBox', ToastPanel);
+	ToastBG.InitBG('CoopToastBox', -TOAST_W / 2, 0, TOAST_W, 50, eUIState_Highlight);
+	ToastText = Spawn(class'UIText', ToastPanel);
 	ToastText.InitText('CoopToastText', "");
-	ToastText.AnchorTopCenter();
-	ToastText.SetPosition(-TOAST_W / 2, TOAST_Y + 9);
+	ToastText.SetPosition(-TOAST_W / 2, 9);
 	ToastText.SetWidth(TOAST_W);
 
-	LineBG = Spawn(class'UIBGBox', self);
-	LineBG.InitBG('CoopLineBox', 0, 0, LINE_W, 66, eUIState_Normal);
-	LineBG.AnchorTopCenter();
-	LineBG.SetPosition(-LINE_W / 2, LINE_Y);
-	LineText = Spawn(class'UIText', self);
-	LineText.InitText('CoopLineText', "");
-	LineText.AnchorTopCenter();
-	LineText.SetPosition(-LINE_W / 2, LINE_Y + 6);
-	LineText.SetWidth(LINE_W);
+	if (class'CoopSession'.static.InTactical())
+	{
+		TurnBanner = Spawn(class'CoopTurnBannerPanel', self).InitBanner();
+	}
 	MarkerDot = Spawn(class'UIPanel', self).InitPanel('CoopMarkerDot', class'UIUtilities_Controls'.const.MC_GenericPixel);
 	MarkerDot.SetSize(16, 16);
 	MarkerText = Spawn(class'UIText', self);
@@ -125,30 +121,13 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	SquadText.SetWidth(532);
 	SquadBG.Hide();
 	SquadText.Hide();
-	LineBG.Hide();
-	LineText.Hide();
 	MarkerDot.Hide();
 	MarkerText.Hide();
 	UnitTag.Hide();
-	StatusBG = Spawn(class'UIBGBox', self);
-	StatusBG.InitBG('CoopWaitBox', 0, 0, STATUS_W, 40, eUIState_Normal);
-	StatusBG.AnchorTopCenter();
-	StatusBG.SetPosition(-STATUS_W / 2, STATUS_Y);
-	StatusText = Spawn(class'UIText', self);
-	StatusText.InitText('CoopWaitText', "");
-	StatusText.AnchorTopCenter();
-	StatusText.SetPosition(-STATUS_W / 2, STATUS_Y + 7);
-	StatusText.SetWidth(STATUS_W);
-	TakeOverButton = Spawn(class'UIButton', self);
-	TakeOverButton.InitButton('CoopTakeOverButton', "Take over now", OnTakeOverClicked);
-	TakeOverButton.AnchorTopCenter();
-	StatusBG.Hide();
-	StatusText.Hide();
-	TakeOverButton.Hide();
+	WaitPanel = Spawn(class'CoopWaitPanel', self).InitWait();
 
 	ShowPanel(false);
-	ToastBG.Hide();
-	ToastText.Hide();
+	ToastPanel.Hide();
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
 	if (class'CoopSession'.static.InTactical())
@@ -159,6 +138,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	else if (XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		SetTimer(0.1f, true, nameof(GeoTick));
+		Spawn(class'CoopAvengerFeedPanel', self).InitFeed();
 	}
 }
 
@@ -263,29 +243,16 @@ simulated function PresenceTick()
 
 simulated function SetLine(string Line, string Feed, string HexColor)
 {
-	local string Html;
-
 	if ((Line $ Feed) == LineShown)
 	{
 		return;
 	}
 	LineShown = Line $ Feed;
-	if (Line == "" && Feed == "")
+	TurnBanner.SetPresence(Line, Feed, HexColor);
+	if (Line != "" || Feed != "")
 	{
-		LineBG.Hide();
-		LineText.Hide();
-		return;
+		`log("presence line:" @ Line $ (Feed != "" ? " / " $ Feed : ""),, 'CoopHUD');
 	}
-	Html = "<p align='CENTER'><font size='20' color='#" $ HexColor $ "'><b>" $ Line $ "</b></font>";
-	if (Feed != "")
-	{
-		Html $= "<br/><font size='17' color='#FDCE2B'>" $ Feed $ "</font>";
-	}
-	LineText.SetHTMLText(Html $ "</p>");
-	LineBG.SetHeight(Feed != "" ? 66 : 40);
-	LineBG.Show();
-	LineText.Show();
-	`log("presence line:" @ Line $ (Feed != "" ? " / " $ Feed : ""),, 'CoopHUD');
 }
 
 simulated function HidePresence(string Feed)
@@ -468,12 +435,10 @@ simulated function ShowSquadView()
 	`log("squad view shown:" @ Repl(SquadShown, "|", " / "),, 'CoopHUD');
 }
 
-// The status box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.
+// The wait box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.
 simulated function ShowStatus()
 {
-	local array<string> Lines;
-	local string S, Line;
-	local int Count;
+	local string S;
 
 	S = class'CoopStatusLine'.static.Text();
 	class'CoopStatusLine'.static.LogChange(S);
@@ -481,66 +446,40 @@ simulated function ShowStatus()
 	{
 		S = "";
 	}
-	TakeOverButton.SetVisible(S != "" && class'CoopDropWait'.static.ShowTakeOver());
-	if (S == StatusShown)
-	{
-		return;
-	}
-	StatusShown = S;
-	if (S == "")
-	{
-		StatusBG.Hide();
-		StatusText.Hide();
-		return;
-	}
-	ParseStringIntoArray(S, Lines, "<br/>", true);
-	foreach Lines(Line)
-	{
-		Count += 1 + (Len(Line) - 1) / STATUS_LINE_CHARS;
-	}
-	StatusText.SetHTMLText("<p align='CENTER'><font size='20' color='#FFFFFF'>" $ S $ "</font></p>");
-	StatusBG.SetHeight(16 + Count * 26);
-	TakeOverButton.SetPosition(-90, STATUS_Y + 24 + Count * 26);
-	StatusBG.Show();
-	StatusText.Show();
+	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
 }
 
-simulated function OnTakeOverClicked(UIButton Button)
-{
-	`log("Take over now pressed",, 'CoopHUD');
-	class'CoopDropWait'.static.TakeOverAll();
-	ShowStatus();
-}
-
+// One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh.
 simulated function ShowNextToast()
 {
 	local string Text;
 	local bool bLong;
+	local int W;
 
 	if (ToastUntil > 0 && WorldInfo.RealTimeSeconds < ToastUntil)
 	{
 		return;
 	}
+	if (ToastUntil > 0)
+	{
+		ToastUntil = 0;
+		class'CoopMotion'.static.SlideOut(ToastPanel);
+		return;
+	}
 	if (class'CoopRoster'.default.Toasts.Length == 0)
 	{
-		if (ToastUntil > 0)
-		{
-			ToastUntil = 0;
-			ToastBG.Hide();
-			ToastText.Hide();
-		}
 		return;
 	}
 	Text = class'CoopRoster'.default.Toasts[0];
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
 	bLong = Len(Text) > TOAST_LONG_CHARS;
-	ToastBG.SetSize(bLong ? TOAST_W_LONG : TOAST_W, 50);
-	ToastBG.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y);
-	ToastText.SetWidth(bLong ? TOAST_W_LONG : TOAST_W);
-	ToastText.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y + (bLong ? 12 : 9));
+	W = bLong ? TOAST_W_LONG : TOAST_W;
+	ToastBG.SetSize(W, 50);
+	ToastBG.SetX(-W / 2);
+	ToastText.SetWidth(W);
+	ToastText.SetPosition(-W / 2, bLong ? 12 : 9);
 	ToastText.SetHTMLText("<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ Text $ "</b></font></p>");
-	ToastBG.Show();
-	ToastText.Show();
+	class'CoopMotion'.static.SlideIn(ToastPanel);
 	ToastUntil = WorldInfo.RealTimeSeconds + TOAST_SECONDS;
 	ToastNow = Text;
 	`log("toast shown:" @ Text,, 'CoopHUD');
@@ -561,11 +500,18 @@ static function string ToastShown(Actor AnyActor)
 	return "";
 }
 
+// A base-game UI sound event, such as "Play_MenuSelect". The log line is what the lab tests see of it.
+static function PlayUISound(string Event)
+{
+	`SOUNDMGR.PlaySoundEvent(Event);
+	`log("sound:" @ Event,, 'CoopHUD');
+}
+
 defaultproperties
 {
 	InputState = eInputState_None;
 	bHideOnLoseFocus = false;
-	// the Take over now button: this screen is never focused (it is not on the screen stack), and the movie passes
-	// mouse events only to a focused screen or one with this flag (UIMovie.FlashRaiseMouseEvent)
+	// the wait box's buttons (CoopWaitPanel): this screen is never focused (it is not on the screen stack), and the
+	// movie passes mouse events only to a focused screen or one with this flag (UIMovie.FlashRaiseMouseEvent)
 	bProcessMouseEventsIfNotFocused = true;
 }
