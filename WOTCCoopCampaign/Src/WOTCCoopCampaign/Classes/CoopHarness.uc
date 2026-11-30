@@ -39,6 +39,9 @@ var string LastNetWatch;
 var int SaveSlot;
 var bool bSaveWritten;
 
+// @waitturn: the game had ended this copy's turn before the wait saw it; the @endturn after it ends nothing
+var bool bTurnOver;
+
 // index of the step running now
 var int CurrentStep;
 
@@ -166,9 +169,43 @@ function bool IsMyXComTurn()
 		&& class'CoopTactical'.static.ControllerOfInitiative(Group) == class'CoopRole'.static.LocalSlot();
 }
 
+// The XCom turn (the XCom player's turn count) in which one of this copy's XCom groups last began its turn, from the
+// history's group-begin frames (the other machines' turns arrive in their partial histories). 0 = none since the
+// start state.
+static function int OwnGroupTurn()
+{
+	local XComGameStateHistory History;
+	local XComGameState Frame;
+	local XComGameStateContext_TacticalGameRule Context;
+	local XComGameState_AIGroup Group;
+	local int i, StartIndex;
+
+	History = `XCOMHISTORY;
+	StartIndex = History.FindStartStateIndex();
+	for (i = History.GetNumGameStates() - 1; i > StartIndex; --i)
+	{
+		Frame = History.GetGameStateFromHistory(i);
+		Context = XComGameStateContext_TacticalGameRule(Frame.GetContext());
+		if (Context == none || Context.GameRuleType != eGameRule_UnitGroupTurnBegin)
+		{
+			continue;
+		}
+		foreach Frame.IterateByClassType(class'XComGameState_AIGroup', Group)
+		{
+			if (Group.TeamName == eTeam_XCom && Group.m_arrMembers.Length > 0
+				&& class'CoopTactical'.static.ControllerOfInitiative(Group) == class'CoopRole'.static.LocalSlot())
+			{
+				return XComGameState_Player(History.GetGameStateForObjectID(Context.PlayerRef.ObjectID,, i)).PlayerTurnCount;
+			}
+		}
+	}
+	return 0;
+}
+
 function PollWait()
 {
 	local bool bMet;
+	local int Turn;
 
 	if (WaitKind == 'Conn')
 	{
@@ -204,6 +241,18 @@ function PollWait()
 		CloseChosenReveal();
 		bMet = IsMyXComTurn();
 	}
+	else if (WaitKind == 'Turn')
+	{
+		CloseChosenReveal();
+		Turn = class'CoopSession'.static.InTactical() ? OwnGroupTurn() : 0;
+		bMet = Turn >= WaitArg;
+		if (bMet)
+		{
+			bTurnOver = !IsMyXComTurn();
+			`log("waitturn: this copy's group began its turn in XCom turn" @ Turn
+				$ (bTurnOver ? "; the game has ended it (none of its soldiers could act)" : ""),, 'CoopHarness');
+		}
+	}
 	else if (WaitKind == 'EndTurn')
 	{
 		// PerformEndTurn returns false and does nothing while an action is still being shown (a Chosen's Corrupt,
@@ -213,6 +262,15 @@ function PollWait()
 		if (!bMet && int(WaitLeft) % 3 == 0)
 		{
 			`log("endturn retry result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
+		}
+	}
+	else if (WaitKind == 'PassTurns')
+	{
+		// met on the next map: the mission is over
+		bMet = !class'CoopSession'.static.InTactical();
+		if (!bMet && IsMyXComTurn() && int(WaitLeft) % 3 == 0)
+		{
+			`log("passturns: endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
 		}
 	}
 	else if (WaitKind == 'GrantReq')
@@ -317,6 +375,12 @@ static function string BoolStr(bool b)
 
 function RunHarnessCommand(string Cmd)
 {
+	if (Cmd ~= "endturn" && bTurnOver)
+	{
+		bTurnOver = false;
+		`log("endturn: the game has ended this copy's turn already",, 'CoopHarness');
+		return;
+	}
 	if (Cmd ~= "endturn" && IsMyXComTurn())
 	{
 		// end the turn, then wait until it is really over (see 'EndTurn' in PollWait)
@@ -444,6 +508,22 @@ function RunHarnessCommand(string Cmd)
 		// one of this copy's own XCom groups has the initiative (not while handing over or watching)
 		StartWait('MyTurn', 0);
 		WaitLeft = 600.0f;
+	}
+	else if (Left(Cmd, 9) ~= "waitturn ")
+	{
+		// "@waitturn 3": one of this copy's XCom groups has begun its turn in XCom turn 3 or later. The game passes
+		// over a group none of whose soldiers can act (stunned, unconscious, in stasis) right after beginning it,
+		// too fast for @waitmyturn's poll: this wait still counts that turn.
+		bTurnOver = false;
+		StartWait('Turn', int(Mid(Cmd, 9)));
+		WaitLeft = 600.0f;
+	}
+	else if (Cmd ~= "passturns")
+	{
+		// until the mission ends, end each turn the game gives this copy after its scripted turns (another copy's
+		// group passed over in its last round gives this one a round more)
+		StartWait('PassTurns', 0);
+		WaitLeft = 900.0f;
 	}
 	else if (Cmd ~= "waitstrategy")
 	{
