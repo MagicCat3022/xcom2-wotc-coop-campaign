@@ -159,9 +159,10 @@ def test_dropwait_rejoin(play):
     if not again or not first or again[0] != first[0]:
         also.append(f"units at the restarted turn's start: {again[:1]}, expected those at the hand-over: {first[:1]}")
     a = result.logs["A"]
-    order = ["partner joined: player slot 1", "guest has the mission history: telling it to load the map",
-             "player 1 finished loading", "player 1 watches the mission",
-             "player 1 is back: its turn starts again from the hand-over"]
+    # from the drop on: the guest joined and loaded the mission once before, at its start
+    order = ["player 1 left the mission", "partner joined: player slot 1",
+             "guest has the mission history: telling it to load the map", "player 1 finished loading",
+             "player 1 watches the mission", "player 1 is back: its turn starts again from the hand-over"]
     at = [a.find(order[0])]
     for line in order[1:]:
         at.append(a.find(line, max(at[-1], 0)))
@@ -169,7 +170,7 @@ def test_dropwait_rejoin(play):
         also.append(f"A: the rejoin's steps not in the order {order}: {at}")
     else:
         # the line the host showed when the guest had acknowledged the mission and still loaded it
-        shown = a[a.rfind("status line: ", 0, at[2]):].split("\n", 1)[0]
+        shown = a[a.rfind("status line: ", 0, at[3]):].split("\n", 1)[0]
         if "is loading the mission" not in shown:
             also.append(f"A: status line while the guest loads the mission: {shown!r}")
     result.check({
