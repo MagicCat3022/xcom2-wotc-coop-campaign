@@ -140,16 +140,17 @@ def test_threeplayers(play):
 
 
 def test_relay_rejoin(play):
-    # Player 3 (C) quits in player 2's turn and starts again. Player 2 (B) ends its turn 10 s after C has its slot
-    # back: C acknowledges the mission history and waits 20 s for "CoopLoadMission" before it loads the map, so C is
-    # outside the mission when the host relays B's frames. C acknowledges that relay as a whole history
-    # ("CoopMissionHistoryAck"). The host forwards B's switch to C once C has the frames; C's turn waits until C
-    # watches the mission and then starts. Round 2 runs host, B, C; the fingerprints are compared in it.
+    # Player 3 (C) quits in player 2's turn and starts again. When C has its slot back, the host sends the mission
+    # history again and waits only for C's ack: player 2 (B) plays the mission and acknowledges that send with
+    # "CoopHistoryAck". Then the host tells C to load the map. B ends its turn 1 s after C has its slot back, so the
+    # host relays B's frames while C loads the map, and C acknowledges them. The host forwards B's switch to C once C
+    # has the frames; C's turn waits until C watches the mission and then starts. Round 2 runs host, B, C; the
+    # fingerprints are compared in it.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "10|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "1|@endturn", "1|@waitmyturn", "1|@waitfp 600",
                          "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitbanner PLAYER 2'S TURN", "0.01|@quit"],
     }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
@@ -157,6 +158,8 @@ def test_relay_rejoin(play):
     result.check({
         "A": ["guest slot 2 disconnected; its soldiers wait for it in the mission",
               "host: player 2 joined the running mission: sending the mission history",
+              "mission history sent to guests, waiting for the acks of [2]",
               "player 2 is back: its turn starts again from the hand-over; switch sent again for initiative"],
-        "C": ["slot wanted=2", "the host gave us player slot 2", "switch turn received: taking over initiative"],
+        "C": ["slot wanted=2", "the host gave us player slot 2", "loading the host's mission as a watcher:",
+              "switch turn received: taking over initiative"],
     }, match={"A": [r"relay acknowledged: player 2 is away: its turn waits for it"]})
