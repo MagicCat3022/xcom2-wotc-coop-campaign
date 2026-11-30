@@ -97,8 +97,9 @@ def test_guide_campaign(play):
     # One campaign from the join to the return to the Avenger after a mission.
     # Avenger: the guest joins a 4 MB campaign (the join screen's progress). It opens research without control: the
     # host keeps control, then hands it over on the second request; the host takes it back while the guest's research
-    # is open. The host chats and opens a soldier's Armory screen, the guest the soldier list. The guest starts a
-    # scan on the Geoscape without control: the scan asks, and runs once the host hands control over.
+    # is open. The host chats and opens a soldier's Armory screen, the guest the soldier list and the pause menu (its
+    # Save item greyed). The guest starts a scan on the Geoscape without control: the scan asks, runs once the host
+    # hands control over, and the guest stops it.
     # Launch: the host opens the mission and lines up the squad in Squad Select, which the guest watches; the guest
     # asks for control there, so the host launches only after the guest's shot. The guest's game dies on the main menu
     # during the launch, so its soldiers wait the launch wait (2:00), then the host plays them in round 1. The guest
@@ -109,8 +110,12 @@ def test_guide_campaign(play):
     # Back on the Avenger the guest's copy goes out of sync (@breaksync, as in test_resync): the host's next batch
     # shows it, and the host sends its campaign again.
     shot = Shots()
+    # MeetAllFactions: the Avenger's starting site, the Resistance HQ, can be scanned once its faction has met XCOM
+    # (XComGameState_Haven.CanBeScanned). Its new-soldier alerts and their intro movies are clicked away before the
+    # host hosts.
     host = (["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", shot("A", "joined", 2),
+            + ["2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud", "1|@screens",
+               f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", shot("A", "joined", 2),
                "1|@waitloaded 1"] + SQUAD
             # the guest's research, twice: kept, then handed over; the host takes control back
             + ["1|@waitprompt", shot("A", "baton-prompt", 2), "6|@batonanswer no",
@@ -140,8 +145,10 @@ def test_guide_campaign(play):
               "3|@open research", "1|@waitbaton", shot("B", "baton-mine", 3), "1|@waitgrantreq",
               shot("B", "baton-requested", 1), "2|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@hud",
               shot("B", "chat-received", 7), "2|@barracks", shot("B", "barracks", 3), "1|@hud",
-              "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", shot("B", "geo-scanning", 3),
-              "1|@waitnobaton", "2|@hud",
+              "1|@pausemenu", shot("B", "save-greyed", 2), "1|@closescreen UIPauseMenu",
+              # the guest stops its scan as a player does (the scan key again), before game days pass on its clock
+              "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", shot("B", "geo-scanning", 1.5),
+              "1|@scankey", "1|@waitnobaton", "2|@hud",
               "1|@waitfp 600", shot("B", "squad-view", 1), "1|@ask", "1|@waitmapchange", shot("B", "launch-loading", 8)])
     rejoin = (["1|@holdack 6", "1|@connect 127.0.0.1 {port}", shot("B", "rejoin-loading", 10), "1|@waittactical"]
               + [shot("B", f"watch-host-{n}", 2.5) for n in range(1, 7)]
@@ -155,7 +162,8 @@ def test_guide_campaign(play):
     result.check({
         "A": ["baton prompt answered: keep it", "baton prompt answered: hand it over",
               "player 1 did not load the mission in 2:00: the host plays its soldiers", "status line: Handing the turn to"],
-        "B": ["turn banner: YOUR TURN (player 1)", "mission loading: begin (back to the Avenger)", "resync done: in sync"],
+        "B": ["turn banner: YOUR TURN (player 1)", "pause menu: save disabled on co-op client",
+              "mission loading: begin (back to the Avenger)", "resync done: in sync"],
     }, also=shot.save(result))
 
 
