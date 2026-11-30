@@ -74,4 +74,10 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostAddressVirtual')
 	Tests.Add(class'CoopTest_RefusedSaveKeepsMerges')
 	Tests.Add(class'CoopTest_MergeDuringSaveKept')
+	Tests.Add(class'CoopTest_AddressAccepted')
+	Tests.Add(class'CoopTest_AddressRefused')
+	Tests.Add(class'CoopTest_ModDiffLists')
+	Tests.Add(class'CoopTest_NoAnswerAfter20s')
+	Tests.Add(class'CoopTest_LoadingStopLabel')
+	Tests.Add(class'CoopTest_SquadSlotLine')
 }
