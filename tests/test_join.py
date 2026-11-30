@@ -24,6 +24,23 @@ def test_join(play):
     })
 
 
+def test_tutorial_host(play):
+    # A campaign started as a player starts one: the main menu's difficulty screen with the tutorial on. The tutorial
+    # mission is won with the SimCombat cheat once it waits for the player; the campaign goes on to the Avenger, where
+    # the host hosts co-op and a guest joins.
+    play(Scenario({
+        "A": ["2|@newgame tutorial", "2|@clickui difficultyLaunchButton", "2|@clickui narrativeLaunchButton",
+              "1|@waittactical", "1|@waittutorial", "1|SimCombat", "1|@waitstrategy", "30|@screens",
+              "1|@hostcoop {port}", "1|@waitconn 900", "1|@waitloaded 1", "3|@sendfp", "1|@histinfo", "1|@screens"],
+        "B": GUEST + ["1|@waitfp", "1|@histinfo"],
+    }, start_after={"B": ("A", "host: hosting for direct IP on port")}, timeout=2400)).check({
+        "A": ["newgame: the difficulty screen at Veteran, tutorial on", "clickui difficultyLaunchButton",
+              "clickui narrativeLaunchButton", "waittutorial: the tutorial waits for the player",
+              "partner joined: player slot 1 (wanted", "mods match: sending the campaign history"],
+        "B": ["the host gave us player slot 1", "entering Avenger as mirror", "in sync"],
+    })
+
+
 # a mod the host lacks: the guest's mod list differs
 EXTRA_MOD = "CoopDummyMod"
 

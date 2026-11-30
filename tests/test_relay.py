@@ -91,3 +91,75 @@ def test_relay_bystanderdrops(play):
         "C": ["guest: the host dropped the history it was sending: removed",
               "switch turn received: taking over initiative"],
     }, match={"A": [r"player 3 (has left|is away): the host takes over initiative"]}, also=also)
+
+
+# the Armory's Owner button on soldier 4 (outside the squad of three), three clicks from nobody: host, player 2, player 3
+OWNER_CLICKS = ["1|@armory 4", "2|@clickui CoopOwnerButton", "1|@clickui CoopOwnerButton",
+                "1|@clickui CoopOwnerButton", "1|@closescreen UIArmory_MainMenu", "1|@hud"]
+# Squad Select's Player button on the first squad slot, three clicks from the host: player 2, player 3, the host again
+SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@clickui CoopAssignOwner", "1|@clickui CoopAssignOwner",
+                     "1|@clickui CoopAssignOwner", "1|@closescreen UISquadSelect", "1|@hud"]
+JOINED = re.compile(r"partner joined: player slot (\d) \(wanted (\d)\)")
+REOPENED = ("host: mission built, server reopened", "host: back on the Avenger: server reopened")
+
+
+def test_threeplayers(play):
+    # A campaign hosted the way players host one: Host co-op, two guests join (player 2 first), and nobody sets the
+    # number of players. The host gives soldier 4 to player 3 on the Armory's Owner button and the first squad slot to
+    # player 3 on Squad Select's Player button. One mission: the host's group, player 2's, then player 3's, who ends
+    # the mission in its turn; everyone goes back to the Avenger. The host closes its server for the mission build and
+    # the return, and each guest asks for its own slot when it comes back. B tries to reconnect every 45 s and C every
+    # 3 s, so C says hello first after a reopen.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
+              "1|@hud"] + OWNER_CLICKS
+             + ["1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + SQUAD_SLOT_CLICKS
+             + ["1|@squad 3", "1|@tagowners 0 1 2", "2|@launch MissionSource_GuerillaOp", "1|@waittactical",
+                "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 2", "2|@endturn",
+                "1|@passturns", "1|@waitpostmission", "1|@waitguests 2", "1|@sendfp", "1|@histinfo"],
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@reconnectinterval 45", "1|@waittactical",
+              "1|@waitmyturn", "2|@endturn", "1|@passturns", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+        "C": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waittactical", "1|@waitmyturn",
+              "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600", "1|@ownerof 4", "1|@histinfo"],
+    }, start_after={"C": ("B", "the host gave us player slot 1")}, timeout=2400))
+    a = result.logs["A"]
+    # the first hello after each reopen of the host's server: C's in at least one, so a hello claimed slot 2 while
+    # slot 1 was free
+    first = [m.group(1) for at in REOPENED if (pos := a.find(at)) >= 0 and (m := JOINED.search(a, pos))]
+    result.check({
+        "B": ["guest: reconnected, given player 1"],
+        "C": ["guest: reconnected, given player 2", "mission ended on this machine's turn: frames sent to the host"],
+    }, match={"A": [r"soldier \d+ -> player 2", r"squad slot 0 -> player 2 coop id=\d+ players=3 ",
+                    r"host: guests back \[\d,\d\] of \[1,2\] : sending the mission"],
+              "C": [r"ownerof 4 id=\d+ owner=2"]},
+       also=[f"{key}: {line!r} {count} times, not 2 (the mission build and the return)"
+             for key, line in (("B", "guest: reconnected, given player 1"), ("C", "guest: reconnected, given player 2"))
+             if (count := result.logs[key].count(line)) != 2]
+       + ([] if "2" in first else [f"A: the first hellos after the reopens came from slots {first}: C never said "
+                                   "hello first, so the run did not test a claim of slot 2 with slot 1 free"]))
+
+
+def test_relay_rejoin(play):
+    # Player 3 (C) quits in player 2's turn and starts again. When C has its slot back, the host sends the mission
+    # history again and waits only for C's ack: player 2 (B) plays the mission and acknowledges that send with
+    # "CoopHistoryAck". Then the host tells C to load the map. B ends its turn 1 s after C has its slot back, so the
+    # host relays B's frames while C loads the map, and C acknowledges them. The host forwards B's switch to C once C
+    # has the frames; C's turn waits until C watches the mission and then starts. Round 2 runs host, B, C; the
+    # fingerprints are compared in it.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+              "1|@waitloaded 2", "1|@hud"] + MISSION
+             + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "1|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+                         "1|@histinfo", "2|@endturn"],
+        "C": guest(2) + ["1|@waitbanner PLAYER 2'S TURN", "0.01|@quit"],
+    }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
+                      "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]}, timeout=2400))
+    result.check({
+        "A": ["guest slot 2 disconnected; its soldiers wait for it in the mission",
+              "host: player 2 joined the running mission: sending the mission history",
+              "mission history sent to guests, waiting for the acks of [2]",
+              "player 2 is back: its turn starts again from the hand-over; switch sent again for initiative"],
+        "C": ["slot wanted=2", "the host gave us player slot 2", "loading the host's mission as a watcher:",
+              "switch turn received: taking over initiative"],
+    }, match={"A": [r"relay acknowledged: player 2 is away: its turn waits for it"]})

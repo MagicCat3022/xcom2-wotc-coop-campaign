@@ -58,14 +58,15 @@ static function bool CoopActive()
 	return class'XComGameState_CoopCampaign'.static.Get() != none;
 }
 
-// Host: the lowest guest slot not connected now (1..3), or -1 when all are taken.
+// Host: the lowest guest slot that is not connected now and whose guest the host does not expect back
+// (CoopRoster.ExpectedBack), 1..3; -1 when there is none.
 static function int FreeGuestSlot()
 {
 	local int Slot;
 
 	for (Slot = 1; Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS; Slot++)
 	{
-		if (default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+		if (default.ConnectedSlots.Find(Slot) == INDEX_NONE && !class'CoopRoster'.static.ExpectedBack(Slot))
 		{
 			return Slot;
 		}
