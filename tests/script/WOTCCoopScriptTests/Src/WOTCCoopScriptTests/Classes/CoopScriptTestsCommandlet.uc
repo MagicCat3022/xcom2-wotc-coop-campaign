@@ -35,6 +35,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_ObjectivesNoCancel')
 	Tests.Add(class'CoopTest_SweepInPlaceChange')
 	Tests.Add(class'CoopTest_SweepShiftedObjects')
+	Tests.Add(class'CoopTest_BreakthroughInFingerprint')
 	Tests.Add(class'CoopTest_SquadGuestIntoHostSlot')
 	Tests.Add(class'CoopTest_SquadOtherOwnerUndone')
 	Tests.Add(class'CoopTest_SquadClaimUnowned')
