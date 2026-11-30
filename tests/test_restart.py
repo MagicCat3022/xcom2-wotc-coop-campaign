@@ -228,7 +228,7 @@ def test_towercopies_solo(play):
     # name the tower's state.
     result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@squad 4"] + WASH
                                  + LAUNCH + ["1|@waitmyturn", "1|@towers", "1|@save", "1|@loadsaved", "2|@waittactical",
-                                             "1|@waitmyturn", "1|@towers"]}, timeout=900))
+                                             "1|@waitmyturn", "1|@towers", "1|@histinfo"]}, timeout=900))
     built = towers(result.logs["A"][:result.logs["A"].find("cmd=@save")])
     result.check({"A": ["load read ok=true"]}, also=tower_problems("A", towers(result.logs["A"]), built))
 
