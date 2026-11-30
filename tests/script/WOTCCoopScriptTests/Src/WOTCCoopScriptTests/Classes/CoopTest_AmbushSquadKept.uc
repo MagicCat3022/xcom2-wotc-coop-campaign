@@ -64,10 +64,3 @@ static function AddStaffSlot(XComGameState Frame, XComGameState_CovertAction Act
 	ActionSlot.StaffSlotRef = Slot.GetReference();
 	Action.StaffSlots.AddItem(ActionSlot);
 }
-
-// Sets bInPlay in the default object of StateClass. Script holds the defaults of a native class as const, so the
-// default object is looked up by its path.
-static function StartInPlay(class<XComGameState_BaseObject> StateClass)
-{
-	XComGameState_BaseObject(FindObject(PathName(StateClass.Outer) $ ".Default__" $ StateClass.Name, StateClass)).bInPlay = true;
-}

@@ -81,4 +81,10 @@ defaultproperties
 	Tests.Add(class'CoopTest_FeedLoadoutReplace')
 	Tests.Add(class'CoopTest_FeedLoadoutPerSoldier')
 	Tests.Add(class'CoopTest_FeedLoadoutClockReset')
+	Tests.Add(class'CoopTest_RoomGreetingDropped')
+	Tests.Add(class'CoopTest_RoomOwnVisitKept')
+	Tests.Add(class'CoopTest_RoomOtherFrameKept')
+	Tests.Add(class'CoopTest_RoomPsiLabAfterIntro')
+	Tests.Add(class'CoopTest_RoomTrainingCenterAfterIntro')
+	Tests.Add(class'CoopTest_RoomInfirmaryAfterIntro')
 }
