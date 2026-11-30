@@ -2,10 +2,11 @@
 //  FILE:    CoopLoadingScreen.uc
 //  PURPOSE: The guest's "the host is launching a mission" screen (CoopMissionLoading has the state): the whole
 //           screen dimmed, the mission's name, the three steps with the current one marked, and the time waited.
-//           The same screen says that the host left, and how long the guest keeps reconnecting.
-//           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake; a click hides it
-//           (the guest still reconnects and loads the mission by itself). Closes itself when the loading is done.
-//           Loaded into the 2D movie (CoopMissionLoading.Show), not on the screen stack.
+//           The same screen says that the host left, and how long the guest keeps reconnecting, and shows a guest
+//           that joins from the main menu how much of the campaign has arrived.
+//           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake (OnFillMouse).
+//           Closes itself when the loading is done.
+//           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
 //---------------------------------------------------------------------------------------
 class CoopLoadingScreen extends UIScreen;
 
@@ -43,10 +44,6 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Waited = AddText('CoopLoadingWaited', 330);
 	Hint = AddText('CoopLoadingHint', 390);
 
-	Title.SetHTMLText(Centered(class'CoopMissionLoading'.static.Title(), 34, "9ACBCB", true));
-	Hint.SetHTMLText(Centered(class'CoopMissionLoading'.default.bHostLeft ? "You rejoin the game automatically."
-		: (class'CoopMissionLoading'.default.bReturn ? "You rejoin the Avenger automatically." : "You join the mission automatically."),
-		18, "828282", false));
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
 	`log("loading screen up: step" @ class'CoopMissionLoading'.default.Step,, 'CoopLoading');
@@ -93,7 +90,10 @@ simulated function Refresh()
 			@ "cinematic=" $ (Movie.Stack != none && Movie.Stack.bCinematicMode) @ "alpha=" $ Alpha @ "map=" $ WorldInfo.GetMapName(),, 'CoopLoading');
 	}
 	Dots = Left("...", Tick % 4);
+	// each refresh: the host's launch or return (CoopMissionLoading.Begin) can follow a join or the host leaving
+	Title.SetHTMLText(Centered(class'CoopMissionLoading'.static.Title(), 34, "9ACBCB", true));
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
+	Hint.SetHTMLText(Centered(class'CoopMissionLoading'.static.Hint(), 18, "828282", false));
 	Step = class'CoopMissionLoading'.default.Step;
 	for (i = 1; i <= 3; i++)
 	{
@@ -137,7 +137,7 @@ simulated function Refresh()
 		`log("loading screen test shot: step" @ Step @ "map" @ WorldInfo.GetMapName(),, 'CoopLoading');
 		PC.ConsoleCommand("shot");
 	}
-	if (class'CoopMissionLoading'.default.bHostLeft && class'CoopLink'.default.bReconnecting)
+	if ((class'CoopMissionLoading'.default.bHostLeft || class'CoopMissionLoading'.default.bJoin) && class'CoopLink'.default.bReconnecting)
 	{
 		Waited.SetHTMLText(Centered("Reconnecting... (" $ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.ReconnectLeft()) @ "left)", 20, "BFBFBF", false));
 		return;

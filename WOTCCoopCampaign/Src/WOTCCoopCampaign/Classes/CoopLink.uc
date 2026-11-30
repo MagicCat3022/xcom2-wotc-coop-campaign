@@ -427,6 +427,11 @@ static function bool TryConnect()
 // CoopJoin, guest: the connection to the host closed. Slot is the one we had.
 static function GuestLostHost(int Slot)
 {
+	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the connection
+	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive())
+	{
+		class'CoopMissionLoading'.static.End("the connection to the host closed during the join");
+	}
 	if (default.GuestHost == "" || !class'CoopRole'.static.CoopActive() || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
 	{
 		return;
@@ -513,6 +518,7 @@ static function GuestJoined(int Slot)
 		`log("guest: reconnected, given player" @ Slot,, 'CoopLink');
 	}
 	default.WantSlot = Slot;
+	class'CoopMissionLoading'.static.BeginJoin();    // a join from the main menu, with no launch or return under way
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_JOINING, "the host took us back");
 	`log("guest: playing as player" @ Slot,, 'CoopLink');
 	class'CoopGuestMemory'.static.Remember(default.GuestHost, default.GuestPort, Slot, default.bGuestSteam);
