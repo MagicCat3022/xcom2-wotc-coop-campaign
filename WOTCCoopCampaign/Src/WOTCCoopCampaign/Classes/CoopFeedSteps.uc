@@ -11,8 +11,8 @@ class CoopFeedSteps extends Actor;
 const DEFAULT_WAIT_SECONDS = 120;
 
 var CoopHarness Harness;
-var name Mode;      // the wait under way: 'Follow', 'Feed' or 'FollowMoves'
-var int WaitCount;  // 'Feed', 'FollowMoves': the count to reach; 'Follow': 1 to turn the button on, 0 for off
+var name Mode;      // the wait under way: 'FollowButton', 'Feed' or 'FollowMoves'
+var int WaitCount;  // 'Feed', 'FollowMoves': the count to reach; 'FollowButton': 1 to turn it on, 0 for off
 var float WaitLeft;
 
 // Returns false for commands this class does not know.
@@ -45,7 +45,7 @@ static function bool Run(string Cmd)
 	else if (Parts[0] ~= "follow" && Parts.Length > 1)
 	{
 		// "@follow on|off": once the "Follow <name>" button shows, a click on it when it is not in that state
-		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Follow', Parts[1] ~= "on" ? 1 : 0);
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('FollowButton', Parts[1] ~= "on" ? 1 : 0);
 	}
 	else if (Parts[0] ~= "waitfeed" && Parts.Length > 1)
 	{
@@ -93,7 +93,7 @@ function PollWait()
 
 	switch (Mode)
 	{
-	case 'Follow':
+	case 'FollowButton':
 		foreach AllActors(class'CoopAvengerFeedPanel', Panel)
 		{
 			if (Panel.FollowButton.bIsVisible)

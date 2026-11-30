@@ -19,9 +19,10 @@ KINDS = {"equip": re.compile(r" equipped .+ with .+ and "), "research": re.compi
 WATCH = ["1|@follow on", "1|@waitfollow", "2|@cam", "1|@screens", "1|@waitfeed 3", "0.5|@shot"]
 
 
-def hold(tech: str) -> list[str]:
-    """The holder's actions in Engineering: the first two change one soldier's loadout inside the loadout window."""
-    return ["2|@facility Storage", "3|@cam", "1|@equip 0 MediumPlatedArmor", "0.5|@equip 0 Medikit",
+def hold(tech: str, soldier: int) -> list[str]:
+    """The holder's actions in Engineering: the first two change one soldier's loadout inside the loadout window. Each
+    part takes its own soldier: one with a Medikit already refuses a second."""
+    return ["2|@facility Storage", "3|@cam", f"1|@equip {soldier} MediumPlatedArmor", f"0.5|@equip {soldier} Medikit",
             f"1|@research {tech}", "1|@builditem Medikit"]
 
 
@@ -61,11 +62,11 @@ def part_problems(part: dict[str, str], holder: str, watcher: str, holder_slot: 
 def test_avengerfeed(play):
     # part 1: the host holds control from the start; part 2: the guest asks, the host says yes
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["2|@hud"] + hold("AlienBiotech") + ["1|@waitfp", "1|@hud", NEXT_PART,
-                                                                       "1|@waitprompt", "1|@batonanswer yes"]
+        "A": BATON_RULES + HOST + ["2|@hud"] + hold("AlienBiotech", 0) + ["1|@waitfp", "1|@hud", NEXT_PART,
+                                                                          "1|@waitprompt", "1|@batonanswer yes"]
              + WATCH + ["1|@sendfp", "1|@histinfo"],
         "B": BATON_RULES + GUEST + ["1|@hud"] + WATCH + ["1|@sendfp", NEXT_PART, "3|@batonreq", "1|@waitbaton"]
-             + hold("ModularWeapons") + ["1|@waitfp", "1|@histinfo"],
+             + hold("ModularWeapons", 1) + ["1|@waitfp", "1|@histinfo"],
     }))
     first, second = split_parts(result.logs, 2)
     result.check(expect={"A": [PART_LINE], "B": [PART_LINE, "CoopAvengerFeed: follow: on"]},
