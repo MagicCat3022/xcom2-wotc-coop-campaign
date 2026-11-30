@@ -8,7 +8,7 @@ watcher. At mission start the XCom group splits by owner, so a round runs host g
 import re
 
 from coopkit.runner import Scenario
-from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST
+from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST, shot_problems
 
 # squad of four, two soldiers per player, and a mission to launch
 SQUAD = ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"]
@@ -116,6 +116,27 @@ def test_geolaunch(play):
     # what the guest sees while its request waits: the wait dialog over its research screen (stack logged top first)
     assert len(re.findall(r"CoopHarness: screens .*UIProgressDialogue.*UIChooseResearch", b)) == 3, \
         "the guest's wait dialog was not over its research screen each time"
+
+
+def test_squadselect(play):
+    # The host's Squad Select: the Slot and Player buttons sit below the mission's REWARDS, and one line names the
+    # player of each of the four squad slots (hosting split them 1-2 host, 3-4 player 2). Two clicks on Slot pick
+    # slot 3; Player gives it to the next player, the host (@shot before and after).
+    result = play(Scenario({
+        "A": HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["2|@shot", "1|@clickui CoopAssignSlot", "1|@clickui CoopAssignSlot", "1|@clickui CoopAssignOwner", "2|@shot",
+           "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
+    }, timeout=900))
+    print(f"screenshots: {result.shots}")
+    line = r"shot: drawn CoopAssignLine on UISquadSelect: 1 \S.* 2 \S.* 3 \S.* 4 \S"
+    result.check(match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
+                 also=shot_problems("A", result.logs.get("A", ""), [
+                     ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 1",
+                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Host", line], []),
+                     ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 3",
+                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Host", line], []),
+                 ]))
 
 
 def test_missionend(play):
