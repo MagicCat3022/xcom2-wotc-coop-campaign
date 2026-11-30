@@ -374,6 +374,11 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopTurnBannerPanel'.static.Shown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
+	else if (WaitKind == 'Shot')
+	{
+		class'CoopContentTests'.static.TakeShot();
+		bMet = true;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
