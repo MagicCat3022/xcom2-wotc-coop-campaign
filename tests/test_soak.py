@@ -48,6 +48,10 @@ TRANSFER_DROPPED = "CoopHandoff: history transfer dropped"
 CONNECTION_CLOSED = "NetComeGo: Close IpNet"
 # the first line of each report of the heap check (tools\coophook)
 DOUBLE_FREE = re.compile(r"^(?:double free|realloc of a freed block) .*", re.M)
+# the harness's line when a group of this copy's has begun its turn (@waitturn), with its ending when the game passed
+# over the group (none of its soldiers could act)
+GROUP_TURN = re.compile(r"CoopHarness: waitturn: this copy's group began its turn in XCom turn (\d+)"
+                        r"(; the game has ended it)?")
 
 
 def completed_sends(log: str) -> list[float]:
@@ -86,6 +90,14 @@ def mission_steps(n: int) -> tuple[list[str], list[str]]:
                                    for step in (f"1|@waitturn {turn}", "2|@endturn")]
     guest += ["1|@passturns", "1|@waitstrategy", "1|@waitsynced", f"1|@mark soak back {n}", "1|@histinfo"]
     return host, guest
+
+
+def mission_turns(log: str) -> list[list[tuple[int, bool]]]:
+    """The turns a copy's @waitturn steps saw, by soak mission: its log split at its "mark soak back" lines (the last
+    list holds the turns after the last mark; a log without one is a single list): (XCom turn, played), played false
+    for a turn the game passed over."""
+    return [[(int(turn), not passed) for turn, passed in GROUP_TURN.findall(part)]
+            for part in re.split(r"CoopContent: mark soak back \d+", log)]
 
 
 def soak_scenario(missions: int, cutscenes: bool, solo: bool = False) -> Scenario:
