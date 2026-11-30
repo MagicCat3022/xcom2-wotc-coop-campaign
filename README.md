@@ -148,14 +148,27 @@ port, and only the players on the tailnet can reach the game.
   address of the PC. A `100.64.0.0/10` address goes on the Tailscale line. A `172.16.0.0/12`
   or `169.254.0.0/16` address gets a note: WSL, Hyper-V and Docker adapters use those
   ranges, and `ipconfig` shows the Wi-Fi or Ethernet address.
-- **Disconnects:** the host takes over a dropped guest's soldiers. The guest reconnects
-  by itself, joins the running mission and gets them back.
+- **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
+  soldiers. Its group's turn waits for it, and every player sees who is missing and for how
+  long. The guest reconnects by itself, loads the running mission, and plays its turn again
+  from the hand-over; moves made before the drop are lost, and a toast says so. The host
+  can press **Take over now**; after `ReconnectSeconds` the host takes over by itself. A
+  guest that never loaded the mission has the launch wait only (`WaitForGuestsSeconds`),
+  and then the host plays its soldiers until it is back. A guest that drops again while
+  it loads keeps the rest of its wait: the deadline does not start again.
+- **The host leaves:** the guest sees "The host left" with a countdown and reconnects by
+  itself once the host loads the latest save.
+- **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
+  or reconnecting, a large history on its way, a turn hand-over, a save before the next map.
 - **Mission start and end:** the connection closes while a map loads and reopens when
   everyone is back (`CoopLink`).
 - **Saves:** host only, mid-mission and Ironman included (`CoopAutosaveMgr`,
-  `CoopSaveGate`). The Load screen tags the saves of a co-op campaign "CO-OP · with" and
-  the players who joined it (`CoopSaveTags`, `UIScreenListener_CoopLoadScreen`). The tag
-  is on the screen only; the save files stay as the game writes them.
+  `CoopSaveGate`). In a mission the host autosaves at the start of every XCom turn. On the
+  Avenger it also autosaves once a guest's changes have merged, at most once a minute
+  (`AvengerAutosaveSeconds`), so a host crash there loses little of the guests' work. The
+  Load screen tags the saves of a co-op campaign "CO-OP · with" and the players who joined
+  it (`CoopSaveTags`, `UIScreenListener_CoopLoadScreen`). The tag is on the screen only;
+  the save files stay as the game writes them.
 - **Crash fixes:** the game's PvP lost-connection handling is skipped in co-op missions,
   and a guest leaving the Avenger pauses the world for a second first. Without that, the
   game's sound callback could run after the map was gone (`CoopHeadquartersController`).
@@ -167,8 +180,9 @@ port, and only the players on the tailnet can reach the game.
 | Key | Default | What it does |
 |---|---|---|
 | `CoopLink.DefaultPort` | 7778 | Port the host listens on |
-| `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect |
-| `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for guests after a map load |
+| `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect, and how long a dropped guest's turn waits for it |
+| `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for guests after a map load, and how long a guest's soldiers wait for it to load the mission |
+| `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |
 | `CoopLink.bAutoHostOnLoad` | true | Loading a co-op save opens the server |
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |
@@ -185,7 +199,6 @@ port, and only the players on the tailnet can reach the game.
 - A guest goes through the main menu during a mission launch (covered by the loading
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
-- A guest who drops mid-turn loses that turn's actions; the host plays on from there.
 - A resync reloads the Avenger on every guest, also on guests still in sync: the engine
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises

@@ -49,6 +49,7 @@ var string RemoteTransferType;         // host: a guest's turn moved the mission
 var array<StateObjectReference> RemoteTransferCaptured;   // its kismet's soldier lists
 var array<StateObjectReference> RemoteTransferEvac;
 var bool bRemoteTransfer;              // host: that turn's frames are in; the replay stops for the transfer
+var int AwaitSlot;                     // host, TurnPhase_CoopAwait: the guest whose group's turn waits for it
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence.
 function bool LocalPlaysXComTurn()
@@ -149,9 +150,9 @@ function OnHistoryAck()
 	AcksNeeded = Max(0, AcksNeeded - 1);
 }
 
-// Host: a guest's connection closed (CoopRole). If it was that guest's turn, nobody would ever send the turn
-// back: the host takes the guest's group over (the "disconnect: host takes over" rule). The guest's actions of
-// this turn never arrived (frames travel at the end of a turn), so the group starts its turn again here.
+// Host: a guest's connection closed (CoopRole). If it was that guest's turn, nobody would send the turn back. The guest's
+// actions of this turn never arrived (frames travel at the end of a turn), so the turn starts again from the hand-over:
+// on that guest's machine once it is back (CoopDropWait waits for it), or here when the host takes its soldiers over.
 function OnGuestDisconnected(int Slot)
 {
 	if (IsInState('TurnPhase_CoopHandoff'))
@@ -162,14 +163,46 @@ function OnGuestDisconnected(int Slot)
 	}
 	if (IsInState('PerformingReplay') && WatchingSlot == Slot && class'CoopRole'.static.IsHost())
 	{
-		`log("player" @ Slot @ "left during its turn: the host takes over initiative" @ HandedInitiativeID,, 'CoopHandoff');
-		WatchingSlot = -1;
-		ResumeInitiativeID = HandedInitiativeID;
-		ResumeIndex = HandoverIndex;
-		ResumeFlags = HandoverFlags;
-		CoopReplay().RequestPauseReplay();    // -> EndReplay -> TurnPhase_UnitActions (resume)
-		WatchTakeover();
+		if (class'CoopDropWait'.static.IsAwaited(Slot))
+		{
+			`log("player" @ Slot @ "left during its turn: the turn waits for it and starts again from the hand-over (initiative"
+				@ HandedInitiativeID $ ")",, 'CoopHandoff');
+			class'CoopDropWait'.static.Note(class'CoopDropWait'.const.NOTE_TURN_LOST, Slot);
+			return;
+		}
+		TakeTurnBack("player" @ Slot @ "left during its turn");
 	}
+}
+
+// Host: the turn this machine watches goes to the host's player: the host begins it again from the hand-over.
+function TakeTurnBack(string Why)
+{
+	`log(Why $ ": the host takes over initiative" @ HandedInitiativeID,, 'CoopHandoff');
+	WatchingSlot = -1;
+	ResumeInitiativeID = HandedInitiativeID;
+	ResumeIndex = HandoverIndex;
+	ResumeFlags = HandoverFlags;
+	CoopReplay().RequestPauseReplay();    // -> EndReplay -> TurnPhase_UnitActions (resume)
+	WatchTakeover();
+}
+
+// Host (CoopDropWait): the wait for a guest ended. If the host watches that guest's turn, the guest plays it again from the
+// hand-over (it is back) or the host does (it took over). TurnPhase_CoopAwait sees the end by itself.
+function OnDropWaitEnded(int Slot)
+{
+	if (!IsInState('PerformingReplay') || WatchingSlot != Slot || !class'CoopRole'.static.IsHost())
+	{
+		return;
+	}
+	if (!class'CoopDropWait'.static.GuestPlays(Slot))
+	{
+		TakeTurnBack("player" @ Slot @ "is away");
+		return;
+	}
+	class'CoopDropWait'.static.Note(class'CoopDropWait'.const.NOTE_TURN_RESTARTS, Slot);
+	class'CoopTacticalKismet'.static.Send();    // ahead of the switch: the receiver begins its turn with it
+	class'CoopTacticalNet'.static.SendSwitchTurn(Slot, HandedInitiativeID, HandoverIndex, HandoverFlags);
+	`log("player" @ Slot @ "is back: its turn starts again from the hand-over; switch sent again for initiative" @ HandedInitiativeID,, 'CoopHandoff');
 }
 
 // "CoopSwitchTurn"(slot, initiative, index, flags): only the machine playing that slot takes over and
@@ -362,6 +395,15 @@ simulated state TurnPhase_UnitActions
 			HandoverFlags = (bBeginInterruptedInitiative ? 1 : 0) + (bResumeFromInterruptedInitiative ? 2 : 0);
 			return true;    // NextInitiativeGroup below hands over
 		}
+		// the host begins a guest's group itself (that guest does not play): the turn stays the host's to the end
+		if (!bLoadingSavedGame && HandoffActive() && class'CoopRole'.static.IsHost() && CachedUnitActionInitiativeRef.ObjectID > 0)
+		{
+			class'CoopDropWait'.default.HostTurnSlot = class'CoopTactical'.static.GuestOfInitiative(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID));
+			if (class'CoopDropWait'.default.HostTurnSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+			{
+				class'CoopDropWait'.default.HostTurnSlot = -1;
+			}
+		}
 		bBegun = super.BeginInitiativeTurn(bBeginInterruptedInitiative, bResumeFromInterruptedInitiative);
 		// whose turn it is, for every player (not while a loaded game replays its first begin)
 		if (!bLoadingSavedGame && CachedUnitActionInitiativeRef.ObjectID > 0)
@@ -371,7 +413,8 @@ simulated state TurnPhase_UnitActions
 		return bBegun;
 	}
 
-	// After the base advances initiative: if the new entry runs on another machine, hand over.
+	// After the base advances initiative: if the new entry runs on another machine, hand over. The host waits first for
+	// a guest who is away (CoopDropWait).
 	simulated function bool NextInitiativeGroup()
 	{
 		local bool bMore;
@@ -379,10 +422,52 @@ simulated state TurnPhase_UnitActions
 		bMore = super.NextInitiativeGroup();
 		if (bMore && HandoffActive() && class'CoopTactical'.static.IsInitiativeRemote(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID)))
 		{
+			if (class'CoopRole'.static.IsHost() && class'CoopDropWait'.static.IsAwaited(class'CoopTactical'.static.ControllerOfInitiative(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID))))
+			{
+				GotoState('TurnPhase_CoopAwait');
+				return bMore;
+			}
 			`log("initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "runs on another machine: handing over",, 'CoopHandoff');
 			GotoState('TurnPhase_CoopHandoff');
 		}
 		return bMore;
+	}
+}
+
+// Host: the next group's player is away (CoopDropWait): its turn waits. The other groups and the aliens played on until this
+// turn came. Nothing is recorded in the history: the wait is this machine's. Its end hands the turn over, or the host begins
+// it itself (Take over now, or the wait's time limit).
+simulated state TurnPhase_CoopAwait
+{
+	simulated event BeginState(name PreviousStateName)
+	{
+		AwaitSlot = class'CoopTactical'.static.ControllerOfInitiative(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID));
+		`log("the turn of player" @ AwaitSlot @ "(initiative" @ CachedUnitActionInitiativeRef.ObjectID $ ") waits for it",, 'CoopHandoff');
+	}
+
+Begin:
+	while (WaitingForVisualizer())
+	{
+		sleep(0.0);
+	}
+	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+	while (class'CoopDropWait'.static.IsAwaited(AwaitSlot))
+	{
+		sleep(0.25);
+	}
+	if (class'CoopTactical'.static.IsInitiativeRemote(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID)))
+	{
+		`log("player" @ AwaitSlot @ "is back: its turn is handed over (initiative" @ CachedUnitActionInitiativeRef.ObjectID $ ")",, 'CoopHandoff');
+		GotoState('TurnPhase_CoopHandoff');
+	}
+	else
+	{
+		`log("the host plays the turn of player" @ AwaitSlot @ "(initiative" @ CachedUnitActionInitiativeRef.ObjectID $ ")",, 'CoopHandoff');
+		ResumeInitiativeID = CachedUnitActionInitiativeRef.ObjectID;
+		ResumeIndex = HandoverIndex;
+		ResumeFlags = HandoverFlags;
+		bResumeAfterHandoff = true;
+		GotoState('TurnPhase_UnitActions');
 	}
 }
 
@@ -606,6 +691,11 @@ simulated state PerformingReplay
 			Replay.GotoState('PlayingReplay');
 			`log("watching from frame" @ Frame,, 'CoopHandoff');
 			class'CoopMissionLoading'.static.End("watching the mission");
+			// the host hands this guest a turn only from now on (CoopDropWait.IsReady)
+			if (class'CoopRole'.static.IsGuest())
+			{
+				class'CoopDropWait'.static.SendWatching();
+			}
 		}
 	}
 

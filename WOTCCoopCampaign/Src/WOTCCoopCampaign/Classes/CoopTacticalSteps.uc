@@ -71,11 +71,34 @@ static function bool Run(string Cmd)
 			EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).ArmInterrupt(Args[0], Args[1]);
 		}
 	}
+	else if (Cmd ~= "unitsnow")
+	{
+		// "@unitsnow": every XCom unit on the map as this machine has it now: owner, tile, health, action points
+		LogUnitsNow();
+	}
 	else
 	{
 		return false;
 	}
 	return true;
+}
+
+static function LogUnitsNow()
+{
+	local XComGameState_Unit Unit;
+
+	`log("unitsnow begin",, 'CoopTacSteps');
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.GetTeam() == eTeam_XCom && Unit.IsAlive() && !Unit.bRemovedFromPlay && Unit.GetGroupMembership() != none
+			&& Unit.GetMyTemplate() != none && !Unit.GetMyTemplate().bIsCosmetic)
+		{
+			`log("unitnow unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
+				@ "tile=" $ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP))
+				@ "ap=" $ Unit.ActionPoints.Length,, 'CoopTacSteps');
+		}
+	}
+	`log("unitsnow end",, 'CoopTacSteps');
 }
 
 static function string GroupStr(XComGameState_AIGroup Group)

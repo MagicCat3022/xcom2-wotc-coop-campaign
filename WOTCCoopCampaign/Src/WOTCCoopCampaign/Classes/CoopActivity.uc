@@ -2,8 +2,10 @@
 //  FILE:    CoopActivity.uc
 //  PURPOSE: What each player is doing on the Avenger, for the others ("In the Armory", "On the Geoscape").
 //           Every second (CoopLink's timer) a machine on the Avenger names the screen its player is in, and
-//           sends "CoopActivity"(slot, text) when that changes and every 10 s (for players who join later). The
-//           host passes a guest's activity on to the other guests. CoopPlayerPanel shows it.
+//           sends "CoopActivity"(slot, text, editing) when that changes and every 10 s (for players who join
+//           later); editing is 1 while the player has an edit screen open (CoopEditGate). The host passes a
+//           guest's activity on to the other guests. CoopPlayerPanel shows it; the host's Avenger autosave
+//           waits while a guest edits (CoopAutosaveMgr).
 //           A plain Object; the state lives in class defaults (they survive map changes).
 //---------------------------------------------------------------------------------------
 class CoopActivity extends Object config(CoopCampaign);
@@ -13,8 +15,10 @@ const MAX_PLAYERS = 4;
 
 var config bool bInited;
 var config string LocalShown;          // our activity as last sent
+var config bool bLocalEditing;         // our edit screen state as last sent
 var config int LocalSentAt;            // clock seconds of the last send
 var config array<string> SlotText;     // by player slot: what that player is doing ("" = unknown)
+var config array<int> SlotEditing;     // by player slot: 1 while that player has an edit screen open
 var config array<int> SlotAt;          // by player slot: clock seconds of the last news
 
 static function Init()
@@ -27,6 +31,7 @@ static function Init()
 	}
 	default.bInited = true;
 	default.SlotText.Length = MAX_PLAYERS;
+	default.SlotEditing.Length = MAX_PLAYERS;
 	default.SlotAt.Length = MAX_PLAYERS;
 	Listener = new class'CoopActivity';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
@@ -114,6 +119,7 @@ static function string LocalText()
 static function Tick()
 {
 	local string Text;
+	local bool bEditing;
 
 	if (!class'CoopSession'.static.IsConnected())
 	{
@@ -125,30 +131,34 @@ static function Tick()
 	{
 		return;
 	}
-	if (Text != default.LocalShown || class'CoopMissionLoading'.static.ClockSeconds() - default.LocalSentAt >= RESEND_SECONDS
+	bEditing = class'CoopEditGate'.static.IsEditing();
+	if (Text != default.LocalShown || bEditing != default.bLocalEditing
+		|| class'CoopMissionLoading'.static.ClockSeconds() - default.LocalSentAt >= RESEND_SECONDS
 		|| class'CoopMissionLoading'.static.ClockSeconds() < default.LocalSentAt)
 	{
-		if (Text != default.LocalShown)
+		if (Text != default.LocalShown || bEditing != default.bLocalEditing)
 		{
-			`log("activity: player" @ class'CoopRole'.static.LocalSlot() @ Text,, 'CoopActivity');
+			`log("activity: player" @ class'CoopRole'.static.LocalSlot() @ Text @ "editing=" $ class'CoopHarness'.static.BoolStr(bEditing),, 'CoopActivity');
 		}
 		default.LocalShown = Text;
+		default.bLocalEditing = bEditing;
 		default.LocalSentAt = class'CoopMissionLoading'.static.ClockSeconds();
-		Note(class'CoopRole'.static.LocalSlot(), Text);
-		Send(class'CoopRole'.static.LocalSlot(), Text);
+		Note(class'CoopRole'.static.LocalSlot(), Text, bEditing);
+		Send(class'CoopRole'.static.LocalSlot(), Text, bEditing);
 	}
 }
 
-static function Send(int Slot, string Text)
+static function Send(int Slot, string Text, bool bEditing)
 {
 	local array<byte> Params;
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Text, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bEditing ? 1 : 0, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopActivity", Params);
 }
 
-static function Note(int Slot, string Text)
+static function Note(int Slot, string Text, bool bEditing)
 {
 	if (Slot < 0 || Slot >= MAX_PLAYERS)
 	{
@@ -157,9 +167,11 @@ static function Note(int Slot, string Text)
 	if (default.SlotText.Length < MAX_PLAYERS)
 	{
 		default.SlotText.Length = MAX_PLAYERS;
+		default.SlotEditing.Length = MAX_PLAYERS;
 		default.SlotAt.Length = MAX_PLAYERS;
 	}
 	default.SlotText[Slot] = Text;
+	default.SlotEditing[Slot] = bEditing ? 1 : 0;
 	default.SlotAt[Slot] = class'CoopMissionLoading'.static.ClockSeconds();
 }
 
@@ -180,10 +192,26 @@ static function string TextOf(int Slot)
 	return "";
 }
 
+// Host: a connected guest has an edit screen open, as its last activity (not stale) said.
+static function bool AnyGuestEditing()
+{
+	local int Slot;
+
+	foreach class'CoopRole'.default.ConnectedSlots(Slot)
+	{
+		if (Slot > 0 && Slot < default.SlotEditing.Length && default.SlotEditing[Slot] != 0 && TextOf(Slot) != "")
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local int Slot;
 	local string Text;
+	local bool bEditing;
 
 	if (Command != "CoopActivity")
 	{
@@ -191,17 +219,18 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Text = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+	bEditing = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
 	if (Slot == class'CoopRole'.static.LocalSlot())
 	{
 		return;    // our own, forwarded back
 	}
-	if (TextOf(Slot) != Text)
+	if (TextOf(Slot) != Text || (Slot >= 0 && Slot < default.SlotEditing.Length && (default.SlotEditing[Slot] != 0) != bEditing))
 	{
-		`log("activity of player" @ Slot $ ":" @ Text,, 'CoopActivity');
+		`log("activity of player" @ Slot $ ":" @ Text @ "editing=" $ class'CoopHarness'.static.BoolStr(bEditing),, 'CoopActivity');
 	}
-	Note(Slot, Text);
+	Note(Slot, Text, bEditing);
 	if (!class'CoopRole'.static.IsGuest() && class'CoopRole'.default.ConnectedSlots.Length > 1)
 	{
-		Send(Slot, Text);    // to the other guests (guests connect only to the host)
+		Send(Slot, Text, bEditing);    // to the other guests (guests connect only to the host)
 	}
 }

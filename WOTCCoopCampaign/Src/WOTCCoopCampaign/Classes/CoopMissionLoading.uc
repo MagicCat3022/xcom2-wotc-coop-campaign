@@ -5,7 +5,9 @@
 //           for the main menu, reconnects and loads the mission from there: half a minute to a few minutes in
 //           which the guest used to see the main menu with one line of text. From the host's "CoopMissionBuilding"
 //           until the guest watches the mission, CoopLoadingScreen covers every screen with the mission's name and
-//           the step the guest is at. The state lives in class defaults, which survive the map changes.
+//           the step the guest is at. When the host leaves without such a launch (it quit, lost its game, or loads a
+//           save), the same screen tells the guest so while it reconnects (BeginHostLeft). The state lives in class
+//           defaults, which survive the map changes.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
@@ -17,6 +19,7 @@ const GIVE_UP_SECONDS = 1200;
 
 var config bool bActive;
 var config bool bReturn;    // the way back to the Avenger after a mission ("CoopMissionReturning"), not a launch
+var config bool bHostLeft;  // the host left without a launch or a return (CoopLink.GuestLostHost)
 var config string MissionName;
 var config int Step;
 var config int StartedAt;   // seconds of the day (wall clock: map changes reset the game's own clocks)
@@ -50,6 +53,7 @@ static function Begin(string Name, optional bool bBackToAvenger)
 	}
 	default.bActive = true;
 	default.bReturn = bBackToAvenger;
+	default.bHostLeft = false;
 	default.MissionName = Name;
 	default.Step = STEP_BUILDING;
 	default.Attempts = 0;
@@ -66,11 +70,32 @@ static function Begin(string Name, optional bool bBackToAvenger)
 	Show();
 }
 
+// CoopLink.GuestLostHost: the connection closed with no launch or return announced. The guest reconnects by itself
+// (CoopLink.ReconnectSeconds); the host comes back once it loads a save or hosts again.
+static function BeginHostLeft()
+{
+	if (!class'CoopRoster'.static.GuestSide())
+	{
+		return;
+	}
+	default.bActive = true;
+	default.bReturn = false;
+	default.bHostLeft = true;
+	default.MissionName = "";
+	default.Step = STEP_BUILDING;
+	default.Attempts = 0;
+	default.AckedAt = 0;
+	default.StartedAt = ClockSeconds();
+	`log("mission loading: begin (the host left)",, 'CoopLoading');
+	Show();
+}
+
 // Test hook (@loadtest): the screen on this map without a launch, on any machine.
 static function TestBegin()
 {
 	default.bActive = true;
 	default.bReturn = false;
+	default.bHostLeft = false;
 	default.MissionName = "Operation Test - Loading Screen";
 	default.Step = STEP_BUILDING;
 	default.Attempts = 3;
@@ -131,6 +156,7 @@ static function End(string Why)
 		return;
 	}
 	default.bActive = false;
+	default.bHostLeft = false;
 	`log("mission loading: end (" $ Why $ ") after" @ ElapsedSeconds() @ "s",, 'CoopLoading');
 }
 
@@ -203,11 +229,42 @@ static function UIScreen TopScreen(UIScreenStack Stack)
 
 static function string Title()
 {
+	if (default.bHostLeft)
+	{
+		return "THE HOST LEFT";
+	}
 	return default.bReturn ? "THE HOST IS RETURNING TO THE AVENGER" : "THE HOST IS LAUNCHING A MISSION";
+}
+
+// The line under the title.
+static function string Subtitle()
+{
+	if (default.bHostLeft)
+	{
+		return "Waiting for the host to load the latest save";
+	}
+	if (default.MissionName != "")
+	{
+		return default.MissionName;
+	}
+	return default.bReturn ? "Mission complete" : "Mission";
 }
 
 static function string StepText(int Which)
 {
+	if (default.bHostLeft)
+	{
+		switch (Which)
+		{
+		case STEP_BUILDING:
+			return "Reconnecting to the host";
+		case STEP_JOINING:
+			return "Rejoining the host and receiving the game";
+		case STEP_LOADING:
+			return "Loading the game";
+		}
+		return "";
+	}
 	if (default.bReturn)
 	{
 		switch (Which)
