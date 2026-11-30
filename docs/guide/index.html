@@ -164,48 +164,57 @@ through it, so the router needs no open port, and only your friends reach the ga
 
 <!-- ============================================================ -->
 <h2 id="join">3. Join a campaign</h2>
-<p>Each guest clicks <span class="ui">Join co-op</span> at the bottom left of the main menu.</p>
+<p>Each guest clicks <span class="ui">JOIN CO-OP</span> in the main menu, after <span class="ui">LOAD GAME</span>.</p>
 <figure>
-  <img src="img/main-menu.png" width="1280" height="720" alt="The main menu with the Join co-op button at the bottom left">
-  <figcaption>The <span class="ui">Join co-op</span> button. The test PC shows the game's developer main menu, so its
-  menu has other buttons than yours.</figcaption>
+  <img src="img/main-menu.png" width="1280" height="720" alt="The main menu with the JOIN CO-OP item after LOAD GAME">
+  <figcaption>The <span class="ui">JOIN CO-OP</span> item. The test PC shows the game's developer main menu, so its
+  menu has other items than yours.</figcaption>
 </figure>
 
 <h3>Recent hosts</h3>
-<p>Join co-op lists the last five hosts you joined, newest first, with the host's name, address and date.</p>
+<p><span class="ui">JOIN CO-OP</span> lists the last five hosts you joined, newest first, with the host's name,
+address and date.</p>
 <figure>
-  <img src="img/join-recent.png" width="1280" height="720" alt="The Join co-op box with one recent host and the Enter an address button">
-  <figcaption>The <span class="ui">Join co-op</span> box with one recent host.</figcaption>
+  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box with one recent host, the Enter an address button and Cancel">
+  <figcaption>The <span class="ui">JOIN CO-OP</span> box with one recent host.</figcaption>
 </figure>
 <div class="do">
-<p><b>What you do:</b> click a host to join it, or click <span class="ui">Enter an address</span>.</p>
+<p><b>What you do:</b> click a host to join it, or click <span class="ui">Enter an address</span>.
+<span class="ui">Cancel</span> closes the box.</p>
 </div>
 
 <h3>Enter an address</h3>
 <figure>
-  <img src="img/join-address.png" width="1280" height="720" alt="The address box: Join co-op: the host's address (IP, or IP:port)">
+  <img src="img/join-address.png" width="1280" height="720" alt="The address box: Host address (IP or IP:port)">
   <figcaption>The address box.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> type the host's address and click <span class="ui">Confirm</span>. Add
 <code>:port</code> when the host uses a port other than 7778, for example <code>100.101.102.103:7878</code>.</p>
 </div>
+<p>Text that is not an IP address opens a warning with an example. Close it, and the box opens again with your
+text.</p>
 
 <h3>The join's progress</h3>
-<p>When the host answers, the join screen covers the menu. It shows the steps and how much of the campaign has
-arrived.</p>
+<p>The join screen covers the menu from the moment you confirm. It shows the address your game connects to, the
+steps, and how much of the campaign has arrived.</p>
 <figure>
-  <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN screen while the campaign arrives">
+  <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN screen while the campaign arrives, with Cancel">
   <figcaption>The join screen while the host's campaign arrives.</figcaption>
 </figure>
+<p>When the host has not answered after 20 seconds, a yellow line says what to check: the address, the port forward,
+or Tailscale. For a join over Steam, it says that the host may need to send the invite again. After 5 minutes with
+no answer, your game stops trying, and the dialog <span class="ui">Co-op: no answer from the host</span> says what to
+check.</p>
 <div class="do">
-<p><b>What you do:</b> wait. Your game opens the Avenger by itself. A long campaign takes longer to arrive.</p>
+<p><b>What you do:</b> wait. Your game opens the Avenger by itself. A long campaign takes longer to arrive.
+<span class="ui">Cancel</span> stops the join and shows the main menu.</p>
 </div>
 
 <h3>Mods do not match</h3>
-<p>When your mods differ from the host's, the host's game refuses the join. The dialog lists the mods that differ:
-a minus sign marks a mod the host has and you lack, a plus sign marks a mod only you have. The host sees no
-dialog.</p>
+<p>When your mods differ from the host's, the host's game refuses the join. The dialog lists the mods that differ in
+two lists: <span class="ui">The host has, you lack:</span> and <span class="ui">You have, the host lacks:</span>, one
+mod per line. The host sees no dialog.</p>
 <figure>
   <img src="img/mods-differ.png" width="1280" height="720" alt="The dialog Co-op: mods do not match, with the list of mods that differ">
   <figcaption>The guest has one mod the host lacks.</figcaption>
@@ -326,9 +335,12 @@ made in the last seconds before the resync.</p>
 <!-- ============================================================ -->
 <h2 id="launch">5. Launch a mission</h2>
 <p>Only the host launches missions. The host opens the mission on the Geoscape and picks the squad. In Squad Select,
-<span class="ui">Slot N</span> picks a slot and <span class="ui">Player</span> gives that slot to the next player.</p>
+below the mission's rewards, <span class="ui">Slot N</span> picks a slot and <span class="ui">Player</span> gives that
+slot to the next player. The line below the buttons names the player of each slot, for example
+<span class="ui">1 Ann · 2 Ann · 3 Bob · 4 Bob</span>. Each name has its player's colour, and the picked slot is
+bold.</p>
 <figure>
-  <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select with the Slot and Player buttons">
+  <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select with the Slot and Player buttons below the rewards, and the line of slots">
   <figcaption>The host's Squad Select.</figcaption>
 </figure>
 <p>Guests see the squad the host picks, with the mission's name. A guest's Launch button on a mission screen is
@@ -401,7 +413,7 @@ a feed of their actions.</p>
 <h3>A guest drops during a mission</h3>
 <p>When a guest's game drops, the guest's turn waits for it, up to 10 minutes. Every player sees who is missing and
 for how long. The guest's game reconnects by itself and loads the running mission. A guest whose game crashed
-starts it again and joins the host from <span class="ui">Join co-op</span>; the host gives back the old slot.</p>
+starts it again and joins the host from <span class="ui">JOIN CO-OP</span>; the host gives back the old slot.</p>
 <figure>
   <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: waiting for the guest to reconnect, with the Take over now button">
   <figcaption>The host waits for the guest.</figcaption>
@@ -440,23 +452,25 @@ turn.</p>
 
 <h3>The host leaves</h3>
 <p>When the host's game closes, each guest's game shows <span class="ui">THE HOST LEFT</span> and keeps reconnecting
-for 10 minutes.</p>
+for 10 minutes. The screen says when the game stops trying.</p>
 <figure>
-  <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen: THE HOST LEFT, waiting for the host to load the latest save">
+  <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen: THE HOST LEFT, waiting for the host to load the latest save, with Stop waiting">
   <figcaption>The guest waits for the host.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> the host starts the game again and loads the latest save. The host's game hosts again by
-itself, and the guests come back by themselves. After 10 minutes a guest's game stops trying; the guest then joins
-from <span class="ui">Join co-op</span> once the host is back.</p>
+itself, and the guests come back by themselves. After 10 minutes a guest's game stops trying.
+<span class="ui">Stop waiting</span> stops it at once and shows the main menu. The guest then joins from
+<span class="ui">JOIN CO-OP</span> once the host is back.</p>
 </div>
 
 <!-- ============================================================ -->
 <h2 id="saves">8. Saves</h2>
-<p>Only the host saves the campaign, Ironman included. A guest's Save item in the pause menu is greyed out. Its
-tooltip says <span class="ui">In co-op only the host saves the campaign</span>.</p>
+<p>Only the host saves the campaign, Ironman included. In a guest's pause menu, <span class="ui">Save</span>,
+<span class="ui">Load Game</span> and <span class="ui">Change Difficulty</span> are greyed out. Their tooltip says
+<span class="ui">In co-op only the host saves the campaign</span>.</p>
 <figure>
-  <img src="img/save-greyed.png" width="1280" height="720" alt="The guest's pause menu with the Save item greyed out">
+  <img src="img/save-greyed.png" width="1280" height="720" alt="The guest's pause menu with Save, Load Game and Change Difficulty greyed out">
   <figcaption>The guest's pause menu.</figcaption>
 </figure>
 <p class="note">No screenshot: autosaves show nothing on screen. In a mission the host's game saves at the start of
