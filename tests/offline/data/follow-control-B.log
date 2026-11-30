@@ -1,0 +1,29 @@
+# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-B.log: the lines matching /CoopContent: mark next part|CoopFollow: followbar |CoopCampaign: baton request: |CoopFollow: follow: (started|stopped|chat input)|CoopChat: chat |CoopFollow: roomclick /, and each "ScriptWarning: Accessed None" line whose function is in UIArmory_Loadout with the two lines after it
+[0036.50] CoopFollow: follow: started following player 0
+[0040.51] CoopContent: mark next part
+[0130.78] CoopFollow: followbar chat clicked following=true
+[0131.78] CoopFollow: follow: chat input focused=true mouse=true gate=false following=true
+[0132.79] CoopChat: chat Player 2: Watching along
+[0134.33] ScriptWarning: Accessed None 'ActiveList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_0
+	Function XComGame.UIArmory_Loadout:UpdateLockerList:0414
+[0134.33] ScriptWarning: Accessed None 'ContainerList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_0
+	Function XComGame.UIArmory_Loadout:OnSelectionChanged:001D
+[0386.03] CoopFollow: follow: stopped: stop following
+[0386.03] CoopFollow: followbar stop clicked following=false
+[0388.27] CoopFollow: follow: started following player 0
+[0396.40] CoopContent: mark next part
+[0398.40] CoopFollow: followbar take clicked following=true
+[0399.85] CoopCampaign: baton request: the holder said no
+[0401.40] CoopFollow: followbar take clicked following=true
+[0402.92] CoopFollow: follow: stopped: you have control
+[0404.41] CoopFollow: roomclick Laboratory grid focused=true mouse=false locked=false mouseactive=true alttab=false
+[0404.42] CoopFollow: roomclick Laboratory top=UIFacility_Labs
+[0408.43] CoopContent: mark next part
+[0413.15] ScriptWarning: Accessed None 'ActiveList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_1
+	Function XComGame.UIArmory_Loadout:UpdateLockerList:0414
+[0413.15] ScriptWarning: Accessed None 'ContainerList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_1
+	Function XComGame.UIArmory_Loadout:OnSelectionChanged:001D

@@ -1,0 +1,19 @@
+# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-A.log: the lines matching /CoopContent: mark next part|CoopFollow: followbar |CoopCampaign: baton request: |CoopFollow: follow: (started|stopped|chat input)|CoopChat: chat |CoopFollow: roomclick /, and each "ScriptWarning: Accessed None" line whose function is in UIArmory_Loadout with the two lines after it
+[0043.39] CoopContent: mark next part
+[0135.24] CoopChat: chat Player 2: Watching along
+[0136.59] ScriptWarning: Accessed None 'ActiveList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_0
+	Function XComGame.UIArmory_Loadout:UpdateLockerList:0414
+[0136.60] ScriptWarning: Accessed None 'ContainerList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_0
+	Function XComGame.UIArmory_Loadout:OnSelectionChanged:001D
+[0399.28] CoopContent: mark next part
+[0406.55] CoopFollow: follow: started following player 1
+[0409.56] CoopContent: mark next part
+[0415.91] ScriptWarning: Accessed None 'ActiveList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_1
+	Function XComGame.UIArmory_Loadout:UpdateLockerList:0414
+[0415.91] ScriptWarning: Accessed None 'ContainerList'
+	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_1
+	Function XComGame.UIArmory_Loadout:OnSelectionChanged:001D
+[0435.68] CoopFollow: follow: stopped: stop following

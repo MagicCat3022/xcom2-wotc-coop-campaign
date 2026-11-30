@@ -1,72 +1,106 @@
-# copied from lab run 20261130-153153-test_follow-y5xczdvh/Launch-A.log: the lines matching /CoopContent: shot/
-[0056.43] CoopContent: shot taken
-[0056.43] CoopContent: shot: shown UIFacility_Labs in the 2D movie
-[0056.43] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0056.43] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0056.43] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0056.43] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0056.43] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0056.43] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0056.43] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0056.43] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0056.43] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0056.43] CoopContent: shot: shown UIChooseResearch in the 3D movie
-[0056.43] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIChooseResearch(shown) | cinematic=false
-[0056.43] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
-[0056.43] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
-[0056.43] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
-[0056.43] CoopContent: shot: drawn SelectedItem on UIChooseResearch: Experimental Weapons
-[0125.98] CoopContent: shot taken
-[0125.98] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0125.98] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0125.98] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0125.98] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0125.98] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0125.98] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0125.98] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0125.98] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0125.98] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0125.98] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
-[0125.98] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0125.98] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
-[0125.98] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
-[0125.98] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
-[0125.98] CoopContent: shot: drawn CoopOwnerButton on UIArmory_MainMenu: Owner: nobody
-[0125.98] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: PERSONAL COMBAT SIMS
-[0125.98] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: SOLDIER BONDS
-[0125.98] CoopContent: shot: drawn SelectedItem on UIArmory_MainMenu: CUSTOMIZE
-[0125.98] CoopContent: shot: drawn SoldierHeader on UIArmory_MainMenu: Sqr. SPARK-001
-[0136.61] CoopContent: shot taken
-[0136.61] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0136.61] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0136.61] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0136.61] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0136.61] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0136.61] CoopContent: shot: shown UINarrativeCommLink in the 2D movie
-[0136.61] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0136.61] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0136.61] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0136.61] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0136.61] CoopContent: shot: shown UIArmory_Loadout in the 3D movie
-[0136.61] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(shown) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_Loadout(shown) UIMouseGuard_RotatePawn(hidden) UIArmory_MainMenu(hidden) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0136.61] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
-[0136.61] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
-[0136.61] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
-[0136.61] CoopContent: shot: drawn SelectedItem on UIArmory_Loadout: Helix Rail-Cannon
-[0136.61] CoopContent: shot: drawn SoldierHeader on UIArmory_Loadout: Sqr. SPARK-001
-[0281.48] CoopContent: shot taken
-[0281.48] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0281.48] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0281.48] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0281.48] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0281.48] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0281.48] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0281.48] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0281.48] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0281.48] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0281.48] CoopContent: shot: shown UIInventory_BuildItems in the 3D movie
-[0281.48] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIInventory_BuildItems(shown) | cinematic=false
-[0281.48] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
-[0281.48] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
-[0281.48] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
-[0281.48] CoopContent: shot: drawn SelectedItem on UIInventory_BuildItems: Celestial Gauntlets [TEMPLAR UPGRADE]
+# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-A.log: the lines matching /CoopContent: shot/
+[0060.22] CoopContent: shot taken
+[0060.22] CoopContent: shot: shown UIFacility_Labs in the 2D movie
+[0060.22] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0060.22] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0060.22] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0060.22] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0060.22] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0060.22] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0060.22] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0060.22] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0060.22] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0060.22] CoopContent: shot: shown UIChooseResearch in the 3D movie
+[0060.22] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIChooseResearch(shown) | cinematic=false
+[0060.22] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
+[0060.22] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
+[0060.22] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
+[0060.22] CoopContent: shot: drawn SelectedItem on UIChooseResearch: Experimental Weapons
+[0069.43] CoopContent: shot taken
+[0069.43] CoopContent: shot: shown UIFacility_Labs in the 2D movie
+[0069.43] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0069.43] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0069.43] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0069.43] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0069.43] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0069.43] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0069.43] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0069.43] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0069.43] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0069.43] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | cinematic=false
+[0069.43] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
+[0069.43] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
+[0069.43] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
+[0069.43] CoopContent: shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory
+[0069.43] CoopContent: shot: drawn StaffSlots on UIFacility_Labs: STAFF / 2 slots
+[0069.43] CoopContent: shot: drawn UpgradeButton on UIFacility_Labs: UPGRADE
+[0130.88] CoopContent: shot taken
+[0130.88] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0130.88] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0130.88] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0130.88] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0130.88] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0130.88] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0130.88] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0130.88] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0130.88] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0130.88] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
+[0130.88] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
+[0130.88] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
+[0130.88] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
+[0130.88] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
+[0130.88] CoopContent: shot: drawn CoopOwnerButton on UIArmory_MainMenu: Owner: nobody
+[0130.88] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: PERSONAL COMBAT SIMS
+[0130.88] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: SOLDIER BONDS
+[0130.88] CoopContent: shot: drawn SelectedItem on UIArmory_MainMenu: CUSTOMIZE
+[0130.88] CoopContent: shot: drawn SoldierHeader on UIArmory_MainMenu: Sqr. SPARK-001
+[0145.50] CoopContent: shot taken
+[0145.50] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0145.50] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0145.50] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0145.50] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0145.50] CoopContent: shot: shown UIEventNotices in the 2D movie
+[0145.50] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0145.50] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0145.50] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0145.50] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0145.50] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0145.50] CoopContent: shot: shown UIArmory_Loadout in the 3D movie
+[0145.50] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(shown) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_Loadout(shown) UIMouseGuard_RotatePawn(hidden) UIArmory_MainMenu(hidden) UIMouseGuard_RotatePawn(hidden) | cinematic=false
+[0145.50] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
+[0145.51] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
+[0145.51] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
+[0145.51] CoopContent: shot: drawn SelectedItem on UIArmory_Loadout: Helix Rail-Cannon
+[0145.51] CoopContent: shot: drawn SoldierHeader on UIArmory_Loadout: Sqr. SPARK-001
+[0199.59] CoopContent: shot taken
+[0199.59] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0199.59] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0199.59] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0199.59] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0199.59] CoopContent: shot: shown UIEventNotices in the 2D movie
+[0199.59] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0199.59] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0199.59] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0199.59] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0199.59] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0199.59] CoopContent: shot: shown UICustomize_SparkMenu in the 3D movie
+[0199.59] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(shown) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UICustomize_SparkMenu(shown) UIMouseGuard_RotatePawn(hidden) UIArmory_MainMenu(hidden) UIMouseGuard_RotatePawn(hidden) | cinematic=false
+[0199.59] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
+[0199.59] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
+[0199.59] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
+[0290.38] CoopContent: shot taken
+[0290.38] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0290.38] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0290.38] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0290.38] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0290.38] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0290.38] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0290.38] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0290.38] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0290.38] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0290.38] CoopContent: shot: shown UIInventory_BuildItems in the 3D movie
+[0290.38] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIInventory_BuildItems(shown) | cinematic=false
+[0290.38] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: you
+[0290.38] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat
+[0290.38] CoopContent: shot: drawn CoopHostButton on UIAvengerHUD: Host address
+[0290.38] CoopContent: shot: drawn SelectedItem on UIInventory_BuildItems: Celestial Gauntlets [TEMPLAR UPGRADE]
