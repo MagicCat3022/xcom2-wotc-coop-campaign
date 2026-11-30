@@ -1,0 +1,87 @@
+# built by hand from the follow-mode log formats of FollowLead's contract (no lab run has these lines yet): guest B of test_follow
+[0028.00] CoopHarness: step 4 cmd=@follow on
+[0029.00] CoopFollow: follow: started following player 0
+[0029.01] CoopFollow: follow: frames history=227 remote=1 local=226
+[0029.10] CoopFollow: follow: shown base
+[0030.00] CoopHarness: step 5 cmd=@followframes
+[0030.01] CoopFollow: follow: frames history=227 remote=1 local=226
+[0031.00] CoopContent: mark next part
+[0036.90] CoopFollow: follow: shown UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1}
+[0041.90] CoopFollow: follow: shown UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=0,x=-1}
+[0046.90] CoopFollow: follow: shown UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=640,tpl=None,tab=-1,x=-1}
+[0051.90] CoopFollow: follow: shown UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=652,tpl=None,tab=-1,x=-1}
+[0056.90] CoopFollow: follow: shown UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=655,tpl=None,tab=-1,x=-1}
+[0058.00] CoopHarness: step 20 cmd=@followclick
+[0059.00] CoopFollow: follow: click test top=UIChooseResearch before=UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=655,tpl=None,tab=-1,x=-1} after=UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=655,tpl=None,tab=-1,x=-1} frames=0
+[0060.00] CoopHarness: step 21 cmd=@followkey
+[0061.00] CoopFollow: follow: key test top=UIChooseResearch before=UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=655,tpl=None,tab=-1,x=-1} after=UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=655,tpl=None,tab=-1,x=-1} frames=0
+[0062.00] CoopHarness: step 22 cmd=@followframes
+[0062.01] CoopFollow: follow: frames history=230 remote=4 local=226
+[0064.90] CoopFollow: follow: shown UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=0,x=-1}
+[0067.90] CoopFollow: follow: shown UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1}
+[0071.90] CoopFollow: follow: shown base
+[0073.00] CoopHarness: step 34 cmd=@followframes
+[0073.01] CoopFollow: follow: frames history=232 remote=6 local=226
+[0076.90] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
+[0081.90] CoopFollow: follow: shown UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
+[0086.90] CoopFollow: follow: shown UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
+[0091.90] CoopFollow: follow: shown UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=1,x=-1}
+[0096.80] CoopFollow: follow: redraw UIArmory_Loadout objects=2102
+[0097.00] CoopFollow: follow: shown UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
+[0098.00] CoopHarness: step 53 cmd=@followframes
+[0098.01] CoopFollow: follow: frames history=234 remote=8 local=226
+[0099.00] CoopHarness: step 54 cmd=@followclick
+[0100.00] CoopFollow: follow: click test top=UIArmory_Loadout before=UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1} after=UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1} frames=0
+[0101.00] CoopHarness: step 55 cmd=@followkey
+[0102.00] CoopFollow: follow: key test top=UIArmory_Loadout before=UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1} after=UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1} frames=0
+[0103.00] CoopHarness: step 56 cmd=@followframes
+[0103.01] CoopFollow: follow: frames history=234 remote=8 local=226
+[0106.90] CoopFollow: follow: shown UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
+[0111.60] CoopHarness: step 62 cmd=@mark customize open
+[0111.61] CoopContent: mark customize open
+[0111.80] CoopHarness: step 63 cmd=@followclick
+[0112.60] CoopFollow: follow: click test top=UIArmory_MainMenu before=UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} after=UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} frames=0
+[0114.60] CoopHarness: step 64 cmd=@followframes
+[0114.61] CoopFollow: follow: frames history=234 remote=8 local=226
+[0121.90] CoopFollow: follow: shown base
+[0123.00] CoopHarness: step 72 cmd=@followframes
+[0123.01] CoopFollow: follow: frames history=235 remote=9 local=226
+[0126.90] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
+[0128.00] CoopHarness: step 77 cmd=@followbar stop
+[0128.01] CoopFollow: follow: frames history=235 remote=9 local=226
+[0128.02] CoopFollow: follow: stopped: Stop following
+[0130.00] CoopHarness: step 78 cmd=@follow on
+[0130.50] CoopFollow: follow: started following player 0
+[0130.51] CoopFollow: follow: frames history=235 remote=9 local=226
+[0130.60] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
+[0132.00] CoopHarness: step 80 cmd=@followframes
+[0132.01] CoopFollow: follow: frames history=235 remote=9 local=226
+[0136.90] CoopFollow: follow: shown base
+[0138.00] CoopHarness: step 85 cmd=@followframes
+[0138.01] CoopFollow: follow: frames history=235 remote=9 local=226
+[0138.50] CoopContent: mark next part
+[0140.50] CoopHarness: step 88 cmd=@followbar take
+[0140.51] CoopFollow: follow: frames history=235 remote=9 local=226
+[0140.52] CoopFollow: follow: stopped: Take control
+[0141.20] CoopCampaign: baton=mine
+[0141.40] CoopFollow: follow: sent want=262 base
+[0145.00] CoopContent: mark next part
+[0148.00] CoopHarness: step 92 cmd=@fopen armory 12
+[0148.01] CoopFollow: fdrive: fopen armory 12 top=UIArmory_MainMenu
+[0148.20] CoopFollow: follow: sent want=262 UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
+[0153.00] CoopHarness: step 95 cmd=@fopen loadout
+[0153.01] CoopFollow: fdrive: fopen loadout top=UIArmory_Loadout
+[0153.20] CoopFollow: follow: sent want=262 UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
+[0158.00] CoopHarness: step 98 cmd=@ftab 1
+[0158.01] CoopFollow: fdrive: ftab 1 top=UIArmory_Loadout
+[0158.20] CoopFollow: follow: sent want=262 UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2101,sel=0,tpl=None,tab=1,x=-1}
+[0163.00] CoopHarness: step 101 cmd=@fequip
+[0163.01] CoopFollow: fdrive: fequip top=UIArmory_Loadout
+[0163.20] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
+[0168.00] CoopHarness: step 104 cmd=@closescreen UIArmory_Loadout
+[0168.01] CoopHarness: closescreen UIArmory_Loadout
+[0168.20] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
+[0173.00] CoopHarness: step 107 cmd=@closescreen UIArmory_MainMenu
+[0173.01] CoopHarness: closescreen UIArmory_MainMenu
+[0173.20] CoopFollow: follow: sent want=266 base
+[0174.00] CoopActivity: activity of player 0: Watching Meowster's Kitten :3 editing=false control=false room=-1
