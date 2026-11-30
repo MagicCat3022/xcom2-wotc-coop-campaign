@@ -356,10 +356,8 @@ once. The feed shows on the Avenger and the Geoscape.</p>
 <p>Above the feed, the <span class="ui">Follow</span> button names the player with control, for example
 <span class="ui">Follow Ann</span>. It shows while you look around the Avenger with no screen open. A click starts
 following that player: see <a href="#follow">Following another player</a>.</p>
-<figure>
-  <img src="img/follow-button.png" width="1280" height="720" alt="The guest's Avenger with the Follow button and, under it, the feed line: the host started research on Alien Biotech">
-  <figcaption>The guest's feed after the host started research.</figcaption>
-</figure>
+<!-- FOLLOW SHOT follow-button (test_guide_follow): the guest's feed line under the Follow button. Goes in after the
+     follow-fix run. -->
 
 <h3 id="follow">Following another player</h3>
 <p>While you follow a player, your game opens the screens that player has open and shows each selection as it
@@ -371,11 +369,8 @@ player's name. It has two buttons:</p>
   <li><span class="ui">Take control</span> stops following and asks for control, like
     <span class="ui">Ask for control</span> in the Control box.</li>
 </ul>
-<figure>
-  <img src="img/follow-research.png" width="1280" height="720" alt="The guest's research list as the host sees it, with the follow bar: Watching the host, Stop following, Take control">
-  <figcaption>The guest follows the host into the research list. The host's selection shows on the guest's
-  list.</figcaption>
-</figure>
+<!-- FOLLOW SHOT follow-research (test_guide_follow): the guest's mirrored research list under the follow bar. Goes in
+     after the follow-fix run. -->
 <p>Follow mode opens most facility rooms, the Armory screens (the soldier's menu, the loadout, promotion, PCS
 implants, weapon upgrades) and the lists: research, the Shadow Chamber, Proving Ground projects, the Guerrilla
 Tactics School, class and psionic training, Engineering's items, facilities and upgrades, storage, recruits and
@@ -384,19 +379,17 @@ player leaves the room, the camera shows the whole Avenger again.</p>
 <p>Some screens are not mirrored, for example customization and the photo booth. Your game then stays on the last
 mirrored screen, and the bar says what the player does, for example
 <span class="ui">Watching Ann - Customizing a soldier</span>.</p>
-<figure>
-  <img src="img/follow-customize.png" width="1280" height="720" alt="The guest's Armory soldier menu with the follow bar: Watching the host - Customizing a soldier">
-  <figcaption>The host customizes a soldier. The guest stays on the soldier's Armory menu.</figcaption>
-</figure>
+<!-- FOLLOW SHOT follow-customize (test_guide_follow): the guest's Armory soldier menu while the host customizes;
+     the bar reads "Watching <name> - Customizing a soldier". Goes in after the follow-fix run. -->
 <p>Following stops by itself when you get control, when the connection closes, when you leave the Avenger, or when
 a mission starts. A toast says why.</p>
 <div class="do">
 <p><b>What you do:</b> watch. Clicks and keys on the mirrored screens do nothing. To act yourself, click
 <span class="ui">Stop following</span> or <span class="ui">Take control</span> in the follow bar.</p>
 </div>
-<p class="note">Known limits: the camera still pans while you follow. On a room's list, such as the research list,
-you also see the room's header, staff panel and <span class="ui">Upgrade</span> button behind the list. The player
-with control does not see them.</p>
+<p class="note">Known limit: the camera still pans while you follow.</p>
+<!-- FOLLOW LIMITS OPEN (follow-fix): the room's header, staff panel and Upgrade button behind a room's list, and the
+     HUD's Ask for control next to the follow bar's Take control. Write them from the follow-fix run. -->
 
 <h3>Chat</h3>
 <p>Click <span class="ui">Chat</span> in the Control box, type a line of up to 120 characters, and press Enter. A
