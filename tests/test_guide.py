@@ -82,9 +82,10 @@ def test_guide_hosting(play):
         + ["2|@hud", shot("A", "host-button", 3), "1|@port {port}", "1|@clickui CoopHostButton",
            shot("A", "host-dialog", 3), "1|@dialogcancel", "1|@waitrefused", "1|@waitguests 0",
            shot("A", "host-hosting", 2), "1|@histinfo"],
-        "B": [shot("B", "main-menu", 20), "1|@clickui CoopJoinButton", shot("B", "join-recent", 2),
+        "B": [shot("B", "main-menu", 35), "1|@clickui CoopJoinButton", shot("B", "join-recent", 2),
               "1|@clickui CoopJoinAddress", shot("B", "join-address", 2), "1|@inputaccept 127.0.0.1:{port}",
-              shot("B", "join-connecting", 3), "1|@waitrefused", shot("B", "mods-differ", 2), "10|@netinfo"],
+              shot("B", "join-connecting", 3), "1|@waitrefused", shot("B", "mods-differ", 2),
+              shot("B", "mods-differ-8s", 6), shot("B", "mods-differ-20s", 12), "1|@netinfo"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), normal_graphics=True, timeout=900))
     result.check({
         "A": ["host dialog: address", "join refused, partner's mods differ"],
