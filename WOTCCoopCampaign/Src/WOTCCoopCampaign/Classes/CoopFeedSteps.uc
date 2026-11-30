@@ -2,17 +2,16 @@
 //  FILE:    CoopFeedSteps.uc
 //  PURPOSE: Harness commands for the Avenger feed (tests/test_avengerfeed.py), each the change a player's click
 //           makes: a soldier's new item from the loadout screen (@equip), an item built in Engineering (@builditem),
-//           a facility's room opened from the Avenger (@facility), a click on the "Follow <name>" button (@follow).
-//           The waits (@waitfeed, @waitfollow) hold the harness's step list (CoopHarness.WaitKind) until the feed
-//           lines or the follow camera's moves arrive. Result lines use the 'CoopFeedSteps' tag.
+//           a facility's room opened from the Avenger (@facility). The wait @waitfeed holds the harness's step list
+//           (CoopHarness.WaitKind) until the feed lines arrive. Result lines use the 'CoopFeedSteps' tag.
 //---------------------------------------------------------------------------------------
 class CoopFeedSteps extends Actor;
 
 const DEFAULT_WAIT_SECONDS = 120;
 
 var CoopHarness Harness;
-var name Mode;      // the wait under way: 'FollowButton', 'Feed' or 'FollowMoves'
-var int WaitCount;  // 'Feed', 'FollowMoves': the count to reach; 'FollowButton': 1 to turn it on, 0 for off
+var name Mode;      // the wait under way: 'Feed'
+var int WaitCount;  // the count to reach
 var float WaitLeft;
 
 // Returns false for commands this class does not know.
@@ -42,20 +41,10 @@ static function bool Run(string Cmd)
 		// "@facility TEMPLATE": the facility's room opened, as a click on it in the Avenger opens it
 		OpenFacility(name(Parts[1]));
 	}
-	else if (Parts[0] ~= "follow" && Parts.Length > 1)
-	{
-		// "@follow on|off": once the "Follow <name>" button shows, a click on it when it is not in that state
-		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('FollowButton', Parts[1] ~= "on" ? 1 : 0);
-	}
 	else if (Parts[0] ~= "waitfeed" && Parts.Length > 1)
 	{
 		// "@waitfeed N": until N feed lines have arrived since the game started
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Feed', int(Parts[1]));
-	}
-	else if (Parts[0] ~= "waitfollow")
-	{
-		// "@waitfollow [N]": until the follow camera has moved to a room N times (default 1) since the game started
-		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('FollowMoves', Parts.Length > 1 ? int(Parts[1]) : 1);
 	}
 	else
 	{
@@ -88,31 +77,12 @@ function StartWait(name Kind, int Count)
 
 function PollWait()
 {
-	local CoopAvengerFeedPanel Panel;
 	local bool bMet;
 
 	switch (Mode)
 	{
-	case 'FollowButton':
-		foreach AllActors(class'CoopAvengerFeedPanel', Panel)
-		{
-			if (Panel.FollowButton.bIsVisible)
-			{
-				if (class'CoopAvengerFeedPanel'.default.bFollowHolder != (WaitCount != 0))
-				{
-					Panel.FollowButton.OnClickedDelegate(Panel.FollowButton);
-				}
-				// the choice lasts across restarts (XComCoopFollow.ini): the button can be on before the click
-				`log("follow" @ (class'CoopAvengerFeedPanel'.default.bFollowHolder ? "on" : "off") @ "for player" @ Panel.ButtonSlot,, 'CoopFeedSteps');
-				bMet = true;
-			}
-		}
-		break;
 	case 'Feed':
 		bMet = class'CoopAvengerFeed'.default.Received >= WaitCount;
-		break;
-	case 'FollowMoves':
-		bMet = class'CoopAvengerFeed'.default.FollowMoves >= WaitCount;
 		break;
 	}
 	WaitLeft -= 1.0f;

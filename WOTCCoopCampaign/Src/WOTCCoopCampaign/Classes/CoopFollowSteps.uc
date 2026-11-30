@@ -1,0 +1,296 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopFollowSteps.uc
+//  PURPOSE: Harness commands for follow mode (CoopFollow):
+//           @follow on|off      a click on the "Follow <name>" button once it shows, or on the bar's "Stop following"
+//           @waitfollow C [S]   holds the step list until the follower shows the latest chain and it ends with a
+//                               screen of class C ("base": no screen), at most S seconds (default 30)
+//           @followframes       the frames line (history, remote, local)
+//           @followclick        a left click on the first list row or button of the top mirrored screen
+//           @followkey          Enter, A and Escape, pressed and released, through the game's input
+//           @followbar stop|take  a left click on a bar button, as the mouse sends it
+//           @fopen, @fselect, @ftab, @fequip  the holder's screen changes (CoopFollowScreens.Drive)
+//           The waits and the input tests hold the harness's step list (CoopHarness.WaitKind). Result lines use the
+//           'CoopFollow' tag.
+//---------------------------------------------------------------------------------------
+class CoopFollowSteps extends Actor;
+
+const BUTTON_WAIT_SECONDS = 120;
+const FOLLOW_WAIT_SECONDS = 30;
+const POLL_SECONDS = 0.25;
+const TEST_SECONDS = 1.0;    // the input tests read the stack this long after the input
+
+var CoopHarness Harness;
+var name Mode;               // the wait under way: 'FollowButton', 'Follow' or 'FollowTest'
+var name TopClass;           // 'Follow': the class the chain ends with
+var float WaitLeft;
+var string TestKind;         // 'FollowTest': "click" or "key"
+var string TestTop;
+var string TestBefore;
+var int TestLocal;
+
+// Returns false for commands this class does not know.
+static function bool Run(string Cmd)
+{
+	local array<string> Parts;
+	local CoopFollowSteps Steps;
+
+	Parts = SplitString(Cmd, " ", true);
+	if (Parts.Length == 0)
+	{
+		return false;
+	}
+	if (Parts[0] ~= "fopen" || Parts[0] ~= "fselect" || Parts[0] ~= "ftab" || Parts[0] ~= "fequip")
+	{
+		if (!class'CoopFollowScreens'.static.Drive(Cmd))
+		{
+			`log("fdrive:" @ Cmd @ "failed: no screen family takes it",, 'CoopFollow');
+		}
+	}
+	else if (Parts[0] ~= "follow" && Parts.Length > 1)
+	{
+		if (Parts[1] ~= "on")
+		{
+			EnsureSpawned().StartWait('FollowButton', BUTTON_WAIT_SECONDS);
+		}
+		else
+		{
+			FollowOff();
+		}
+	}
+	else if (Parts[0] ~= "waitfollow" && Parts.Length > 1)
+	{
+		Steps = EnsureSpawned();
+		Steps.TopClass = name(Parts[1]);
+		Steps.StartWait('Follow', Parts.Length > 2 ? float(Parts[2]) : float(FOLLOW_WAIT_SECONDS));
+	}
+	else if (Parts[0] ~= "followframes")
+	{
+		class'CoopFollow'.static.LogFrames();
+	}
+	else if (Parts[0] ~= "followclick")
+	{
+		EnsureSpawned().InputTest("click");
+	}
+	else if (Parts[0] ~= "followkey")
+	{
+		EnsureSpawned().InputTest("key");
+	}
+	else if (Parts[0] ~= "followbar" && Parts.Length > 1)
+	{
+		BarClick(Parts[1]);
+	}
+	else
+	{
+		return false;
+	}
+	return true;
+}
+
+static function CoopFollowSteps EnsureSpawned()
+{
+	local CoopFollowSteps Steps;
+	local WorldInfo WI;
+
+	WI = class'WorldInfo'.static.GetWorldInfo();
+	foreach WI.AllActors(class'CoopFollowSteps', Steps)
+	{
+		return Steps;
+	}
+	return WI.Spawn(class'CoopFollowSteps');
+}
+
+static function FollowOff()
+{
+	local CoopFollowBar Bar;
+
+	Bar = class'CoopFollowBar'.static.Find();
+	if (Bar == none || !class'CoopFollow'.static.IsFollowing())
+	{
+		`log("follow off: not following",, 'CoopFollow');
+		return;
+	}
+	Bar.StopButton.OnClickedDelegate(Bar.StopButton);
+}
+
+// The mouse's click as UIMovie passes it on: the button runs its delegate only when the bar shows.
+static function BarClick(string Which)
+{
+	local CoopFollowBar Bar;
+	local UIButton Button;
+
+	Bar = class'CoopFollowBar'.static.Find();
+	if (Bar != none)
+	{
+		Button = Which ~= "stop" ? Bar.StopButton : (Which ~= "take" ? Bar.TakeButton : none);
+	}
+	if (Button == none)
+	{
+		`log("followbar" @ Which @ "failed: no such button",, 'CoopFollow');
+		return;
+	}
+	Bar.Movie.FlashRaiseMouseEvent(string(Button.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_DOWN, "");
+	Bar.Movie.FlashRaiseMouseEvent(string(Button.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, "");
+	`log("followbar" @ Which @ "clicked following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
+}
+
+function StartWait(name Kind, float Seconds)
+{
+	Mode = Kind;
+	WaitLeft = Seconds;
+	Harness = class'CoopHarness'.static.EnsureSpawned(self);
+	Harness.WaitKind = Kind;
+	`log("wait" @ Kind @ (Kind == 'Follow' ? string(TopClass) : "") @ Seconds $ "s",, 'CoopFollow');
+	SetTimer(POLL_SECONDS, true, nameof(PollWait));
+}
+
+function PollWait()
+{
+	local CoopAvengerFeedPanel Panel;
+	local array<CoopFollow.FollowEntry> Chain;
+	local bool bMet;
+
+	switch (Mode)
+	{
+	case 'FollowButton':
+		foreach AllActors(class'CoopAvengerFeedPanel', Panel)
+		{
+			if (!class'CoopFollow'.static.IsFollowing() && Panel.FollowButton.bIsVisible)
+			{
+				Panel.FollowButton.OnClickedDelegate(Panel.FollowButton);
+			}
+		}
+		bMet = class'CoopFollow'.static.IsFollowing();
+		break;
+	case 'Follow':
+		bMet = class'CoopFollow'.static.ShowsLatest(TopClass);
+		break;
+	}
+	WaitLeft -= POLL_SECONDS;
+	if (!bMet && WaitLeft > 0)
+	{
+		return;
+	}
+	ClearTimer(nameof(PollWait));
+	if (!bMet && Mode == 'Follow')
+	{
+		Chain = class'CoopFollow'.default.Shown;
+		`log("follow: wait for" @ TopClass @ "ran out: shown=" $ class'CoopFollow'.static.ChainString(Chain)
+			@ "latest=" $ LatestString() @ "following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
+	}
+	`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
+	Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
+	Harness.WaitKind = '';
+	Harness.ScheduleNext();
+}
+
+static function string LatestString()
+{
+	local array<CoopFollow.FollowEntry> Chain;
+
+	if (!class'CoopFollow'.default.bHasLatest)
+	{
+		return "none";
+	}
+	Chain = class'CoopFollow'.default.LatestChain;
+	return class'CoopFollow'.static.ChainString(Chain);
+}
+
+// Input the player could give the top mirrored screen; FinishInputTest logs what it changed.
+function InputTest(string Kind)
+{
+	local XComInputBase PlayerInput;
+	local UIScreen Top;
+	local UIPanel Target;
+	local string Why;
+
+	Top = class'CoopFollow'.static.TopMirrored();
+	if (!class'CoopFollow'.static.IsFollowing())
+	{
+		Why = "not following";
+	}
+	else if (Top == none)
+	{
+		Why = "no mirrored screen";
+	}
+	else if (Kind == "click")
+	{
+		Target = ClickTarget(Top);
+		if (Target == none)
+		{
+			Why = "no clickable panel";
+		}
+	}
+	else
+	{
+		PlayerInput = XComInputBase(GetALocalPlayerController().PlayerInput);
+		if (PlayerInput == none)
+		{
+			Why = "no player input";
+		}
+	}
+	if (Why != "")
+	{
+		`log("follow:" @ Kind @ "test failed:" @ Why,, 'CoopFollow');
+		return;
+	}
+	TestKind = Kind;
+	TestTop = string(Top.Class.Name);
+	TestBefore = class'CoopFollow'.static.StackChain();
+	TestLocal = class'CoopFollow'.static.LocalFrames();
+	if (Target != none)
+	{
+		Top.Movie.FlashRaiseMouseEvent(string(Target.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_DOWN, "");
+		Top.Movie.FlashRaiseMouseEvent(string(Target.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, "");
+	}
+	else
+	{
+		Press(PlayerInput, class'UIUtilities_Input'.const.FXS_KEY_ENTER);
+		Press(PlayerInput, class'UIUtilities_Input'.const.FXS_BUTTON_A);
+		Press(PlayerInput, class'UIUtilities_Input'.const.FXS_KEY_ESCAPE);
+	}
+	Mode = 'FollowTest';
+	Harness = class'CoopHarness'.static.EnsureSpawned(self);
+	Harness.WaitKind = Mode;
+	SetTimer(TEST_SECONDS, false, nameof(FinishInputTest));
+}
+
+static function Press(XComInputBase PlayerInput, int Cmd)
+{
+	PlayerInput.InputEvent(Cmd, class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
+	PlayerInput.InputEvent(Cmd, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
+}
+
+// The first row of a list the screen shows, else its first button that takes clicks.
+static function UIPanel ClickTarget(UIScreen Top)
+{
+	local UIPanel Panel;
+	local UIList List;
+	local UIButton Button;
+
+	foreach Top.ChildPanels(Panel)
+	{
+		List = UIList(Panel);
+		if (List != none && List.bIsVisible && List.ItemCount > 0 && List.GetItem(0) != none)
+		{
+			return List.GetItem(0);
+		}
+	}
+	foreach Top.ChildPanels(Panel)
+	{
+		Button = UIButton(Panel);
+		if (Button != none && Button.bIsVisible && Button.bIsInited && !Button.IsDisabled)
+		{
+			return Button;
+		}
+	}
+	return none;
+}
+
+function FinishInputTest()
+{
+	`log("follow:" @ TestKind @ "test top=" $ TestTop @ "before=" $ TestBefore @ "after=" $ class'CoopFollow'.static.StackChain()
+		@ "frames=" $ (class'CoopFollow'.static.LocalFrames() - TestLocal),, 'CoopFollow');
+	Mode = '';
+	Harness.WaitKind = '';
+	Harness.ScheduleNext();
+}
