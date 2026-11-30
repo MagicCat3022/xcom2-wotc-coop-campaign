@@ -235,6 +235,9 @@ def lockstep(steps: list[tuple]) -> tuple[list[str], list[str]]:
 FOLLOW_FRAMES = ["1|@followframes"]
 # each test logs its line 1 s after its input; the follower's fingerprint goes out after both lines
 LOCK_TESTS = ["1|@followclick", "2|@followkey", "2|@followframes"]
+# a click on a research row changes nothing on the follower even without the input lock, so the research list gets the
+# key test only
+KEY_TEST = ["1|@followkey", "2|@followframes"]
 
 
 def screen(key: str, top: str, *changes: str) -> list[tuple]:
@@ -248,7 +251,7 @@ def screen(key: str, top: str, *changes: str) -> list[tuple]:
 # with the Alien Hunters DLC is UIFacility_HuntersLodge. The Psi Lab's first visit shows its intro alert over the room.
 ROOMS = [("fopen room Laboratory", "UIFacility_Labs"), ("fselect 0", "UIFacility_Labs"),
          ("fopen research", "UIChooseResearch"), ("fselect 1", "UIChooseResearch"),
-         ("fselect 2", "UIChooseResearch", LOCK_TESTS), ("closescreen UIChooseResearch", "UIFacility_Labs"),
+         ("fselect 2", "UIChooseResearch", KEY_TEST), ("closescreen UIChooseResearch", "UIFacility_Labs"),
          ("fselect -1", "UIFacility_Labs"), ("closescreen UIFacility_Labs", "base", FOLLOW_FRAMES)] \
     + screen("room Workshop", "UIFacility_Workshop", "fselect 0") \
     + screen("room ProvingGround", "UIFacility_ProvingGround", "fselect 0") \
@@ -305,8 +308,7 @@ def follow_problems(logs: dict[str, str]) -> list[str]:
     return (order_problems(setup["A"], sweep["A"], b, "A", "B")
             + order_problems(before_visit, visit["B"], a, "B", "A")
             + frame_problems(b, "B") + frame_problems(a, "A")
-            + lock_problems(b, "B", ["UIChooseResearch", "UIArmory_Loadout", "UIArmory_MainMenu"],
-                            ["UIChooseResearch", "UIArmory_Loadout"])
+            + lock_problems(b, "B", ["UIArmory_Loadout", "UIArmory_MainMenu"], ["UIChooseResearch", "UIArmory_Loadout"])
             + redraw_problems(sweep["A"], b, "A", "B") + redraw_problems(visit["B"], a, "B", "A")
             + editing_problems(sweep["A"], "A", GUEST_SLOT) + editing_problems(visit["B"], "B", HOST_SLOT)
             + stop_problems(b, "B") + stop_problems(a, "A")
@@ -354,6 +356,6 @@ def test_follow(play):
               "follow: frames history=", "follow: redraw UIArmory_Loadout objects=", STOPPED],
         "B": [PART_LINE, "follow: sent want=", EQUIP, f"{STARTED}{HOST_SLOT}", "follow: shown ",
               "follow: frames history=", "follow: redraw UIArmory_Loadout objects=", STOPPED,
-              "follow: click test top=UIChooseResearch before=", "follow: key test top=UIArmory_Loadout before=",
+              "follow: click test top=UIArmory_Loadout before=", "follow: key test top=UIChooseResearch before=",
               f"CoopContent: mark {CUSTOMIZE_MARK}"],
     }, also=follow_problems(result.logs))
