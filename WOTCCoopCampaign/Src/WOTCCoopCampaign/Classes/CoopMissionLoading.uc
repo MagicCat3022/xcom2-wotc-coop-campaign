@@ -274,7 +274,7 @@ static function string Subtitle()
 	if (default.bJoin)
 	{
 		// the host's name comes in its first roster message, just after the slot
-		return class'CoopRoster'.default.PlayerNames.Length > 0 && class'CoopRoster'.default.PlayerNames[0] != ""
+		return (class'CoopRoster'.default.PlayerNames.Length > 0 && class'CoopRoster'.default.PlayerNames[0] != "")
 			? "Hosted by" @ class'CoopRoster'.default.PlayerNames[0] : "";
 	}
 	if (default.bHostLeft)

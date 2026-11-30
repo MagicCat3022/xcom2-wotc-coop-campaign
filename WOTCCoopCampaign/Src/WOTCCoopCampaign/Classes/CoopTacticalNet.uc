@@ -795,7 +795,7 @@ static function EnterAvengerAsGuest()
 	class'CoopSession'.default.bEnterAsMirror = true;
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_LOADING, "loading the Avenger");
 	class'CoopRoster'.static.GuestLoading(true);
-	class'CoopMissionLoading'.static.End(class'CoopMissionLoading'.default.bReturn || class'CoopMissionLoading'.default.bJoin
+	class'CoopMissionLoading'.static.End((class'CoopMissionLoading'.default.bReturn || class'CoopMissionLoading'.default.bJoin)
 		? "the game's loading screen takes over" : "the host sent the campaign instead");
 	`log("entering the Avenger with the host's campaign",, 'CoopHandoff');
 	class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand("open Avenger_Root?game=XComGame.XComHeadQuartersGame");
