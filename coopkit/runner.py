@@ -5,6 +5,7 @@ those. Expected lines are the mod's own log messages, and forbidden lines are th
 error messages (desync, crash, broken version chain), so both stay plain text matches.
 """
 import json
+import math
 import os
 import re
 import shutil
@@ -271,16 +272,20 @@ def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lamb
 
 
 def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool,
-            check=lambda: None) -> None:
+            check=lambda: None, deadline: float = math.inf) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. hook: the heap
-    check's DLL, or None. check(): runs during the wait for the copies' harness; it raises to stop the run."""
+    check's DLL, or None. check(): runs during the wait for the copies' harness; it raises to stop the run. No wait
+    goes past deadline (time.monotonic()), and no start comes after it."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
             procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None, normal_graphics)
-        ready = _wait_for(copies, "ready", time.monotonic() + READY_SECONDS, check)
+        ready = _wait_for(copies, "ready", min(time.monotonic() + READY_SECONDS, deadline), check)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return
+        if time.monotonic() >= deadline:
+            raise RunStopped(f"the run's time ran out at start {attempt} of {LAUNCH_TRIES}: "
+                             f"{', '.join(c.tag for c in copies if c.tag not in ready)} logged no \"ready\"")
         for c in copies:
             game.stop(procs[c.tag])
         for c in copies:
@@ -421,6 +426,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are copied
         leased_at = time.time()
         admitted = time.monotonic()
+        # a whole-lab run holds the lab scenario.timeout from its admission, its starts included
+        cap = admitted + scenario.timeout if scenario.whole_lab else math.inf
         copies = {c.tag: c for c in held.copies}
         procs = {}
         logs: dict[str, str] = {}
@@ -458,8 +465,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
-                    lambda c: c.tag, hook, scenario.normal_graphics, lambda: peaks.raise_over(name))
-            deadline = (admitted if scenario.whole_lab else time.monotonic()) + scenario.timeout
+                    lambda c: c.tag, hook, scenario.normal_graphics, lambda: peaks.raise_over(name), cap)
+            deadline = min(cap, time.monotonic() + scenario.timeout)
             while second and time.monotonic() < deadline:
                 stop_on_failure()
                 for tag, (steps, how) in list(second.items()):
@@ -481,7 +488,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     del second[tag]
                     if how == "first":
                         _launch([c], procs, outdir, lambda c: c.tag, hook, scenario.normal_graphics,
-                                lambda: peaks.raise_over(name))
+                                lambda: peaks.raise_over(name), deadline)
                         continue
                     game.stop(procs[tag])
                     logs[f"{tag}1"] = game.read_log(c)
@@ -491,7 +498,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                         saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
-                            lambda: peaks.raise_over(name))
+                            lambda: peaks.raise_over(name), deadline)
                 if second:
                     time.sleep(2)
             end_tag, end_line = scenario.end_on or (None, "")

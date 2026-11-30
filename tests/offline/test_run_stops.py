@@ -143,3 +143,21 @@ def test_a_copy_past_the_private_bytes_limit_before_ready_is_killed_and_stops_th
     finally:
         peaks.stop()
     assert killed == [game_proc.pid]
+
+
+def test_a_start_retry_past_the_run_deadline_stops_the_run(tmp_path, monkeypatch):
+    # Scenario.whole_lab: the lab is held scenario.timeout from admission, starts included. Here no copy logs
+    # "ready": the first start waits READY_SECONDS (60), the second only until the deadline (100), and no third start
+    # comes. The waits look every 2 s and end at the first look past their limit. break: wait the full 60 s past the
+    # deadline, or retry without looking at the deadline
+    clock = [0.0]
+    monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=lambda: clock[0],
+                                                        sleep=lambda s: clock.__setitem__(0, clock[0] + s)))
+    starts = []
+    monkeypatch.setattr(runner.game, "start",
+                        lambda copy, heap_check, normal_graphics: starts.append(clock[0]) or Running())
+    monkeypatch.setattr(runner.game, "stop", lambda proc: None)
+    copy = copy_with_log(tmp_path, "A", None)
+    with pytest.raises(runner.RunStopped, match='the run\'s time ran out at start 2 of 3: A logged no "ready"'):
+        runner._launch([copy], {}, tmp_path, lambda c: c.tag, None, False, deadline=100)
+    assert (starts, clock[0]) == ([0, 62], 102)
