@@ -191,9 +191,8 @@ def test_guide_campaign(play):
     # watches; the guest asks for control there, so the host launches only after the guest's shot. The guest's game
     # dies during the launch, after the shot of its loading screen (it may reach the host's mission for a moment
     # first), so its soldiers wait the launch wait.
-    # Round 1: the host's YOUR TURN shows under SQUAD CONCEALED, over the launch wait's box. The host presses Start
-    # without them and plays the guest's soldiers; then the guest starts again and joins the running mission as a
-    # watcher.
+    # Round 1: the launch wait's box shows under the host's YOUR TURN. The host presses Start without them and plays
+    # the guest's soldiers; then the guest starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the presence box under the banner shows the
     # guest's selected soldier, then its Reload. The guest sends a chat line with its key (H).
@@ -225,11 +224,9 @@ def test_guide_campaign(play):
                "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                "1|@waittactical", "1|@missionstart",
-               # round 1: the host's turn with the launch wait under its banner, then the guest's soldiers
-               "1|@waitbanner YOUR TURN", "0.1|@conceal",
-               shot("A", "turn-host", 1, shows=(BANNER + "YOUR TURN", WAIT + r".+ You take over in \d+:\d\d\.")),
-               "1|@waitmyturn",
-               shot("A", "launch-wait", 4, shows=(
+               # round 1: the host's turn with the launch wait's box, then the guest's soldiers
+               "1|@waitbanner YOUR TURN", "1|@waitmyturn",
+               shot("A", "launch-wait", 5, shows=(
                    WAIT + r"Waiting for .+ to load the mission\. You take over in \d+:\d\d\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER,)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
@@ -252,7 +249,7 @@ def test_guide_campaign(play):
                   LOADING + "JOINING A CO-OP CAMPAIGN",
                   drawn("CoopLoadingSteps", "CoopLoadingScreen", r"DONE  Connecting to .+ / >  Receiving the campaign \(."),
                   STOP + "Cancel")),
-              "1|@waitstrategy", "7|@open research", shot("B", "baton-asking", 2), "1|@waittoast kept control",
+              "1|@waitstrategy", "7|@open research", "3|@waittoast kept control",
               shot("B", "baton-kept", 0.5, shows=(TOAST + ".*kept control",)),
               "3|@open research", "1|@waitbaton", shot("B", "baton-mine", 3, shows=(CONTROL + "Control: you",)),
               "1|@waitgrantreq",
@@ -282,7 +279,7 @@ def test_guide_campaign(play):
                            desync=("B",), normal_graphics=True, timeout=2400))
     result.check({
         "A": ["baton prompt answered: keep it", "baton prompt answered: hand it over", "Start without them pressed",
-              "player 1: the host pressed Start without them after", "conceal: squad concealed before=",
+              "player 1: the host pressed Start without them after",
               "status line: Handing the turn to", f"chat Player 2: {chat}"],
         "B1": ["pause menu: save disabled on co-op client", "pause menu: load and difficulty disabled on co-op client"],
         "B": ["turn banner: YOUR TURN (player 1)", "presskey H runs: CoopChat", "mission loading: begin (back to the Avenger)",
@@ -292,9 +289,10 @@ def test_guide_campaign(play):
 
 def test_guide_drops(play):
     # The guest's game dies in its own turn and starts again: the host waits for it in one box with Take over now,
-    # presses the button while the guest loads the mission, and plays its soldiers in round 1. In round 2 the host
-    # saves and quits: the guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen
-    # (the co-op tag), loads the newest save and hosts again by itself; the guest rejoins and plays its turn.
+    # presses the button while the guest loads the mission, and plays its soldiers in round 1. The host conceals its
+    # squad at its round-2 YOUR TURN, which shows under the SQUAD CONCEALED label. Then the host saves and quits: the
+    # guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen (the co-op tag), loads
+    # the newest save and hosts again by itself; the guest rejoins and plays its turn.
     shot = Shots()
     take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = HOST + SQUAD + LAUNCH + [
@@ -306,7 +304,9 @@ def test_guide_drops(play):
         shot("A", "drop-loading", 0.5, shows=(WAIT + r".+ is loading the mission\. You take over in \d+:\d\d\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast until",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + r"You play .+'s soldiers until they are back",)),
-        "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
+        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "0.1|@conceal",
+        shot("A", "turn-host", 1, shows=(BANNER + "YOUR TURN",)),
+        "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange", "1|@waitline The host left",
               shot("B", "host-left", 4, shows=(LOADING + "THE HOST LEFT", STOP + "Stop waiting")),
@@ -317,7 +317,7 @@ def test_guide_drops(play):
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin}, restart={"A": restart},
                            normal_graphics=True, timeout=1800))
     result.check({
-        "A1": ["Take over now pressed"],
+        "A1": ["Take over now pressed", "conceal: squad concealed before="],
         "A": ["loadscreen pick entry=0", "host: co-op campaign loaded on a mission: hosting again"],
         "B": ["guest: lost the host", "mission loading: begin (the host left)"],
     }, match={"A": [r"load screen: tagged save_[^:\r\n]+: [^\r\n]*\| CO-OP "]},
