@@ -13,11 +13,9 @@ stats, the credits, the main menu). test_finaltransfer goes on from the lead-up 
 Geoscape (the doom timer's loss).
 """
 import re
-import shutil
 
 import pytest
 
-from coopkit.lab import PAIRS, workspace
 from coopkit.runner import RunResult, Scenario
 from tests.test_soak import mission_turns
 from tests.test_strategy import GUEST, HOST
@@ -108,20 +106,6 @@ def test_avengerdefense(play):
     play_mission(play, ["1|@avengerdefense"], "MissionSource_AvengerDefense", "AvengerDefense", rounds=2)
 
 
-def collect_shots(result: RunResult) -> list[str]:
-    """Copies the screenshots the copies took during the run (console "shot") into the run folder."""
-    started = result.outdir.stat().st_ctime
-    shots = []
-    for pair in PAIRS:
-        for copy in pair:
-            folder = workspace() / copy / "XCom2-WarOfTheChosen" / "XComGame" / "ScreenShots" / "PCConsole"
-            for shot in folder.glob("*") if folder.is_dir() else []:
-                if shot.stat().st_mtime >= started:
-                    shutil.copy2(shot, result.outdir / f"{copy}-{shot.name}")
-                    shots.append(f"{copy}-{shot.name}")
-    return shots
-
-
 def after(text: str, line: str) -> str:
     return text[text.find(line):] if line in text else ""
 
@@ -163,7 +147,7 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
               "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)
-    shots = collect_shots(result)
+    shots = result.shots
     print(f"screenshots: {shots}")
     flags = "xcomVictory=true alienVictory=false" if won else "xcomVictory=false alienVictory=true"
     outcome = "true" if won else "false"
@@ -281,7 +265,7 @@ def test_doomloss(play):
     # fingerprint covers the alien HQ's victory, so the runner compares the one after the loss (@sendfp / @waitfp)
     guest = GUEST + ["1|@waitsynced", "1|@waitcampaignover 300", "1|@waitfp", "1|@histinfo", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=1800))
-    shots = collect_shots(result)
+    shots = result.shots
     end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
            "finale: on the main menu after the credits won=false"]
     guest_end = after(result.logs["B"], "guest: the campaign is over")

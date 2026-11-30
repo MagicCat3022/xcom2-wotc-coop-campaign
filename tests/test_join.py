@@ -5,7 +5,6 @@ import pytest
 
 from coopkit.lab import BASE_PORT, PORT_STEP
 from coopkit.runner import Scenario
-from tests.test_endgame import collect_shots
 from tests.test_mission import LAUNCH
 from tests.test_strategy import GUEST, HOST
 
@@ -100,7 +99,7 @@ def test_recenthosts(play):
         "C": ["2|@newcampaign", "1|@waitstrategy", f"1|@hostcoop {c}", "0.01|@players 3", "1|@waitconn 900",
               "1|@waitloaded 1", "1|@histinfo"],
     }, apart=("C",), timeout=1500))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     joins_a = JOINED.findall(result.logs.get("A", ""))
     result.check({
         "B": ["mainmenu: exit to the main menu accepted", "clickui CoopRecentHost1", "join: recent host 1",

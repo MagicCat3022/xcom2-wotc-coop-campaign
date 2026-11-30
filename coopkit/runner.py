@@ -83,7 +83,11 @@ class Scenario:
     process logs the first line, the stranger sends a STUN binding request to the lease's host port, and the host's
     engine accepts its address as a connection that never logs in. Once the copy logs the second line after the
     first, the socket closes: the host's next packet to it comes back as port unreachable, and the engine closes the
-    connection. Each stranger writes what it did to Stranger-<n>.log in the run's folder."""
+    connection. Each stranger writes what it did to Stranger-<n>.log in the run's folder.
+    normal_graphics: every copy runs the engine's shipped graphics settings in a game.NORMAL_SIZE window, for
+    screenshots a person reads (tests/test_guide.py); by default it runs game.LOW_GRAPHICS in a game.LAB_SIZE window.
+    Run at most two such copies at once: a copy's peak private bytes are about 8.2 GB on the shipped settings,
+    against 4.7 GB on the lowest."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -99,6 +103,7 @@ class Scenario:
     allow_hang: bool = False
     heap_check: bool = True
     strangers: list[tuple[str, str, str]] = field(default_factory=list)
+    normal_graphics: bool = False
 
 
 @dataclass
@@ -111,6 +116,9 @@ class RunResult:
     peak_mb: dict[str, tuple[float, float]] = field(default_factory=dict)  # log key -> peak (working set, private) MB
     desync: tuple[str, ...] = ()  # Scenario.desync
     heap: dict[str, str] = field(default_factory=dict)  # copy tag -> the heap check's log of all its processes
+    # the screenshots the copies took during the run (console "shot", @shot), copied into outdir as
+    # "<tag>-ScreenShot<n>.bmp", in the order each copy took them
+    shots: list[str] = field(default_factory=list)
 
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
@@ -250,13 +258,13 @@ def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lamb
         time.sleep(2)
 
 
-def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None) -> None:
+def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. hook: the heap
     check's DLL, or None."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
-            procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None)
+            procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None, normal_graphics)
         ready = _wait_for(copies, "ready", time.monotonic() + READY_SECONDS)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return
@@ -384,9 +392,12 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         hook = outdir / "coophook.dll"
         shutil.copyfile(build.build_heap_hook(), hook)
     with lease(len(tags), outdir.name) as held:
+        # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are copied
+        leased_at = time.time()
         copies = {c.tag: c for c in held.copies}
         procs = {}
         logs: dict[str, str] = {}
+        shots: list[str] = []
         installed: dict[str, str] = {}   # copy tag -> its fixture's file name
         saved: dict[str, str] = {}       # copy tag -> the file of its first process's last save
         fmt = lambda tag, steps: [s.replace("{port}", str(held.port)).replace("{fixture}", installed.get(tag, "{fixture}"))
@@ -409,7 +420,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
-                             scenario.extra_mods.get(tag, []))
+                             scenario.extra_mods.get(tag, []), scenario.normal_graphics)
             for stranger in strangers:    # after prepare has removed the last run's logs
                 stranger.start()
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
@@ -419,7 +430,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
-                    lambda c: c.tag, hook)
+                    lambda c: c.tag, hook, scenario.normal_graphics)
             deadline = time.monotonic() + scenario.timeout
             while second and time.monotonic() < deadline:
                 stop_on_failure()
@@ -441,7 +452,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                         continue
                     del second[tag]
                     if how == "first":
-                        _launch([c], procs, outdir, lambda c: c.tag, hook)
+                        _launch([c], procs, outdir, lambda c: c.tag, hook, scenario.normal_graphics)
                         continue
                     game.stop(procs[tag])
                     logs[f"{tag}1"] = game.read_log(c)
@@ -450,7 +461,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     if slots and any("{saved}" in s for s in steps):
                         saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
-                    _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook)
+                    _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics)
                 if second:
                     time.sleep(2)
             end_tag, end_line = scenario.end_on or (None, "")
@@ -469,7 +480,13 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     game.remove_extra_mods(c)
             for key, text in logs.items():
                 (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
+            for tag, c in copies.items():
+                folder = c.game / "ScreenShots" / "PCConsole"
+                taken = [p for p in folder.glob("*") if p.stat().st_mtime >= leased_at] if folder.is_dir() else []
+                for shot in sorted(taken, key=lambda p: p.stat().st_mtime):
+                    shutil.copy2(shot, outdir / f"{tag}-{shot.name}")
+                    shots.append(f"{tag}-{shot.name}")
     heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if hook else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
                      games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,
-                     heap=heap)
+                     heap=heap, shots=shots)
