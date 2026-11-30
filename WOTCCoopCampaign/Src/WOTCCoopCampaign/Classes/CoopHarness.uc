@@ -697,6 +697,13 @@ function RunHarnessCommand(string Cmd)
 		class'CoopLink'.default.ReconnectSeconds = float(Mid(Cmd, 17));
 		`log("reconnectseconds" @ int(class'CoopLink'.default.ReconnectSeconds),, 'CoopHarness');
 	}
+	else if (Left(Cmd, 18) ~= "reconnectinterval ")
+	{
+		// seconds between a guest's connection attempts while it reconnects or retries a join
+		// (CoopLink.ReconnectInterval): a guest with a longer one comes back after the others
+		class'CoopLink'.default.ReconnectInterval = float(Mid(Cmd, 18));
+		`log("reconnectinterval" @ int(class'CoopLink'.default.ReconnectInterval),, 'CoopHarness');
+	}
 	else if (Left(Cmd, 17) ~= "joinretryseconds ")
 	{
 		// how long a first join keeps trying before its "no answer" dialog (CoopLink.JoinRetrySeconds)
