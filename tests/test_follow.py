@@ -24,7 +24,7 @@ HOST_SLOT, GUEST_SLOT = 0, 1
 SOLDIER, OTHER_SOLDIER = 12, 13
 # the guest's mark while the host's customization screen is up (prefix_problems)
 CUSTOMIZE_MARK = "customize open"
-CUSTOMIZE = "UICustomize_Menu"
+CUSTOMIZE = "UICustomize"    # the class prefix: UICustomize_Menu, or UICustomize_SparkMenu for a SPARK
 
 SENT = re.compile(r"^\[([\d.]+)\] CoopFollow: follow: sent want=\d+ (.*?)(?: unmirrored=(.*?))?\r?$", re.M)
 SHOWN = re.compile(r"CoopFollow: follow: shown (.*?)\r?$", re.M)

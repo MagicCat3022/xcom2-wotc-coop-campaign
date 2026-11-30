@@ -677,7 +677,7 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 		}
 		ExpectedRemoteFp = "";
 	}
-	default.RemoteFrames += 1 + `XCOMHISTORY.GetNumGameStates() - FramesBefore;    // the merge, and frames its handling added
+	default.RemoteFrames += `XCOMHISTORY.GetNumGameStates() - FramesBefore;    // frames its handling added (the merge lands in the aligned frame)
 	class'CoopFollow'.static.Merged(InGameState);
 	TryAcceptGrant();
 }

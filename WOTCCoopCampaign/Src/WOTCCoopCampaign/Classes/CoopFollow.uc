@@ -66,6 +66,7 @@ var config bool bShownLogged;
 var config array<int> Changed;            // the objects of the merges since the last redraw
 var config int CameraRoom;                // the room the camera turned to (-1: the whole Avenger)
 var config int DroppedFrames;             // frames CoopStrategyRuleset dropped while a family opened or redrew a screen
+var config bool bNarrativesWerePaused;    // the narrative manager's bPaused before following started
 
 // Follower: the input lock, with the values it replaced.
 var config array<name> LockNames;
@@ -161,7 +162,7 @@ static function array<byte> Pack(int Slot, int Batch, int Room, string Unmirrore
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<byte> Params;
-	local array<FollowEntry> Chain;
+	local array<FollowEntry> Chain, Latest;
 	local FollowEntry Entry;
 	local string Unmirrored;
 	local int Slot, Batch, Room, Count, i;
@@ -189,6 +190,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	if (Slot == class'CoopRole'.static.LocalSlot())
 	{
 		return;    // our own, forwarded back
+	}
+	Latest = default.LatestChain;
+	if (!default.bHasLatest || ChainString(Chain) != ChainString(Latest))
+	{
+		default.bShownLogged = false;    // a follower can show a new chain in the tick it arrives: NoteShown logs it
 	}
 	default.bHasLatest = true;
 	default.LatestSlot = Slot;
@@ -352,8 +358,32 @@ static function Start(int Slot)
 	default.bShownLogged = false;
 	default.CameraRoom = -1;
 	default.DroppedFrames = 0;
+	PauseNarratives(true);
 	`log("follow: started following player" @ Slot,, 'CoopFollow');
 	LogFrames();
+}
+
+// Follower: the narrative manager's bPaused, set directly (SetPaused would hide the comm link). While it is set, the
+// ambient VO manager picks no musing or "needs attention" line, so it writes no "Update Played VO" frame
+// (XGBaseAmbientVOMgr.IsAmbientVOAllowed and its needs-attention check). bPause false puts back the value it had.
+static function PauseNarratives(bool bPause)
+{
+	local XComHQPresentationLayer Pres;
+
+	Pres = `HQPRES;
+	if (Pres == none || Pres.m_kNarrativeUIMgr == none)
+	{
+		return;
+	}
+	if (bPause)
+	{
+		default.bNarrativesWerePaused = Pres.m_kNarrativeUIMgr.bPaused;
+		Pres.m_kNarrativeUIMgr.bPaused = true;
+	}
+	else
+	{
+		Pres.m_kNarrativeUIMgr.bPaused = default.bNarrativesWerePaused;
+	}
 }
 
 // Closes the mirrored screens top down, gives the input back and forgets them. bToast: tell the player why.
@@ -377,6 +407,7 @@ static function StopFollowing(string Why, optional bool bToast)
 		`HQPRES.CAMLookAtNamedLocation("Base", `HQINTERPTIME);
 	}
 	LogFrames();
+	PauseNarratives(false);
 	`log("follow: stopped:" @ Why,, 'CoopFollow');
 	default.bFollowing = false;
 	default.bOpening = false;
