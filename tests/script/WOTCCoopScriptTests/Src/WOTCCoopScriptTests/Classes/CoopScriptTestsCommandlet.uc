@@ -85,4 +85,10 @@ defaultproperties
 	Tests.Add(class'CoopTest_FollowArmoryShownChanges')
 	Tests.Add(class'CoopTest_FollowPromotionPopups')
 	Tests.Add(class'CoopTest_FollowHeroScreenSeen')
+	Tests.Add(class'CoopTest_RoomGreetingDropped')
+	Tests.Add(class'CoopTest_RoomOwnVisitKept')
+	Tests.Add(class'CoopTest_RoomOtherFrameKept')
+	Tests.Add(class'CoopTest_RoomPsiLabAfterIntro')
+	Tests.Add(class'CoopTest_RoomTrainingCenterAfterIntro')
+	Tests.Add(class'CoopTest_RoomInfirmaryAfterIntro')
 }

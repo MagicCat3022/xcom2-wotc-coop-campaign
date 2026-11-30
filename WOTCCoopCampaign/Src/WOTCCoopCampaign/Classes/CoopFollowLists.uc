@@ -527,7 +527,7 @@ static function bool DriveOpen(string Cmd, string Key, string Arg)
 	return true;
 }
 
-// True when NewStates holds a frame DroppedChanges names and Open or Redraw submitted it (bDropFrames); logs the drop.
+// True when NewStates holds a frame DroppedChanges names and Open or Redraw submitted it (bDropFrames).
 // CoopStrategyRuleset.SubmitGameStates asks this for a player without the baton.
 static function bool DropsFrame(const out array<XComGameState> NewStates)
 {
@@ -543,7 +543,6 @@ static function bool DropsFrame(const out array<XComGameState> NewStates)
 		Context = XComGameStateContext_ChangeContainer(NewState.GetContext());
 		if (Context != none && default.DroppedChanges.Find(Context.ChangeInfo) != INDEX_NONE)
 		{
-			`log("dropped frame while following:" @ Context.ChangeInfo,, 'CoopFollow');
 			return true;
 		}
 	}
