@@ -5,7 +5,7 @@
 //           @waitfollow C [S]   holds the step list until the follower shows the latest chain and it ends with a
 //                               screen of class C ("base": no screen), at most S seconds (default 30)
 //           @followframes       the frames line (history, remote, local)
-//           @followclick        a left click on the first list row or button of the top mirrored screen
+//           @followclick        a left click on a list row or button of the top mirrored screen (ClickTarget)
 //           @followkey          Enter, A and Escape, pressed and released, through the game's input
 //           @followbar stop|take  a left click on a bar button, as the mouse sends it
 //           @fopen, @fselect, @ftab, @fequip  the holder's screen changes (CoopFollowScreens.Drive)
@@ -25,6 +25,7 @@ var name TopClass;           // 'Follow': the class the chain ends with
 var float WaitLeft;
 var string TestKind;         // 'FollowTest': "click" or "key"
 var string TestTop;
+var UIScreen TestScreen;
 var string TestBefore;
 var int TestLocal;
 
@@ -235,10 +236,12 @@ function InputTest(string Kind)
 	}
 	TestKind = Kind;
 	TestTop = string(Top.Class.Name);
+	TestScreen = Top;
 	TestBefore = class'CoopFollow'.static.StackChain();
 	TestLocal = class'CoopFollow'.static.LocalFrames();
 	if (Target != none)
 	{
+		`log("follow: click on" @ Target.MCPath,, 'CoopFollow');
 		Top.Movie.FlashRaiseMouseEvent(string(Target.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_DOWN, "");
 		Top.Movie.FlashRaiseMouseEvent(string(Target.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, "");
 	}
@@ -260,13 +263,31 @@ static function Press(XComInputBase PlayerInput, int Cmd)
 	PlayerInput.InputEvent(Cmd, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
 }
 
-// The first row of a list the screen shows, else its first button that takes clicks.
+// A row of the list the screen's selection comes from, other than the selected one: a click on it selects it or, on
+// the Armory main menu, opens its screen. Else the first row of a list the screen shows, else its first button that
+// takes clicks.
 static function UIPanel ClickTarget(UIScreen Top)
 {
 	local UIPanel Panel;
 	local UIList List;
 	local UIButton Button;
 
+	if (UIArmory_Loadout(Top) != none)
+	{
+		List = UIArmory_Loadout(Top).ActiveList;
+	}
+	else if (UIArmory_MainMenu(Top) != none)
+	{
+		List = UIArmory_MainMenu(Top).List;
+	}
+	else
+	{
+		List = class'CoopFollowLists'.static.ScreenList(Top);
+	}
+	if (List != none && List.bIsVisible && List.ItemCount > 1)
+	{
+		return List.GetItem(List.SelectedIndex == 0 ? 1 : 0);
+	}
 	foreach Top.ChildPanels(Panel)
 	{
 		List = UIList(Panel);
@@ -286,10 +307,13 @@ static function UIPanel ClickTarget(UIScreen Top)
 	return none;
 }
 
+// A screen the follower closed and opened again in the second shows as " (reopened)" after the chain.
 function FinishInputTest()
 {
 	`log("follow:" @ TestKind @ "test top=" $ TestTop @ "before=" $ TestBefore @ "after=" $ class'CoopFollow'.static.StackChain()
+		$ (class'CoopFollow'.static.TopMirrored() == TestScreen ? "" : " (reopened)")
 		@ "frames=" $ (class'CoopFollow'.static.LocalFrames() - TestLocal),, 'CoopFollow');
+	TestScreen = none;
 	Mode = '';
 	Harness.WaitKind = '';
 	Harness.ScheduleNext();
