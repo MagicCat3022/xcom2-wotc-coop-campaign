@@ -42,6 +42,7 @@ var bool bSaveWritten;
 // config only so default.SavedFile may be written: the file of this process's last save the game wrote, for a
 // @loadsaved after a map load (never saved)
 var config string SavedFile;
+var config array<string> SavedFiles;    // "@loadsaved N": the files this process saved, in order (never saved)
 
 // @waitturn: the game had ended this copy's turn before the wait saw it; the @endturn after it ends nothing
 var bool bTurnOver;
@@ -791,6 +792,18 @@ function RunHarnessCommand(string Cmd)
 	{
 		LoadFile(Mid(Cmd, 9));
 	}
+	else if (Left(Cmd, 10) ~= "loadsaved ")
+	{
+		// "@loadsaved 1": the first save this process made
+		if (int(Mid(Cmd, 10)) >= 1 && int(Mid(Cmd, 10)) <= default.SavedFiles.Length)
+		{
+			LoadFile(default.SavedFiles[int(Mid(Cmd, 10)) - 1]);
+		}
+		else
+		{
+			`log("loadsaved" @ Mid(Cmd, 10) @ "not among" @ default.SavedFiles.Length @ "saves",, 'CoopHarness');
+		}
+	}
 	else if (Cmd ~= "loadsaved")
 	{
 		LoadSaved();
@@ -854,6 +867,19 @@ function RunHarnessCommand(string Cmd)
 		else
 		{
 			`log("cancelwait: no dialog",, 'CoopHarness');
+		}
+	}
+	else if (Cmd ~= "dialogcancel")
+	{
+		// the top dialog's Cancel button (the host's address dialog: "Close")
+		if (`PRESBASE.Get2DMovie().DialogBox.ShowingDialog())
+		{
+			`log("dialogcancel: closing the dialog",, 'CoopHarness');
+			`PRESBASE.Get2DMovie().DialogBox.OnCancel();
+		}
+		else
+		{
+			`log("dialogcancel: no dialog",, 'CoopHarness');
 		}
 	}
 	else if (Cmd ~= "panel")
@@ -1173,6 +1199,7 @@ function SaveDone(bool bWasSuccessful)
 	{
 		`ONLINEEVENTMGR.SaveIDToFileName(SaveSlot, File);
 		default.SavedFile = File;
+		default.SavedFiles.AddItem(File);
 	}
 	`log("save done slot=" $ SaveSlot @ "ok=" $ BoolStr(bWasSuccessful) @ "file=" $ File,, 'CoopHarness');
 }

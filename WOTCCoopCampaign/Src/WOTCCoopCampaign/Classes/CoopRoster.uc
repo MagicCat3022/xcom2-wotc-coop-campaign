@@ -281,6 +281,15 @@ static function SetName(int Slot, string PlayerText, bool bLog)
 		return;
 	}
 	default.PlayerNames[Slot] = PlayerText;
+	// the Join co-op screen names the hosts a guest joined; the Load screen names the players of a co-op campaign
+	if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST && GuestSide())
+	{
+		class'CoopGuestMemory'.static.HostNamed(PlayerText);
+	}
+	else if (Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST && !GuestSide())
+	{
+		class'CoopSaveTags'.static.NoteThisCampaign(PlayerText);
+	}
 	if (bLog)
 	{
 		`log("name of player" @ Slot $ ":" @ PlayerText,, 'CoopRoster');

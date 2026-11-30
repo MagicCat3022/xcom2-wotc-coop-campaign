@@ -1,0 +1,108 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopJoinScreen.uc
+//  PURPOSE: "Join co-op" on the main menu when this player joined hosts before: the recent hosts (CoopGuestMemory),
+//           newest first, each a button that joins it, then "Enter an address" (the address dialog) and "Cancel".
+//---------------------------------------------------------------------------------------
+class CoopJoinScreen extends UIScreen dependson(CoopGuestMemory);
+
+const BOX_X = 510;
+const BOX_Y = 250;
+const BOX_W = 900;
+const ROW_H = 56;
+
+var array<CoopGuestMemory.RecentHost> Shown;
+var array<UIButton> HostButtons;
+
+simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
+{
+	local UIPanel Fill;
+	local UIText Line;
+	local UIButton Button;
+	local string Logged;
+	local int i, RowY;
+
+	super.InitScreen(InitController, InitMovie, InitName);
+	Shown = class'CoopGuestMemory'.static.RecentHosts();
+
+	Fill = Spawn(class'UIPanel', self).InitPanel('CoopJoinFill', class'UIUtilities_Controls'.const.MC_GenericPixel);
+	Fill.SetPosition(0, 0);
+	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
+	Fill.SetColor("000000");
+	Fill.SetAlpha(70);
+	Spawn(class'UIBGBox', self).InitBG('CoopJoinBox', BOX_X, BOX_Y, BOX_W, 200 + ROW_H * Shown.Length, eUIState_Normal);
+
+	Line = Spawn(class'UIText', self).InitText('CoopJoinTitle');
+	Line.SetPosition(BOX_X, BOX_Y + 24);
+	Line.SetWidth(BOX_W);
+	Line.SetHTMLText(class'CoopLoadingScreen'.static.Centered("Join co-op", 32, "9ACBCB", true));
+	Line = Spawn(class'UIText', self).InitText('CoopJoinHint');
+	Line.SetPosition(BOX_X, BOX_Y + 76);
+	Line.SetWidth(BOX_W);
+	Line.SetHTMLText(class'CoopLoadingScreen'.static.Centered("Click a host you joined before, or enter an address.", 20, "BFBFBF", false));
+
+	RowY = BOX_Y + 124;
+	for (i = 0; i < Shown.Length; i++)
+	{
+		Button = Spawn(class'UIButton', self);
+		Button.InitButton(name("CoopRecentHost" $ i), HostLabel(Shown[i]), OnHostClicked);
+		Button.SetPosition(BOX_X + 40, RowY);
+		HostButtons.AddItem(Button);
+		Logged $= (i == 0 ? "" : " / ") $ HostLabel(Shown[i]);
+		RowY += ROW_H;
+	}
+	Spawn(class'UIButton', self).InitButton('CoopJoinAddress', "Enter an address", OnAddressClicked).SetPosition(BOX_X + 40, RowY + 10);
+	Spawn(class'UIButton', self).InitButton('CoopJoinCancel', "Cancel", OnCancelClicked).SetPosition(BOX_X + 340, RowY + 10);
+	`log("join screen: recent hosts" @ Shown.Length $ ":" @ Logged,, 'CoopMenu');
+}
+
+// "Ann - 192.168.1.20:7778 - last joined 2026-11-29"
+static function string HostLabel(CoopGuestMemory.RecentHost Entry)
+{
+	return (Entry.HostName != "" ? Entry.HostName $ " - " : "") $ (Entry.bSteam ? "Steam" : Entry.Host $ ":" $ Entry.Port)
+		$ " - last joined " $ Entry.JoinedOn;
+}
+
+simulated function OnHostClicked(UIButton Button)
+{
+	local int i;
+
+	i = HostButtons.Find(Button);
+	if (i == INDEX_NONE)
+	{
+		return;
+	}
+	CloseScreen();
+	`log("join: recent host" @ i @ HostLabel(Shown[i]),, 'CoopMenu');
+	class'CoopLink'.static.GuestConnect(Shown[i].Host, Shown[i].Port, Shown[i].bSteam);
+}
+
+simulated function OnAddressClicked(UIButton Button)
+{
+	CloseScreen();
+	class'CoopMenu'.static.OpenAddressDialog();
+}
+
+simulated function OnCancelClicked(UIButton Button)
+{
+	CloseScreen();
+}
+
+simulated function bool OnUnrealCommand(int cmd, int arg)
+{
+	if (CheckInputIsReleaseOrDirectionRepeat(cmd, arg)
+		&& (cmd == class'UIUtilities_Input'.const.FXS_KEY_ESCAPE || cmd == class'UIUtilities_Input'.const.FXS_BUTTON_B
+			|| cmd == class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN))
+	{
+		CloseScreen();
+		return true;
+	}
+	return super.OnUnrealCommand(cmd, arg);
+}
+
+defaultproperties
+{
+	InputState = eInputState_Consume;
+	bConsumeMouseEvents = true;
+	// the main menu a guest comes back to plays the shell's intro cinematic, which hides screens without this
+	bShowDuringCinematic = true;
+}

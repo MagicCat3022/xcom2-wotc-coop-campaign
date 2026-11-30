@@ -336,11 +336,8 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 	default.GuestHost = Host;
 	default.GuestPort = Port;
 	default.bGuestSteam = bSteam;
-	if (default.WantSlot <= 0)
-	{
-		// a new game process joining a host it played with before: ask for the same player slot (its soldiers)
-		default.WantSlot = class'CoopGuestMemory'.static.SlotFor(Host, Port);
-	}
+	// the slot this guest had with this host (its soldiers), 0 for a host it never joined
+	default.WantSlot = class'CoopGuestMemory'.static.SlotFor(Host, Port);
 	class'CoopJoin'.static.Init();
 	// a first join retries like a reconnect (the host's server may not be open yet; before 2026-11-15 a failed
 	// first attempt left the guest on the main menu for good)
@@ -501,7 +498,7 @@ static function GuestJoined(int Slot)
 	default.WantSlot = Slot;
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_JOINING, "the host took us back");
 	`log("guest: playing as player" @ Slot,, 'CoopLink');
-	class'CoopGuestMemory'.static.Remember(default.GuestHost, default.GuestPort, Slot);
+	class'CoopGuestMemory'.static.Remember(default.GuestHost, default.GuestPort, Slot, default.bGuestSteam);
 }
 
 // ---------------------------------------------------------------- timer (CoopLinkTimer, every second)

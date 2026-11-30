@@ -1,7 +1,11 @@
 """Joining a co-op campaign with two copies: A hosts, B joins as guest 1."""
+import re
+
 import pytest
 
+from coopkit.lab import BASE_PORT, PORT_STEP
 from coopkit.runner import Scenario
+from tests.test_endgame import collect_shots
 from tests.test_mission import LAUNCH
 from tests.test_strategy import GUEST, HOST
 
@@ -74,3 +78,36 @@ def test_joinmismatch_mixed(play):
         "C": ["event ReceiveHistory", "entering Avenger"],
     }, match={"A": [refused_with_mod], "C": [refused_with_mod]},
         also=[] if received == 1 else [f"B: received {received} histories, not 1"])
+
+
+# a run of three or four copies leases both pairs: "{port}" is pair 0's port, and pair 1's is free for a second host
+SECOND_HOST_PORT = BASE_PORT + PORT_STEP
+JOINED = re.compile(r"partner joined: player slot \d+ \(wanted \d+\)")
+
+
+def test_recenthosts(play):
+    # One guest process joins two hosts in turn and asks each for the slot it had there. B joins A (player 1), goes back
+    # to the main menu and joins C as the player 2 it remembers there, goes back again and opens Join co-op: it lists
+    # C, then A, with the host's name (@shot). A click on A joins A, and B asks A for player 1. Both campaigns have
+    # three players, so A would give B the player 2 it played at C if B asked for it.
+    c = SECOND_HOST_PORT
+    result = play(Scenario({
+        "A": HOST[:3] + ["0.01|@players 3", "1|@waitconn", "1|@waitloaded 1", "1|@waitguests 0", "1|@waitloaded 2",
+                         "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["2|@mainmenu", f"5|@remember 127.0.0.1 {c} 2", f"1|@connect 127.0.0.1 {c}", "1|@waitstrategy",
+                      "2|@mainmenu", "6|@clickui CoopJoinButton", "3|@shot", "1|@clickui CoopRecentHost1",
+                      "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
+        "C": ["2|@newcampaign", "1|@waitstrategy", f"1|@hostcoop {c}", "0.01|@players 3", "1|@waitconn 900",
+              "1|@waitloaded 1", "1|@histinfo"],
+    }, apart=("C",), timeout=1500))
+    print(f"screenshots: {collect_shots(result)}")
+    joins_a = JOINED.findall(result.logs.get("A", ""))
+    result.check({
+        "B": ["mainmenu: exit to the main menu accepted", "clickui CoopRecentHost1", "join: recent host 1",
+              f"recent hosts: joined 127.0.0.1:{c}", "entering Avenger as mirror"],
+        "C": ["partner joined: player slot 2 (wanted 2)"],
+    }, match={
+        "B": [rf"join screen: recent hosts \d+: \S.* - 127\.0\.0\.1:{c} - last joined \d{{4}}-\d\d-\d\d"
+              rf" / \S.* - 127\.0\.0\.1:{BASE_PORT} - last joined \d{{4}}-\d\d-\d\d"],
+    }, also=[] if joins_a[-1:] == ["partner joined: player slot 1 (wanted 1)"]
+        else [f"A: B's last join was {joins_a[-1:]}, not player slot 1 (wanted 1)"])
