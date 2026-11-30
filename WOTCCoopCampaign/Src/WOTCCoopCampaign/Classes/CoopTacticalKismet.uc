@@ -8,12 +8,21 @@
 //           0 (host 4) (run 20261128-102321-test_missiontimer_coop).
 //           The machine that hands the turn over sends, ahead of the switch: every kismet int, float, bool and
 //           game-state object variable, every event's trigger count and enabled flag, and every gate's open
-//           flag. The receiver applies them before it begins its turn. Both machines load the same maps, and the
-//           objects sorted by a key line up; a count and a key-length sum check that. The key is the object's path
-//           name, except for a parcel the game streams in as a copy of its map: that level's name carries an
-//           instance number each process counts for itself (lg_Factory_03_153 on the host, lg_Factory_03_259 on
-//           a guest, run 20261129-190949-test_kismetrelay; a host that loaded a mid-mission save has two-digit
-//           ones), so the key names such a level by its map and its offset on the plot.
+//           flag. The receiver applies them before it begins its turn. Each object travels with the CRC of its
+//           key and the CRC of its level's key, and the receiver sets each object it holds with the same key.
+//           The key is the object's path name, except for a parcel the game streams in as a copy of its map: that
+//           level's name carries an instance number each process counts for itself (lg_Factory_03_153 on the
+//           host, lg_Factory_03_259 on a guest, run 20261129-190949-test_kismetrelay; a host that loaded a
+//           mid-mission save has two-digit ones), so the key names such a level by its map and its offset on the
+//           plot.
+//           The two machines do not hold the same levels. The machine that creates a unit streams in its
+//           character's cinematic maps (XComGameState_Unit.PostCreateInit): the host's @dropunit ChosenWarlock
+//           brought CIN_XP_ChosenAssassin and CIN_XP_ChosenWarlock, 178 objects the guest did not hold (run
+//           20261129-210204-test_effects_guest). The host builds the evac zone's blueprint level when it
+//           visualizes the zone's placement (X2Actor_EvacZone.InitEvacZone): on a Chosen ambush BP_Evac_Zone, 14
+//           objects, which the guest, watching from a later frame, did not hold (run
+//           20261129-210201-test_ambush_guestclock). The objects of a level only one machine holds keep their
+//           own state; an object without a match in a level both machines hold is logged as not applied.
 //           Not carried, counted and named by class in the "kismet state sent" line: latent actions still
 //           running when the turn passes (SeqAct_Latent: their actors live on the sender's map), object
 //           variables holding actors other than units (map actors, pawns), and state kept inside other actions
@@ -21,25 +30,35 @@
 //---------------------------------------------------------------------------------------
 class CoopTacticalKismet extends Object config(CoopCampaign);
 
-const CHUNK = 200;    // values per remote command
+const CHUNK = 200;    // ints per remote command
 
 struct KismetObject
 {
 	var string Key;
+	var string Level;      // the key of the object's level
+	var int Code;          // CRC of Key
+	var int LevelCode;     // CRC of Level
 	var SequenceObject Object;
 };
 
-var config array<int> Incoming;      // receiver: values of the transfer so far
-var config int IncomingTotal;        // receiver: values the transfer has in all
-var config int IncomingObjects, IncomingCheck;
-
-function int SortByKey(KismetObject A, KismetObject B)
+// What a receiver did with the sender's objects
+struct KismetMatch
 {
-	return A.Key < B.Key ? 1 : -1;
-}
+	var int Applied;              // objects both machines hold: set to the sender's value
+	var int Changed;              // int and bool variables whose value that changed
+	var int SenderOnly;           // the sender's objects in levels this machine does not hold
+	var int SenderOnlyLevels;
+	var string LocalOnlyLevels;   // levels the sender does not hold
+	var int Unmatched;            // objects in levels both machines hold, without a match on the other or
+	                              // sharing their code with another object
+	var string UnmatchedLevels;
+};
 
-// The kismet objects whose state travels, in an order both machines share.
-function array<KismetObject> Collect()
+var config array<int> Incoming;      // receiver: the transfer so far, three ints per object (Pack)
+var config int IncomingTotal;        // receiver: ints the transfer has in all
+
+// The kismet objects whose state travels, keyed.
+static function array<KismetObject> Collect()
 {
 	local array<SequenceObject> All, Found;
 	local array<KismetObject> Empty;
@@ -82,11 +101,13 @@ function array<KismetObject> Collect()
 			LevelKeys.AddItem(LevelKey(Streaming.LoadedLevel.Name, Streaming.Offset));
 		}
 	}
-	return Order(All, Levels, LevelKeys);
+	return KeyObjects(All, Levels, LevelKeys);
 }
 
-// Objects sorted by key. LevelKeys[i] stands for Levels[i]'s path name in the key of each object inside that level.
-function array<KismetObject> Order(array<SequenceObject> Objects, array<Object> Levels, array<string> LevelKeys)
+// LevelKeys[i] stands for Levels[i]'s path name in the key of each object inside that level; an object in no such
+// level belongs to its package.
+static function array<KismetObject> KeyObjects(array<SequenceObject> Objects, array<Object> Levels,
+	array<string> LevelKeys)
 {
 	local array<KismetObject> Keyed;
 	local KismetObject Item;
@@ -98,18 +119,21 @@ function array<KismetObject> Order(array<SequenceObject> Objects, array<Object> 
 	{
 		Item.Object = Entry;
 		Item.Key = PathName(Entry);
+		Item.Level = Left(Item.Key, InStr(Item.Key, "."));
 		for (Holder = Entry.Outer; Holder != none; Holder = Holder.Outer)
 		{
 			Index = Levels.Find(Holder);
 			if (Index != INDEX_NONE)
 			{
 				Item.Key = LevelKeys[Index] $ Mid(Item.Key, Len(PathName(Holder)));
+				Item.Level = LevelKeys[Index];
 				break;
 			}
 		}
+		Item.Code = class'XComEngine'.static.GetStringCRC(Item.Key);
+		Item.LevelCode = class'XComEngine'.static.GetStringCRC(Item.Level);
 		Keyed.AddItem(Item);
 	}
-	Keyed.Sort(SortByKey);
 	return Keyed;
 }
 
@@ -127,18 +151,6 @@ static function string LevelKey(name LevelName, vector Offset)
 		Map = Left(Map, Cut);
 	}
 	return Map $ "@" $ Round(Offset.X) $ "," $ Round(Offset.Y) $ "," $ Round(Offset.Z);
-}
-
-static function int KeyCheck(array<KismetObject> Objects)
-{
-	local KismetObject Item;
-	local int Sum;
-
-	foreach Objects(Item)
-	{
-		Sum += Len(Item.Key);    // the sort lines the keys up; the sum checks both have the same ones
-	}
-	return Sum;
 }
 
 // A game-state object by its id, a unit's visualizer by -(its unit's id) - 1; 0 = none, -1 = an object that
@@ -160,56 +172,200 @@ static function int ObjectCode(Object Value)
 	return -1;
 }
 
+// An object's state as one int; an event's is its trigger count times two plus its enabled flag
+static function int ValueOf(SequenceObject Entry)
+{
+	if (SeqVar_Int(Entry) != none)
+	{
+		return SeqVar_Int(Entry).IntValue;
+	}
+	if (SeqVar_Float(Entry) != none)
+	{
+		return Round(SeqVar_Float(Entry).FloatValue * 1000.0f);
+	}
+	if (SeqVar_Bool(Entry) != none)
+	{
+		return SeqVar_Bool(Entry).bValue;
+	}
+	if (SeqVar_Object(Entry) != none)
+	{
+		return ObjectCode(SeqVar_Object(Entry).GetObjectValue());
+	}
+	if (SeqAct_Gate(Entry) != none)
+	{
+		return SeqAct_Gate(Entry).bOpen ? 1 : 0;
+	}
+	return SequenceEvent(Entry).TriggerCount * 2 + (SequenceEvent(Entry).bEnabled ? 1 : 0);
+}
+
+// Sets an object's state from ValueOf's int; 1 when an int or bool variable changed
+static function int SetValue(SequenceObject Entry, int Value)
+{
+	local int Changed;
+
+	if (SeqVar_Int(Entry) != none)
+	{
+		Changed = SeqVar_Int(Entry).IntValue != Value ? 1 : 0;
+		SeqVar_Int(Entry).IntValue = Value;
+	}
+	else if (SeqVar_Float(Entry) != none)
+	{
+		SeqVar_Float(Entry).FloatValue = Value / 1000.0f;
+	}
+	else if (SeqVar_Bool(Entry) != none)
+	{
+		Changed = SeqVar_Bool(Entry).bValue != Value ? 1 : 0;
+		SeqVar_Bool(Entry).bValue = Value;
+	}
+	else if (SeqVar_Object(Entry) != none)
+	{
+		if (Value == 0)
+		{
+			SeqVar_Object(Entry).SetObjectValue(none);
+		}
+		else if (Value > 0)
+		{
+			SeqVar_Object(Entry).SetObjectValue(`XCOMHISTORY.GetGameStateForObjectID(Value));
+		}
+		else if (Value < -1)
+		{
+			SeqVar_Object(Entry).SetObjectValue(`XCOMHISTORY.GetVisualizer(-Value - 1));
+		}
+	}
+	else if (SeqAct_Gate(Entry) != none)
+	{
+		SeqAct_Gate(Entry).bOpen = Value != 0;
+	}
+	else
+	{
+		SequenceEvent(Entry).TriggerCount = Value >> 1;
+		SequenceEvent(Entry).bEnabled = (Value & 1) != 0;
+	}
+	return Changed;
+}
+
+// The transfer: each object's code, level code and value
+static function array<int> Pack(array<KismetObject> Objects)
+{
+	local array<int> Packed;
+	local KismetObject Item;
+
+	foreach Objects(Item)
+	{
+		Packed.AddItem(Item.Code);
+		Packed.AddItem(Item.LevelCode);
+		Packed.AddItem(ValueOf(Item.Object));
+	}
+	return Packed;
+}
+
+static function AddName(out string Names, string Name)
+{
+	if (InStr(" " $ Names $ " ", " " $ Name $ " ") == INDEX_NONE)
+	{
+		Names = Names == "" ? Name : Names @ Name;
+	}
+}
+
+// Sets each object of Local (Collect) whose code the sender packed (Pack) to the sender's value. Objects are found by
+// code (Find), not by walking two sorted lists: Sort with a script delegate leaves an array of a few hundred objects
+// out of order. A code two objects share, on either machine, applies to neither.
+static function KismetMatch Match(array<KismetObject> Local, array<int> Packed)
+{
+	local KismetMatch Result;
+	local array<int> SenderCodes, SenderLevels, LocalLevels, Shared;
+	local array<string> LocalLevelNames;
+	local int i, Index;
+
+	for (i = 0; i < Packed.Length; i += 3)
+	{
+		SenderCodes.AddItem(Packed[i]);
+		if (SenderCodes.Find(Packed[i]) != SenderCodes.Length - 1)
+		{
+			Shared.AddItem(Packed[i]);
+		}
+		if (SenderLevels.Find(Packed[i + 1]) == INDEX_NONE)
+		{
+			SenderLevels.AddItem(Packed[i + 1]);
+		}
+	}
+	for (i = 0; i < Local.Length; i++)
+	{
+		if (Local.Find('Code', Local[i].Code) != i)
+		{
+			Shared.AddItem(Local[i].Code);
+		}
+		if (LocalLevels.Find(Local[i].LevelCode) == INDEX_NONE)
+		{
+			LocalLevels.AddItem(Local[i].LevelCode);
+			LocalLevelNames.AddItem(Local[i].Level);
+			if (SenderLevels.Find(Local[i].LevelCode) == INDEX_NONE)
+			{
+				AddName(Result.LocalOnlyLevels, Local[i].Level);
+			}
+		}
+	}
+	for (i = 0; i < SenderLevels.Length; i++)
+	{
+		Result.SenderOnlyLevels += LocalLevels.Find(SenderLevels[i]) == INDEX_NONE ? 1 : 0;
+	}
+	// the sender's objects
+	for (i = 0; i < SenderCodes.Length; i++)
+	{
+		Index = Shared.Find(SenderCodes[i]) == INDEX_NONE ? Local.Find('Code', SenderCodes[i]) : INDEX_NONE;
+		if (Index != INDEX_NONE)
+		{
+			Result.Changed += SetValue(Local[Index].Object, Packed[3 * i + 2]);
+			Result.Applied++;
+			continue;
+		}
+		Index = LocalLevels.Find(Packed[3 * i + 1]);
+		if (Index != INDEX_NONE)
+		{
+			Result.Unmatched++;
+			AddName(Result.UnmatchedLevels, LocalLevelNames[Index]);
+		}
+		else
+		{
+			Result.SenderOnly++;
+		}
+	}
+	// this machine's objects without a match, in levels the sender holds
+	for (i = 0; i < Local.Length; i++)
+	{
+		if ((SenderCodes.Find(Local[i].Code) == INDEX_NONE || Shared.Find(Local[i].Code) != INDEX_NONE)
+			&& SenderLevels.Find(Local[i].LevelCode) != INDEX_NONE)
+		{
+			Result.Unmatched++;
+			AddName(Result.UnmatchedLevels, Local[i].Level);
+		}
+	}
+	return Result;
+}
+
 static function Send()
 {
-	local CoopTacticalKismet Kismet;
 	local array<KismetObject> Objects;
 	local KismetObject Item;
-	local array<int> Values;
+	local array<int> Packed;
 	local array<byte> Params;
 	local SequenceObject Entry;
 	local array<SequenceObject> Latent;
 	local int Offset, i, Actors, Running;
 	local string ActorClasses, LatentClasses;
 
-	Kismet = new class'CoopTacticalKismet';
 	ActorClasses = "";
-	Objects = Kismet.Collect();
+	Objects = Collect();
+	Packed = Pack(Objects);
 	foreach Objects(Item)
 	{
-		Entry = Item.Object;
-		if (SeqVar_Int(Entry) != none)
+		if (SeqVar_Object(Item.Object) != none && ObjectCode(SeqVar_Object(Item.Object).GetObjectValue()) == -1)
 		{
-			Values.AddItem(SeqVar_Int(Entry).IntValue);
-		}
-		else if (SeqVar_Float(Entry) != none)
-		{
-			Values.AddItem(Round(SeqVar_Float(Entry).FloatValue * 1000.0f));
-		}
-		else if (SeqVar_Bool(Entry) != none)
-		{
-			Values.AddItem(SeqVar_Bool(Entry).bValue);
-		}
-		else if (SeqVar_Object(Entry) != none)
-		{
-			Values.AddItem(ObjectCode(SeqVar_Object(Entry).GetObjectValue()));
-			if (Values[Values.Length - 1] == -1)
+			Actors++;
+			if (InStr(ActorClasses, " " $ SeqVar_Object(Item.Object).GetObjectValue().Class.Name $ " ") == INDEX_NONE)
 			{
-				Actors++;
-				if (InStr(ActorClasses, " " $ SeqVar_Object(Entry).GetObjectValue().Class.Name $ " ") == INDEX_NONE)
-				{
-					ActorClasses $= " " $ SeqVar_Object(Entry).GetObjectValue().Class.Name $ " ";
-				}
+				ActorClasses $= " " $ SeqVar_Object(Item.Object).GetObjectValue().Class.Name $ " ";
 			}
-		}
-		else if (SeqAct_Gate(Entry) != none)
-		{
-			Values.AddItem(SeqAct_Gate(Entry).bOpen ? 1 : 0);
-		}
-		else
-		{
-			Values.AddItem(SequenceEvent(Entry).TriggerCount);
-			Values.AddItem(SequenceEvent(Entry).bEnabled ? 1 : 0);
 		}
 	}
 	class'WorldInfo'.static.GetWorldInfo().GetGameSequence().FindSeqObjectsByClass(class'SeqAct_Latent', true, Latent);
@@ -221,32 +377,28 @@ static function Send()
 			LatentClasses $= " " $ Entry.Class.Name;
 		}
 	}
-	for (Offset = 0; Offset < Values.Length || Offset == 0; Offset += CHUNK)
+	for (Offset = 0; Offset < Packed.Length || Offset == 0; Offset += CHUNK)
 	{
 		Params.Length = 0;
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Values.Length, Params);
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Objects.Length, Params);
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(KeyCheck(Objects), Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Packed.Length, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Offset, Params);
-		for (i = Offset; i < Min(Values.Length, Offset + CHUNK); ++i)
+		for (i = Offset; i < Min(Packed.Length, Offset + CHUNK); ++i)
 		{
-			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Values[i], Params);
+			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Packed[i], Params);
 		}
 		`XCOMNETMANAGER.SendRemoteCommand("CoopKismet", Params);
 	}
-	`log("kismet state sent:" @ Objects.Length @ "objects," @ Values.Length @ "values; not carried:" @ Actors
+	`log("kismet state sent:" @ Objects.Length @ "objects; not carried:" @ Actors
 		@ "object variables holding other actors (" $ Repl(ActorClasses, "  ", " ") $ ")," @ Running
 		@ "latent actions running (" $ LatentClasses @ ")",, 'CoopHandoff');
 }
 
-// "CoopKismet"(total, objects, key check, offset, values...): applied once every chunk is in.
+// "CoopKismet"(total, offset, ints...): applied once every chunk is in.
 static function Receive(array<byte> Params)
 {
 	local int Total, Offset, i;
 
 	Total = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
-	default.IncomingObjects = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
-	default.IncomingCheck = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
 	Offset = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
 	if (Offset == 0)
 	{
@@ -265,64 +417,16 @@ static function Receive(array<byte> Params)
 
 static function Apply()
 {
-	local array<KismetObject> Objects;
-	local KismetObject Item;
-	local SequenceObject Entry;
-	local CoopTacticalKismet Kismet;
-	local int i, Code, Changed;
+	local KismetMatch Result;
 
-	Kismet = new class'CoopTacticalKismet';
-	Objects = Kismet.Collect();
-	if (Objects.Length != default.IncomingObjects || KeyCheck(Objects) != default.IncomingCheck)
+	Result = Match(Collect(), default.Incoming);
+	`log("kismet state applied:" @ Result.Applied @ "of the sender's" @ default.Incoming.Length / 3 @ "objects,"
+		@ Result.Changed @ "int and bool variables changed;" @ Result.SenderOnly @ "objects in" @ Result.SenderOnlyLevels
+		@ "levels only the sender holds; levels only this machine holds: [" $ Result.LocalOnlyLevels $ "]",, 'CoopHandoff');
+	if (Result.Unmatched > 0)
 	{
-		`log("WARNING kismet state not applied: this map has" @ Objects.Length @ "objects (key check" @ KeyCheck(Objects)
-			$ "), the sender's has" @ default.IncomingObjects @ "(" $ default.IncomingCheck $ ")",, 'CoopHandoff');
-		default.Incoming.Length = 0;
-		return;
+		`log("WARNING kismet state not applied to" @ Result.Unmatched @ "objects in levels both machines hold: ["
+			$ Result.UnmatchedLevels $ "]",, 'CoopHandoff');
 	}
-	foreach Objects(Item)
-	{
-		Entry = Item.Object;
-		if (SeqVar_Int(Entry) != none)
-		{
-			Changed += SeqVar_Int(Entry).IntValue != default.Incoming[i] ? 1 : 0;
-			SeqVar_Int(Entry).IntValue = default.Incoming[i++];
-		}
-		else if (SeqVar_Float(Entry) != none)
-		{
-			SeqVar_Float(Entry).FloatValue = default.Incoming[i++] / 1000.0f;
-		}
-		else if (SeqVar_Bool(Entry) != none)
-		{
-			Changed += SeqVar_Bool(Entry).bValue != default.Incoming[i] ? 1 : 0;
-			SeqVar_Bool(Entry).bValue = default.Incoming[i++];
-		}
-		else if (SeqVar_Object(Entry) != none)
-		{
-			Code = default.Incoming[i++];
-			if (Code == 0)
-			{
-				SeqVar_Object(Entry).SetObjectValue(none);
-			}
-			else if (Code > 0)
-			{
-				SeqVar_Object(Entry).SetObjectValue(`XCOMHISTORY.GetGameStateForObjectID(Code));
-			}
-			else if (Code < -1)
-			{
-				SeqVar_Object(Entry).SetObjectValue(`XCOMHISTORY.GetVisualizer(-Code - 1));
-			}
-		}
-		else if (SeqAct_Gate(Entry) != none)
-		{
-			SeqAct_Gate(Entry).bOpen = default.Incoming[i++] != 0;
-		}
-		else
-		{
-			SequenceEvent(Entry).TriggerCount = default.Incoming[i++];
-			SequenceEvent(Entry).bEnabled = default.Incoming[i++] != 0;
-		}
-	}
-	`log("kismet state applied:" @ Objects.Length @ "objects," @ i @ "values," @ Changed @ "int and bool variables changed",, 'CoopHandoff');
 	default.Incoming.Length = 0;
 }
