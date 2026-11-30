@@ -238,7 +238,7 @@ def test_guide_avenger_hud(play):
         r"shot: drawn CoopChatButton on UIAvengerHUD: Chat"))
     arrives = shot.problems(result, "B", "control-arrives", shows=(
         r"shot: drawn CoopToastText on CoopHUDScreen: You have control", label + "Control: you",
-        rows + r"PLAYER 2 .*\(you\) +connected +has control"))
+        rows + r".* / PLAYER 2 .*\(you\) +connected +has control"))
     deferred = shot.problems(result, "A", "control-deferred", shows=(
         label + r".+ hands over control after closing their screen",), hides=(r"shot: drawn CoopBatonAsk ",))
     asked = shot.problems(result, "B", "control-asked", shows=(label + r".+ takes control when you close this screen",))
