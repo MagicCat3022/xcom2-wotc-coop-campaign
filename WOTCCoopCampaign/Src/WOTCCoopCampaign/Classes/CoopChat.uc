@@ -80,9 +80,20 @@ static function Show(int Slot, string Text)
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
 	if (Pres != none)
 	{
-		Pres.Notify("<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'>"
-			$ class'CoopRoster'.static.DisplayName(Slot) $ ":" @ Text $ "</font>");
+		Pres.Notify(Html(class'CoopUnitFlag'.static.OwnerColor(Slot), class'CoopRoster'.static.DisplayName(Slot), Text));
 	}
+}
+
+// The notice is Flash HTML: the name and the text are escaped, so "<" and "&" show as typed and a line cannot
+// change the markup around it.
+static function string Html(string Color, string Name, string Text)
+{
+	return "<font color='#" $ Color $ "'>" $ Escape(Name) $ ":" @ Escape(Text) $ "</font>";
+}
+
+static function string Escape(string Text)
+{
+	return Repl(Repl(Repl(Text, "&", "&amp;"), "<", "&lt;"), ">", "&gt;");
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
