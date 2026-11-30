@@ -36,6 +36,8 @@ var config array<int> RelayAckSlots;      // host: a guest's partial history was
 var config int PendingSwitchSlot;      // host: a guest's "CoopSwitchTurn" waiting until the relay is acknowledged (-1 = none)
 var config int PendingSwitchInitiative, PendingSwitchIndex, PendingSwitchFlags;   // the rest of that switch
 var config string HeldSend;            // host: "campaign" or "mission" waiting for CoopJoin.AllConnectionsApproved ("" = none)
+var config int TestAckHoldSeconds;    // test hook (@holdack): the next partial history's ack waits this long
+var config int HeldAckDueAt;          // wall clock that held ack goes out (CoopMissionLoading.ClockSeconds; 0 = none)
 
 static function Init()
 {
@@ -448,6 +450,17 @@ static function SendHistoryAck()
 	`XCOMNETMANAGER.SendRemoteCommand("CoopHistoryAck", Params);
 }
 
+// CoopLink.Tick: a partial history's ack held by the test hook goes out once due.
+static function SendHeldAck()
+{
+	if (default.HeldAckDueAt != 0 && class'CoopDropWait'.static.Since(default.HeldAckDueAt) >= 0)
+	{
+		default.HeldAckDueAt = 0;
+		`log("test: the held partial history ack goes out",, 'CoopHandoff');
+		SendHistoryAck();
+	}
+}
+
 // Host: every guest has the relayed frames; pass on the guest-to-guest switch that waited for them.
 static function ForwardPendingSwitch(string Why)
 {
@@ -524,7 +537,16 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 		return;
 	}
 	`log("partial history received frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
-	SendHistoryAck();
+	if (default.TestAckHoldSeconds > 0)
+	{
+		default.HeldAckDueAt = Max(1, class'CoopMissionLoading'.static.ClockSeconds() + default.TestAckHoldSeconds);
+		`log("test: holding the partial history ack" @ default.TestAckHoldSeconds @ "s (TestAckHoldSeconds)",, 'CoopHandoff');
+		default.TestAckHoldSeconds = 0;
+	}
+	else
+	{
+		SendHistoryAck();
+	}
 	class'CoopListenerRepair'.static.RepairAll("partial history");
 	if (class'CoopSession'.static.InTactical())
 	{

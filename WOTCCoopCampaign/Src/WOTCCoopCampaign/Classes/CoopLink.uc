@@ -557,6 +557,7 @@ static function Tick()
 		class'CoopTacticalNet'.static.HostSendCampaign();
 	}
 	class'CoopTacticalNet'.static.SendHeld();
+	class'CoopTacticalNet'.static.SendHeldAck();
 	class'CoopResync'.static.Tick();
 	if (class'CoopTacticalNet'.default.bRelayPending)
 	{

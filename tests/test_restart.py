@@ -189,24 +189,27 @@ def test_dropwait_takeover(play):
     # As in test_dropwait_rejoin the guest dies in its own first turn and starts again. While it is back but still
     # loads the mission ("<name> is loading the mission"), the host presses Take over now (@shot before and after):
     # the host plays the guest's group in round 1 (its @groups: runBy=0), the turn does not go to the loading guest,
-    # and the guest, once it watches the mission, gets its group back in round 2.
+    # and the guest, once it watches the mission, gets its group back in round 2. The restarted guest holds its ack of
+    # that hand-over 6 s (@holdack), so the host shows "Handing the turn to <name>..." (@shot).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
                                      "1|@waitline is loading the mission", "0.5|@shot",
                                      "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", "0.5|@shot",
                                      "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3",
-                                     "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+                                     "2|@endturn", "1|@waitline Handing the turn to", "0.5|@shot", "1|@waitmyturn",
+                                     "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
-              "1|@waitfp 600", "1|@histinfo"],
+        "B": ["1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups",
+              "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {collect_shots(result)}")
     result.check({
         "A": ["Take over now pressed", "player 1: the host pressed Take over now after",
               "player 1 is away: the host takes over initiative", "resumed unit actions at initiative",
-              "s soldiers until"],
-        "B": ["switch turn received: taking over initiative", "turn banner: YOUR TURN (player 1)"],
+              "s soldiers until", "status line: Handing the turn to"],
+        "B": ["switch turn received: taking over initiative", "turn banner: YOUR TURN (player 1)",
+              "test: holding the partial history ack 6 s"],
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
                "B": ["Accessed None 'PRES'", "Your turn restarts"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0)], "B": [GUEST_GROUP_ACTIVE.format(1)]})

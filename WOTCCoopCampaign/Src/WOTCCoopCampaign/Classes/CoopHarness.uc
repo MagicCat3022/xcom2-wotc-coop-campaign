@@ -668,6 +668,13 @@ function RunHarnessCommand(string Cmd)
 		class'CoopLink'.default.ReconnectSeconds = float(Mid(Cmd, 17));
 		`log("reconnectseconds" @ int(class'CoopLink'.default.ReconnectSeconds),, 'CoopHarness');
 	}
+	else if (Left(Cmd, 8) ~= "holdack ")
+	{
+		// "@holdack 6": the next partial history's ack waits 6 s, so the sender's hand-over lasts that long
+		// (CoopTacticalNet.TestAckHoldSeconds)
+		class'CoopTacticalNet'.default.TestAckHoldSeconds = int(Mid(Cmd, 8));
+		`log("holdack" @ class'CoopTacticalNet'.default.TestAckHoldSeconds,, 'CoopHarness');
+	}
 	else if (Left(Cmd, 9) ~= "waitline ")
 	{
 		// the status line (CoopStatusLine) contains this text (any case)
