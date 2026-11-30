@@ -112,6 +112,32 @@ static function array<int> Ints(int A, optional int B = -999, optional int C = -
 	return Values;
 }
 
+// A remote command's parameters: one int, as the sender's AddCommandParam_Int writes it
+static function array<byte> IntParam(int Value)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Value, Params);
+	return Params;
+}
+
+function ExpectText(string What, string Actual, string Part)
+{
+	Expect(InStr(Actual, Part) != INDEX_NONE, What $ ": \"" $ Actual $ "\", expected it to contain \"" $ Part $ "\"");
+}
+
+// The toasts queued since the test cleared CoopRoster.Toasts, joined with " | "
+static function string Toasts()
+{
+	local string Out, Text;
+
+	foreach class'CoopRoster'.default.Toasts(Text)
+	{
+		Out $= (Out == "" ? "" : " | ") $ Text;
+	}
+	return Out;
+}
+
 function ExpectStr(string What, string Actual, string Expected)
 {
 	Expect(Actual == Expected, What $ ": \"" $ Actual $ "\", expected \"" $ Expected $ "\"");
@@ -128,6 +154,64 @@ static function string HostLabels(array<CoopGuestMemory.RecentHost> Hosts)
 		Out $= (i > 0 ? " / " : "") $ class'CoopJoinScreen'.static.HostLabel(Hosts[i]);
 	}
 	return Out;
+}
+
+// The host in a mission, no guest connected, no wait. Default settings: ReconnectSeconds 600, WaitForGuestsSeconds 120.
+static function HostInMission()
+{
+	class'CoopLink'.default.GuestHost = "";
+	class'CoopRole'.default.LocalSlotOverride = -1;
+	class'CoopLink'.default.bMissionRunning = true;
+	class'CoopLink'.default.bCampaignWait = false;
+	class'CoopLink'.default.bReopenAfterReturn = false;
+	class'CoopLink'.default.ReconnectSeconds = 600;
+	class'CoopLink'.default.WaitForGuestsSeconds = 120;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRoster'.default.LoadingFlags.Length = 0;
+	class'CoopRoster'.default.PlayerNames.Length = 0;
+	class'CoopRoster'.default.Toasts.Length = 0;
+	class'CoopTacticalNet'.default.MissionAckSlots.Length = 0;
+	class'CoopTacticalNet'.default.CampaignAckSlots.Length = 0;
+	class'CoopTacticalNet'.default.RelayAckSlots.Length = 0;
+	class'CoopStatusLine'.default.bTransferSave = false;
+	class'CoopDropWait'.static.Reset();
+}
+
+// CoopRole's roll call, which no connected guest answers, then CoopLink's tick
+static function RollCallUnanswered()
+{
+	class'CoopRole'.default.RollToken = 1;
+	class'CoopRole'.default.RollReplies.Length = 0;
+	class'CoopRole'.static.RollCallDone();
+	class'CoopDropWait'.static.Tick();
+}
+
+// The host in a mission with guest Slot watching it (its "CoopWatching" is in), then that guest's connection closes.
+static function DropGuestInMission(int Slot)
+{
+	local CoopDropWait Listener;
+
+	HostInMission();
+	class'CoopRole'.default.ConnectedSlots = Ints(Slot);
+	Listener = new class'CoopDropWait';
+	Listener.OnRemoteCommand("CoopWatching", IntParam(Slot));
+	RollCallUnanswered();
+}
+
+// The host on the Avenger: no guest's batch merged in this process, no save written yet, no guest connected, the
+// baton at rest, an Avenger autosave at most every 60 s
+static function HostAutosaveIdle()
+{
+	class'CoopAutosaveMgr'.default.AvengerAutosaveSeconds = 60;
+	class'CoopAutosaveMgr'.default.GuestMerges = 0;
+	class'CoopAutosaveMgr'.default.SavedMerges = 0;
+	class'CoopAutosaveMgr'.default.SavingMerges = 0;
+	class'CoopAutosaveMgr'.default.AutosavedAt = 0;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopSession'.default.bRequestSent = false;
+	class'CoopSession'.default.bGrantPending = false;
+	class'CoopSession'.default.bGrantAfterFlush = false;
+	class'CoopSession'.default.GrantUnacked = 0;
 }
 
 // A guest got a slot from Host and then reached its campaign on Day

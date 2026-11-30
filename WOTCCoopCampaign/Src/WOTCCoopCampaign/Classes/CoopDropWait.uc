@@ -1,0 +1,644 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopDropWait.uc
+//  PURPOSE: Host, in a mission: which guest plays its own soldiers, and the wait for a guest who is away.
+//           Two waits. The launch wait: from the host's map load (a mission build, a transfer to the next map, a
+//           loaded save) or a guest's join, until that guest watches the mission; it lasts
+//           CoopLink.WaitForGuestsSeconds, and a guest who leaves before it watched the mission keeps only the rest of it.
+//           The drop wait: a guest who watched this mission ("CoopWatching" arrived) and whose connection closes
+//           (CoopRole's roll call); it lasts CoopLink.ReconnectSeconds, and the host can end it at once (Take over now,
+//           CoopHUDScreen). While a guest is awaited its group's turn waits for it (CoopTacticalRuleset:
+//           TurnPhase_CoopAwait, or the turn it dropped in, which the host keeps watching); the other groups and the
+//           aliens play on until that turn comes. A wait ends when the guest watches the mission again: it is
+//           connected, its map is loaded ("CoopLoaded") and its ruleset watches the turns ("CoopWatching"). A guest
+//           that only reconnected or acknowledged the mission history is still loading, and a turn handed to it then
+//           would arrive before its ruleset can take it. A wait that runs out, or Take over now, leaves that guest's
+//           soldiers to the host until the guest watches the mission again.
+//           A guest that drops again before it watches the mission again keeps the rest of the wait it has: a game that
+//           dies on every load attempt does not restart the drop wait's deadline. A guest that reconnects after its
+//           wait ended gets the launch wait, as any guest joining the running mission.
+//           The host sends the waits to the guests ("CoopAwayState") and tells everyone what happened to a turn
+//           ("CoopDropNote"). CoopStatusLine shows the waits; CoopRoster shows an awaited guest as reconnecting.
+//           A plain Object; the state lives in class defaults (they survive map changes).
+//---------------------------------------------------------------------------------------
+class CoopDropWait extends Object config(CoopCampaign);
+
+const MAX_PLAYERS = 4;
+const RESEND_SECONDS = 5;
+const SEEN_SECONDS = 15;     // guest: a wait state older than this is the host's last word before it left
+
+const PHASE_RECONNECTING = 1;    // drop wait, the guest's connection is closed
+const PHASE_LOADING = 2;         // drop wait, connected, the mission is not loaded and watched yet
+const PHASE_LAUNCH = 3;          // launch wait
+
+const KIND_LAUNCH = 1;
+const KIND_DROP = 2;
+
+const NOTE_TURN_LOST = 1;        // the guest dropped in its own turn: the turn starts again from the hand-over
+const NOTE_TURN_RESTARTS = 2;    // that guest is back: its turn starts again now
+const NOTE_TAKEN = 3;            // the host pressed Take over now
+const NOTE_TIMEOUT = 4;          // the drop wait reached its time limit
+const NOTE_LAUNCH_TIMEOUT = 5;   // the launch wait reached its time limit
+
+var config bool bInited;
+// host, by slot
+var config array<int> AwaitUntil;    // wall clock (CoopMissionLoading.ClockSeconds) the wait ends; 0 = not awaited
+var config array<int> AwaySince;     // wall clock the guest went away
+var config array<int> AwaitLimit;    // seconds the wait lasts in all
+var config array<int> AwaitKind;     // KIND_LAUNCH or KIND_DROP
+var config array<int> Watching;      // 1 once the guest's ruleset watches this mission ("CoopWatching")
+var config int HostTurnSlot;         // the guest whose group the host plays right now (-1 = none): it stays the host's turn
+var config string LastSent;
+var config int SentAt;
+// guest: the host's waits as last received
+var config array<int> SeenSlots, SeenPhases, SeenLeft, SeenAway;
+var config int SeenAt;
+
+static function Init()
+{
+	local CoopDropWait Listener;
+
+	if (default.bInited)
+	{
+		return;
+	}
+	default.bInited = true;
+	default.HostTurnSlot = -1;
+	Listener = new class'CoopDropWait';
+	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
+}
+
+static function int Clock()
+{
+	return class'CoopMissionLoading'.static.ClockSeconds();
+}
+
+// Seconds from the wall clock At to now (past midnight too).
+static function int Since(int At)
+{
+	local int Seconds;
+
+	Seconds = Clock() - At;
+	if (Seconds < -43200)
+	{
+		Seconds += 86400;
+	}
+	else if (Seconds > 43200)
+	{
+		Seconds -= 86400;
+	}
+	return Seconds;
+}
+
+static function string MinSec(int Seconds)
+{
+	Seconds = Max(0, Seconds);
+	return (Seconds / 60) $ ":" $ (Seconds % 60 < 10 ? "0" : "") $ (Seconds % 60);
+}
+
+static function Arrays()
+{
+	if (default.AwaitUntil.Length < MAX_PLAYERS)
+	{
+		default.AwaitUntil.Length = MAX_PLAYERS;
+		default.AwaySince.Length = MAX_PLAYERS;
+		default.AwaitLimit.Length = MAX_PLAYERS;
+		default.AwaitKind.Length = MAX_PLAYERS;
+		default.Watching.Length = MAX_PLAYERS;
+	}
+}
+
+static function bool ValidSlot(int Slot)
+{
+	return Slot > class'XComGameState_CoopCampaign'.const.SLOT_HOST && Slot < MAX_PLAYERS;
+}
+
+static function bool IsAwaited(int Slot)
+{
+	return ValidSlot(Slot) && Slot < default.AwaitUntil.Length && default.AwaitUntil[Slot] != 0;
+}
+
+static function bool AnyAwaited()
+{
+	local int Slot;
+
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (IsAwaited(Slot))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+static function bool InDropWait(int Slot)
+{
+	return IsAwaited(Slot) && default.AwaitKind[Slot] == KIND_DROP;
+}
+
+static function int SecondsLeft(int Slot)
+{
+	return Max(0, -Since(default.AwaitUntil[Slot]));
+}
+
+// Host: the guest watches this mission: connected, its map loaded ("CoopLoaded" after its "CoopLoading") and its
+// ruleset watching the turns ("CoopWatching").
+static function bool IsReady(int Slot)
+{
+	if (!ValidSlot(Slot) || class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+	{
+		return false;
+	}
+	if (Slot >= default.Watching.Length || default.Watching[Slot] == 0)
+	{
+		return false;
+	}
+	return Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0;
+}
+
+static function int Phase(int Slot)
+{
+	if (default.AwaitKind[Slot] == KIND_LAUNCH)
+	{
+		return PHASE_LAUNCH;
+	}
+	if (class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+	{
+		return PHASE_RECONNECTING;
+	}
+	return PHASE_LOADING;
+}
+
+// Host: the guest of this slot plays its soldiers. In a mission: while it watches the mission, and while its group
+// waits for it; not in a turn the host has begun for that guest's group. A guest that is connected but still loads
+// the mission does not play once its wait is over: the host plays its group until it watches. Elsewhere: while it is
+// connected.
+static function bool GuestPlays(int Slot)
+{
+	if (!class'CoopLink'.default.bMissionRunning)
+	{
+		return class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE;
+	}
+	if (Slot == default.HostTurnSlot)
+	{
+		return false;
+	}
+	return IsAwaited(Slot) || IsReady(Slot);
+}
+
+static function Await(int Slot, int Seconds, int Kind, string Why)
+{
+	if (!ValidSlot(Slot))
+	{
+		return;
+	}
+	Arrays();
+	default.AwaitUntil[Slot] = Clock() + Max(1, Seconds);
+	if (default.AwaitUntil[Slot] >= 86400)
+	{
+		default.AwaitUntil[Slot] -= 86400;    // the wall clock passes midnight first
+	}
+	if (default.AwaitUntil[Slot] == 0)
+	{
+		default.AwaitUntil[Slot] = 86400 - 1;
+	}
+	default.AwaySince[Slot] = Clock();
+	default.AwaitLimit[Slot] = Max(1, Seconds);
+	default.AwaitKind[Slot] = Kind;
+	default.Watching[Slot] = 0;
+	`log("player" @ Slot @ Why $ ": its soldiers wait for it up to" @ MinSec(Seconds),, 'CoopDropWait');
+}
+
+// CoopRole.RollCallDone, host: a guest's connection closed. True when its soldiers wait for it. A guest that watched
+// this mission gets the drop wait. One that had not watched it since its last wait keeps the rest of that wait (a
+// launch wait, or a drop wait it drops again in while it loads), and no more.
+static function bool GuestLeft(int Slot)
+{
+	local bool bWasWatching;
+
+	if (!ValidSlot(Slot))
+	{
+		return false;
+	}
+	Arrays();
+	bWasWatching = default.Watching[Slot] != 0;
+	default.Watching[Slot] = 0;
+	if (!class'CoopLink'.default.bMissionRunning || class'CoopRoster'.static.GuestSide())
+	{
+		return false;
+	}
+	if (bWasWatching)
+	{
+		Await(Slot, int(class'CoopLink'.default.ReconnectSeconds), KIND_DROP, "left the mission");
+		return true;
+	}
+	if (InDropWait(Slot))
+	{
+		`log("player" @ Slot @ "left again before it watched the mission: its soldiers wait for it the rest of the drop wait,"
+			@ MinSec(SecondsLeft(Slot)),, 'CoopDropWait');
+		return true;
+	}
+	if (IsAwaited(Slot))
+	{
+		`log("player" @ Slot @ "left before it loaded the mission: its soldiers wait for it the rest of the launch wait,"
+			@ MinSec(SecondsLeft(Slot)),, 'CoopDropWait');
+		return true;
+	}
+	return false;
+}
+
+// Host (CoopRole.SlotConnected): a game took this slot. It watches the mission only once it says so; in a mission its
+// soldiers wait for it until then (a guest coming back is awaited already).
+static function SlotJoined(int Slot)
+{
+	if (!ValidSlot(Slot) || class'CoopRoster'.static.GuestSide())
+	{
+		return;
+	}
+	Arrays();
+	default.Watching[Slot] = 0;
+	if (class'CoopLink'.default.bMissionRunning && !IsAwaited(Slot))
+	{
+		Await(Slot, int(class'CoopLink'.default.WaitForGuestsSeconds), KIND_LAUNCH, "joined the running mission");
+	}
+}
+
+// CoopLink, host: the mission's map is up and the server open; these guests have yet to load the mission.
+static function AwaitMissionGuests(array<int> Slots, int Seconds)
+{
+	local int Slot;
+
+	foreach Slots(Slot)
+	{
+		Await(Slot, Seconds, KIND_LAUNCH, "has to load the mission");
+	}
+}
+
+// CoopLink, host: the connection closes for a mission's build or its return, or a game was loaded; nobody waits on
+// this map any more, and no guest has loaded the next one yet.
+static function Reset()
+{
+	local int Slot;
+
+	Arrays();
+	for (Slot = 0; Slot < MAX_PLAYERS; Slot++)
+	{
+		default.AwaitUntil[Slot] = 0;
+		default.Watching[Slot] = 0;
+	}
+	default.HostTurnSlot = -1;
+	default.LastSent = "";
+}
+
+// Host: the guest is back and watches the mission.
+static function EndWait(int Slot)
+{
+	default.AwaitUntil[Slot] = 0;
+	`log("player" @ Slot @ "is back and has loaded the mission after" @ MinSec(Since(default.AwaySince[Slot])) $ ": it plays its soldiers again",, 'CoopDropWait');
+	WaitEnded(Slot);
+}
+
+// CoopLink.HostLoadedGame, host: a save made inside a mission was loaded. Its guests reconnect and load the mission;
+// the guests whose groups are in the turn order are awaited.
+static function AwaitSoldierOwners(int Seconds)
+{
+	local XComGameState_BattleData BattleData;
+	local StateObjectReference Ref;
+	local array<int> Slots;
+	local int Slot;
+
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
+	if (BattleData == none)
+	{
+		return;
+	}
+	foreach BattleData.PlayerTurnOrder(Ref)
+	{
+		Slot = class'CoopTactical'.static.GuestOfInitiative(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID));
+		if (ValidSlot(Slot) && Slots.Find(Slot) == INDEX_NONE)
+		{
+			Slots.AddItem(Slot);
+		}
+	}
+	AwaitMissionGuests(Slots, Seconds);
+}
+
+// Host: the host plays the guest's soldiers until the guest watches the mission again (Take over now, or the wait's
+// time limit).
+static function TakeOver(int Slot, int Kind)
+{
+	if (!IsAwaited(Slot))
+	{
+		return;
+	}
+	default.AwaitUntil[Slot] = 0;
+	if (Kind == NOTE_TIMEOUT)
+	{
+		`log("player" @ Slot @ "did not come back in" @ MinSec(default.AwaitLimit[Slot]) $ ": the host plays its soldiers until it is back",, 'CoopDropWait');
+	}
+	else if (Kind == NOTE_LAUNCH_TIMEOUT)
+	{
+		`log("player" @ Slot @ "did not load the mission in" @ MinSec(default.AwaitLimit[Slot]) $ ": the host plays its soldiers until it is back",, 'CoopDropWait');
+	}
+	else
+	{
+		`log("player" @ Slot $ ": the host pressed Take over now after" @ MinSec(Since(default.AwaySince[Slot])) $ "; the host plays its soldiers until it is back",, 'CoopDropWait');
+	}
+	Note(Kind, Slot);
+	WaitEnded(Slot);
+}
+
+// The Take over now button (CoopHUDScreen): every drop wait.
+static function TakeOverAll()
+{
+	local int Slot;
+
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (InDropWait(Slot))
+		{
+			TakeOver(Slot, NOTE_TAKEN);
+		}
+	}
+	Broadcast(true);
+}
+
+static function WaitEnded(int Slot)
+{
+	local CoopTacticalRuleset Rules;
+
+	Rules = class'CoopSession'.static.InTactical() ? CoopTacticalRuleset(`TACTICALRULES) : none;
+	if (Rules != none)
+	{
+		Rules.OnDropWaitEnded(Slot);
+	}
+}
+
+// CoopLink.Tick, every second: a wait ends when its guest is ready or at its time limit; the guests hear the waits.
+static function Tick()
+{
+	local int Slot;
+
+	if (class'CoopRoster'.static.GuestSide())
+	{
+		return;
+	}
+	if (!class'CoopLink'.default.bMissionRunning)
+	{
+		if (AnyAwaited())
+		{
+			Reset();
+		}
+		return;
+	}
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (!IsAwaited(Slot))
+		{
+			continue;
+		}
+		if (IsReady(Slot))
+		{
+			EndWait(Slot);
+		}
+		else if (Since(default.AwaitUntil[Slot]) >= 0)
+		{
+			if (default.AwaitKind[Slot] == KIND_DROP)
+			{
+				TakeOver(Slot, NOTE_TIMEOUT);
+			}
+			else
+			{
+				TakeOver(Slot, NOTE_LAUNCH_TIMEOUT);
+			}
+		}
+	}
+	Broadcast(false);
+}
+
+// Host: "slot:phase:secondsLeft:secondsAway" per awaited guest, joined with '|'.
+static function string Encode(bool bTimes)
+{
+	local string S;
+	local int Slot;
+
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (IsAwaited(Slot))
+		{
+			S $= (S == "" ? "" : "|") $ Slot $ ":" $ Phase(Slot);
+			if (bTimes)
+			{
+				S $= ":" $ SecondsLeft(Slot) $ ":" $ Since(default.AwaySince[Slot]);
+			}
+		}
+	}
+	return S;
+}
+
+static function Broadcast(bool bNow)
+{
+	local array<byte> Params;
+	local string Shape;
+
+	if (!class'CoopSession'.static.IsConnected())
+	{
+		return;
+	}
+	Shape = Encode(false);
+	if (!bNow && Shape == default.LastSent && (Shape == "" || Since(default.SentAt) < RESEND_SECONDS))
+	{
+		return;
+	}
+	default.LastSent = Shape;
+	default.SentAt = Clock();
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Encode(true), Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopAwayState", Params);
+}
+
+// Host: tell every machine (this one too) what happened to a guest's turn or soldiers.
+static function Note(int Kind, int Slot)
+{
+	local array<byte> Params;
+
+	ShowNote(Kind, Slot);
+	if (class'CoopSession'.static.IsConnected())
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
+		`XCOMNETMANAGER.SendRemoteCommand("CoopDropNote", Params);
+	}
+}
+
+static function ShowNote(int Kind, int Slot)
+{
+	local string Name;
+	local bool bMine, bHost;
+
+	Name = class'CoopRoster'.static.DisplayName(Slot);
+	bMine = Slot == class'CoopRoster'.static.MySlot();
+	bHost = !class'CoopRoster'.static.GuestSide();
+	if (Kind == NOTE_TURN_LOST && !bMine)
+	{
+		class'CoopRoster'.static.Toast(Name $ "'s turn restarts from its start: moves made before the disconnect were lost");
+	}
+	else if (Kind == NOTE_TURN_RESTARTS && bMine)
+	{
+		class'CoopRoster'.static.Toast("Your turn restarts from its start: moves made before the disconnect were lost");
+	}
+	else if (Kind == NOTE_TAKEN && !bMine)
+	{
+		class'CoopRoster'.static.Toast((bHost ? "You play " : "The host plays ") $ Name $ "'s soldiers until " $ Name $ " is back");
+	}
+	else if (Kind == NOTE_TIMEOUT && !bMine)
+	{
+		class'CoopRoster'.static.Toast(Name @ "did not come back in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+	}
+	else if (Kind == NOTE_LAUNCH_TIMEOUT && !bMine)
+	{
+		class'CoopRoster'.static.Toast(Name @ "did not load the mission in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+	}
+}
+
+// Guest: its ruleset watches the mission it loaded (CoopTacticalRuleset.PerformingReplay).
+static function SendWatching()
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopWatching", Params);
+	`log("told the host: watching the mission",, 'CoopDropWait');
+}
+
+function OnRemoteCommand(string Command, array<byte> RawParams)
+{
+	local array<string> Entries, Parts;
+	local array<int> WasReconnecting;
+	local string Entry;
+	local int Slot, Kind, i;
+
+	if (Command == "CoopWatching")
+	{
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (!class'CoopRoster'.static.GuestSide() && ValidSlot(Slot))
+		{
+			Arrays();
+			default.Watching[Slot] = 1;
+			`log("player" @ Slot @ "watches the mission",, 'CoopDropWait');
+		}
+	}
+	else if (Command == "CoopDropNote")
+	{
+		Kind = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (class'CoopRoster'.static.GuestSide())
+		{
+			ShowNote(Kind, Slot);
+		}
+	}
+	else if (Command == "CoopAwayState" && class'CoopRoster'.static.GuestSide())
+	{
+		for (i = 0; i < default.SeenSlots.Length && i < default.SeenPhases.Length; i++)
+		{
+			if (default.SeenPhases[i] == PHASE_RECONNECTING)
+			{
+				WasReconnecting.AddItem(default.SeenSlots[i]);
+			}
+		}
+		default.SeenSlots.Length = 0;
+		default.SeenPhases.Length = 0;
+		default.SeenLeft.Length = 0;
+		default.SeenAway.Length = 0;
+		default.SeenAt = Clock();
+		ParseStringIntoArray(class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams), Entries, "|", true);
+		foreach Entries(Entry)
+		{
+			ParseStringIntoArray(Entry, Parts, ":", false);
+			if (Parts.Length >= 4)
+			{
+				default.SeenSlots.AddItem(int(Parts[0]));
+				default.SeenPhases.AddItem(int(Parts[1]));
+				default.SeenLeft.AddItem(int(Parts[2]));
+				default.SeenAway.AddItem(int(Parts[3]));
+				// another guest's connection to the host closed
+				if (int(Parts[1]) == PHASE_RECONNECTING && WasReconnecting.Find(int(Parts[0])) == INDEX_NONE
+					&& int(Parts[0]) != class'CoopRoster'.static.MySlot())
+				{
+					class'CoopPresence'.static.PlayerLeft(int(Parts[0]));
+				}
+			}
+		}
+	}
+}
+
+// What this machine shows of the waits: one line per guest someone waits for.
+static function string Lines()
+{
+	local string S;
+	local int Slot, i, Elapsed;
+
+	if (!class'CoopRoster'.static.GuestSide())
+	{
+		if (!class'CoopLink'.default.bMissionRunning)
+		{
+			return "";
+		}
+		for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+		{
+			if (IsAwaited(Slot))
+			{
+				S $= (S == "" ? "" : "<br/>") $ Line(Slot, Phase(Slot), SecondsLeft(Slot), Since(default.AwaySince[Slot]), true);
+			}
+		}
+		return S;
+	}
+	Elapsed = Since(default.SeenAt);
+	if (Elapsed > SEEN_SECONDS || !class'CoopSession'.static.IsConnected())
+	{
+		return "";
+	}
+	for (i = 0; i < default.SeenSlots.Length; i++)
+	{
+		if (default.SeenSlots[i] != class'CoopRoster'.static.MySlot())
+		{
+			S $= (S == "" ? "" : "<br/>") $ Line(default.SeenSlots[i], default.SeenPhases[i], default.SeenLeft[i] - Elapsed, default.SeenAway[i] + Elapsed, false);
+		}
+	}
+	return S;
+}
+
+static function string Line(int Slot, int WaitPhase, int TimeLeft, int Away, bool bHost)
+{
+	local string Name, Deadline;
+
+	Name = class'CoopRoster'.static.DisplayName(Slot);
+	Deadline = (bHost ? "You take over in" : "The host takes over in") @ MinSec(TimeLeft) $ ".";
+	if (WaitPhase == PHASE_LAUNCH)
+	{
+		return "Waiting for" @ Name @ "(loading)" @ MinSec(TimeLeft);
+	}
+	if (WaitPhase == PHASE_RECONNECTING)
+	{
+		return "Waiting for" @ Name @ "to reconnect (away" @ MinSec(Away) $ ")." @ Deadline;
+	}
+	return Name @ "is loading the mission (away" @ MinSec(Away) $ ")." @ Deadline;
+}
+
+// The host's Take over now button is up while a drop wait runs.
+static function bool ShowTakeOver()
+{
+	local int Slot;
+
+	if (class'CoopRoster'.static.GuestSide() || !class'CoopLink'.default.bMissionRunning || !class'CoopSession'.static.InTactical())
+	{
+		return false;
+	}
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (InDropWait(Slot))
+		{
+			return true;
+		}
+	}
+	return false;
+}

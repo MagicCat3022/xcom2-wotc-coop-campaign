@@ -30,6 +30,7 @@ var config float StepDueAt;
 var name WaitKind;
 var int WaitArg;
 var float WaitLeft;
+var string WaitText;   // @waitline, @waittoast
 
 // @netwatch: queue logging
 var float NetWatchLeft;
@@ -355,6 +356,14 @@ function PollWait()
 	{
 		bMet = class'CoopResync'.default.Finished >= WaitArg;
 	}
+	else if (WaitKind == 'Line')
+	{
+		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) != INDEX_NONE;
+	}
+	else if (WaitKind == 'Toast')
+	{
+		bMet = InStr(Locs(class'CoopHUDScreen'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -652,6 +661,32 @@ function RunHarnessCommand(string Cmd)
 		// the port "Host co-op" and hosting again after a load use (CoopLink.DefaultPort)
 		class'CoopLink'.default.DefaultPort = int(Mid(Cmd, 5));
 		`log("port" @ class'CoopLink'.default.DefaultPort,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 17) ~= "reconnectseconds ")
+	{
+		// how long a guest keeps reconnecting to its host, and how long a guest's soldiers wait for it in a
+		// mission (CoopLink.ReconnectSeconds)
+		class'CoopLink'.default.ReconnectSeconds = float(Mid(Cmd, 17));
+		`log("reconnectseconds" @ int(class'CoopLink'.default.ReconnectSeconds),, 'CoopHarness');
+	}
+	else if (Left(Cmd, 8) ~= "holdack ")
+	{
+		// "@holdack 6": the next partial history's ack waits 6 s, so the sender's hand-over lasts that long
+		// (CoopTacticalNet.TestAckHoldSeconds)
+		class'CoopTacticalNet'.default.TestAckHoldSeconds = int(Mid(Cmd, 8));
+		`log("holdack" @ class'CoopTacticalNet'.default.TestAckHoldSeconds,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 9) ~= "waitline ")
+	{
+		// the status line (CoopStatusLine) contains this text (any case)
+		WaitText = Mid(Cmd, 9);
+		StartWait('Line', 0);
+	}
+	else if (Left(Cmd, 10) ~= "waittoast ")
+	{
+		// the toast on screen (CoopHUDScreen) contains this text (any case)
+		WaitText = Mid(Cmd, 10);
+		StartWait('Toast', 0);
 	}
 	else if (Left(Cmd, 9) ~= "remember ")
 	{

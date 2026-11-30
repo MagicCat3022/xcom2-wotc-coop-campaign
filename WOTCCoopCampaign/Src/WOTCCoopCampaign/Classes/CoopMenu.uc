@@ -214,15 +214,25 @@ static function string StatusText()
 	local int Slot;
 	local string S;
 
-	if (class'CoopRole'.static.IsGuest())
-	{
-		return class'CoopRole'.default.AssignedSlot > 0
-			? "Co-op: player" @ (class'CoopRole'.default.AssignedSlot + 1) $ ", connected to the host"
-			: "Co-op: joining the host...";
-	}
+	// before IsGuest: each reconnect attempt opens a client connection for a moment. No countdown here: the panel logs
+	// each new text, and the loading overlay (CoopLoadingScreen) shows the time left.
 	if (class'CoopLink'.default.bReconnecting)
 	{
-		return "Co-op: the host is busy (building a mission or loading) - reconnecting...";
+		if (class'CoopMissionLoading'.default.bHostLeft)
+		{
+			return "Co-op: the host left. Reconnecting...";
+		}
+		return "Co-op: the host is building a mission or loading. Reconnecting...";
+	}
+	if (class'CoopRole'.static.IsGuest())
+	{
+		if (class'CoopRole'.default.AssignedSlot <= 0)
+		{
+			return "Co-op: joining the host...";
+		}
+		S = class'CoopStatusLine'.static.Progress();
+		return "Co-op: player" @ (class'CoopRole'.default.AssignedSlot + 1) $ ", connected to the host"
+			$ (S == "" ? "" : ". Receiving the host's game: " $ S);
 	}
 	if (IsHosting())
 	{

@@ -4,8 +4,8 @@
 //           The host (no client connection) is slot 0. A guest learns its slot from the
 //           host ("CoopSlotFor", CoopJoin's hello handshake); until then it counts as slot 1.
 //           LocalSlotOverride (XComCoopCampaign.ini, or @asslot) forces a slot for tests.
-//           Host side: ConnectedSlots lists the guests currently connected; the soldiers of a
-//           guest who is not connected are controlled by the host (ControllerOf).
+//           Host side: ConnectedSlots lists the guests currently connected; who plays a guest's soldiers
+//           is the guest or the host (ControllerOf, CoopDropWait).
 //           Host side: which engine connections are players' (IsStranger, DropStrangers).
 //---------------------------------------------------------------------------------------
 class CoopRole extends Object config(CoopCampaign);
@@ -157,6 +157,7 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 	{
 		default.ConnectedSlots.AddItem(Slot);
 	}
+	class'CoopDropWait'.static.SlotJoined(Slot);
 	if (ConnectionIdx >= 0)
 	{
 		while (default.ConnectionSlots.Length <= ConnectionIdx)
@@ -240,7 +241,15 @@ static function RollCallDone()
 	foreach Gone(Slot)
 	{
 		default.ConnectedSlots.RemoveItem(Slot);
-		`log("guest slot" @ Slot @ "disconnected; the host controls its soldiers",, 'CoopRole');
+		if (class'CoopDropWait'.static.GuestLeft(Slot))
+		{
+			`log("guest slot" @ Slot @ "disconnected; its soldiers wait for it in the mission",, 'CoopRole');
+		}
+		else
+		{
+			`log("guest slot" @ Slot @ "disconnected; the host controls its soldiers",, 'CoopRole');
+		}
+		class'CoopPresence'.static.PlayerLeft(Slot);
 		class'CoopTacticalNet'.static.OnGuestGone(Slot);
 		if (class'CoopSession'.static.InTactical() && CoopTacticalRuleset(`TACTICALRULES) != none)
 		{
@@ -273,21 +282,16 @@ static function ConnectionClosedByIndex(int ConnectionIdx)
 	}
 }
 
-// Host view: is this player slot played by someone right now?
-static function bool IsSlotPlayed(int Slot)
-{
-	return Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST || default.ConnectedSlots.Find(Slot) != INDEX_NONE;
-}
-
-// Who gives orders to a soldier owned by Owner: the owner, or the host while that guest is away.
-// On a guest machine the host's connection list is unknown, so a guest controls exactly its own slot.
+// Who gives orders to a soldier owned by Owner: the owner, or the host while that guest does not play
+// (CoopDropWait.GuestPlays). On a guest machine the host's connection list is unknown, so a guest controls
+// exactly its own slot.
 static function int ControllerOf(int UnitOwner)
 {
-	if (UnitOwner < 0)
+	if (UnitOwner <= class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 	{
 		return class'XComGameState_CoopCampaign'.const.SLOT_HOST;
 	}
-	if (IsHost() && !IsSlotPlayed(UnitOwner))
+	if (IsHost() && !class'CoopDropWait'.static.GuestPlays(UnitOwner))
 	{
 		return class'XComGameState_CoopCampaign'.const.SLOT_HOST;
 	}
