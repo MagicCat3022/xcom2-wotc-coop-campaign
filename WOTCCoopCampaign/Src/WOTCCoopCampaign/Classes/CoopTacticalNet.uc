@@ -14,7 +14,8 @@
 //             "CoopHistoryAck" -> ruleset.OnHistoryAck(); "CoopSwitchTurn"(slot, initiative, index, flags) -> ruleset.OnSwitchTurn
 //           3-4 players (guests connect only to the host): the host waits for every guest's mission ack,
 //           forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
-//           after every guest acknowledged the forwarded frames; the host plays the group of a guest that has left.
+//           after every guest acknowledged the forwarded frames (a guest outside the mission with
+//           "CoopMissionHistoryAck"); the host plays the group of a guest that has left.
 //           Whole and relayed histories leave through CoopHistoryPacer, which hands a large one to the
 //           connection in batches ("CoopHistoryMark" / "CoopHistoryMarkAck").
 //---------------------------------------------------------------------------------------
@@ -700,7 +701,22 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	if (Command == "CoopMissionHistoryAck")
 	{
-		if (!class'CoopRole'.static.IsGuest() && TakeAck(default.MissionAckSlots, Slot))
+		if (class'CoopRole'.static.IsGuest())
+		{
+			return;
+		}
+		// A guest outside the mission (one that rejoined and has not loaded the map yet) acknowledges every whole
+		// history this way, a relay too. Acks come in the order of the sends: the mission send that awaits this guest
+		// takes its ack first, a relay the next one.
+		if (default.MissionAckSlots.Find(Slot) == INDEX_NONE && default.RelayAckSlots.Find(Slot) != INDEX_NONE)
+		{
+			if (TakeAck(default.RelayAckSlots, Slot))
+			{
+				ForwardPendingSwitch("relay acknowledged");
+			}
+			return;
+		}
+		if (TakeAck(default.MissionAckSlots, Slot))
 		{
 			Send("CoopLoadMission");
 			`log("guest has the mission history: telling it to load the map",, 'CoopHandoff');
