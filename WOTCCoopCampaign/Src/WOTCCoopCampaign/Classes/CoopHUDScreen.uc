@@ -27,12 +27,14 @@ const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
 const TOAST_Y = 190;
+const TOAST_Y_MISSION = 360;   // under the turn banner, the presence line and the wait box
 const TOAST_SECONDS = 4.0;
 
 var UIBGBox BG, ToastBG, SquadBG;
 var UIText Header, Rows, ToastText, MarkerText, UnitTag, SquadText;
 var string SquadShown, ToastNow;
 var UIPanel MarkerDot;
+var UIPanel ToastPanel;
 var string Shown, LineShown, MarkerShown;
 var float ToastUntil, FeedUntil;
 var string FeedShown;
@@ -70,6 +72,8 @@ static function Ensure()
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
+	local UIPanel ToastHolder;
+
 	super.InitScreen(InitController, InitMovie, InitName);
 	BG = Spawn(class'UIBGBox', self);
 	BG.InitBG('CoopHUDBox', 0, 0, PANEL_W, 80, eUIState_Normal);
@@ -86,14 +90,15 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Rows.SetPosition(PANEL_X + 12, PANEL_Y + 34);
 	Rows.SetWidth(PANEL_W - 24);
 
-	ToastBG = Spawn(class'UIBGBox', self);
-	ToastBG.InitBG('CoopToastBox', 0, 0, TOAST_W, 50, eUIState_Highlight);
-	ToastBG.AnchorTopCenter();
-	ToastBG.SetPosition(-TOAST_W / 2, TOAST_Y);
-	ToastText = Spawn(class'UIText', self);
+	ToastHolder = Spawn(class'UIPanel', self).InitPanel('CoopToastHolder');
+	ToastHolder.AnchorTopCenter();
+	ToastHolder.SetY(class'CoopSession'.static.InTactical() ? TOAST_Y_MISSION : TOAST_Y);
+	ToastPanel = Spawn(class'UIPanel', ToastHolder).InitPanel('CoopToastPanel');
+	ToastBG = Spawn(class'UIBGBox', ToastPanel);
+	ToastBG.InitBG('CoopToastBox', -TOAST_W / 2, 0, TOAST_W, 50, eUIState_Highlight);
+	ToastText = Spawn(class'UIText', ToastPanel);
 	ToastText.InitText('CoopToastText', "");
-	ToastText.AnchorTopCenter();
-	ToastText.SetPosition(-TOAST_W / 2, TOAST_Y + 9);
+	ToastText.SetPosition(-TOAST_W / 2, 9);
 	ToastText.SetWidth(TOAST_W);
 
 	if (class'CoopSession'.static.InTactical())
@@ -122,8 +127,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	WaitPanel = Spawn(class'CoopWaitPanel', self).InitWait();
 
 	ShowPanel(false);
-	ToastBG.Hide();
-	ToastText.Hide();
+	ToastPanel.Hide();
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
 	if (class'CoopSession'.static.InTactical())
@@ -444,35 +448,37 @@ simulated function ShowStatus()
 	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
 }
 
+// One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh.
 simulated function ShowNextToast()
 {
 	local string Text;
 	local bool bLong;
+	local int W;
 
 	if (ToastUntil > 0 && WorldInfo.RealTimeSeconds < ToastUntil)
 	{
 		return;
 	}
+	if (ToastUntil > 0)
+	{
+		ToastUntil = 0;
+		class'CoopMotion'.static.SlideOut(ToastPanel);
+		return;
+	}
 	if (class'CoopRoster'.default.Toasts.Length == 0)
 	{
-		if (ToastUntil > 0)
-		{
-			ToastUntil = 0;
-			ToastBG.Hide();
-			ToastText.Hide();
-		}
 		return;
 	}
 	Text = class'CoopRoster'.default.Toasts[0];
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
 	bLong = Len(Text) > TOAST_LONG_CHARS;
-	ToastBG.SetSize(bLong ? TOAST_W_LONG : TOAST_W, 50);
-	ToastBG.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y);
-	ToastText.SetWidth(bLong ? TOAST_W_LONG : TOAST_W);
-	ToastText.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y + (bLong ? 12 : 9));
+	W = bLong ? TOAST_W_LONG : TOAST_W;
+	ToastBG.SetSize(W, 50);
+	ToastBG.SetX(-W / 2);
+	ToastText.SetWidth(W);
+	ToastText.SetPosition(-W / 2, bLong ? 12 : 9);
 	ToastText.SetHTMLText("<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ Text $ "</b></font></p>");
-	ToastBG.Show();
-	ToastText.Show();
+	class'CoopMotion'.static.SlideIn(ToastPanel);
 	ToastUntil = WorldInfo.RealTimeSeconds + TOAST_SECONDS;
 	ToastNow = Text;
 	`log("toast shown:" @ Text,, 'CoopHUD');
