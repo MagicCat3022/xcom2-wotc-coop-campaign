@@ -53,7 +53,8 @@ def events(text: str) -> list[dict]:
 class Scenario:
     """steps: copy tag -> "delay|command" lines ("{port}" becomes the lease's host port).
     rejoin: copy tag -> steps for a second process of that copy. Once the first process logs "done" it is
-    killed without a clean disconnect (like a crash), and the second one starts with these steps.
+    killed without a clean disconnect (like a crash), and the second one starts with these steps (once the copy's
+    start_after line is there, if it has one: the line holds back the start, not the kill).
     restart: copy tag -> steps for a second process of that copy, started once the first one has exited by
     itself (its last step is "@quit"). "{saved}" in them becomes the file of the save the first process made last
     ("@loadfile {saved}"): the Load screen's time order (@loadnewest) has minutes only, and a save made in the same
@@ -414,6 +415,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
             # running process once it is done, "restart" waits for it to exit, "first" starts the copy)
             second = {tag: (steps, "rejoin") for tag, steps in scenario.rejoin.items()}
+            killed: set[str] = set()    # rejoin copies whose first process the runner has killed
             second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
@@ -423,8 +425,11 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                 stop_on_failure()
                 for tag, (steps, how) in list(second.items()):
                     c = copies[tag]
+                    if how == "rejoin" and tag not in killed and any(e["event"] == "done" for e in events(game.read_log(c))):
+                        game.stop(procs[tag])
+                        killed.add(tag)
                     if how == "rejoin":
-                        due = any(e["event"] == "done" for e in events(game.read_log(c)))
+                        due = tag in killed
                     elif how == "restart":
                         due = procs[tag].poll() is not None
                     else:

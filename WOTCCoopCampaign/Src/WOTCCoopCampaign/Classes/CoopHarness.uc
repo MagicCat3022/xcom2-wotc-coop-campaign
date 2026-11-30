@@ -46,6 +46,9 @@ var config string SavedFile;
 // @waitturn: the game had ended this copy's turn before the wait saw it; the @endturn after it ends nothing
 var bool bTurnOver;
 
+// @endturn: the initiative (group) whose turn this copy ended
+var int EndTurnInitiative;
+
 // index of the step running now
 var int CurrentStep;
 
@@ -284,8 +287,10 @@ function PollWait()
 	{
 		// PerformEndTurn returns false and does nothing while an action is still being shown (a Chosen's Corrupt,
 		// corruptguest 2026-11-17): the host's next @waitmyturn then returned at once and its turn count ran ahead
-		// of the game. Ask again every 3 s until this machine's turn is over.
-		bMet = !IsMyXComTurn();
+		// of the game. Ask again every 3 s until the group whose turn this step ended is no longer active. The next
+		// group can be this machine's too, a guest's group the host plays while that guest is away: its turn is the
+		// next @endturn's to end.
+		bMet = !IsMyXComTurn() || `TACTICALRULES.CachedUnitActionInitiativeRef.ObjectID != EndTurnInitiative;
 		if (!bMet && int(WaitLeft) % 3 == 0)
 		{
 			`log("endturn retry result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
@@ -410,6 +415,7 @@ function RunHarnessCommand(string Cmd)
 	if (Cmd ~= "endturn" && IsMyXComTurn())
 	{
 		// end the turn, then wait until it is really over (see 'EndTurn' in PollWait)
+		EndTurnInitiative = `TACTICALRULES.CachedUnitActionInitiativeRef.ObjectID;
 		`log("endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopExp');
 		StartWait('EndTurn', 0);
 		WaitLeft = 60.0f;
