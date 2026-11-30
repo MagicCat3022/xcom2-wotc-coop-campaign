@@ -117,13 +117,18 @@ at the top right of the Avenger. The campaign becomes a co-op campaign, and the 
 </figure>
 <p>The hosting dialog shows "Waiting for players" until somebody joins, then who joined. It has one line for each
 kind of address your friends can enter. <span class="ui">Copy address</span> puts the address on the clipboard.
-<span class="ui">Close</span> closes the dialog; the game keeps hosting. The button then reads
-<span class="ui">Host address</span> and opens the dialog again. For one friend on Steam, see
+<span class="ui">Close</span> closes the dialog; the game keeps hosting. For one friend on Steam, see
 <a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the Invite a Steam friend button">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the buttons Copy address, Invite a Steam friend and Close">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. On the test PC the same-network address belongs to
-  a WSL adapter, so its line also points to the Wi-Fi or Ethernet address.</figcaption>
+  a virtual adapter, so its line also points to the Wi-Fi or Ethernet address.</figcaption>
+</figure>
+<p>After <span class="ui">Close</span>, the button at the top right reads <span class="ui">Host address</span> and
+opens the dialog again. The <span class="ui">Players</span> button and the Control box show below it.</p>
+<figure>
+  <img src="img/host-address.png" width="1280" height="720" alt="The host's Avenger with the Host address button, the Players button with the player panel, and the Control box with Control: you and Chat">
+  <figcaption>The host's Avenger after <span class="ui">Close</span>.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> send your friends one address with its port:</p>
@@ -176,10 +181,11 @@ through it, so the router needs no open port, and only your friends reach the ga
 
 <h3>Recent hosts</h3>
 <p><span class="ui">JOIN CO-OP</span> lists the last five hosts you joined, newest first, with the host's name,
-address and date.</p>
+address and date. A host you joined by a Steam invite shows <span class="ui">Steam</span> instead of an address.
+When you have joined no host yet, the address box opens at once.</p>
 <figure>
-  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box with one recent host, the Enter an address button and Cancel">
-  <figcaption>The <span class="ui">JOIN CO-OP</span> box with one recent host.</figcaption>
+  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box with five recent hosts, then the Enter an address and Cancel buttons">
+  <figcaption>The <span class="ui">JOIN CO-OP</span> box with five recent hosts.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> click a host to join it, or click <span class="ui">Enter an address</span>.
@@ -197,6 +203,10 @@ address and date.</p>
 </div>
 <p>Text that is not an IP address opens a warning with an example. Close it, and the box opens again with your
 text.</p>
+<figure>
+  <img src="img/join-bad-address.png" width="1280" height="720" alt="The warning: That is not an IP address, with an example address">
+  <figcaption>The warning after a host name instead of an IP address.</figcaption>
+</figure>
 
 <h3>The join's progress</h3>
 <p>The join screen covers the menu from the moment you confirm. It shows the address your game connects to, the
@@ -205,10 +215,18 @@ steps, and how much of the campaign has arrived.</p>
   <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN screen while the campaign arrives, with Cancel">
   <figcaption>The join screen while the host's campaign arrives.</figcaption>
 </figure>
-<p>When the host has not answered after 20 seconds, a yellow line says what to check: the address, the port forward,
-or Tailscale. For a join over Steam, it says that the host may need to send the invite again. After 5 minutes with
-no answer, your game stops trying, and the dialog <span class="ui">Co-op: no answer from the host</span> says what to
-check.</p>
+<p>When the host has not answered after 20 seconds, a yellow line says what to check: the address, the port
+forward, or Tailscale. For a join over Steam, the line says that the host may need to send the invite again.</p>
+<figure>
+  <img src="img/join-noanswer.png" width="1280" height="720" alt="The join screen: Connecting to the address, the time waited, the yellow line No answer yet, and Cancel">
+  <figcaption>The join screen after 24 seconds with no answer.</figcaption>
+</figure>
+<p>After 5 minutes with no answer, your game stops trying. The dialog
+<span class="ui">Co-op: no answer from the host</span> says what to check.</p>
+<figure>
+  <img src="img/join-gaveup.png" width="1280" height="720" alt="The dialog Co-op: no answer from the host over the main menu">
+  <figcaption>The dialog after your game stops trying.</figcaption>
+</figure>
 <div class="do">
 <p><b>What you do:</b> wait. Your game opens the Avenger by itself. A long campaign takes longer to arrive.
 <span class="ui">Cancel</span> stops the join and shows the main menu.</p>
@@ -239,8 +257,8 @@ campaign. Nobody needs an address or a port forward.</p>
   <li>One server runs at a time. Once a friend has joined by address, <span class="ui">Invite a Steam friend</span>
     is off. Once the friend has joined over Steam, <span class="ui">Host by address</span> is off. The dialog says
     why.</li>
-  <li>Steam invites are new. In the lab the friend's game got stuck on the loading screen after the first mission;
-    the README's known issues say why.</li>
+  <li>Steam invites ran on one Steam account with two copies of the game. Two Steam accounts and Steam between two
+    PCs are untested. The README's known issues list what ran.</li>
 </ul>
 <div class="do">
 <p><b>What you do:</b> the host turns on the Steam overlay (Steam, <b>Settings</b>, <b>In Game</b>), clicks
@@ -254,49 +272,71 @@ in Steam.</p>
 <h3>Who is playing</h3>
 <p>The <span class="ui">CO-OP PLAYERS</span> panel lists every player: slot, Steam name, connection state, what the
 player does on the Avenger, and who has control. It shows on the Avenger, the Geoscape and the main menu, and hides
-while another screen is open. The <span class="ui">Players</span> button above it hides and shows it, and the game
-keeps your choice. Toasts at the top say when a player joins, leaves or comes back.</p>
+while another screen is open. Toasts at the top say when a player joins, leaves or comes back.</p>
 <figure>
-  <img src="img/avenger-players.png" width="1280" height="720" alt="The guest's Avenger with the CO-OP PLAYERS panel and the Control box">
+  <img src="img/players-shown.png" width="1280" height="720" alt="The guest's Avenger with the Control box, the Players (2) button and the CO-OP PLAYERS panel">
   <figcaption>The guest's Avenger right after the join.</figcaption>
+</figure>
+<p>The <span class="ui">Players</span> button above the panel hides and shows the panel. The button shows the
+number of players. The game keeps your choice.</p>
+<figure>
+  <img src="img/players-hidden.png" width="1280" height="720" alt="The guest's Avenger with the Players (2) button and no player panel">
+  <figcaption>The guest hid the panel.</figcaption>
 </figure>
 
 <h3>Control of the Avenger</h3>
-<p>One player at a time has control of the Avenger. The host has it at the start. The Control box at the top right
-says who has it: <span class="ui">Control: you</span> or <span class="ui">Control:</span> and the player's name. You
-need control to change the campaign: research, building, staff, the Black Market, covert actions, the Resistance
-Ring.</p>
-<p>Without control, a screen that changes the campaign asks the player with control, and a dialog covers the screen
-until the answer comes. <span class="ui">Ask for control</span> asks the same way. When control arrives, the toast
-<span class="ui">You have control</span> says so.</p>
+<p>One player at a time has control of the Avenger. The host has it at the start. You need control to change the
+campaign: research, building, staff, the Black Market, covert actions, the Resistance Ring.</p>
+<p>The Control box at the top right says who has control: <span class="ui">Control: you</span> or
+<span class="ui">Control:</span> and the player's name. The box also holds the <span class="ui">Chat</span> button.
+A guest without control has the button <span class="ui">Ask for control</span>. After a click, the button reads
+<span class="ui">Asked...</span> until the answer comes.</p>
+<p>Without control, a screen that changes the campaign also asks the player with control. A dialog covers the
+screen until the answer comes. <span class="ui">Cancel</span> closes the dialog and the screen.</p>
 <figure>
-  <img src="img/baton-asking.png" width="1280" height="720" alt="The guest's research screen covered by the dialog that the host has control, waiting for an answer">
-  <figcaption>The guest opened research without control.</figcaption>
+  <img src="img/geo-asking.png" width="1280" height="720" alt="The guest's Geoscape with the dialog: the host has control, asked for control, waiting for the answer, with Cancel">
+  <figcaption>The guest started a scan without control. A screen without control shows the same dialog.</figcaption>
 </figure>
 <p>The player with control sees <span class="ui">Hand over control?</span>.</p>
 <figure>
-  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control? with the buttons Hand it over and Keep it">
+  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control? with the buttons Keep it and Hand it over">
   <figcaption>The host's prompt.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> click <span class="ui">Hand it over</span> to give control, or <span class="ui">Keep it</span>
-to keep it. The player who asked sees the answer. While you have a screen open that changes the campaign, the
-hand-over waits until you close it.</p>
+to keep it. While you have a screen open that changes the campaign, the hand-over waits until you close it.</p>
 </div>
+<p>The player who asked sees the answer. After <span class="ui">Keep it</span>, a toast says that the host kept
+control, and the screen that asked closes.</p>
 <figure>
   <img src="img/baton-kept.png" width="1280" height="720" alt="The guest's Avenger with the toast: the host kept control">
-  <figcaption>The host kept control. The guest's research screen closes.</figcaption>
+  <figcaption>The host kept control.</figcaption>
 </figure>
+<p>After <span class="ui">Hand it over</span>, the asker's Control box reads, for example,
+<span class="ui">Ann hands you control...</span> until control arrives. Then the toast
+<span class="ui">You have control</span> shows, and the box reads <span class="ui">Control: you</span>.</p>
 <figure>
-  <img src="img/baton-mine.png" width="1280" height="720" alt="The guest's research screen with Control: you">
-  <figcaption>The host handed control over. The guest chooses research.</figcaption>
+  <img src="img/control-arrives.png" width="1280" height="720" alt="The guest's Avenger with the toast You have control and the Control box Control: you">
+  <figcaption>Control arrives on the guest's Avenger.</figcaption>
 </figure>
-<p>The host's button reads <span class="ui">Take control</span>: the host takes control back at any time and gets no
-question. While a guest has a screen open, the guest's Control box says that the host takes control when the screen
-closes, and the host's box says that the guest hands over control after closing their screen.</p>
+<p>While a guest has control, the host's Control box has the button <span class="ui">Take control</span>. The host
+takes control back at any time and gets no question. The button then reads
+<span class="ui">Taking control...</span>.</p>
 <figure>
-  <img src="img/baton-requested.png" width="1280" height="720" alt="The guest's screen with the line: the host takes control when you close this screen">
+  <img src="img/control-take.png" width="1280" height="720" alt="The host's Control box: Control: and the guest's name, Take control, and Chat">
+  <figcaption>The host's Control box while the guest has control.</figcaption>
+</figure>
+<p>When the guest has a screen open, the hand-over waits for it. The guest's Control box says that the host takes
+control when the guest closes the screen.</p>
+<figure>
+  <img src="img/control-asked.png" width="1280" height="720" alt="The guest's research screen with the line: the host takes control when you close this screen">
   <figcaption>The host takes control back while the guest's research screen is open.</figcaption>
+</figure>
+<p>The host's Control box says that the guest hands over control after closing their screen.</p>
+<figure>
+  <img src="img/control-deferred.png" width="1280" height="720" alt="The host's Avenger with the line: the guest hands over control after closing their screen">
+  <figcaption>The host's Avenger while the hand-over waits. A comm portrait covers the
+  <span class="ui">Players</span> button.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> finish and close the screen. Control moves to the host when you close it.</p>
@@ -307,24 +347,39 @@ player's soldier or Squad Select: the screen closes.</p>
 
 <h3>The Geoscape</h3>
 <p>Every player sees the Geoscape clock of the player with control. A guest's flight, scan or Make Contact without
-control asks for control first. The action runs once control arrives.</p>
+control asks for control first, with the dialog above. The action runs once control arrives.</p>
+
+<h3>The Avenger feed</h3>
+<p>While another player has control, the feed at the left says what that player does, one line for each
+action, for example "Ann started research on Alien Biotech". Each line shows for 8 seconds. Up to four lines show at
+once. The feed shows on the Avenger and the Geoscape.</p>
+<p>Above the feed, the <span class="ui">Follow</span> button names the player with control, for example
+<span class="ui">Follow Ann: off</span>. A click turns it on or off. While it is on, your camera moves to the room
+where that player has a screen open. When the player leaves the room, the camera shows the whole Avenger again. No
+screen opens on your PC. The game keeps your choice; it is off at first.</p>
 <figure>
-  <img src="img/geo-asking.png" width="1280" height="720" alt="The guest's Geoscape with the dialog that asks for control before the scan">
-  <figcaption>The guest started a scan without control.</figcaption>
+  <img src="img/feed-live.png" width="1280" height="720" alt="The guest's Avenger with the Follow button and, under it, the feed line: the host started research on Alien Biotech">
+  <figcaption>The guest's feed after the host started research.</figcaption>
 </figure>
 
+<!-- FOLLOWING ANOTHER PLAYER: the section on follow mode (FollowLead2) and its screenshots go here once it merges. -->
+
 <h3>Chat</h3>
-<p>Click <span class="ui">Chat</span> in the Control box at the top right of the Avenger, type a line of up to 120 characters, and
-press Enter. Every player sees the line with the sender's slot.</p>
+<p>Click <span class="ui">Chat</span> in the Control box, type a line of up to 120 characters, and press Enter. A
+mission has no Chat button: press <kbd>H</kbd> to open the chat box there. Every player sees the line as
+"name: text" in the sender's colour.</p>
 <figure>
   <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat input box">
   <figcaption>The host opens the chat box.</figcaption>
 </figure>
 <figure>
-  <img src="img/chat-received.png" width="1280" height="720" alt="The guest's Avenger with the host's chat line">
+  <img src="img/chat-received.png" width="1280" height="720" alt="The guest's Avenger with the host's chat line at the left">
   <figcaption>The guest sees the line.</figcaption>
 </figure>
-<p class="note">A mission has no Chat button. Press <kbd>H</kbd> to open the chat box there.</p>
+<figure>
+  <img src="img/chat-mission.png" width="1280" height="720" alt="The guest's mission with its chat line at the right">
+  <figcaption>In a mission, the guest pressed <kbd>H</kbd> and sent a line.</figcaption>
+</figure>
 
 <h3>Soldiers and owners</h3>
 <p>Each soldier belongs to one player, and in a mission you play only your own soldiers. The host gives soldiers
@@ -387,21 +442,25 @@ steps. Under this screen the guest's game goes through the main menu and joins t
 <!-- ============================================================ -->
 <h2 id="turns">6. Mission turns</h2>
 <p>Each player has a turn of their own: the host's soldiers move first, then each guest's soldiers, then the aliens.
-<span class="ui">YOUR TURN</span> shows when your turn starts. During another player's turn the banner names that
-player.</p>
+A banner at the top centre says whose turn it is. It sits under the game's <span class="ui">SQUAD CONCEALED</span>
+label. <span class="ui">YOUR TURN</span> shows for a few seconds when your turn starts. During another player's turn,
+the banner names that player, for example <span class="ui">PLAYER 2'S TURN</span>, and stays up while they
+play.</p>
 <figure>
-  <img src="img/turn-guest.png" width="1280" height="720" alt="The guest's mission with the YOUR TURN banner">
-  <figcaption>The guest's turn starts.</figcaption>
+  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the YOUR TURN banner under the SQUAD CONCEALED label">
+  <figcaption>The host's turn starts while the squad is concealed.</figcaption>
 </figure>
 <p>You select only your own soldiers. A tag next to each unit flag names the owner: HOST gold, P2 green, P3 pink,
 P4 orange.</p>
 
 <h3>Watching another player</h3>
-<p>During another player's turn you see their cursor, the soldier they selected, a line that says what they do, and
-a feed of their actions.</p>
+<p>During another player's turn, a box under the banner says what that player does: the soldier they selected, a
+move they plan, or an ability they aim. For each ability they use, a second line shows the soldier and the ability
+for 4 seconds. Moves get no line. Their cursor shows on the map with their name.</p>
 <figure>
-  <img src="img/watch.png" width="1280" height="720" alt="The host watches the guest's turn: the PLAYER 2'S TURN banner, the line that says what the guest does, and the action feed">
-  <figcaption>The host watches the guest's turn.</figcaption>
+  <img src="img/watch-feed.png" width="1280" height="720" alt="The host watches the guest's turn: the PLAYER 2'S TURN banner, the box with the guest's selected soldier and its Reload, the guest's cursor, and the guest's chat line">
+  <figcaption>The host watches the guest's turn. The guest selected a soldier and used Reload. The guest's chat
+  line shows at the right.</figcaption>
 </figure>
 
 <h3>Pings</h3>
@@ -412,9 +471,10 @@ a feed of their actions.</p>
 </figure>
 
 <h3>The hand-over</h3>
-<p>When you end your turn, the next player's PC takes over. When that takes more than two seconds, a line says so.</p>
+<p>When you end your turn, the next player's PC takes over. When that takes more than two seconds, a box at the top
+says so.</p>
 <figure>
-  <img src="img/handing.png" width="1280" height="720" alt="The host's mission with the line Handing the turn to the guest">
+  <img src="img/handing.png" width="1280" height="720" alt="The host's mission with the box: Handing the turn to the guest">
   <figcaption>The host's game hands the turn to the guest.</figcaption>
 </figure>
 <div class="do">
@@ -436,39 +496,43 @@ a feed of their actions.</p>
 <h2 id="drops">7. Drops and rejoins</h2>
 
 <h3>A guest drops during a mission</h3>
-<p>When a guest's game drops, the guest's turn waits for it, up to 10 minutes. Every player sees who is missing and
-for how long. The guest's game reconnects by itself and loads the running mission. A guest whose game crashed
-starts it again and joins the host from <span class="ui">JOIN CO-OP</span>; the host gives back the old slot.</p>
+<p>When a guest's game drops, a toast says so, and the guest's turn starts again from its start. The moves the guest
+made before the drop are lost. The turn waits for the guest, up to 10 minutes. One box under the banner says whom
+the game waits for and when the host takes over. On the host's screen the box has the button
+<span class="ui">Take over now</span>.</p>
 <figure>
-  <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: waiting for the guest to reconnect, with the Take over now button">
+  <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: the toast that the guest dropped, and the box Waiting for the guest to reconnect with Take over now">
   <figcaption>The host waits for the guest.</figcaption>
 </figure>
+<p>The guest's game reconnects by itself and loads the running mission. The box then says that the guest is loading
+the mission. A guest whose game crashed starts it again and joins the host from
+<span class="ui">JOIN CO-OP</span>; the host gives back the old slot.</p>
 <figure>
-  <img src="img/drop-loading.png" width="1280" height="720" alt="The host's mission: the guest is loading the mission">
+  <img src="img/drop-loading.png" width="1280" height="720" alt="The host's mission: the box says that the guest is loading the mission, with Take over now">
   <figcaption>The guest is back and loads the mission.</figcaption>
 </figure>
-<p>A turn that dropped starts again from its start. The moves the guest made before the drop are lost, and a toast
-says so.</p>
 <div class="do">
 <p><b>What you do:</b> the host waits, or clicks <span class="ui">Take over now</span> to play the guest's soldiers.
 The guest gets its soldiers back at its next turn after it is back. After 10 minutes the host takes over by
 itself.</p>
 </div>
 <figure>
-  <img src="img/drop-takeover.png" width="1280" height="720" alt="The host's mission after Take over now">
+  <img src="img/drop-takeover.png" width="1280" height="720" alt="The host's mission after Take over now: YOUR TURN and the toast You play the guest's soldiers until they are back">
   <figcaption>The host plays the guest's soldiers.</figcaption>
 </figure>
 
 <h3>A guest misses the launch</h3>
-<p>When a guest has not loaded the mission, the host's game waits 2 minutes for it at the start.</p>
+<p>When a guest has not loaded the mission at the start, the host's game waits for it, up to 2 minutes. The box
+under the banner says so. On the host's screen the box has the button <span class="ui">Start without them</span>.</p>
 <figure>
-  <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: waiting for the guest, loading">
+  <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: the box Waiting for the guest to load the mission, with Start without them">
   <figcaption>The host's game waits for the guest.</figcaption>
 </figure>
-<p>Then the host plays the guest's soldiers until the guest is back.</p>
+<p>After a click on <span class="ui">Start without them</span>, or after 2 minutes, the host plays the guest's
+soldiers until the guest is back. A toast says so.</p>
 <figure>
-  <img src="img/launch-timeout.png" width="1280" height="720" alt="The host's mission with the toast: the guest did not load the mission in time">
-  <figcaption>The wait is over.</figcaption>
+  <img src="img/launch-started.png" width="1280" height="720" alt="The host's mission with the toast: You play the guest's soldiers until they are back">
+  <figcaption>The host clicked <span class="ui">Start without them</span>.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> the guest starts the game again if needed and joins the host. It watches until its next
@@ -520,21 +584,41 @@ reconnect.</p>
     <td>Install or turn off the listed mods, restart the game, and join again.</td>
   </tr>
   <tr>
-    <td>The join never connects.</td>
+    <td><span class="ui">That is not an IP address</span></td>
+    <td>Type the host's IP address, for example <code>192.168.1.20</code>. Add <code>:port</code> when the host
+      uses a port other than 7778. A computer name or a web address does not work.</td>
+  </tr>
+  <tr>
+    <td><span class="ui">No answer yet. Check the address, the port forward, or Tailscale.</span>, or the dialog
+      <span class="ui">Co-op: no answer from the host</span>.</td>
     <td>Check the address and the port. Over the internet, check the host's port forward (UDP 7778), or use
-      Tailscale. Check that Windows lets XCOM 2 use Private and Public networks.</td>
+      Tailscale. Check that Windows lets XCOM 2 use Private and Public networks. Then join again.</td>
+  </tr>
+  <tr>
+    <td><span class="ui">No answer yet. The host may need to send the invite again.</span></td>
+    <td>The host clicks <span class="ui">Host address</span> on the Avenger, then
+      <span class="ui">Invite a Steam friend</span>, and sends a new invite.</td>
   </tr>
   <tr>
     <td>A friend on the same network cannot connect, and the host's address starts with 172 or 169.254.</td>
     <td>The host runs <code>ipconfig</code> and gives the IPv4 address of its Wi-Fi or Ethernet adapter.</td>
   </tr>
   <tr>
-    <td>A screen closes, or a dialog waits for an answer.</td>
-    <td>Another player has control of the Avenger. Wait for the answer, or ask again later.</td>
+    <td>A dialog covers your screen and waits for an answer.</td>
+    <td>Another player has control of the Avenger. Wait for the answer, or click <span class="ui">Cancel</span> to
+      close the screen.</td>
   </tr>
   <tr>
-    <td>A guest cannot launch a mission or save.</td>
-    <td>Only the host launches missions and saves.</td>
+    <td>The Control box says that a player hands over control after closing their screen.</td>
+    <td>Wait. Control moves once that player closes the screen.</td>
+  </tr>
+  <tr>
+    <td>A screen closes as soon as it opens.</td>
+    <td>The screen belongs to another player: another player's soldier, or Squad Select on a guest.</td>
+  </tr>
+  <tr>
+    <td>A guest cannot launch a mission, save, load, or change the difficulty.</td>
+    <td>Only the host launches missions, saves, loads and sets the difficulty.</td>
   </tr>
   <tr>
     <td>You cannot select a soldier in a mission.</td>
@@ -542,14 +626,19 @@ reconnect.</p>
       slots with <span class="ui">Player</span>.</td>
   </tr>
   <tr>
-    <td>A guest's game crashed in a mission.</td>
-    <td>The guest starts the game again and joins the host. The host can click <span class="ui">Take over now</span>
-      meanwhile.</td>
+    <td><span class="ui">Waiting for</span> a player <span class="ui">to reconnect</span> or
+      <span class="ui">to load the mission</span>.</td>
+    <td>The player's game comes back by itself, or the player starts it again and joins. The host can click
+      <span class="ui">Take over now</span> or <span class="ui">Start without them</span> meanwhile.</td>
   </tr>
   <tr>
-    <td>The host's game crashed.</td>
+    <td><span class="ui">THE HOST LEFT</span></td>
     <td>The host starts the game again and loads the latest save. Guests reconnect by themselves within 10
-      minutes.</td>
+      minutes. <span class="ui">Stop waiting</span> shows the main menu at once.</td>
+  </tr>
+  <tr>
+    <td><span class="ui">Out of sync with the host: loading its campaign</span></td>
+    <td>Nothing. The guest's game loads the host's campaign by itself.</td>
   </tr>
 </table>
 
