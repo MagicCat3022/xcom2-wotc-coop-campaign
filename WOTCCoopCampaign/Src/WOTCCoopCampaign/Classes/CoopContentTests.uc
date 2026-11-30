@@ -183,7 +183,8 @@ static function bool Run(string Cmd)
 	else if (Cmd ~= "shot")
 	{
 		// "@shot": a screenshot of this copy's screen (console "shot"; tests copy it into the run folder), with the
-		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first
+		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first. Logs what
+		// the shot shows (LogDrawn), so a test checks it from the log.
 		Screen = `SCREENSTACK.GetCurrentScreen();
 		while (UIRedScreen(Screen) != none)
 		{
@@ -192,6 +193,7 @@ static function bool Run(string Cmd)
 		}
 		class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand("shot");
 		`log("shot taken",, 'CoopContent');
+		LogDrawn();
 	}
 	else if (Cmd ~= "objectives")
 	{
@@ -974,6 +976,77 @@ static function GoToObjective(string Spec)
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
 		SubmitMove(Mover, Vis, Path, All.Length);
 	}
+}
+
+// What a screenshot shows: each screen of the 2D movie (the stack's and those loaded beside it, CoopHUDScreen) and of
+// the modal movie (CoopLoadingScreen on the main menu), shown or hidden, and each co-op text drawn
+// ("shot: drawn CoopStatusText on UIFinalShell: ...").
+static function LogDrawn()
+{
+	local XComPresentationLayerBase Pres;
+	local UIScreen Screen;
+	local UIText T;
+	local string Line, Text;
+
+	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
+	foreach Pres.Get2DMovie().Screens(Screen)
+	{
+		Line @= Screen.Class.Name $ (Drawn(Screen) ? "(shown)" : "(hidden)");
+	}
+	if (Pres.GetModalMovie() != none)
+	{
+		Line @= "| modal:";
+		foreach Pres.GetModalMovie().Screens(Screen)
+		{
+			Line @= Screen.Class.Name $ (Drawn(Screen) ? "(shown)" : "(hidden)");
+		}
+	}
+	`log("shot: screens" $ Line @ "| cinematic=" $ class'CoopHarness'.static.BoolStr(Pres.ScreenStack.bCinematicMode),, 'CoopContent');
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIText', T)
+	{
+		Text = PlainText(T.HtmlText);
+		if (Left(string(T.MCName), 4) == "Coop" && Text != "" && Drawn(T))
+		{
+			`log("shot: drawn" @ T.MCName @ "on" @ T.Screen.Class.Name $ ":" @ Text,, 'CoopContent');
+		}
+	}
+}
+
+// The panel and every panel it sits in are shown, in a movie that is shown.
+static function bool Drawn(UIPanel Panel)
+{
+	local UIPanel Up;
+
+	for (Up = Panel; Up != none; Up = Up.ParentPanel)
+	{
+		if (!Up.bIsVisible || Up.bIsRemoved)
+		{
+			return false;
+		}
+	}
+	return Panel.Screen != none && Panel.Screen.Movie != none && Panel.Screen.Movie.bIsVisible;
+}
+
+// A UIText's HTML as the player reads it: line breaks as " / ", tags dropped.
+static function string PlainText(string Html)
+{
+	local string Out;
+	local int Open, Close;
+
+	Html = Repl(Html, "<br/>", " / ");
+	Open = InStr(Html, "<");
+	while (Open != INDEX_NONE)
+	{
+		Close = InStr(Mid(Html, Open), ">");
+		if (Close == INDEX_NONE)
+		{
+			break;
+		}
+		Out $= Left(Html, Open);
+		Html = Mid(Html, Open + Close + 1);
+		Open = InStr(Html, "<");
+	}
+	return Repl(Repl(Repl(Out $ Html, "&gt;", ">"), "&lt;", "<"), "&amp;", "&");
 }
 
 static function DriveHackScreen()
