@@ -1,0 +1,36 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopTemplateTests.uc
+//  PURPOSE: Runs the script tests of code that looks up game templates (coopkit.scriptunit, template mode).
+//           Only XComEditorEngine.Init creates the template managers, and a commandlet never runs it, so these
+//           tests run in the SDK editor (XComGame.exe editor -unattended). The strategy element template manager
+//           takes the templates of every X2StrategyElement subclass of a loaded package, this one's included, and
+//           validates each template once every manager has its templates: the validation of
+//           CoopTemplateTestsHook runs Tests, in order (CoopScriptTest.RunTests logs the outcomes), before the
+//           editor opens a window. coopkit.scriptunit ends the editor at "ScriptUnit: done".
+//           The run's engine ini (config) names the tests to run (Names; every test of Tests when empty) and the
+//           fixtures (Fixtures: "<folder relative to XComGame>|<name>|<fingerprint>").
+//           The editor creates its world after the validation, and XComGameState.CreateNewStateObject calls
+//           BeginTacticalPlay, which reads the world (TACTICALRULES) unless the new object's bInPlay is set: a test
+//           that creates state objects sets bInPlay in the defaults of each class it creates.
+//---------------------------------------------------------------------------------------
+class CoopTemplateTests extends X2StrategyElement config(Engine);
+
+var config array<string> Names;
+var config array<string> Fixtures;
+var array< class<CoopScriptTest> > Tests;
+
+static function array<X2DataTemplate> CreateTemplates()
+{
+	local array<X2DataTemplate> Templates;
+	local CoopTemplateTestsHook Hook;
+
+	`CREATE_X2TEMPLATE(class'CoopTemplateTestsHook', Hook, 'CoopTemplateTestsHook');
+	Templates.AddItem(Hook);
+	return Templates;
+}
+
+defaultproperties
+{
+	Tests.Add(class'CoopTest_FixtureParts')
+	Tests.Add(class'CoopTest_AmbushSquadKept')
+}
