@@ -497,28 +497,33 @@ def _last_ustate(text: str) -> list[str]:
     return re.findall(r"ustate \* any (unit=.*)", text[start:]) if start >= 0 else []
 
 
-@pytest.mark.parametrize("where", ["hostturn", "guestturn", "ironman"])
+@pytest.mark.parametrize("where", ["hostturn", "guestturn", "ironman", "stopwaiting"])
 def test_midsave(play, where):
     # The host saves inside a mission and quits; the runner starts it again, it loads that save and hosts again by
     # itself (no "Host co-op" button exists inside a mission); the guest, sent to the main menu, rejoins the running
     # mission as a watcher and both play on. hostturn: a save in the host's second turn. guestturn: a save while the
     # host watches the guest's first turn (the guest's move in that turn is not in the host's history, so after the
     # reload the guest plays that turn again). ironman: no save of its own; Ironman writes its autosave as the XCom
-    # turn begins, and the host loads the newest mission save. The guest moves a soldier in its first turn, so the
-    # units' last ability frame differs between the two variants. After the reload the host's units as of its last
-    # ability frame (@ustate, before it hands over in its second turn) equal the guest's (in its second turn, once it
-    # has the host's frames).
+    # turn begins, and the host loads the newest mission save. stopwaiting: as hostturn, but the guest clicks Stop
+    # waiting on its "the host left" screen: the screen closes, and the guest makes no connection attempt until it
+    # joins again itself (@connect). The guest moves a soldier in its first turn, so the units' last ability frame
+    # differs between the two variants. After the reload the host's units as of its last ability frame (@ustate,
+    # before it hands over in its second turn) equal the guest's (in its second turn, once it has the host's frames).
     ironman = where == "ironman"
     before = {"hostturn": ["2|@endturn", "1|@waitmyturn", "2|@save", "1|@quit"],
               "guestturn": ["2|@endturn", "10|@save", "1|@quit"],
-              "ironman": ["2|@endturn", "1|@waitmyturn", "5|@quit"]}[where]
+              "ironman": ["2|@endturn", "1|@waitmyturn", "5|@quit"],
+              "stopwaiting": ["2|@endturn", "1|@waitmyturn", "2|@save", "1|@quit"]}[where]
     host = HOST[:2] + ["1|@ironman"] + HOST[2:] if ironman else HOST
     guest_first = ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4"] + ([] if where == "guestturn" else ["3|@endturn"])
     guest_replay = ["1|@waitmyturn", "2|@endturn"] if where == "guestturn" else []
+    # the host's game takes minutes to start again and load its save: the new join keeps trying meanwhile
+    stop = (["1|@clickui CoopLoadingStop", "3|@shot", "1|@joinretryseconds 900", "1|@connect 127.0.0.1 {port}"]
+            if where == "stopwaiting" else [])
     result = play(Scenario({
         "A": host + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + before,
-        "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waitline The host left", "4|@shot", "1|@waittactical"]
-             + guest_replay
+        "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waitline The host left", "4|@shot"] + stop
+             + ["1|@waittactical"] + guest_replay
              + ["1|@waitmyturn", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
                 "1|@histinfo"],
     }, restart={
@@ -531,11 +536,34 @@ def test_midsave(play, where):
     for line in ("turn banner: YOUR TURN (player 1)", "loading the host's mission as a watcher:"):
         if result.logs["B"].count(line) < 2:
             also.append(f"B: {line!r} not both before and after the rejoin")
+    if where == "stopwaiting":
+        also += _stopwait_problems(result.logs["B"])
     result.check({
         "A1": ["autosave requested ironman=true tactical=true client=false"] if ironman else [],
         "A": ([] if ironman else ["load read ok=true"]) + ["host: co-op campaign loaded on a mission: hosting again",
                                                           "host: guests back [1] of", "mission history sent to guests"],
-        "B": ["guest: lost the host", "mission loading: begin (the host left)", "wait Line met"],
+        "B": ["guest: lost the host", "mission loading: begin (the host left)", "wait Line met"]
+             + (["loading screen: Stop waiting pressed",
+                 "guest: stopped (the player stopped waiting for the host): no more connection attempts"]
+                if where == "stopwaiting" else []),
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        match={"A1": [] if ironman else [r"save done slot=\d+ ok=true"]},
        also=also + ([] if ironman else result.reload_problems("A")))
+
+
+def _stopwait_problems(log: str) -> list[str]:
+    """test_midsave[stopwaiting]: a shot shows the Stop waiting button, the shot after the click shows no loading
+    screen, and the guest makes no connection attempt from the click until its own @connect."""
+    problems = []
+    if not any("shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting" in s for s in log.split("shot taken")):
+        problems.append("B: no shot shows the Stop waiting button")
+    stopped = log.find("guest: stopped (the player stopped waiting for the host)")
+    if stopped < 0:
+        return problems
+    rejoin = log.find("CoopHarness: connect host=", stopped)
+    if "guest: connecting to" in log[stopped:rejoin if rejoin >= 0 else len(log)]:
+        problems.append("B: a connection attempt between Stop waiting and the guest's own @connect")
+    after = log[stopped:].split("shot taken")[1:2]
+    if not after or "shot: shown CoopLoadingScreen" in after[0]:
+        problems.append("B: the shot after Stop waiting shows the loading screen, or no shot followed")
+    return problems
