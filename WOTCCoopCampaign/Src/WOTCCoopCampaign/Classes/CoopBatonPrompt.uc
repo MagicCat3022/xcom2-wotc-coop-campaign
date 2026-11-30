@@ -36,6 +36,7 @@ static function Ask(int FromSlot)
 	Data.strCancel = "Keep it";
 	Data.fnCallback = Prompt.OnAnswer;
 	`PRESBASE.UIRaiseDialog(Data);
+	class'CoopHUDScreen'.static.PlayUISound("Play_MenuOpenSmall");
 }
 
 function OnAnswer(Name eAction)
@@ -66,6 +67,7 @@ static function Answer(bool bYes)
 	if (class'CoopEditGate'.static.IsEditing())
 	{
 		class'CoopSession'.default.bGrantRequested = true;    // granted when the last edit screen closes
+		class'CoopSession'.default.RequestFromSlot = default.AskingSlot;
 		`XCOMNETMANAGER.SendRemoteCommand("CoopBatonDeferred", Params);
 		return;
 	}

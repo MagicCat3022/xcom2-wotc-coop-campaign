@@ -216,6 +216,8 @@ static function Release()
 static function Start()
 {
 	local array<byte> Params;
+	local string Names;
+	local int i;
 
 	if (class'CoopSession'.static.InTactical() || class'CoopLink'.default.bReopenPending || class'CoopLink'.default.bReturnPending
 		|| class'CoopLink'.default.bReopenAfterReturn || class'CoopLink'.default.bCampaignWait)
@@ -250,7 +252,20 @@ static function Start()
 	Params.Length = 0;    // the command carries no parameters
 	`XCOMNETMANAGER.SendRemoteCommand("CoopResyncStart", Params);
 	`log("resync started: waiting for guests" @ class'CoopLink'.static.SlotList(default.ReadySlots) @ "to release the baton",, 'CoopCampaign');
-	class'CoopRoster'.static.Toast("A player is out of sync: sending the campaign again");
+	// built with if/else: UCC mis-compiles nested string ternaries (CoopHUDScreen.Refresh)
+	for (i = 0; i < default.ReadySlots.Length; i++)
+	{
+		if (i > 0 && i == default.ReadySlots.Length - 1)
+		{
+			Names $= " and ";
+		}
+		else if (i > 0)
+		{
+			Names $= ", ";
+		}
+		Names $= class'CoopRoster'.static.DisplayName(default.ReadySlots[i]);
+	}
+	class'CoopRoster'.static.Toast("Your game sends" @ Names @ "the campaign again");
 }
 
 // CoopLink.Tick, host: the campaign goes out from here, not from inside the network callback of the last answer (a

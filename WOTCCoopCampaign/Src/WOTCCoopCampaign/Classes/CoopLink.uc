@@ -719,7 +719,7 @@ static function Tick()
 	}
 	if (default.bMissionRunning && !default.bMissionHistorySent && default.MissionSlots.Length > 0 && Now() > default.WaitUntil)
 	{
-		`log("host: stopped waiting for guests after" @ int(default.WaitForGuestsSeconds) @ "s",, 'CoopLink');
+		`log("host: stopped waiting for guests after" @ class'CoopDropWait'.static.GuestWaitEnd(),, 'CoopLink');
 		if (class'CoopRole'.default.ConnectedSlots.Length > 0)
 		{
 			HostSendMissionOnce();

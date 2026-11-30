@@ -222,6 +222,8 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     active = "".join(f"ActiveMods={m}\n" for m in [MOD, *extra_mods])
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
+    # the Players button's saved choice (CoopHUDSettings): each run starts with the player panel shown
+    (copy.game / "Config" / "XComCoopHUD.ini").unlink(missing_ok=True)
     write_steps(copy, steps, cutscenes)
     graphics = LOW_GRAPHICS
     if normal_graphics:

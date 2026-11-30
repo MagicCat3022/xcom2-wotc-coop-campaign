@@ -24,6 +24,7 @@ static function bool Run(string Cmd)
 	if (class'CoopObjectiveSteps'.static.Run(Cmd)) return true;
 	if (class'CoopFingerprintSteps'.static.Run(Cmd)) return true;
 	if (class'CoopTacticalSteps'.static.Run(Cmd)) return true;
+	if (class'CoopFeedSteps'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
@@ -116,6 +117,11 @@ static function bool Run(string Cmd)
 	{
 		// "@pingbind": which key the tactical input binds to CoopPing on this machine, and what Alt + left click runs
 		LogPingBinding();
+	}
+	else if (Left(Cmd, 9) ~= "presskey ")
+	{
+		// "@presskey H": run the command this machine's input binds to the key H, as a press of that key does
+		PressKey(name(Mid(Cmd, 9)));
 	}
 	else if (Cmd ~= "pawns")
 	{
@@ -980,13 +986,14 @@ static function GoToObjective(string Spec)
 
 // What a screenshot shows: each screen of the 2D movie (the stack's and those loaded beside it, CoopHUDScreen) and of
 // the modal movie (CoopLoadingScreen on the main menu), shown or hidden, a line for each shown one
-// ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text drawn
+// ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
 // ("shot: drawn CoopStatusText on UIFinalShell: ...") and the dialog a dialog box shows (DialogTitle, DialogText).
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
 	local UIScreen Screen;
 	local UIText T;
+	local UIButton B;
 	local TDialogueBoxData Dialog;
 	local string Line, Text;
 
@@ -1003,6 +1010,13 @@ static function LogDrawn()
 		if (Left(string(T.MCName), 4) == "Coop" && Text != "" && Drawn(T))
 		{
 			LogText(T.MCName, T.Screen, Text);
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIButton', B)
+	{
+		if (Left(string(B.MCName), 4) == "Coop" && B.Text != "" && Drawn(B))
+		{
+			LogText(B.MCName, B.Screen, PlainText(B.Text));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIScreen', Screen)
@@ -1418,6 +1432,20 @@ static function LogUnitListeners(string Spec)
 	}
 	`log("listeners unit=" $ Unit.ObjectID @ "template=" $ Unit.GetMyTemplateName() @ "triggers=" $ Total @ "missing=" $ Missing
 		@ "reserveAP=" $ Unit.ReserveActionPoints.Length @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+}
+
+static function PressKey(name Key)
+{
+	local PlayerController PC;
+	local string Command;
+
+	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
+	Command = PC.PlayerInput.GetBind(Key);
+	`log("presskey" @ Key @ "runs:" @ (Command == "" ? "(nothing)" : Command),, 'CoopContent');
+	if (Command != "")
+	{
+		PC.ConsoleCommand(Command);
+	}
 }
 
 static function LogPingBinding()

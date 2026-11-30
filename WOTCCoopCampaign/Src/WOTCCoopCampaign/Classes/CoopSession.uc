@@ -64,6 +64,7 @@ var config array<int> InFlightObjects;
 const MergeAckTimeoutSeconds = 5.0;
 
 var config bool bGrantRequested;     // partner asked while an edit screen was open here (CoopEditGate)
+var config int RequestFromSlot;      // the player whose request for the baton reached this machine last
 var config bool bRequestSent;        // we asked and have not received the baton yet
 var config bool bRequestQueued;      // the holder answered "CoopBatonDeferred": it hands over after its edit screen
 var config float RequestTime;
@@ -330,6 +331,8 @@ function TryAcceptGrant()
 	}
 	default.bGrantPending = false;
 	SetBaton(true);
+	class'CoopRoster'.static.Toast("You have control");
+	class'CoopHUDScreen'.static.PlayUISound("Play_MenuSelect");
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.BatonEpoch, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonAck", Params);
 }
@@ -380,6 +383,7 @@ function OnNewGameState(XComGameState NewGameState)
 	{
 		return; // still building a start state (tactical/strategy start), not a normal frame
 	}
+	class'CoopAvengerFeed'.static.FrameMade(NewGameState);
 	// Frames are not sent one by one: the network layer lost most of a 10- and a 20-frame
 	// burst (test "burst-2", 30 sent, 3 merge callbacks). The objects a frame touched are
 	// collected and sent as one merge state with their newest versions (see FlushBatch).
@@ -691,6 +695,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			FromSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 			bForced = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
 		}
+		default.RequestFromSlot = FromSlot;
 		if (default.bHasBaton && !bForced && FromSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 		{
 			class'CoopBatonPrompt'.static.Ask(FromSlot);    // the holder decides
