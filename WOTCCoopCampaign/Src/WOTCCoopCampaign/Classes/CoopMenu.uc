@@ -6,12 +6,14 @@
 //             an invite overlay when bSteamInvites (CoopSteamJoin), else on CoopLink.DefaultPort
 //             for direct IP, and a dialog with the address friends join at (ShowHostAddress).
 //             Guests that join get the campaign and enter the Avenger by themselves.
-//           Join (main menu "Join co-op"): the hosts this player joined before (CoopJoinScreen), or, with none,
-//             a text dialog for the host's address ("1.2.3.4" or "1.2.3.4:7778"); then CoopLink.GuestConnect.
+//           Join (main menu "JOIN CO-OP"): the hosts this player joined before (CoopJoinScreen), or, with none,
+//             a text dialog for the host's address ("1.2.3.4" or "1.2.3.4:7778"); then CoopLink.GuestConnect. Text
+//             that is no such address opens a dialog with an example, then the text dialog again with that text.
 //---------------------------------------------------------------------------------------
 class CoopMenu extends Object dependson(CoopGuestMemory);
 
 var string Address;    // the host dialog's "Copy address"
+var string Typed;      // the address dialog's text that was no address, for the dialog when it opens again
 
 static function bool IsHosting()
 {
@@ -63,7 +65,8 @@ static function OpenJoinDialog()
 	Pres.ScreenStack.Push(Pres.Spawn(class'CoopJoinScreen', Pres));
 }
 
-static function OpenAddressDialog()
+// Text: the text the dialog opens with ("" = the address joined last).
+static function OpenAddressDialog(optional string Text)
 {
 	local TInputDialogData Data;
 	local XComPresentationLayerBase Pres;
@@ -73,34 +76,97 @@ static function OpenAddressDialog()
 	{
 		return;
 	}
-	Data.strTitle = "Join co-op: the host's address (IP, or IP:port)";
+	Data.strTitle = "Host address (IP or IP:port)";
 	Data.iMaxChars = 40;
-	Data.strInputBoxText = class'CoopLink'.default.GuestHost;
+	Data.strInputBoxText = Text != "" ? Text : class'CoopLink'.default.GuestHost;
 	Data.DialogType = eDialogType_SingleLine;
 	Data.fnCallbackAccepted = OnJoinAddress;
 	Pres.UIInputDialog(Data);
 }
 
-// "1.2.3.4" or "1.2.3.4:7778"
 static function OnJoinAddress(string Text)
 {
-	local array<string> Parts, Octets;
+	local TDialogueBoxData Data;
+	local CoopMenu Menu;
+	local string Host;
 	local int Port;
 
-	Text = Repl(Text, " ", "");
-	Parts = SplitString(Text, ":", true);
-	if (Parts.Length > 0)
-	{
-		Octets = SplitString(Parts[0], ".", true);    // into a local first: ".Length" of a call's result read wrong (0)
-	}
-	if (Parts.Length == 0 || Octets.Length != 4)
+	if (!ParseAddress(Text, Host, Port))
 	{
 		`log("join: not an IPv4 address:" @ Text,, 'CoopMenu');
+		Menu = new class'CoopMenu';
+		Menu.Typed = Text;
+		Data.eType = eDialog_Warning;
+		Data.strTitle = "Host address";
+		Data.strText = "That is not an IP address. Example: 192.168.1.20:7778";
+		Data.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
+		Data.fnCallback = Menu.OnBadAddressClosed;
+		`PRESBASE.UIRaiseDialog(Data);
 		return;
 	}
-	Port = (Parts.Length > 1 && int(Parts[1]) > 0) ? int(Parts[1]) : class'CoopLink'.default.DefaultPort;
-	`log("join: connecting to" @ Parts[0] $ ":" $ Port,, 'CoopMenu');
-	class'CoopLink'.static.GuestConnect(Parts[0], Port);
+	`log("join: connecting to" @ Host $ ":" $ Port,, 'CoopMenu');
+	class'CoopLink'.static.GuestConnect(Host, Port);
+}
+
+function OnBadAddressClosed(Name eAction)
+{
+	OpenAddressDialog(Typed);
+}
+
+// "1.2.3.4" or "1.2.3.4:7778", spaces ignored: the host's dotted IPv4 address, and the port (DefaultPort when the text
+// names none). False for any other text: a host name, an octet above 255, a port outside 1-65535.
+static function bool ParseAddress(string Text, out string Host, out int Port)
+{
+	local array<string> Parts, Octets;
+	local string Octet;
+
+	Parts = SplitString(Repl(Text, " ", ""), ":", false);
+	if (Parts.Length == 0 || Parts.Length > 2)
+	{
+		return false;
+	}
+	Octets = SplitString(Parts[0], ".", false);    // into a local first: ".Length" of a call's result read wrong (0)
+	if (Octets.Length != 4)
+	{
+		return false;
+	}
+	foreach Octets(Octet)
+	{
+		if (!DecimalUpTo(Octet, 255))
+		{
+			return false;
+		}
+	}
+	Port = class'CoopLink'.default.DefaultPort;
+	if (Parts.Length == 2)
+	{
+		if (!DecimalUpTo(Parts[1], 65535) || int(Parts[1]) == 0)
+		{
+			return false;
+		}
+		Port = int(Parts[1]);
+	}
+	Host = Parts[0];
+	return true;
+}
+
+// Text is one to five decimal digits, and its value is Max or less.
+static function bool DecimalUpTo(string Text, int Max)
+{
+	local int i;
+
+	if (Len(Text) == 0 || Len(Text) > 5)
+	{
+		return false;
+	}
+	for (i = 0; i < Len(Text); i++)
+	{
+		if (InStr("0123456789", Mid(Text, i, 1)) == INDEX_NONE)
+		{
+			return false;
+		}
+	}
+	return int(Text) <= Max;
 }
 
 // After "Host co-op": the address friends join at. The game reads one address of this PC (LocalAddress), not its

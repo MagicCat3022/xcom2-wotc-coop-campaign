@@ -67,7 +67,8 @@ var config bool bForcePending;              // guest: CreateClient done, ForceCo
 var config bool bTearDownPending;           // guest: drop the dead client connection on the next tick
 var config float ReconnectUntil;           // guest: wall clock (CoopMissionLoading.ClockSeconds) the reconnecting stops
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
-var config float JoinRetryUntil;
+var config float JoinRetryUntil;           // wall clock (CoopMissionLoading.ClockSeconds): a failed attempt reloads the main menu, which resets Now()
+var config string NoAnswerText;            // guest: the dialog's text after a first join got no answer, shown once the main menu is up
 var config float JoinedAt;                  // guest: when the host gave us a slot or sent the last history batch (0 = not waiting for a history)
 var config bool bHistorySinceJoin;
 var config float ReturnReopenDelay;         // host: seconds after OnPostMission before the server reopens on the Avenger
@@ -351,6 +352,7 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 	default.GuestHost = Host;
 	default.GuestPort = Port;
 	default.bGuestSteam = bSteam;
+	default.NoAnswerText = "";
 	// the slot this guest had with this host (its soldiers), 0 for a host it never joined
 	default.WantSlot = class'CoopGuestMemory'.static.SlotFor(Host, Port);
 	class'CoopJoin'.static.Init();
@@ -359,9 +361,34 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 	if (!default.bReconnecting)
 	{
 		default.bJoinRetry = true;
-		default.JoinRetryUntil = Now() + default.JoinRetrySeconds;
+		default.JoinRetryUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.JoinRetrySeconds;
+		class'CoopMissionLoading'.static.BeginConnect(bSteam ? "the host over Steam" : Host $ ":" $ Port);
 	}
 	return TryConnect();
+}
+
+// The player stopped a join or the wait for a host that left (the loading screen's Cancel or Stop waiting), or a first
+// join got no answer in JoinRetrySeconds: no more connection attempts, no connection, no loading screen. On the main
+// menu the campaign this machine held goes too, as the pause menu's Exit to main menu leaves it; on the Avenger the
+// way to the main menu (StartQuietLeave) is under way.
+static function GuestStop(string Why)
+{
+	default.bJoinRetry = false;
+	default.bReconnecting = false;
+	default.bForcePending = false;
+	default.JoinedAt = 0;
+	default.GuestHost = "";    // first: the connection's close below starts no reconnect (GuestLostHost)
+	class'CoopMissionLoading'.static.End(Why);
+	if (`XCOMNETMANAGER.HasClientConnection())
+	{
+		`XCOMNETMANAGER.Disconnect();
+		`XCOMNETMANAGER.ResetConnectionData();
+	}
+	if (XComShell(class'WorldInfo'.static.GetWorldInfo().Game) != none)
+	{
+		`XCOMHISTORY.ResetHistory();
+	}
+	`log("guest: stopped (" $ Why $ "): no more connection attempts",, 'CoopLink');
 }
 
 // "a.b.c.d" as one unsigned decimal number (192.168.1.20 -> "3232235796"), the form CreateClient needs.
@@ -427,8 +454,9 @@ static function bool TryConnect()
 // CoopJoin, guest: the connection to the host closed. Slot is the one we had.
 static function GuestLostHost(int Slot)
 {
-	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the connection
-	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive())
+	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the
+	// connection, unless the host has not answered yet (bJoinRetry tries again)
+	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive() && !default.bJoinRetry)
 	{
 		class'CoopMissionLoading'.static.End("the connection to the host closed during the join");
 	}
@@ -547,6 +575,10 @@ static function Tick()
 	class'CoopMissionLoading'.static.Show();
 	class'CoopMissionLoading'.static.CheckLoadOverdue();
 	class'CoopModCheck'.static.SendHeldAnswer();
+	if (default.NoAnswerText != "" && ShowNoAnswer())
+	{
+		default.NoAnswerText = "";
+	}
 	if (default.LeaveAt > 0)
 	{
 		if (Now() >= default.LeaveAt)
@@ -659,14 +691,22 @@ static function Tick()
 		default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
 		return;
 	}
-	if (default.bJoinRetry && !default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection())
+	// the deadline counts with an attempt under way too: an attempt at an address nobody answers stays open for the
+	// engine's InitialConnectTimeout (180 s) before it fails
+	if (default.bJoinRetry && !default.bReconnecting)
 	{
-		if (Now() > default.JoinRetryUntil)
+		if (class'CoopDropWait'.static.Since(int(default.JoinRetryUntil)) > 0)
 		{
-			default.bJoinRetry = false;
 			`log("guest: gave up joining" @ default.GuestHost $ ":" $ default.GuestPort @ "after" @ int(default.JoinRetrySeconds) @ "s",, 'CoopLink');
+			default.NoAnswerText = default.bGuestSteam
+				? "The host did not answer over Steam in" @ class'CoopDropWait'.static.MinSec(int(default.JoinRetrySeconds))
+					$ ". Join again once the host is online."
+				: "The host at" @ default.GuestHost $ ":" $ default.GuestPort @ "did not answer in"
+					@ class'CoopDropWait'.static.MinSec(int(default.JoinRetrySeconds))
+					$ ". Check the address, the port forward, or Tailscale, then join again.";
+			GuestStop("no answer from the host");
 		}
-		else if (int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
+		else if (!`XCOMNETMANAGER.HasClientConnection() && int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
 		{
 			`log("guest: the host did not answer yet; trying again",, 'CoopLink');
 			TryConnect();
@@ -721,7 +761,29 @@ static function bool NeedsTimer()
 {
 	// once this game has hosted or joined: SweepNotices
 	return default.LeaveAt > 0 || default.GuestHost != "" || default.HostPort > 0 || default.bJoinSendPending || class'CoopTacticalNet'.default.bRelayPending || class'CoopRole'.default.RollToken > 0 || default.bReconnecting || default.bForcePending || default.bTearDownPending || default.bReopenAfterReturn || default.bCampaignWait || (default.bMissionRunning && !default.bMissionHistorySent && default.MissionSlots.Length > 0)
-		|| class'CoopDropWait'.static.AnyAwaited();
+		|| default.NoAnswerText != "" || class'CoopDropWait'.static.AnyAwaited();
+}
+
+// The dialog after a first join that got no answer, once the main menu is up: the failed attempt can reload the main
+// menu, and a dialog raised before that reload is gone with it.
+static function bool ShowNoAnswer()
+{
+	local XComPresentationLayerBase Pres;
+	local TDialogueBoxData Data;
+
+	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
+	if (Pres == none || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited || !Pres.IsPresentationLayerReady()
+		|| !class'CoopMissionLoading'.static.MapSettled())
+	{
+		return false;
+	}
+	Data.eType = eDialog_Warning;
+	Data.strTitle = "Co-op: no answer from the host";
+	Data.strText = default.NoAnswerText;
+	Data.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
+	Pres.UIRaiseDialog(Data);
+	`log("join: no answer dialog:" @ Data.strText,, 'CoopLink');
+	return true;
 }
 
 static function string SlotList(array<int> Slots)

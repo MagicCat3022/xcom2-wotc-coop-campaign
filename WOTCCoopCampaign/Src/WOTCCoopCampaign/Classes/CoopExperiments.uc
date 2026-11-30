@@ -321,6 +321,14 @@ function bool Run(string Cmd)
 	{
 		SetIronman();
 	}
+	else if (Cmd ~= "difficulty")
+	{
+		`log("difficulty now=" $ class'XComGameState_CampaignSettings'.static.GetCampaignDifficultyFromSettings(),, 'CoopExp');
+	}
+	else if (Left(Cmd, 11) ~= "difficulty ")
+	{
+		SetDifficulty(int(Mid(Cmd, 11)));
+	}
 	else if (Left(Cmd, 7) ~= "asslot ")
 	{
 		// play as this player slot from now on (single-instance tests)
@@ -793,6 +801,30 @@ function SetIronman()
 	Settings.SetIronmanEnabled(true);
 	`GAMERULES.SubmitGameState(NewGameState);
 	`log("ironman on=" $ class'CoopHarness'.static.BoolStr(Settings.bIronmanEnabled),, 'CoopExp');
+}
+
+// "@difficulty N": the campaign's difficulty set to N (0 Easy to 3 Impossible) by the frame the pause menu's Change
+// Difficulty submits in a running game (UIShellDifficulty.OnDifficultyConfirm), then the DLCs' OnDifficultyChanged.
+function SetDifficulty(int Level)
+{
+	local XComGameState NewGameState;
+	local XComGameState_CampaignSettings Settings;
+	local array<X2DownloadableContentInfo> DLCInfos;
+	local int i;
+
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Changing User-Selected Difficulty to " $ Level);
+	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings'));
+	Settings = XComGameState_CampaignSettings(NewGameState.ModifyStateObject(class'XComGameState_CampaignSettings', Settings.ObjectID));
+	Settings.SetDifficulty(Level, class'UIShellDifficulty'.default.DifficultyConfigurations[Level].TacticalDifficulty,
+		class'UIShellDifficulty'.default.DifficultyConfigurations[Level].StrategyDifficulty,
+		class'UIShellDifficulty'.default.DifficultyConfigurations[Level].GameLength, true);
+	`GAMERULES.SubmitGameState(NewGameState);
+	DLCInfos = `ONLINEEVENTMGR.GetDLCInfos(false);
+	for (i = 0; i < DLCInfos.Length; i++)
+	{
+		DLCInfos[i].OnDifficultyChanged();
+	}
+	`log("difficulty set=" $ Level @ "now=" $ class'XComGameState_CampaignSettings'.static.GetCampaignDifficultyFromSettings(),, 'CoopExp');
 }
 
 // "@squadselect": the squad screen for the first available mission, as MissionSite.SelectSquad opens it.

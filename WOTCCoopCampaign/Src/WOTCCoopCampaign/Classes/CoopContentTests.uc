@@ -1021,6 +1021,40 @@ static function LogDrawn()
 			LogText('DialogText', Screen, Repl(Dialog.strText, "\n", " / "));
 		}
 	}
+	LogDrawnControls();
+}
+
+// More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
+// input dialog's title and the text it opened with (InputTitle, InputText), and each disabled list item drawn
+// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game").
+static function LogDrawnControls()
+{
+	local UIX2PanelHeader Header;
+	local UIInputDialogue Input;
+	local UIListItemString Item;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
+	{
+		if (Left(string(Header.MCName), 4) == "Coop" && Drawn(Header))
+		{
+			LogText(Header.MCName, Header.Screen, Header.title $ (Header.label != "" ? " / " $ Header.label : ""));
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIInputDialogue', Input)
+	{
+		if (Drawn(Input))
+		{
+			LogText('InputTitle', Input, Input.m_kData.strTitle);
+			LogText('InputText', Input, Input.m_kData.strInputBoxText);
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIListItemString', Item)
+	{
+		if (Item.bDisabled && Drawn(Item))
+		{
+			LogText('DisabledItem', Item.Screen, PlainText(Item.Text));
+		}
+	}
 }
 
 static function LogText(name Panel, UIScreen Screen, string Text)
