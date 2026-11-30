@@ -94,13 +94,17 @@ def test_coopsave_tag(play):
     guest = [name.strip() for name in GUEST_NAME.findall(result.logs.get("A1", ""))[:1]]
     want = {saves[1]: guest[0], saves[3]: guest[0]} if len(saves) == 4 and guest else None
     got = {f: tagged.get(f) for f in saves}
+    recorded = re.findall(r"save tags: wrote (.+?) (in co-op|without co-op)", result.logs.get("A1", ""))
+    want_recorded = [(f, mode) for f, mode in zip(saves, ["without co-op", "in co-op", "without co-op", "in co-op"])]
     result.check({
         "A1": ["host dialog: address", "dialogcancel: closing the dialog", "partner joined: player slot 1"],
         "A": ["host: co-op campaign loaded on the Avenger: hosting again", "partner joined: player slot 1"],
         "B": ["guest: lost the host", "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
     }, also=result.reload_problems("A")
         + ([] if want and got == {**{f: None for f in saves}, **want} and picked[:1] == [saves[3]]
-           else [f"A: saves {saves}: tags {got}, wanted B's name {guest} on the 2nd and 4th only; loaded {picked[:1]}"]))
+           else [f"A: saves {saves}: tags {got}, wanted B's name {guest} on the 2nd and 4th only; loaded {picked[:1]}"])
+        + ([] if [(f.strip(), mode) for f, mode in recorded] == want_recorded
+           else [f"A1: save records {recorded}, wanted {want_recorded}"]))
 
 
 def test_menu_trips(play):
