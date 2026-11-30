@@ -102,6 +102,8 @@ function PollWait()
 				{
 					Panel.FollowButton.OnClickedDelegate(Panel.FollowButton);
 				}
+				// the choice lasts across restarts (XComCoopFollow.ini): the button can be on before the click
+				`log("follow" @ (class'CoopAvengerFeedPanel'.default.bFollowHolder ? "on" : "off") @ "for player" @ Panel.ButtonSlot,, 'CoopFeedSteps');
 				bMet = true;
 			}
 		}

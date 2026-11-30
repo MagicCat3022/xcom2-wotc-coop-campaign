@@ -69,5 +69,6 @@ def test_avengerfeed(play):
              + hold("ModularWeapons", 1) + ["1|@waitfp", "1|@histinfo"],
     }))
     first, second = split_parts(result.logs, 2)
-    result.check(expect={"A": [PART_LINE], "B": [PART_LINE, "CoopAvengerFeed: follow: on"]},
+    result.check(expect={"A": [PART_LINE, "CoopFeedSteps: follow on for player 1"],
+                         "B": [PART_LINE, "CoopFeedSteps: follow on for player 0"]},
                  also=part_problems(first, "A", "B", 0) + part_problems(second, "B", "A", 1))
