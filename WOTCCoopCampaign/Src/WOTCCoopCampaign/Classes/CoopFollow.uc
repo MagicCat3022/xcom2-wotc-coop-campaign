@@ -227,11 +227,13 @@ static function int FollowableSlot()
 //---------------------------------------------------------------------------------------
 // Holder
 
-// The holder's batch frame that carries its changes so far: the newest batch frame, or the next one while frames
-// wait to be sent in it.
+// The holder's batch frame that carries its changes so far: the newest batch frame, or, while frames wait to be sent,
+// its current frame: the next batch frame comes after it. LastBatchFrame starts at 0 on each map, and a follower's
+// AppliedBatch at the history it loaded, so frames waiting since the map load need the current frame too.
 static function int Want()
 {
-	return class'CoopSession'.default.LastBatchFrame + (class'CoopSession'.default.BatchObjects.Length > 0 ? 1 : 0);
+	return class'CoopSession'.default.BatchObjects.Length > 0 ? `XCOMHISTORY.GetCurrentHistoryIndex()
+		: class'CoopSession'.default.LastBatchFrame;
 }
 
 // Screens of the Avenger's base view and overlays over any screen: the chain passes over them.
