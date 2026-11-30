@@ -704,6 +704,11 @@ function RunHarnessCommand(string Cmd)
 		WaitText = Mid(Cmd, 11);
 		StartWait('Banner', 0);
 	}
+	else if (Cmd ~= "conceal")
+	{
+		// the XCOM squad enters concealment, as at a mission start that has it (XComTacticalCheatManager.ToggleSquadConcealment)
+		ConcealSquad();
+	}
 	else if (Left(Cmd, 9) ~= "remember ")
 	{
 		// "@remember 127.0.0.1 7778 2": the slot this guest asks that host for, as a guest that played there
@@ -1253,6 +1258,21 @@ function SaveDone(bool bWasSuccessful)
 		default.SavedFiles.AddItem(File);
 	}
 	`log("save done slot=" $ SaveSlot @ "ok=" $ BoolStr(bWasSuccessful) @ "file=" $ File,, 'CoopHarness');
+}
+
+function ConcealSquad()
+{
+	local XComGameState_Player PlayerState;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Player', PlayerState)
+	{
+		if (PlayerState.GetTeam() == eTeam_XCom)
+		{
+			break;
+		}
+	}
+	`log("conceal: squad concealed before=" $ BoolStr(PlayerState.bSquadIsConcealed),, 'CoopHarness');
+	PlayerState.SetSquadConcealment(true);
 }
 
 function RememberSlot(string Args)

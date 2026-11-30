@@ -280,8 +280,8 @@ def test_dropwait_rejoin(play):
 
 def test_dropwait_takeover(play):
     # As in test_dropwait_rejoin the guest dies in its own first turn and starts again. While it is back but still
-    # loads the mission ("<name> is loading the mission"), the host presses Take over now (@shot before and after: the
-    # host's YOUR TURN and the toast that names the guest once): the host plays the guest's group in round 1 (its
+    # loads the mission ("<name> is loading the mission"), the host presses Take over now (@shot before, right after:
+    # the host's YOUR TURN, and of the toast that names the guest once): the host plays the guest's group in round 1 (its
     # @groups: runBy=0), the turn does not go to the loading guest, and the guest, once it watches the mission, gets
     # its group back in round 2. There the guest opens the chat with its key (H) and sends a line, shown in its colour
     # (@shot); the host hears it. The restarted guest holds its ack of that hand-over 6 s (@holdack), so the host shows
@@ -289,7 +289,8 @@ def test_dropwait_takeover(play):
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
                                      "1|@waitline is loading the mission", "0.5|@shot",
-                                     "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", "0.5|@shot",
+                                     "0.5|@clickui CoopTakeOverButton", "0.5|@shot", "1|@waittoast until",
+                                     "0.5|@shot",
                                      "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3",
                                      "2|@endturn", "1|@waitline Handing the turn to", "0.5|@shot", "1|@waitmyturn",
                                      "2|@endturn", "1|@sendfp", "1|@histinfo"],
@@ -428,21 +429,23 @@ def test_guestdies_launch(play, dies):
     # the launch wait only: WaitForGuestsSeconds (120 s) from the host's reopen, with the line "Waiting for <name> to
     # load the mission. You take over in m:ss." load: the rest of that time after it left, so a quick restart still
     # plays its own round 1 turn; the host's group ends its turn and the wait runs out (@shot). wait: the host's YOUR
-    # TURN shows over the wait's box with its Start without them button, on a squad that starts concealed (@shot); the
-    # host presses the button, which ends the wait as its time limit does (@shot of the toast). Then the host plays the
-    # guest's group in round 1 by itself, with no Take over. The restarted guest starts once the host plays the guest's
-    # group (load: its @groups step there, 2 s before it ends that turn; a guest takes longer to start and join) or
-    # once the host has stopped waiting (wait). It joins the running mission as a watcher and gets its group in round
-    # 2: the host waits for its join and its mission map before it ends its round-2 turn.
+    # TURN shows over the wait's box with its Start without them button (@shot); the host conceals its squad and
+    # presses the button, which ends the wait as its time limit does (@shot of the toast). Then the host plays the
+    # guest's group in round 1 by itself, with no Take over. wait: the host's round-2 YOUR TURN shows under SQUAD
+    # CONCEALED (@shot). The restarted guest starts once the host plays the guest's group (load: its @groups step
+    # there, 2 s before it ends that turn; a guest takes longer to start and join) or once the host has stopped waiting
+    # (wait). It joins the running mission as a watcher and gets its group in round 2: the host waits for its join and
+    # its mission map before it ends its round-2 turn.
     load = dies == "load"
-    round1 = (["1|@waitmyturn", "1|@waitclosed 2", "4|@endturn", "1|@waitline to load the mission", "1|@shot"] if load
-              else ["1|@waitbanner YOUR TURN", "0.5|@shot", "1|@waitmyturn", "1|@clickui CoopStartWithoutButton",
-                    "1|@waittoast until they are back", "0.5|@shot", "2|@endturn"])
+    rounds = (["1|@waitmyturn", "1|@waitclosed 2", "4|@endturn", "1|@waitline to load the mission", "1|@shot",
+               "1|@waitmyturn", "1|@groups", "2|@endturn"] if load
+              else ["1|@waitbanner YOUR TURN", "0.5|@shot", "1|@waitmyturn", "1|@conceal",
+                    "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back", "0.5|@shot", "2|@endturn",
+                    "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitbanner YOUR TURN", "0.5|@shot"])
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + round1
-        + ["1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn",
-           f"1|@waitjoins {3 if load else 2}", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "2|@endturn",
-           "1|@sendfp", "1|@histinfo"],
+        "A": HOST + SQUAD + LAUNCH + rounds
+        + ["1|@waitmyturn", f"1|@waitjoins {3 if load else 2}", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
+           "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange"] * (2 if load else 1),
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
@@ -459,15 +462,17 @@ def test_guestdies_launch(play, dies):
     result.check({
         "A": ["partner joined: player slot 1 (wanted 1)",
               "host: player 1 joined the running mission: sending the mission history",
-              "status line: Waiting for", "to load the mission. You take over in",
-              "the host plays the turn of player 1"]
+              "status line: Waiting for", "to load the mission. You take over in"]
+        # load: the guest's group turn waits for the guest until the time limit; wait: the host pressed Start without
+        # them before that turn came, so it never waits
         + (["host: guests back [1] of [1] : sending the mission",
             "guest slot 1 disconnected; its soldiers wait for it in the mission",
             "player 1 left before it loaded the mission: its soldiers wait for it the rest of the launch wait",
-            "player 1 did not load the mission in 2:00: the host plays its soldiers"]
+            "player 1 did not load the mission in 2:00: the host plays its soldiers",
+            "the host plays the turn of player 1"]
            if load else ["host: mission built, server reopened; waiting for guests [1]",
                          "Start without them pressed", "player 1: the host pressed Start without them after",
-                         "host: stopped waiting for guests after 120 s",
+                         "host: stopped waiting for guests after 120 s", "conceal: squad concealed before=",
                          "turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn",
                          "shot: drawn CoopTurnBannerText on CoopHUDScreen: YOUR TURN",
                          "shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without them"]),
