@@ -13,6 +13,7 @@ coming back to the same Steam game server; then A saves and loads that save on t
 kill and its timing as above, and last A exits to the main menu and loads its save: it hosts over Steam again, in a
 new session with a new game server and the invite window.
 The probe takes no screenshot of A once Steam's invite window may be open: the window shows the account's friends.
+It leases both pairs (Scenario.whole_lab): Steam's overlay pauses every game of the account, other runs' too.
 Usage, from the repo root, with the lab environment variables set:
     uv run --with pillow python tools/steam_probe.py <invite|direct|button> <history KB>"""
 import ctypes
@@ -197,7 +198,8 @@ def watch(stop):
 
 def main():
     scenario = runner.Scenario({"A": A, "B": B}, start_after={"B": ("A", "CoopSteam: state probe:")},
-                               timeout=2400 if MODE == "button" else 1800, cutscenes=MODE == "button")
+                               timeout=2400 if MODE == "button" else 1800, cutscenes=MODE == "button",
+                               whole_lab=True)
     stop = threading.Event()
     threading.Thread(target=watch, args=(stop,), daemon=True).start()
     try:

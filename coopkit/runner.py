@@ -86,7 +86,10 @@ class Scenario:
     connection. Each stranger writes what it did to Stranger-<n>.log in the run's folder.
     normal_graphics: every copy runs the game's Medium graphics preset (game.MEDIUM_BUCKET) in a game.NORMAL_SIZE
     window, for screenshots a person reads (tests/test_guide.py); by default it runs game.LOW_GRAPHICS in a
-    game.LAB_SIZE window. Run at most two such copies at once: they take more memory than the lab's copies."""
+    game.LAB_SIZE window. Run at most two such copies at once: they take more memory than the lab's copies.
+    whole_lab: the run leases both pairs (coopkit.lab.lease), so no other run plays meanwhile. A run that may open
+    Steam's overlay needs it: every game of the Steam account pauses while the overlay is open (run
+    20261130-092714-steamprobe_invite paused the other pair's two copies for 51 s)."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -103,6 +106,7 @@ class Scenario:
     heap_check: bool = True
     strangers: list[tuple[str, str, str]] = field(default_factory=list)
     normal_graphics: bool = False
+    whole_lab: bool = False
 
 
 @dataclass
@@ -390,7 +394,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         # a copy per run: a game still holding a DLL keeps cargo from writing it
         hook = outdir / "coophook.dll"
         shutil.copyfile(build.build_heap_hook(), hook)
-    with lease(len(tags), outdir.name) as held:
+    with lease(len(tags), outdir.name, whole_lab=scenario.whole_lab) as held:
         # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are copied
         leased_at = time.time()
         copies = {c.tag: c for c in held.copies}
