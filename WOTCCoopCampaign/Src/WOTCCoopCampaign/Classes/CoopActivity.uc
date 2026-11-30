@@ -52,7 +52,8 @@ static function string TextFor(UIScreen Screen)
 	                                                 return "Promoting a soldier";
 	if (Screen.IsA('UIArmory_Loadout'))              return "Changing a soldier's loadout";
 	if (Screen.IsA('UIArmory_WeaponUpgrade'))        return "Upgrading a weapon";
-	if (Screen.IsA('UIArmory_Implants'))             return "Fitting PCS implants";
+	if (Screen.IsA('UIArmory_Implants') || Screen.IsA('UIInventory_Implants'))
+	                                                 return "Fitting PCS implants";
 	if (Screen.IsA('UIArmory_Photobooth'))           return "In the photo booth";
 	if (Screen.IsA('UICustomize'))                   return "Customizing a soldier";
 	if (Screen.IsA('UIArmory'))                      return "In the Armory";
@@ -64,6 +65,7 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIChooseFacility') || Screen.IsA('UIBuildFacilities'))
 	                                                 return "Building facilities";
 	if (Screen.IsA('UIInventory_BuildItems'))        return "Building items in Engineering";
+	if (Screen.IsA('UIOfficerTrainingSchool'))       return "At the Guerrilla Tactics School";
 	if (Screen.IsA('UIInventory'))                   return "Looking at the inventory";
 	if (Screen.IsA('UIRecruitSoldiers'))             return "Recruiting soldiers";
 	if (Screen.IsA('UIPersonnel'))                   return "Managing personnel";
