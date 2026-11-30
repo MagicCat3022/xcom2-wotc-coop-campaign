@@ -89,7 +89,8 @@ class Scenario:
     game.LAB_SIZE window. Run at most two such copies at once: they take more memory than the lab's copies.
     whole_lab: the run leases both pairs (coopkit.lab.lease), so no other run plays meanwhile. A run that may open
     Steam's overlay needs it: every game of the Steam account pauses while the overlay is open (run
-    20261130-092714-steamprobe_invite paused the other pair's two copies for 51 s)."""
+    20261130-092714-steamprobe_invite paused the other pair's two copies for 51 s). Its timeout counts from the lease,
+    not from the launch, so it bounds how long the run holds the lab."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -397,6 +398,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     with lease(len(tags), outdir.name, whole_lab=scenario.whole_lab) as held:
         # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are copied
         leased_at = time.time()
+        admitted = time.monotonic()
         copies = {c.tag: c for c in held.copies}
         procs = {}
         logs: dict[str, str] = {}
@@ -434,7 +436,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
                     lambda c: c.tag, hook, scenario.normal_graphics)
-            deadline = time.monotonic() + scenario.timeout
+            deadline = (admitted if scenario.whole_lab else time.monotonic()) + scenario.timeout
             while second and time.monotonic() < deadline:
                 stop_on_failure()
                 for tag, (steps, how) in list(second.items()):

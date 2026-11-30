@@ -13,7 +13,8 @@ coming back to the same Steam game server; then A saves and loads that save on t
 kill and its timing as above, and last A exits to the main menu and loads its save: it hosts over Steam again, in a
 new session with a new game server and the invite window.
 The probe takes no screenshot of A once Steam's invite window may be open: the window shows the account's friends.
-It leases both pairs (Scenario.whole_lab): Steam's overlay pauses every game of the account, other runs' too.
+It leases both pairs (Scenario.whole_lab): Steam's overlay pauses every game of the account, other runs' too. It holds
+them LAB_MINUTES at most, counted from the lease; then the runner ends the copies and frees the lab.
 Usage, from the repo root, with the lab environment variables set:
     uv run --with pillow python tools/steam_probe.py <invite|direct|button> <history KB>"""
 import ctypes
@@ -42,8 +43,9 @@ GAME_SERVER = re.compile(r"Steam game server UID: (\d+) \(0x([0-9A-Fa-f]+)\)")
 PORT = re.compile(r"CoopLink: host: server opened on port (\d+) \(steam\)")
 DONE = '"event":"done"'
 # the host's waits: the history over Steam (rate unknown), then the drop (InitialConnectTimeout, 180 s, XComEngine.ini)
-JOIN_WAIT = 900
-DROP_WAIT = 600
+JOIN_WAIT = 300
+DROP_WAIT = 300
+LAB_MINUTES = 15
 GROW = [f"1|@growhistory {HISTORY_KB}"] if HISTORY_KB else []
 
 if MODE == "button":
@@ -198,8 +200,7 @@ def watch(stop):
 
 def main():
     scenario = runner.Scenario({"A": A, "B": B}, start_after={"B": ("A", "CoopSteam: state probe:")},
-                               timeout=2400 if MODE == "button" else 1800, cutscenes=MODE == "button",
-                               whole_lab=True)
+                               timeout=LAB_MINUTES * 60, cutscenes=MODE == "button", whole_lab=True)
     stop = threading.Event()
     threading.Thread(target=watch, args=(stop,), daemon=True).start()
     try:
