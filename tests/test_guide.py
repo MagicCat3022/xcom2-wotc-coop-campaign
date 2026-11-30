@@ -101,8 +101,9 @@ def test_guide_campaign(play):
     # Save item greyed). The guest starts a scan on the Geoscape without control: the scan asks, runs once the host
     # hands control over, and the guest stops it.
     # Launch: the host opens the mission and lines up the squad in Squad Select, which the guest watches; the guest
-    # asks for control there, so the host launches only after the guest's shot. The guest's game dies on the main menu
-    # during the launch, so its soldiers wait the launch wait (2:00), then the host plays them in round 1. The guest
+    # asks for control there, so the host launches only after the guest's shot. The guest's game dies during the
+    # launch, after the shot of its loading screen (it may reach the host's mission for a moment first), so its
+    # soldiers wait the launch wait (2:00), then the host plays them in round 1. Once the wait is over, the guest
     # starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to"; the guest moves while the host watches.
@@ -157,13 +158,13 @@ def test_guide_campaign(play):
                  "1|@breaksync", "1|@waittoast Out of sync with the host", shot("B", "resync-guest", 0.3), "1|@waitfp",
                  "1|@histinfo"])
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin},
-                           start_after={"B": ("A", "host: stopped waiting for guests after")},
+                           start_after={"B": ("A", "player 1 did not load the mission in 2:00")},
                            desync=("B",), normal_graphics=True, timeout=2400))
     result.check({
         "A": ["baton prompt answered: keep it", "baton prompt answered: hand it over",
               "player 1 did not load the mission in 2:00: the host plays its soldiers", "status line: Handing the turn to"],
-        "B": ["turn banner: YOUR TURN (player 1)", "pause menu: save disabled on co-op client",
-              "mission loading: begin (back to the Avenger)", "resync done: in sync"],
+        "B1": ["pause menu: save disabled on co-op client"],
+        "B": ["turn banner: YOUR TURN (player 1)", "mission loading: begin (back to the Avenger)", "resync done: in sync"],
     }, also=shot.save(result))
 
 
