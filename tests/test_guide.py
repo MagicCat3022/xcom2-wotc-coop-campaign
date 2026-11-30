@@ -75,22 +75,22 @@ def png(bmp: bytes) -> bytes:
 def test_guide_hosting(play):
     # The host starts a campaign and clicks Host co-op on the Avenger: the dialog shows the address guests join at.
     # The guest, on the main menu with one mod more than the host, opens Join co-op (its recent hosts, then the
-    # address box), joins through the box, and the host refuses it for the extra mod.
+    # address box), joins through the box, and the host refuses it for the extra mod. The guest closes the refusal
+    # dialog; the main menu shows only after its first seconds, so its shot comes last.
     shot = Shots()
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
         + ["2|@hud", shot("A", "host-button", 3), "1|@port {port}", "1|@clickui CoopHostButton",
-           shot("A", "host-dialog", 3), "1|@dialogcancel", "1|@waitrefused", "1|@waitguests 0",
-           shot("A", "host-hosting", 2), "1|@histinfo"],
-        "B": [shot("B", "main-menu", 35), "1|@clickui CoopJoinButton", shot("B", "join-recent", 2),
+           shot("A", "host-dialog", 3), "1|@dialogcancel", "1|@waitrefused", "1|@waitguests 0", "1|@histinfo"],
+        "B": ["30|@clickui CoopJoinButton", shot("B", "join-recent", 2),
               "1|@clickui CoopJoinAddress", shot("B", "join-address", 2), "1|@inputaccept 127.0.0.1:{port}",
-              shot("B", "join-connecting", 3), "1|@waitrefused", shot("B", "mods-differ", 2),
-              shot("B", "mods-differ-8s", 6), shot("B", "mods-differ-20s", 12), "1|@netinfo"],
+              "1|@waitrefused", shot("B", "mods-differ", 2), "1|@dialogcancel", shot("B", "main-menu", 5),
+              "1|@netinfo"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), normal_graphics=True, timeout=900))
     result.check({
         "A": ["host dialog: address", "join refused, partner's mods differ"],
         "B": ["clickui CoopJoinButton", "the host refused the join: mods differ:"],
-    }, also=shot.save(result))
+    }, match={"B": [r"shot: drawn DialogTitle on UIDialogueBox: Co-op: mods do not match"]}, also=shot.save(result))
 
 
 def test_guide_campaign(play):
