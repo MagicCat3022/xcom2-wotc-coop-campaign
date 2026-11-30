@@ -36,11 +36,16 @@ TRANSFER = re.compile(r"history transfer done: .*")
 
 def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS) -> tuple[list[str], list[str]]:
     """Host and guest steps up to the host's turn after `rounds` full rounds. The host waits until the guest
-    watches the mission (a guest map load after @markloaded) before it ends its first turn."""
+    watches the mission (a guest map load after @markloaded) before it ends its first turn. Each copy waits for its
+    turn of each round by the XCom turn number (@waitturn): the game passes over a group none of whose soldiers can
+    act (run 20261129-174706: the host's soldiers in stasis and unconscious in turn 3), and both copies count that
+    turn too. The host's last wait is for a turn it can play."""
     host = GROWN_HOST + SQUAD + spawn + ["1|@missions", f"2|@launch {source}", "1|@waittactical", "1|@markloaded",
                                          "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
-    host += ["2|@endturn", "1|@waitmyturn"] * rounds
-    guest = GUEST + ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * rounds
+    host += [step for turn in range(2, rounds + 1) for step in ("2|@endturn", f"1|@waitturn {turn}")]
+    host += ["2|@endturn", "1|@waitmyturn"]
+    guest = GUEST + ["1|@waittactical"] + [step for turn in range(1, rounds + 1)
+                                           for step in (f"1|@waitturn {turn}", "2|@endturn")]
     return host, guest
 
 
@@ -75,7 +80,7 @@ def play_mission(play, spawn: list[str], source: str, mission_type: str, rounds:
     host, guest = mission_rounds(spawn, source, rounds)
     host += ["1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss",
              "1|@syncfp", "1|@histinfo"]
-    guest += ["1|@waitstrategy", "1|@waitsynced", "1|@histinfo"]
+    guest += ["1|@passturns", "1|@waitstrategy", "1|@waitsynced", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)
     result.check({
