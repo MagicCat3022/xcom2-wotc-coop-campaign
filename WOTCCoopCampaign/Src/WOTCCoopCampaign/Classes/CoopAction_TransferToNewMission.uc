@@ -23,10 +23,12 @@ Begin:
 	if (SaveSerializing())
 	{
 		`log("transfer to" @ MissionType @ "waits for the save being written",, 'CoopTactical');
+		class'CoopStatusLine'.default.bTransferSave = true;
 		while (SaveSerializing() && ExecutingTime < MaxSaveWait)
 		{
 			Sleep(0.1f);
 		}
+		class'CoopStatusLine'.default.bTransferSave = false;
 		`log("transfer to" @ MissionType @ "waited" @ ExecutingTime @ "s; save written=" $ class'CoopHarness'.static.BoolStr(!SaveSerializing()),, 'CoopTactical');
 	}
 	TransferToNewMission();
