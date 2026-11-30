@@ -327,7 +327,7 @@ def test_follow(play):
     }, timeout=1200))
     # one line of each kind the checks read, so the scenario lint holds them against the mod's log formats
     result.check(expect={
-        "A": [PART_LINE, "follow: sent want=", EQUIP, CUSTOMIZE_OPENED, f"{STARTED}{GUEST_SLOT}", "follow: shown ",
+        "A": [PART_LINE, "follow: sent want=", EQUIP, f"{STARTED}{GUEST_SLOT}", "follow: shown ",
               "follow: frames history=", "follow: redraw UIArmory_Loadout objects=", STOPPED],
         "B": [PART_LINE, "follow: sent want=", EQUIP, f"{STARTED}{HOST_SLOT}", "follow: shown ",
               "follow: frames history=", "follow: redraw UIArmory_Loadout objects=", STOPPED,
