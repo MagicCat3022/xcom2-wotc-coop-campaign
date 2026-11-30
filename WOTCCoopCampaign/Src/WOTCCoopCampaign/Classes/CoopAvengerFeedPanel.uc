@@ -2,16 +2,14 @@
 //  FILE:    CoopAvengerFeedPanel.uc
 //  PURPOSE: On the Avenger and the Geoscape, the lines of CoopAvengerFeed: what the other players did, oldest on top,
 //           each for LINE_SECONDS, sliding in and out (CoopMotion), in the mission feed's box and colour
-//           (CoopHUDScreen). Above the lines, while another player holds control and this player looks around the
-//           Avenger, the "Follow <name>" button: when on, this machine's camera goes to the room that player's facility
-//           screen is in (CoopActivity's room), as a click on the room moves it, and back to the whole Avenger when
-//           that player leaves the room. No screen opens here. The choice lasts across game restarts
-//           (XComCoopFollow.ini); it is off at first.
+//           (CoopHUDScreen). Above the lines, while another player holds control, its follow messages arrive and this
+//           player looks around the Avenger, the "Follow <name>" button: a click starts follow mode (CoopFollow), and
+//           CoopFollowBar takes over.
 //           Its timer also sends this machine's loadout lines when their time is up (CoopAvengerFeed.Tick).
 //           A child of CoopHUDScreen on the Avenger's map, shown where the player panel shows
 //           (CoopHUDScreen.PanelScreen); that screen never takes the focus and passes it clicks.
 //---------------------------------------------------------------------------------------
-class CoopAvengerFeedPanel extends UIPanel config(CoopFollow);
+class CoopAvengerFeedPanel extends UIPanel;
 
 const MAX_ROWS = 4;           // lines shown at once; a new line pushes the oldest out
 const LINE_SECONDS = 8.0;
@@ -23,8 +21,6 @@ const ROW_LINE_H = 22;
 const ROWS_Y = 44;            // below the follow button
 const ROW_GAP = 4;
 
-var config bool bFollowHolder;    // the player's choice: the camera follows the player with control
-
 var UIButton FollowButton;
 var int ButtonSlot;               // the player the button names
 var array<UIPanel> Rows;          // MAX_ROWS + 1: a row that leaves keeps its place until it is hidden
@@ -33,7 +29,6 @@ var array<UIBGBox> RowBoxes;
 var array<int> RowHeights;
 var array<float> RowUntil;
 var array<int> Order;             // the rows that show a line, oldest first
-var int CameraRoom;               // the room the follow camera looks at, -1 for the whole Avenger
 
 simulated function CoopAvengerFeedPanel InitFeed()
 {
@@ -68,8 +63,9 @@ simulated function CoopAvengerFeedPanel InitFeed()
 		RowHeights.AddItem(ROW_LINE_H + 12);
 		RowUntil.AddItem(0);
 	}
-	CameraRoom = -1;
+	Spawn(class'CoopFollowBar', Screen).InitFollowBar();
 	class'CoopAvengerFeed'.static.Init();
+	class'CoopFollow'.static.Init();
 	SetTimer(0.25f, true, nameof(FeedTick));
 	return self;
 }
@@ -182,47 +178,22 @@ simulated function ShowLines(float Now)
 	}
 }
 
-// The follow button, and the camera on the room of the player with control while the button is on. OnBase: this
-// player looks around the Avenger (no screen of its own open).
+// The follow button. OnBase: this player looks around the Avenger (no screen of its own open).
 simulated function FollowTick(bool bOnBase)
 {
-	local int Holder, Room;
+	local int Holder;
 
-	Holder = class'CoopActivity'.static.ControlSlot();
-	if (class'CoopSession'.default.bHasBaton || Holder == class'CoopRoster'.static.MySlot())
-	{
-		Holder = -1;
-	}
-	FollowButton.SetVisible(Holder >= 0 && bOnBase);
+	Holder = class'CoopFollow'.static.FollowableSlot();
+	FollowButton.SetVisible(bOnBase && Holder >= 0 && !class'CoopFollow'.static.IsFollowing());
 	if (Holder >= 0 && Holder != ButtonSlot)
 	{
 		ButtonSlot = Holder;
 		LabelButton();
 	}
-	if (!bOnBase)
-	{
-		CameraRoom = -1;    // the player's own screen moves the camera; back on the Avenger the game shows all of it
-		return;
-	}
-	Room = (default.bFollowHolder && Holder >= 0) ? class'CoopActivity'.static.RoomOf(Holder) : -1;
-	if (Room == CameraRoom)
-	{
-		return;
-	}
-	if (Room >= 0)
-	{
-		LookAtRoom(Room, Holder);
-	}
-	else
-	{
-		`HQPRES.CAMLookAtNamedLocation("Base", `HQINTERPTIME);
-		`log("follow: camera back to the whole Avenger",, 'CoopAvengerFeed');
-	}
-	CameraRoom = Room;
 }
 
 // The camera a click on the room moves to: the facility screen's own camera, else the room's.
-simulated function LookAtRoom(int MapIndex, int Holder)
+static function LookAtRoom(int MapIndex, int Holder)
 {
 	local XComGameState_HeadquartersRoom Room;
 	local XComGameState_FacilityXCom Facility;
@@ -246,19 +217,15 @@ simulated function LookAtRoom(int MapIndex, int Holder)
 	{
 		`HQPRES.CAMLookAtRoom(Room, `HQINTERPTIME);
 	}
-	class'CoopAvengerFeed'.default.FollowMoves++;
 	`log("follow: camera to room" @ MapIndex @ "(" $ (Facility != none ? Facility.GetMyTemplate().DisplayName : "no facility") $ ") of player" @ Holder,, 'CoopAvengerFeed');
 }
 
 simulated function LabelButton()
 {
-	FollowButton.SetText("Follow" @ class'CoopRoster'.static.DisplayName(ButtonSlot) $ ":" @ (default.bFollowHolder ? "on" : "off"));
+	FollowButton.SetText("Follow" @ class'CoopRoster'.static.DisplayName(ButtonSlot));
 }
 
 simulated function OnFollowClicked(UIButton Button)
 {
-	default.bFollowHolder = !default.bFollowHolder;
-	StaticSaveConfig();
-	LabelButton();
-	`log("follow:" @ (default.bFollowHolder ? "on" : "off"),, 'CoopAvengerFeed');
+	class'CoopFollow'.static.Start(ButtonSlot);
 }

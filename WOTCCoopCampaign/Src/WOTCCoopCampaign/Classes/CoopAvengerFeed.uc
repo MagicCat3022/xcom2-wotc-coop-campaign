@@ -29,7 +29,6 @@ var config bool bInited;
 var config array<PendingLoadout> Pending;
 var config array<string> Waiting;      // received lines the panel has not taken yet, oldest first
 var config int Received;               // lines received since the game started (harness: @waitfeed)
-var config int FollowMoves;            // follow camera moves to a room since the game started (harness: @waitfollow)
 
 static function Init()
 {

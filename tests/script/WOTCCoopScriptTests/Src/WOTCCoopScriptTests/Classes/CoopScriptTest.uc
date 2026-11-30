@@ -233,6 +233,14 @@ static function Submit(XComGameState Frame)
 	`XCOMHISTORY.AddGameStateToHistory(Frame);
 }
 
+// Sets bInPlay in the default object of StateClass, for a template test that creates objects of that class
+// (CoopTemplateTests). Script holds the defaults of a native class as const, so the default object is looked up by
+// its path.
+static function StartInPlay(class<XComGameState_BaseObject> StateClass)
+{
+	XComGameState_BaseObject(FindObject(PathName(StateClass.Outer) $ ".Default__" $ StateClass.Name, StateClass)).bInPlay = true;
+}
+
 static function XComGameState_Objective AddObjective(XComGameState Frame, EObjectiveState ObjState)
 {
 	local XComGameState_Objective Objective;

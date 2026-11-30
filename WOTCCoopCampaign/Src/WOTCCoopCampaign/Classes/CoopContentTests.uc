@@ -25,6 +25,7 @@ static function bool Run(string Cmd)
 	if (class'CoopFingerprintSteps'.static.Run(Cmd)) return true;
 	if (class'CoopTacticalSteps'.static.Run(Cmd)) return true;
 	if (class'CoopFeedSteps'.static.Run(Cmd)) return true;
+	if (class'CoopFollowSteps'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
@@ -993,9 +994,10 @@ static function GoToObjective(string Spec)
 	}
 }
 
-// What a screenshot shows: each screen of the 2D movie (the stack's and those loaded beside it, CoopHUDScreen) and of
-// the modal movie (CoopLoadingScreen on the main menu), shown or hidden, a line for each shown one
-// ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
+// What a screenshot shows: each screen of the 2D movie (the stack's and those loaded beside it, CoopHUDScreen), of the
+// 3D movie (the Avenger's Armory and list screens; read only while a screen of the stack sits in it, since
+// Get3DMovie makes the movie) and of the modal movie (CoopLoadingScreen on the main menu), shown or hidden, a line
+// for each shown one ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
 // ("shot: drawn CoopStatusText on UIFinalShell: ...") and the dialog a dialog box shows (DialogTitle, DialogText).
 static function LogDrawn()
 {
@@ -1011,6 +1013,14 @@ static function LogDrawn()
 	if (Pres.GetModalMovie() != none)
 	{
 		Line @= "| modal:" $ ScreensOf(Pres.GetModalMovie(), "modal");
+	}
+	foreach Pres.ScreenStack.Screens(Screen)
+	{
+		if (UIMovie_3D(Screen.Movie) != none)
+		{
+			Line @= "| 3D:" $ ScreensOf(Screen.Movie, "3D");
+			break;
+		}
 	}
 	`log("shot: screens" $ Line @ "| cinematic=" $ class'CoopHarness'.static.BoolStr(Pres.ScreenStack.bCinematicMode),, 'CoopContent');
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIText', T)
@@ -1037,6 +1047,7 @@ static function LogDrawn()
 		}
 	}
 	LogDrawnControls();
+	LogDrawnSelection();
 }
 
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
@@ -1070,6 +1081,61 @@ static function LogDrawnControls()
 			LogText('DisabledItem', Item.Screen, PlainText(Item.Text));
 		}
 	}
+}
+
+// What a screenshot shows of the game's own screens: the selected row of each list drawn, by its label (SelectedItem:
+// "shot: drawn SelectedItem on UIArmory_MainMenu: CUSTOMIZE"), and the soldier each Armory screen's header names
+// (SoldierHeader: "shot: drawn SoldierHeader on UIArmory_Loadout: Sqr. SPARK-001").
+static function LogDrawnSelection()
+{
+	local UIList List;
+	local UIPanel Selected;
+	local UIArmory Armory;
+	local string Text;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIList', List)
+	{
+		Selected = List.GetSelectedItem();
+		Text = ItemLabel(Selected);
+		if (Text != "" && Drawn(Selected))
+		{
+			LogText('SelectedItem', List.Screen, Text);
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIArmory', Armory)
+	{
+		if (Armory.Header != none && Armory.GetUnit() != none && Drawn(Armory.Header))
+		{
+			LogText('SoldierHeader', Armory, Armory.GetUnit().GetName(eNameType_FullNick));
+		}
+	}
+}
+
+// A list row's label as the player reads it. An inventory row puts its label into its clip only
+// (UIInventory_ListItem.PopulateData): the commodity's title on a commodity screen (the research list), else the item's
+// name.
+static function string ItemLabel(UIPanel Item)
+{
+	local UIInventory_ListItem Row;
+
+	Row = UIInventory_ListItem(Item);
+	if (Row != none)
+	{
+		if (Row.ItemTemplate == none || ClassIsChildOf(Row.Screen.Class, class'UISimpleCommodityScreen'))
+		{
+			return Row.ItemComodity.Title;
+		}
+		return Row.ItemTemplate.GetItemFriendlyName(Row.ItemRef.ObjectID);
+	}
+	if (UIListItemString(Item) != none)
+	{
+		return PlainText(UIListItemString(Item).Text);
+	}
+	if (UIArmory_LoadoutItem(Item) != none)
+	{
+		return UIArmory_LoadoutItem(Item).title;
+	}
+	return "";
 }
 
 static function LogText(name Panel, UIScreen Screen, string Text)

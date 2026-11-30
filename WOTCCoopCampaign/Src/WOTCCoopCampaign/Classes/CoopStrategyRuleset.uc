@@ -8,8 +8,9 @@
 //           change existing objects (UI bookkeeping: alert seen, entered facility...) pass;
 //           the baton holder's merges overwrite them. A frame that starts a scan is rejected
 //           too: the scan waits for the baton (CoopEditGate.HoldGeoAction). So is a Geoscape
-//           pause frame: the history's clock is the holder's. So is a breakthrough tech pick: only the
-//           holder makes random strategy rolls (DropsBreakthroughRoll).
+//           pause frame: the history's clock is the holder's. So are the frames a follower's
+//           mirrored screens write as they open (CoopFollowLists.DropsFrame, CoopFollowRooms.DropsFrame), and a
+//           breakthrough tech pick: only the holder makes random strategy rolls (DropsBreakthroughRoll).
 //---------------------------------------------------------------------------------------
 class CoopStrategyRuleset extends X2StrategyGameRuleset;
 
@@ -43,6 +44,17 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 			`log("dropped frame without baton (Geoscape Pause): the history keeps the holder's clock",, 'CoopCampaign');
 			foreach NewStates(NewState)
 			{
+				CachedHistory.CleanupPendingGameState(NewState);
+			}
+			return false;
+		}
+		// a follower opens the holder's screens read-only, and some of them write a frame as they open or rebuild
+		if (class'CoopFollowLists'.static.DropsFrame(NewStates) || class'CoopFollowRooms'.static.DropsFrame(NewStates))
+		{
+			foreach NewStates(NewState)
+			{
+				`log("dropped frame while following:" @ NewState.GetContext().SummaryString(),, 'CoopFollow');
+				class'CoopFollow'.default.DroppedFrames++;
 				CachedHistory.CleanupPendingGameState(NewState);
 			}
 			return false;

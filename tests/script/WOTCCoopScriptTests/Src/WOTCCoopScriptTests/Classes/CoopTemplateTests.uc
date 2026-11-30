@@ -33,4 +33,10 @@ defaultproperties
 {
 	Tests.Add(class'CoopTest_FixtureParts')
 	Tests.Add(class'CoopTest_AmbushSquadKept')
+	Tests.Add(class'CoopTest_RoomPowerCoreAfterReport')
+	Tests.Add(class'CoopTest_RoomShadowChamberAfterReport')
+	Tests.Add(class'CoopTest_RoomProvingGroundAfterReport')
+	Tests.Add(class'CoopTest_RoomPowerCoreFlagsEngineering')
+	Tests.Add(class'CoopTest_FollowResearchRollsExhausted')
+	Tests.Add(class'CoopTest_FollowResearchRollsUnmet')
 }

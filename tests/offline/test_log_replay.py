@@ -3,11 +3,13 @@ its run and its lines in its first line; the expected values below are read off 
 
 Every test names its break: the change to the code under test that turns it red.
 """
+import re
 from pathlib import Path
 
 from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
+from tests.test_follow import follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_restart import tower_problems, towers
 from tests.test_soak import completed_sends, mission_turns
@@ -272,3 +274,150 @@ def test_tower_copies_bound_to_the_hosts_state_pass():
     # run 20261130-011942-test_towercopies: the rejoined guest's three towers on tile 31,27,5 all name the host's tower
     # 2926. break: require one tower actor per state, or compare the ID lists as lists
     assert tower_problems("B", towers(excerpt("towercopies-green-B.log")), towers(excerpt("towercopies-green-A.log"))) == []
+
+
+# follow_problems (test_follow): follow-A.log and follow-B.log hold the lines the checks read from a run that kept
+# every rule. A holds control and walks every screen while B follows; B stops and follows again, then takes control,
+# and A follows B through an equip. Each test below changes the lines of a few time stamps; a line the checks do not
+# read (the follower's "wait Follow") makes room for a line a test adds.
+FOLLOW = "CoopFollow: follow:"
+MENU = "UIArmory_MainMenu{{obj={},sel=0,tpl=None,tab=-1,x=-1}}"
+LOADOUT = MENU + " > UIArmory_Loadout{{obj={},sel=0,tpl=None,tab=1,x=0}}"
+
+
+def follow_logs(**changes: dict[str, str | None]) -> dict[str, str]:
+    """The two excerpts, with the first line of each stamp in changes (copy tag -> stamp -> line) replaced by the line
+    given (None: dropped)."""
+    logs = {"A": excerpt("follow-A.log"), "B": excerpt("follow-B.log")}
+    for key, lines in changes.items():
+        for stamp, line in lines.items():
+            old = re.search(rf"^\[{re.escape(stamp)}\] [^\r\n]*\r\n", logs[key], re.M)[0]
+            logs[key] = logs[key].replace(old, "" if line is None else f"[{stamp}] {line}\r\n")
+    return logs
+
+
+def test_follow_run_that_kept_every_rule_has_no_problems():
+    # break: count a chain the holder sent again (with a new want or activity text) as a chain of its own
+    assert follow_problems(follow_logs()) == []
+
+
+def test_chain_the_holder_replaced_at_once_is_not_required():
+    # A's research list shows row 0 for 0.23 s before it selects row 295, and B never shows row 0.
+    # break: keep the chains the holder replaced within SETTLE
+    found = follow_problems(follow_logs(A={"0054.19": f"{FOLLOW} sent want=238 UIFacility_Labs{{obj=2139,sel=0,tpl=None,"
+                                                      "tab=-1,x=-1} > UIChooseResearch{obj=0,sel=0,tpl=None,tab=0,x=-1}"}))
+    assert found == []
+
+
+def test_chain_the_follower_did_not_show_is_reported():
+    # B never showed research row 191. break: compare only the top screen classes of the chains
+    found = follow_problems(follow_logs(B={"0049.15": None}))
+    assert len(found) == 1 and found[0].startswith("B: did not show ") and "sel=191" in found[0]
+
+
+def test_chains_shown_in_another_order_are_reported():
+    # B showed soldier 2071's main menu before soldier 880's. break: look each chain up anywhere in the shown lines
+    found = follow_problems(follow_logs(B={"0116.58": f"{FOLLOW} shown {MENU.format(2071)}",
+                                           "0120.02": f"{FOLLOW} shown {MENU.format(880)}"}))
+    assert len(found) == 1 and found[0].startswith("B: did not show ") and "obj=2071" in found[0]
+
+
+def test_own_frames_that_change_while_following_are_reported():
+    # B's history held one frame of its own more at a @followframes in the middle of its first follow. break: compare
+    # only the frames lines at the start and the stop
+    found = follow_problems(follow_logs(B={"0080.65": f"{FOLLOW} frames history=248 remote=18 local=230 dropped=1"}))
+    assert len(found) == 1 and found[0].startswith("B: its own frames changed while it followed")
+
+
+def test_frame_without_baton_while_following_is_reported():
+    # break: read only the frames lines
+    found = follow_problems(follow_logs(
+        B={"0054.46": "CoopCampaign: local frame without baton: CC Open Choose Research Event total=2"}))
+    assert len(found) == 1 and found[0].startswith("B: made a frame while it followed")
+
+
+def test_click_that_changed_the_follower_is_reported():
+    # the click on the loadout closed it on B. break: check only the click's frame count
+    found = follow_problems(follow_logs(B={"0135.86": f"{FOLLOW} click test top=UIArmory_Loadout before="
+                                                      f"{LOADOUT.format(2071, 2071)} after={MENU.format(2071)} frames=0"}))
+    assert len(found) == 1 and found[0].startswith("B: the click on UIArmory_Loadout changed the follower")
+
+
+def test_key_that_made_a_frame_is_reported():
+    # the Enter, A and Escape on the loadout made a frame on B. break: compare only the chains before and after the key
+    found = follow_problems(follow_logs(B={"0138.86": f"{FOLLOW} key test top=UIArmory_Loadout before="
+                                                      f"{LOADOUT.format(2071, 2071)} after={LOADOUT.format(2071, 2071)}"
+                                                      " frames=1"}))
+    assert len(found) == 1 and found[0].startswith("B: the key on UIArmory_Loadout changed the follower")
+
+
+def test_key_that_reopened_the_screen_is_reported():
+    # run 20261130-145054 without the input lock: the Escape closed the research list on B and B opened it again within
+    # the second, so the chains match and only the reopened mark shows it. break: compare the chains without the mark
+    research = ("UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1} > "
+                "UIChooseResearch{obj=0,sel=295,tpl=None,tab=0,x=-1}")
+    found = follow_problems(follow_logs(B={"0056.71": f"{FOLLOW} key test top=UIChooseResearch before={research} "
+                                                      f"after={research} (reopened) frames=0"}))
+    assert len(found) == 1 and found[0].startswith("B: the key on UIChooseResearch changed the follower")
+
+
+def test_equip_without_a_redraw_after_it_is_reported():
+    # B's only redraw of soldier 2071 came before it showed the loadout A equipped in. break: accept a redraw of the
+    # soldier anywhere in the follower's log
+    found = follow_problems(follow_logs(B={"0130.59": None, "0125.30": f"{FOLLOW} redraw UIArmory_Loadout objects=2071"}))
+    assert found == ["B: did not redraw the loadout of unit 2071 after A equipped it"]
+
+
+def test_follower_the_holder_saw_editing_is_reported():
+    # break: read the holder's own activity line ("activity: player 0") instead of the follower's
+    logs = follow_logs()
+    logs["A"] = logs["A"].replace("Kitten :3 editing=false", "Kitten :3 editing=true")
+    found = follow_problems(logs)
+    assert len(found) == 1 and found[0].startswith("A: saw player 1 editing while it followed")
+
+
+def test_stop_step_without_a_stop_line_is_reported():
+    # B's Stop following click logged no stop before B followed again. break: accept any later stop line of the copy
+    logs = follow_logs()
+    logs["B"] = logs["B"].replace(f"[0371.87] {FOLLOW} stopped: stop following\r\n", "")
+    assert follow_problems(logs) == ["B: no stop after @followbar stop"]
+
+
+def test_unmirrored_screen_without_its_activity_text_is_reported():
+    # A's sent line after it opened customization holds the main menu but no unmirrored= text. break: accept the main
+    # menu's chain without the text
+    logs = follow_logs()
+    logs["A"] = logs["A"].replace(" unmirrored=Customizing a soldier", "")
+    found = follow_problems(logs)
+    assert len(found) == 1 and found[0].startswith("A: its first sent line after it opened UICustomize ")
+
+
+def test_failed_holder_step_is_reported():
+    # break: read only the follower's "could not open" lines
+    found = follow_problems(follow_logs(A={"0121.83": "CoopFollow: fdrive: fselect 13 failed: no soldier 13"}))
+    assert found == ["A: CoopFollow: fdrive: fselect 13 failed: no soldier 13"]
+
+
+# shot_problems (test_follow): follow-shots-A.log and follow-shots-B.log hold the "shot:" lines of the four shots both
+# copies took in run 20261130-153153, whose images show the same screens, rows and soldier.
+def test_follower_shots_that_match_the_holder_have_no_problems():
+    # the research list, the Armory screens and the build list sit in the 3D movie. break: look for the screen in the
+    # 2D movie only
+    assert shot_problems(excerpt("follow-shots-A.log"), excerpt("follow-shots-B.log"), "A", "B") == []
+
+
+def test_follower_shot_of_another_row_is_reported():
+    # B's research list selects another row than A's. break: compare only the screen the shots show
+    follower = excerpt("follow-shots-B.log").replace("on UIChooseResearch: Experimental Weapons",
+                                                     "on UIChooseResearch: Elerium")
+    assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
+        "B: its shot on UIChooseResearch draws ['drawn SelectedItem on UIChooseResearch: Elerium'], A's draws "
+        "['drawn SelectedItem on UIChooseResearch: Experimental Weapons']"]
+
+
+def test_follower_shot_without_stop_following_is_reported():
+    # B's bar on the build list has no Stop following button. break: check only the bar's text
+    follower = excerpt("follow-shots-B.log").replace(
+        "[0281.42] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following\r\n", "")
+    assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
+        "B: its shot on UIInventory_BuildItems does not draw 'drawn CoopFollowStop on CoopHUDScreen: Stop following'"]

@@ -2,13 +2,12 @@
 //  FILE:    CoopActivity.uc
 //  PURPOSE: What each player is doing on the Avenger, for the others ("In the Armory", "On the Geoscape").
 //           Every second (CoopLink's timer) a machine on the Avenger names the screen its player is in, and
-//           sends "CoopActivity"(slot, text, editing, control, room) when that changes and every 10 s (for players
-//           who join later); editing is 1 while the player has an edit screen open (CoopEditGate), control is 1
-//           while the player holds control of the Avenger (CoopSession.bHasBaton), room is the Avenger room of the
-//           facility screen the player is in (-1: none). The host passes a guest's activity on to the other guests.
-//           CoopHUDScreen shows it; the host's Avenger autosave waits while a guest edits (CoopAutosaveMgr); the
-//           Control box names the player with control (CoopBatonPanel); the follow camera goes to the room of the
-//           player with control (CoopAvengerFeedPanel).
+//           sends "CoopActivity"(slot, text, editing, control) when that changes and every 10 s (for players who
+//           join later); editing is 1 while the player has an edit screen open (CoopEditGate), control is 1 while
+//           the player holds control of the Avenger (CoopSession.bHasBaton). The host passes a guest's activity on to
+//           the other guests. CoopHUDScreen shows it; the host's Avenger autosave waits while a guest edits
+//           (CoopAutosaveMgr); the Control box names the player with control (CoopBatonPanel); a follower follows the
+//           player with control (CoopFollow).
 //           A plain Object; the state lives in class defaults (they survive map changes).
 //---------------------------------------------------------------------------------------
 class CoopActivity extends Object config(CoopCampaign);
@@ -20,12 +19,10 @@ var config bool bInited;
 var config string LocalShown;          // our activity as last sent
 var config bool bLocalEditing;         // our edit screen state as last sent
 var config bool bLocalControl;         // our control of the Avenger as last sent
-var config int LocalRoomSent;          // our room as last sent
 var config int LocalSentAt;            // clock seconds of the last send
 var config array<string> SlotText;     // by player slot: what that player is doing ("" = unknown)
 var config array<int> SlotEditing;     // by player slot: 1 while that player has an edit screen open
 var config array<int> SlotControl;     // by player slot: 1 while that player holds control of the Avenger
-var config array<int> SlotRoom;        // by player slot: the room of that player's facility screen, -1 for none
 var config array<int> SlotAt;          // by player slot: clock seconds of the last news
 
 static function Init()
@@ -40,7 +37,6 @@ static function Init()
 	default.SlotText.Length = MAX_PLAYERS;
 	default.SlotEditing.Length = MAX_PLAYERS;
 	default.SlotControl.Length = MAX_PLAYERS;
-	default.SlotRoom.Length = MAX_PLAYERS;
 	default.SlotAt.Length = MAX_PLAYERS;
 	Listener = new class'CoopActivity';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
@@ -56,8 +52,10 @@ static function string TextFor(UIScreen Screen)
 	                                                 return "Promoting a soldier";
 	if (Screen.IsA('UIArmory_Loadout'))              return "Changing a soldier's loadout";
 	if (Screen.IsA('UIArmory_WeaponUpgrade'))        return "Upgrading a weapon";
-	if (Screen.IsA('UIArmory_Implants'))             return "Fitting PCS implants";
+	if (Screen.IsA('UIArmory_Implants') || Screen.IsA('UIInventory_Implants'))
+	                                                 return "Fitting PCS implants";
 	if (Screen.IsA('UIArmory_Photobooth'))           return "In the photo booth";
+	if (Screen.IsA('UICustomize'))                   return "Customizing a soldier";
 	if (Screen.IsA('UIArmory'))                      return "In the Armory";
 	if (Screen.IsA('UIChooseResearch'))              return "Choosing research";
 	if (Screen.IsA('UIChooseProject'))               return "Choosing a Proving Ground project";
@@ -67,6 +65,7 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIChooseFacility') || Screen.IsA('UIBuildFacilities'))
 	                                                 return "Building facilities";
 	if (Screen.IsA('UIInventory_BuildItems'))        return "Building items in Engineering";
+	if (Screen.IsA('UIOfficerTrainingSchool'))       return "At the Guerrilla Tactics School";
 	if (Screen.IsA('UIInventory'))                   return "Looking at the inventory";
 	if (Screen.IsA('UIRecruitSoldiers'))             return "Recruiting soldiers";
 	if (Screen.IsA('UIPersonnel'))                   return "Managing personnel";
@@ -107,6 +106,10 @@ static function string LocalText()
 	if (XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
 	{
 		return "";
+	}
+	if (class'CoopFollow'.static.IsFollowing())
+	{
+		return "Watching" @ class'CoopRoster'.static.DisplayName(class'CoopFollow'.default.FollowSlot);
 	}
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
 	if (Pres == none || Pres.ScreenStack == none)
@@ -161,7 +164,6 @@ static function Tick()
 {
 	local string Text;
 	local bool bEditing, bControl;
-	local int Room;
 
 	if (!class'CoopSession'.static.IsConnected())
 	{
@@ -175,27 +177,25 @@ static function Tick()
 	}
 	bEditing = class'CoopEditGate'.static.IsEditing();
 	bControl = class'CoopSession'.default.bHasBaton;
-	Room = LocalRoom();
-	if (Text != default.LocalShown || bEditing != default.bLocalEditing || bControl != default.bLocalControl || Room != default.LocalRoomSent
+	if (Text != default.LocalShown || bEditing != default.bLocalEditing || bControl != default.bLocalControl
 		|| class'CoopMissionLoading'.static.ClockSeconds() - default.LocalSentAt >= RESEND_SECONDS
 		|| class'CoopMissionLoading'.static.ClockSeconds() < default.LocalSentAt)
 	{
-		if (Text != default.LocalShown || bEditing != default.bLocalEditing || bControl != default.bLocalControl || Room != default.LocalRoomSent)
+		if (Text != default.LocalShown || bEditing != default.bLocalEditing || bControl != default.bLocalControl)
 		{
 			`log("activity: player" @ class'CoopRole'.static.LocalSlot() @ Text @ "editing=" $ class'CoopHarness'.static.BoolStr(bEditing)
-				@ "control=" $ class'CoopHarness'.static.BoolStr(bControl) @ "room=" $ Room,, 'CoopActivity');
+				@ "control=" $ class'CoopHarness'.static.BoolStr(bControl),, 'CoopActivity');
 		}
 		default.LocalShown = Text;
 		default.bLocalEditing = bEditing;
 		default.bLocalControl = bControl;
-		default.LocalRoomSent = Room;
 		default.LocalSentAt = class'CoopMissionLoading'.static.ClockSeconds();
-		Note(class'CoopRole'.static.LocalSlot(), Text, bEditing, bControl, Room);
-		Send(class'CoopRole'.static.LocalSlot(), Text, bEditing, bControl, Room);
+		Note(class'CoopRole'.static.LocalSlot(), Text, bEditing, bControl);
+		Send(class'CoopRole'.static.LocalSlot(), Text, bEditing, bControl);
 	}
 }
 
-static function Send(int Slot, string Text, bool bEditing, bool bControl, optional int Room = -1)
+static function Send(int Slot, string Text, bool bEditing, bool bControl)
 {
 	local array<byte> Params;
 
@@ -203,28 +203,25 @@ static function Send(int Slot, string Text, bool bEditing, bool bControl, option
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Text, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bEditing ? 1 : 0, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bControl ? 1 : 0, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Room, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopActivity", Params);
 }
 
-static function Note(int Slot, string Text, bool bEditing, bool bControl, optional int Room = -1)
+static function Note(int Slot, string Text, bool bEditing, bool bControl)
 {
 	if (Slot < 0 || Slot >= MAX_PLAYERS)
 	{
 		return;
 	}
-	if (default.SlotText.Length < MAX_PLAYERS || default.SlotRoom.Length < MAX_PLAYERS)
+	if (default.SlotText.Length < MAX_PLAYERS)
 	{
 		default.SlotText.Length = MAX_PLAYERS;
 		default.SlotEditing.Length = MAX_PLAYERS;
 		default.SlotControl.Length = MAX_PLAYERS;
-		default.SlotRoom.Length = MAX_PLAYERS;
 		default.SlotAt.Length = MAX_PLAYERS;
 	}
 	default.SlotText[Slot] = Text;
 	default.SlotEditing[Slot] = bEditing ? 1 : 0;
 	default.SlotControl[Slot] = bControl ? 1 : 0;
-	default.SlotRoom[Slot] = Room;
 	default.SlotAt[Slot] = class'CoopMissionLoading'.static.ClockSeconds();
 }
 
@@ -292,22 +289,11 @@ static function int ControlSlot()
 	return Others == 1 ? Other : -1;
 }
 
-// The Avenger room of Slot's facility screen, as its last activity (not stale) said; -1 for none.
-static function int RoomOf(int Slot)
-{
-	if (Slot < 0 || Slot >= default.SlotRoom.Length || TextOf(Slot) == "")
-	{
-		return -1;
-	}
-	return default.SlotRoom[Slot];
-}
-
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local int Slot;
 	local string Text;
 	local bool bEditing, bControl;
-	local int Room;
 
 	if (Command != "CoopActivity")
 	{
@@ -317,20 +303,19 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	Text = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 	bEditing = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
 	bControl = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
-	Room = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : -1;
 	if (Slot == class'CoopRole'.static.LocalSlot())
 	{
 		return;    // our own, forwarded back
 	}
-	if (TextOf(Slot) != Text || RoomOf(Slot) != Room || (Slot >= 0 && Slot < default.SlotEditing.Length && (default.SlotEditing[Slot] != 0) != bEditing)
+	if (TextOf(Slot) != Text || (Slot >= 0 && Slot < default.SlotEditing.Length && (default.SlotEditing[Slot] != 0) != bEditing)
 		|| (Slot >= 0 && Slot < default.SlotControl.Length && (default.SlotControl[Slot] != 0) != bControl))
 	{
 		`log("activity of player" @ Slot $ ":" @ Text @ "editing=" $ class'CoopHarness'.static.BoolStr(bEditing)
-			@ "control=" $ class'CoopHarness'.static.BoolStr(bControl) @ "room=" $ Room,, 'CoopActivity');
+			@ "control=" $ class'CoopHarness'.static.BoolStr(bControl),, 'CoopActivity');
 	}
-	Note(Slot, Text, bEditing, bControl, Room);
+	Note(Slot, Text, bEditing, bControl);
 	if (!class'CoopRole'.static.IsGuest() && class'CoopRole'.default.ConnectedSlots.Length > 1)
 	{
-		Send(Slot, Text, bEditing, bControl, Room);    // to the other guests (guests connect only to the host)
+		Send(Slot, Text, bEditing, bControl);    // to the other guests (guests connect only to the host)
 	}
 }

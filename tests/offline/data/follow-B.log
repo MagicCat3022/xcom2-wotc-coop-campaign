@@ -1,0 +1,339 @@
+# copied from lab run 20261130-145624-test_follow-jiubihu6/Launch-B.log: the lines matching /CoopFollow: |CoopContent: mark |CoopActivity: activity of player |CoopCampaign: local frame without baton: |CoopHarness: step \d+ cmd=@(follow|mark)/
+[0018.59] CoopActivity: activity of player 0: Reading an alert editing=true control=true
+[0027.06] CoopCampaign: local frame without baton: CC Pre Mission End UI Sequence Hook total=1
+[0030.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0034.37] CoopHarness: step 5 cmd=@follow on
+[0034.37] CoopFollow: wait FollowButton  120.0000s
+[0034.61] CoopFollow: follow: started following player 0
+[0034.61] CoopFollow: follow: frames history=235 remote=6 local=229 dropped=0
+[0034.65] CoopFollow: follow: shown base
+[0035.62] CoopHarness: step 6 cmd=@followframes
+[0035.62] CoopFollow: follow: frames history=235 remote=6 local=229 dropped=0
+[0037.63] CoopHarness: step 8 cmd=@mark next part
+[0037.63] CoopContent: mark next part
+[0038.58] CoopActivity: activity of player 0: In the Research Lab editing=false control=true
+[0038.65] CoopFollow: follow: shown UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1}
+[0039.84] CoopFollow: wait Follow UIFacility_Labs 30.0000s
+[0041.65] CoopFollow: follow: shown UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=0,x=-1}
+[0043.49] CoopFollow: wait Follow UIFacility_Labs 30.0000s
+[0044.95] CoopFollow: dropped frame while following: CC Open Choose Research Event
+[0044.95] CoopFollow: follow: shown UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=196,tpl=None,tab=0,x=-1}
+[0045.58] CoopActivity: activity of player 0: Choosing research editing=true control=true
+[0047.14] CoopFollow: wait Follow UIChooseResearch 30.0000s
+[0049.15] CoopFollow: follow: shown UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=191,tpl=None,tab=0,x=-1}
+[0050.80] CoopFollow: wait Follow UIChooseResearch 30.0000s
+[0052.45] CoopFollow: follow: shown UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=295,tpl=None,tab=0,x=-1}
+[0054.46] CoopFollow: wait Follow UIChooseResearch 30.0000s
+[0055.71] CoopHarness: step 23 cmd=@followkey
+[0056.71] CoopFollow: follow: key test top=UIChooseResearch before=UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=295,tpl=None,tab=0,x=-1} after=UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=295,tpl=None,tab=0,x=-1} frames=0
+[0058.71] CoopHarness: step 24 cmd=@followframes
+[0058.71] CoopFollow: follow: frames history=239 remote=10 local=229 dropped=1
+[0060.55] CoopFollow: follow: shown UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=0,x=-1}
+[0060.58] CoopActivity: activity of player 0: In the Research Lab editing=false control=true
+[0062.12] CoopFollow: wait Follow UIFacility_Labs 30.0000s
+[0063.85] CoopFollow: follow: shown UIFacility_Labs{obj=2139,sel=0,tpl=None,tab=-1,x=-1}
+[0065.77] CoopFollow: wait Follow UIFacility_Labs 30.0000s
+[0066.85] CoopFollow: follow: camera back to the whole Avenger
+[0066.85] CoopFollow: follow: shown base
+[0067.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0068.43] CoopFollow: wait Follow Base 30.0000s
+[0069.68] CoopHarness: step 34 cmd=@followframes
+[0069.68] CoopFollow: follow: frames history=239 remote=10 local=229 dropped=1
+[0071.05] CoopFollow: follow: waiting for batch 243 applied=238
+[0071.25] CoopFollow: follow: shown UIFacility_Workshop{obj=2144,sel=0,tpl=None,tab=-1,x=-1}
+[0071.58] CoopActivity: activity of player 0: In Engineering editing=false control=true
+[0072.05] CoopFollow: follow: redraw UIFacility_Workshop objects=362
+[0073.09] CoopFollow: wait Follow UIFacility_Workshop 30.0000s
+[0074.35] CoopFollow: follow: shown UIFacility_Workshop{obj=2144,sel=0,tpl=None,tab=0,x=-1}
+[0075.74] CoopFollow: wait Follow UIFacility_Workshop 30.0000s
+[0077.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0077.65] CoopFollow: follow: camera back to the whole Avenger
+[0077.65] CoopFollow: follow: shown base
+[0079.40] CoopFollow: wait Follow Base 30.0000s
+[0080.65] CoopHarness: step 44 cmd=@followframes
+[0080.65] CoopFollow: follow: frames history=247 remote=18 local=229 dropped=1
+[0081.86] CoopFollow: follow: shown UIFacility_ProvingGround{obj=2163,sel=0,tpl=None,tab=-1,x=-1}
+[0082.58] CoopActivity: activity of player 0: In the Proving Ground editing=false control=true
+[0084.07] CoopFollow: wait Follow UIFacility_ProvingGround 30.0000s
+[0086.05] CoopFollow: follow: shown UIFacility_ProvingGround{obj=2163,sel=0,tpl=None,tab=0,x=-1}
+[0087.72] CoopFollow: wait Follow UIFacility_ProvingGround 30.0000s
+[0089.35] CoopFollow: follow: camera back to the whole Avenger
+[0089.35] CoopFollow: follow: shown base
+[0089.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0091.38] CoopFollow: wait Follow Base 30.0000s
+[0092.63] CoopHarness: step 54 cmd=@followframes
+[0092.63] CoopFollow: follow: frames history=252 remote=23 local=229 dropped=1
+[0094.46] CoopFollow: follow: shown UIFacility_PsiLab{obj=2150,sel=0,tpl=None,tab=-1,x=-1}
+[0094.58] CoopActivity: activity of player 0: Reading an alert editing=false control=true
+[0096.05] CoopFollow: wait Follow UIFacility_PsiLab 30.0000s
+[0097.58] CoopActivity: activity of player 0: In the Psi Lab editing=false control=true
+[0099.70] CoopFollow: wait Follow UIFacility_PsiLab 30.0000s
+[0101.95] CoopFollow: follow: shown UIFacility_PsiLab{obj=2150,sel=0,tpl=None,tab=0,x=-1}
+[0103.36] CoopFollow: wait Follow UIFacility_PsiLab 30.0000s
+[0104.95] CoopFollow: follow: camera back to the whole Avenger
+[0104.95] CoopFollow: follow: shown base
+[0105.59] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0107.02] CoopFollow: wait Follow Base 30.0000s
+[0108.27] CoopHarness: step 67 cmd=@followframes
+[0108.27] CoopFollow: follow: frames history=258 remote=29 local=229 dropped=1
+[0109.15] CoopFollow: follow: waiting for batch 260 applied=257
+[0109.36] CoopFollow: follow: shown UIFacility_HuntersLodge{obj=404,sel=0,tpl=None,tab=-1,x=-1}
+[0109.58] CoopActivity: activity of player 0: Visiting a facility editing=false control=true
+[0110.68] CoopFollow: wait Follow UIFacility_HuntersLodge 30.0000s
+[0112.45] CoopFollow: follow: camera back to the whole Avenger
+[0112.45] CoopFollow: follow: shown base
+[0112.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0114.34] CoopFollow: wait Follow Base 30.0000s
+[0115.58] CoopHarness: step 74 cmd=@followframes
+[0115.58] CoopFollow: follow: frames history=262 remote=33 local=229 dropped=1
+[0116.58] CoopFollow: follow: shown UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1}
+[0116.61] CoopActivity: activity of player 0: In the Armory editing=false control=true
+[0117.99] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0120.02] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1}
+[0121.64] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0123.26] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2071,sel=0,tpl=None,tab=0,x=0}
+[0123.58] CoopActivity: activity of player 0: Changing a soldier's loadout editing=true control=true
+[0125.06] CoopFollow: follow: redraw UIArmory_Loadout objects=362
+[0125.30] CoopFollow: wait Follow UIArmory_Loadout 30.0000s
+[0127.46] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2071,sel=1936,tpl=SparkRifle_BM,tab=1,x=1}
+[0128.96] CoopFollow: wait Follow UIArmory_Loadout 30.0000s
+[0130.45] CoopFollow: follow: waiting for batch 265 applied=264
+[0130.59] CoopFollow: follow: redraw UIArmory_Loadout objects=2071,362,2352
+[0130.59] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2071,sel=0,tpl=None,tab=1,x=0}
+[0132.61] CoopFollow: wait Follow UIArmory_Loadout 30.0000s
+[0133.86] CoopHarness: step 90 cmd=@followframes
+[0133.86] CoopFollow: follow: frames history=267 remote=38 local=229 dropped=1
+[0134.86] CoopHarness: step 91 cmd=@followclick
+[0134.86] CoopFollow: follow: click on _level0.theInterfaceMgr.UIArmory_Loadout_0.theScreen.leftPanel.loadoutList.ListItemContainer.UIArmory_LoadoutItem_132
+[0135.86] CoopFollow: follow: click test top=UIArmory_Loadout before=UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2071,sel=0,tpl=None,tab=1,x=0} after=UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2071,sel=0,tpl=None,tab=1,x=0} frames=0
+[0137.86] CoopHarness: step 92 cmd=@followkey
+[0138.86] CoopFollow: follow: key test top=UIArmory_Loadout before=UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2071,sel=0,tpl=None,tab=1,x=0} after=UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2071,sel=0,tpl=None,tab=1,x=0} frames=0
+[0140.86] CoopHarness: step 93 cmd=@followframes
+[0140.86] CoopFollow: follow: frames history=267 remote=38 local=229 dropped=1
+[0142.58] CoopActivity: activity of player 0: In the Armory editing=false control=true
+[0142.77] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1}
+[0144.26] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0145.95] CoopFollow: follow: redraw UIArmory_MainMenu objects=362
+[0147.92] CoopFollow: wait Follow UIArmory_Promotion 30.0000s
+[0158.05] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Promotion{obj=2071,sel=0,tpl=None,tab=-1,x=1}
+[0158.58] CoopActivity: activity of player 0: Promoting a soldier editing=true control=true
+[0159.25] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Promotion{obj=2071,sel=0,tpl=None,tab=0,x=1}
+[0160.58] CoopFollow: wait Follow UIArmory_Promotion 30.0000s
+[0162.25] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Promotion{obj=2071,sel=0,tpl=None,tab=1,x=1}
+[0164.23] CoopFollow: wait Follow UIArmory_Promotion 30.0000s
+[0165.55] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1}
+[0165.58] CoopActivity: activity of player 0: In the Armory editing=false control=true
+[0166.88] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0168.58] CoopActivity: activity of player 0: Looking at the inventory editing=true control=true
+[0168.85] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIInventory_Implants{obj=2071,sel=1637,tpl=EpicPCSConditioning,tab=-1,x=-1}
+[0170.54] CoopFollow: wait Follow UIInventory_Implants 30.0000s
+[0171.85] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1}
+[0172.58] CoopActivity: activity of player 0: In the Armory editing=false control=true
+[0174.20] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0176.05] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_WeaponUpgrade{obj=2071,sel=0,tpl=None,tab=0,x=0}
+[0176.58] CoopActivity: activity of player 0: Upgrading a weapon editing=true control=true
+[0177.86] CoopFollow: wait Follow UIArmory_WeaponUpgrade 30.0000s
+[0179.35] CoopFollow: follow: shown UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1}
+[0179.58] CoopActivity: activity of player 0: In the Armory editing=false control=true
+[0181.51] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0183.59] CoopActivity: activity of player 0: Customizing a soldier editing=false control=true
+[0185.17] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0185.62] CoopHarness: step 124 cmd=@mark customize open
+[0185.62] CoopContent: mark customize open
+[0186.62] CoopHarness: step 125 cmd=@followclick
+[0186.62] CoopFollow: follow: click on _level0.theInterfaceMgr.UIArmory_MainMenu_0.theScreen.armoryMenuList.ListItemContainer.UIListItemString_55
+[0187.62] CoopFollow: follow: click test top=UIArmory_MainMenu before=UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} after=UIArmory_MainMenu{obj=2071,sel=0,tpl=None,tab=-1,x=-1} frames=0
+[0189.62] CoopHarness: step 126 cmd=@followframes
+[0189.62] CoopFollow: follow: frames history=269 remote=40 local=229 dropped=1
+[0191.58] CoopActivity: activity of player 0: In the Armory editing=false control=true
+[0193.03] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0194.95] CoopFollow: follow: shown base
+[0195.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0196.69] CoopFollow: wait Follow Base 30.0000s
+[0197.94] CoopHarness: step 133 cmd=@followframes
+[0197.94] CoopFollow: follow: frames history=272 remote=43 local=229 dropped=1
+[0199.15] CoopFollow: dropped frame while following: CC Open Choose Research Event
+[0199.15] CoopFollow: follow: shown UIChooseResearch{obj=0,sel=0,tpl=None,tab=1,x=-1}
+[0199.58] CoopActivity: activity of player 0: Choosing research editing=true control=true
+[0201.35] CoopFollow: wait Follow UIChooseResearch 30.0000s
+[0203.35] CoopFollow: follow: shown base
+[0203.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0205.01] CoopFollow: wait Follow Base 30.0000s
+[0206.26] CoopHarness: step 140 cmd=@followframes
+[0206.26] CoopFollow: follow: frames history=272 remote=43 local=229 dropped=2
+[0207.57] CoopFollow: follow: shown UIChooseProject{obj=0,sel=222,tpl=None,tab=-1,x=-1}
+[0207.59] CoopActivity: activity of player 0: Choosing a Proving Ground project editing=true control=true
+[0209.67] CoopFollow: wait Follow UIChooseProject 30.0000s
+[0210.85] CoopFollow: follow: shown UIChooseProject{obj=0,sel=186,tpl=None,tab=-1,x=-1}
+[0212.33] CoopFollow: wait Follow UIChooseProject 30.0000s
+[0214.15] CoopFollow: follow: shown UIChooseProject{obj=0,sel=187,tpl=None,tab=-1,x=-1}
+[0215.98] CoopFollow: wait Follow UIChooseProject 30.0000s
+[0217.16] CoopFollow: follow: shown base
+[0217.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0218.64] CoopFollow: wait Follow Base 30.0000s
+[0219.89] CoopHarness: step 153 cmd=@followframes
+[0219.89] CoopFollow: follow: frames history=272 remote=43 local=229 dropped=2
+[0221.35] CoopFollow: follow: shown UIOfficerTrainingSchool{obj=2142,sel=0,tpl=SquadSizeIUnlock,tab=-1,x=-1}
+[0221.58] CoopActivity: activity of player 0: Looking at the inventory editing=true control=true
+[0223.30] CoopFollow: wait Follow UIOfficerTrainingSchool 30.0000s
+[0224.65] CoopFollow: follow: shown UIOfficerTrainingSchool{obj=2142,sel=0,tpl=SquadSizeIIUnlock,tab=-1,x=-1}
+[0226.95] CoopFollow: wait Follow UIOfficerTrainingSchool 30.0000s
+[0228.85] CoopFollow: follow: shown UIOfficerTrainingSchool{obj=2142,sel=0,tpl=HuntersInstinctUnlock,tab=-1,x=-1}
+[0230.60] CoopFollow: wait Follow UIOfficerTrainingSchool 30.0000s
+[0232.16] CoopFollow: follow: shown base
+[0232.59] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0234.26] CoopFollow: wait Follow Base 30.0000s
+[0235.51] CoopHarness: step 166 cmd=@followframes
+[0235.51] CoopFollow: follow: frames history=272 remote=43 local=229 dropped=2
+[0237.25] CoopFollow: follow: shown UIChooseClass{obj=409,sel=0,tpl=Grenadier,tab=-1,x=-1}
+[0237.58] CoopActivity: activity of player 0: Training a soldier's class editing=true control=true
+[0238.92] CoopFollow: wait Follow UIChooseClass 30.0000s
+[0240.55] CoopFollow: follow: shown UIChooseClass{obj=409,sel=0,tpl=Ranger,tab=-1,x=-1}
+[0242.58] CoopFollow: wait Follow UIChooseClass 30.0000s
+[0244.75] CoopFollow: follow: shown UIChooseClass{obj=409,sel=0,tpl=Sharpshooter,tab=-1,x=-1}
+[0246.23] CoopFollow: wait Follow UIChooseClass 30.0000s
+[0248.06] CoopFollow: follow: shown base
+[0248.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0249.90] CoopFollow: wait Follow Base 30.0000s
+[0251.14] CoopHarness: step 179 cmd=@followframes
+[0251.14] CoopFollow: follow: frames history=272 remote=43 local=229 dropped=2
+[0252.26] CoopFollow: follow: shown UIChoosePsiAbility{obj=2113,sel=0,tpl=Solace,tab=-1,x=-1}
+[0252.58] CoopActivity: activity of player 0: Choosing a psionic ability editing=true control=true
+[0253.56] CoopFollow: wait Follow UIChoosePsiAbility 30.0000s
+[0255.25] CoopFollow: follow: shown UIChoosePsiAbility{obj=2113,sel=0,tpl=Fortress,tab=-1,x=-1}
+[0257.21] CoopFollow: wait Follow UIChoosePsiAbility 30.0000s
+[0258.55] CoopFollow: follow: shown base
+[0258.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0259.87] CoopFollow: wait Follow Base 30.0000s
+[0261.13] CoopHarness: step 189 cmd=@followframes
+[0261.13] CoopFollow: follow: frames history=272 remote=43 local=229 dropped=2
+[0262.59] CoopActivity: activity of player 0: Building items in Engineering editing=true control=true
+[0262.76] CoopFollow: dropped frame while following: CC Open Build Items Event
+[0262.76] CoopFollow: follow: shown UIInventory_BuildItems{obj=0,sel=0,tpl=FlashbangGrenade,tab=0,x=-1}
+[0264.54] CoopFollow: wait Follow UIInventory_BuildItems 30.0000s
+[0266.05] CoopFollow: follow: shown UIInventory_BuildItems{obj=0,sel=0,tpl=SmokeGrenade,tab=0,x=-1}
+[0268.19] CoopFollow: wait Follow UIInventory_BuildItems 30.0000s
+[0270.25] CoopFollow: follow: shown UIInventory_BuildItems{obj=0,sel=0,tpl=Cannon_BM_Schematic,tab=1,x=-1}
+[0271.84] CoopFollow: wait Follow UIInventory_BuildItems 30.0000s
+[0273.25] CoopFollow: follow: shown UIInventory_BuildItems{obj=0,sel=0,tpl=ShardGauntlet_BM_Schematic,tab=1,x=-1}
+[0275.50] CoopFollow: wait Follow UIInventory_BuildItems 30.0000s
+[0277.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0277.76] CoopFollow: follow: shown base
+[0279.16] CoopFollow: wait Follow Base 30.0000s
+[0280.41] CoopHarness: step 205 cmd=@followframes
+[0280.41] CoopFollow: follow: frames history=275 remote=46 local=229 dropped=3
+[0281.96] CoopFollow: follow: shown UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1}
+[0282.58] CoopActivity: activity of player 0: Building facilities editing=true control=true
+[0283.83] CoopFollow: wait Follow UIBuildFacilities 30.0000s
+[0284.96] CoopFollow: follow: shown UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1} > UIChooseFacility{obj=387,sel=0,tpl=PowerRelay,tab=-1,x=-1}
+[0286.48] CoopFollow: wait Follow UIChooseFacility 30.0000s
+[0288.25] CoopFollow: follow: shown UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1}
+[0290.14] CoopFollow: wait Follow UIBuildFacilities 30.0000s
+[0291.55] CoopFollow: follow: shown UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1} > UIChooseUpgrade{obj=2139,sel=0,tpl=Laboratory_AdditionalResearchStation,tab=-1,x=-1}
+[0291.58] CoopActivity: activity of player 0: Upgrading a facility editing=true control=true
+[0292.79] CoopFollow: wait Follow UIChooseUpgrade 30.0000s
+[0296.45] CoopFollow: wait Follow UIChooseUpgrade 30.0000s
+[0297.85] CoopFollow: follow: shown UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1}
+[0298.59] CoopActivity: activity of player 0: Building facilities editing=true control=true
+[0300.11] CoopFollow: wait Follow UIBuildFacilities 30.0000s
+[0302.06] CoopFollow: follow: shown base
+[0302.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0303.76] CoopFollow: wait Follow Base 30.0000s
+[0305.01] CoopHarness: step 227 cmd=@followframes
+[0305.01] CoopFollow: follow: frames history=275 remote=46 local=229 dropped=3
+[0306.37] CoopFollow: follow: shown UIInventory_Storage{obj=0,sel=1187,tpl=None,tab=-1,x=-1}
+[0306.61] CoopActivity: activity of player 0: Looking at the inventory editing=true control=true
+[0308.42] CoopFollow: wait Follow UIInventory_Storage 30.0000s
+[0310.55] CoopFollow: follow: shown UIInventory_Storage{obj=0,sel=1147,tpl=None,tab=-1,x=-1}
+[0312.08] CoopFollow: wait Follow UIInventory_Storage 30.0000s
+[0313.55] CoopFollow: follow: shown UIInventory_Storage{obj=0,sel=1137,tpl=None,tab=-1,x=-1}
+[0315.74] CoopFollow: wait Follow UIInventory_Storage 30.0000s
+[0317.76] CoopFollow: follow: shown base
+[0318.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0319.40] CoopFollow: wait Follow Base 30.0000s
+[0320.64] CoopHarness: step 240 cmd=@followframes
+[0320.64] CoopFollow: follow: frames history=275 remote=46 local=229 dropped=3
+[0322.25] CoopFollow: follow: shown UIRecruitSoldiers{obj=0,sel=490,tpl=None,tab=-1,x=-1}
+[0322.59] CoopActivity: activity of player 0: Recruiting soldiers editing=true control=true
+[0324.05] CoopFollow: wait Follow UIRecruitSoldiers 30.0000s
+[0325.25] CoopFollow: follow: shown UIRecruitSoldiers{obj=0,sel=496,tpl=None,tab=-1,x=-1}
+[0326.72] CoopFollow: wait Follow UIRecruitSoldiers 30.0000s
+[0328.55] CoopFollow: follow: shown UIRecruitSoldiers{obj=0,sel=502,tpl=None,tab=-1,x=-1}
+[0330.38] CoopFollow: wait Follow UIRecruitSoldiers 30.0000s
+[0331.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0331.85] CoopFollow: follow: waiting for batch 277 applied=274
+[0332.05] CoopFollow: follow: redraw UIRecruitSoldiers objects=362
+[0332.06] CoopFollow: follow: shown base
+[0333.03] CoopFollow: wait Follow Base 30.0000s
+[0334.28] CoopHarness: step 253 cmd=@followframes
+[0334.28] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=3
+[0336.06] CoopFollow: follow: shown UIPersonnel_Armory{obj=0,sel=427,tpl=None,tab=0,x=0}
+[0336.58] CoopActivity: activity of player 0: Managing personnel editing=false control=true
+[0337.69] CoopFollow: wait Follow UIPersonnel_Armory 30.0000s
+[0339.05] CoopFollow: follow: shown UIPersonnel_Armory{obj=0,sel=2071,tpl=None,tab=0,x=0}
+[0341.35] CoopFollow: wait Follow UIPersonnel_Armory 30.0000s
+[0343.25] CoopFollow: follow: shown UIPersonnel_Armory{obj=0,sel=2081,tpl=None,tab=0,x=0}
+[0345.01] CoopFollow: wait Follow UIPersonnel_Armory 30.0000s
+[0346.56] CoopFollow: follow: shown base
+[0346.59] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0348.66] CoopFollow: wait Follow Base 30.0000s
+[0349.91] CoopHarness: step 266 cmd=@followframes
+[0349.91] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=3
+[0351.59] CoopActivity: activity of player 0: Managing personnel editing=false control=true
+[0351.66] CoopFollow: follow: shown UIPersonnel{obj=0,sel=427,tpl=None,tab=0,x=4}
+[0353.32] CoopFollow: wait Follow UIPersonnel 30.0000s
+[0354.95] CoopFollow: follow: shown UIPersonnel{obj=0,sel=2071,tpl=None,tab=0,x=4}
+[0356.98] CoopFollow: wait Follow UIPersonnel 30.0000s
+[0358.25] CoopFollow: follow: shown UIPersonnel{obj=0,sel=0,tpl=None,tab=1,x=4}
+[0359.64] CoopFollow: wait Follow UIPersonnel 30.0000s
+[0361.55] CoopFollow: follow: shown UIPersonnel{obj=0,sel=0,tpl=None,tab=2,x=4}
+[0363.29] CoopFollow: wait Follow UIPersonnel 30.0000s
+[0364.56] CoopFollow: follow: shown base
+[0364.59] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0365.95] CoopFollow: wait Follow Base 30.0000s
+[0367.20] CoopHarness: step 282 cmd=@followframes
+[0367.20] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=3
+[0368.76] CoopFollow: follow: shown UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1}
+[0369.58] CoopActivity: activity of player 0: In the Armory editing=false control=true
+[0370.61] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0371.86] CoopHarness: step 286 cmd=@followbar stop
+[0371.87] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=3
+[0371.87] CoopFollow: follow: stopped: stop following
+[0371.87] CoopFollow: followbar stop clicked following=false
+[0373.86] CoopHarness: step 287 cmd=@follow on
+[0373.86] CoopFollow: wait FollowButton  120.0000s
+[0374.11] CoopFollow: follow: started following player 0
+[0374.11] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=0
+[0374.16] CoopFollow: follow: shown UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1}
+[0375.11] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0376.36] CoopHarness: step 289 cmd=@followframes
+[0376.36] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=0
+[0378.06] CoopFollow: follow: shown base
+[0378.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=true
+[0379.77] CoopFollow: wait Follow Base 30.0000s
+[0381.02] CoopHarness: step 293 cmd=@followframes
+[0381.02] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=0
+[0382.22] CoopHarness: step 295 cmd=@mark next part
+[0382.22] CoopContent: mark next part
+[0384.22] CoopHarness: step 296 cmd=@followbar take
+[0384.22] CoopFollow: follow: frames history=279 remote=50 local=229 dropped=0
+[0384.22] CoopFollow: follow: stopped: taking control
+[0384.23] CoopFollow: followbar take clicked following=false
+[0385.58] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=false
+[0385.65] CoopFollow: follow: sent want=0 base
+[0387.58] CoopActivity: activity of player 0: Watching Meowster's Kitten :3 editing=false control=false
+[0390.24] CoopHarness: step 299 cmd=@mark next part
+[0390.24] CoopContent: mark next part
+[0390.75] CoopFollow: fdrive: fopen armory 12 top=UIArmory_MainMenu
+[0390.78] CoopFollow: follow: sent want=0 UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1}
+[0394.96] CoopFollow: fdrive: fopen loadout top=UIArmory_Loadout
+[0395.25] CoopFollow: follow: sent want=0 UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=880,sel=0,tpl=None,tab=0,x=0}
+[0397.95] CoopFollow: follow: sent want=279 UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=880,sel=0,tpl=None,tab=0,x=0}
+[0398.17] CoopFollow: fdrive: ftab 1 top=UIArmory_Loadout
+[0398.27] CoopFollow: follow: sent want=280 UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=880,sel=1701,tpl=ChosenRifle_XCOM,tab=1,x=1}
+[0401.41] CoopFollow: fdrive: fequip top=UIArmory_Loadout
+[0401.55] CoopFollow: follow: sent want=281 UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=880,sel=0,tpl=None,tab=1,x=0}
+[0401.85] CoopFollow: follow: sent want=282 UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=880,sel=0,tpl=None,tab=1,x=0}
+[0405.75] CoopFollow: follow: sent want=282 UIArmory_MainMenu{obj=880,sel=0,tpl=None,tab=-1,x=-1}
+[0409.95] CoopFollow: follow: sent want=282 base
+[0414.74] CoopActivity: activity of player 0: Looking around the Avenger editing=false control=false
