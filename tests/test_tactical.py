@@ -69,9 +69,9 @@ def test_interrupt(play, mode):
     else:
         steps = {"A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + drop + arm(1) + look(1) + turn
                  + look(1) + ready(0) + arm(0) + look(0) + turn + look(0) + turn + look(0) + turn
-                 + ["1|@xgroups", "1|@groups", "1|@sendfp", "1|@histinfo"],
+                 + ["1|@xgroups", "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
                  "B": GUEST + ["1|@waittactical", "1|@waitmyturn"] + ready(1) + look(1) + turn + look(1) + turn
-                 + look(1) + turn + look(0) + ["2|@endturn", "1|@waitfp 600", "1|@histinfo"]}
+                 + look(1) + turn + look(0) + turn + ["1|@waitfp 600", "1|@histinfo"]}
     result = play(Scenario(steps, timeout=1800))
     a, b = (_effects(result.logs.get(key, ""), f"owner:{slot}") for key, slot in (("A", 0), ("B", 1)))
     if mode == "solo":
@@ -168,9 +168,10 @@ def test_reveal_guest(play):
     # The guest gets the Warlock in the host's frames and plays the reveal as it watches the turn.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@dropunit ChosenWarlock alien 8 scamper",
-                                     "4|@shoot owner:0", "10|SkipAI", "1|@endturn", "1|@waitmyturn", "1|@sendfp",
-                                     "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+                                     "4|@shoot owner:0", "10|SkipAI", "1|@endturn", "1|@waitmyturn", "2|@endturn",
+                                     "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+                      "1|@histinfo"],
     }, timeout=1200))
     result.check({"A": [WARLOCK_REVEAL], "B": [WARLOCK_REVEAL]},
                  forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]})

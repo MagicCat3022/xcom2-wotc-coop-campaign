@@ -1,8 +1,8 @@
 """Checks every lab test's scenarios and checks against the mod's sources, without the game (tests.offline.dryrun
 records them): each step names a harness command the harness runs (or an exec function the game has), the copy tags
 and step strings are ones the runner takes, every copy the runner compares logs a fingerprint, every fingerprint
-barrier has a sender, and every line a run waits for, expects or forbids is one the mod can log or a known line of
-the engine (KNOWN_LINES).
+barrier has a sender, no copy waits for a fingerprint while it watches a mission, and every line a run waits for,
+expects or forbids is one the mod can log or a known line of the engine (KNOWN_LINES).
 
     uv run python -m tests.offline.scenario_lint       (prints the findings of every lab test)
 """
@@ -31,6 +31,9 @@ BARRIERS = {"@waitfp": "@sendfp", "@waitsynced": "@syncfp"}
 MISSION_ENDS = ("@winmission", "EndBattle", "@transfer")
 END_WAITS = ("@waitstrategy", "@waitpostmission", "@waitmapchange")
 TURN_WAITS = ("@waitmyturn", "@waitturn")
+# steps after which a copy in a mission holds the frames of the turns played on other machines: its turn begins (the
+# hand-over brings them), it loads the mission map (with the whole history), or the mission ends
+FRAMES_IN = TURN_WAITS + ("@waittactical", "@passturns") + MISSION_ENDS + END_WAITS
 
 
 def log_keys(scenario: dict) -> set[str]:
@@ -237,6 +240,28 @@ def turn_count_problems(n: int, sc: dict) -> list[str]:
     return found
 
 
+def watching_fp_problems(n: int, sc: dict) -> list[str]:
+    """A copy ends its turn in a mission and waits for a fingerprint (@waitfp) before its next turn. A copy that
+    watches gets the frames of the turns after its own only with its next turn: each hand-over carries the frames
+    since the last one. The sender's fingerprint, taken after turns it played since, can hold changes the watcher
+    has no frames of yet: in the aliens' turn a pod comes into view and each soldier rolls for will (run
+    20261130-021608-test_guestdies_launch[wait]: four will rolls in the aliens' turn after the guest's, and the
+    guest's @waitfp timed out with the soldier part it had before the mission)."""
+    at = f"scenario {n}" if n else "scenario"
+    found = []
+    for field in ("steps", "rejoin", "restart"):
+        for tag, steps in sc[field].items():
+            cmds = commands(steps)
+            for i, c in enumerate(cmds):
+                last = next((p for p in reversed(cmds[:i]) if p == "@endturn" or p in FRAMES_IN), None)
+                if c == "@waitfp" and last == "@endturn":
+                    found.append(f"{at}: {field}[{tag}] waits for a fingerprint (@waitfp) after its @endturn and "
+                                 "before its next turn: a copy that watches gets the frames of the turns after its "
+                                 "own only with its next turn (wait for it with @waitmyturn first, and send the "
+                                 "fingerprint after the hand-over: @endturn, then @sendfp)")
+    return found
+
+
 def check_problems(n: int, check: dict, keys: set[str]) -> list[str]:
     at = f"check {n}" if n else "check"
     found = []
@@ -274,6 +299,7 @@ def lint(rec: dict, sdk=None) -> list[str]:
         if rec["checks"]:
             found += fingerprint_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
         found += turn_count_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
+        found += watching_fp_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
     for n, check in enumerate(rec["checks"]):
         found += check_problems(n if len(rec["checks"]) > 1 else 0, check, keys)
     return found
