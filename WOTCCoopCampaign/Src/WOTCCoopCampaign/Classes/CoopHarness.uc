@@ -238,6 +238,7 @@ function PollWait()
 {
 	local bool bMet;
 	local int Turn;
+	local TDialogueBoxData Dialog;
 
 	if (WaitKind == 'Conn')
 	{
@@ -363,6 +364,11 @@ function PollWait()
 	else if (WaitKind == 'Toast')
 	{
 		bMet = InStr(Locs(class'CoopHUDScreen'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
+	}
+	else if (WaitKind == 'Dialog')
+	{
+		bMet = `PRESBASE.Get2DMovie().DialogBox.ShowingDialog() && `PRESBASE.Get2DMovie().DialogBox.GetTopDialogBoxData(Dialog)
+			&& InStr(Locs(Dialog.strTitle), Locs(WaitText)) != INDEX_NONE;
 	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
@@ -716,6 +722,12 @@ function RunHarnessCommand(string Cmd)
 		// the toast on screen (CoopHUDScreen) contains this text (any case)
 		WaitText = Mid(Cmd, 10);
 		StartWait('Toast', 0);
+	}
+	else if (Left(Cmd, 11) ~= "waitdialog ")
+	{
+		// the dialog box shows a dialog whose title contains this text (any case)
+		WaitText = Mid(Cmd, 11);
+		StartWait('Dialog', 0);
 	}
 	else if (Left(Cmd, 9) ~= "remember ")
 	{
