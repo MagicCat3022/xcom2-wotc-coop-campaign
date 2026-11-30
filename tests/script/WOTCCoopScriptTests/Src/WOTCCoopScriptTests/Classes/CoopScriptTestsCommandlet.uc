@@ -72,4 +72,6 @@ defaultproperties
 	Tests.Add(class'CoopTest_SaveTagWrittenInCoop')
 	Tests.Add(class'CoopTest_HostAddressTailscale')
 	Tests.Add(class'CoopTest_HostAddressVirtual')
+	Tests.Add(class'CoopTest_RefusedSaveKeepsMerges')
+	Tests.Add(class'CoopTest_MergeDuringSaveKept')
 }

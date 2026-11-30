@@ -198,6 +198,22 @@ static function DropGuestInMission(int Slot)
 	RollCallUnanswered();
 }
 
+// The host on the Avenger: no guest's batch merged in this process, no save written yet, no guest connected, the
+// baton at rest, an Avenger autosave at most every 60 s
+static function HostAutosaveIdle()
+{
+	class'CoopAutosaveMgr'.default.AvengerAutosaveSeconds = 60;
+	class'CoopAutosaveMgr'.default.GuestMerges = 0;
+	class'CoopAutosaveMgr'.default.SavedMerges = 0;
+	class'CoopAutosaveMgr'.default.SavingMerges = 0;
+	class'CoopAutosaveMgr'.default.AutosavedAt = 0;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopSession'.default.bRequestSent = false;
+	class'CoopSession'.default.bGrantPending = false;
+	class'CoopSession'.default.bGrantAfterFlush = false;
+	class'CoopSession'.default.GrantUnacked = 0;
+}
+
 // A guest got a slot from Host and then reached its campaign on Day
 static function JoinHost(out array<CoopGuestMemory.RecentHost> List, string Host, int Slot, string HostName, string Day)
 {
