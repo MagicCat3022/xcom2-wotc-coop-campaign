@@ -1,15 +1,16 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopBatonPanel.uc
-//  PURPOSE: Avenger HUD widget (top right, under the resource bar) showing who holds
-//           the co-op baton, with an "ask for control" button for the other player.
-//           Added to UIAvengerHUD by CoopEditGate; polls CoopSession twice a second and
-//           stays hidden while no partner is connected.
+//  PURPOSE: The Control box on the Avenger HUD (top right, under the resource bar): who holds the co-op baton
+//           (control of the Avenger), the button that asks for it ("Take control" on the host, whose request is
+//           forced) and the Chat button. The box is as wide as its text and buttons.
+//           Added to UIAvengerHUD by CoopEditGate; polls CoopSession twice a second and stays hidden while no
+//           partner is connected.
 //---------------------------------------------------------------------------------------
 class CoopBatonPanel extends UIPanel;
 
 var UIBGBox BG;
 var UIText Label;
-var UIButton AskButton;
+var UIButton AskButton, ChatButton;
 
 var localized string m_strYou;
 var localized string m_strYouAsked;
@@ -18,32 +19,89 @@ var localized string m_strArriving;
 var localized string m_strPartnerBusy;
 var localized string m_strAsk;
 var localized string m_strAsked;
+var localized string m_strTake;
+var localized string m_strTaking;
+var localized string m_strChat;
+var localized string m_strAnother;
 
-const PanelWidth = 600;
-const ButtonWidth = 260; // fits the Russian "ask for control" label, the longest one
 const PanelHeight = 40;
-const PanelHeightTwoLines = 70;
+const PanelY = 62;
+const EdgeGap = 10;       // from the screen's right edge
+const Pad = 10;
+const Gap = 8;
+const ButtonY = 7;
 
 simulated function CoopBatonPanel InitBatonPanel()
 {
 	InitPanel('CoopBatonPanel');
 	AnchorTopRight();
-	SetPosition(-PanelWidth - 10, 62);
-	SetSize(PanelWidth, PanelHeight);
 
 	BG = Spawn(class'UIBGBox', self);
-	BG.InitBG('CoopBatonBG', 0, 0, PanelWidth, PanelHeight);
+	BG.InitBG('CoopBatonBG', 0, 0, 200, PanelHeight);
 	Label = Spawn(class'UIText', self);
-	Label.InitText('CoopBatonLabel');
-	Label.SetPosition(10, 6);
-	Label.SetWidth(PanelWidth - ButtonWidth - 20);
+	Label.InitText('CoopBatonLabel',,, Layout);
+	Label.SetPosition(Pad, 6);
 	AskButton = Spawn(class'UIButton', self);
 	AskButton.InitButton('CoopBatonAsk', m_strAsk, OnAskClicked);
-	AskButton.SetPosition(PanelWidth - ButtonWidth, 5);
+	AskButton.OnSizeRealized = Layout;
+	ChatButton = Spawn(class'UIButton', self);
+	ChatButton.InitButton('CoopChatButton', m_strChat, OnChatClicked);
+	ChatButton.OnSizeRealized = Layout;
 
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
 	return self;
+}
+
+// The name of the player who holds control, for the texts that name them.
+static function string HolderName()
+{
+	local int Slot;
+
+	Slot = class'CoopActivity'.static.ControlSlot();
+	return Slot >= 0 ? class'CoopRoster'.static.DisplayName(Slot) : default.m_strAnother;
+}
+
+// The box's text for this machine's baton state.
+static function string ControlText()
+{
+	local int Asker;
+
+	if (class'CoopSession'.default.bHasBaton)
+	{
+		if (!class'CoopSession'.default.bGrantRequested)
+		{
+			return default.m_strYou;
+		}
+		Asker = class'CoopSession'.default.RequestFromSlot;
+		return Repl(default.m_strYouAsked, "%NAME", Asker >= 0 ? class'CoopRoster'.static.DisplayName(Asker) : default.m_strAnother);
+	}
+	if (class'CoopSession'.default.bGrantPending)
+	{
+		return Repl(default.m_strArriving, "%NAME", HolderName());
+	}
+	if (class'CoopSession'.default.bRequestQueued)
+	{
+		return Repl(default.m_strPartnerBusy, "%NAME", HolderName());
+	}
+	return Repl(default.m_strPartner, "%NAME", HolderName());
+}
+
+// The ask button shows while another player holds control and has not answered a request yet.
+static function bool AskShown()
+{
+	return !class'CoopSession'.default.bHasBaton && !class'CoopSession'.default.bGrantPending
+		&& !class'CoopSession'.default.bRequestQueued;
+}
+
+// The ask button's label: the host takes control, a guest asks for it.
+static function string AskText()
+{
+	if (class'CoopRole'.static.IsHost())
+	{
+		return class'CoopSession'.default.bRequestSent ? default.m_strTaking : default.m_strTake;
+	}
+	return class'CoopSession'.default.bRequestSent ? default.m_strAsked : default.m_strAsk;
 }
 
 simulated function Refresh()
@@ -57,44 +115,53 @@ simulated function Refresh()
 		return;
 	}
 	Show();
+	class'CoopChat'.static.Init();
 	class'CoopSession'.static.CheckRequestTimeout();
-	if (class'CoopSession'.default.bHasBaton)
+	Text = ControlText();
+	bButton = AskShown();
+	if (bButton)
 	{
-		Text = class'CoopSession'.default.bGrantRequested ? m_strYouAsked : m_strYou;
-	}
-	else if (class'CoopSession'.default.bGrantPending)
-	{
-		Text = m_strArriving;
-	}
-	else if (class'CoopSession'.default.bRequestQueued)
-	{
-		Text = m_strPartnerBusy;
-	}
-	else
-	{
-		Text = m_strPartner;
-		bButton = true;
-		AskButton.SetText(class'CoopSession'.default.bRequestSent ? m_strAsked : m_strAsk);
+		AskButton.SetText(AskText());
 		AskButton.SetDisabled(class'CoopSession'.default.bRequestSent);
 	}
 	if (bButton != AskButton.bIsVisible)
 	{
 		AskButton.SetVisible(bButton);
-		// texts without the button use the full width
-		Label.SetWidth(bButton ? PanelWidth - ButtonWidth - 20 : PanelWidth - 20);
+		Layout();
 	}
 	if (Text != Label.Text)
 	{
 		Label.SetText(Text);
-		// the two long texts wrap to a second line; keep them inside the box
-		BG.SetSize(PanelWidth, (Text == m_strYouAsked || Text == m_strPartnerBusy) ? PanelHeightTwoLines : PanelHeight);
+		`log("control box:" @ Text $ (bButton ? " [" $ AskButton.Text $ "]" : ""),, 'CoopCampaign');
 	}
+}
+
+// Text, then the ask button when it shows, then Chat; the box ends after the last one.
+simulated function Layout()
+{
+	local float X;
+
+	X = Pad + (Label.TextSizeRealized ? Label.Width : 0.0) + Gap;
+	if (AskButton.bIsVisible)
+	{
+		AskButton.SetPosition(X, ButtonY);
+		X += AskButton.Width + Gap;
+	}
+	ChatButton.SetPosition(X, ButtonY);
+	X += ChatButton.Width + Pad;
+	BG.SetSize(X, PanelHeight);
+	SetPosition(-X - EdgeGap, PanelY);
 }
 
 simulated function OnAskClicked(UIButton Button)
 {
 	class'CoopSession'.static.RequestBaton();
 	Refresh();
+}
+
+simulated function OnChatClicked(UIButton Button)
+{
+	class'CoopChat'.static.OpenInput();
 }
 
 // The panel of the current HUD, for the test harness.
