@@ -1,8 +1,10 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHUDScreen.uc
 //  PURPOSE: The mod's always-on layer for co-op information, one per map:
-//             - the player panel (main menu and Avenger): every player by name in their colour, their slot,
-//               their connection state (CoopRoster) and, on the Avenger, what they are doing (CoopActivity);
+//             - the player panel (main menu, Avenger, Geoscape): every player by name in their colour, their slot,
+//               their connection state (CoopRoster) and, on the Avenger, what they are doing (CoopActivity) and who
+//               has control. It hides over the other screens, whose space it takes, and its Players button hides
+//               and shows it (the choice is saved);
 //             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back;
 //             - in a mission, what the player whose turn it is does (CoopPresence): a marker in their colour on
 //               the tile under their cursor, a tag over the soldier they selected, a line under the turn banner
@@ -11,7 +13,7 @@
 //               the host's Take over now button while it waits for a guest who is away (CoopDropWait).
 //           Loaded into the 2D movie the way the game loads its message managers (UIMovie_2D.OnInit: InitScreen +
 //           LoadScreen), not pushed on the screen stack: a pushed screen takes the focus and the screen under it
-//           (the Avenger HUD) hides itself (UIScreen.bHideOnLoseFocus). So it never takes input and stays up
+//           (the Avenger HUD) hides itself (UIScreen.bHideOnLoseFocus). So it never takes the focus and stays up
 //           whatever screen opens. UIScreenListener_CoopHUD adds it.
 //---------------------------------------------------------------------------------------
 class CoopHUDScreen extends UIScreen config(CoopCampaign);
@@ -26,6 +28,8 @@ const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
 const TOAST_Y = 190;
+const TOAST_Y_MISSION = 360;   // under the turn banner, the presence line and the wait box
+const PLAYERS_BUTTON_Y = -36;  // the Players button, over the panel's right end
 const TOAST_SECONDS = 4.0;
 
 var UIBGBox BG, ToastBG, LineBG, SquadBG, StatusBG;
@@ -33,6 +37,9 @@ var UIText Header, Rows, ToastText, LineText, MarkerText, UnitTag, SquadText, St
 var UIButton TakeOverButton;
 var string SquadShown, StatusShown, ToastNow;
 var UIPanel MarkerDot;
+var UIPanel PlayerPanel, ToastPanel;
+var UIButton PlayersButton;
+var string PanelState;
 var string Shown, LineShown, MarkerShown;
 var float ToastUntil, FeedUntil;
 var string FeedShown;
@@ -74,30 +81,38 @@ static function Ensure()
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
-	super.InitScreen(InitController, InitMovie, InitName);
-	BG = Spawn(class'UIBGBox', self);
-	BG.InitBG('CoopHUDBox', 0, 0, PANEL_W, 80, eUIState_Normal);
-	BG.AnchorTopRight();
-	BG.SetPosition(PANEL_X, PANEL_Y);
-	Header = Spawn(class'UIText', self);
-	Header.InitText('CoopHUDHeader', "");
-	Header.AnchorTopRight();
-	Header.SetPosition(PANEL_X + 12, PANEL_Y + 6);
-	Header.SetWidth(PANEL_W - 24);
-	Rows = Spawn(class'UIText', self);
-	Rows.InitText('CoopHUDRows', "");
-	Rows.AnchorTopRight();
-	Rows.SetPosition(PANEL_X + 12, PANEL_Y + 34);
-	Rows.SetWidth(PANEL_W - 24);
+	local UIPanel PanelHolder, ToastHolder;
 
-	ToastBG = Spawn(class'UIBGBox', self);
-	ToastBG.InitBG('CoopToastBox', 0, 0, TOAST_W, 50, eUIState_Highlight);
-	ToastBG.AnchorTopCenter();
-	ToastBG.SetPosition(-TOAST_W / 2, TOAST_Y);
-	ToastText = Spawn(class'UIText', self);
+	super.InitScreen(InitController, InitMovie, InitName);
+	// the panel and the toast slide (CoopMotion) inside anchored holders
+	PanelHolder = Spawn(class'UIPanel', self).InitPanel('CoopHUDPanelHolder');
+	PanelHolder.AnchorTopRight();
+	PanelHolder.SetPosition(PANEL_X, PANEL_Y);
+	PlayerPanel = Spawn(class'UIPanel', PanelHolder).InitPanel('CoopHUDPanel');
+	BG = Spawn(class'UIBGBox', PlayerPanel);
+	BG.InitBG('CoopHUDBox', 0, 0, PANEL_W, 80, eUIState_Normal);
+	Header = Spawn(class'UIText', PlayerPanel);
+	Header.InitText('CoopHUDHeader', "");
+	Header.SetPosition(12, 6);
+	Header.SetWidth(PANEL_W - 24);
+	Rows = Spawn(class'UIText', PlayerPanel);
+	Rows.InitText('CoopHUDRows', "");
+	Rows.SetPosition(12, 34);
+	Rows.SetWidth(PANEL_W - 24);
+	PlayersButton = Spawn(class'UIButton', PanelHolder);
+	PlayersButton.InitButton('CoopPlayersButton', "", OnPlayersClicked);
+	PlayersButton.OnSizeRealized = PlacePlayersButton;
+	PlayersButton.SetY(PLAYERS_BUTTON_Y);
+
+	ToastHolder = Spawn(class'UIPanel', self).InitPanel('CoopToastHolder');
+	ToastHolder.AnchorTopCenter();
+	ToastHolder.SetY(class'CoopSession'.static.InTactical() ? TOAST_Y_MISSION : TOAST_Y);
+	ToastPanel = Spawn(class'UIPanel', ToastHolder).InitPanel('CoopToastPanel');
+	ToastBG = Spawn(class'UIBGBox', ToastPanel);
+	ToastBG.InitBG('CoopToastBox', -TOAST_W / 2, 0, TOAST_W, 50, eUIState_Highlight);
+	ToastText = Spawn(class'UIText', ToastPanel);
 	ToastText.InitText('CoopToastText', "");
-	ToastText.AnchorTopCenter();
-	ToastText.SetPosition(-TOAST_W / 2, TOAST_Y + 9);
+	ToastText.SetPosition(-TOAST_W / 2, 9);
 	ToastText.SetWidth(TOAST_W);
 
 	LineBG = Spawn(class'UIBGBox', self);
@@ -146,9 +161,9 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	StatusText.Hide();
 	TakeOverButton.Hide();
 
-	ShowPanel(false);
-	ToastBG.Hide();
-	ToastText.Hide();
+	PlayerPanel.Hide();
+	PlayersButton.Hide();
+	ToastPanel.Hide();
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
 	if (class'CoopSession'.static.InTactical())
@@ -297,22 +312,6 @@ simulated function HidePresence(string Feed)
 	SetLine("", Feed, "FFFFFF");
 }
 
-simulated function ShowPanel(bool bShow)
-{
-	if (bShow)
-	{
-		BG.Show();
-		Header.Show();
-		Rows.Show();
-	}
-	else
-	{
-		BG.Hide();
-		Header.Hide();
-		Rows.Hide();
-	}
-}
-
 // Where the panel belongs: the main menu and the Avenger. In a mission the turn banner says whose turn it is.
 simulated function bool PanelWanted()
 {
@@ -337,7 +336,7 @@ static function string StateColor(int PState)
 simulated function Refresh()
 {
 	local string S, Plain, Line, StateText, Activity, NameText;
-	local int Slot, Count, PState, MySlot;
+	local int Slot, Count, Players, PState, MySlot, ControlSlot;
 
 	ShowNextToast();
 	ShowStatus();
@@ -349,6 +348,7 @@ simulated function Refresh()
 	if (PanelWanted())
 	{
 		MySlot = class'CoopRoster'.static.MySlot();
+		ControlSlot = XComHeadquartersGame(WorldInfo.Game) != none ? class'CoopActivity'.static.ControlSlot() : -1;
 		for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
 		{
 			PState = class'CoopRoster'.static.StateOf(Slot);
@@ -395,6 +395,10 @@ simulated function Refresh()
 			Line = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ Caps(class'CoopRoster'.static.SlotLabel(Slot))
 				$ "</b></font>  <font color='#FFFFFF'>" $ NameText $ "</font>  <font size='16' color='#" $ StateColor(PState) $ "'>"
 				$ StateText $ "</font>";
+			if (Slot == ControlSlot)
+			{
+				Line = Line $ "  <font size='16' color='#9ACBCB'>has control</font>";
+			}
 			if (Activity != "")
 			{
 				Line = Line $ "<br/><font size='16' color='#BFBFBF'>     " $ Activity $ "</font>";
@@ -407,28 +411,96 @@ simulated function Refresh()
 			}
 			S = S $ Line;
 			Plain = Plain $ class'CoopRoster'.static.SlotLabel(Slot) $ " " $ NameText $ " " $ StateText;
+			if (Slot == ControlSlot)
+			{
+				Plain = Plain $ " has control";
+			}
 			if (Activity != "")
 			{
 				Plain = Plain $ " - " $ Activity;
 			}
 			Count++;
+			Players++;
 		}
 	}
-	if (S == Shown)
+	if (S != Shown)
 	{
-		return;
+		Shown = S;
+		if (S != "")
+		{
+			Header.SetHTMLText("<font size='16' color='#9ACBCB'><b>CO-OP PLAYERS</b></font>");
+			Rows.SetHTMLText("<font size='19'>" $ S $ "</font>");
+			BG.SetHeight(44 + Count * ROW_H);
+			PlayersButton.SetText("Players (" $ Players $ ")");
+			`log("co-op HUD rows:" @ Plain,, 'CoopHUD');
+		}
 	}
-	Shown = S;
-	if (S == "")
+	ShowPlayers(S != "");
+}
+
+// The screens the player panel shows over: the Avenger (its HUD and room grid), the Geoscape and the main menu.
+// Every other screen fills the space the panel takes.
+static function bool ShowsOver(class<UIScreen> Top)
+{
+	return ClassIsChildOf(Top, class'UIAvengerHUD') || ClassIsChildOf(Top, class'UIFacilityGrid')
+		|| ClassIsChildOf(Top, class'UIStrategyMap') || ClassIsChildOf(Top, class'UIShell');
+}
+
+// The panel with rows and its Players button show where the panel belongs (ShowsOver, not under the loading
+// overlay); the panel itself only while the button has not hidden it.
+simulated function ShowPlayers(bool bRows)
+{
+	local UIScreen Top;
+	local string Now;
+
+	Top = Movie.Pres.ScreenStack.GetCurrentScreen();
+	if (!bRows)
 	{
-		ShowPanel(false);
-		return;
+		Now = "none";
 	}
-	Header.SetHTMLText("<font size='16' color='#9ACBCB'><b>CO-OP PLAYERS</b></font>");
-	Rows.SetHTMLText("<font size='19'>" $ S $ "</font>");
-	BG.SetHeight(44 + Count * ROW_H);
-	ShowPanel(true);
-	`log("co-op HUD rows:" @ Plain,, 'CoopHUD');
+	else if (class'CoopMissionLoading'.default.bActive)
+	{
+		Now = "hidden while loading";
+	}
+	else if (Top == none || !ShowsOver(Top.Class))
+	{
+		Now = "hidden over" @ (Top == none ? "no screen" : string(Top.Class.Name));
+	}
+	else if (class'CoopHUDSettings'.default.bPlayersHidden)
+	{
+		Now = "hidden by its button";
+	}
+	else
+	{
+		Now = "shown";
+	}
+	PlayersButton.SetVisible(Now == "shown" || Now == "hidden by its button");
+	if (Now == "shown")
+	{
+		class'CoopMotion'.static.SlideIn(PlayerPanel);
+	}
+	else
+	{
+		class'CoopMotion'.static.SlideOut(PlayerPanel);
+	}
+	if (Now != PanelState)
+	{
+		PanelState = Now;
+		`log("player panel:" @ Now,, 'CoopHUD');
+	}
+}
+
+simulated function PlacePlayersButton()
+{
+	PlayersButton.SetX(PANEL_W - PlayersButton.Width);
+}
+
+simulated function OnPlayersClicked(UIButton Button)
+{
+	class'CoopHUDSettings'.default.bPlayersHidden = !class'CoopHUDSettings'.default.bPlayersHidden;
+	class'CoopHUDSettings'.static.StaticSaveConfig();
+	`log("Players button pressed: panel" @ (class'CoopHUDSettings'.default.bPlayersHidden ? "hidden" : "shown"),, 'CoopHUD');
+	ShowPlayers(Shown != "");
 }
 
 // A guest on the Avenger while the host picks the squad (CoopSquadView): the mission and the squad so far.
@@ -512,35 +584,37 @@ simulated function OnTakeOverClicked(UIButton Button)
 	ShowStatus();
 }
 
+// One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh.
 simulated function ShowNextToast()
 {
 	local string Text;
 	local bool bLong;
+	local int W;
 
 	if (ToastUntil > 0 && WorldInfo.RealTimeSeconds < ToastUntil)
 	{
 		return;
 	}
+	if (ToastUntil > 0)
+	{
+		ToastUntil = 0;
+		class'CoopMotion'.static.SlideOut(ToastPanel);
+		return;
+	}
 	if (class'CoopRoster'.default.Toasts.Length == 0)
 	{
-		if (ToastUntil > 0)
-		{
-			ToastUntil = 0;
-			ToastBG.Hide();
-			ToastText.Hide();
-		}
 		return;
 	}
 	Text = class'CoopRoster'.default.Toasts[0];
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
 	bLong = Len(Text) > TOAST_LONG_CHARS;
-	ToastBG.SetSize(bLong ? TOAST_W_LONG : TOAST_W, 50);
-	ToastBG.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y);
-	ToastText.SetWidth(bLong ? TOAST_W_LONG : TOAST_W);
-	ToastText.SetPosition(-(bLong ? TOAST_W_LONG : TOAST_W) / 2, TOAST_Y + (bLong ? 12 : 9));
+	W = bLong ? TOAST_W_LONG : TOAST_W;
+	ToastBG.SetSize(W, 50);
+	ToastBG.SetX(-W / 2);
+	ToastText.SetWidth(W);
+	ToastText.SetPosition(-W / 2, bLong ? 12 : 9);
 	ToastText.SetHTMLText("<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ Text $ "</b></font></p>");
-	ToastBG.Show();
-	ToastText.Show();
+	class'CoopMotion'.static.SlideIn(ToastPanel);
 	ToastUntil = WorldInfo.RealTimeSeconds + TOAST_SECONDS;
 	ToastNow = Text;
 	`log("toast shown:" @ Text,, 'CoopHUD');
