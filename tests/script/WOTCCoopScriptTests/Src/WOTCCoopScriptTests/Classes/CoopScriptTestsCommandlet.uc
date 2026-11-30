@@ -50,4 +50,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_GrantWaitsForHeldBatch')
 	Tests.Add(class'CoopTest_OwnGroupTurn')
 	Tests.Add(class'CoopTest_MissionEnded')
+	Tests.Add(class'CoopTest_KismetParcelCopies')
 }
