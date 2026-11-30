@@ -115,3 +115,13 @@ def test_the_lab_runs_at_most_max_copies_at_once(capsys, monkeypatch):
         two.kill()
     with lab.lease(2, "two", timeout=5):
         pass
+
+
+def test_a_whole_lab_lease_holds_both_pairs(capsys):
+    # a Steam probe plays on two copies, and the other pair stays free of runs while Steam's overlay may pause them
+    with lab.lease(2, "steam", whole_lab=True):
+        with pytest.raises(TimeoutError), lab.lease(1, "one", timeout=3):
+            pass
+    assert "waiting for pair-1, leased by steam" in capsys.readouterr().out
+    with lab.lease(1, "one", timeout=3):
+        pass

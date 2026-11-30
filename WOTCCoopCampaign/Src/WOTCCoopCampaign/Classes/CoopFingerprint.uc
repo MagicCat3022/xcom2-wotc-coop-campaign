@@ -3,8 +3,8 @@
 //  PURPOSE: The wide part of the campaign fingerprint (CoopSession.Fingerprint): one hash per part of the
 //           campaign outside the XComHQ summary. Alien HQ with its Dark Events (doom, force level, Chosen
 //           activation), the Chosen (knowledge, met, monthly action), Resistance HQ with its factions (month,
-//           orders, influence), covert actions, mission sites, story objectives, the black market, and the
-//           soldiers (class, rank, HP, will, status, abilities, bonds, items carried).
+//           orders, influence), covert actions, mission sites, story objectives, the black market, the
+//           soldiers (class, rank, HP, will, status, abilities, bonds, items carried), and the breakthrough tech.
 //           Only values the baton holder's frames set are read. A machine also changes the campaign for its own
 //           screens (seen flags, narrative moments played, queued popups): on a watcher those frames stay local
 //           (CoopStrategyRuleset), so such values differ between two machines with the same campaign.
@@ -20,7 +20,7 @@ class CoopFingerprint extends Object;
 
 // Raise when CoopSession.Fingerprint changes what it covers. coopkit.fixtures stores it with a fixture's fingerprint,
 // and test_fixture_join stops on a fixture stored with another format (it needs a refresh).
-const FORMAT = 3;
+const FORMAT = 4;
 
 const HASH_START = -2128831035;     // FNV-1a offset basis
 const HASH_PRIME = 16777619;
@@ -47,7 +47,7 @@ function string Parts()
 {
 	return ".ahq:" $ ToHex(AlienPart()) $ ".ch:" $ ToHex(ChosenPart()) $ ".res:" $ ToHex(ResistancePart())
 		$ ".ca:" $ ToHex(CovertPart()) $ ".ms:" $ ToHex(MissionPart()) $ ".obj:" $ ToHex(ObjectivePart())
-		$ ".bm:" $ ToHex(BlackMarketPart()) $ ".sol:" $ ToHex(SoldierPart());
+		$ ".bm:" $ ToHex(BlackMarketPart()) $ ".sol:" $ ToHex(SoldierPart()) $ ".bt:" $ ToHex(BreakthroughPart());
 }
 
 function BeginPart()
@@ -375,6 +375,35 @@ function int SoldierPart()
 		Items = Unit.InventoryItems;
 		AddRefs("items", Items);
 		EndObject();
+	}
+	return PartHash;
+}
+
+// XComHQ's breakthrough tech and the techs flagged as breakthroughs. With no tech left to research, the baton holder
+// picks one with SYNC_RAND (XComGameState_HeadquartersXCom.GetAvailableTechsForResearch,
+// CoopStrategyRuleset.DropsBreakthroughRoll).
+function int BreakthroughPart()
+{
+	local XComGameStateHistory History;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Tech Tech;
+
+	BeginPart();
+	History = `XCOMHISTORY;
+	XComHQ = XComGameState_HeadquartersXCom(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
+	if (XComHQ != none)
+	{
+		BeginObject(XComHQ.ObjectID, "xcomhq");
+		AddInt("breakthrough", XComHQ.CurrentBreakthroughTech.ObjectID);
+		EndObject();
+	}
+	foreach History.IterateByClassType(class'XComGameState_Tech', Tech)
+	{
+		if (Tech.bBreakthrough)
+		{
+			BeginObject(Tech.ObjectID, string(Tech.GetMyTemplateName()));
+			EndObject();
+		}
 	}
 	return PartHash;
 }
