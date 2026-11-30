@@ -1,6 +1,6 @@
 """A game that stops and starts again: the host quits and loads its save, a guest's game dies during its own
-mission turn or on its way back from a mission, guests quit on the Avenger and come back, players go back to the
-main menu and play on in the same game process. A hosts, B (and C) join as guests.
+mission turn, at a mission's start or on its way back from a mission, guests quit on the Avenger and come back,
+players go back to the main menu and play on in the same game process. A hosts, B (and C) join as guests.
 
 The runner starts a copy's second process with Scenario(restart=...) once the first one has quit by itself
 ("@quit"), and with Scenario(rejoin=...) once it has killed the first one (like a crash).
@@ -174,6 +174,51 @@ def test_guestdies_return(play):
         "B": ["slot wanted=1", "the host gave us player slot 1", "entering Avenger as mirror"],
     }, forbid={"A": ["host: stopped waiting for guests on the Avenger"], "B1": ["Accessed None 'PRES'"],
                "B": ["Accessed None 'PRES'"]}, also=also)
+
+
+@pytest.mark.parametrize("dies", ["load", "wait"])
+def test_guestdies_launch(play, dies):
+    # The guest's game dies during the mission's start, and the player starts it again. load: the guest is back after
+    # the launch's close and has the mission; the runner kills it while its mission map loads (its steps end on that
+    # map's first frame), and the host sees it leave. wait: the runner kills the guest on the main menu, where it waits
+    # for the host to reopen after the launch's close; the host builds the mission, reopens, waits
+    # WaitForGuestsSeconds (120 s) for it and plays on. In both, the host plays its own group and the guest's group in
+    # round 1, as after a drop in combat (test_dropguest). The restarted guest starts once the host plays the guest's
+    # group (load: its @groups step there, 2 s before it ends that turn; a guest takes longer to start and join) or
+    # once the host has stopped waiting (wait). It joins the running mission as a watcher and gets its group in round
+    # 2: the host waits for its join and its mission map before it ends its round-2 turn.
+    load = dies == "load"
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn"] + (["1|@waitclosed 2", "4|@endturn"] if load else ["2|@endturn"])
+        + ["1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", f"1|@waitjoins {3 if load else 2}",
+           "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitmapchange"] * (2 if load else 1),
+    }, rejoin={
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
+              "1|@waitfp 600", "1|@histinfo"],
+    }, start_after={"B": ("A", "units xcom=" if load else "host: stopped waiting for guests after")},
+        timeout=1500))
+    # the kill point: load, before the guest's mission map finished loading; wait, before the guest was back
+    start, late = (("loading the host's mission as a watcher", "told the host: map loaded") if load
+                   else ("guest: lost the host", "guest: reconnected"))
+    first = result.logs.get("B1", "")
+    at = first.find(start)
+    also = [f"B1: {late!r} after {start!r}: the runner killed the guest too late"] if at >= 0 and late in first[at:] else []
+    result.check({
+        "A": ["partner joined: player slot 1 (wanted 1)",
+              "host: player 1 joined the running mission: sending the mission history"]
+        + (["host: guests back [1] of [1] : sending the mission", "guest slot 1 disconnected; the host controls its soldiers"]
+           if load else ["host: mission built, server reopened; waiting for guests [1]",
+                         "host: stopped waiting for guests after 120 s"]),
+        "B1": ["loading the host's mission as a watcher:"] if load
+        else ["guest: lost the host (a mission is built without connection, or it left)"],
+        "B": ["slot wanted=1", "the host gave us player slot 1", "loading the host's mission as a watcher:",
+              "entering the mission as a watcher", "switch turn received: taking over initiative",
+              "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied",
+                     "host: stopped waiting for guests after" if load else "host: guests back [1] of [1] : sending the mission"],
+               "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]},
+       match={"A": [GUEST_GROUP_ACTIVE.format(0)], "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=also)
 
 
 def test_guestrestart(play):
