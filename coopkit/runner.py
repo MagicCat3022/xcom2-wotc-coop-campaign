@@ -23,6 +23,10 @@ from coopkit.lab import TAGS, lease, workspace
 
 READY_SECONDS = 60
 LAUNCH_TRIES = 3
+# private bytes past which the runner kills a copy: lab copies peaked at 8.3 GB in 306 runs (normal graphics), and a
+# copy that read a cut PhotoboothData.x2 grew about 1 GB/s to 49 GB, until the machine's commit ran out and another
+# copy died with it (run 20261130-094938-test_recenthosts)
+PRIVATE_LIMIT_MB = 16 * 1024
 # matched case-sensitively: the engine logs e.g. "MaxStaleCacheSize" at start
 FORBIDDEN = re.compile(r"verchain .*bad=[1-9]|DESYNC|Crash Detected|duplicateIDs=[1-9]|STALE loaded=|appError|WARNING resume")
 EVENT = re.compile(r"CoopTest: (\{.*\})")
@@ -123,6 +127,8 @@ class RunResult:
     # the screenshots the copies took during the run (console "shot", @shot), copied into outdir as
     # "<tag>-ScreenShot<n>.bmp", in the order each copy took them
     shots: list[str] = field(default_factory=list)
+    # copies that did not exit within game.QUIT_SECONDS of the runner's request at the end of the run: it killed them
+    killed: tuple[str, ...] = ()
 
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
@@ -167,11 +173,13 @@ class RunResult:
         return found
 
     def notes(self) -> list[str]:
-        """What the run shows that is no failure: the engine's double frees at exit (HEAP_EXIT) per copy."""
+        """What the run shows that is no failure: the engine's double frees at exit (HEAP_EXIT) per copy, and the
+        copies the runner killed at the end."""
         return [f"{tag}: heap check: {n} engine exit double free(s): UObject::StaticExit destroys every X2EventManager, "
                 f"and each one built from the class default object frees the default's critical section again "
                 f"(an engine defect)"
-                for tag, text in self.heap.items() if (n := len(HEAP_EXIT.findall(text)))]
+                for tag, text in self.heap.items() if (n := len(HEAP_EXIT.findall(text)))] + [
+            f"{tag}: did not exit within {game.QUIT_SECONDS} s of the runner's request: killed" for tag in self.killed]
 
     def check(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None,
               match: dict[str, list[str]] | None = None, also: list[str] | None = None) -> None:
@@ -262,14 +270,15 @@ def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lamb
         time.sleep(2)
 
 
-def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool) -> None:
+def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool,
+            check=lambda: None) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. hook: the heap
-    check's DLL, or None."""
+    check's DLL, or None. check(): runs during the wait for the copies' harness; it raises to stop the run."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
             procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None, normal_graphics)
-        ready = _wait_for(copies, "ready", time.monotonic() + READY_SECONDS)
+        ready = _wait_for(copies, "ready", time.monotonic() + READY_SECONDS, check)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return
         for c in copies:
@@ -282,12 +291,15 @@ def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_gr
 class _MemoryPeaks(threading.Thread):
     """The peak working set and private bytes of every running game process, sampled every 2 s, by log key. Every
     fifth sample also goes to memory.csv in the run's folder: key, seconds since the process started (the clock of
-    its log's "[secs]" stamps, to a few seconds), working set MB, private MB, handle count."""
+    its log's "[secs]" stamps, to a few seconds), working set MB, private MB, handle count. A process whose private
+    bytes pass limit_mb is killed at that sample, and over holds its key and MB."""
 
-    def __init__(self, procs: dict, outdir: Path):
+    def __init__(self, procs: dict, outdir: Path, limit_mb: float = PRIVATE_LIMIT_MB):
         super().__init__(daemon=True)
         self.procs = procs
         self.outdir = outdir
+        self.limit_mb = limit_mb
+        self.over: dict[str, int] = {}
         self.mb: dict[str, tuple[float, float]] = {}
         self.series: list[list] = []
         self._lock = threading.Lock()
@@ -305,6 +317,9 @@ class _MemoryPeaks(threading.Thread):
                     m = proc.memory_info()
                     row = [tag, round(time.time() - proc.create_time()), round(m.rss / 2**20),
                            round(m.private / 2**20), proc.num_handles()] if count % 5 == 0 else None
+                    if m.private / 2**20 > self.limit_mb:
+                        proc.kill()
+                        self.over.setdefault(tag, round(m.private / 2**20))
                 except psutil.Error:
                     continue
                 with self._lock:
@@ -312,6 +327,13 @@ class _MemoryPeaks(threading.Thread):
                     self.mb[tag] = (max(rss, m.rss / 2**20), max(private, m.private / 2**20))
                     if row:
                         self.series.append(row)
+
+    def raise_over(self, name: str) -> None:
+        """Stop the run `name` once a copy passed the limit."""
+        if self.over:
+            tag, mb = next(iter(self.over.items()))
+            raise RunStopped(f"{name}: stopped: {tag} reached {mb} MB of private bytes, past the {self.limit_mb:.0f} MB "
+                             f"limit, and the runner killed it\n  log: {self.outdir / f'Launch-{tag}.log'}")
 
     def rename(self, tag: str, key: str) -> None:
         """The copy's process so far is logged as `key` (its first process, before a restart or rejoin)."""
@@ -409,6 +431,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                                   .replace("{saved}", saved.get(tag, "{saved}")) for s in steps]
 
         def stop_on_failure():
+            peaks.raise_over(name)
             failed = _failure(list(copies.values()), procs, scenario.desync, scenario.allow_hang,
                               outdir / "heap" if hook else None)
             if failed:
@@ -435,7 +458,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
-                    lambda c: c.tag, hook, scenario.normal_graphics)
+                    lambda c: c.tag, hook, scenario.normal_graphics, lambda: peaks.raise_over(name))
             deadline = (admitted if scenario.whole_lab else time.monotonic()) + scenario.timeout
             while second and time.monotonic() < deadline:
                 stop_on_failure()
@@ -457,7 +480,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                         continue
                     del second[tag]
                     if how == "first":
-                        _launch([c], procs, outdir, lambda c: c.tag, hook, scenario.normal_graphics)
+                        _launch([c], procs, outdir, lambda c: c.tag, hook, scenario.normal_graphics,
+                                lambda: peaks.raise_over(name))
                         continue
                     game.stop(procs[tag])
                     logs[f"{tag}1"] = game.read_log(c)
@@ -466,21 +490,24 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     if slots and any("{saved}" in s for s in steps):
                         saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
-                    _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics)
+                    _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
+                            lambda: peaks.raise_over(name))
                 if second:
                     time.sleep(2)
             end_tag, end_line = scenario.end_on or (None, "")
             _wait_for(list(copies.values()), "done", deadline, stop_on_failure,
                       lambda: end_tag is not None and end_line in game.read_log(copies[end_tag]))
         finally:
-            # the logs are kept whatever happened, an exception at start included
-            for p in procs.values():
-                game.stop(p)
+            # the logs are kept whatever happened, an exception at start included. They end where the run ended: a
+            # game's exit can log more (a guest's disconnect in its host's log).
+            for tag, c in copies.items():
+                logs[tag] = game.read_log(c)
+            ended = game.end_games(list(procs.values()))
+            killed_at_end = tuple(tag for tag, p in procs.items() if p in ended)
             peak_mb = peaks.stop()
             for stranger in strangers:
                 stranger.stop()
             for tag, c in copies.items():
-                logs[tag] = game.read_log(c)
                 if tag in scenario.extra_mods:
                     game.remove_extra_mods(c)
             for key, text in logs.items():
@@ -494,4 +521,4 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if hook else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
                      games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,
-                     heap=heap, shots=shots)
+                     heap=heap, shots=shots, killed=killed_at_end)

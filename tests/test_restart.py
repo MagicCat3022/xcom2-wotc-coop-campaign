@@ -3,9 +3,11 @@ mission turn, at a mission's start or on its way back from a mission, guests qui
 players go back to the main menu and play on in the same game process. A hosts, B (and C) join as guests.
 
 The runner starts a copy's second process with Scenario(restart=...) once the first one has quit by itself
-("@quit"), and with Scenario(rejoin=...) once it has killed the first one (like a crash).
+("@quit"), and with Scenario(rejoin=...) once it has killed the first one (like a crash). At the end of a run it
+closes each game as the window's close button does.
 """
 import re
+import struct
 
 import pytest
 
@@ -540,3 +542,18 @@ def test_midsave(play, where):
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        match={"A1": [] if ironman else [r"save done slot=\d+ ok=true"]},
        also=also + ([] if ironman else result.reload_problems("A")))
+
+
+def test_end_closes_the_game(play):
+    # The game writes PhotoboothData.x2 about 11 s after a new campaign starts. Run
+    # 20261130-093946-test_joinrefused_dialog was done 30.85 s into copy A's log, the runner killed A as it wrote that
+    # file, and the cut file made every later start of that copy hang or run out of memory. These steps are done at
+    # about the same time. The game's own log ends with "Log file closed" only when the game exits by itself. break:
+    # kill the games at the end (game.stop), as the runner did
+    result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "5|@histinfo"]}, timeout=300))
+    log = (result.games["A"] / "Logs" / "Launch.log").read_text(encoding="utf-8", errors="replace")
+    data = (result.games["A"] / "Photobooth" / "PhotoboothData.x2").read_bytes()
+    counted, named = struct.unpack_from("<I", data, 12)[0], len(set(re.findall(rb"\\Campaign_(\d+)\\", data)))
+    result.check(also=[f"{tag}: killed at the end" for tag in result.killed]
+                 + ([] if "Log: Log file closed" in log else ["A: the game's log does not end with its exit"])
+                 + ([] if named == counted else [f"A: PhotoboothData.x2 names {named} of {counted} campaigns"]))
