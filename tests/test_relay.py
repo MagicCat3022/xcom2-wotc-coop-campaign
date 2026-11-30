@@ -62,8 +62,8 @@ def test_relay_bystanderdrops(play):
     # switch's target, quits while the relay arrives and stays offline; its soldiers wait 5 s for it
     # (@reconnectseconds). The host sends the relay again to players 1 and 2, then forwards the switch with the kismet
     # state it applied from player 1: player 2 plays its turn with the probe (C's @waitmyturn times out when the switch
-    # never comes) and hands over to player 3, whose group the host plays. In round 2 the host ends its turn and
-    # sends its fingerprint; players 1 and 2 compare in their round-2 turns.
+    # never comes) and hands over to player 3, whose group the host plays (A's second @waitmyturn). The host ends that
+    # turn and its round-2 turn, then sends its fingerprint; players 1 and 2 compare in their round-2 turns.
     launch, names = TIMED_MISSIONS["hack"]
     result = play(Scenario({
         "A": ["1|@reconnectseconds 5", "2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}",
@@ -71,8 +71,8 @@ def test_relay_bystanderdrops(play):
               "0.01|@players 4", "1|@waitguests 3", "1|@waitloaded 3", "1|@hud", "1|@squad 4",
               "1|@tagowners 0 1 2 3"] + launch
              + ["1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 3",
-                "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@kismetvars", "2|@endturn", "1|@sendfp",
-                "1|@histinfo"],
+                "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@kismetvars", "2|@endturn", "1|@waitmyturn",
+                "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": guest(1) + ["1|@waitmyturn", "1|@kismetvars", f"1|@kismetset {PROBE} 7", "2|@endturn", "1|@waitmyturn",
                          "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitmyturn", "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
