@@ -750,7 +750,7 @@ static function CameraTick(UIScreenStack Stack)
 {
 	local int Room, i;
 
-	Room = default.LatestRoom;
+	Room = default.bHasLatest ? default.LatestRoom : -1;
 	for (i = 0; i < default.ShownNames.Length; i++)
 	{
 		if (UIFacility(FindScreen(Stack, default.ShownNames[i])) != none)
