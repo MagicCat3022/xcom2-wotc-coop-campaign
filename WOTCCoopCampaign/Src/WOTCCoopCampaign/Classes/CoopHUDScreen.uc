@@ -174,6 +174,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	else if (XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		SetTimer(0.1f, true, nameof(GeoTick));
+		Spawn(class'CoopAvengerFeedPanel', self).InitFeed();
 	}
 }
 

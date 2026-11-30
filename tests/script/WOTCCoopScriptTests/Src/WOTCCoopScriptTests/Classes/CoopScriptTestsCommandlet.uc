@@ -77,4 +77,11 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostAddressVirtual')
 	Tests.Add(class'CoopTest_RefusedSaveKeepsMerges')
 	Tests.Add(class'CoopTest_MergeDuringSaveKept')
+	Tests.Add(class'CoopTest_FeedEquipLine')
+	Tests.Add(class'CoopTest_FeedItemArticles')
+	Tests.Add(class'CoopTest_FeedListJoin')
+	Tests.Add(class'CoopTest_FeedLoadoutWindow')
+	Tests.Add(class'CoopTest_FeedLoadoutReplace')
+	Tests.Add(class'CoopTest_FeedLoadoutPerSoldier')
+	Tests.Add(class'CoopTest_FeedLoadoutClockReset')
 }
