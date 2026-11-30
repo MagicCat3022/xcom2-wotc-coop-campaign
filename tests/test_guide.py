@@ -141,7 +141,7 @@ def test_guide_campaign(play):
             + [shot("A", "squad-select", 2), "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                "1|@waittactical", "1|@missionstart", "1|@waitmyturn", shot("A", "turn-host", 0.5), "2|@endturn",
-               "1|@waitline (loading)", shot("A", "launch-wait", 1), "1|@waittoast did not load",
+               "1|@waitline to load the mission", shot("A", "launch-wait", 1), "1|@waittoast did not load",
                shot("A", "launch-timeout", 0.5),
                # round 1: the guest's soldiers; round 2: the host's own, once the guest watches
                "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2",
@@ -186,7 +186,7 @@ def test_guide_drops(play):
     # again by itself; the guest rejoins and plays its turn.
     shot = Shots()
     host = HOST + SQUAD + LAUNCH + [
-        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast turn restarts from its start",
+        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts again",
         shot("A", "drop-wait", 0.5), "1|@waitline is loading the mission", shot("A", "drop-loading", 0.5),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", shot("A", "drop-takeover", 0.5),
         "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]

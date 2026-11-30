@@ -173,7 +173,7 @@ static function string UnitName(int ObjectID)
 	return Unit.IsSoldier() ? Unit.GetName(eNameType_RankFull) : Unit.GetName(eNameType_Full);
 }
 
-// "Player 2 is aiming at ADVENT Trooper with Sgt. Jane Kelly"
+// "Player 2 has Sgt. Jane Kelly selected", "Player 2 is aiming at ADVENT Trooper with Sgt. Jane Kelly"
 static function string Line()
 {
 	local string S, UnitText, TargetText;
@@ -185,14 +185,19 @@ static function string Line()
 	}
 	UnitText = UnitName(default.PresUnit);
 	TargetText = default.TargetID > 0 ? UnitName(default.TargetID) : "";
-	S = class'CoopRoster'.static.DisplayName(PlayerSlot) @ "is" @ DoingText(default.Doing);
+	S = class'CoopRoster'.static.DisplayName(PlayerSlot);
+	if (default.Doing == DO_LOOK)
+	{
+		return UnitText != "" ? S @ "has" @ UnitText @ "selected" : S @ "is" @ DoingText(DO_LOOK);
+	}
+	S @= "is" @ DoingText(default.Doing);
 	if (default.Doing == DO_AIM && TargetText != "")
 	{
 		S @= "at" @ TargetText;
 	}
 	if (UnitText != "")
 	{
-		S @= (default.Doing == DO_LOOK ? "-" : "with") @ UnitText;
+		S @= "with" @ UnitText;
 	}
 	return S;
 }
@@ -219,7 +224,8 @@ static function AbilityUsed(Object EventData, Object EventSource, XComGameState 
 		return;
 	}
 	Template = Ability.GetMyTemplate();
-	if (Template == none || Template.LocFriendlyName == "")
+	// moves stay out of the feed: a turn has many, and the presence line shows each move the player plans
+	if (Template == none || Template.LocFriendlyName == "" || Template.DataName == 'StandardMove')
 	{
 		return;
 	}

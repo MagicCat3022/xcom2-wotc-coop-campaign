@@ -1,18 +1,24 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTurnBanner.uc
-//  PURPOSE: In co-op missions every player sees whose turn it is: the game's own turn overlay
-//           screen (UITurnOverlay) carries a box (CoopTurnBannerPanel) that shows "YOUR TURN" on the
-//           machine whose player's soldiers now act and "PLAYER 2'S TURN" (or "HOST'S TURN") on the
-//           others, in that player's flag color. The machine that begins an XCom
+//  PURPOSE: In co-op missions every player sees whose turn it is: a box at the top of the screen
+//           (CoopTurnBannerPanel, on CoopHUDScreen) shows "YOUR TURN" on the machine whose player's soldiers now
+//           act, with the game's XCOM turn sound, and "PLAYER 2'S TURN" (or "HOST'S TURN") on the others, in that
+//           player's flag color. The machine that begins an XCom
 //           initiative announces it (CoopTacticalRuleset) with "CoopTurnOf"(slot); the host passes
 //           a guest's announcement on to the other guests (guests connect only to the host).
-//           Enemy turns keep the game's own banners.
+//           Enemy turns keep the game's own banners. A banner that comes before CoopHUDScreen loads on this map
+//           shows once it loads.
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopTurnBanner extends Object config(CoopCampaign);
 
+const TURN_SOUND = "SoundTacticalUI.TacticalUI_XCOMTurn";
+const NO_PENDING = -9;
+
 var config bool bInited;       // config only so the default may be written
 var config int LastLocalSlot;  // the player whose turn this machine announced last (-1 = none since)
+var config int PendingSlot;    // the banner that came before CoopHUDScreen loaded (NO_PENDING = none)
+var config string PendingMap;  // the map it came on
 
 static function Init()
 {
@@ -24,6 +30,7 @@ static function Init()
 	}
 	default.bInited = true;
 	default.LastLocalSlot = -1;
+	default.PendingSlot = NO_PENDING;
 	Banner = new class'CoopTurnBanner';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Banner.OnRemoteCommand);
 }
@@ -94,44 +101,50 @@ static function string TurnText(int Slot)
 
 static function Show(int Slot)
 {
-	local XComPresentationLayer Pres;
-	local UITurnOverlay Overlay;
-	local CoopTurnBannerPanel Panel;
-	local string Text;
+	local WorldInfo World;
+	local CoopHUDScreen HUD;
 
-	Text = (Slot < 0) ? "" : TurnText(Slot);
-	`log("turn banner:" @ (Slot < 0 ? "(hidden: enemy turn)" : Text) @ "(player" @ Slot $ ")",, 'CoopBanner');
-	Pres = XComPresentationLayer(XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres);
-	if (Pres == none)
+	World = class'WorldInfo'.static.GetWorldInfo();
+	`log("turn banner:" @ (Slot < 0 ? "(hidden: enemy turn)" : TurnText(Slot)) @ "(player" @ Slot $ ")",, 'CoopBanner');
+	if (Slot >= 0 && Slot == class'CoopRole'.static.LocalSlot())
 	{
-		`log("turn banner not shown: no tactical presentation layer",, 'CoopBanner');
+		World.PlayAkEvent(AkEvent(DynamicLoadObject(TURN_SOUND, class'AkEvent')));
+		`log("turn banner sound:" @ TURN_SOUND,, 'CoopBanner');
+	}
+	foreach World.AllActors(class'CoopHUDScreen', HUD)
+	{
+		if (HUD.TurnBanner != none)
+		{
+			Draw(HUD.TurnBanner, Slot);
+			return;
+		}
+	}
+	default.PendingSlot = Slot;
+	default.PendingMap = World.GetMapName();
+	`log("turn banner waits for the co-op HUD",, 'CoopBanner');
+}
+
+// CoopTurnBannerPanel, as CoopHUDScreen loads: the banner that came before it on this map.
+static function ShowPending(CoopTurnBannerPanel Panel)
+{
+	if (default.PendingSlot == NO_PENDING || default.PendingMap != class'WorldInfo'.static.GetWorldInfo().GetMapName())
+	{
 		return;
 	}
-	if (Pres.m_kTurnOverlay == none)
-	{
-		Pres.UITurnOverlay();
-	}
-	Overlay = Pres.m_kTurnOverlay;
-	if (Overlay == none || !Overlay.bIsInited)
-	{
-		`log("turn banner not shown: overlay" @ (Overlay == none ? "missing" : "not ready"),, 'CoopBanner');
-		return;
-	}
-	// The overlay's own XCom banner draws no text (the game shows none at the start of an XCom turn),
-	// so the text is the mod's own panel on the overlay screen.
-	Panel = CoopTurnBannerPanel(Overlay.GetChildByName('CoopTurnBanner', false));
-	if (Panel == none)
-	{
-		Panel = Overlay.Spawn(class'CoopTurnBannerPanel', Overlay).InitBanner();
-	}
+	Draw(Panel, default.PendingSlot);
+	default.PendingSlot = NO_PENDING;
+}
+
+static function Draw(CoopTurnBannerPanel Panel, int Slot)
+{
 	if (Slot < 0)
 	{
 		Panel.HideBanner();
 		return;
 	}
 	// another player's turn stays up while they play; "YOUR TURN" goes after a few seconds
-	Panel.ShowText(Text, class'CoopUnitFlag'.static.OwnerColor(Slot), Slot != class'CoopRole'.static.LocalSlot());
-	`log("turn banner shown: overlay visible=" $ Overlay.bIsVisible @ "stack=" $ Pres.ScreenStack.IsInStack(class'UITurnOverlay') @ "panel=" $ Panel.bIsVisible @ "stays=" $ (Slot != class'CoopRole'.static.LocalSlot()),, 'CoopBanner');
+	Panel.ShowText(TurnText(Slot), class'CoopUnitFlag'.static.OwnerColor(Slot), Slot != class'CoopRole'.static.LocalSlot());
+	`log("turn banner shown: stays=" $ (Slot != class'CoopRole'.static.LocalSlot()),, 'CoopBanner');
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
