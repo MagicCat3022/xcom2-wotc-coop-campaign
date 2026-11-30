@@ -14,7 +14,8 @@
 //           Loaded into the 2D movie the way the game loads its message managers (UIMovie_2D.OnInit: InitScreen +
 //           LoadScreen), not pushed on the screen stack: a pushed screen takes the focus and the screen under it
 //           (the Avenger HUD) hides itself (UIScreen.bHideOnLoseFocus). So it never takes the focus and stays up
-//           whatever screen opens. UIScreenListener_CoopHUD adds it.
+//           whatever screen opens. UIScreenListener_CoopHUD adds it, and on each screen event hides or shows the
+//           panels at once (ScreensChanged): the pause menu pauses the world, and the timers here wait then.
 //---------------------------------------------------------------------------------------
 class CoopHUDScreen extends UIScreen config(CoopCampaign);
 
@@ -45,6 +46,8 @@ var float ToastUntil, FeedUntil;
 var string FeedShown;
 var int FeedShownSlot;
 var int PresenceTicks;
+var int GeoTicks;                      // GeoTick calls on this map, for the test harness
+var CoopAvengerFeedPanel FeedPanel;
 
 const LINE_W = 760;
 const LINE_Y = 250;
@@ -174,7 +177,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	else if (XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		SetTimer(0.1f, true, nameof(GeoTick));
-		Spawn(class'CoopAvengerFeedPanel', self).InitFeed();
+		FeedPanel = Spawn(class'CoopAvengerFeedPanel', self).InitFeed();
 	}
 }
 
@@ -194,9 +197,11 @@ function EventListenerReturn OnAbilityActivated(Object EventData, Object EventSo
 	return ELR_NoInterrupt;
 }
 
-// Ten times a second on the Avenger: a guest without control watches the host's Geoscape (CoopGeoWatch).
+// Ten times a second on the Avenger: a guest without control watches the host's Geoscape (CoopGeoWatch). It acts
+// on the game, so it waits while the world is paused, as this screen's other timers do.
 simulated function GeoTick()
 {
+	GeoTicks++;
 	class'CoopGeoWatch'.static.GuestTick();
 }
 
@@ -439,42 +444,71 @@ simulated function Refresh()
 	ShowPlayers(S != "");
 }
 
-// The screens the player panel shows over: the Avenger (its HUD and room grid), the Geoscape and the main menu.
-// Every other screen fills the space the panel takes.
+// The screens the co-op panels show over: the Avenger (its HUD and room grid), the Geoscape and the main menu.
+// Every other screen fills the space the panels take.
 static function bool ShowsOver(class<UIScreen> Top)
 {
 	return ClassIsChildOf(Top, class'UIAvengerHUD') || ClassIsChildOf(Top, class'UIFacilityGrid')
 		|| ClassIsChildOf(Top, class'UIStrategyMap') || ClassIsChildOf(Top, class'UIShell');
 }
 
-// The panel with rows and its Players button show where the panel belongs (ShowsOver the top screen, mouse guards
-// and debug red screens not counted; not under the loading overlay); the panel itself only while the button has not
+// The screen the co-op panels (the player panel, the Avenger feed and its Follow button) show over: the top screen,
+// mouse guards and debug red screens not counted, when ShowsOver accepts it; none under the loading overlay.
+static function UIScreen PanelScreen(UIScreenStack Stack)
+{
+	local UIScreen Top;
+
+	if (class'CoopMissionLoading'.default.bActive)
+	{
+		return none;
+	}
+	Top = class'CoopMissionLoading'.static.TopScreen(Stack);
+	if (Top == none || !ShowsOver(Top.Class))
+	{
+		return none;
+	}
+	return Top;
+}
+
+// A screen opened, closed, took or lost the focus (UIScreenListener_CoopHUD): the panels hide or show at once, also
+// while the world is paused. Visibility only; the rows, the toasts and the follow camera wait for the timers.
+static function ScreensChanged(UIScreen Screen)
+{
+	local CoopHUDScreen HUD;
+
+	foreach Screen.AllActors(class'CoopHUDScreen', HUD)
+	{
+		HUD.ShowPlayers(HUD.Shown != "");
+		if (HUD.FeedPanel != none)
+		{
+			HUD.FeedPanel.SetVisible(PanelScreen(HUD.Movie.Pres.ScreenStack) != none);
+		}
+	}
+}
+
+// The panel with rows and its Players button show over PanelScreen; the panel itself only while the button has not
 // hidden it.
 simulated function ShowPlayers(bool bRows)
 {
 	local UIScreen Top;
 	local string Now;
 
-	Top = class'CoopMissionLoading'.static.TopScreen(Movie.Pres.ScreenStack);
 	if (!bRows)
 	{
 		Now = "none";
+	}
+	else if (PanelScreen(Movie.Pres.ScreenStack) != none)
+	{
+		Now = class'CoopHUDSettings'.default.bPlayersHidden ? "hidden by its button" : "shown";
 	}
 	else if (class'CoopMissionLoading'.default.bActive)
 	{
 		Now = "hidden while loading";
 	}
-	else if (Top == none || !ShowsOver(Top.Class))
-	{
-		Now = "hidden over" @ (Top == none ? "no screen" : string(Top.Class.Name));
-	}
-	else if (class'CoopHUDSettings'.default.bPlayersHidden)
-	{
-		Now = "hidden by its button";
-	}
 	else
 	{
-		Now = "shown";
+		Top = class'CoopMissionLoading'.static.TopScreen(Movie.Pres.ScreenStack);
+		Now = "hidden over" @ (Top == none ? "no screen" : string(Top.Class.Name));
 	}
 	PlayersButton.SetVisible(Now == "shown" || Now == "hidden by its button");
 	if (Now == "shown")

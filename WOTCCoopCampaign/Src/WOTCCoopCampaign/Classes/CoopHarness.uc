@@ -927,6 +927,10 @@ function RunHarnessCommand(string Cmd)
 	{
 		LogPanel();
 	}
+	else if (Cmd ~= "geoticks")
+	{
+		LogGeoTicks();
+	}
 	else if (Cmd ~= "ask")
 	{
 		if (class'CoopBatonPanel'.static.Find(self) != none)
@@ -1118,6 +1122,19 @@ function LogPanel()
 	}
 	`log("panel visible=" $ BoolStr(Panel.bIsVisible) @ "label=\"" $ Panel.Label.Text $ "\"" @ "button=" $ BoolStr(Panel.AskButton.bIsVisible)
 		$ (Panel.AskButton.IsDisabled ? ",disabled" : "") @ "\"" $ Panel.AskButton.Text $ "\"",, 'CoopHarness');
+}
+
+// "@geoticks": how often the co-op HUD's GeoTick ran on this map, and whether the world is paused now.
+function LogGeoTicks()
+{
+	local CoopHUDScreen HUD;
+
+	foreach AllActors(class'CoopHUDScreen', HUD)
+	{
+		`log("geo ticks:" @ HUD.GeoTicks @ "paused=" $ BoolStr(WorldInfo.Pauser != none),, 'CoopHarness');
+		return;
+	}
+	`log("geo ticks: no co-op HUD",, 'CoopHarness');
 }
 
 // The network manager's send/receive queues: per entry type, state (0 not handled,

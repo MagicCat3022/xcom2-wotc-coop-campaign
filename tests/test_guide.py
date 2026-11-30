@@ -210,7 +210,9 @@ def test_guide_avenger_hud(play):
     # The co-op HUD on the Avenger. The guest hides the player panel with its Players button and shows it again; the
     # host's panel hides over the Armory. The guest asks for control: the prompt opens on the host, which hands
     # control over, and the guest's toast says it has control. The guest opens research; the host takes control,
-    # which waits for the guest's research screen to close. Each Control box holds the Chat button.
+    # which waits for the guest's research screen to close. Each Control box holds the Chat button. The host starts
+    # research: the guest's feed shows the line under its Follow button. The guest's pause menu pauses its world: the
+    # feed, the Follow button and the player panel hide at once, and the HUD's GeoTick waits until the menu closes.
     shot = Shots()
     rows = r"shot: drawn CoopHUDRows on CoopHUDScreen: "
     label = r"shot: drawn CoopBatonLabel on UIAvengerHUD: "
@@ -219,12 +221,14 @@ def test_guide_avenger_hud(play):
                "1|@armory 0", shot("A", "armory-hidden", 3), "1|@hud",
                "1|@waitprompt", shot("A", "control-prompt", 1), "1|@batonanswer yes", "1|@waitnobaton",
                shot("A", "control-take", 3), "6|@batonreq", shot("A", "control-deferred", 2), "1|@waitbaton",
-               shot("A", "control-back", 1.5), "1|@sendfp", "1|@histinfo"])
+               shot("A", "control-back", 1.5), "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo"])
     guest = GUEST + [shot("B", "players-shown", 5), "1|@clickui CoopPlayersButton", shot("B", "players-hidden", 1),
                      "1|@clickui CoopPlayersButton", shot("B", "players-back", 1),
                      "8|@ask", "1|@waitbaton", shot("B", "control-arrives", 1.5),
                      "1|@open research", "1|@waitgrantreq", shot("B", "control-asked", 1),
-                     "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfp", "1|@histinfo"]
+                     "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1", shot("B", "feed-live", 1),
+                     "1|@pausemenu", "1|@geoticks", shot("B", "pause-hides", 1), "2|@geoticks",
+                     "1|@closescreen UIPauseMenu", "1|@geoticks", "1|@waitfp", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, normal_graphics=True, timeout=900))
     shown = shot.problems(result, "B", "players-shown", shows=(rows + r"HOST .* / PLAYER 2 ",
                                                                r"shot: drawn CoopPlayersButton on CoopHUDScreen: Players \(2\)"))
@@ -244,6 +248,16 @@ def test_guide_avenger_hud(play):
     asked = shot.problems(result, "B", "control-asked", shows=(label + r".+ takes control when you close this screen",))
     back_host = shot.problems(result, "A", "control-back", shows=(
         r"shot: drawn CoopToastText on CoopHUDScreen: You have control",))
+    feed = r"shot: drawn CoopFeedText\d on CoopHUDScreen: "
+    follow = r"shot: drawn CoopFollowButton on CoopHUDScreen: Follow "
+    feed_live = shot.problems(result, "B", "feed-live", shows=(feed + r".+ started research on ", follow))
+    pause = shot.problems(result, "B", "pause-hides", shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
+                          hides=(feed, follow, rows, r"shot: drawn CoopPlayersButton "))
+    ticks = re.findall(r"CoopHarness: geo ticks: (\d+) paused=(\w+)", result.logs.get("B", ""))
+    paused = [int(n) for n, state in ticks if state == "true"]
+    after = [int(n) for n, state in ticks if state == "false"]
+    geo = ([] if len(paused) == 2 and paused[0] == paused[1] and len(after) == 1 and after[0] > paused[1]
+           else [f"B: GeoTick counts in the pause menu and after it: {ticks}"])
     ini = result.games["B"] / "Config" / "XComCoopHUD.ini"
     saved = ini.read_text(encoding="utf-8", errors="replace") if ini.exists() else "(no file)"
     result.check({
@@ -251,6 +265,7 @@ def test_guide_avenger_hud(play):
               "sound: Play_MenuOpenSmall", "toast shown: You have control", "sound: Play_MenuSelect"],
         "B": ["Players button pressed: panel hidden", "player panel: hidden by its button",
               "Players button pressed: panel shown", "toast shown: You have control", "sound: Play_MenuSelect",
-              "player panel: hidden over UIChooseResearch"],
+              "player panel: hidden over UIChooseResearch", "player panel: hidden over UIPauseMenu"],
     }, also=shot.save(result) + shown + hidden + back + armory + host_box + take + arrives + deferred + asked
-        + back_host + ([] if "bPlayersHidden=False" in saved else [f"B's XComCoopHUD.ini: {saved!r}"]))
+        + back_host + feed_live + pause + geo
+        + ([] if "bPlayersHidden=False" in saved else [f"B's XComCoopHUD.ini: {saved!r}"]))
