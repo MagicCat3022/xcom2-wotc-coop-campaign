@@ -45,6 +45,7 @@ static function LogDeep()
 	LogPart(Fp, "obj", Fp.ObjectivePart());
 	LogPart(Fp, "bm", Fp.BlackMarketPart());
 	LogPart(Fp, "sol", Fp.SoldierPart());
+	LogPart(Fp, "bt", Fp.BreakthroughPart());
 }
 
 // "fpcost passes=N objects=N totalms=N frames=N"; the clock counts whole milliseconds
