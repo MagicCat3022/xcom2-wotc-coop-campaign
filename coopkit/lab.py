@@ -2,7 +2,9 @@
 
 The copies come in pairs: (test-install, test-install-b) and (test-install-c, test-install-d). A run of one or
 two copies leases one pair; a run of three or four leases both. Each pair has its own host port, so two
-two-copy runs can play at once.
+two-copy runs can play at once. A whole-lab run leases both pairs whatever its count: a run that may open Steam's
+overlay pauses every game of the Steam account (Steam sends each one GameOverlayActivated, and the game pauses
+itself), so no other run may play meanwhile.
 
 Leases go first come, first served: a waiting lease keeps a ticket in <workspace>\\locks\\queue and takes a pair
 only when no older ticket that could use that pair waits, and only when the machine has the commit memory for its
@@ -301,18 +303,20 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
 
 
 @contextmanager
-def lease(count: int, name: str, timeout: float | None = None):
+def lease(count: int, name: str, timeout: float | None = None, whole_lab: bool = False):
     """Lease `count` copies (1-4), tagged A, B, C, D in order, for the run `name`. Waits its turn in the queue,
     then until the copies are free: without a timeout as long as that takes, since an older lease may run for hours.
-    COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or settings live on it)."""
+    COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or settings live on it). whole_lab leases
+    both pairs and plays on the first copies."""
     if not 1 <= count <= 4:
         raise ValueError(f"1 to 4 copies, not {count}")
     pinned = os.environ.get("COOP_PAIR")
-    if pinned is not None and count > 2:
-        raise ValueError(f"COOP_PAIR={pinned} pins a pair; {count} copies need both")
+    if pinned is not None and (count > 2 or whole_lab):
+        raise ValueError(f"COOP_PAIR={pinned} pins a pair; "
+                         f"{'a whole-lab run needs' if whole_lab else f'{count} copies need'} both")
     if count > MAX_COPIES:
         raise RuntimeError(f"{count} copies, and the lab allows {MAX_COPIES} at once (COOP_MAX_COPIES)")
-    options = [[int(pinned)]] if pinned is not None else [[0], [1]] if count <= 2 else [[0, 1]]
+    options = [[0, 1]] if count > 2 or whole_lab else [[int(pinned)]] if pinned is not None else [[0], [1]]
     ticket = Ticket(f"{time.time_ns():020d}-{os.getpid()}", tuple(sorted({i for o in options for i in o})), count,
                     name, os.getpid(), psutil.Process().create_time())
     queued = _locks() / "queue" / f"{ticket.id}.json"

@@ -1,12 +1,16 @@
 """What else stops a lab run before its timeout (runner._failure; a failed wait, a desync and an exit are in
-test_log_replay): an engine line that comes before a hang, and a report of the heap check (tools/coophook), but not
-the engine's double free at exit the hook lets through (RunResult.notes). Run on lines copied from real lab runs; each
-file in data/ names its run and its lines in its first line, and the expected values below are read off those lines.
+test_log_replay): an engine line that comes before a hang, a report of the heap check (tools/coophook), and a copy
+past the private-bytes limit, but not the engine's double free at exit the hook lets through (RunResult.notes). Run on
+lines copied from real lab runs; each file in data/ names its run and its lines in its first line, and the expected
+values below are read off those lines.
 
 Every test names its break: the change to the code under test that turns it red.
 """
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
+import psutil
 import pytest
 
 from coopkit import runner
@@ -104,3 +108,56 @@ def test_engine_exit_double_frees_are_counted_per_copy():
     run = result(["A", "B"], A="join-A.log", B="join-B.log")
     run.heap = {"A": heap_text("heap-exitfree-A.log"), "B": heap_text("heap-clean-A.log")}
     assert [note.split(" engine")[0] for note in run.notes()] == ["A: heap check: 2"]
+
+
+class Running(Proc):
+    """A game process the runner started, still running."""
+    pid = 4242
+
+
+def test_a_copy_past_the_private_bytes_limit_before_ready_is_killed_and_stops_the_run(tmp_path, monkeypatch):
+    # run 20261130-094938-test_recenthosts: copy A read a cut PhotoboothData.x2 and grew to 49299 MB of private bytes
+    # 59 s after its start, before its harness logged "ready", and copy C died in the same second when the machine's
+    # commit ran out. The sample below is A's then. break: sample without the limit, or wait for "ready" without the
+    # check
+    game_proc = Running()
+    killed = []
+
+    def kill():
+        killed.append(game_proc.pid)
+        game_proc.returncode = 1
+
+    sample = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=646 * 2**20, private=49299 * 2**20),
+                             create_time=lambda: time.time() - 59, num_handles=lambda: 1576, kill=kill)
+    monkeypatch.setattr(runner, "psutil", SimpleNamespace(Process=lambda pid: sample, Error=psutil.Error))
+    monkeypatch.setattr(runner.game, "start", lambda copy, heap_check, normal_graphics: game_proc)
+    monkeypatch.setattr(runner, "LAUNCH_TRIES", 1)
+    monkeypatch.setattr(runner, "READY_SECONDS", 10)
+    copy = copy_with_log(tmp_path, "A", None)
+    procs = {}
+    peaks = runner._MemoryPeaks(procs, tmp_path)
+    peaks.start()
+    try:
+        with pytest.raises(runner.RunStopped, match="A reached 49299 MB of private bytes, past the 16384 MB limit"):
+            runner._launch([copy], procs, tmp_path, lambda c: c.tag, None, False, lambda: peaks.raise_over("t"))
+    finally:
+        peaks.stop()
+    assert killed == [game_proc.pid]
+
+
+def test_a_start_retry_past_the_run_deadline_stops_the_run(tmp_path, monkeypatch):
+    # Scenario.whole_lab: the lab is held scenario.timeout from admission, starts included. Here no copy logs
+    # "ready": the first start waits READY_SECONDS (60), the second only until the deadline (100), and no third start
+    # comes. The waits look every 2 s and end at the first look past their limit. break: wait the full 60 s past the
+    # deadline, or retry without looking at the deadline
+    clock = [0.0]
+    monkeypatch.setattr(runner, "time", SimpleNamespace(monotonic=lambda: clock[0],
+                                                        sleep=lambda s: clock.__setitem__(0, clock[0] + s)))
+    starts = []
+    monkeypatch.setattr(runner.game, "start",
+                        lambda copy, heap_check, normal_graphics: starts.append(clock[0]) or Running())
+    monkeypatch.setattr(runner.game, "stop", lambda proc: None)
+    copy = copy_with_log(tmp_path, "A", None)
+    with pytest.raises(runner.RunStopped, match='the run\'s time ran out at start 2 of 3: A logged no "ready"'):
+        runner._launch([copy], {}, tmp_path, lambda c: c.tag, None, False, deadline=100)
+    assert (starts, clock[0]) == ([0, 62], 102)

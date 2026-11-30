@@ -259,10 +259,15 @@ function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 10) ~= "hoststeam ")
 	{
-		// "@hoststeam 7778": the Avenger's "Host co-op" button with bSteamInvites on, Steam sockets on that port
-		class'CoopSteamJoin'.default.bSteamInvites = true;
+		// "@hoststeam 7779": the hosting dialog's "Invite a Steam friend", Steam sockets on that port
 		class'CoopSteamJoin'.default.SteamPort = int(Mid(Cmd, 10));
-		class'CoopMenu'.static.HostFromAvenger();
+		class'CoopMenu'.static.SteamFromAvenger();
+	}
+	else if (Left(Cmd, 10) ~= "steamport ")
+	{
+		// "@steamport 7779": the port a later Steam server opens on (a lab pair's own port)
+		class'CoopSteamJoin'.default.SteamPort = int(Mid(Cmd, 10));
+		`log("steamport" @ class'CoopSteamJoin'.default.SteamPort,, 'CoopExp');
 	}
 	else if (Cmd ~= "steaminfo")
 	{

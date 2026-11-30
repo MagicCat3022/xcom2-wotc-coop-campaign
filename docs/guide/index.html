@@ -110,17 +110,20 @@ compares the two mod lists and refuses the join when they differ.</p>
 <!-- ============================================================ -->
 <h2 id="host">2. Host a campaign</h2>
 <p>One player hosts. The host starts a new campaign or loads one, then clicks <span class="ui">Host co-op</span>
-at the top right of the Avenger. The campaign becomes a co-op campaign.</p>
+at the top right of the Avenger. The campaign becomes a co-op campaign, and the game hosts for direct IP.</p>
 <figure>
   <img src="img/host-button.png" width="1280" height="720" alt="The Avenger with the Host co-op button at the top right">
   <figcaption>The <span class="ui">Host co-op</span> button at the top right of the Avenger.</figcaption>
 </figure>
-<p>A dialog lists the addresses your friends enter. <span class="ui">Copy address</span> puts the address on the
-clipboard. <span class="ui">Close</span> closes the dialog; the game keeps hosting.</p>
+<p>The hosting dialog shows "Waiting for players" until somebody joins, then who joined. It has one line for each
+kind of address your friends can enter. <span class="ui">Copy address</span> puts the address on the clipboard.
+<span class="ui">Close</span> closes the dialog; the game keeps hosting. The button then reads
+<span class="ui">Host address</span> and opens the dialog again. For one friend on Steam, see
+<a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet addresses">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the Invite a Steam friend button">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. On the test PC the same-network address belongs to
-  a WSL adapter, so the dialog adds a note.</figcaption>
+  a WSL adapter, so its line also points to the Wi-Fi or Ethernet address.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> send your friends one address with its port:</p>
@@ -215,8 +218,26 @@ dialog.</p>
 also has CoopSync (<code>tools/coopsync</code>), a Python script that sets your mods to the host's list.</p>
 </div>
 
-<h3>Steam invites</h3>
-<p class="note">No screenshot. Steam invites are off by default and untested. Join by address.</p>
+<h3 id="steam">Steam invites (one friend)</h3>
+<p>To play with one friend on Steam, the host clicks <span class="ui">Invite a Steam friend</span> in the hosting
+dialog before anybody joins. The game then hosts over Steam instead of by address, and Steam's invite window opens.
+The friend accepts the invite in Steam. Steam starts the friend's game if it is not running, and the game joins the
+campaign. Nobody needs an address or a port forward.</p>
+<p class="note">No screenshot of Steam's invite window: it shows the test account's friends.</p>
+<ul>
+  <li>A Steam invite takes one friend: the game's Steam lobby holds two players. A group of 3 or 4 hosts by
+    address.</li>
+  <li>One server runs at a time. Once a friend has joined by address, <span class="ui">Invite a Steam friend</span>
+    is off. Once the friend has joined over Steam, <span class="ui">Host by address</span> is off. The dialog says
+    why.</li>
+  <li>Steam invites are new. In the lab the friend's game got stuck on the loading screen after the first mission;
+    the README's known issues say why.</li>
+</ul>
+<div class="do">
+<p><b>What you do:</b> the host turns on the Steam overlay (Steam, <b>Settings</b>, <b>In Game</b>), clicks
+<span class="ui">Invite a Steam friend</span>, and picks the friend. The friend clicks <b>Accept</b> on the invite
+in Steam.</p>
+</div>
 
 <!-- ============================================================ -->
 <h2 id="avenger">4. On the Avenger together</h2>
