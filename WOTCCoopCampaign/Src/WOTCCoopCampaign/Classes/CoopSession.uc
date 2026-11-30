@@ -30,6 +30,7 @@ var config int LastHandledFrame; // history hooks are re-added every map; a fram
 // number. While the grant is in flight neither side holds the baton.
 var config int BatonEpoch;
 var config bool bGrantPending;
+var config int GrantUnacked;         // the epoch of this machine's last grant its receiver has not acknowledged; 0 = none
 var config string GrantFp;
 var config int GrantMaxID;
 var config float LastRemoteFrameTime;
@@ -109,6 +110,7 @@ function OnConnectionClosed(int ConnectionIdx)
 	default.bGrantPending = false;
 	default.bGrantRequested = false;
 	default.bGrantAfterFlush = false;
+	default.GrantUnacked = 0;
 	default.bRequestSent = false;
 	default.bRequestQueued = false;
 	default.bMergeInFlight = false;
@@ -154,9 +156,17 @@ static function SetBaton(bool bHolder)
 	{
 		default.bRequestSent = false;
 		default.bRequestQueued = false;
+		default.GrantUnacked = 0;
 		class'CoopEditGate'.static.CloseWaitDialog();
 		SweepInPlace(true);
 	}
+}
+
+// The baton is on its way: this machine asked for it, waits to take a grant, holds a grant back for a save or a held
+// batch, or granted it and the receiver has not acknowledged taking it.
+static function bool BatonMoving()
+{
+	return default.bRequestSent || default.bGrantPending || default.bGrantAfterFlush || default.GrantUnacked != 0;
 }
 
 // Called by CoopBatonPanel's refresh timer.
@@ -230,6 +240,7 @@ static function GrantBaton()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Fingerprint(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MaxObjectID(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonGrant", Params);
+	default.GrantUnacked = default.BatonEpoch;
 	`log("baton granted epoch=" $ default.BatonEpoch @ "fp=" $ Fingerprint() @ "maxID=" $ MaxObjectID(),, 'CoopCampaign');
 }
 
@@ -627,7 +638,7 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 	default.LastRemoteFrameTime = Now();
 	if (class'CoopRole'.static.IsHost())
 	{
-		class'CoopAutosaveMgr'.default.bGuestChanges = true;    // CoopAutosaveMgr.AvengerTick saves it
+		class'CoopAutosaveMgr'.static.GuestMerged();    // CoopAutosaveMgr.AvengerTick saves it
 	}
 	ApplyClock(InGameState);
 	RefreshAvenger(InGameState);
@@ -757,7 +768,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopBatonAck")
 	{
-		`log("baton ack epoch=" $ class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams),, 'CoopCampaign');
+		Epoch = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		`log("baton ack epoch=" $ Epoch,, 'CoopCampaign');
+		if (Epoch >= default.GrantUnacked)
+		{
+			default.GrantUnacked = 0;
+		}
 	}
 }
 
