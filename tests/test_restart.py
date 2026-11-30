@@ -23,32 +23,33 @@ def _tags(text: str) -> list[str]:
     return [m.strip() for m in re.findall(r"tags count=\d+ map=\S+ units=(.*)", text)]
 
 
-# A ProtectDevice Guerrilla Op on Plot_SLM_Guerilla_LgObj_Wash: the mission's creation spawns one ADVENT tower, and a
-# load of the mission map streams three copies of it on its tile (run 20261130-001715-test_evac_rejoin)
+# A ProtectDevice Guerrilla Op on Plot_SLM_Guerilla_LgObj_Wash: the mission's creation spawns one ADVENT tower per
+# tower tile, and a load of the mission map streams three copies of the tower on tile 31,27,5 (runs
+# 20261130-001715-test_evac_rejoin, 20261130-011451-test_towercopies). The mission's creation put a tower on that tile
+# in 8 of 9 runs, and in both runs with level seed 1.
 WASH = ["1|@forcemission ProtectDevice", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
-        "1|@forceplot Plot_SLM_Guerilla_LgObj_Wash"]
+        "1|@forceplot Plot_SLM_Guerilla_LgObj_Wash", "1|@forceseed 1"]
 TOWERS = re.compile(r"towers actors=(\d+) unbound=(\d+) stale=(\d+) ids=(\S*) states=(\S*)")
 
 
-def towers(text: str) -> dict | None:
-    """The last "@towers" line of a log: the tower actors, how many name no state (unbound) or no interactive object
-    (stale), the state each names, and the interactive-object states on the towers' tiles."""
-    found = TOWERS.findall(text)
-    if not found:
-        return None
-    actors, unbound, stale, ids, states = found[-1]
-    return {"actors": int(actors), "unbound": int(unbound), "stale": int(stale),
-            "ids": [int(i) for i in ids.split(",") if i], "states": [int(s) for s in states.split(",") if s]}
+def towers(text: str) -> list[dict]:
+    """Every "@towers" line of a log, in order: the tower actors, how many name no state (unbound) or no interactive
+    object (stale), the state each names, and the interactive-object states on the towers' tiles."""
+    return [{"actors": int(actors), "unbound": int(unbound), "stale": int(stale),
+             "ids": [int(i) for i in ids.split(",") if i], "states": [int(s) for s in states.split(",") if s]}
+            for actors, unbound, stale, ids, states in TOWERS.findall(text)]
 
 
-def tower_problems(key: str, got: dict | None, want: dict | None) -> list[str]:
-    """A loaded mission map (got) has tower copies, each names one of the tower states of the map as the mission
-    built it (want), and no other state lies on the towers' tiles."""
-    if got is None or want is None:
-        return [f"{key}: no @towers line on the loaded map ({got}) or on the map as built ({want})"]
+def tower_problems(key: str, loaded: list[dict], built: list[dict]) -> list[str]:
+    """The mission map as the last @towers line of a load (loaded) sees it has more tower actors than the map as the
+    mission built it (the first line of built), each names one of the built map's tower states, and no other state
+    lies on the towers' tiles."""
+    if not loaded or not built:
+        return [f"{key}: no @towers line on the loaded map ({len(loaded)}) or on the map as built ({len(built)})"]
+    got, want = loaded[-1], built[0]
     problems = []
-    if got["actors"] < 2:
-        problems.append(f"{key}: {got['actors']} tower actor(s): the load made no copies")
+    if got["actors"] <= want["actors"]:
+        problems.append(f"{key}: {got['actors']} tower actor(s), {want['actors']} as built: the load made no copies")
     if got["unbound"] or got["stale"] or not set(got["ids"]) <= set(want["states"]):
         problems.append(f"{key}: the towers name states {got['ids']} ({got['unbound']} unbound, {got['stale']} stale),"
                         f" the tower states are {want['states']}")
@@ -225,20 +226,20 @@ def test_evac_rejoin(play):
 
 def test_towercopies_solo(play):
     # Single player: a save inside the Wash mission, loaded again in the same process. The load's tower copies all
-    # name the tower's state.
+    # name the states of the towers as the mission built them.
     result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@squad 4"] + WASH
                                  + LAUNCH + ["1|@waitmyturn", "1|@towers", "1|@save", "1|@loadsaved", "2|@waittactical",
                                              "1|@waitmyturn", "1|@towers", "1|@histinfo"]}, timeout=900))
-    built = towers(result.logs["A"][:result.logs["A"].find("cmd=@save")])
-    result.check({"A": ["load read ok=true"]}, also=tower_problems("A", towers(result.logs["A"]), built))
+    lines = towers(result.logs["A"])
+    result.check({"A": ["load read ok=true"]}, also=tower_problems("A", lines, lines))
 
 
 def test_towercopies(play):
     # test_dropguest on the Wash plot: the runner kills the guest 6 s into its first turn, the host plays the guest's
     # group, and the restarted guest joins the running mission and gets its group back in round 2: it moves a soldier
     # and ends its turn, and the fingerprint barrier follows at the host's next turn. Each of the guest's loads of
-    # the mission map has tower copies, each names the host's tower state, and the guest holds no state of its own on
-    # the towers' tile.
+    # the mission map has tower copies, each names a tower state of the host's, and the guest holds no state of its
+    # own on the towers' tiles; the host ends with the tower states it built.
     result = play(Scenario({
         "A": HOST + ["1|@squad 4", "1|@tagsquad"] + WASH + LAUNCH
         + ["1|@waitmyturn", "1|@towers", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
@@ -249,6 +250,7 @@ def test_towercopies(play):
               "1|@move owner:1 4", "3|@towers", "2|@endturn", "1|@waitfp 600", "1|@histinfo", "1|@towers"],
     }, timeout=1500))
     host = towers(result.logs.get("A", ""))
+    also = [] if host and host[-1]["states"] == host[0]["states"] else [f"A: tower states {host}, not as built"]
     result.check({
         "A": ["player 1 left during its turn: the host takes over initiative",
               "host: player 1 joined the running mission: sending the mission history"],
@@ -257,7 +259,7 @@ def test_towercopies(play):
               "turn banner: YOUR TURN (player 1)"],
     }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"B": [r"move unit=\d+ owner=1"]},
-       also=tower_problems("B1", towers(result.logs.get("B1", "")), host)
+       also=also + tower_problems("B1", towers(result.logs.get("B1", "")), host)
        + tower_problems("B", towers(result.logs.get("B", "")), host))
 
 

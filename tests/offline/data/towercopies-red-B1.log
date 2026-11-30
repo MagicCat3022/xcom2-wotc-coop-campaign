@@ -1,0 +1,11 @@
+# copied from lab run 20261130-011451-test_towercopies-h68trnws/Launch-B1.log: the lines matching /CoopTacSteps: tower/
+[0052.50] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_279.XComInteractiveLevelActor_0 state=2932 tile=40,56,5
+[0052.50] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_278.XComInteractiveLevelActor_0 state=2930 tile=31,27,5
+[0052.50] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_277.XComInteractiveLevelActor_0 state=2935 tile=31,27,5
+[0052.50] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_276.XComInteractiveLevelActor_0 state=2936 tile=31,27,5
+[0052.50] CoopTacSteps: towers actors=4 unbound=0 stale=0 ids=2932,2930,2935,2936 states=2930,2932,2935,2936
+[0060.51] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_279.XComInteractiveLevelActor_0 state=2932 tile=40,56,5
+[0060.51] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_278.XComInteractiveLevelActor_0 state=2930 tile=31,27,5
+[0060.51] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_277.XComInteractiveLevelActor_0 state=2935 tile=31,27,5
+[0060.51] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_276.XComInteractiveLevelActor_0 state=2936 tile=31,27,5
+[0060.51] CoopTacSteps: towers actors=4 unbound=0 stale=0 ids=2932,2930,2935,2936 states=2930,2932,2935,2936

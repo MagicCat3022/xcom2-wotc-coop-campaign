@@ -1,0 +1,16 @@
+# copied from lab run 20261130-011942-test_towercopies-petsudt9/Launch-B.log: the lines matching /CoopTacSteps: tower/
+[0015.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_152.XComInteractiveLevelActor_0 state=2928 tile=35,3,5
+[0015.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_151.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0015.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_150.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0015.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_149.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0015.43] CoopTacSteps: towers actors=4 unbound=0 stale=0 ids=2928,2926,2926,2926 states=2926,2928
+[0026.42] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_152.XComInteractiveLevelActor_0 state=2928 tile=35,3,5
+[0026.42] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_151.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0026.42] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_150.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0026.42] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_149.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0026.42] CoopTacSteps: towers actors=4 unbound=0 stale=0 ids=2928,2926,2926,2926 states=2926,2928
+[0047.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_152.XComInteractiveLevelActor_0 state=2928 tile=35,3,5
+[0047.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_151.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0047.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_150.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0047.43] CoopTacSteps: tower Plot_SLM_Guerilla_LgObj_Wash.TheWorld:AdventTower_1x1_149.XComInteractiveLevelActor_0 state=2926 tile=31,27,5
+[0047.43] CoopTacSteps: towers actors=4 unbound=0 stale=0 ids=2928,2926,2926,2926 states=2926,2928
