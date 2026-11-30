@@ -335,7 +335,8 @@ static function string Hint()
 	return default.bReturn ? "You rejoin the Avenger automatically." : "You join the mission automatically.";
 }
 
-// A join's connection attempt that has had no answer for NO_ANSWER_SECONDS: what the player can check; "" otherwise.
+// A join's connection attempt that has had no answer for NO_ANSWER_SECONDS: what the player can check, for a join over
+// Steam or at an address (CoopLink.bGuestSteam); "" otherwise.
 static function string NoAnswerLine()
 {
 	return NoAnswerLineAt(ElapsedSeconds());
@@ -346,6 +347,10 @@ static function string NoAnswerLineAt(int Seconds)
 	if (!default.bActive || !default.bJoin || default.Step != STEP_BUILDING || Seconds < NO_ANSWER_SECONDS)
 	{
 		return "";
+	}
+	if (class'CoopLink'.default.bGuestSteam)
+	{
+		return "No answer yet. The host may need to send the invite again.";
 	}
 	return "No answer yet. Check the address, the port forward, or Tailscale.";
 }
