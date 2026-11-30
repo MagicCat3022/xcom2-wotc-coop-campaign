@@ -18,6 +18,9 @@ Windows x64.
 
 ## How to play (once released)
 
+The [player's guide](docs/guide/index.html) walks through every co-op screen in the order you meet it, with a
+screenshot of each.
+
 1. Every player installs the same mods. When a guest joins, the host's game compares both
    mod lists and refuses the join on a mismatch, naming the mods that differ.
 2. The host starts or loads a campaign and clicks **Host co-op** on the Avenger. That
@@ -246,14 +249,16 @@ uv run pytest -n 0                  # the default suite, one scenario at a time
 uv run pytest -k facility           # one scenario
 uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
+uv run pytest -m guide -n 0         # the screenshots of the player's guide (docs/guide), two copies on normal graphics
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
-- The default suite leaves out two marks: `long` (`test_soak40`, the late-game runs) and
-  `reference` (a single-player run of what a co-op test compares against, such as
-  `test_interrupt[solo]`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
-  scenarios; a worker with no tests left takes the waiting tests of a busy one
-  (`--dist worksteal`), so a long run holds up no queue of short ones.
+- The default suite leaves out three marks: `long` (`test_soak40`, the late-game runs), `reference` (a single-player
+  run of what a co-op test compares against, such as `test_interrupt[solo]`) and `guide` (`tests/test_guide.py`, the
+  runs that take the player's guide's screenshots on the game's Medium graphics preset; each run writes its
+  labelled shots to `<run>\guide\<label>.png`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
+  scenarios; a worker with no tests left takes the waiting tests of a busy one (`--dist worksteal`), so a long run
+  holds up no queue of short ones.
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
   the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
   test waits for, expects or forbids is one the mod logs or a known engine line
