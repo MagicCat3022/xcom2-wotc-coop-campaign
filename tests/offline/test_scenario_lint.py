@@ -111,3 +111,33 @@ def test_lint_finds_a_fingerprint_wait_no_copy_sends(tmp_path):
 
     found = lint_of(lab_test, tmp_path)
     assert len(found) == 1 and "@waitfp" in found[0]
+
+
+def mission_barrier(host_end: list[str], guest_end: list[str]):
+    """A lab test with test_mission's turns: the host's turn, the guest's, the aliens' on the host, then each copy's
+    steps of the fingerprint barrier."""
+    def lab_test(play):
+        play(Scenario({
+            "A": HOST + ["1|@waittactical", "1|@missionstart", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn"]
+            + host_end,
+            "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn"] + guest_end,
+        })).check()
+
+    return lab_test
+
+
+def test_lint_finds_a_fingerprint_wait_while_the_copy_watches(tmp_path):
+    # run 20261130-021608-test_guestdies_launch[wait]: the guest ended its turn and waited for the fingerprint the
+    # host sent in its next turn, after an aliens' turn whose will rolls the guest had no frames of. break: leave the
+    # rule out of lint()
+    found = lint_of(mission_barrier(["1|@sendfp", "1|@histinfo"], ["1|@waitfp 600", "1|@histinfo"]), tmp_path)
+    assert len(found) == 1 and found[0].startswith("scenario: steps[B] waits for a fingerprint (@waitfp) after its "
+                                                   "@endturn and before its next turn")
+
+
+def test_fingerprint_wait_in_the_copys_next_turn_passes_the_lint(tmp_path):
+    # the host sends after its hand-over and the guest compares in the turn that hand-over gives it. break: flag
+    # every @waitfp that follows an @endturn
+    lab_test = mission_barrier(["2|@endturn", "1|@sendfp", "1|@histinfo"],
+                               ["1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"])
+    assert lint_of(lab_test, tmp_path) == []

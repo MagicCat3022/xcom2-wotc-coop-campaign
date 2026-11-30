@@ -34,14 +34,15 @@ OBJSTATE = re.compile(r"CoopObjective: objstate (\S+)")
 
 
 def test_mission(play):
-    # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again. The
-    # host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn order:
-    # 0 XCom player, 1 host group, 2 guest group, 3 alien player. The fingerprint barrier sits in the host's
-    # second turn, while the guest watches.
+    # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
+    # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn
+    # order: 0 XCom player, 1 host group, 2 guest group, 3 alien player. The fingerprint barrier sits in the guest's
+    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn.
     play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
-                                     "1|@groups", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+                                     "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+                      "1|@histinfo"],
     }, timeout=1200)).check({
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",
               "guest has the mission history: telling it to load the map", "split moved=2",
@@ -260,12 +261,13 @@ def test_parkmatinee_solo(play):
 
 
 def test_parkmatinee(play):
-    # co-op: the host's first turn, then the guest's on the same map
+    # co-op: the host's first turn, then the guest's on the same map; the fingerprint barrier is in the guest's second
+    # turn
     result = play(Scenario({
         "A": HOST + ["1|@squad 4", "1|@tagsquad"] + PARK + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
-                                                           "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@actionwatch 300", "1|@waitmyturn", "2|@endturn", "1|@waitfp 600",
-                      "1|@histinfo"],
+                                                           "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@actionwatch 300", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn",
+                      "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     result.check({"A": [MATINEE_STOPPED]}, forbid={"A": [MATINEE_TIMEOUT], "B": [MATINEE_TIMEOUT]})
     assert_park_matinee(result, "A")

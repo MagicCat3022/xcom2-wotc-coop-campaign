@@ -66,15 +66,17 @@ def test_saveload(play):
     # The host gives two soldiers to the guest, saves and quits; the guest goes back to the main menu and keeps
     # reconnecting. The runner starts the host again: it loads the save it made and hosts again by itself
     # (bAutoHostOnLoad) on the port set by @port; the guest rejoins and gets the campaign. Then a mission: the
-    # host's group, the guest's group, the host's group again (fingerprint barrier there, as in test_mission).
+    # host's group, the guest's group, the host's group again, then the guest's (fingerprint barrier there, as in
+    # test_mission).
     result = play(Scenario({
         "A": HOST + ["1|@squad 4", "1|@tagsquad", "1|@tags", "1|@sendfp", "1|@save", "1|@quit"],
         "B": GUEST + ["1|@waitfp", "1|@tags", "1|@waitfp 600", "1|@tags", "1|@waittactical", "1|@waitmyturn",
-                      "1|@groups", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+                      "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, restart={
         "A": ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1", "1|@tags", "1|@sendfp",
               "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
-             + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+             + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
+                "1|@histinfo"],
     }, timeout=1500))
     owners = _tags(result.logs.get("A1", ""))[-1:]
     also = [f"{key}: owners {seen} after the reload, {owners} before it"
@@ -185,11 +187,11 @@ def test_dropguest(play):
         "A": ["1|@reconnectseconds 5"] + HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast did not come back", "1|@shot",
            "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn",
-           "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+           "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
-              "1|@waitfp 600", "1|@histinfo"],
+              "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {collect_shots(result)}")
     result.check({
@@ -226,11 +228,12 @@ def test_dropwait_rejoin(play):
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
                                      "1|@waittoast turn restarts from its start", "1|@shot",
                                      "1|@waitline is loading the mission", "1|@shot",
-                                     "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+                                     "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@unitsnow", "1|@move owner:1 4", "6|@unitsnow"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@unitsnow",
-              "1|@waittoast Your turn restarts", "1|@shot", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+              "1|@waittoast Your turn restarts", "1|@shot", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+              "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {collect_shots(result)}")
     first, again = _units_now(result.logs.get("B1", "")), _units_now(result.logs["B"])
@@ -279,11 +282,11 @@ def test_dropwait_takeover(play):
                                      "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", "0.5|@shot",
                                      "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3",
                                      "2|@endturn", "1|@waitline Handing the turn to", "0.5|@shot", "1|@waitmyturn",
-                                     "1|@sendfp", "1|@histinfo"],
+                                     "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={
         "B": ["1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups",
-              "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+              "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {collect_shots(result)}")
     result.check({
@@ -309,11 +312,13 @@ def test_evac_rejoin(play):
     result = play(Scenario({
         "A": ["1|@reconnectseconds 5"] + HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@placeevac owner:0 4", "8|@endturn", "1|@waitmyturn", "2|@endturn",
-           "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@owned 1", "1|@sendfp", "1|@histinfo"],
+           "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@owned 1", "2|@endturn", "1|@sendfp",
+           "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac", "3|@shot", "4|@groups"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac",
-              "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitfp 600", "1|@histinfo"],
+              "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+              "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {collect_shots(result)}")
     result.check({
@@ -339,17 +344,19 @@ def test_towercopies_solo(play):
 def test_towercopies(play):
     # test_dropguest on the Wash plot: the runner kills the guest 6 s into its first turn, the host plays the guest's
     # group, and the restarted guest joins the running mission and gets its group back in round 2: it moves a soldier
-    # and ends its turn, and the fingerprint barrier follows at the host's next turn. On each of the guest's loads of
-    # the mission map, each tower copy names a tower state of the host's, and the guest holds no state of its own on
-    # the towers' tiles; the host ends with the tower states it built.
+    # and ends its turn, and the fingerprint barrier follows at its next turn. On each of the guest's loads of the
+    # mission map, each tower copy names a tower state of the host's, and the guest holds no state of its own on the
+    # towers' tiles; the host ends with the tower states it built.
     result = play(Scenario({
         "A": HOST + ["1|@squad 4", "1|@tagsquad"] + WASH + LAUNCH
         + ["1|@waitmyturn", "1|@towers", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
-           "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo", "1|@towers"],
+           "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo",
+           "1|@towers"],
         "B": GUEST + ["1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@towers", "5|@groups"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@groups",
-              "1|@move owner:1 4", "3|@towers", "2|@endturn", "1|@waitfp 600", "1|@histinfo", "1|@towers"],
+              "1|@move owner:1 4", "3|@towers", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo",
+              "1|@towers"],
     }, timeout=1500))
     host = towers(result.logs.get("A", ""))
     also = [] if host and host[-1]["states"] == host[0]["states"] else [f"A: tower states {host}, not as built"]
@@ -412,12 +419,12 @@ def test_guestdies_launch(play, dies):
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn"] + (["1|@waitclosed 2", "4|@endturn"] if load else ["2|@endturn"])
         + ["1|@waitline (loading)", "1|@shot", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn",
-           f"1|@waitjoins {3 if load else 2}", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp",
-           "1|@histinfo"],
+           f"1|@waitjoins {3 if load else 2}", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "2|@endturn",
+           "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange"] * (2 if load else 1),
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
-              "1|@waitfp 600", "1|@histinfo"],
+              "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, start_after={"B": ("A", "units xcom=" if load else "host: stopped waiting for guests after")},
         timeout=1500))
     print(f"screenshots: {collect_shots(result)}")
@@ -513,11 +520,12 @@ def test_midsave(play, where):
         "A": host + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + before,
         "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waitline The host left", "4|@shot", "1|@waittactical"]
              + guest_replay
-             + ["1|@waitmyturn", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+             + ["1|@waitmyturn", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+                "1|@histinfo"],
     }, restart={
         "A": ["1|@port {port}", "1|@loadnewest tactical" if ironman else "2|@loadfile {saved}", "1|@waittactical",
               "1|@waitmyturn", "1|@waitloaded 1", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn",
-              "1|@groups", "1|@sendfp", "1|@histinfo"],
+              "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
     }, timeout=1800))
     a, b = _last_ustate(result.logs["A"]), _last_ustate(result.logs["B"])
     also = [] if a and a == b else [f"units after the reload: A {a}, B {b}"]

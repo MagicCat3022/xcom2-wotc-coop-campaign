@@ -23,8 +23,9 @@ def test_stranger_handoff(play):
     # the close for the mission's build.
     result = play(Scenario({
         "A": grown_host(GROWN_KB) + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
-                                                     "1|@netinfo", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+                                                     "1|@netinfo", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
+                      "1|@histinfo"],
     }, strangers=[("A", "guest has the mission history: telling it to load the map", HANDOFF_SENT),
                   ("A", "CoopExp: endturn result=", HANDOFF_SENT)], timeout=1200))
     left = result.logs["A"].count("the partner left")
