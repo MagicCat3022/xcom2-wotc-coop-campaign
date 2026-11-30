@@ -22,7 +22,6 @@ function Run()
 	Entry = class'CoopFollow'.static.NewEntry('UIArmory_Promotion');
 	Entry.ObjectID = 5;
 	Wanted.AddItem(Entry);
-	Wanted.AddItem(Entry);
 
 	ExpectInt("entries kept", class'CoopFollow'.static.Plan(Shown, Wanted, Reselect), 1);
 	ExpectInts("kept entries to select again", Reselect, NoEntries);
