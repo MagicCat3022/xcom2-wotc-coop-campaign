@@ -153,3 +153,24 @@ def test_effects_guest(play):
             also.append(f"{ability} {key}: no line matches {pattern!r}")
     result.check(forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied"],
                          "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]}, also=also)
+
+
+# the Warlock's reveal matinee as CoopCutsceneSkip logs it once it plays
+WARLOCK_REVEAL = "cutscene skipped X2Action_RevealAIBegin:CIN_ChosenWarlock_Reveal"
+
+
+def test_reveal_guest(play):
+    # A unit created after the guest loaded the mission reveals itself, and the guest plays its reveal matinee as the
+    # host does. Once the guest has the mission map, the host drops the Warlock in view of the squad with its group's
+    # reveal allowed and shoots it; the group reveals itself. A Chosen's reveal matinee always plays (a pod's is left
+    # out, on each machine by itself, when the camera's view of it is blocked). The Warlock's is in CIN_XP_ChosenWarlock,
+    # a cinematic map no unit of the mission's start needs: the game streams it on the machine that creates the unit.
+    # The guest gets the Warlock in the host's frames and plays the reveal as it watches the turn.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@dropunit ChosenWarlock alien 8 scamper",
+                                     "4|@shoot owner:0", "10|SkipAI", "1|@endturn", "1|@waitmyturn", "1|@sendfp",
+                                     "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1200))
+    result.check({"A": [WARLOCK_REVEAL], "B": [WARLOCK_REVEAL]},
+                 forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]})

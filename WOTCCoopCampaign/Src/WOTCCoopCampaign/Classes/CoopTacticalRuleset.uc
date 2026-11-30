@@ -521,6 +521,7 @@ simulated state PerformingReplay
 	simulated event BeginState(name PreviousStateName)
 	{
 		local CoopReplayMgr Replay;
+		local int Frame;
 
 		super.BeginState(PreviousStateName);
 		class'CoopTactical'.default.bEnterMissionWatching = false;
@@ -532,9 +533,16 @@ simulated state PerformingReplay
 		Replay = CoopReplay();
 		if (!bHandingOver && !Replay.IsInState('PlayingReplay'))
 		{
-			Replay.StartReplay(CachedHistory.GetNumGameStates() - 1);
+			// A guest enters the mission "in replay": LoadTacticalGame builds the visuals of the start state only
+			// (SyncVisualizationMgr syncs nothing in replay), and the replay starts at the join, so no frame between
+			// the two is shown here. An evac zone placed in them gets no visualizer and no flare (the Chosen ambush's
+			// mission-start zone, run 20261129-210201-test_ambush_guestclock; a rejoin, 20261129-220338-test_evac_rejoin).
+			// Sync every visualizer to the newest frame first, as the game's replay does when it jumps to a frame.
+			Frame = CachedHistory.GetNumGameStates() - 1;
+			Replay.JumpReplayToFrame(Frame);
+			Replay.StartReplay(Frame);
 			Replay.GotoState('PlayingReplay');
-			`log("watching from frame" @ (CachedHistory.GetNumGameStates() - 1),, 'CoopHandoff');
+			`log("watching from frame" @ Frame,, 'CoopHandoff');
 			class'CoopMissionLoading'.static.End("watching the mission");
 		}
 	}

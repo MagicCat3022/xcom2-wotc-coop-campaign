@@ -10,6 +10,7 @@ import re
 import pytest
 
 from coopkit.runner import Scenario
+from tests.test_endgame import collect_shots
 from tests.test_mission import LAUNCH, SQUAD
 from tests.test_strategy import GUEST, HOST
 
@@ -117,6 +118,33 @@ def test_dropguest(play):
     }, forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied"], "B1": ["Accessed None 'PRES'"],
                "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0)], "B": [GUEST_GROUP_ACTIVE.format(1)]})
+
+
+def test_evac_rejoin(play):
+    # A guest joins a mission whose evac zone is already placed. In its first turn the host calls an evac zone a few
+    # tiles from its first soldier; the guest, watching, is shown it with the host's frames. The runner kills the guest
+    # in its own first turn and starts it again, as in test_dropguest: the restarted guest joins the running mission
+    # with the zone already in the history (a guest present at mission start does the same with a zone the mission's
+    # kismet places before the first turn, as the Chosen ambush does). In round 2 the guest has its group back: it is
+    # shown the zone, walks a soldier into it and evacuates it through the HUD's call. At the host's next turn one
+    # soldier of the guest's is left in play. @shot keeps each guest process's view of the zone in the run folder.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@placeevac owner:0 4", "8|@endturn",
+                                     "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn",
+                                     "1|@waitmyturn", "1|@owned 1", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac", "3|@shot", "4|@groups"],
+    }, rejoin={
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac",
+              "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1500))
+    print(f"screenshots: {collect_shots(result)}")
+    result.check({
+        "A": ["owned 1 xcom=1 alien=0"],
+        "B1": ["evacvis zones=1 shown=1"],
+        "B": ["loading the host's mission as a watcher:", "evacvis zones=1 shown=1"],
+    }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
+       match={"A": [r"placeevac unit=\d+ owner=0 at=\S+ submitted=true"],
+              "B": [r"evac use unit=\d+ owner=1 submitted=true"]})
 
 
 def test_guestdies_return(play):
