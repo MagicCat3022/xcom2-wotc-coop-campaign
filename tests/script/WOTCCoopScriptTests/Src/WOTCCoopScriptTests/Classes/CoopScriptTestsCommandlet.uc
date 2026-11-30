@@ -90,4 +90,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_FeedLoadoutReplace')
 	Tests.Add(class'CoopTest_FeedLoadoutPerSoldier')
 	Tests.Add(class'CoopTest_FeedLoadoutClockReset')
+	Tests.Add(class'CoopTest_SquadControlsBelowSitreps')
 }
