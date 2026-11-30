@@ -21,16 +21,16 @@
 //---------------------------------------------------------------------------------------
 class CoopFollowLists extends Object config(CoopCampaign);
 
-// True while Open pushes a screen or Redraw rebuilds one: CoopStrategyRuleset then drops the frames DroppedChanges
-// names (DropsFrame)
+// True while Open pushes a screen: CoopStrategyRuleset then drops the frames DroppedChanges names (DropsFrame)
 var config bool bDropFrames;
 
-// The frames these screens submit on their own while they open or rebuild. The follower needs none of them: the
-// holder submits its own, and those reach the follower in merges.
+// The frames these screens submit on their own while they open. The follower needs none of them: the holder submits
+// its own, and those reach the follower in merges. None of them rolls or changes a history object before it is
+// submitted, and their only listeners run once it is (ELD_OnStateSubmitted narrative triggers,
+// X2StrategyElement_DefaultObjectives).
 // - UIChooseResearch.OpenScreenEvent, UIInventory_BuildItems.OpenScreenEvent: an event that only narrative triggers
 //   listen to
 // - UIChooseFacility.InitScreen while power is red: the same, for the low power warning
-// - XComGameState_HeadquartersXCom.GetAvailableTechsForResearch when no tech is left: it picks a breakthrough tech
 var array<string> DroppedChanges;
 
 // The exact classes of the screens this family mirrors
@@ -93,7 +93,8 @@ static function bool Handles(name ScreenClass)
 
 // Pushes the screen as the holder's opener does, without the opener's checks and frames. The opener of
 // UIChooseResearch shows a popup instead while a Shadow Chamber project runs, the one of UIBuildFacilities submits a
-// frame, and each does nothing while a screen of its class is in the stack.
+// frame, and each does nothing while a screen of its class is in the stack. None for the research list while building
+// it would roll a breakthrough tech (ResearchRolls): the holder's pick reaches this copy in a merge.
 static function UIScreen Open(const out CoopFollow.FollowEntry Entry)
 {
 	local XComHQPresentationLayer Pres;
@@ -107,6 +108,10 @@ static function UIScreen Open(const out CoopFollow.FollowEntry Entry)
 	switch (Entry.ScreenClass)
 	{
 	case 'UIChooseResearch':
+		if (Entry.Tab != 1 && ResearchRolls())
+		{
+			return none;
+		}
 		Screen = Pres.Spawn(class'UIChooseResearch', Pres);
 		if (Entry.Tab == 1)
 		{
@@ -222,7 +227,8 @@ static function bool Select(UIScreen Screen, const out CoopFollow.FollowEntry En
 	return true;
 }
 
-// Rebuilds the screen's list when a merge changed an object the screen shows, then selects the entry's row again
+// Rebuilds the screen's list when a merge changed an object the screen shows, then selects the entry's row again. The
+// research list closes instead while rebuilding it would roll a breakthrough tech (ResearchRolls).
 static function Redraw(UIScreen Screen, const out CoopFollow.FollowEntry Entry, const out array<int> Changed)
 {
 	local array<int> Shown;
@@ -241,7 +247,12 @@ static function Redraw(UIScreen Screen, const out CoopFollow.FollowEntry Entry, 
 	{
 		return;
 	}
-	default.bDropFrames = true;
+	if (UIChooseResearch(Screen) != none && !UIChooseResearch(Screen).bShadowChamber && ResearchRolls())
+	{
+		`log("follow: closed UIChooseResearch: its list would roll a breakthrough tech",, 'CoopFollow');
+		Close(Screen);
+		return;
+	}
 	switch (Screen.Class.Name)
 	{
 	case 'UIChooseResearch':
@@ -276,7 +287,6 @@ static function Redraw(UIScreen Screen, const out CoopFollow.FollowEntry Entry, 
 	default:
 		UIPersonnel(Screen).RefreshData();
 	}
-	default.bDropFrames = false;
 	// forced: a rebuilt list can keep its selected index while the costs and details of that row changed
 	SelectRow(ScreenList(Screen), EntryRow(Screen, Entry), true);
 	`log("follow: redraw" @ Screen.Class.Name @ "objects=" $ Objects,, 'CoopFollow');
@@ -527,7 +537,7 @@ static function bool DriveOpen(string Cmd, string Key, string Arg)
 	return true;
 }
 
-// True when NewStates holds a frame DroppedChanges names and Open or Redraw submitted it (bDropFrames).
+// True when NewStates holds a frame DroppedChanges names and Open submitted it (bDropFrames).
 // CoopStrategyRuleset.SubmitGameStates asks this for a player without the baton.
 static function bool DropsFrame(const out array<XComGameState> NewStates)
 {
@@ -547,6 +557,43 @@ static function bool DropsFrame(const out array<XComGameState> NewStates)
 		}
 	}
 	return false;
+}
+
+// True when XComGameState_HeadquartersXCom.GetAvailableTechsForResearch(false, bMeetsRequirements) would pick a
+// breakthrough tech on this copy now: no breakthrough tech is set, no tech passes the function's own test, and a
+// breakthrough tech is there to pick. The pick rolls SYNC_RAND and puts the tech into the list the function returns
+// before it submits its frame, so the list is not the holder's even when the frame is dropped. The calls here only
+// read; they are the calls the function makes before it picks.
+static function bool ResearchRolls(optional bool bMeetsRequirements)
+{
+	local XComGameStateHistory History;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Tech Tech, CurrentTech;
+	local X2TechTemplate Template;
+	local array<StateObjectReference> Breakthroughs;
+
+	XComHQ = `XCOMHQ;
+	if (XComHQ.CurrentBreakthroughTech.ObjectID != 0)
+	{
+		return false;
+	}
+	History = `XCOMHISTORY;
+	// the function skips the tech of the research project; none without one
+	CurrentTech = XComHQ.GetCurrentResearchTech();
+	foreach History.IterateByClassType(class'XComGameState_Tech', Tech)
+	{
+		Template = Tech.GetMyTemplate();
+		if (Template != none && (CurrentTech == none || Tech.ObjectID != CurrentTech.ObjectID)
+			&& XComHQ.IsTechAvailableForResearch(Tech.GetReference(), false)
+			&& (!bMeetsRequirements || XComHQ.MeetsRequirmentsAndCanAffordCost(Template.Requirements, Template.Cost,
+				XComHQ.ResearchCostScalars, 0.0, Template.AlternateRequirements)))
+		{
+			return false;
+		}
+	}
+	// read into a variable first: Length of an array a call returns reads 0 here
+	Breakthroughs = XComHQ.GetAvailableBreakthroughTechs(true);
+	return Breakthroughs.Length > 0;
 }
 
 // The list of the screen; none for UIBuildFacilities, which has no list of its own
@@ -794,7 +841,6 @@ defaultproperties
 	DroppedChanges(0)="Open Choose Research Event"
 	DroppedChanges(1)="Open Build Items Event"
 	DroppedChanges(2)="Trigger Event: Choose Facility"
-	DroppedChanges(3)="Tech Tree Exhausted: Add Breakthrough"
 
 	MirroredClasses(0)="UIChooseResearch"
 	MirroredClasses(1)="UIChooseProject"
