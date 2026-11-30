@@ -13,9 +13,10 @@ import zlib
 import pytest
 
 from coopkit.runner import RunResult, Scenario
+from tests.test_follow import CUSTOMIZE, SOLDIER, lockstep
 from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
 from tests.test_mission import LAUNCH, OPEN_MISSION, SQUAD
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import BATON_RULES, GUEST, HOST
 
 pytestmark = pytest.mark.guide
 
@@ -44,6 +45,7 @@ LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
 STOP = drawn("CoopLoadingStop", "CoopLoadingScreen", "")
 FEED = drawn(r"CoopFeedText\d", "CoopHUDScreen", "")
 FOLLOW = drawn("CoopFollowButton", "CoopHUDScreen", "Follow ")
+BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
 
 
@@ -378,3 +380,38 @@ def test_guide_avenger_hud(play):
               "player panel: hidden over UIChooseResearch", "player panel: hidden over UIPauseMenu"],
     }, also=shot.save(result) + shot.problems(result) + geo
         + ([] if "bPlayersHidden=False" in saved else [f"B's XComCoopHUD.ini: {saved!r}"]))
+
+
+def test_guide_follow(play):
+    # Follow mode (test_follow's steps). The host holds control and starts research: the guest's feed shows the line
+    # under its "Follow <name>" button, and the guest clicks the button. The host opens the research list over the
+    # Laboratory and selects a row; the guest shows the same list under the follow bar. The host opens a soldier in
+    # the Armory and then customization, which follow mode does not mirror: the guest stays on the soldier's Armory
+    # menu, and the bar says what the host does. The guest stops following from the bar.
+    shot = Shots()
+    # Shots keeps the labels in the order the copy runs its shots
+    button = shot("B", "follow-button", 1, shows=(FEED + ".+ started research on ", FOLLOW))
+    research = shot("B", "follow-research", 2, shows=(
+        BAR + "Watching ", drawn("CoopFollowStop", "CoopHUDScreen", "Stop following"),
+        drawn("CoopFollowTake", "CoopHUDScreen", "Take control"), r"shot: screens .*UIChooseResearch"))
+    customize = shot("B", "follow-customize", 2, shows=(
+        BAR + r"Watching .+ - Customizing a soldier", r"shot: screens .*UIArmory_MainMenu"),
+        hides=(rf"shot: screens .*{CUSTOMIZE}",))
+    holder, follower = lockstep([
+        ("fopen room Laboratory", "UIFacility_Labs"), ("fopen research", "UIChooseResearch"),
+        ("fselect 1", "UIChooseResearch", [research]), ("closescreen UIChooseResearch", "UIFacility_Labs"),
+        ("closescreen UIFacility_Labs", "base"),
+        (f"fopen armory {SOLDIER}", "UIArmory_MainMenu"), ("fopen customize", "UIArmory_MainMenu", [customize]),
+        (f"closescreen {CUSTOMIZE}", "UIArmory_MainMenu"), ("closescreen UIArmory_MainMenu", "base")])
+    host = (BATON_RULES + ["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
+            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", "1|@sendfp", "1|@waitfp",
+               "1|@research AlienBiotech", "1|@waitfp"]
+            + holder + ["1|@waitfp", "1|@histinfo"])
+    guest = (BATON_RULES + GUEST
+             + ["1|@hud", "1|@waitfp", "1|@sendfp", "1|@waitfeed 1", button,
+                "1|@follow on", "1|@followframes", "1|@sendfp"]
+             + follower + ["1|@followbar stop", "1|@sendfp", "1|@histinfo"])
+    result = play(Scenario({"A": host, "B": guest}, normal_graphics=True, timeout=900))
+    result.check({
+        "B": ["follow: started following player 0", "follow: stopped: stop following"],
+    }, also=shot.save(result) + shot.problems(result))
