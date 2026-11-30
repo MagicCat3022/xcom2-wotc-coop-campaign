@@ -62,6 +62,10 @@ static function Init()
 function OnAcceptedConnection(int ConnectionIdx)
 {
 	default.PendingConnectionIdx = ConnectionIdx;
+	if (!class'CoopRoster'.static.GuestSide())
+	{
+		class'CoopRole'.static.ConnectionAccepted(ConnectionIdx);
+	}
 }
 
 function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId UniqueId, bool bSupportsAuth)
@@ -173,7 +177,8 @@ static function HostOnHello(array<byte> RawParams)
 }
 
 // Host: every open connection is a guest whose mods matched (always true without the check). False while a join's
-// check runs (from its connection to its answer) and while a refused guest is still connected.
+// check runs (from its connection to its answer) and while a refused guest is still connected. A connection that
+// never logs in counts until CoopRole.DropStrangers takes it off the list, at most CoopRole.LOGIN_SECONDS.
 static function bool AllConnectionsApproved()
 {
 	local int Nonce, Approved;
@@ -226,6 +231,13 @@ function OnConnectionClosed(int ConnectionIdx)
 		OldSlot = class'CoopRole'.default.AssignedSlot;
 		class'CoopRole'.default.AssignedSlot = 0;
 		class'CoopLink'.static.GuestLostHost(OldSlot);
+		return;
+	}
+	class'CoopRole'.static.ConnectionGone(ConnectionIdx);
+	// a connection that never logged in was no player's: no roll call (CoopRoster and CoopSession ignore it too)
+	if (class'CoopRole'.static.IsStranger(ConnectionIdx))
+	{
+		`log("a connection that never logged in closed (connection" @ ConnectionIdx $ "): no player left",, 'CoopJoin');
 		return;
 	}
 	default.ClosedCount++;

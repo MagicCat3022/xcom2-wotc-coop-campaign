@@ -5,8 +5,10 @@ those. Expected lines are the mod's own log messages, and forbidden lines are th
 error messages (desync, crash, broken version chain), so both stay plain text matches.
 """
 import json
+import os
 import re
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -34,6 +36,10 @@ EVENT = re.compile(r"CoopTest: (\{.*\})")
 HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a time out")
 # a report of the heap check (tools\coophook): its first line, then the indented lines of its bytes and stack
 HEAP_REPORT = re.compile(r"^(?:double free|realloc of a freed block) .*(?:\n  .*)*", re.M)
+# The start of a STUN binding request (RFC 5389: type, length, magic cookie; 12 random bytes follow). Most internet
+# hosts that the host's game port accepted as connections sent from STUN's port 3478 (runs 20261127-195541-
+# test_guestrestart, 20261129-200533-test_lategame_soak).
+STUN_BINDING = bytes.fromhex("000100002112a442")
 
 
 def events(text: str) -> list[dict]:
@@ -67,7 +73,12 @@ class Scenario:
     by default the runner stops the run at the first one.
     heap_check: loads the double-free detector (tools\\coophook) into every process of every copy (the default): at
     the first block freed twice it logs a report and ends the game, and the runner stops the run with the report. Its
-    logs are RunResult.heap. False runs the game's allocator as it ships (test_soak40)."""
+    logs are RunResult.heap. False runs the game's allocator as it ships (test_soak40).
+    strangers: (copy tag, line, line) per stranger: a UDP socket of the runner's, not a game. Once that copy's first
+    process logs the first line, the stranger sends a STUN binding request to the lease's host port, and the host's
+    engine accepts its address as a connection that never logs in. Once the copy logs the second line after the
+    first, the socket closes: the host's next packet to it comes back as port unreachable, and the engine closes the
+    connection. Each stranger writes what it did to Stranger-<n>.log in the run's folder."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -82,6 +93,7 @@ class Scenario:
     desync: tuple[str, ...] = ()
     allow_hang: bool = False
     heap_check: bool = True
+    strangers: list[tuple[str, str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -290,6 +302,57 @@ class _MemoryPeaks(threading.Thread):
         return {k: (round(rss), round(private)) for k, (rss, private) in sorted(self.mb.items())}
 
 
+class _Stranger(threading.Thread):
+    """One of Scenario.strangers. It reads the copy's log as it grows, every 50 ms: a handoff's history transfer can
+    end within 2 s, and the close has to come while it runs."""
+
+    def __init__(self, copy, port: int, opened: str, closed: str, record: Path):
+        super().__init__(daemon=True)
+        self.copy = copy
+        self.port = port
+        self.lines = [opened.encode("utf-8"), closed.encode("utf-8")]
+        self.record = record
+        self.sock: socket.socket | None = None
+        self._done = threading.Event()
+
+    def note(self, what: str) -> None:
+        with self.record.open("a", encoding="utf-8") as f:
+            f.write(f"{datetime.now():%H:%M:%S.%f} {what}\n")
+
+    def run(self) -> None:
+        offset, carry, step = 0, b"", 0
+        while step < 2 and not self._done.wait(0.05):
+            try:
+                with self.copy.log.open("rb") as f:
+                    if f.seek(0, os.SEEK_END) < offset:
+                        offset, carry = 0, b""    # a launch retry wrote a new log
+                    f.seek(offset)
+                    chunk = f.read()
+            except FileNotFoundError:
+                continue
+            offset += len(chunk)
+            data = carry + chunk
+            while step < 2 and (at := data.find(self.lines[step])) >= 0:
+                data = data[at + len(self.lines[step]):]
+                if step == 0:
+                    self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                    self.sock.bind(("127.0.0.1", 0))
+                    self.sock.sendto(STUN_BINDING + os.urandom(12), ("127.0.0.1", self.port))
+                    self.note(f"sent a STUN binding request from port {self.sock.getsockname()[1]} to {self.port}")
+                else:
+                    self.sock.close()
+                    self.note("closed the socket")
+                step += 1
+            carry = data[-max(len(line) for line in self.lines):]
+
+    def stop(self) -> None:
+        self._done.set()
+        if self.ident is not None:    # a run that failed before its launch never started it
+            self.join()
+        if self.sock is not None:
+            self.sock.close()
+
+
 def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     tags = sorted(scenario.steps)
     if tags != list(TAGS[: len(tags)]):
@@ -322,12 +385,16 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
 
         peaks = _MemoryPeaks(procs, outdir)
         peaks.start()
+        strangers = [_Stranger(copies[tag], held.port, opened, closed, outdir / f"Stranger-{n}.log")
+                     for n, (tag, opened, closed) in enumerate(scenario.strangers, 1)]
         try:
             for tag, fixture in scenario.fixtures.items():
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
                              scenario.extra_mods.get(tag, []))
+            for stranger in strangers:    # after prepare has removed the last run's logs
+                stranger.start()
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
             # running process once it is done, "restart" waits for it to exit, "first" starts the copy)
             second = {tag: (steps, "rejoin") for tag, steps in scenario.rejoin.items()}
@@ -373,6 +440,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             for p in procs.values():
                 game.stop(p)
             peak_mb = peaks.stop()
+            for stranger in strangers:
+                stranger.stop()
             for tag, c in copies.items():
                 logs[tag] = game.read_log(c)
                 if tag in scenario.extra_mods:

@@ -6,8 +6,15 @@
 //           LocalSlotOverride (XComCoopCampaign.ini, or @asslot) forces a slot for tests.
 //           Host side: ConnectedSlots lists the guests currently connected; the soldiers of a
 //           guest who is not connected are controlled by the host (ControllerOf).
+//           Host side: which engine connections are players' (IsStranger, DropStrangers).
 //---------------------------------------------------------------------------------------
 class CoopRole extends Object config(CoopCampaign);
+
+// A connection that has not logged in this long after the engine accepted it is no player's. A game that joins logs
+// in within 3 s: 0.01 to 2.7 s from accept to PlayerJoined in the lab's logs. Until then such a connection holds
+// merges and whole histories (CoopRoster.HoldMerges, CoopJoin.AllConnectionsApproved), and the engine sends it every
+// history piece: the limit keeps that short.
+const LOGIN_SECONDS = 10;
 
 var config int LocalSlotOverride;   // -1 = from the connection
 var config int AssignedSlot;        // guest: slot the host gave us (0 = none yet); config only so the default may be written
@@ -17,6 +24,7 @@ var config float RollCallSeconds;        // host: how long guests have to answer
 var config int RollToken;                // host: the roll call running (0 = none)
 var config array<int> RollReplies;
 var config float RollUntil;
+var config array<int> AcceptedAt;        // host: by engine connection index, when the engine accepted it (clock seconds)
 
 static function int LocalSlot()
 {
@@ -60,6 +68,87 @@ static function int FreeGuestSlot()
 		}
 	}
 	return -1;
+}
+
+// Host: the engine connection at this index has not logged in, so it is no player's. The engine accepts a connection
+// from every address that sends a packet to the game port, and internet hosts do: 9 such connections in 6 lab runs
+// from 2026-11-27 on, most from port 3478, STUN's (20261127-195541-test_guestrestart, 20261129-200533-
+// test_lategame_soak). A joining game logs in (NMT_Login), and the engine writes the name it sent into the
+// connection's entry right before it calls the PlayerJoined delegates (XCom2.exe +0xdf0d57); the entry is empty
+// until then. Commands carry no connection index, so this name is the only mark of a player's connection.
+// The connection delegates see the entry of a closing connection (the engine removes it after them).
+static function bool IsStranger(int ConnectionIdx)
+{
+	local XComGameStateNetworkManager NetMgr;
+
+	NetMgr = `XCOMNETMANAGER;
+	return !class'CoopRoster'.static.GuestSide() && ConnectionIdx >= 0 && ConnectionIdx < NetMgr.Connections.Length
+		&& NetMgr.Connections[ConnectionIdx].ConnectedPlayerName == "";
+}
+
+// Host: connections the engine accepted that have not logged in yet.
+static function int LoginsPending()
+{
+	local int i, Pending;
+
+	for (i = 0; i < `XCOMNETMANAGER.Connections.Length; i++)
+	{
+		if (IsStranger(i))
+		{
+			Pending++;
+		}
+	}
+	return Pending;
+}
+
+// Host (CoopJoin): the engine accepted a connection; it adds it at the end of its list.
+static function ConnectionAccepted(int ConnectionIdx)
+{
+	default.AcceptedAt.Length = `XCOMNETMANAGER.Connections.Length;
+	if (ConnectionIdx >= 0 && ConnectionIdx < default.AcceptedAt.Length)
+	{
+		default.AcceptedAt[ConnectionIdx] = class'CoopMissionLoading'.static.ClockSeconds();
+	}
+	class'CoopLinkTimer'.static.Ensure();    // DropStrangers
+}
+
+// Host (CoopJoin): a connection closed; the engine removes its entry, and the later ones move up.
+static function ConnectionGone(int ConnectionIdx)
+{
+	if (ConnectionIdx >= 0 && ConnectionIdx < default.AcceptedAt.Length)
+	{
+		default.AcceptedAt.Remove(ConnectionIdx, 1);
+	}
+}
+
+// CoopLink.Tick, host: a connection that has not logged in LOGIN_SECONDS after its accept leaves the network manager's
+// list. The engine sends histories, merges and commands only to the connections in that list, and it calls the
+// connection delegates only for them: when it closes this one (its idle time-out, InitialConnectTimeout), it finds no
+// entry and calls none (XCom2.exe +0xdf0167). Its mirrors were kept at its accept (CoopMirrorKeeper).
+static function DropStrangers()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local int i, Now;
+
+	NetMgr = `XCOMNETMANAGER;
+	Now = class'CoopMissionLoading'.static.ClockSeconds();
+	for (i = Min(NetMgr.Connections.Length, default.AcceptedAt.Length) - 1; i >= 0; i--)
+	{
+		if (!IsStranger(i))
+		{
+			continue;
+		}
+		if (Now < default.AcceptedAt[i])
+		{
+			default.AcceptedAt[i] = Now;    // the clock passed midnight
+		}
+		if (Now - default.AcceptedAt[i] >= LOGIN_SECONDS)
+		{
+			NetMgr.Connections.Remove(i, 1);
+			default.AcceptedAt.Remove(i, 1);
+			`log("connection" @ i @ "never logged in within" @ LOGIN_SECONDS @ "s: dropped from the network manager's list",, 'CoopRole');
+		}
+	}
 }
 
 static function SlotConnected(int Slot, int ConnectionIdx)

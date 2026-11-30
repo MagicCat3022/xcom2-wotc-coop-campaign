@@ -32,7 +32,7 @@ var config string LastSent;          // the roster as last sent (host)
 var config array<string> Toasts;     // waiting to be shown (CoopHUDScreen takes them)
 var config array<int> JoinSeenAt;
 var config array<int> LoadingFlags;  // host, by slot: 1 while that guest loads a map
-var config int LiveConnections;      // host: connections accepted and not closed
+var config int LiveConnections;      // host: connections logged in and not closed
 var config int JoiningConnections;   // host: of those, how many have no guest that loaded a map with our history yet
 var config int HoldSince;            // host: clock seconds since merges are held for a loading guest (0 = not holding)    // host, by slot: when a new player first showed as connected (its toast waits for the name)
 
@@ -50,6 +50,7 @@ static function Init()
 	Listener = new class'CoopRoster';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
 	`XCOMNETMANAGER.AddNotifyAcceptedConnectionDelegate(Listener.OnAcceptedConnection);
+	`XCOMNETMANAGER.AddPlayerJoinedDelegate(Listener.OnPlayerJoined);
 	`XCOMNETMANAGER.AddNotifyConnectionClosedDelegate(Listener.OnConnectionClosed);
 }
 
@@ -407,10 +408,12 @@ static function MarkLoading(int Slot)
 // accepted, before its hello, until a guest reports a map loaded with our history ("CoopLoaded"). The engine
 // accepts and notifies within one call, and batches go out from a timer, so no merge can reach a connection
 // before this runs: the guest needs no rule of its own.
-// Connections are counted, not tracked by index: the engine's indices shift when an earlier connection closes
-// (a reconnecting guest: accepted 0, accepted 1, closed 0, ...), and commands carry no index. When a connection
-// closes, the joining count can only shrink to the connections left; if a loaded guest's connection closes while
-// another guest joins, the count stays one too high and the 60 s limit below releases the hold.
+// Until it logs in, the connection itself holds merges (CoopRole.LoginsPending): it may be no player's, and one that
+// never logs in leaves the list after CoopRole.LOGIN_SECONDS. A login counts here.
+// Logins are counted, not tracked by index: the engine's indices shift when an earlier connection closes
+// (a reconnecting guest: accepted 0, accepted 1, closed 0, ...), and commands carry no index. When a player's
+// connection closes, the joining count can only shrink to the logins left; if a loaded guest's connection closes
+// while another guest joins, the count stays one too high and the 60 s limit below releases the hold.
 static function ServerOpened()
 {
 	Init();    // its connection delegates must see the first connection
@@ -420,6 +423,14 @@ static function ServerOpened()
 
 function OnAcceptedConnection(int ConnectionIdx)
 {
+	if (!GuestSide())
+	{
+		`log("connection" @ ConnectionIdx @ "accepted: merges wait until it logs in",, 'CoopRoster');
+	}
+}
+
+function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId UniqueId, bool bSupportsAuth)
+{
 	if (GuestSide())
 	{
 		return;
@@ -427,13 +438,13 @@ function OnAcceptedConnection(int ConnectionIdx)
 	default.LiveConnections++;
 	default.JoiningConnections++;
 	default.HoldSince = 0;    // the 60 s limit counts from the newest join
-	`log("connection" @ ConnectionIdx @ "accepted: merges wait until its guest has loaded our history (joining"
+	`log("a player logged in: merges wait until its guest has loaded our history (joining"
 		@ default.JoiningConnections @ "of" @ default.LiveConnections $ ")",, 'CoopRoster');
 }
 
 function OnConnectionClosed(int ConnectionIdx)
 {
-	if (GuestSide())
+	if (GuestSide() || class'CoopRole'.static.IsStranger(ConnectionIdx))
 	{
 		return;
 	}
@@ -458,7 +469,7 @@ static function bool HoldMerges()
 		return false;
 	}
 	bLoading = class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0 || default.JoiningConnections > 0
-		|| class'CoopHistoryPacer'.static.Active();
+		|| class'CoopRole'.static.LoginsPending() > 0 || class'CoopHistoryPacer'.static.Active();
 	for (Slot = 1; Slot < default.LoadingFlags.Length; Slot++)
 	{
 		if (default.LoadingFlags[Slot] != 0 && class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)

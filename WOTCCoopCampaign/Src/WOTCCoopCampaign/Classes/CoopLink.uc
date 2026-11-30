@@ -509,6 +509,7 @@ static function GuestJoined(int Slot)
 static function Tick()
 {
 	class'CoopTacticalNet'.static.KeepBase();
+	class'CoopRole'.static.DropStrangers();
 	class'CoopActivity'.static.Tick();
 	class'CoopRoster'.static.Tick();
 	class'CoopGeoWatch'.static.HostTick();
@@ -544,6 +545,10 @@ static function Tick()
 	if (class'CoopTacticalNet'.default.bRelayPending)
 	{
 		class'CoopTacticalNet'.static.SendRelay();
+	}
+	if (class'CoopTacticalNet'.default.bHandoffResendPending)
+	{
+		class'CoopTacticalNet'.static.ResendHandoff();
 	}
 	if (class'CoopRole'.default.RollToken > 0 && Now() >= class'CoopRole'.default.RollUntil)
 	{

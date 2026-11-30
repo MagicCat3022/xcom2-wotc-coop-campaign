@@ -55,19 +55,34 @@ static function SendFingerprint()
 function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId UniqueId, bool bSupportsAuth)
 {
 	default.JoinCount++;
-	`log("event PlayerJoined addr=" $ Address @ "joins=" $ default.JoinCount,, 'CoopHarness');
+	`log("event PlayerJoined addr=" $ Address @ "joins=" $ default.JoinCount @ "connections:" @ ConnectionNames(),, 'CoopHarness');
 	default.bPeerJoined = true;
 }
 
 function OnAcceptedConnection(int ConnectionIdx)
 {
-	`log("event AcceptedConnection idx=" $ ConnectionIdx,, 'CoopHarness');
+	`log("event AcceptedConnection idx=" $ ConnectionIdx @ "connections:" @ ConnectionNames(),, 'CoopHarness');
+}
+
+// Each engine connection with the player name its login gave it (none: it has not logged in).
+static function string ConnectionNames()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local string Out;
+	local int i;
+
+	NetMgr = `XCOMNETMANAGER;
+	for (i = 0; i < NetMgr.Connections.Length; i++)
+	{
+		Out $= (i > 0 ? " " : "") $ i $ "='" $ NetMgr.Connections[i].ConnectedPlayerName $ "'";
+	}
+	return Out;
 }
 
 function OnConnectionClosed(int ConnectionIdx)
 {
 	default.ClosedCount++;
-	`log("event ConnectionClosed idx=" $ ConnectionIdx @ "closed=" $ default.ClosedCount,, 'CoopHarness');
+	`log("event ConnectionClosed idx=" $ ConnectionIdx @ "closed=" $ default.ClosedCount @ "connections:" @ ConnectionNames(),, 'CoopHarness');
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)

@@ -418,7 +418,7 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "netinfo")
 	{
 		`log("net server=" $ BoolStr(`XCOMNETMANAGER.HasServerConnection()) @ "client=" $ BoolStr(`XCOMNETMANAGER.HasClientConnection())
-			@ "connections=" $ BoolStr(`XCOMNETMANAGER.HasConnections()),, 'CoopHarness');
+			@ "connections=" $ BoolStr(`XCOMNETMANAGER.HasConnections()) @ "list:" @ class'CoopHarnessNet'.static.ConnectionNames(),, 'CoopHarness');
 	}
 	else if (Left(Cmd, 5) ~= "host ")
 	{
