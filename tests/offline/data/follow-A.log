@@ -1,91 +1,209 @@
-# built by hand from the follow-mode log formats of FollowLead's contract (no lab run has these lines yet): host A of test_follow
-[0016.37] CoopCampaign: baton=mine
-[0016.60] CoopFollow: follow: sent want=226 base
-[0030.10] CoopHarness: step 8 cmd=@clearroom 12
-[0030.11] CoopHarness: clearroom 12 removed facility 2190
-[0030.30] CoopFollow: follow: sent want=227 base
-[0034.20] CoopContent: mark next part
-[0035.20] CoopHarness: step 13 cmd=@fopen room Laboratory
-[0035.21] CoopFollow: fdrive: fopen room Laboratory top=UIFacility_Labs
-[0035.40] CoopFollow: follow: sent want=228 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1}
-[0040.20] CoopHarness: step 16 cmd=@fselect 0
-[0040.21] CoopFollow: fdrive: fselect 0 top=UIFacility_Labs
-[0040.40] CoopFollow: follow: sent want=228 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=0,x=-1}
-[0045.20] CoopHarness: step 19 cmd=@fopen research
-[0045.21] CoopFollow: fdrive: fopen research top=UIChooseResearch
-[0045.40] CoopFollow: follow: sent want=229 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=0,tpl=None,tab=-1,x=-1}
-[0045.65] CoopFollow: follow: sent want=229 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=640,tpl=None,tab=-1,x=-1}
-[0045.90] CoopFollow: follow: sent want=230 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=640,tpl=None,tab=-1,x=-1}
-[0050.20] CoopHarness: step 22 cmd=@fselect 1
-[0050.21] CoopFollow: fdrive: fselect 1 top=UIChooseResearch
-[0050.40] CoopFollow: follow: sent want=230 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=652,tpl=None,tab=-1,x=-1}
-[0055.20] CoopHarness: step 25 cmd=@fselect 2
-[0055.21] CoopFollow: fdrive: fselect 2 top=UIChooseResearch
-[0055.40] CoopFollow: follow: sent want=230 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=655,tpl=None,tab=-1,x=-1}
-[0063.20] CoopHarness: step 28 cmd=@closescreen UIChooseResearch
-[0063.21] CoopHarness: closescreen UIChooseResearch
-[0063.40] CoopFollow: follow: sent want=230 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=0,x=-1}
-[0066.20] CoopHarness: step 31 cmd=@fselect -1
-[0066.21] CoopFollow: fdrive: fselect -1 top=UIFacility_Labs
-[0066.40] CoopFollow: follow: sent want=230 UIFacility_Labs{obj=2160,sel=0,tpl=None,tab=-1,x=-1}
-[0070.20] CoopHarness: step 34 cmd=@closescreen UIFacility_Labs
-[0070.21] CoopHarness: closescreen UIFacility_Labs
-[0070.40] CoopFollow: follow: sent want=232 base
-[0071.00] CoopActivity: activity of player 1: Watching Meowster's Kitten :3 editing=false control=false room=-1
-[0075.20] CoopHarness: step 37 cmd=@fopen armory 12
-[0075.21] CoopFollow: fdrive: fopen armory 12 top=UIArmory_MainMenu
-[0075.40] CoopFollow: follow: sent want=232 UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
-[0080.20] CoopHarness: step 40 cmd=@fselect 13
-[0080.21] CoopFollow: fdrive: fselect 13 top=UIArmory_MainMenu
-[0080.40] CoopFollow: follow: sent want=232 UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
-[0085.20] CoopHarness: step 43 cmd=@fopen loadout
-[0085.21] CoopFollow: fdrive: fopen loadout top=UIArmory_Loadout
-[0085.40] CoopFollow: follow: sent want=232 UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
-[0090.20] CoopHarness: step 46 cmd=@ftab 1
-[0090.21] CoopFollow: fdrive: ftab 1 top=UIArmory_Loadout
-[0090.40] CoopFollow: follow: sent want=232 UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=1,x=-1}
-[0095.20] CoopHarness: step 49 cmd=@fequip
-[0095.21] CoopFollow: fdrive: fequip top=UIArmory_Loadout
-[0095.40] CoopFollow: follow: sent want=234 UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
-[0105.20] CoopHarness: step 52 cmd=@closescreen UIArmory_Loadout
-[0105.21] CoopHarness: closescreen UIArmory_Loadout
-[0105.40] CoopFollow: follow: sent want=234 UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
-[0110.20] CoopHarness: step 55 cmd=@fopen customize
-[0110.21] CoopFollow: fdrive: fopen customize top=UICustomize_Menu
-[0110.40] CoopFollow: follow: sent want=234 UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1} unmirrored=Customizing a soldier
-[0116.20] CoopHarness: step 58 cmd=@closescreen UICustomize_Menu
-[0116.21] CoopHarness: closescreen UICustomize_Menu
-[0116.40] CoopFollow: follow: sent want=235 UIArmory_MainMenu{obj=2102,sel=0,tpl=None,tab=-1,x=-1}
-[0120.20] CoopHarness: step 61 cmd=@closescreen UIArmory_MainMenu
-[0120.21] CoopHarness: closescreen UIArmory_MainMenu
-[0120.40] CoopFollow: follow: sent want=235 base
-[0125.20] CoopHarness: step 64 cmd=@fopen armory 12
-[0125.21] CoopFollow: fdrive: fopen armory 12 top=UIArmory_MainMenu
-[0125.40] CoopFollow: follow: sent want=235 UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
-[0135.20] CoopHarness: step 67 cmd=@closescreen UIArmory_MainMenu
-[0135.21] CoopHarness: closescreen UIArmory_MainMenu
-[0135.40] CoopFollow: follow: sent want=235 base
-[0138.00] CoopContent: mark next part
-[0139.00] CoopHarness: step 71 cmd=@waitprompt
-[0141.00] CoopHarness: step 72 cmd=@batonanswer yes
-[0142.00] CoopHarness: step 73 cmd=@follow on
-[0143.00] CoopFollow: follow: started following player 1
-[0143.01] CoopFollow: follow: frames history=262 remote=36 local=226
-[0143.10] CoopFollow: follow: shown base
-[0144.00] CoopHarness: step 74 cmd=@followframes
-[0144.01] CoopFollow: follow: frames history=262 remote=36 local=226
-[0146.00] CoopContent: mark next part
-[0149.50] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
-[0154.50] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
-[0159.50] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2101,sel=0,tpl=None,tab=1,x=-1}
-[0164.60] CoopFollow: follow: redraw UIArmory_Loadout objects=2101,2351
-[0164.80] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
-[0166.00] CoopHarness: step 88 cmd=@followframes
-[0166.01] CoopFollow: follow: frames history=264 remote=38 local=226
-[0169.50] CoopFollow: follow: shown UIArmory_MainMenu{obj=2101,sel=0,tpl=None,tab=-1,x=-1}
-[0174.50] CoopFollow: follow: shown base
-[0176.00] CoopHarness: step 97 cmd=@followframes
-[0176.01] CoopFollow: follow: frames history=266 remote=40 local=226
-[0178.00] CoopHarness: step 99 cmd=@follow off
-[0178.01] CoopFollow: follow: frames history=266 remote=40 local=226
-[0178.02] CoopFollow: follow: stopped: Stop following
+# copied from lab run 20261130-141749-test_follow-o1779eor/Launch-A.log: the lines matching /CoopFollow: |CoopContent: mark |CoopActivity: activity of player |CoopCampaign: local frame without baton: |CoopHarness: step \d+ cmd=@(follow|mark)/
+[0027.65] CoopFollow: follow: sent want=223 base unmirrored=On the Geoscape
+[0034.91] CoopActivity: activity of player 1: On the Avenger editing=false control=false
+[0036.10] CoopActivity: activity of player 1: Looking around the Avenger editing=false control=false
+[0037.24] CoopFollow: follow: sent want=224 base unmirrored=On the Geoscape
+[0038.74] CoopFollow: follow: sent want=227 base
+[0039.04] CoopFollow: follow: sent want=228 base
+[0039.64] CoopFollow: follow: sent want=229 base
+[0039.94] CoopFollow: follow: sent want=230 base
+[0043.97] CoopActivity: activity of player 1: Watching Meowster's Kitten :3 editing=false control=false
+[0046.58] CoopHarness: step 11 cmd=@mark next part
+[0046.58] CoopContent: mark next part
+[0047.09] CoopFollow: fdrive: fopen room Laboratory top=UIFacility_Labs
+[0047.14] CoopFollow: follow: sent want=233 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=-1,x=-1}
+[0047.44] CoopFollow: follow: sent want=234 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=-1,x=-1}
+[0051.29] CoopFollow: fdrive: fselect 0 top=UIFacility_Labs
+[0051.34] CoopFollow: follow: sent want=234 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=0,x=-1}
+[0054.51] CoopFollow: fdrive: fopen research top=UIChooseResearch
+[0054.64] CoopFollow: follow: sent want=234 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=198,tpl=None,tab=0,x=-1}
+[0058.71] CoopFollow: fdrive: fselect 1 top=UIChooseResearch
+[0058.84] CoopFollow: follow: sent want=234 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=193,tpl=None,tab=0,x=-1}
+[0061.92] CoopFollow: fdrive: fselect 2 top=UIChooseResearch
+[0062.14] CoopFollow: follow: sent want=234 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=-1,x=-1} > UIChooseResearch{obj=0,sel=297,tpl=None,tab=0,x=-1}
+[0073.24] CoopFollow: follow: sent want=234 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=0,x=-1}
+[0076.33] CoopFollow: fdrive: fselect -1 top=UIFacility_Labs
+[0076.54] CoopFollow: follow: sent want=234 UIFacility_Labs{obj=2142,sel=0,tpl=None,tab=-1,x=-1}
+[0079.55] CoopFollow: follow: sent want=234 base
+[0083.75] CoopFollow: fdrive: fopen room Workshop top=UIFacility_Workshop
+[0084.04] CoopFollow: follow: sent want=240 UIFacility_Workshop{obj=2147,sel=0,tpl=None,tab=-1,x=-1}
+[0084.64] CoopFollow: follow: sent want=241 UIFacility_Workshop{obj=2147,sel=0,tpl=None,tab=-1,x=-1}
+[0084.94] CoopFollow: follow: sent want=242 UIFacility_Workshop{obj=2147,sel=0,tpl=None,tab=-1,x=-1}
+[0086.95] CoopFollow: fdrive: fselect 0 top=UIFacility_Workshop
+[0087.04] CoopFollow: follow: sent want=242 UIFacility_Workshop{obj=2147,sel=0,tpl=None,tab=0,x=-1}
+[0090.34] CoopFollow: follow: sent want=242 base
+[0094.38] CoopFollow: fdrive: fopen room ProvingGround top=UIFacility_ProvingGround
+[0094.54] CoopFollow: follow: sent want=246 UIFacility_ProvingGround{obj=2166,sel=0,tpl=None,tab=-1,x=-1}
+[0094.84] CoopFollow: follow: sent want=247 UIFacility_ProvingGround{obj=2166,sel=0,tpl=None,tab=-1,x=-1}
+[0098.58] CoopFollow: fdrive: fselect 0 top=UIFacility_ProvingGround
+[0098.74] CoopFollow: follow: sent want=247 UIFacility_ProvingGround{obj=2166,sel=0,tpl=None,tab=0,x=-1}
+[0102.04] CoopFollow: follow: sent want=247 base
+[0107.01] CoopFollow: fdrive: fopen room PsiChamber top=UIAlert
+[0107.14] CoopFollow: follow: sent want=252 UIFacility_PsiLab{obj=2153,sel=0,tpl=None,tab=-1,x=-1} unmirrored=Reading an alert
+[0107.44] CoopFollow: follow: sent want=253 UIFacility_PsiLab{obj=2153,sel=0,tpl=None,tab=-1,x=-1} unmirrored=Reading an alert
+[0110.44] CoopFollow: follow: sent want=253 UIFacility_PsiLab{obj=2153,sel=0,tpl=None,tab=-1,x=-1}
+[0113.41] CoopFollow: fdrive: fselect 0 top=UIFacility_PsiLab
+[0113.44] CoopFollow: follow: sent want=253 UIFacility_PsiLab{obj=2153,sel=0,tpl=None,tab=0,x=-1}
+[0116.74] CoopFollow: follow: sent want=253 base
+[0120.84] CoopFollow: fdrive: fopen room Hangar top=UIFacility_HuntersLodge
+[0120.94] CoopFollow: follow: sent want=256 UIFacility_HuntersLodge{obj=406,sel=0,tpl=None,tab=-1,x=-1}
+[0121.24] CoopFollow: follow: sent want=257 UIFacility_HuntersLodge{obj=406,sel=0,tpl=None,tab=-1,x=-1}
+[0124.24] CoopFollow: follow: sent want=257 base
+[0128.28] CoopFollow: fdrive: fopen armory 12 top=UIArmory_MainMenu
+[0128.44] CoopFollow: follow: sent want=257 UIArmory_MainMenu{obj=883,sel=0,tpl=None,tab=-1,x=-1}
+[0132.59] CoopFollow: fdrive: fselect 13 top=UIArmory_MainMenu
+[0132.61] CoopFollow: follow: sent want=257 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0135.67] CoopFollow: fdrive: fopen loadout top=UIArmory_Loadout
+[0135.94] CoopFollow: follow: sent want=257 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2074,sel=0,tpl=None,tab=0,x=0}
+[0136.84] CoopFollow: follow: sent want=260 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2074,sel=0,tpl=None,tab=0,x=0}
+[0139.88] CoopFollow: fdrive: ftab 1 top=UIArmory_Loadout
+[0140.14] CoopFollow: follow: sent want=260 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2074,sel=1939,tpl=SparkRifle_BM,tab=1,x=1}
+[0143.11] CoopFollow: fdrive: fequip top=UIArmory_Loadout
+[0143.15] CoopFollow: follow: sent want=261 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2074,sel=0,tpl=None,tab=1,x=0}
+[0143.44] CoopFollow: follow: sent want=262 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=2074,sel=0,tpl=None,tab=1,x=0}
+[0154.54] CoopFollow: follow: sent want=262 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0157.52] CoopFollow: fdrive: fopen promotion top=UISoldierIntroCinematic
+[0157.54] CoopFollow: follow: sent want=263 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0157.84] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0169.84] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Promotion{obj=2074,sel=0,tpl=None,tab=-1,x=1}
+[0170.72] CoopFollow: fdrive: fselect 0 top=UIArmory_Promotion
+[0170.74] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Promotion{obj=2074,sel=0,tpl=None,tab=0,x=1}
+[0173.93] CoopFollow: fdrive: fselect 1 top=UIArmory_Promotion
+[0174.04] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Promotion{obj=2074,sel=0,tpl=None,tab=1,x=1}
+[0177.34] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0181.36] CoopFollow: fdrive: fopen implants top=UIInventory_Implants
+[0181.54] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIInventory_Implants{obj=2074,sel=1640,tpl=EpicPCSConditioning,tab=-1,x=-1}
+[0184.84] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0188.79] CoopFollow: fdrive: fopen weaponupgrade top=UIArmory_WeaponUpgrade
+[0189.04] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_WeaponUpgrade{obj=2074,sel=0,tpl=None,tab=0,x=0}
+[0192.04] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0196.20] CoopFollow: fdrive: fopen customize top=UICustomize_SparkMenu
+[0196.24] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1} unmirrored=Customizing a soldier
+[0203.45] CoopFollow: follow: sent want=264 UIArmory_MainMenu{obj=2074,sel=0,tpl=None,tab=-1,x=-1}
+[0207.64] CoopFollow: follow: sent want=264 base
+[0209.74] CoopFollow: follow: sent want=267 base
+[0211.83] CoopFollow: fdrive: fopen shadowchamber top=UIChooseResearch
+[0211.85] CoopFollow: follow: sent want=267 UIChooseResearch{obj=0,sel=0,tpl=None,tab=1,x=-1}
+[0216.34] CoopFollow: follow: sent want=267 base
+[0220.29] CoopFollow: fdrive: fopen project top=UIChooseProject
+[0220.54] CoopFollow: follow: sent want=267 UIChooseProject{obj=0,sel=224,tpl=None,tab=-1,x=-1}
+[0223.48] CoopFollow: fdrive: fselect 1 top=UIChooseProject
+[0223.54] CoopFollow: follow: sent want=267 UIChooseProject{obj=0,sel=188,tpl=None,tab=-1,x=-1}
+[0226.69] CoopFollow: fdrive: fselect 2 top=UIChooseProject
+[0226.84] CoopFollow: follow: sent want=267 UIChooseProject{obj=0,sel=189,tpl=None,tab=-1,x=-1}
+[0230.14] CoopFollow: follow: sent want=267 base
+[0235.12] CoopFollow: fdrive: fopen gts top=UIOfficerTrainingSchool
+[0235.24] CoopFollow: follow: sent want=267 UIOfficerTrainingSchool{obj=2145,sel=0,tpl=SquadSizeIUnlock,tab=-1,x=-1}
+[0238.32] CoopFollow: fdrive: fselect 1 top=UIOfficerTrainingSchool
+[0238.54] CoopFollow: follow: sent want=267 UIOfficerTrainingSchool{obj=2145,sel=0,tpl=SquadSizeIIUnlock,tab=-1,x=-1}
+[0242.54] CoopFollow: fdrive: fselect 2 top=UIOfficerTrainingSchool
+[0242.74] CoopFollow: follow: sent want=267 UIOfficerTrainingSchool{obj=2145,sel=0,tpl=HuntersInstinctUnlock,tab=-1,x=-1}
+[0246.04] CoopFollow: follow: sent want=267 base
+[0250.97] CoopFollow: fdrive: fopen chooseclass top=UIChooseClass
+[0251.14] CoopFollow: follow: sent want=267 UIChooseClass{obj=411,sel=0,tpl=Grenadier,tab=-1,x=-1}
+[0254.18] CoopFollow: fdrive: fselect 1 top=UIChooseClass
+[0254.44] CoopFollow: follow: sent want=267 UIChooseClass{obj=411,sel=0,tpl=Ranger,tab=-1,x=-1}
+[0257.38] CoopFollow: fdrive: fselect 2 top=UIChooseClass
+[0257.44] CoopFollow: follow: sent want=267 UIChooseClass{obj=411,sel=0,tpl=Sharpshooter,tab=-1,x=-1}
+[0260.74] CoopFollow: follow: sent want=267 base
+[0264.81] CoopFollow: fdrive: fopen psi top=UIChoosePsiAbility
+[0264.94] CoopFollow: follow: sent want=267 UIChoosePsiAbility{obj=2116,sel=0,tpl=Insanity,tab=-1,x=-1}
+[0268.01] CoopFollow: fdrive: fselect 1 top=UIChoosePsiAbility
+[0268.24] CoopFollow: follow: sent want=267 UIChoosePsiAbility{obj=2116,sel=0,tpl=Domination,tab=-1,x=-1}
+[0271.24] CoopFollow: follow: sent want=267 base
+[0274.54] CoopFollow: follow: sent want=269 base
+[0274.84] CoopFollow: follow: sent want=270 base
+[0276.44] CoopFollow: fdrive: fopen builditems top=UIInventory_BuildItems
+[0276.64] CoopFollow: follow: sent want=270 UIInventory_BuildItems{obj=0,sel=0,tpl=FlashbangGrenade,tab=0,x=-1}
+[0279.64] CoopFollow: fdrive: fselect 2 top=UIInventory_BuildItems
+[0279.64] CoopFollow: follow: sent want=270 UIInventory_BuildItems{obj=0,sel=0,tpl=SmokeGrenade,tab=0,x=-1}
+[0283.86] CoopFollow: fdrive: ftab 1 top=UIInventory_BuildItems
+[0284.14] CoopFollow: follow: sent want=270 UIInventory_BuildItems{obj=0,sel=0,tpl=Cannon_BM_Schematic,tab=1,x=-1}
+[0287.06] CoopFollow: fdrive: fselect 1 top=UIInventory_BuildItems
+[0287.14] CoopFollow: follow: sent want=270 UIInventory_BuildItems{obj=0,sel=0,tpl=ShardGauntlet_BM_Schematic,tab=1,x=-1}
+[0290.44] CoopFollow: follow: sent want=270 base
+[0294.48] CoopFollow: fdrive: fopen buildfacilities top=UIBuildFacilities
+[0294.64] CoopFollow: follow: sent want=270 UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1}
+[0297.69] CoopFollow: fdrive: fopen choosefacility top=UIChooseFacility
+[0297.94] CoopFollow: follow: sent want=270 UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1} > UIChooseFacility{obj=389,sel=0,tpl=PowerRelay,tab=-1,x=-1}
+[0300.94] CoopFollow: follow: sent want=270 UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1}
+[0304.10] CoopFollow: fdrive: fopen upgradefacility top=UIChooseUpgrade
+[0304.24] CoopFollow: follow: sent want=270 UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1} > UIChooseUpgrade{obj=2142,sel=0,tpl=Laboratory_AdditionalResearchStation,tab=-1,x=-1}
+[0308.30] CoopFollow: fdrive: fselect 0 top=UIChooseUpgrade
+[0311.74] CoopFollow: follow: sent want=270 UIBuildFacilities{obj=0,sel=0,tpl=None,tab=-1,x=-1}
+[0315.94] CoopFollow: follow: sent want=270 base
+[0319.95] CoopFollow: fdrive: fopen storage top=UIInventory_Storage
+[0320.14] CoopFollow: follow: sent want=270 UIInventory_Storage{obj=0,sel=1190,tpl=None,tab=-1,x=-1}
+[0323.14] CoopFollow: fdrive: fselect 1 top=UIInventory_Storage
+[0323.14] CoopFollow: follow: sent want=270 UIInventory_Storage{obj=0,sel=1150,tpl=None,tab=-1,x=-1}
+[0326.34] CoopFollow: fdrive: fselect 2 top=UIInventory_Storage
+[0326.44] CoopFollow: follow: sent want=270 UIInventory_Storage{obj=0,sel=1140,tpl=None,tab=-1,x=-1}
+[0329.74] CoopFollow: follow: sent want=270 base
+[0333.77] CoopFollow: fdrive: fopen recruit top=UIRecruitSoldiers
+[0333.94] CoopFollow: follow: sent want=270 UIRecruitSoldiers{obj=0,sel=492,tpl=None,tab=-1,x=-1}
+[0336.97] CoopFollow: fdrive: fselect 1 top=UIRecruitSoldiers
+[0337.24] CoopFollow: follow: sent want=270 UIRecruitSoldiers{obj=0,sel=498,tpl=None,tab=-1,x=-1}
+[0341.18] CoopFollow: fdrive: fselect 2 top=UIRecruitSoldiers
+[0341.44] CoopFollow: follow: sent want=270 UIRecruitSoldiers{obj=0,sel=504,tpl=None,tab=-1,x=-1}
+[0344.44] CoopFollow: follow: sent want=270 base
+[0344.74] CoopFollow: follow: sent want=274 base
+[0349.62] CoopFollow: fdrive: fopen personnel top=UIPersonnel_Armory
+[0349.84] CoopFollow: follow: sent want=274 UIPersonnel_Armory{obj=0,sel=429,tpl=None,tab=0,x=0}
+[0352.82] CoopFollow: fdrive: fselect 1 top=UIPersonnel_Armory
+[0352.84] CoopFollow: follow: sent want=274 UIPersonnel_Armory{obj=0,sel=2074,tpl=None,tab=0,x=0}
+[0357.04] CoopFollow: fdrive: fselect 2 top=UIPersonnel_Armory
+[0357.04] CoopFollow: follow: sent want=274 UIPersonnel_Armory{obj=0,sel=2084,tpl=None,tab=0,x=0}
+[0360.34] CoopFollow: follow: sent want=274 base
+[0364.48] CoopFollow: fdrive: fopen personnel all top=UIPersonnel
+[0364.55] CoopFollow: follow: sent want=274 UIPersonnel{obj=0,sel=429,tpl=None,tab=0,x=4}
+[0367.68] CoopFollow: fdrive: fselect 1 top=UIPersonnel
+[0367.84] CoopFollow: follow: sent want=274 UIPersonnel{obj=0,sel=2074,tpl=None,tab=0,x=4}
+[0370.90] CoopFollow: fdrive: ftab 1 top=UIPersonnel
+[0371.14] CoopFollow: follow: sent want=274 UIPersonnel{obj=0,sel=0,tpl=None,tab=1,x=4}
+[0375.11] CoopFollow: fdrive: ftab 2 top=UIPersonnel
+[0375.34] CoopFollow: follow: sent want=274 UIPersonnel{obj=0,sel=0,tpl=None,tab=2,x=4}
+[0378.34] CoopFollow: follow: sent want=274 base
+[0383.53] CoopFollow: fdrive: fopen armory 12 top=UIArmory_MainMenu
+[0383.74] CoopFollow: follow: sent want=274 UIArmory_MainMenu{obj=883,sel=0,tpl=None,tab=-1,x=-1}
+[0386.97] CoopActivity: activity of player 1: Looking around the Avenger editing=false control=false
+[0388.97] CoopActivity: activity of player 1: Watching Meowster's Kitten :3 editing=false control=false
+[0392.74] CoopFollow: follow: sent want=274 base
+[0397.43] CoopHarness: step 267 cmd=@mark next part
+[0397.43] CoopContent: mark next part
+[0399.97] CoopActivity: activity of player 1: Looking around the Avenger editing=false control=false
+[0400.97] CoopActivity: activity of player 1: Looking around the Avenger editing=false control=true
+[0401.45] CoopHarness: step 270 cmd=@follow on
+[0401.45] CoopFollow: wait FollowButton  120.0000s
+[0401.69] CoopFollow: follow: started following player 1
+[0401.69] CoopFollow: follow: frames history=275 remote=0 local=275 dropped=0
+[0401.74] CoopFollow: follow: shown base
+[0402.69] CoopHarness: step 271 cmd=@followframes
+[0402.69] CoopFollow: follow: frames history=275 remote=0 local=275 dropped=0
+[0404.70] CoopHarness: step 273 cmd=@mark next part
+[0404.70] CoopContent: mark next part
+[0405.65] CoopFollow: follow: shown UIArmory_MainMenu{obj=883,sel=0,tpl=None,tab=-1,x=-1}
+[0405.97] CoopActivity: activity of player 1: In the Armory editing=false control=true
+[0407.91] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0409.85] CoopFollow: follow: shown UIArmory_MainMenu{obj=883,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=883,sel=0,tpl=None,tab=0,x=0}
+[0409.97] CoopActivity: activity of player 1: Changing a soldier's loadout editing=true control=true
+[0410.04] CoopFollow: follow: redraw UIArmory_Loadout objects=364
+[0411.57] CoopFollow: wait Follow UIArmory_Loadout 30.0000s
+[0413.15] CoopFollow: follow: shown UIArmory_MainMenu{obj=883,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=883,sel=1704,tpl=ChosenRifle_XCOM,tab=1,x=1}
+[0415.22] CoopFollow: wait Follow UIArmory_Loadout 30.0000s
+[0417.34] CoopFollow: follow: waiting for batch 277 applied=276
+[0417.47] CoopFollow: follow: redraw UIArmory_Loadout objects=883,364,2622
+[0417.47] CoopFollow: follow: shown UIArmory_MainMenu{obj=883,sel=0,tpl=None,tab=-1,x=-1} > UIArmory_Loadout{obj=883,sel=0,tpl=None,tab=1,x=0}
+[0418.88] CoopFollow: wait Follow UIArmory_Loadout 30.0000s
+[0420.13] CoopHarness: step 285 cmd=@followframes
+[0420.13] CoopFollow: follow: frames history=279 remote=4 local=275 dropped=0
+[0421.55] CoopFollow: follow: shown UIArmory_MainMenu{obj=883,sel=0,tpl=None,tab=-1,x=-1}
+[0421.97] CoopActivity: activity of player 1: In the Armory editing=false control=true
+[0425.03] CoopFollow: wait Follow UIArmory_MainMenu 30.0000s
+[0426.94] CoopFollow: follow: shown base
+[0426.97] CoopActivity: activity of player 1: Looking around the Avenger editing=false control=true
+[0428.69] CoopFollow: wait Follow Base 30.0000s
+[0429.95] CoopHarness: step 292 cmd=@followframes
+[0429.95] CoopFollow: follow: frames history=279 remote=4 local=275 dropped=0
+[0431.15] CoopHarness: step 294 cmd=@follow off
+[0431.15] CoopFollow: follow: frames history=279 remote=4 local=275 dropped=0
+[0431.15] CoopFollow: follow: stopped: stop following

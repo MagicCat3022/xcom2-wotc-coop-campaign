@@ -276,19 +276,18 @@ def test_tower_copies_bound_to_the_hosts_state_pass():
     assert tower_problems("B", towers(excerpt("towercopies-green-B.log")), towers(excerpt("towercopies-green-A.log"))) == []
 
 
-# follow_problems (test_follow): follow-A.log and follow-B.log are built by hand from the follow-mode log formats, as
-# no lab run has these lines yet. A holds control and walks rooms, the research list, the Armory (an equip, then
-# customization) and the main menu again while B follows; B stops and follows again, then takes control, and A follows
-# B through an equip. Each test below changes the lines of a few time stamps; a harness step line the checks do not
-# read makes room for a line a test adds.
+# follow_problems (test_follow): follow-A.log and follow-B.log hold the lines the checks read from a run that kept
+# every rule. A holds control and walks every screen while B follows; B stops and follows again, then takes control,
+# and A follows B through an equip. Each test below changes the lines of a few time stamps; a line the checks do not
+# read (the follower's "wait Follow") makes room for a line a test adds.
 FOLLOW = "CoopFollow: follow:"
 MENU = "UIArmory_MainMenu{{obj={},sel=0,tpl=None,tab=-1,x=-1}}"
-LOADOUT = MENU + " > UIArmory_Loadout{{obj={},sel=0,tpl=None,tab=-1,x=-1}}"
+LOADOUT = MENU + " > UIArmory_Loadout{{obj={},sel=0,tpl=None,tab=1,x=0}}"
 
 
 def follow_logs(**changes: dict[str, str | None]) -> dict[str, str]:
-    """The two excerpts, with the line of each stamp in changes (copy tag -> stamp -> line) replaced by the line given
-    (None: dropped)."""
+    """The two excerpts, with the first line of each stamp in changes (copy tag -> stamp -> line) replaced by the line
+    given (None: dropped)."""
     logs = {"A": excerpt("follow-A.log"), "B": excerpt("follow-B.log")}
     for key, lines in changes.items():
         for stamp, line in lines.items():
@@ -298,58 +297,65 @@ def follow_logs(**changes: dict[str, str | None]) -> dict[str, str]:
 
 
 def test_follow_run_that_kept_every_rule_has_no_problems():
-    # break: keep the chains the holder replaced within SETTLE (its research list's first row, for 0.25 s), or count a
-    # chain the holder sent again (with a new want or activity text) as a chain of its own
+    # break: count a chain the holder sent again (with a new want or activity text) as a chain of its own
     assert follow_problems(follow_logs()) == []
 
 
+def test_chain_the_holder_replaced_at_once_is_not_required():
+    # A's research list showed its first row for 0.13 s before it selected row 198, and B never showed that row.
+    # break: keep the chains the holder replaced within SETTLE
+    found = follow_problems(follow_logs(A={"0054.51": f"{FOLLOW} sent want=234 UIFacility_Labs{{obj=2142,sel=0,tpl=None,"
+                                                      "tab=-1,x=-1} > UIChooseResearch{obj=0,sel=0,tpl=None,tab=0,x=-1}"}))
+    assert found == []
+
+
 def test_chain_the_follower_did_not_show_is_reported():
-    # B never showed research row 652. break: compare only the top screen classes of the chains
-    found = follow_problems(follow_logs(B={"0051.90": None}))
-    assert len(found) == 1 and found[0].startswith("B: did not show ") and "sel=652" in found[0]
+    # B never showed research row 193. break: compare only the top screen classes of the chains
+    found = follow_problems(follow_logs(B={"0056.75": None}))
+    assert len(found) == 1 and found[0].startswith("B: did not show ") and "sel=193" in found[0]
 
 
 def test_chains_shown_in_another_order_are_reported():
-    # B showed soldier 2102's main menu before soldier 2101's. break: look each chain up anywhere in the shown lines
-    found = follow_problems(follow_logs(B={"0076.90": f"{FOLLOW} shown {MENU.format(2102)}",
-                                           "0081.90": f"{FOLLOW} shown {MENU.format(2101)}"}))
-    assert len(found) == 1 and found[0].startswith("B: did not show ") and "obj=2102" in found[0]
+    # B showed soldier 2074's main menu before soldier 883's. break: look each chain up anywhere in the shown lines
+    found = follow_problems(follow_logs(B={"0126.38": f"{FOLLOW} shown {MENU.format(2074)}",
+                                           "0130.64": f"{FOLLOW} shown {MENU.format(883)}"}))
+    assert len(found) == 1 and found[0].startswith("B: did not show ") and "obj=2074" in found[0]
 
 
 def test_own_frames_that_change_while_following_are_reported():
     # B's history held one frame of its own more at a @followframes in the middle of its first follow. break: compare
     # only the frames lines at the start and the stop
-    found = follow_problems(follow_logs(B={"0073.01": f"{FOLLOW} frames history=233 remote=6 local=227"}))
+    found = follow_problems(follow_logs(B={"0080.30": f"{FOLLOW} frames history=236 remote=10 local=226 dropped=1"}))
     assert len(found) == 1 and found[0].startswith("B: its own frames changed while it followed")
 
 
 def test_frame_without_baton_while_following_is_reported():
     # break: read only the frames lines
     found = follow_problems(follow_logs(
-        B={"0058.00": "CoopCampaign: local frame without baton: Open Choose Research Event total=1"}))
+        B={"0058.42": "CoopCampaign: local frame without baton: CC Open Choose Research Event total=2"}))
     assert len(found) == 1 and found[0].startswith("B: made a frame while it followed")
 
 
 def test_click_that_changed_the_follower_is_reported():
     # the click on the loadout closed it on B. break: check only the click's frame count
-    found = follow_problems(follow_logs(B={"0100.00": f"{FOLLOW} click test top=UIArmory_Loadout before="
-                                                      f"{LOADOUT.format(2102, 2102)} after={MENU.format(2102)} frames=0"}))
+    found = follow_problems(follow_logs(B={"0146.46": f"{FOLLOW} click test top=UIArmory_Loadout before="
+                                                      f"{LOADOUT.format(2074, 2074)} after={MENU.format(2074)} frames=0"}))
     assert len(found) == 1 and found[0].startswith("B: the click on UIArmory_Loadout changed the follower")
 
 
 def test_key_that_made_a_frame_is_reported():
     # the Enter, A and Escape on the loadout made a frame on B. break: compare only the chains before and after the key
-    found = follow_problems(follow_logs(B={"0102.00": f"{FOLLOW} key test top=UIArmory_Loadout before="
-                                                      f"{LOADOUT.format(2102, 2102)} after={LOADOUT.format(2102, 2102)}"
+    found = follow_problems(follow_logs(B={"0149.47": f"{FOLLOW} key test top=UIArmory_Loadout before="
+                                                      f"{LOADOUT.format(2074, 2074)} after={LOADOUT.format(2074, 2074)}"
                                                       " frames=1"}))
     assert len(found) == 1 and found[0].startswith("B: the key on UIArmory_Loadout changed the follower")
 
 
 def test_equip_without_a_redraw_after_it_is_reported():
-    # B's only redraw of soldier 2102 came before it showed the loadout A equipped in. break: accept a redraw of the
+    # B's only redraw of soldier 2074 came before it showed the loadout A equipped in. break: accept a redraw of the
     # soldier anywhere in the follower's log
-    found = follow_problems(follow_logs(B={"0096.80": None, "0073.00": f"{FOLLOW} redraw UIArmory_Loadout objects=2102"}))
-    assert found == ["B: did not redraw the loadout of unit 2102 after A equipped it"]
+    found = follow_problems(follow_logs(B={"0141.27": None, "0134.75": f"{FOLLOW} redraw UIArmory_Loadout objects=2074"}))
+    assert found == ["B: did not redraw the loadout of unit 2074 after A equipped it"]
 
 
 def test_follower_the_holder_saw_editing_is_reported():
@@ -362,8 +368,9 @@ def test_follower_the_holder_saw_editing_is_reported():
 
 def test_stop_step_without_a_stop_line_is_reported():
     # B's Stop following click logged no stop before B followed again. break: accept any later stop line of the copy
-    found = follow_problems(follow_logs(B={"0128.02": None}))
-    assert found == ["B: no stop after @followbar stop"]
+    logs = follow_logs()
+    logs["B"] = logs["B"].replace(f"[0384.51] {FOLLOW} stopped: stop following\r\n", "")
+    assert follow_problems(logs) == ["B: no stop after @followbar stop"]
 
 
 def test_unmirrored_screen_without_its_activity_text_is_reported():
@@ -377,5 +384,5 @@ def test_unmirrored_screen_without_its_activity_text_is_reported():
 
 def test_failed_holder_step_is_reported():
     # break: read only the follower's "could not open" lines
-    found = follow_problems(follow_logs(A={"0080.21": "CoopFollow: fdrive: fselect 13 failed: no soldier 13"}))
+    found = follow_problems(follow_logs(A={"0132.59": "CoopFollow: fdrive: fselect 13 failed: no soldier 13"}))
     assert found == ["A: CoopFollow: fdrive: fselect 13 failed: no soldier 13"]
