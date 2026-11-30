@@ -3,8 +3,9 @@
 //  PURPOSE: Join flow.
 //           Always: the host greets a new connection with "CoopWelcome"; a guest without a slot
 //             answers "CoopHello"(nonce, wanted slot); the host picks the wanted slot if free, else
-//             the lowest free one (1-3), and answers "CoopSlotFor"(nonce, slot). Remote commands
-//             reach every connection, so only the guest with that nonce takes it.
+//             the lowest free one (1-3) whose guest it does not expect back, and answers "CoopSlotFor"(nonce, slot).
+//             Remote commands reach every connection, so only the guest with that nonce takes it. A slot at or
+//             above the campaign's PlayerCount raises it (CoopHostActions.CountPlayer).
 //           With bGateJoinOnMods (XComCoopCampaign.ini), the mod check comes first:
 //             host: partner joined -> send our mod list (CoopModCheck); its hello gives it a slot, nothing more
 //             guest: compare -> "CoopModsResult"(match, diff, nonce); a guest that already has a slot does not
@@ -105,9 +106,10 @@ static function HostOnHello(array<byte> RawParams)
 	{
 		return;
 	}
-	// a slot remembered from another campaign may not exist in this one
+	// a slot remembered from another campaign may not exist in this one; a slot this host gave out does (a guest that
+	// joined a running mission, which the campaign counts only from its next hello on the Avenger: CountPlayer)
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	if (Coop != none && Want >= Coop.PlayerCount)
+	if (Coop != none && Want >= Coop.PlayerCount && default.HelloSlots.Find(Want) == INDEX_NONE)
 	{
 		Want = 0;
 	}
@@ -137,6 +139,16 @@ static function HostOnHello(array<byte> RawParams)
 			`log("partner said hello but all guest slots are taken",, 'CoopJoin');
 			return;
 		}
+		// the slot is this guest's: an older hello that had it no longer gets it back as a reconnect, and no mods
+		// answer of that hello holds a send (AllConnectionsApproved)
+		for (i = 0; i < default.HelloSlots.Length; i++)
+		{
+			if (i != Idx && default.HelloSlots[i] == Slot)
+			{
+				default.HelloSlots[i] = -1;
+				default.ApprovalNonces.RemoveItem(default.HelloNonces[i]);
+			}
+		}
 		if (Idx == INDEX_NONE)
 		{
 			default.HelloNonces.AddItem(Nonce);
@@ -151,20 +163,13 @@ static function HostOnHello(array<byte> RawParams)
 		class'CoopRole'.static.SlotConnected(Slot, -1);
 		class'CoopRole'.static.MarkPresent(Slot);
 		`log("partner joined: player slot" @ Slot @ "(wanted" @ Want $ ")",, 'CoopJoin');
+		class'CoopHostActions'.static.CountPlayer(Slot);    // before any send: the history holds the count
 		if (default.bGateJoinOnMods)
 		{
 			// the join goes on (a history) once its mods match: OnModsResult
 			if (default.ApprovalNonces.Find(Nonce) == INDEX_NONE)
 			{
 				default.ApprovalNonces.AddItem(Nonce);
-			}
-			// an earlier join that had this slot left before it answered: nothing waits for it (AllConnectionsApproved)
-			for (i = default.ApprovalNonces.Length - 1; i >= 0; i--)
-			{
-				if (default.ApprovalNonces[i] != Nonce && default.HelloSlots[default.HelloNonces.Find(default.ApprovalNonces[i])] == Slot)
-				{
-					default.ApprovalNonces.Remove(i, 1);
-				}
 			}
 		}
 		else

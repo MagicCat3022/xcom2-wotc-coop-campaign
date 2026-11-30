@@ -41,7 +41,8 @@ screenshot of each.
    invite window; the friend accepts the invite and joins, with no address and no port
    forward. Steam invites take one friend: a group of 3 or 4 hosts by address.
 4. On the Armory soldier screen the host gives soldiers to players (**Owner** button). In
-   squad select the host sets which player gets each slot.
+   squad select the host sets which player gets each slot. Both buttons offer every player
+   who has joined the campaign.
 5. Only the host saves (Ironman too). After loading, the host's game opens the server by
    itself, and guests that drop reconnect on their own.
 

@@ -200,6 +200,46 @@ static function DropGuestInMission(int Slot)
 	RollCallUnanswered();
 }
 
+// The host before any guest's hello in this process: no guest connected, no connection closed, no roll call, no mission
+// running and no server closed for a mission's build or its return, the mod check off. WaitForGuestsSeconds 120.
+static function HostBeforeHellos()
+{
+	class'CoopLink'.default.GuestHost = "";
+	class'CoopRole'.default.LocalSlotOverride = -1;
+	class'CoopRole'.default.AssignedSlot = 0;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRole'.default.RollToken = 0;
+	class'CoopJoin'.default.bGateJoinOnMods = false;
+	class'CoopJoin'.default.HelloNonces.Length = 0;
+	class'CoopJoin'.default.HelloSlots.Length = 0;
+	class'CoopJoin'.default.HelloClosed.Length = 0;
+	class'CoopJoin'.default.ClosedCount = 0;
+	class'CoopJoin'.default.ApprovalNonces.Length = 0;
+	class'CoopLink'.default.MissionSlots.Length = 0;
+	class'CoopLink'.default.bMissionRunning = false;
+	class'CoopLink'.default.bMissionHistorySent = false;
+	class'CoopLink'.default.bReopenPending = false;
+	class'CoopLink'.default.bReturnPending = false;
+	class'CoopLink'.default.bReopenAfterReturn = false;
+	class'CoopLink'.default.bCampaignWait = false;
+	class'CoopLink'.default.bJoinSendPending = false;
+	class'CoopLink'.default.TestHoldJoinSends = 0;
+	class'CoopLink'.default.WaitForGuestsSeconds = 120;
+	class'CoopDropWait'.static.Reset();
+}
+
+// A guest's "CoopHello"(nonce, wanted slot), as the host receives it
+static function Hello(int Nonce, int Want)
+{
+	local CoopJoin Join;
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Want, Params);
+	Join = new class'CoopJoin';
+	Join.OnRemoteCommand("CoopHello", Params);
+}
+
 // The host on the Avenger: no guest's batch merged in this process, no save written yet, no guest connected, the
 // baton at rest, an Avenger autosave at most every 60 s
 static function HostAutosaveIdle()

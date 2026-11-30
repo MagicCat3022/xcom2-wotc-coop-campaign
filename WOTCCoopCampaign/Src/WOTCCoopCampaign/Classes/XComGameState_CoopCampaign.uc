@@ -13,7 +13,7 @@ const SLOT_GUEST = 1;      // the first guest
 const MAX_PLAYERS = 4;
 
 var array<string> SlotNames;        // last known player name per slot (display only)
-var int PlayerCount;                // players in this campaign, 1..MAX_PLAYERS
+var int PlayerCount;                // players in this campaign: 1 + the highest guest slot given out, at least 2 (CoopHostActions.CountPlayer)
 var array<int> SquadSlotOwner;      // per squad slot index: player slot (set by the host per mission)
 
 static function XComGameState_CoopCampaign Get(optional bool bAllowNone = true)
