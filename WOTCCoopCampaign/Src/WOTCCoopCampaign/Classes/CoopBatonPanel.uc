@@ -115,9 +115,15 @@ simulated function Refresh()
 		Hide();
 		return;
 	}
-	Show();
 	class'CoopChat'.static.Init();
+	// before the visibility check: a request lost while the box is hidden still times out
 	class'CoopSession'.static.CheckRequestTimeout();
+	if (HiddenOver(Movie.Pres.ScreenStack))
+	{
+		Hide();
+		return;
+	}
+	Show();
 	Text = ControlText();
 	bButton = AskShown();
 	if (bButton)
@@ -135,6 +141,12 @@ simulated function Refresh()
 		Label.SetText(Text);
 		`log("control box:" @ Text $ (bButton ? " [" $ AskButton.Text $ "]" : ""),, 'CoopCampaign');
 	}
+}
+
+// Over the pause menu and under the loading overlay the box hides, so its buttons cannot be clicked there.
+static function bool HiddenOver(UIScreenStack Stack)
+{
+	return class'CoopMissionLoading'.default.bActive || UIPauseMenu(class'CoopMissionLoading'.static.TopScreen(Stack)) != none;
 }
 
 // Text, then the ask button when it shows, then Chat; the box ends after the last one.
