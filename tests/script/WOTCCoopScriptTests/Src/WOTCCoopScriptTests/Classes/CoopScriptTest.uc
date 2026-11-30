@@ -156,7 +156,8 @@ static function string HostLabels(array<CoopGuestMemory.RecentHost> Hosts)
 	return Out;
 }
 
-// The host in a mission, no guest connected, no wait. Default settings: ReconnectSeconds 600, WaitForGuestsSeconds 120.
+// The host in a mission, no guest connected, no wait, a server for direct IP. Default settings: ReconnectSeconds 600,
+// WaitForGuestsSeconds 120.
 static function HostInMission()
 {
 	class'CoopLink'.default.GuestHost = "";
@@ -164,6 +165,7 @@ static function HostInMission()
 	class'CoopLink'.default.bMissionRunning = true;
 	class'CoopLink'.default.bCampaignWait = false;
 	class'CoopLink'.default.bReopenAfterReturn = false;
+	class'CoopLink'.default.bHostSteam = false;
 	class'CoopLink'.default.ReconnectSeconds = 600;
 	class'CoopLink'.default.WaitForGuestsSeconds = 120;
 	class'CoopRole'.default.ConnectedSlots.Length = 0;

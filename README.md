@@ -8,8 +8,9 @@ turn: the host first, then each guest in slot order, then the aliens. Everyone e
 **Status: not released, early testing.** A full campaign loop has run in automated tests
 with two to four copies of the game on one PC over direct IP. Between two PCs on a home
 network (direct IP, one Steam account with the guest PC offline) joining, missions and
-mission end work, and people have played it by hand; Steam invites, two Steam accounts
-and more than two PCs are untested. Built with the [Co-op Anything](https://github.com/cranebeaker/coop-anything)
+mission end work, and people have played it by hand. Steam invites have run on one Steam
+account with two copies of the game; two Steam accounts and more than two PCs are
+untested. Built with the [Co-op Anything](https://github.com/cranebeaker/coop-anything)
 playbook. Its write-up there (`games/xcom-2/`) holds the design, every test run and the
 latest results.
 
@@ -24,14 +25,21 @@ screenshot of each.
 1. Every player installs the same mods. When a guest joins, the host's game compares both
    mod lists and refuses the join on a mismatch, naming the mods that differ.
 2. The host starts or loads a campaign and clicks **Host co-op** on the Avenger. That
-   turns a single-player campaign into a co-op one. A dialog shows the address guests
-   join at; **Copy address** puts it on the clipboard.
+   turns a single-player campaign into a co-op one, and the game hosts for direct IP. The
+   hosting dialog shows the address guests join at and "Waiting for players" until
+   somebody joins; **Copy address** puts the address on the clipboard. The button then
+   reads **Host address** and opens the dialog again.
 3. Each guest clicks **Join co-op** on the main menu and enters the host's address: its
    public IP address over the internet, its local address on the same network, its
    Tailscale address on a tailnet. The port is 7778 (UDP). For players over the internet,
    the host opens that port (see "Hosting over the internet" below) or the players use
    Tailscale (see "Joining without a port forward" below). Join co-op lists the last five
    hosts the player joined, with the host's name and the date; a click on one joins it.
+
+   For one friend on Steam, the host clicks **Invite a Steam friend** in the hosting
+   dialog before anybody joins. The game then hosts over Steam instead and opens Steam's
+   invite window; the friend accepts the invite and joins, with no address and no port
+   forward. Steam invites take one friend: a group of 3 or 4 hosts by address.
 4. On the Armory soldier screen the host gives soldiers to players (**Owner** button). In
    squad select the host sets which player gets each slot.
 5. Only the host saves (Ironman too). After loading, the host's game opens the server by
@@ -146,11 +154,14 @@ port, and only the players on the tailnet can reach the game.
   the player reached, newest first, with the host's name, address and date; a click joins.
   A join that never reached the host's campaign is not listed. A guest asks each host for
   the slot it had there, also after a restart of its game.
-- **Host address** (`CoopMenu.ShowHostAddress`): after Host co-op, a dialog shows what
-  guests enter on the same network, on Tailscale and over the internet. The game reads one
-  address of the PC. A `100.64.0.0/10` address goes on the Tailscale line. A `172.16.0.0/12`
-  or `169.254.0.0/16` address gets a note: WSL, Hyper-V and Docker adapters use those
-  ranges, and `ipconfig` shows the Wi-Fi or Ethernet address.
+- **Hosting dialog** (`CoopHostButton`, `CoopHostScreen`): after Host co-op, a dialog shows
+  what guests enter on the same network, on Tailscale and over the internet, and "Waiting
+  for players" until somebody joins; the button then reads **Host address** and opens it
+  again. The game reads one address of the PC. A `100.64.0.0/10` address goes on the
+  Tailscale line. A `172.16.0.0/12` or `169.254.0.0/16` address can belong to a WSL,
+  Hyper-V or Docker adapter, so its line also points to the Wi-Fi or Ethernet address
+  from `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
+  connected: one server runs at a time.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again
@@ -191,14 +202,21 @@ port, and only the players on the tailnet can reach the game.
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |
 | `CoopGuestRights.bHostDecidesCampaign` | true | Guests manage only their soldiers |
 | `CoopJoin.bGateJoinOnMods` | true | The host refuses a guest whose mod list differs |
-| `CoopSteamJoin.bSteamInvites` | false | Steam invites (untested) |
+| `CoopSteamJoin.bSteamInvites` | true | "Invite a Steam friend" in the hosting dialog, and a co-op Steam invite joins the host |
 | `CoopEditGate.EditScreens` | list | Screens that need the baton |
 | `CoopEditGate.EditAlerts` | list | Alerts that need the baton: a button flies the Avenger, pays or starts a UFO chase |
 
 ## Known issues
 
-- Untested with two Steam accounts, over Steam (invites and Steam sockets) and with more
-  than two PCs.
+- Steam invites ran on one Steam account with two copies of the game
+  (`tools/steam_probe.py`): the invite, the join and a mission start work. The invite
+  click in Steam, the host's Steam lobby with a second account, and Steam between two PCs
+  are untested. A Steam invite takes one friend (the game's Steam lobby holds two
+  players); a group of 3 or 4 hosts by address.
+- Over Steam, the guest can stall after the first mission: when it reconnects just before
+  the host's 98 s movie, the host drops the connection as one that never logged in. A
+  guest whose game quits over Steam is noticed after about 50 s, or after 180 s with a
+  large campaign.
 - A guest goes through the main menu during a mission launch (covered by the loading
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
@@ -206,8 +224,8 @@ port, and only the players on the tailnet can reach the game.
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises
   the engine's connection timeout from 60 s (`Config/XComEngine.ini`), because the host's
-  game blocks for 98 s while it plays the movie after the first mission. A game that quits
-  is noticed at once.
+  game blocks for 98 s while it plays the movie after the first mission. Over direct IP a
+  game that quits is noticed at once.
 - Mods that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
   `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that replace
   `UIStrategyMapItem_Region`, `UIStrategyMapItem_POI`, `UIStrategyMapItem_BlackMarket`,

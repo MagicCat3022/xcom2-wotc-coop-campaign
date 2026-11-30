@@ -125,23 +125,51 @@ static function bool HostOpen(int Port, optional bool bSteam)
 
 // A save of a co-op campaign was loaded on this machine (Where: "the Avenger" from the HUD listener, "a mission"
 // from CoopTacticalRuleset's first unit actions after a load). Only the host saves, so this machine hosts:
-// open the server the way the "Host co-op" button does. Inside a mission there is no such button, and without
-// this the guests could never come back after the host loaded a mid-mission save. Not after a mission's own
-// close/reopen (those reopen by themselves) and not while a server is open.
+// open the server the way the "Host co-op" button does, or over Steam sockets when this game's last server was
+// a Steam one. Inside a mission there is no such button, and without this the guests could never come back after
+// the host loaded a mid-mission save. Not after a mission's own close/reopen (those reopen by themselves) and not
+// while a server is open or starting.
 static function HostLoadedGame(string Where)
 {
 	class'CoopDropWait'.static.Reset();    // waits of a game played before the load
 	if (!default.bAutoHostOnLoad || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
-		|| `XCOMNETMANAGER.HasServerConnection() || default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn)
+		|| `XCOMNETMANAGER.HasServerConnection() || default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn
+		|| class'CoopSteamJoin'.default.bStarting)
 	{
 		return;
 	}
-	`log("host: co-op campaign loaded on" @ Where $ ": hosting again",, 'CoopLink');
-	class'CoopMenu'.static.HostFromAvenger();
+	`log("host: co-op campaign loaded on" @ Where $ ": hosting again" $ (default.bHostSteam ? " over Steam" : ""),, 'CoopLink');
+	if (default.bHostSteam)
+	{
+		class'CoopMenu'.static.StartCoop();
+		class'CoopSteamJoin'.static.HostSteam(true);
+	}
+	else
+	{
+		class'CoopMenu'.static.HostFromAvenger();
+	}
 	if (Where == "a mission")
 	{
 		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
 	}
+}
+
+// The host switches its server between direct IP and Steam sockets (CoopMenu), with nobody connected: close the
+// server now, end the Steam session that goes with a Steam server, and drop a reopen that waits.
+static function HostClose()
+{
+	default.bReopenAfterReturn = false;
+	default.bCampaignWait = false;
+	if (default.bHostSteam)
+	{
+		class'CoopSteamJoin'.static.EndSession();
+	}
+	if (`XCOMNETMANAGER.HasServerConnection())
+	{
+		`XCOMNETMANAGER.Disconnect();
+		`XCOMNETMANAGER.ResetConnectionData();
+	}
+	`log("host: server closed to switch" @ (default.bHostSteam ? "from Steam sockets" : "from direct IP"),, 'CoopLink');
 }
 
 // X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
@@ -550,6 +578,22 @@ static function GuestJoined(int Slot)
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_JOINING, "the host took us back");
 	`log("guest: playing as player" @ Slot,, 'CoopLink');
 	class'CoopGuestMemory'.static.Remember(default.GuestHost, default.GuestPort, Slot, default.bGuestSteam);
+	if (default.bGuestSteam)
+	{
+		class'CoopSteamJoin'.static.GuestSendSteamId(Slot);
+	}
+}
+
+// Guest, a co-op Steam invite accepted (CoopSteamJoin): stop reconnecting to the old host and retrying a join; the
+// invite's join connects anew (GuestConnect).
+static function GuestStopTrying()
+{
+	if (default.bReconnecting || default.bJoinRetry)
+	{
+		`log("guest: a Steam invite came: stopped trying" @ default.GuestHost,, 'CoopLink');
+	}
+	default.bReconnecting = false;
+	default.bJoinRetry = false;
 }
 
 // ---------------------------------------------------------------- timer (CoopLinkTimer, every second)
@@ -560,6 +604,7 @@ static function Tick()
 	class'CoopRole'.static.DropStrangers();
 	class'CoopActivity'.static.Tick();
 	class'CoopRoster'.static.Tick();
+	class'CoopSteamJoin'.static.HostTick();
 	class'CoopGeoWatch'.static.HostTick();
 	if (class'CoopSession'.static.IsConnected())
 	{

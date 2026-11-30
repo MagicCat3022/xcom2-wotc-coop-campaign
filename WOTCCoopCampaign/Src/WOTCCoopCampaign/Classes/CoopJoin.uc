@@ -288,6 +288,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		class'CoopRole'.static.OnHere(RawParams);
 		return;
 	}
+	if (Command == "CoopSteamId")
+	{
+		class'CoopSteamJoin'.static.HostOnSteamId(RawParams);
+		return;
+	}
 	if (!default.bGateJoinOnMods)
 	{
 		return;

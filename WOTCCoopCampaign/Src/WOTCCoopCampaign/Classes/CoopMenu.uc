@@ -1,10 +1,12 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopMenu.uc
 //  PURPOSE: What the co-op buttons do (UIScreenListener_CoopMenu) and the status line.
-//           Host (Avenger HUD "Host co-op"): give the campaign its co-op object if it has none
-//             (two players, default squad split), then open the server: over Steam sockets with
-//             an invite overlay when bSteamInvites (CoopSteamJoin), else on CoopLink.DefaultPort
-//             for direct IP, and a dialog with the address friends join at (ShowHostAddress).
+//           Host (Avenger HUD "Host co-op", CoopHostButton): give the campaign its co-op object if it has none
+//             (two players, default squad split), open the server for direct IP on CoopLink.DefaultPort, and show
+//             the hosting dialog (CoopHostScreen): the addresses friends join at, and "Invite a Steam friend",
+//             which hosts over Steam sockets instead (CoopSteamJoin). One server runs at a time: either button
+//             switches the server only while nobody is connected (SteamButtonState). Once hosting, the HUD button
+//             reads "Host address" and opens the dialog again.
 //             Guests that join get the campaign and enter the Avenger by themselves.
 //           Join (main menu "JOIN CO-OP"): the hosts this player joined before (CoopJoinScreen), or, with none,
 //             a text dialog for the host's address ("1.2.3.4" or "1.2.3.4:7778"); then CoopLink.GuestConnect. Text
@@ -12,7 +14,6 @@
 //---------------------------------------------------------------------------------------
 class CoopMenu extends Object dependson(CoopGuestMemory);
 
-var string Address;    // the host dialog's "Copy address"
 var string Typed;      // the address dialog's text that was no address, for the dialog when it opens again
 
 static function bool IsHosting()
@@ -20,15 +21,41 @@ static function bool IsHosting()
 	return `XCOMNETMANAGER.HasServerConnection();
 }
 
+// Players on this host's server, or coming back to it after a mission (the server reopens a few seconds after
+// the Avenger loads); a connection that has not logged in yet counts too.
+static function int Players()
+{
+	return `XCOMNETMANAGER.Connections.Length
+		+ (class'CoopLink'.default.bReopenAfterReturn ? class'CoopLink'.default.MissionSlots.Length : 0);
+}
+
+// Host by direct IP ("Host co-op", the hosting dialog's "Host by address", @hostcoop, a load of a co-op save). A
+// server over Steam sockets with nobody connected closes first.
 static function HostFromAvenger()
+{
+	if (class'CoopRole'.static.IsGuest() || class'CoopSteamJoin'.default.bStarting)
+	{
+		return;
+	}
+	if (IsHosting())
+	{
+		if (!class'CoopLink'.default.bHostSteam || Players() > 0)
+		{
+			return;
+		}
+		class'CoopLink'.static.HostClose();
+	}
+	StartCoop();
+	`log("host: hosting for direct IP on port" @ class'CoopLink'.default.DefaultPort,, 'CoopMenu');
+	class'CoopLink'.static.HostOpen(class'CoopLink'.default.DefaultPort);
+}
+
+// The campaign becomes a co-op one, if it is not one yet.
+static function StartCoop()
 {
 	local XComGameState NewGameState;
 	local XComGameState_CoopCampaign Coop;
 
-	if (class'CoopRole'.static.IsGuest() || IsHosting())
-	{
-		return;
-	}
 	if (!class'CoopRole'.static.CoopActive())
 	{
 		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: start hosting");
@@ -38,16 +65,72 @@ static function HostFromAvenger()
 		`log("host: this campaign is now a co-op campaign:" @ Coop.Describe(),, 'CoopMenu');
 	}
 	class'CoopSaveTags'.static.NoteThisCampaign();
-	if (class'CoopSteamJoin'.default.bSteamInvites)
+}
+
+// What the hosting dialog's "Invite a Steam friend" does, from the facts a click depends on:
+//   'Hidden': Steam invites are off or Steam does not run;
+//   'Starting': a Steam session is starting: off until its server opens;
+//   'Switch': the server (or none) is for direct IP and nobody is connected: host over Steam sockets instead;
+//   'Invite': the server is over Steam sockets and nobody is connected: Steam's invite window again;
+//   'AddressBusy': players joined by address: off, since switching would drop them;
+//   'SteamFull': a friend joined over Steam: off, since the game's Steam lobby holds 2 members.
+static function name SteamButtonState(bool bSteamReady, bool bStarting, bool bSteamServer, int PlayerCount)
+{
+	if (!bSteamReady)
 	{
-		`log("host: hosting over Steam (invites)",, 'CoopMenu');
-		class'CoopSteamJoin'.static.HostSteam();
+		return 'Hidden';
 	}
-	else
+	if (bStarting)
 	{
-		`log("host: hosting for direct IP on port" @ class'CoopLink'.default.DefaultPort,, 'CoopMenu');
-		class'CoopLink'.static.HostOpen(class'CoopLink'.default.DefaultPort);
+		return 'Starting';
 	}
+	if (PlayerCount > 0)
+	{
+		return bSteamServer ? 'SteamFull' : 'AddressBusy';
+	}
+	return bSteamServer ? 'Invite' : 'Switch';
+}
+
+static function name CurrentSteamButtonState()
+{
+	return SteamButtonState(class'CoopSteamJoin'.default.bSteamInvites && class'CoopSteamJoin'.static.SteamReady(),
+		class'CoopSteamJoin'.default.bStarting, IsHosting() && class'CoopLink'.default.bHostSteam, Players());
+}
+
+// "Invite a Steam friend" on the hosting dialog.
+static function SteamFromAvenger()
+{
+	local name Button;
+
+	if (class'CoopRole'.static.IsGuest())
+	{
+		return;
+	}
+	Button = CurrentSteamButtonState();
+	`log("host: Steam button:" @ Button,, 'CoopMenu');
+	if (Button == 'Invite')
+	{
+		class'CoopSteamJoin'.static.ShowInvite();
+	}
+	else if (Button == 'Switch')
+	{
+		class'CoopLink'.static.HostClose();
+		StartCoop();
+		class'CoopSteamJoin'.static.HostSteam(false);
+	}
+}
+
+// The hosting dialog, unless it is open.
+static function OpenHostScreen()
+{
+	local XComPresentationLayerBase Pres;
+
+	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
+	if (Pres == none || Pres.ScreenStack.IsInStack(class'CoopHostScreen'))
+	{
+		return;
+	}
+	Pres.ScreenStack.Push(Pres.Spawn(class'CoopHostScreen', Pres));
 }
 
 static function OpenJoinDialog()
@@ -167,65 +250,6 @@ static function bool DecimalUpTo(string Text, int Max)
 		}
 	}
 	return int(Text) <= Max;
-}
-
-// After "Host co-op": the address friends join at. The game reads one address of this PC (LocalAddress), not its
-// public one (that needs a web request).
-static function ShowHostAddress()
-{
-	local TDialogueBoxData Data;
-	local CoopMenu Menu;
-	local string Here, Kind, Port, OnNetwork, OnTailscale;
-
-	if (`PRESBASE == none || class'CoopLink'.default.bHostSteam || !IsHosting())
-	{
-		return;
-	}
-	Here = LocalAddress();
-	Kind = AddressKind(Here);
-	Port = string(class'CoopLink'.default.HostPort);
-	Menu = new class'CoopMenu';
-	OnNetwork = "this PC's IPv4 address and port " $ Port;
-	OnTailscale = "this PC's 100.x address and port " $ Port;
-	if (Here != "")
-	{
-		Menu.Address = Here $ ":" $ Port;
-		Data.strAccept = "Copy address";
-		if (Kind == "tailscale")
-		{
-			OnTailscale = Menu.Address;
-		}
-		else if (Kind == "maybe virtual")
-		{
-			OnNetwork = Menu.Address $ ". It can belong to a virtual adapter (WSL, Hyper-V, Docker).";
-		}
-		else
-		{
-			OnNetwork = Menu.Address;
-		}
-	}
-	Data.eType = eDialog_Normal;
-	Data.strTitle = "Hosting co-op";
-	Data.strText = "Friends click Join co-op on the main menu and enter one of these addresses.\n\n"
-		$ "Same network: " $ OnNetwork $ "\n"
-		$ "Tailscale: " $ OnTailscale $ "\n"
-		$ "Internet: your public IP (search 'what is my IP') and port " $ Port $ ". Your router must forward UDP port "
-		$ Port $ " to this PC.\n\n"
-		$ "If friends on your network cannot connect, run ipconfig and use the IPv4 address of your Wi-Fi or Ethernet "
-		$ "adapter. The mod's README shows how to set up the port forward and Tailscale.";
-	Data.strCancel = "Close";
-	Data.fnCallback = Menu.OnHostDialog;
-	`PRESBASE.UIRaiseDialog(Data);
-	`log("host dialog: address" @ (Here != "" ? Here : "unknown") @ "(" $ Kind $ ") port" @ Port,, 'CoopMenu');
-}
-
-function OnHostDialog(Name eAction)
-{
-	if (eAction == 'eUIAction_Accept' && Address != "")
-	{
-		class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().CopyToClipboard(Address);
-		`log("host dialog: copied" @ Address,, 'CoopMenu');
-	}
 }
 
 // This PC's IPv4 address as the engine picks it (UE3's local host address: the first address of the PC's name), ""

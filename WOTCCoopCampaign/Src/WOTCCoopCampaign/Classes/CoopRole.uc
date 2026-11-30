@@ -10,10 +10,13 @@
 //---------------------------------------------------------------------------------------
 class CoopRole extends Object config(CoopCampaign);
 
-// A connection that has not logged in this long after the engine accepted it is no player's. A game that joins logs
-// in within 3 s: 0.01 to 2.7 s from accept to PlayerJoined in the lab's logs. Until then such a connection holds
-// merges and whole histories (CoopRoster.HoldMerges, CoopJoin.AllConnectionsApproved), and the engine sends it every
-// history piece: the limit keeps that short.
+// A connection that has not logged in after the host's game ran this many seconds since the engine accepted it is no
+// player's. A game that joins logs in within 3 s: 0.01 to 2.7 s from accept to PlayerJoined in the lab's logs. Until
+// then such a connection holds merges and whole histories (CoopRoster.HoldMerges, CoopJoin.AllConnectionsApproved),
+// and the engine sends it every history piece: the limit keeps that short. The seconds are host ticks (CoopLink.Tick,
+// one a second), not the clock: while the host's game blocks (the 98 s movie after the first mission, a map load) the
+// engine reads no login either, and a guest that connected just before it logs in after it (run
+// 20261130-090513-steamprobe_button: the login came 3.7 s after the movie).
 const LOGIN_SECONDS = 10;
 
 var config int LocalSlotOverride;   // -1 = from the connection
@@ -24,7 +27,7 @@ var config float RollCallSeconds;        // host: how long guests have to answer
 var config int RollToken;                // host: the roll call running (0 = none)
 var config array<int> RollReplies;
 var config float RollUntil;
-var config array<int> AcceptedAt;        // host: by engine connection index, when the engine accepted it (clock seconds)
+var config array<int> LoginTicks;        // host: by engine connection index, host ticks since the engine accepted it
 
 static function int LocalSlot()
 {
@@ -104,10 +107,10 @@ static function int LoginsPending()
 // Host (CoopJoin): the engine accepted a connection; it adds it at the end of its list.
 static function ConnectionAccepted(int ConnectionIdx)
 {
-	default.AcceptedAt.Length = `XCOMNETMANAGER.Connections.Length;
-	if (ConnectionIdx >= 0 && ConnectionIdx < default.AcceptedAt.Length)
+	default.LoginTicks.Length = `XCOMNETMANAGER.Connections.Length;
+	if (ConnectionIdx >= 0 && ConnectionIdx < default.LoginTicks.Length)
 	{
-		default.AcceptedAt[ConnectionIdx] = class'CoopMissionLoading'.static.ClockSeconds();
+		default.LoginTicks[ConnectionIdx] = 0;
 	}
 	class'CoopLinkTimer'.static.Ensure();    // DropStrangers
 }
@@ -115,38 +118,34 @@ static function ConnectionAccepted(int ConnectionIdx)
 // Host (CoopJoin): a connection closed; the engine removes its entry, and the later ones move up.
 static function ConnectionGone(int ConnectionIdx)
 {
-	if (ConnectionIdx >= 0 && ConnectionIdx < default.AcceptedAt.Length)
+	if (ConnectionIdx >= 0 && ConnectionIdx < default.LoginTicks.Length)
 	{
-		default.AcceptedAt.Remove(ConnectionIdx, 1);
+		default.LoginTicks.Remove(ConnectionIdx, 1);
 	}
 }
 
-// CoopLink.Tick, host: a connection that has not logged in LOGIN_SECONDS after its accept leaves the network manager's
-// list. The engine sends histories, merges and commands only to the connections in that list, and it calls the
-// connection delegates only for them: when it closes this one (its idle time-out, InitialConnectTimeout), it finds no
-// entry and calls none (XCom2.exe +0xdf0167). Its mirrors were kept at its accept (CoopMirrorKeeper).
+// CoopLink.Tick, host: a connection that has not logged in LOGIN_SECONDS ticks after its accept leaves the network
+// manager's list. The engine sends histories, merges and commands only to the connections in that list, and it calls
+// the connection delegates only for them: when it closes this one (its idle time-out, InitialConnectTimeout), it finds
+// no entry and calls none (XCom2.exe +0xdf0167). Its mirrors were kept at its accept (CoopMirrorKeeper).
 static function DropStrangers()
 {
 	local XComGameStateNetworkManager NetMgr;
-	local int i, Now;
+	local int i;
 
 	NetMgr = `XCOMNETMANAGER;
-	Now = class'CoopMissionLoading'.static.ClockSeconds();
-	for (i = Min(NetMgr.Connections.Length, default.AcceptedAt.Length) - 1; i >= 0; i--)
+	for (i = Min(NetMgr.Connections.Length, default.LoginTicks.Length) - 1; i >= 0; i--)
 	{
 		if (!IsStranger(i))
 		{
 			continue;
 		}
-		if (Now < default.AcceptedAt[i])
-		{
-			default.AcceptedAt[i] = Now;    // the clock passed midnight
-		}
-		if (Now - default.AcceptedAt[i] >= LOGIN_SECONDS)
+		default.LoginTicks[i]++;
+		if (default.LoginTicks[i] >= LOGIN_SECONDS)
 		{
 			NetMgr.Connections.Remove(i, 1);
-			default.AcceptedAt.Remove(i, 1);
-			`log("connection" @ i @ "never logged in within" @ LOGIN_SECONDS @ "s: dropped from the network manager's list",, 'CoopRole');
+			default.LoginTicks.Remove(i, 1);
+			`log("connection" @ i @ "never logged in within" @ LOGIN_SECONDS @ "s of the host's game: dropped from the network manager's list",, 'CoopRole');
 		}
 	}
 }
@@ -169,23 +168,33 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 }
 
 // Host: a connection closed. The host cannot tell which guest it was (commands carry no connection), so
-// it asks the others: "CoopRollCall"(token); each guest answers "CoopHere"(token, slot); a slot that did not
-// answer within RollCallSeconds is gone (CoopLink.Tick -> RollCallDone).
+// it asks the others (RollCall).
 static function ConnectionClosed(int ConnectionIdx)
+{
+	if (RollCall())
+	{
+		`log("a connection closed: roll call" @ default.RollToken,, 'CoopRole');
+	}
+}
+
+// Host: "CoopRollCall"(token); each guest answers "CoopHere"(token, slot); a slot that did not answer within
+// RollCallSeconds is gone (CoopLink.Tick -> RollCallDone). Callers: a closed connection, a guest's closed Steam
+// session (CoopSteamJoin.HostTick). False when no guest is connected.
+static function bool RollCall()
 {
 	local array<byte> Params;
 
 	if (default.ConnectedSlots.Length == 0)
 	{
-		return;
+		return false;
 	}
 	default.RollToken = 1 + Rand(1000000);
 	default.RollReplies.Length = 0;
 	default.RollUntil = class'CoopLink'.static.Now() + default.RollCallSeconds;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.RollToken, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopRollCall", Params);
-	`log("a connection closed: roll call" @ default.RollToken,, 'CoopRole');
 	class'CoopLinkTimer'.static.Ensure();
+	return true;
 }
 
 static function OnRollCall(array<byte> RawParams)
@@ -255,6 +264,7 @@ static function RollCallDone()
 		{
 			CoopTacticalRuleset(`TACTICALRULES).OnGuestDisconnected(Slot);
 		}
+		class'CoopSteamJoin'.static.HostGuestGone(Slot);
 	}
 }
 

@@ -13,6 +13,7 @@ var config int ClosedCount;    // ConnectionClosed events so far
 var config int LoadedCount;    // host: "CoopLoaded" commands so far (a guest finished loading a map)
 var config string PartnerFp;  // fingerprint from the partner's last @sendfp, until a @waitfp matches it
 var config int MarkCount;     // "CoopHistoryMark" commands so far (one per history batch the host released)
+var config string BlockMovie;  // @blockonaccept: the movie the next accepted connection's next frame blocks the game for
 
 static function Init()
 {
@@ -61,7 +62,16 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 
 function OnAcceptedConnection(int ConnectionIdx)
 {
+	local CoopHarness Harness;
+
 	`log("event AcceptedConnection idx=" $ ConnectionIdx @ "connections:" @ ConnectionNames(),, 'CoopHarness');
+	if (default.BlockMovie != "")
+	{
+		foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHarness', Harness)
+		{
+			Harness.SetTimer(0.01f, false, 'BlockForMovie');
+		}
+	}
 }
 
 // Each engine connection with the player name its login gave it (none: it has not logged in).
