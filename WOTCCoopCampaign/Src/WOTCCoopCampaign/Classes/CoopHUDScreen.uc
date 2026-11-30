@@ -561,6 +561,13 @@ static function string ToastShown(Actor AnyActor)
 	return "";
 }
 
+// A base-game UI sound event, such as "Play_MenuSelect". The log line is what the lab tests see of it.
+static function PlayUISound(string Event)
+{
+	`SOUNDMGR.PlaySoundEvent(Event);
+	`log("sound:" @ Event,, 'CoopHUD');
+}
+
 defaultproperties
 {
 	InputState = eInputState_None;
