@@ -1,0 +1,7 @@
+# copied from lab run 20261130-153153-test_follow-y5xczdvh/Launch-A.log lines 1395-1400: the first script warnings from a CoopFollow class
+[0121.35] ScriptWarning: Accessed None 'Screen'
+	CoopFollowArmory WOTCCoopCampaign.Default__CoopFollowArmory
+	Function WOTCCoopCampaign.CoopFollowArmory:Read:0754
+[0121.35] ScriptWarning: Accessed None
+	CoopFollowArmory WOTCCoopCampaign.Default__CoopFollowArmory
+	Function WOTCCoopCampaign.CoopFollowArmory:Read:0768
