@@ -80,4 +80,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_NoAnswerAfter20s')
 	Tests.Add(class'CoopTest_LoadingStopLabel')
 	Tests.Add(class'CoopTest_SquadSlotLine')
+	Tests.Add(class'CoopTest_DifficultyInFingerprint')
 }
