@@ -398,8 +398,9 @@ def test_failed_holder_step_is_reported():
     assert found == ["A: CoopFollow: fdrive: fselect 13 failed: no soldier 13"]
 
 
-# shot_problems (test_follow): follow-shots-A.log and follow-shots-B.log hold the "shot:" lines of the four shots both
-# copies took in run 20261130-153153, whose images show the same screens, rows and soldier.
+# shot_problems (test_follow): follow-shots-A.log and follow-shots-B.log hold the "shot:" lines of the six shots both
+# copies took in run 20261130-164740, whose images show the same screens, rows, soldier and room parts. B shows the
+# follow bar with the host's long name cut, and the Control box without its Ask and Chat buttons.
 def test_follower_shots_that_match_the_holder_have_no_problems():
     # the research list, the Armory screens and the build list sit in the 3D movie. break: look for the screen in the
     # 2D movie only
@@ -418,6 +419,6 @@ def test_follower_shot_of_another_row_is_reported():
 def test_follower_shot_without_stop_following_is_reported():
     # B's bar on the build list has no Stop following button. break: check only the bar's text
     follower = excerpt("follow-shots-B.log").replace(
-        "[0281.42] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following\r\n", "")
+        "[0289.89] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following\r\n", "")
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
         "B: its shot on UIInventory_BuildItems does not draw 'drawn CoopFollowStop on CoopHUDScreen: Stop following'"]
