@@ -1,16 +1,20 @@
 [CoopEditGate]
-m_strWaitTitle="Partner has control"
-m_strWaitText="Waiting for your partner to hand over control of the campaign..."
+m_strWaitTitle="%NAME has control"
+m_strWaitText="Waiting for %NAME to hand over control..."
 m_strCancel="Cancel"
 
 [CoopBatonPanel]
 m_strYou="Control: you"
-m_strYouAsked="Partner asks for control - close the screen to hand it over"
-m_strPartner="Control: partner"
-m_strArriving="Control is being handed to you..."
-m_strPartnerBusy="Partner is busy - control comes once they leave their screen"
+m_strYouAsked="%NAME takes control when you close this screen"
+m_strPartner="Control: %NAME"
+m_strArriving="%NAME hands you control..."
+m_strPartnerBusy="%NAME hands over control after closing their screen"
 m_strAsk="Ask for control"
 m_strAsked="Asked..."
+m_strTake="Take control"
+m_strTaking="Taking control..."
+m_strChat="Chat"
+m_strAnother="another player"
 
 [CoopSaveGate]
 m_strHostSaves="In co-op only the host saves the campaign"

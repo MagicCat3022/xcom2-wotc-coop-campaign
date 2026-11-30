@@ -222,21 +222,25 @@ also has CoopSync (<code>tools/coopsync</code>), a Python script that sets your 
 <h2 id="avenger">4. On the Avenger together</h2>
 
 <h3>Who is playing</h3>
-<p>The <span class="ui">CO-OP PLAYERS</span> panel lists every player: slot, Steam name, connection state, and what
-the player does on the Avenger. Toasts at the top say when a player joins, leaves or comes back.</p>
+<p>The <span class="ui">CO-OP PLAYERS</span> panel lists every player: slot, Steam name, connection state, what the
+player does on the Avenger, and who has control. It shows on the Avenger, the Geoscape and the main menu, and hides
+while another screen is open. The <span class="ui">Players</span> button above it hides and shows it, and the game
+keeps your choice. Toasts at the top say when a player joins, leaves or comes back.</p>
 <figure>
-  <img src="img/avenger-players.png" width="1280" height="720" alt="The guest's Avenger with the CO-OP PLAYERS panel and the Control line">
+  <img src="img/avenger-players.png" width="1280" height="720" alt="The guest's Avenger with the CO-OP PLAYERS panel and the Control box">
   <figcaption>The guest's Avenger right after the join.</figcaption>
 </figure>
 
 <h3>Control of the Avenger</h3>
-<p>One player at a time has control of the Avenger. The host has it at the start. The line at the top says who has
-it: <span class="ui">Control: you</span> or <span class="ui">Control: partner</span>. You need control to change the
-campaign: research, building, staff, the Black Market, covert actions, the Resistance Ring.</p>
+<p>One player at a time has control of the Avenger. The host has it at the start. The Control box at the top right
+says who has it: <span class="ui">Control: you</span> or <span class="ui">Control:</span> and the player's name. You
+need control to change the campaign: research, building, staff, the Black Market, covert actions, the Resistance
+Ring.</p>
 <p>Without control, a screen that changes the campaign asks the player with control, and a dialog covers the screen
-until the answer comes. <span class="ui">Ask for control</span> asks the same way.</p>
+until the answer comes. <span class="ui">Ask for control</span> asks the same way. When control arrives, the toast
+<span class="ui">You have control</span> says so.</p>
 <figure>
-  <img src="img/baton-asking.png" width="1280" height="720" alt="The guest's research screen covered by the dialog Partner has control, waiting for an answer">
+  <img src="img/baton-asking.png" width="1280" height="720" alt="The guest's research screen covered by the dialog that the host has control, waiting for an answer">
   <figcaption>The guest opened research without control.</figcaption>
 </figure>
 <p>The player with control sees <span class="ui">Hand over control?</span>.</p>
@@ -257,10 +261,11 @@ hand-over waits until you close it.</p>
   <img src="img/baton-mine.png" width="1280" height="720" alt="The guest's research screen with Control: you">
   <figcaption>The host handed control over. The guest chooses research.</figcaption>
 </figure>
-<p>The host can take control back at any time and gets no question. A guest with a screen open sees that the host
-asks.</p>
+<p>The host's button reads <span class="ui">Take control</span>: the host takes control back at any time and gets no
+question. While a guest has a screen open, the guest's Control box says that the host takes control when the screen
+closes, and the host's box says that the guest hands over control after closing their screen.</p>
 <figure>
-  <img src="img/baton-requested.png" width="1280" height="720" alt="The guest's screen with the line Partner asks for control - close the screen to hand it over">
+  <img src="img/baton-requested.png" width="1280" height="720" alt="The guest's screen with the line: the host takes control when you close this screen">
   <figcaption>The host takes control back while the guest's research screen is open.</figcaption>
 </figure>
 <div class="do">
@@ -279,7 +284,7 @@ control asks for control first. The action runs once control arrives.</p>
 </figure>
 
 <h3>Chat</h3>
-<p>Click <span class="ui">Chat</span> at the top right of the Avenger, type a line of up to 120 characters, and
+<p>Click <span class="ui">Chat</span> in the Control box at the top right of the Avenger, type a line of up to 120 characters, and
 press Enter. Every player sees the line with the sender's slot.</p>
 <figure>
   <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat input box">
@@ -310,7 +315,7 @@ colour.</p>
 <p>After each change on the Avenger, the games compare their campaigns. When a guest's campaign differs from the
 host's, the host's game sends its whole campaign again. The host's campaign wins.</p>
 <figure>
-  <img src="img/resync-host.png" width="1280" height="720" alt="The host's Avenger with the toast: A player is out of sync: sending the campaign again">
+  <img src="img/resync-host.png" width="1280" height="720" alt="The host's Avenger with the toast: Your game sends the guest the campaign again">
   <figcaption>The host's game sends the campaign again.</figcaption>
 </figure>
 <figure>

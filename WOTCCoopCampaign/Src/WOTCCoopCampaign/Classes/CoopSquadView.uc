@@ -81,7 +81,8 @@ static function HostTick()
 		Owner = "";
 		if (Slot >= 0)
 		{
-			Owner = "  [" $ class'CoopRoster'.static.SlotLabel(Slot) $ "]";
+			Owner = "  <font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'>"
+				$ Repl(class'CoopRoster'.static.DisplayName(Slot), "|", "/") $ "</font>";
 		}
 		S $= "|" $ (i + 1) $ ". " $ Repl(Unit.GetName(eNameType_RankFull), "|", "/") $ Owner;
 	}
