@@ -4,13 +4,15 @@
 //           input dialog (UIInputDialog); each line shows as a notice (Notify), "<name>: text" in the
 //           player's colour, and in the log; a line from another player plays the game's small-menu sound.
 //           With 3-4 players the host forwards a guest's line to the other guests.
-//           Opened from the Chat button in the Control box (CoopBatonPanel) or, in a mission, the key H
-//           (XComInput.ini), which runs the console command CoopChat (CoopTacticalController).
+//           Opened from the Chat button in the Control box (CoopBatonPanel), the follow bar's Chat button
+//           (CoopFollowBar) or, in a mission, the key H (XComInput.ini), which runs the console command CoopChat
+//           (CoopTacticalController).
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopChat extends Object config(CoopCampaign);
 
 const MAX_CHARS = 120;
+const INPUT_TITLE = "Co-op chat";
 
 var config bool bInited;   // config only so the default may be written
 
@@ -37,11 +39,24 @@ static function OpenInput()
 	{
 		return;
 	}
-	Data.strTitle = "Co-op chat";
+	Data.strTitle = INPUT_TITLE;
 	Data.iMaxChars = MAX_CHARS;
 	Data.DialogType = eDialogType_SingleLine;
 	Data.fnCallbackAccepted = OnTextAccepted;
 	Pres.UIInputDialog(Data);
+}
+
+// The chat's text input dialog on Stack; none while it is not open.
+static function UIInputDialogue InputScreen(UIScreenStack Stack)
+{
+	local UIInputDialogue Input;
+
+	Input = UIInputDialogue(Stack.GetFirstInstanceOf(class'UIInputDialogue'));
+	if (Input != none && Input.m_kData.strTitle == INPUT_TITLE)
+	{
+		return Input;
+	}
+	return none;
 }
 
 static function OnTextAccepted(string Text)

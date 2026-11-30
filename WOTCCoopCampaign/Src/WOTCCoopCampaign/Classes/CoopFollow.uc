@@ -10,7 +10,8 @@
 //           here (CoopSession.AppliedBatch), so a screen never shows a state this copy does not have yet.
 //           The follower (Start, Stop) brings the screens it opened (Shown) in step with the latest chain (Plan,
 //           NextChange), redraws them after each merge (Merged), keeps every screen of its stack from taking input
-//           (Lock), and turns the camera to the holder's room when no mirrored room screen does (CameraTick).
+//           (Lock) except the chat's text input, and turns the camera to the holder's room when no mirrored room
+//           screen does (CameraTick).
 //           Screens pushed while the follower opens or selects are mirrored (IsMirrored): CoopEditGate does not
 //           count them as edits. CoopFollowBar's timer drives both sides.
 //           A plain Object; the state lives in class defaults (they survive map changes).
@@ -247,8 +248,31 @@ static function int Want()
 static function bool Skipped(UIScreen Screen)
 {
 	return Screen.IsA('UIAvengerHUD') || Screen.IsA('UIFacilityGrid') || Screen.IsA('UIEventNotices') || Screen.IsA('UIMouseGuard')
-		|| Screen.IsA('UIRedScreen') || Screen.IsA('UITooltipMgr') || Screen.IsA('UIDialogueBox') || Screen.IsA('UIProgressDialogue')
-		|| Screen.IsA('UIMultiplayerDisconnectPopup') || IsOwnScreen(Screen);
+		|| KeptOnTop(Screen) || IsOwnScreen(Screen);
+}
+
+// UIScreenStack.ForceStackOrder keeps these screens above every screen pushed after them: a dialog box, a
+// script-warning red screen and the like.
+static function bool KeptOnTop(UIScreen Screen)
+{
+	return Screen.IsA('UIRedScreen') || Screen.IsA('UITooltipMgr') || Screen.IsA('UIDialogueBox') || Screen.IsA('UIProgressDialogue')
+		|| Screen.IsA('UIMultiplayerDisconnectPopup');
+}
+
+// The screen that gets the stack's focus without the screens kept on top: the top one of the others, mouse guards
+// left out. None for an empty stack.
+static function UIScreen FocusScreen(UIScreenStack Stack)
+{
+	local UIScreen Screen;
+
+	foreach Stack.Screens(Screen)
+	{
+		if (Screen != none && !KeptOnTop(Screen) && !Screen.IsA('UIMouseGuard'))
+		{
+			return Screen;
+		}
+	}
+	return none;
 }
 
 static function bool IsOwnScreen(UIScreen Screen)
@@ -341,12 +365,20 @@ static function bool IsFollowing()
 
 static function Start(int Slot)
 {
+	local UIScreenStack Stack;
+
 	if (default.bFollowing)
 	{
 		return;
 	}
 	Init();
 	ForgetLock();
+	// the flags Unlock gives back are the ones from before the first mirrored screen took the focus
+	Stack = FollowStack();
+	if (Stack != none)
+	{
+		Lock(Stack);
+	}
 	default.bFollowing = true;
 	default.FollowSlot = Slot;
 	default.Shown.Length = 0;
@@ -425,10 +457,10 @@ static function StopFollowing(string Why, optional bool bToast)
 	}
 }
 
-// The bar's "Take control": as CoopBatonPanel's "Ask for control", once the mirrored screens are closed.
+// The bar's control button: as CoopBatonPanel's ask button. Following goes on until control arrives (StopWhy), so
+// after a No the player still follows.
 static function TakeControl()
 {
-	StopFollowing("taking control");
 	class'CoopSession'.static.RequestBaton();
 }
 
@@ -511,7 +543,8 @@ static function FollowerTick()
 	}
 	DropClosed(Stack);
 	Redraw(Stack);
-	for (Steps = 0; Steps < MAX_STEPS; Steps++)
+	// while the chat's text input is open, no mirrored screen opens over it
+	for (Steps = 0; Steps < MAX_STEPS && class'CoopChat'.static.InputScreen(Stack) == none; Steps++)
 	{
 		Change = NextChange(Index);
 		if (Change == 'Wait')
@@ -697,21 +730,39 @@ static function CloseFrom(UIScreenStack Stack, int Index)
 	}
 }
 
+// UIScreenStack.Push takes the focus from the stack's top screen. While a screen kept on top (KeptOnTop) is the top
+// screen, it loses the focus instead, and the screen under the new one keeps it and the parts it hides without it (a
+// room's header, staff slots and Upgrade button: UIFacility.OnLoseFocus). That screen loses the focus here first, as
+// Push takes it from the top screen before the new one initialises.
 static function OpenEntry(UIScreenStack Stack, int Index)
 {
 	local array<FollowEntry> Wanted;
 	local array<name> Before, After;
 	local FollowEntry Entry;
-	local UIScreen Screen;
+	local UIScreen Screen, Covered;
 
 	Wanted = WantedChain();
 	Entry = Wanted[Index];
 	Before = StackNames(Stack);
+	if (Stack.Screens.Length > 0 && Stack.Screens[0] != none && KeptOnTop(Stack.Screens[0]))
+	{
+		Covered = FocusScreen(Stack);
+	}
+	if (Covered != none)
+	{
+		LoseFocus(Stack, Covered);
+	}
 	default.bOpening = true;
 	Screen = class'CoopFollowScreens'.static.Open(Entry);
 	default.bOpening = false;
 	After = StackNames(Stack);
 	RecordPushed(Before, After);
+	if (Covered != none && FocusScreen(Stack) == Covered)
+	{
+		// nothing opened over it
+		Covered.OnReceiveFocus();
+		Covered.SignalOnReceiveFocus();
+	}
 	if (Screen == none)
 	{
 		`log("follow: could not open" @ EntryString(Entry),, 'CoopFollow');
@@ -725,6 +776,21 @@ static function OpenEntry(UIScreenStack Stack, int Index)
 	}
 	default.Shown.AddItem(Entry);
 	default.ShownNames.AddItem(Screen.Name);
+}
+
+// What UIScreenStack.Push does to its top screen: the screen loses the focus, and so does a mouse guard under it.
+static function LoseFocus(UIScreenStack Stack, UIScreen Screen)
+{
+	local int i;
+
+	Screen.OnLoseFocus();
+	Screen.SignalOnLoseFocus();
+	i = Stack.Screens.Find(Screen) + 1;
+	if (i < Stack.Screens.Length && UIMouseGuard(Stack.Screens[i]) != none)
+	{
+		Stack.Screens[i].OnLoseFocus();
+		Stack.Screens[i].SignalOnLoseFocus();
+	}
 }
 
 // Selects the wanted entry Index on its shown screen; closes the screens from there up when the screen cannot.
@@ -810,21 +876,24 @@ static function CameraTick(UIScreenStack Stack)
 	default.CameraRoom = Room;
 }
 
-// Every screen of the stack but the mod's own loses the focus and the mouse, and the stack takes no input. Runs each
-// tick: screens the game or the mirrored screens push get locked too.
+// Every screen of the stack but the mod's own and the chat's text input loses the focus and the mouse (the first
+// flags of each are kept for Unlock), and the stack takes no input. While the chat's text input has the focus
+// (FocusScreen), the stack takes input: the text input consumes every key there. Runs each tick: screens the game or
+// the mirrored screens push get locked too.
 static function Lock(UIScreenStack Stack)
 {
-	local UIScreen Screen;
+	local UIScreen Screen, Chat;
 
 	if (!default.bGateSaved)
 	{
 		default.bGateSaved = true;
 		default.bGateWas = Stack.IsInputBlocked;
 	}
-	Stack.IsInputBlocked = true;
+	Chat = class'CoopChat'.static.InputScreen(Stack);
+	Stack.IsInputBlocked = Chat == none || FocusScreen(Stack) != Chat;
 	foreach Stack.Screens(Screen)
 	{
-		if (Screen == none || IsOwnScreen(Screen))
+		if (Screen == none || Screen == Chat || IsOwnScreen(Screen))
 		{
 			continue;
 		}
@@ -838,17 +907,21 @@ static function Lock(UIScreenStack Stack)
 	}
 }
 
+// Each locked screen gets back the flags it had before the lock. The top screen also gets the focus: the stack's
+// last Pop gave it the focus (UIScreenStack.Pop), and Lock took it again. Its first flags can be older than that,
+// for example when a dialog held the focus as following started.
 static function Unlock(UIScreenStack Stack)
 {
-	local UIScreen Screen;
+	local UIScreen Screen, Top;
 	local int i;
 
+	Top = Stack.GetCurrentScreen();
 	foreach Stack.Screens(Screen)
 	{
 		i = Screen != none ? default.LockNames.Find(Screen.Name) : INDEX_NONE;
 		if (i != INDEX_NONE)
 		{
-			Screen.bIsFocused = (default.LockFlags[i] & 1) != 0;
+			Screen.bIsFocused = Screen == Top || (default.LockFlags[i] & 1) != 0;
 			Screen.bProcessMouseEventsIfNotFocused = (default.LockFlags[i] & 2) != 0;
 		}
 	}

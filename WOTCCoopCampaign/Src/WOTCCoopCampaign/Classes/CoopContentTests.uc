@@ -1048,16 +1048,19 @@ static function LogDrawn()
 	}
 	LogDrawnControls();
 	LogDrawnSelection();
+	LogDrawnRoom();
 }
 
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
-// input dialog's title and the text it opened with (InputTitle, InputText), and each disabled list item drawn
-// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game").
+// input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
+// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game") and whether the follow bar's text and buttons
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
 	local UIInputDialogue Input;
 	local UIListItemString Item;
+	local CoopFollowBar Bar;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
 	{
@@ -1079,6 +1082,13 @@ static function LogDrawnControls()
 		if (Item.bDisabled && Drawn(Item))
 		{
 			LogText('DisabledItem', Item.Screen, PlainText(Item.Text));
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopFollowBar', Bar)
+	{
+		if (Drawn(Bar))
+		{
+			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
 		}
 	}
 }
@@ -1107,6 +1117,38 @@ static function LogDrawnSelection()
 		if (Armory.Header != none && Armory.GetUnit() != none && Drawn(Armory.Header))
 		{
 			LogText('SoldierHeader', Armory, Armory.GetUnit().GetName(eNameType_FullNick));
+		}
+	}
+}
+
+// What a screenshot shows of a facility room's own parts, which UIFacility hides when the room loses the focus: the
+// Avenger HUD's room header (FacilityHeader: "shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / LABORATORY"),
+// and the room's staff slots (StaffSlots: their title and count) and Upgrade button (UpgradeButton: its label).
+static function LogDrawnRoom()
+{
+	local XComHQPresentationLayer HQPres;
+	local UIX2ScreenHeader Header;
+	local UIFacility Room;
+
+	HQPres = XComHQPresentationLayer(XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres);
+	if (HQPres == none)
+	{
+		return;
+	}
+	Header = HQPres.m_kAvengerHUD != none ? HQPres.m_kAvengerHUD.FacilityHeader : none;
+	if (Header != none && Drawn(Header))
+	{
+		LogText('FacilityHeader', HQPres.m_kAvengerHUD, PlainText(Header.LocationField) @ "/" @ PlainText(Header.RoomField));
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIFacility', Room)
+	{
+		if (Room.m_kStaffSlotContainer != none && Drawn(Room.m_kStaffSlotContainer))
+		{
+			LogText('StaffSlots', Room, PlainText(Room.m_kStaffSlotContainer.Title) @ "/" @ Room.m_kStaffSlotContainer.StaffSlots.Length @ "slots");
+		}
+		if (Room.UpgradeButton != none && Drawn(Room.UpgradeButton))
+		{
+			LogText('UpgradeButton', Room, PlainText(Room.UpgradeButton.Text));
 		}
 	}
 }

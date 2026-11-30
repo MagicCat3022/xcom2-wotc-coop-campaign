@@ -2,7 +2,8 @@
 //  FILE:    CoopBatonPanel.uc
 //  PURPOSE: The Control box on the Avenger HUD (top right, under the resource bar): who holds the co-op baton
 //           (control of the Avenger), the button that asks for it ("Take control" on the host, whose request is
-//           forced) and the Chat button. The box is as wide as its text and buttons.
+//           forced) and the Chat button. While this player follows another one, both buttons hide: the follow bar
+//           (CoopFollowBar) has its own. The box is as wide as its text and buttons.
 //           Added to UIAvengerHUD by CoopEditGate; polls CoopSession twice a second and stays hidden while no
 //           partner is connected.
 //---------------------------------------------------------------------------------------
@@ -88,11 +89,18 @@ static function string ControlText()
 	return Repl(default.m_strPartner, "%NAME", HolderName());
 }
 
-// The ask button shows while another player holds control and has not answered a request yet.
-static function bool AskShown()
+// Another player holds control and has not answered a request yet: a request can go out.
+static function bool CanAsk()
 {
 	return !class'CoopSession'.default.bHasBaton && !class'CoopSession'.default.bGrantPending
 		&& !class'CoopSession'.default.bRequestQueued;
+}
+
+// The ask button shows while a request can go out and this player follows nobody: a follower's game screens take no
+// clicks (CoopFollow.Lock), so the follow bar has the button then.
+static function bool AskShown()
+{
+	return CanAsk() && !class'CoopFollow'.static.IsFollowing();
 }
 
 // The ask button's label: the host takes control, a guest asks for it.
@@ -108,7 +116,7 @@ static function string AskText()
 simulated function Refresh()
 {
 	local string Text;
-	local bool bButton;
+	local bool bButton, bChat;
 
 	if (!class'CoopSession'.static.IsConnected())
 	{
@@ -126,14 +134,17 @@ simulated function Refresh()
 	Show();
 	Text = ControlText();
 	bButton = AskShown();
+	// a follower's Chat button sits on the follow bar
+	bChat = !class'CoopFollow'.static.IsFollowing();
 	if (bButton)
 	{
 		AskButton.SetText(AskText());
 		AskButton.SetDisabled(class'CoopSession'.default.bRequestSent);
 	}
-	if (bButton != AskButton.bIsVisible)
+	if (bButton != AskButton.bIsVisible || bChat != ChatButton.bIsVisible)
 	{
 		AskButton.SetVisible(bButton);
+		ChatButton.SetVisible(bChat);
 		Layout();
 	}
 	if (Text != Label.Text)
@@ -149,19 +160,25 @@ static function bool HiddenOver(UIScreenStack Stack)
 	return class'CoopMissionLoading'.default.bActive || UIPauseMenu(class'CoopMissionLoading'.static.TopScreen(Stack)) != none;
 }
 
-// Text, then the ask button when it shows, then Chat; the box ends after the last one.
+// Text, then the ask button and Chat when they show; the box ends after the last one.
 simulated function Layout()
 {
 	local float X;
 
-	X = Pad + (Label.TextSizeRealized ? Label.Width : 0.0) + Gap;
+	X = Pad + (Label.TextSizeRealized ? Label.Width : 0.0);
 	if (AskButton.bIsVisible)
 	{
+		X += Gap;
 		AskButton.SetPosition(X, ButtonY);
-		X += AskButton.Width + Gap;
+		X += AskButton.Width;
 	}
-	ChatButton.SetPosition(X, ButtonY);
-	X += ChatButton.Width + Pad;
+	if (ChatButton.bIsVisible)
+	{
+		X += Gap;
+		ChatButton.SetPosition(X, ButtonY);
+		X += ChatButton.Width;
+	}
+	X += Pad;
 	BG.SetSize(X, PanelHeight);
 	SetPosition(-X - EdgeGap, PanelY);
 }

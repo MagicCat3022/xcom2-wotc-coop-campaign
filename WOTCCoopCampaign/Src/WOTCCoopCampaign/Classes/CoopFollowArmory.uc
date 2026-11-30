@@ -125,7 +125,7 @@ static function bool Read(UIScreen Screen, out CoopFollow.FollowEntry Entry)
 			}
 		}
 	}
-	else
+	else if (UIInventory_Implants(Screen) != none)
 	{
 		Implant = UIInventory_ListItem(UIInventory_Implants(Screen).List.GetSelectedItem());
 		if (Implant != none)
