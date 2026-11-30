@@ -225,7 +225,8 @@ static function LogTowers()
 			}
 		}
 	}
-	`log("towers actors=" $ Tiles.Length @ "unbound=" $ Unbound @ "stale=" $ Stale @ "ids=" $ Ids @ "states=" $ States,, 'CoopTacSteps');
+	`log("towers actors=" $ Tiles.Length @ "unbound=" $ Unbound @ "stale=" $ Stale @ "ids=" $ Ids @ "states=" $ States
+		@ "seed=" $ XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData')).iLevelSeed,, 'CoopTacSteps');
 }
 
 function ArmInterrupt(string Source, string Target)

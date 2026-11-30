@@ -107,6 +107,12 @@ static function bool Run(string Cmd)
 		// .GenerateMission). MAP must suit the mission's type.
 		ForcePlot(Mid(Cmd, 10));
 	}
+	else if (Left(Cmd, 10) ~= "forceseed ")
+	{
+		// "@forceseed N" (strategy, after @spawnmission): the newest mission site's map is generated from level seed N
+		// (XComParcelManager.GenerateMap seeds the game's random numbers with it)
+		ForceSeed(int(Mid(Cmd, 10)));
+	}
 	else if (Left(Cmd, 12) ~= "forceparcel ")
 	{
 		// "@forceparcel MAP" (strategy, before the launch): the next map's layout tries parcel MAP first in every
@@ -170,13 +176,7 @@ static function ForcePlot(string MapName)
 
 	ParcelMgr = `PARCELMGR;
 	Index = ParcelMgr.arrPlots.Find('MapName', MapName);
-	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
-	{
-		if (Newest == none || Mission.ObjectID > Newest.ObjectID)
-		{
-			Newest = Mission;
-		}
-	}
+	Newest = NewestMission();
 	if (Index == INDEX_NONE || Newest == none)
 	{
 		`log("forceplot: plot found=" $ class'CoopHarness'.static.BoolStr(Index != INDEX_NONE) @ "mission site found="
@@ -209,6 +209,38 @@ static function ForcePlot(string MapName)
 	{
 		Mission.GeneratedMission.Biome = ParcelMgr.GetBiomeDefinition(Mission.GeneratedMission.Plot.ValidBiomes[0]);
 	}
+	`GAMERULES.SubmitGameState(NewGameState);
+}
+
+static function XComGameState_MissionSite NewestMission()
+{
+	local XComGameState_MissionSite Mission, Newest;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
+	{
+		if (Newest == none || Mission.ObjectID > Newest.ObjectID)
+		{
+			Newest = Mission;
+		}
+	}
+	return Newest;
+}
+
+static function ForceSeed(int Seed)
+{
+	local XComGameState NewGameState;
+	local XComGameState_MissionSite Mission;
+
+	Mission = NewestMission();
+	if (Mission == none)
+	{
+		`log("forceseed: no mission site",, 'CoopEndgame');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopTest: force level seed");
+	Mission = XComGameState_MissionSite(NewGameState.ModifyStateObject(class'XComGameState_MissionSite', Mission.ObjectID));
+	`log("forceseed" @ Seed @ "mission=" $ Mission.ObjectID @ "was=" $ Mission.GeneratedMission.LevelSeed,, 'CoopEndgame');
+	Mission.GeneratedMission.LevelSeed = Seed;
 	`GAMERULES.SubmitGameState(NewGameState);
 }
 
