@@ -39,7 +39,8 @@ simulated function CoopBatonPanel InitBatonPanel()
 	BG = Spawn(class'UIBGBox', self);
 	BG.InitBG('CoopBatonBG', 0, 0, 200, PanelHeight);
 	Label = Spawn(class'UIText', self);
-	Label.InitText('CoopBatonLabel',,, Layout);
+	Label.InitText('CoopBatonLabel');
+	Label.OnTextSizeRealized = Layout;    // InitText keeps a delegate only with a first text
 	Label.SetPosition(Pad, 6);
 	AskButton = Spawn(class'UIButton', self);
 	AskButton.InitButton('CoopBatonAsk', m_strAsk, OnAskClicked);
