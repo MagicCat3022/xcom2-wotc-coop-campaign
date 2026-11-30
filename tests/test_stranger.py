@@ -5,7 +5,7 @@ request and closes later."""
 from coopkit.runner import Scenario
 from tests.test_lategame import grown_host
 from tests.test_mission import LAUNCH, SQUAD
-from tests.test_strategy import GUEST
+from tests.test_strategy import GUEST, HOST
 
 # A handoff's partial history grows with the campaign: 111 pieces in a new campaign (one batch, sent without the
 # pacer), 950 with a 12 MB one (lategame_soak 2026-11-29). 8 MB makes it two batches, so the pacer runs the transfer.
@@ -36,3 +36,19 @@ def test_stranger_handoff(play):
         "B": ["turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0"],
     }, forbid={"A": ["history transfer dropped", "a connection closed: roll call"]},
         also=[] if left == 1 else [f"A: \"the partner left\" {left} times, not once"])
+
+
+def test_login_after_block(play):
+    # A guest reconnects right before the host's game blocks: the host's movie after the first mission blocks it for
+    # 98 s, here a 19 s movie (@blockonaccept) does, and the host's co-op tick runs before the engine reads the login,
+    # as over Steam (run 20261130-090513-steamprobe_button: the host dropped the guest as a stranger, and it stalled
+    # on its loading screen). The login limit counts the seconds the host's game ran: the host keeps the connection,
+    # and the guest loads the Avenger again.
+    result = play(Scenario({
+        "A": HOST + ["1|@blockonaccept CIN_TP_PostIntro", "1|@waitguests 0", "1|@waitloaded 2", "1|@sendfp",
+                     "1|@histinfo"],
+        "B": GUEST + ["2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
+    }))
+    result.check({"B": ["in sync"]}, forbid={"A": ["never logged in within"]},
+                 match={"A": [r"blockonaccept: the game blocked (1[5-9]|[2-9]\d) s for CIN_TP_PostIntro; connections: "
+                              r"0=''"]})

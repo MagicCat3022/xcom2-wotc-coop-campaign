@@ -454,6 +454,13 @@ function RunHarnessCommand(string Cmd)
 	{
 		Connect(Mid(Cmd, 8));
 	}
+	else if (Left(Cmd, 14) ~= "blockonaccept ")
+	{
+		// "@blockonaccept CIN_TP_PostIntro": the frame after the engine accepts the next connection, the game blocks
+		// while it plays this movie (BlockForMovie)
+		class'CoopHarnessNet'.default.BlockMovie = Mid(Cmd, 14);
+		`log("blockonaccept: the next accepted connection blocks the game for" @ Mid(Cmd, 14),, 'CoopHarness');
+	}
 	else if (Cmd ~= "ping")
 	{
 		class'CoopHarnessNet'.static.SendCommand("CoopPing");
@@ -1838,6 +1845,27 @@ function LogObjectRange(string Args)
 		Obj = `XCOMHISTORY.GetGameStateForObjectID(ID);
 		`log("obj" @ ID @ (Obj == none ? "none" : string(Obj.Class.Name)),, 'CoopHarness');
 	}
+}
+
+// @blockonaccept: the game blocks while it plays the movie, as UIPlayMovie blocks it for a narrative movie (the host's
+// 98 s movie after the first mission), and then runs the co-op tick before the engine reads the network again. Over
+// Steam the guest's login came 3.7 s after the host's movie, after the host's next tick (run
+// 20261130-090513-steamprobe_button); by address it would come in the next frame, before the tick or after it.
+function BlockForMovie()
+{
+	local string Movie;
+	local float Start;
+
+	Movie = class'CoopHarnessNet'.default.BlockMovie;
+	class'CoopHarnessNet'.default.BlockMovie = "";
+	Start = WallSeconds();
+	class'XComEngine'.static.StopCurrentMovie();
+	class'XComEngine'.static.PlayMovie(false, Movie);
+	class'XComEngine'.static.WaitForMovie();
+	class'XComEngine'.static.StopCurrentMovie();
+	`log("blockonaccept: the game blocked" @ int(WallSeconds() - Start) @ "s for" @ Movie $ "; connections:"
+		@ class'CoopHarnessNet'.static.ConnectionNames(),, 'CoopHarness');
+	class'CoopLink'.static.Tick();
 }
 
 // "a.b.c.d port". IpNetDriverSteamworks does not parse a dotted host (it keeps only the
