@@ -108,6 +108,10 @@ static function string LocalText()
 	{
 		return "";
 	}
+	if (class'CoopFollow'.static.IsFollowing())
+	{
+		return "Watching" @ class'CoopRoster'.static.DisplayName(class'CoopFollow'.default.FollowSlot);
+	}
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
 	if (Pres == none || Pres.ScreenStack == none)
 	{

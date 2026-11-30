@@ -91,4 +91,12 @@ defaultproperties
 	Tests.Add(class'CoopTest_RoomPsiLabAfterIntro')
 	Tests.Add(class'CoopTest_RoomTrainingCenterAfterIntro')
 	Tests.Add(class'CoopTest_RoomInfirmaryAfterIntro')
+	Tests.Add(class'CoopTest_FollowMessageRoundTrip')
+	Tests.Add(class'CoopTest_FollowWaitsForMerge')
+	Tests.Add(class'CoopTest_FollowWantPendingFrames')
+	Tests.Add(class'CoopTest_FollowPlanReopensAbove')
+	Tests.Add(class'CoopTest_FollowPlanSelectsInPlace')
+	Tests.Add(class'CoopTest_FollowTakeControl')
+	Tests.Add(class'CoopTest_FollowBatonStops')
+	Tests.Add(class'CoopTest_FollowMirroredByInstance')
 }

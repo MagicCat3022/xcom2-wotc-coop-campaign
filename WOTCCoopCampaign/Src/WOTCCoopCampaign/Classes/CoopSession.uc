@@ -54,6 +54,12 @@ var config array<int> SweepHashes;
 
 var config int AlignTarget;          // frame the next merge should land in (AlignHistory)
 
+// Follow mode (CoopFollow): batch frames are numbered by the holder's history index, which the partner's align matches.
+var config int LastBatchFrame;       // the frame of the newest batch this machine submitted (FlushBatch)
+var config int PendingBatch;         // the frame the last "CoopAlign" announced for the next merge
+var config int AppliedBatch;         // the frame of the last merge applied here
+var config int RemoteFrames;         // frames the partner's aligns and merges (with the merge's handling) added here
+
 // One merge state in flight at a time: the receiver answers each one with "CoopMergeAck".
 // Two batches sent 0.23 s apart arrived as one merge callback (test "projects" in the suite:
 // two "CoopAlign" handled, one merge received; the first batch's object was lost). Frames
@@ -141,6 +147,10 @@ static function HookHistory()
 	Hook = new class'CoopSession';
 	`XCOMHISTORY.RegisterOnNewGameStateDelegate(Hook.OnNewGameState);
 	default.LastHandledFrame = `XCOMHISTORY.GetNumGameStates() - 1; // indices restart after a reset
+	// the loaded history holds every batch merged before it
+	default.LastBatchFrame = 0;
+	default.PendingBatch = 0;
+	default.AppliedBatch = `XCOMHISTORY.GetCurrentHistoryIndex();
 	// a map load destroys a pending CoopFlushTimer; send what it was waiting for
 	if (default.bFlushScheduled)
 	{
@@ -514,6 +524,7 @@ static function FlushBatch()
 	default.bApplyingRemote = true; // not a frame to batch again (OnNewGameState)
 	`XCOMGAME.GameRuleset.SubmitGameState(Batch);
 	default.bApplyingRemote = false;
+	default.LastBatchFrame = History.GetCurrentHistoryIndex();
 	// the partner pads its history first, so the merge lands in the batch's frame number,
 	// after every frame its versions can name (AlignHistory); it checks our fingerprint after the merge
 	Fp = Fingerprint();
@@ -618,6 +629,7 @@ static function AlignHistory(int Target)
 		Added++;
 	}
 	default.bApplyingRemote = false;
+	default.RemoteFrames += Added;
 	default.AlignTarget = Target;
 	if (Added > 0 || History.GetCurrentHistoryIndex() > Target)
 	{
@@ -629,6 +641,10 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 {
 	local string LocalFp;
 	local array<byte> Params;
+	local int FramesBefore;
+
+	default.AppliedBatch = default.PendingBatch;
+	FramesBefore = `XCOMHISTORY.GetNumGameStates();
 
 	`XCOMNETMANAGER.SendRemoteCommand("CoopMergeAck", Params); // the sender may send its next batch
 
@@ -661,6 +677,8 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 		}
 		ExpectedRemoteFp = "";
 	}
+	default.RemoteFrames += 1 + `XCOMHISTORY.GetNumGameStates() - FramesBefore;    // the merge, and frames its handling added
+	class'CoopFollow'.static.Merged(InGameState);
 	TryAcceptGrant();
 }
 
@@ -676,7 +694,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	if (Command == "CoopAlign")
 	{
 		default.LastRemoteFrameTime = Now();
-		AlignHistory(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+		default.PendingBatch = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		AlignHistory(default.PendingBatch);
 		ExpectedRemoteFp = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 	}
 	else if (Command == "CoopMergeAck")
