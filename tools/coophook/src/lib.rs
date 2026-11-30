@@ -1,13 +1,14 @@
-//! Double-free detector for XCom2.exe's tbbmalloc allocator, loaded into a running game (coopkit: Scenario.heap_check;
-//! build: coopkit.build.build_heap_hook).
+//! Double-free detector for XCom2.exe's tbbmalloc allocator, loaded into every game process of a lab run (coopkit:
+//! Scenario.heap_check; build: coopkit.build.build_heap_hook).
 //!
 //! DllMain patches the five tbbmalloc imports of the main module (scalable_malloc, scalable_free, scalable_realloc,
 //! scalable_aligned_malloc, scalable_aligned_realloc). Every freed address goes into a set until the allocator hands
 //! it out again. A free or realloc of an address already in the set is a double free: the hook logs it with the
-//! thread's native stack to <COOPHOOK_DIR, default %TEMP%\coophook>\<pid>.log, raises exception E0C0DF01 for the first
-//! COOPHOOK_RAISE (default 1) of them so an attached ProcDump writes a full dump (a vectored handler continues
-//! execution afterwards), and drops the second free unless COOPHOOK_PASS=1 (then the allocator gets it, as without the
-//! hook). Every 2^26 frees it logs a "stats" line.
+//! thread's native stack to <COOPHOOK_DIR, default %TEMP%\coophook>\<pid>.log, raises exception E0C0DF01 unless
+//! COOPHOOK_RAISE=0 so an attached ProcDump writes a full dump (a vectored handler continues execution afterwards),
+//! and ends the process with exit code E0C0DF01. The allocator never gets the second free: tbbmalloc does not check
+//! for one, and a block on its free list twice fails later in an unrelated place, or never. Every 2^26 frees the hook
+//! logs a "stats" line.
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -29,6 +30,7 @@ extern "system" {
     fn RaiseException(code: u32, flags: u32, nargs: u32, args: *const usize);
     fn AddVectoredExceptionHandler(first: u32, handler: unsafe extern "system" fn(*mut ExceptionPointers) -> i32) -> usize;
     fn GetTickCount64() -> u64;
+    fn TerminateProcess(proc: isize, code: u32) -> i32;
 }
 
 #[repr(C)]
@@ -73,10 +75,8 @@ const FREE: usize = 1;
 const REALLOC: usize = 2;
 const AMALLOC: usize = 3;
 const AREALLOC: usize = 4;
-static FOUND: AtomicU64 = AtomicU64::new(0);
 static FREES: AtomicU64 = AtomicU64::new(0);
-static PASS: AtomicBool = AtomicBool::new(false);
-static RAISE: AtomicU64 = AtomicU64::new(1);
+static RAISE: AtomicBool = AtomicBool::new(true);
 static LOG: OnceLock<String> = OnceLock::new();
 
 fn shard(p: usize) -> &'static Mutex<Set> {
@@ -114,8 +114,8 @@ fn module_of(addr: usize) -> String {
     format!("{name}+{:#x}", addr - module)
 }
 
-unsafe fn report(kind: &str, p: usize, n: usize) {
-    let count = FOUND.fetch_add(1, Relaxed) + 1;
+/// Logs the report and ends the game: no code runs on after a block was freed twice.
+unsafe fn fail(kind: &str, p: usize, n: usize) -> ! {
     let mut frames = [0usize; 62];
     let got = RtlCaptureStackBackTrace(1, 62, frames.as_mut_ptr(), std::ptr::null_mut()) as usize;
     let mut bytes = [0u8; 64];
@@ -125,7 +125,7 @@ unsafe fn report(kind: &str, p: usize, n: usize) {
     let wide: Vec<u16> = bytes[..read].chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect();
     let text: String = String::from_utf16_lossy(&wide).chars().map(|c| if c.is_control() { '.' } else { c }).collect();
     let mut s = format!(
-        "{kind} #{count} t={} tid={} p={p:#x} n={n} frees={}\n  bytes {hex}\n  utf16 {text}\n",
+        "{kind} t={} tid={} p={p:#x} n={n} frees={}\n  bytes {hex}\n  utf16 {text}\n",
         GetTickCount64(),
         GetCurrentThreadId(),
         FREES.load(Relaxed)
@@ -134,9 +134,12 @@ unsafe fn report(kind: &str, p: usize, n: usize) {
         s += &format!("  {}\n", module_of(*f));
     }
     log(&s);
-    if count <= RAISE.load(Relaxed) {
+    if RAISE.load(Relaxed) {
         RaiseException(CODE, 0, 1, &p);
     }
+    // TerminateProcess, not ExitProcess: no DLL detach or exit handler runs on a heap in this state
+    TerminateProcess(GetCurrentProcess(), CODE);
+    std::process::abort()
 }
 
 unsafe extern "system" fn continue_ours(info: *mut ExceptionPointers) -> i32 {
@@ -172,14 +175,10 @@ unsafe extern "C" fn h_free(p: *mut c_void) {
     }
     let frees = FREES.fetch_add(1, Relaxed) + 1;
     if frees & 0x3FF_FFFF == 0 {
-        log(&format!("stats t={} frees={frees} found={}\n", GetTickCount64(), FOUND.load(Relaxed)));
+        log(&format!("stats t={} frees={frees}\n", GetTickCount64()));
     }
-    let fresh = lock(p as usize).insert(p as usize);
-    if !fresh {
-        report("double free", p as usize, 0);
-        if !PASS.load(Relaxed) {
-            return;
-        }
+    if !lock(p as usize).insert(p as usize) {
+        fail("double free", p as usize, 0);
     }
     free(p)
 }
@@ -193,15 +192,14 @@ unsafe fn realloc_with(p: *mut c_void, n: usize, call: impl FnOnce() -> *mut c_v
         return q;
     }
     let mut set = lock(p as usize);
-    let was_freed = set.remove(&(p as usize));
+    if set.remove(&(p as usize)) {
+        fail("realloc of a freed block", p as usize, n);
+    }
     let q = call();
     if q != p && !(q.is_null() && n > 0) {
         set.insert(p as usize);
     }
     drop(set);
-    if was_freed {
-        report("realloc of a freed block", p as usize, n);
-    }
     if q != p {
         allocated(q);
     }
@@ -286,17 +284,15 @@ pub extern "system" fn DllMain(_module: *mut c_void, reason: u32, _reserved: *mu
         .unwrap_or_else(|_| std::env::temp_dir().join("coophook").to_string_lossy().into_owned());
     let _ = std::fs::create_dir_all(&dir);
     let _ = LOG.set(format!(r"{dir}\{}.log", unsafe { GetCurrentProcessId() }));
-    PASS.store(std::env::var("COOPHOOK_PASS").map(|v| v == "1").unwrap_or(false), Relaxed);
-    RAISE.store(std::env::var("COOPHOOK_RAISE").ok().and_then(|v| v.parse().ok()).unwrap_or(1), Relaxed);
+    RAISE.store(std::env::var("COOPHOOK_RAISE").map_or(true, |v| v != "0"), Relaxed);
     LazyLock::force(&FREED);
     unsafe {
         AddVectoredExceptionHandler(1, continue_ours);
         let done = patch();
         log(&format!(
-            "coophook loaded t={} pid={} pass={} raise={} hooked={:?}\n",
+            "coophook loaded t={} pid={} raise={} hooked={:?}\n",
             GetTickCount64(),
             GetCurrentProcessId(),
-            PASS.load(Relaxed),
             RAISE.load(Relaxed),
             done
         ));

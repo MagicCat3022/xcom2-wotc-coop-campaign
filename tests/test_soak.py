@@ -16,7 +16,8 @@ Only test_soak40 and test_soak40_solo keep the game's cutscenes, as a real campa
 test_soak40 runs for hours: it is deselected by default (pyproject: -m "not long"); run it with -m long.
 test_soak40_solo plays test_soak40's missions on the host alone, as single player, for as long; it is a reference
 run (-m reference), selected by its node id.
-test_soak2_heap plays two missions with the double-free detector (Scenario.heap_check) in both copies.
+test_soak2_heap plays two missions with the double-free detector (Scenario.heap_check) in both copies, and checks that
+it loaded. test_soak40 and test_soak40_solo run without it, on the game's own allocator path.
 
 The host saves at the end. A run that passed keeps that save as fixture soak<N> (coopkit.fixtures; a newer run
 replaces it), and test_fixture_join[soak<N>] starts from it: the host loads it, a new guest joins, one more mission.
@@ -149,8 +150,9 @@ def report_memory(result: RunResult) -> None:
     print("\n".join(lines))
 
 
-def play_soak(play, missions: int, past_old_limit: bool = False, cutscenes: bool = False) -> None:
-    result = play(soak_scenario(missions, cutscenes))
+def play_soak(play, missions: int, past_old_limit: bool = False, cutscenes: bool = False,
+              heap_check: bool = True) -> None:
+    result = play(replace(soak_scenario(missions, cutscenes), heap_check=heap_check))
     report_sizes(result, result.logs["A"])
     report_memory(result)
     result.check({
@@ -189,13 +191,13 @@ def test_soak2_heap(play):
 @pytest.mark.long
 def test_soak40(play):
     # about a whole campaign's worth of missions, with the history the game itself grows
-    play_soak(play, 40, past_old_limit=True, cutscenes=True)
+    play_soak(play, 40, past_old_limit=True, cutscenes=True, heap_check=False)
 
 
 @pytest.mark.reference
 def test_soak40_solo(play):
     # the single-player reference for test_soak40: its missions with no guest and no co-op session
-    result = play(soak_scenario(40, cutscenes=True, solo=True))
+    result = play(replace(soak_scenario(40, cutscenes=True, solo=True), heap_check=False))
     report_memory(result)
     result.check(forbid={"A": ["launch: no available mission", "winmission failed"]},
                  match={"A": [r"save done slot=\d+ ok=true"]})

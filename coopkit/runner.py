@@ -24,6 +24,16 @@ LAUNCH_TRIES = 3
 # matched case-sensitively: the engine logs e.g. "MaxStaleCacheSize" at start
 FORBIDDEN = re.compile(r"verchain .*bad=[1-9]|DESYNC|Crash Detected|duplicateIDs=[1-9]|STALE loaded=|appError|WARNING resume")
 EVENT = re.compile(r"CoopTest: (\{.*\})")
+# Engine lines that came before a hang every time: the visualizer timed out on one of these actions, never went on,
+# and the next harness wait ran into its timeout minutes later. X2Action_PlayMatinee: runs
+# 20261127-202905-test_soak4 (Launch-A-hung.log), 20261129-124911-test_soak40_solo, 20261129-132513-test_relay,
+# 20261129-150611-test_parkmatinee_solo. X2Action_PlayNarrative: runs 20261128-204813-test_chosenassault,
+# 20261128-210000-test_avengerdefense, 20261128-222337-test_missiontimer_coop[avengerdefense]. The same time-out of
+# another action is no hang: the turn went on after X2Action_Fire_MindScorch (test_effects_guest, both copies of three
+# runs, 20261129-111336 among them, which passed) and X2Action_MarkerInterruptEnd (20261129-134154-test_soak40_solo).
+HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a time out")
+# a report of the heap check (tools\coophook): its first line, then the indented lines of its bytes and stack
+HEAP_REPORT = re.compile(r"^(?:double free|realloc of a freed block) .*(?:\n  .*)*", re.M)
 
 
 def events(text: str) -> list[dict]:
@@ -53,8 +63,11 @@ class Scenario:
     desync: copies whose "DESYNC" lines the test expects (a test of the resync that heals them, CoopResync): the run
     does not stop on them and problems() does not report them. Every other copy, and every other forbidden line,
     still fails the run.
-    heap_check: True loads the double-free detector (tools\\coophook) into every process of every copy; its reports
-    are RunResult.heap."""
+    allow_hang: True lets the run go on past a line that comes before a hang (HANG), for a test of what follows one;
+    by default the runner stops the run at the first one.
+    heap_check: loads the double-free detector (tools\\coophook) into every process of every copy (the default): at
+    the first block freed twice it logs a report and ends the game, and the runner stops the run with the report. Its
+    logs are RunResult.heap. False runs the game's allocator as it ships (test_soak40)."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -67,7 +80,8 @@ class Scenario:
     cutscenes: bool = False
     end_on: tuple[str, str] | None = None
     desync: tuple[str, ...] = ()
-    heap_check: bool = False
+    allow_hang: bool = False
+    heap_check: bool = True
 
 
 @dataclass
@@ -114,6 +128,9 @@ class RunResult:
             forbidden = [m for m in FORBIDDEN.finditer(text) if not (m.group(0) == "DESYNC" and key[0] in self.desync)]
             for m in forbidden[:3]:
                 found.append(f"{key}: forbidden: {_line_at(text, m.start())}")
+        for tag, text in self.heap.items():
+            if report := HEAP_REPORT.search(text):
+                found.append(f"{tag}: heap check: {report.group(0)}")
         found += line_problems(self.logs, expect, forbid, match)
         fps = {k: ([e["fp"] for e in self.events(k, "hist")] or [""])[-1] for k in self.final}
         if not all(fps.values()) or len(set(fps.values())) != 1:
@@ -154,14 +171,25 @@ class RunStopped(AssertionError):
     """A copy failed in a way no later step undoes, so the runner stopped the run before the scenario's timeout."""
 
 
-def _failure(copies, procs: dict, desync: tuple[str, ...] = ()) -> tuple[str, str] | None:
-    """The first copy whose current process failed for good, and how: a harness wait timed out, the campaign
-    desynced, or the game exited before its last step (a crash). problems() fails a run on each of these. A copy in
-    desync (Scenario.desync) may log DESYNC."""
+def heap_log(folder: Path) -> str:
+    """The heap check's logs of one copy (one file per process), in one text."""
+    return "".join(p.read_text(encoding="utf-8", errors="replace") for p in sorted(folder.glob("*.log")))
+
+
+def _failure(copies, procs: dict, desync: tuple[str, ...] = (), allow_hang: bool = False,
+             heap: Path | None = None) -> tuple[str, str] | None:
+    """The first copy whose current process failed for good, and how: the heap check reported a block freed twice
+    (heap: the run's folder of its logs, a folder per copy), a harness wait timed out, the campaign desynced, the
+    game logged a line that comes before a hang (HANG), or the game exited before its last step (a crash).
+    problems() fails a run on each of these but the hang line. A copy in desync (Scenario.desync) may log DESYNC;
+    allow_hang (Scenario.allow_hang) lets every copy log a hang line."""
     for c in copies:
         p = procs.get(c.tag)
         exited = p is not None and p.poll() is not None  # polled before the read: the log read is then complete
         text = game.read_log(c)
+        # before the exit: the heap check ends the game right after its report
+        if heap is not None and (report := HEAP_REPORT.search(heap_log(heap / c.tag))):
+            return c.tag, f"heap check: {report.group(0)}"
         step, done = "", False
         for e in events(text):
             if e["event"] == "step":
@@ -172,6 +200,8 @@ def _failure(copies, procs: dict, desync: tuple[str, ...] = ()) -> tuple[str, st
                 done = True
         if c.tag not in desync and (pos := text.find("DESYNC")) >= 0:
             return c.tag, _line_at(text, pos)
+        if not allow_hang and (m := HANG.search(text)):
+            return c.tag, f"hang: {_line_at(text, m.start())}"
         if exited and not done:
             return c.tag, f"the game exited with code {p.returncode} before its last step"
     return None
@@ -283,7 +313,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                                   .replace("{saved}", saved.get(tag, "{saved}")) for s in steps]
 
         def stop_on_failure():
-            failed = _failure(list(copies.values()), procs, scenario.desync)
+            failed = _failure(list(copies.values()), procs, scenario.desync, scenario.allow_hang,
+                              outdir / "heap" if hook else None)
             if failed:
                 tag, how = failed
                 raise RunStopped(f"{name}: stopped at the first failure: {tag}: {how}\n"
@@ -348,8 +379,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     game.remove_extra_mods(c)
             for key, text in logs.items():
                 (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
-    heap = {tag: "".join(p.read_text(encoding="utf-8", errors="replace")
-                         for p in sorted((outdir / "heap" / tag).glob("*.log"))) for tag in tags} if hook else {}
+    heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if hook else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
                      games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,
                      heap=heap)
