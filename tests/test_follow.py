@@ -313,6 +313,25 @@ def follow_problems(logs: dict[str, str]) -> list[str]:
             + failure_problems(a, "A") + failure_problems(b, "B"))
 
 
+DROPPED = re.compile(r"CoopFollow: follow: frames history=\d+ remote=\d+ local=-?\d+ dropped=(\d+)")
+
+
+def dropped_by_screen(log: str) -> list[tuple[str, int]]:
+    """The frames the copy's mirrored screens tried to write, by screen: for each "follow: frames" line, the dropped
+    frames since the copy's previous one, named by the last screen it showed on top before it (dropped counts restart
+    at each "follow: started")."""
+    found, top, last = [], "base", 0
+    for line in log.splitlines():
+        if STARTED in line:
+            last = 0
+        elif shown := SHOWN.search(line):
+            top = top_class(shown[1]) or top
+        elif counted := DROPPED.search(line):
+            found.append((top, int(counted[1]) - last))
+            last = int(counted[1])
+    return found
+
+
 def test_follow(play):
     host_sweep, guest_sweep = lockstep(ROOMS + ARMORY + LISTS + STOP_AGAIN)
     guest_holds, host_follows = lockstep(GUEST_ARMORY)
@@ -325,6 +344,9 @@ def test_follow(play):
              + guest_sweep + [NEXT_PART, "2|@followbar take", "1|@waitbaton", "1|@waitfp", NEXT_PART]
              + guest_holds + ["1|@sendfp", "1|@histinfo"],
     }, timeout=1200))
+    for tag in ("B", "A"):
+        for top, dropped in dropped_by_screen(result.logs[tag]):
+            print(f"{tag} dropped {dropped} frames on {top}")
     # one line of each kind the checks read, so the scenario lint holds them against the mod's log formats
     result.check(expect={
         "A": [PART_LINE, "follow: sent want=", EQUIP, f"{STARTED}{GUEST_SLOT}", "follow: shown ",

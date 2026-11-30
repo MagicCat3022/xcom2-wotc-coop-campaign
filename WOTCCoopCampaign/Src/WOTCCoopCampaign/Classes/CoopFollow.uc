@@ -65,6 +65,7 @@ var config int WaitLogged;                // the want of the batch wait last log
 var config bool bShownLogged;
 var config array<int> Changed;            // the objects of the merges since the last redraw
 var config int CameraRoom;                // the room the camera turned to (-1: the whole Avenger)
+var config int DroppedFrames;             // frames CoopStrategyRuleset dropped while a family opened or redrew a screen
 
 // Follower: the input lock, with the values it replaced.
 var config array<name> LockNames;
@@ -350,6 +351,7 @@ static function Start(int Slot)
 	default.WaitLogged = -1;
 	default.bShownLogged = false;
 	default.CameraRoom = -1;
+	default.DroppedFrames = 0;
 	`log("follow: started following player" @ Slot,, 'CoopFollow');
 	LogFrames();
 }
@@ -917,8 +919,10 @@ static function int LocalFrames()
 	return `XCOMHISTORY.GetNumGameStates() - class'CoopSession'.default.RemoteFrames;
 }
 
+// The follower's history: all frames, those the holder's merges and aligns added, the others (its own), and the frames
+// its mirrored screens tried to write since following started (dropped, CoopStrategyRuleset).
 static function LogFrames()
 {
 	`log("follow: frames history=" $ `XCOMHISTORY.GetNumGameStates() @ "remote=" $ class'CoopSession'.default.RemoteFrames
-		@ "local=" $ LocalFrames(),, 'CoopFollow');
+		@ "local=" $ LocalFrames() @ "dropped=" $ default.DroppedFrames,, 'CoopFollow');
 }

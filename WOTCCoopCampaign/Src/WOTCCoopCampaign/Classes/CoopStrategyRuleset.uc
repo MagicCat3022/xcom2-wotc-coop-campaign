@@ -51,6 +51,7 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 			foreach NewStates(NewState)
 			{
 				`log("dropped frame while following:" @ NewState.GetContext().SummaryString(),, 'CoopFollow');
+				class'CoopFollow'.default.DroppedFrames++;
 				CachedHistory.CleanupPendingGameState(NewState);
 			}
 			return false;
