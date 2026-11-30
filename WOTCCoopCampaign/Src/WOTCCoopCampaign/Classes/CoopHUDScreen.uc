@@ -437,6 +437,7 @@ static function UIScreen PanelScreen(UIScreenStack Stack)
 static function ScreensChanged(UIScreen Screen)
 {
 	local CoopHUDScreen HUD;
+	local CoopBatonPanel Baton;
 
 	foreach Screen.AllActors(class'CoopHUDScreen', HUD)
 	{
@@ -445,6 +446,10 @@ static function ScreensChanged(UIScreen Screen)
 		{
 			HUD.FeedPanel.SetVisible(PanelScreen(HUD.Movie.Pres.ScreenStack) != none);
 		}
+	}
+	foreach Screen.AllActors(class'CoopBatonPanel', Baton)
+	{
+		Baton.SetVisible(class'CoopSession'.static.IsConnected() && !class'CoopBatonPanel'.static.HiddenOver(Baton.Movie.Pres.ScreenStack));
 	}
 }
 

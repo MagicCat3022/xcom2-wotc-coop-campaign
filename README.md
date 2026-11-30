@@ -209,14 +209,13 @@ port, and only the players on the tailnet can reach the game.
 ## Known issues
 
 - Steam invites ran on one Steam account with two copies of the game
-  (`tools/steam_probe.py`): the invite, the join and a mission start work. The invite
+  (`tools/steam_probe.py`): the invite, the join, a mission and the return to the Avenger,
+  a load on the Avenger and hosting again after a load from the main menu work. The invite
   click in Steam, the host's Steam lobby with a second account, and Steam between two PCs
   are untested. A Steam invite takes one friend (the game's Steam lobby holds two
   players); a group of 3 or 4 hosts by address.
-- Over Steam, the guest can stall after the first mission: when it reconnects just before
-  the host's 98 s movie, the host drops the connection as one that never logged in. A
-  guest whose game quits over Steam is noticed after about 50 s, or after 180 s with a
-  large campaign.
+- A guest whose game quits over Steam is noticed after about 50-65 s, or after 180 s with
+  a large campaign.
 - A guest goes through the main menu during a mission launch (covered by the loading
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
