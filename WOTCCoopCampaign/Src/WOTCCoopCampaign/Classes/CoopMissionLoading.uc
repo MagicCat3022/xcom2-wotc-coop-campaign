@@ -95,8 +95,9 @@ static function BeginHostLeft()
 }
 
 // CoopLink.GuestJoined: a guest on the main menu got its slot and the campaign is on its way. The main menu's own
-// status line is no help here: the menu's clip stays hidden for its first seconds (a guest that joins then sees only
-// the background), and after that the line sits small under the menu's buttons, which stay clickable.
+// status line (CoopStatusPanel) is no help here: the menu's Flash clip stays hidden for the menu's first seconds (a
+// guest that joins then sees only the background), and once shown the line runs into the menu's buttons, which stay
+// clickable.
 static function BeginJoin()
 {
 	if (default.bActive || XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)
