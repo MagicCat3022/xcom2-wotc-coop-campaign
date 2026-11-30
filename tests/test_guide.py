@@ -1,6 +1,8 @@
 """The screenshots of the player's guide (docs/guide/index.html): two copies on the game's shipped graphics settings
 (Scenario.normal_graphics) play through the co-op screens a player meets, and each "@shot" has a label. A run
-writes each labelled shot as <run folder>\\guide\\<label>.png; the guide's images are picked from there.
+writes each labelled shot as <run folder>\\guide\\<label>.png; the guide's images are picked from there. Each shot
+names the co-op texts and buttons it must draw (and those it must not), checked from the lines its process logged
+after the shot (CoopContentTests.LogDrawn).
 
     uv run pytest -m guide -n 0
 """
@@ -11,7 +13,7 @@ import zlib
 import pytest
 
 from coopkit.runner import RunResult, Scenario
-from tests.test_join import EXTRA_MOD
+from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
 from tests.test_mission import LAUNCH, OPEN_MISSION, SQUAD
 from tests.test_strategy import GUEST, HOST
 
@@ -24,15 +26,42 @@ CLOSE_ALERTS = ["15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@close
 HISTORY_KB = 4300
 
 
+def drawn(panel: str, screen: str, text: str) -> str:
+    """The pattern of LogDrawn's line for a co-op text or button `panel` on `screen` that starts with `text` (each a
+    regular expression)."""
+    return rf"shot: drawn {panel} on {screen}: {text}"
+
+
+ROWS = drawn("CoopHUDRows", "CoopHUDScreen", "")
+CONTROL = drawn("CoopBatonLabel", "UIAvengerHUD", "")
+CHAT = drawn("CoopChatButton", "UIAvengerHUD", "Chat")
+PLAYERS = drawn("CoopPlayersButton", "CoopHUDScreen", "")
+TOAST = drawn("CoopToastText", "CoopHUDScreen", "")
+BANNER = drawn("CoopTurnBannerText", "CoopHUDScreen", "")
+PRESENCE = drawn("CoopLineText", "CoopHUDScreen", "")
+WAIT = drawn("CoopWaitText", "CoopHUDScreen", "")
+LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
+STOP = drawn("CoopLoadingStop", "CoopLoadingScreen", "")
+FEED = drawn(r"CoopFeedText\d", "CoopHUDScreen", "")
+FOLLOW = drawn("CoopFollowButton", "CoopHUDScreen", "Follow ")
+DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
+
+
 class Shots:
     """The label of each @shot step of a scenario, per copy, in the order the copy runs them (a second process's
-    steps after its first process's)."""
+    steps after its first process's), and what each shot must draw."""
 
     def __init__(self):
         self.labels: dict[str, list[str]] = {}
+        self.want: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = []
 
-    def __call__(self, tag: str, label: str, delay: float = 1) -> str:
+    def __call__(self, tag: str, label: str, delay: float = 1, shows: tuple[str, ...] = (),
+                 hides: tuple[str, ...] = ()) -> str:
+        """The @shot step; `shows` are patterns of lines its process logs after the shot, `hides` patterns of lines
+        it does not log there."""
         self.labels.setdefault(tag, []).append(label)
+        if shows or hides:
+            self.want.append((tag, label, shows, hides))
         return f"{delay}|@shot"
 
     def save(self, result: RunResult) -> list[str]:
@@ -49,15 +78,18 @@ class Shots:
                 (folder / f"{label}.png").write_bytes(png((result.outdir / name).read_bytes()))
         return problems
 
-    def problems(self, result: RunResult, tag: str, label: str, shows: tuple[str, ...] = (),
-                 hides: tuple[str, ...] = ()) -> list[str]:
-        """The `shows` patterns the shot `label` of copy `tag` does not draw and the `hides` patterns it draws, from
-        the lines its process logged after that @shot (CoopContentTests.LogDrawn) up to the next one."""
-        blocks = result.logs.get(tag, "").split("CoopContent: shot taken")[1:]
-        n = self.labels[tag].index(label)
-        text = blocks[n] if n < len(blocks) else ""
-        return ([f"{tag} {label}: draws nothing like {p!r}" for p in shows if not re.search(p, text)]
-                + [f"{tag} {label}: draws {p!r}" for p in hides if re.search(p, text)])
+    def problems(self, result: RunResult) -> list[str]:
+        """Each shot's `shows` patterns it does not draw and its `hides` patterns it draws, from the lines its process
+        logged after that @shot (CoopContentTests.LogDrawn) up to the next one. A restarted or rejoined copy's first
+        process ("B1") logs before its second ("B")."""
+        found = []
+        for tag, label, shows, hides in self.want:
+            blocks = (result.logs.get(f"{tag}1", "") + result.logs.get(tag, "")).split("CoopContent: shot taken")[1:]
+            n = self.labels[tag].index(label)
+            text = blocks[n] if n < len(blocks) else ""
+            found += [f"{tag} {label}: draws nothing like {p!r}" for p in shows if not re.search(p, text)]
+            found += [f"{tag} {label}: draws {p!r}" for p in hides if re.search(p, text)]
+        return found
 
 
 def png(bmp: bytes) -> bytes:
@@ -84,118 +116,201 @@ def png(bmp: bytes) -> bytes:
 
 
 def test_guide_hosting(play):
-    # The host starts a campaign and clicks Host co-op on the Avenger: the hosting dialog shows the addresses guests
-    # join at and "Invite a Steam friend", on while nobody has joined.
-    # The guest, on the main menu with one mod more than the host, opens Join co-op (its recent hosts, then the
-    # address box), joins through the box, and the host refuses it for the extra mod. The guest closes the refusal
-    # dialog; the main menu shows only after its first seconds, so its shot comes last.
+    # The host starts a campaign and clicks Host co-op on the Avenger: the hosting dialog shows "Waiting for players",
+    # the addresses guests join at, Copy address and "Invite a Steam friend" (never clicked: Steam's window shows the
+    # account's friends). Closed, the button reads Host address.
+    # The guest, on the main menu with one mod more than the host, clicks JOIN CO-OP in the menu's bar: its recent
+    # hosts, then the address box. A host name opens the warning with an example. An address nobody answers at shows
+    # the joining screen with its no-answer hint after 20 s, and Cancel ends it; with a give-up of 15 s the next such
+    # join ends with the no-answer dialog. Then the guest joins the host through the box, and the host refuses it for
+    # the extra mod.
     shot = Shots()
+    host_button = drawn("CoopHostButton", "UIAvengerHUD", "")
+    host_screen = "CoopHostScreen"
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-        + ["2|@hud", shot("A", "host-button", 3), "1|@port {port}", "1|@clickui CoopHostButton",
-           shot("A", "host-dialog", 3), "1|@closescreen CoopHostScreen", "1|@waitrefused", "1|@waitguests 0",
-           "1|@histinfo"],
-        "B": ["30|@clickui CoopJoinButton", shot("B", "join-recent", 2),
-              "1|@clickui CoopJoinAddress", shot("B", "join-address", 2), "1|@inputaccept 127.0.0.1:{port}",
-              "1|@waitrefused", shot("B", "mods-differ", 2), "1|@dialogcancel", shot("B", "main-menu", 5),
-              "1|@netinfo"],
+        + ["2|@hud", shot("A", "host-button", 3, shows=(host_button + "Host co-op",)), "1|@port {port}",
+           "1|@clickui CoopHostButton",
+           shot("A", "host-dialog", 3, shows=(
+               drawn("CoopHostTitle", host_screen, "Hosting co-op"),
+               drawn("CoopHostJoined", host_screen, "Waiting for players"),
+               drawn("CoopHostLines", host_screen, r".*Same network: .*Tailscale: .*Internet: "),
+               drawn("CoopHostFirst", host_screen, "Copy address"),
+               drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
+               drawn("CoopHostClose", host_screen, "Close"))),
+           "1|@closescreen CoopHostScreen",
+           shot("A", "host-address", 2, shows=(host_button + "Host address",), hides=(r"shot: drawn CoopHost\w+ on CoopHostScreen",)),
+           "1|@waitrefused", "1|@waitguests 0", "1|@histinfo"],
+        "B": ["30|@menurebuild", shot("B", "main-menu", 8, shows=(drawn("CoopJoinButton", r"\w+", "JOIN CO-OP"),)),
+              "1|@clickui CoopJoinButton",
+              shot("B", "join-recent", 2, shows=(
+                  drawn("CoopJoinTitle", "CoopJoinScreen",
+                        r"JOIN CO-OP / Click a host you joined before, or enter an address\."),
+                  drawn("CoopRecentHost0", "CoopJoinScreen", r"\S.* - \S+ - last joined \d{4}-\d\d-\d\d"),
+                  drawn("CoopJoinAddress", "CoopJoinScreen", "Enter an address"),
+                  drawn("CoopJoinCancel", "CoopJoinScreen", "Cancel"))),
+              "1|@clickui CoopJoinAddress",
+              shot("B", "join-address", 2, shows=(drawn("InputTitle", "UIInputDialogue", r"Host address \(IP or IP:port\)"),)),
+              "1|@inputaccept host.example.com",
+              shot("B", "join-bad-address", 2, shows=(
+                  DIALOG + "Host address", drawn("DialogText", "UIDialogueBox",
+                                                 r"That is not an IP address\. Example: 192\.168\.1\.20:7778"))),
+              "1|@dialogcancel", f"3|@inputaccept {NO_ANSWER}",
+              shot("B", "join-noanswer", 24, shows=(
+                  LOADING + "JOINING A CO-OP CAMPAIGN",
+                  drawn("CoopLoadingSteps", "CoopLoadingScreen", rf"\W*Connecting to {re.escape(NO_ANSWER)}"),
+                  drawn("CoopLoadingNoAnswer", "CoopLoadingScreen",
+                        r"No answer yet\. Check the address, the port forward, or Tailscale\."),
+                  STOP + "Cancel")),
+              "1|@clickui CoopLoadingStop", "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
+        + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host",
+           shot("B", "join-gaveup", 1, shows=(DIALOG + "Co-op: no answer from the host",), hides=(LOADING,)),
+           "1|@dialogcancel", "1|@joinretryseconds 300"] + OPEN_ADDRESS_BOX
+        + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitrefused",
+           shot("B", "mods-differ", 2, shows=(
+               DIALOG + "Co-op: mods do not match",
+               drawn("DialogText", "UIDialogueBox", rf".*You have, the host lacks:.*{EXTRA_MOD}"))),
+           "1|@dialogcancel", "1|@netinfo"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), normal_graphics=True, timeout=900))
     result.check({
         "A": ["host dialog: address", "host dialog: Steam button Switch", "join refused, partner's mods differ"],
-        "B": ["clickui CoopJoinButton", "the host refused the join: mods differ:"],
-    }, match={"B": [r"shot: drawn DialogTitle on UIDialogueBox: Co-op: mods do not match"]}, also=shot.save(result))
+        "B": ["main menu: JOIN CO-OP item added", "join: not an IPv4 address: host.example.com",
+              "loading screen: Cancel pressed", f"guest: gave up joining {NO_ANSWER} after 15 s",
+              "the host refused the join: mods differ:"],
+    }, also=shot.save(result) + shot.problems(result))
 
 
 def test_guide_campaign(play):
     # One campaign from the join to the return to the Avenger after a mission.
     # Avenger: the guest joins a 4 MB campaign (the join screen's progress). It opens research without control: the
     # host keeps control, then hands it over on the second request; the host takes it back while the guest's research
-    # is open. The host chats and opens a soldier's Armory screen, the guest the soldier list and the pause menu (its
-    # Save item greyed). The guest starts a scan on the Geoscape without control: the scan asks, runs once the host
-    # hands control over, and the guest stops it.
-    # Launch: the host opens the mission and lines up the squad in Squad Select, which the guest watches; the guest
-    # asks for control there, so the host launches only after the guest's shot. The guest's game dies during the
-    # launch, after the shot of its loading screen (it may reach the host's mission for a moment first), so its
-    # soldiers wait the launch wait (2:00), then the host plays them in round 1. Once the wait is over, the guest
-    # starts again and joins the running mission as a watcher.
+    # is open. The host chats and opens a soldier's Armory screen, the guest the soldier list and the pause menu (Save,
+    # Load Game and Change Difficulty greyed). The guest starts a scan on the Geoscape without control: the scan asks,
+    # runs once the host hands control over, and the guest stops it.
+    # Launch: the host opens the mission and lines up the squad in Squad Select (the line of slots), which the guest
+    # watches; the guest asks for control there, so the host launches only after the guest's shot. The guest's game
+    # dies during the launch, after the shot of its loading screen (it may reach the host's mission for a moment
+    # first), so its soldiers wait the launch wait.
+    # Round 1: the host's YOUR TURN shows under SQUAD CONCEALED, over the launch wait's box. The host presses Start
+    # without them and plays the guest's soldiers; then the guest starts again and joins the running mission as a
+    # watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
-    # shows "Handing the turn to"; the guest moves while the host watches.
+    # shows "Handing the turn to". The host watches the guest's turn: the presence box under the banner shows the
+    # guest's selected soldier, then its Reload. The guest sends a chat line with its key (H).
     # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
     # Back on the Avenger the guest's copy goes out of sync (@breaksync, as in test_resync): the host's next batch
     # shows it, and the host sends its campaign again.
     shot = Shots()
+    chat = "Moving up on the left"
     # MeetAllFactions: the Avenger's starting site, the Resistance HQ, can be scanned once its faction has met XCOM
     # (XComGameState_Haven.CanBeScanned). Its new-soldier alerts and their intro movies are clicked away before the
     # host hosts.
     host = (["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud", "1|@screens",
-               f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", shot("A", "joined", 2),
-               "1|@waitloaded 1"] + SQUAD
+               f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD
             # the guest's research, twice: kept, then handed over; the host takes control back
-            + ["1|@waitprompt", shot("A", "baton-prompt", 2), "6|@batonanswer no",
-               "1|@waitprompt", "6|@batonanswer yes", shot("A", "partner-control", 4), "2|@batonreq", "1|@waitbaton",
+            + ["1|@waitprompt", shot("A", "baton-prompt", 2, shows=(DIALOG + r"Hand over control\?",)),
+               "6|@batonanswer no", "1|@waitprompt", "6|@batonanswer yes", "6|@batonreq", "1|@waitbaton",
                # chat and soldier owners
-               "2|@clickui CoopChatButton", shot("A", "chat-input", 2), "1|@inputaccept Squad is ready - launching soon",
-               shot("A", "chat-line", 1), "2|@armory 0", shot("A", "armory-owner", 3), "1|@hud",
+               "2|@clickui CoopChatButton",
+               shot("A", "chat-input", 2, shows=(drawn("InputTitle", "UIInputDialogue", "Co-op chat"),)),
+               "1|@inputaccept Squad is ready - launching soon", "3|@armory 0", shot("A", "armory-owner", 3), "1|@hud",
                # the guest's scan; then the Geoscape, where the host opens the mission
                "1|@waitprompt", "12|@batonanswer yes", "10|@batonreq", "1|@waitbaton", "1|@geoscape", "10|@screens"]
             + OPEN_MISSION
-            + [shot("A", "squad-select", 2), "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
+            + [shot("A", "squad-select", 2, shows=(
+                   drawn("CoopAssignSlot", "UISquadSelect", "Slot 1"),
+                   drawn("CoopAssignOwner", "UISquadSelect", "Player: "),
+                   drawn("CoopAssignLine", "UISquadSelect", r"1 \S.* 2 \S.* 3 \S.* 4 \S"))),
+               "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
-               "1|@waittactical", "1|@missionstart", "1|@waitmyturn", shot("A", "turn-host", 0.5), "2|@endturn",
-               "1|@waitline to load the mission", shot("A", "launch-wait", 1), "1|@waittoast did not load",
-               shot("A", "launch-timeout", 0.5),
-               # round 1: the guest's soldiers; round 2: the host's own, once the guest watches
-               "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2",
+               "1|@waittactical", "1|@missionstart",
+               # round 1: the host's turn with the launch wait under its banner, then the guest's soldiers
+               "1|@waitbanner YOUR TURN", "0.1|@conceal",
+               shot("A", "turn-host", 1, shows=(BANNER + "YOUR TURN", WAIT + r".+ You take over in \d+:\d\d\.")),
+               "1|@waitmyturn",
+               shot("A", "launch-wait", 4, shows=(
+                   WAIT + r"Waiting for .+ to load the mission\. You take over in \d+:\d\d\.",
+                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER,)),
+               "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
+               shot("A", "launch-started", 0.5, shows=(TOAST + r"You play .+'s soldiers until they are back",),
+                    hides=(WAIT,)),
+               "2|@endturn", "1|@waitmyturn", "2|@endturn",
+               # round 2: the host's own soldiers, once the guest watches; then the guest's turn
+               "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2",
                "3|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1), "3|@move owner:0 4", "2|@endturn",
-               "1|@waitline Handing the turn to", shot("A", "handing", 0.5)]
-            + [shot("A", f"watch-guest-{n}", 2.5) for n in range(1, 7)]
-            + ["1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
+               "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to ",)),
+               "1|@waitbanner selected",
+               shot("A", "watch", 0.5, shows=(BANNER + "PLAYER 2'S TURN", PRESENCE + r".+ has .+ selected")),
+               "1|@waitbanner Reload", shot("A", "watch-feed", 0.3, shows=(PRESENCE + r".+ - Reload",)),
+               "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
                "2|@dismiss", "1|@syncfp", "20|GiveResource Supplies 10", "1|@waittoast the campaign again",
-               shot("A", "resync-host", 0.3), "1|@waitresync 1", "1|@sendfp", "1|@histinfo"])
-    guest = (["1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's game", shot("B", "join-receiving", 1),
-              "1|@waitstrategy", shot("B", "avenger-guest", 5),
-              "2|@open research", shot("B", "baton-asking", 2), "1|@waittoast kept control", shot("B", "baton-kept", 0.5),
-              "3|@open research", "1|@waitbaton", shot("B", "baton-mine", 3), "1|@waitgrantreq",
-              shot("B", "baton-requested", 1), "2|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@hud",
+               shot("A", "resync-host", 0.3, shows=(TOAST + r"Your game sends .+ the campaign again",)),
+               "1|@waitresync 1", "1|@sendfp", "1|@histinfo"])
+    guest = (["1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's game",
+              shot("B", "join-receiving", 1, shows=(
+                  LOADING + "JOINING A CO-OP CAMPAIGN",
+                  drawn("CoopLoadingSteps", "CoopLoadingScreen", r"DONE  Connecting to .+ / >  Receiving the campaign \(."),
+                  STOP + "Cancel")),
+              "1|@waitstrategy", "7|@open research", shot("B", "baton-asking", 2), "1|@waittoast kept control",
+              shot("B", "baton-kept", 0.5, shows=(TOAST + ".*kept control",)),
+              "3|@open research", "1|@waitbaton", shot("B", "baton-mine", 3, shows=(CONTROL + "Control: you",)),
+              "1|@waitgrantreq",
+              shot("B", "baton-requested", 1, shows=(CONTROL + ".+ takes control when you close this screen",)),
+              "2|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@hud",
               shot("B", "chat-received", 7), "2|@barracks", shot("B", "barracks", 3), "1|@hud",
-              "1|@pausemenu", shot("B", "save-greyed", 2), "1|@closescreen UIPauseMenu",
+              "1|@pausemenu",
+              shot("B", "save-greyed", 2, shows=tuple(drawn("DisabledItem", "UIPauseMenu", item)
+                                                      for item in ("Save Game", "Load Game", "Change Difficulty"))),
+              "1|@closescreen UIPauseMenu",
               # the guest stops its scan as a player does (the scan key again), before game days pass on its clock
-              "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", shot("B", "geo-scanning", 1.5),
-              "1|@scankey", "1|@waitnobaton", "2|@hud",
-              "1|@waitfp 600", shot("B", "squad-view", 1), "1|@ask", "1|@waitmapchange", shot("B", "launch-loading", 8)])
-    rejoin = (["1|@holdack 6", "1|@connect 127.0.0.1 {port}", shot("B", "rejoin-loading", 10), "1|@waittactical"]
-              + [shot("B", f"watch-host-{n}", 2.5) for n in range(1, 7)]
-              + ["1|@waitmyturn", shot("B", "turn-guest", 0.5), "2|@move owner:1 4", "3|@move owner:1 4",
-                 "3|@endturn", "1|@passturns", shot("B", "return-loading", 6), "1|@waitstrategy", "1|@waitsynced",
-                 "1|@breaksync", "1|@waittoast Out of sync with the host", shot("B", "resync-guest", 0.3), "1|@waitfp",
-                 "1|@histinfo"])
+              "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", "2.5|@scankey",
+              "1|@waitnobaton", "2|@hud",
+              "1|@waitfp 600", shot("B", "squad-view", 1, shows=(drawn("CoopSquadText", "CoopHUDScreen", r"\S"),)),
+              "1|@ask", "1|@waitmapchange",
+              shot("B", "launch-loading", 8, shows=(LOADING + "THE HOST IS LAUNCHING A MISSION",))])
+    rejoin = (["1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
+               shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN",)), "2|@move owner:1 4", "1|@presskey H",
+               f"1|@inputaccept {chat}", shot("B", "chat-mission", 0.5, shows=(r"shot: shown UIEventNotices in the 2D movie",)),
+               "3|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
+               shot("B", "return-loading", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",)),
+               "1|@waitstrategy", "1|@waitsynced", "1|@breaksync", "1|@waittoast Out of sync with the host",
+               shot("B", "resync-guest", 0.3, shows=(TOAST + "Out of sync with the host: loading its campaign",)),
+               "1|@waitfp", "1|@histinfo"])
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin},
-                           start_after={"B": ("A", "player 1 did not load the mission in 2:00")},
+                           start_after={"B": ("A", "the host pressed Start without them after")},
                            desync=("B",), normal_graphics=True, timeout=2400))
     result.check({
-        "A": ["baton prompt answered: keep it", "baton prompt answered: hand it over",
-              "player 1 did not load the mission in 2:00: the host plays its soldiers", "status line: Handing the turn to"],
-        "B1": ["pause menu: save disabled on co-op client"],
-        "B": ["turn banner: YOUR TURN (player 1)", "mission loading: begin (back to the Avenger)", "resync done: in sync"],
-    }, also=shot.save(result))
+        "A": ["baton prompt answered: keep it", "baton prompt answered: hand it over", "Start without them pressed",
+              "player 1: the host pressed Start without them after", "conceal: squad concealed before=",
+              "status line: Handing the turn to", f"chat Player 2: {chat}"],
+        "B1": ["pause menu: save disabled on co-op client", "pause menu: load and difficulty disabled on co-op client"],
+        "B": ["turn banner: YOUR TURN (player 1)", "presskey H runs: CoopChat", "mission loading: begin (back to the Avenger)",
+              "resync done: in sync"],
+    }, match={"B": [r"useability Reload source=\d+ .*submitted=true"]}, also=shot.save(result) + shot.problems(result))
 
 
 def test_guide_drops(play):
-    # The guest's game dies in its own turn and starts again: the host waits for it, presses Take over now while it
-    # loads the mission, and plays its soldiers in round 1. In round 2 the host saves and quits: the guest sees the
-    # host leave. The host starts again, opens the Load screen (the co-op tag), loads the newest save and hosts
-    # again by itself; the guest rejoins and plays its turn.
+    # The guest's game dies in its own turn and starts again: the host waits for it in one box with Take over now,
+    # presses the button while the guest loads the mission, and plays its soldiers in round 1. In round 2 the host
+    # saves and quits: the guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen
+    # (the co-op tag), loads the newest save and hosts again by itself; the guest rejoins and plays its turn.
     shot = Shots()
+    take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = HOST + SQUAD + LAUNCH + [
         "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts again",
-        shot("A", "drop-wait", 0.5), "1|@waitline is loading the mission", shot("A", "drop-loading", 0.5),
-        "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", shot("A", "drop-takeover", 0.5),
+        shot("A", "drop-wait", 0.5, shows=(
+            TOAST + r".+ dropped\. Their turn starts again\.",
+            WAIT + r"Waiting for .+ to reconnect\. You take over in \d+:\d\d\.", take_over)),
+        "1|@waitline is loading the mission",
+        shot("A", "drop-loading", 0.5, shows=(WAIT + r".+ is loading the mission\. You take over in \d+:\d\d\.", take_over)),
+        "0.5|@clickui CoopTakeOverButton", "1|@waittoast until",
+        shot("A", "drop-takeover", 0.5, shows=(TOAST + r"You play .+'s soldiers until they are back",)),
         "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange", "1|@waitline The host left",
-              shot("B", "host-left", 4), shot("B", "host-left-later", 15), "1|@waittactical", "1|@waitmyturn",
-              "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]
+              shot("B", "host-left", 4, shows=(LOADING + "THE HOST LEFT", STOP + "Stop waiting")),
+              "1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]
     restart = ["1|@port {port}", "2|@loadscreen", shot("A", "load-screen", 5), "1|@loadscreenpick", "1|@waittactical",
                "1|@waitmyturn", "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
                "1|@histinfo"]
@@ -205,7 +320,8 @@ def test_guide_drops(play):
         "A1": ["Take over now pressed"],
         "A": ["loadscreen pick entry=0", "host: co-op campaign loaded on a mission: hosting again"],
         "B": ["guest: lost the host", "mission loading: begin (the host left)"],
-    }, also=shot.save(result))
+    }, match={"A": [r"load screen: tagged save_[^:\r\n]+: [^\r\n]*\| CO-OP "]},
+        also=shot.save(result) + shot.problems(result))
 
 
 def test_guide_avenger_hud(play):
@@ -216,46 +332,37 @@ def test_guide_avenger_hud(play):
     # research: the guest's feed shows the line under its Follow button. The guest's pause menu pauses its world: the
     # feed, the Follow button and the player panel hide at once, and the HUD's GeoTick waits until the menu closes.
     shot = Shots()
-    rows = r"shot: drawn CoopHUDRows on CoopHUDScreen: "
-    label = r"shot: drawn CoopBatonLabel on UIAvengerHUD: "
+    you_have_control = TOAST + "You have control"
     host = (["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", shot("A", "control-host", 4),
-               "1|@armory 0", shot("A", "armory-hidden", 3), "1|@hud",
-               "1|@waitprompt", shot("A", "control-prompt", 1), "1|@batonanswer yes", "1|@waitnobaton",
-               shot("A", "control-take", 3), "6|@batonreq", shot("A", "control-deferred", 2), "1|@waitbaton",
-               shot("A", "control-back", 1.5), "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo"])
-    guest = GUEST + [shot("B", "players-shown", 5), "1|@clickui CoopPlayersButton", shot("B", "players-hidden", 1),
-                     "1|@clickui CoopPlayersButton", shot("B", "players-back", 1),
-                     "8|@ask", "1|@waitbaton", shot("B", "control-arrives", 1.5),
-                     "1|@open research", "1|@waitgrantreq", shot("B", "control-asked", 1),
-                     "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1", shot("B", "feed-live", 1),
-                     "1|@pausemenu", "1|@geoticks", shot("B", "pause-hides", 1), "2|@geoticks",
-                     "1|@closescreen UIPauseMenu", "1|@geoticks", "1|@waitfp", "1|@histinfo"]
+            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1",
+               shot("A", "control-host", 4, shows=(CONTROL + "Control: you", CHAT, ROWS + r"HOST .*has control")),
+               "1|@armory 0", shot("A", "armory-hidden", 3, hides=(ROWS, PLAYERS)), "1|@hud",
+               "1|@waitprompt", shot("A", "control-prompt", 1, shows=(DIALOG + r"Hand over control\?",)),
+               "1|@batonanswer yes", "1|@waitnobaton",
+               shot("A", "control-take", 3, shows=(
+                   CONTROL + "Control: ", drawn("CoopBatonAsk", "UIAvengerHUD", "Take control"), CHAT)),
+               "6|@batonreq",
+               shot("A", "control-deferred", 2, shows=(CONTROL + ".+ hands over control after closing their screen",),
+                    hides=(r"shot: drawn CoopBatonAsk ",)),
+               "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_control,)),
+               "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo"])
+    guest = GUEST + [shot("B", "players-shown", 5, shows=(ROWS + r"HOST .* / PLAYER 2 ", PLAYERS + r"Players \(2\)")),
+                     "1|@clickui CoopPlayersButton", shot("B", "players-hidden", 1, shows=(PLAYERS,), hides=(ROWS,)),
+                     "1|@clickui CoopPlayersButton", shot("B", "players-back", 1, shows=(ROWS,)),
+                     "8|@ask", "1|@waitbaton",
+                     shot("B", "control-arrives", 1.5, shows=(
+                         you_have_control, CONTROL + "Control: you",
+                         ROWS + r".* / PLAYER 2 .*\(you\) +connected +has control")),
+                     "1|@open research", "1|@waitgrantreq",
+                     shot("B", "control-asked", 1, shows=(CONTROL + ".+ takes control when you close this screen",)),
+                     "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1",
+                     shot("B", "feed-live", 1, shows=(FEED + ".+ started research on ", FOLLOW, CONTROL)),
+                     "1|@pausemenu", "1|@geoticks",
+                     shot("B", "pause-hides", 1, shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
+                          hides=(FEED, FOLLOW, ROWS, PLAYERS, CONTROL, r"shot: drawn CoopChatButton ",
+                                 r"shot: drawn CoopBatonAsk ")),
+                     "2|@geoticks", "1|@closescreen UIPauseMenu", "1|@geoticks", "1|@waitfp", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, normal_graphics=True, timeout=900))
-    shown = shot.problems(result, "B", "players-shown", shows=(rows + r"HOST .* / PLAYER 2 ",
-                                                               r"shot: drawn CoopPlayersButton on CoopHUDScreen: Players \(2\)"))
-    hidden = shot.problems(result, "B", "players-hidden", shows=(r"shot: drawn CoopPlayersButton ",), hides=(rows,))
-    back = shot.problems(result, "B", "players-back", shows=(rows,))
-    armory = shot.problems(result, "A", "armory-hidden", hides=(rows, r"shot: drawn CoopPlayersButton "))
-    host_box = shot.problems(result, "A", "control-host", shows=(
-        label + "Control: you", r"shot: drawn CoopChatButton on UIAvengerHUD: Chat", rows + r"HOST .*has control"))
-    take = shot.problems(result, "A", "control-take", shows=(
-        label + "Control: ", r"shot: drawn CoopBatonAsk on UIAvengerHUD: Take control",
-        r"shot: drawn CoopChatButton on UIAvengerHUD: Chat"))
-    arrives = shot.problems(result, "B", "control-arrives", shows=(
-        r"shot: drawn CoopToastText on CoopHUDScreen: You have control", label + "Control: you",
-        rows + r".* / PLAYER 2 .*\(you\) +connected +has control"))
-    deferred = shot.problems(result, "A", "control-deferred", shows=(
-        label + r".+ hands over control after closing their screen",), hides=(r"shot: drawn CoopBatonAsk ",))
-    asked = shot.problems(result, "B", "control-asked", shows=(label + r".+ takes control when you close this screen",))
-    back_host = shot.problems(result, "A", "control-back", shows=(
-        r"shot: drawn CoopToastText on CoopHUDScreen: You have control",))
-    feed = r"shot: drawn CoopFeedText\d on CoopHUDScreen: "
-    follow = r"shot: drawn CoopFollowButton on CoopHUDScreen: Follow "
-    feed_live = shot.problems(result, "B", "feed-live", shows=(feed + r".+ started research on ", follow, label))
-    pause = shot.problems(result, "B", "pause-hides", shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
-                          hides=(feed, follow, rows, r"shot: drawn CoopPlayersButton ", label,
-                                 r"shot: drawn CoopChatButton ", r"shot: drawn CoopBatonAsk "))
     ticks = re.findall(r"CoopHarness: geo ticks: (\d+) paused=(\w+)", result.logs.get("B", ""))
     paused = [int(n) for n, state in ticks if state == "true"]
     after = [int(n) for n, state in ticks if state == "false"]
@@ -269,6 +376,5 @@ def test_guide_avenger_hud(play):
         "B": ["Players button pressed: panel hidden", "player panel: hidden by its button",
               "Players button pressed: panel shown", "toast shown: You have control", "sound: Play_MenuSelect",
               "player panel: hidden over UIChooseResearch", "player panel: hidden over UIPauseMenu"],
-    }, also=shot.save(result) + shown + hidden + back + armory + host_box + take + arrives + deferred + asked
-        + back_host + feed_live + pause + geo
+    }, also=shot.save(result) + shot.problems(result) + geo
         + ([] if "bPlayersHidden=False" in saved else [f"B's XComCoopHUD.ini: {saved!r}"]))
