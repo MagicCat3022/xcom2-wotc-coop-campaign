@@ -364,6 +364,10 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopHUDScreen'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
+	else if (WaitKind == 'Banner')
+	{
+		bMet = InStr(Locs(class'CoopTurnBannerPanel'.static.Shown(self)), Locs(WaitText)) != INDEX_NONE;
+	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -693,6 +697,12 @@ function RunHarnessCommand(string Cmd)
 		// the toast on screen (CoopHUDScreen) contains this text (any case)
 		WaitText = Mid(Cmd, 10);
 		StartWait('Toast', 0);
+	}
+	else if (Left(Cmd, 11) ~= "waitbanner ")
+	{
+		// the turn banner or the presence line under it (CoopTurnBannerPanel) shows this text (any case)
+		WaitText = Mid(Cmd, 11);
+		StartWait('Banner', 0);
 	}
 	else if (Left(Cmd, 9) ~= "remember ")
 	{

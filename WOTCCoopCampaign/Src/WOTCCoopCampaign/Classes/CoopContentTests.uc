@@ -117,6 +117,11 @@ static function bool Run(string Cmd)
 		// "@pingbind": which key the tactical input binds to CoopPing on this machine, and what Alt + left click runs
 		LogPingBinding();
 	}
+	else if (Left(Cmd, 9) ~= "presskey ")
+	{
+		// "@presskey H": run the command this machine's input binds to the key H, as a press of that key does
+		PressKey(name(Mid(Cmd, 9)));
+	}
 	else if (Cmd ~= "pawns")
 	{
 		// "@pawns": compare each XCOM unit's model (pawn) position on this machine with its game-state tile
@@ -1426,6 +1431,20 @@ static function LogUnitListeners(string Spec)
 	}
 	`log("listeners unit=" $ Unit.ObjectID @ "template=" $ Unit.GetMyTemplateName() @ "triggers=" $ Total @ "missing=" $ Missing
 		@ "reserveAP=" $ Unit.ReserveActionPoints.Length @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+}
+
+static function PressKey(name Key)
+{
+	local PlayerController PC;
+	local string Command;
+
+	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
+	Command = PC.PlayerInput.GetBind(Key);
+	`log("presskey" @ Key @ "runs:" @ (Command == "" ? "(nothing)" : Command),, 'CoopContent');
+	if (Command != "")
+	{
+		PC.ConsoleCommand(Command);
+	}
 }
 
 static function LogPingBinding()
