@@ -372,7 +372,7 @@ def test_unmirrored_screen_without_its_activity_text_is_reported():
     logs = follow_logs()
     logs["A"] = logs["A"].replace(" unmirrored=Customizing a soldier", "")
     found = follow_problems(logs)
-    assert len(found) == 1 and found[0].startswith("A: its first sent line after it opened UICustomize_Menu")
+    assert len(found) == 1 and found[0].startswith("A: its first sent line after it opened UICustomize ")
 
 
 def test_failed_holder_step_is_reported():
