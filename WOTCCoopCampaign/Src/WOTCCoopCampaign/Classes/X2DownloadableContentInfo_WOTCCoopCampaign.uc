@@ -51,9 +51,12 @@ static function string MissionLabel(XComGameState_MissionSite MissionState)
 	return MissionName;
 }
 
+// At the game's start, before the main menu: also take Steam invites over, so a game that Steam starts from an
+// invite joins the inviting host (CoopSteamJoin).
 static event OnPostTemplatesCreated()
 {
 	class'CoopRules'.static.SwapAimCalcs();
+	class'CoopSteamJoin'.static.Init();
 }
 
 // Strategy, while the Avenger loads after a mission: the host reopens the connection shortly (CoopLink).

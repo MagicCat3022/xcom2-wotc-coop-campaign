@@ -120,8 +120,9 @@ def test_coopsave_tag(play):
     # and hosts again on the port set by @port; B rejoins.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
-              "1|@dialogcancel", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@loadsaved 1", "1|@waitstrategy",
-              "1|@save", "1|@loadsaved 2", "1|@waitstrategy", "1|@waitguests 1", "1|@save", "1|@quit"],
+              "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@loadsaved 1",
+              "1|@waitstrategy", "1|@save", "1|@loadsaved 2", "1|@waitstrategy", "1|@waitguests 1", "1|@save",
+              "1|@quit"],
         "B": GUEST + ["1|@waitfp 900", "1|@histinfo"],
     }, restart={
         "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick", "1|@waitstrategy", "1|@histinfo",
@@ -137,7 +138,7 @@ def test_coopsave_tag(play):
     recorded = re.findall(r"save tags: wrote (.+?) (in co-op|without co-op)", result.logs.get("A1", ""))
     want_recorded = [(f, mode) for f, mode in zip(saves, ["without co-op", "in co-op", "without co-op", "in co-op"])]
     result.check({
-        "A1": ["host dialog: address", "dialogcancel: closing the dialog", "partner joined: player slot 1"],
+        "A1": ["host dialog: address", "closescreen CoopHostScreen", "partner joined: player slot 1"],
         "A": ["host: co-op campaign loaded on the Avenger: hosting again", "partner joined: player slot 1"],
         "B": ["guest: lost the host", "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
     }, also=result.reload_problems("A")

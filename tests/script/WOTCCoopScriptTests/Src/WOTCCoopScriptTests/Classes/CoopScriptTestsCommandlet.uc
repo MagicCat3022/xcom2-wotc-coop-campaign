@@ -74,4 +74,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostAddressVirtual')
 	Tests.Add(class'CoopTest_RefusedSaveKeepsMerges')
 	Tests.Add(class'CoopTest_MergeDuringSaveKept')
+	Tests.Add(class'CoopTest_SteamButtonSwitchOrInvite')
+	Tests.Add(class'CoopTest_SteamButtonOneServer')
+	Tests.Add(class'CoopTest_SteamButtonStarting')
+	Tests.Add(class'CoopTest_SteamDropClosesConnection')
 }

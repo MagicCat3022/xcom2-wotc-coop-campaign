@@ -35,13 +35,6 @@ function Refresh()
 		`log("status:" @ (S == "" ? "(none)" : S),, 'CoopMenu');
 	}
 	EnsureChatButton();
-	// "Host co-op" did nothing once hosting (two-PC play test 2026-11-19: hosted from the console, the button stayed)
-	if (class'CoopMenu'.static.IsHosting() && Screen.GetChildByName('CoopHostButton', false) != none
-		&& Screen.GetChildByName('CoopHostButton', false).bIsVisible)
-	{
-		Screen.GetChildByName('CoopHostButton', false).Hide();
-		`log("host button hidden: already hosting",, 'CoopMenu');
-	}
 }
 
 function EnsureChatButton()

@@ -912,7 +912,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "dialogcancel")
 	{
-		// the top dialog's Cancel button (the host's address dialog: "Close")
+		// the top dialog's Cancel button (a refused join's dialog)
 		if (`PRESBASE.Get2DMovie().DialogBox.ShowingDialog())
 		{
 			`log("dialogcancel: closing the dialog",, 'CoopHarness');

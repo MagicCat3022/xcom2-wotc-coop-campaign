@@ -169,23 +169,33 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 }
 
 // Host: a connection closed. The host cannot tell which guest it was (commands carry no connection), so
-// it asks the others: "CoopRollCall"(token); each guest answers "CoopHere"(token, slot); a slot that did not
-// answer within RollCallSeconds is gone (CoopLink.Tick -> RollCallDone).
+// it asks the others (RollCall).
 static function ConnectionClosed(int ConnectionIdx)
+{
+	if (RollCall())
+	{
+		`log("a connection closed: roll call" @ default.RollToken,, 'CoopRole');
+	}
+}
+
+// Host: "CoopRollCall"(token); each guest answers "CoopHere"(token, slot); a slot that did not answer within
+// RollCallSeconds is gone (CoopLink.Tick -> RollCallDone). Callers: a closed connection, a guest's closed Steam
+// session (CoopSteamJoin.HostTick). False when no guest is connected.
+static function bool RollCall()
 {
 	local array<byte> Params;
 
 	if (default.ConnectedSlots.Length == 0)
 	{
-		return;
+		return false;
 	}
 	default.RollToken = 1 + Rand(1000000);
 	default.RollReplies.Length = 0;
 	default.RollUntil = class'CoopLink'.static.Now() + default.RollCallSeconds;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.RollToken, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopRollCall", Params);
-	`log("a connection closed: roll call" @ default.RollToken,, 'CoopRole');
 	class'CoopLinkTimer'.static.Ensure();
+	return true;
 }
 
 static function OnRollCall(array<byte> RawParams)
@@ -255,6 +265,7 @@ static function RollCallDone()
 		{
 			CoopTacticalRuleset(`TACTICALRULES).OnGuestDisconnected(Slot);
 		}
+		class'CoopSteamJoin'.static.HostGuestGone(Slot);
 	}
 }
 

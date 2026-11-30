@@ -2,10 +2,12 @@
 //  FILE:    UIScreenListener_CoopMenu.uc
 //  PURPOSE: The player-facing co-op buttons (CoopMenu does the work):
 //             main menu (UIShell and subclasses): "Join co-op" and the status line;
-//             Avenger HUD: "Host co-op" while not hosting and not a guest, and the status line.
+//             Avenger HUD, not for a guest: "Host co-op", "Host address" once hosting (CoopHostButton), and the status
+//             line.
 //           A guest whose Avenger or mission HUD opens has reached the host's campaign: the Join co-op screen lists
 //           that host from then on (CoopGuestMemory). The main menu and both HUDs make CoopSaveWatch hear the saves
 //           the game writes; the main menu opens before any campaign, so the first save of a process is heard too.
+//           The main menu and both HUDs make CoopSteamJoin take Steam invites over from the game's handler.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopMenu extends UIScreenListener;
 
@@ -16,6 +18,7 @@ event OnInit(UIScreen Screen)
 	if (UIShell(Screen) != none || UIAvengerHUD(Screen) != none || UITacticalHUD(Screen) != none)
 	{
 		class'CoopSaveWatch'.static.Watch();
+		class'CoopSteamJoin'.static.Init();
 	}
 	if (UIShell(Screen) != none)
 	{
@@ -32,12 +35,9 @@ event OnInit(UIScreen Screen)
 			class'CoopGuestMemory'.static.JoinedCampaign();
 		}
 		class'CoopLink'.static.HostLoadedGame("the Avenger");    // a co-op campaign's save: host again
-		if (!class'CoopRole'.static.IsGuest() && !class'CoopMenu'.static.IsHosting())
+		if (!class'CoopRole'.static.IsGuest())
 		{
-			Button = Screen.Spawn(class'UIButton', Screen);
-			Button.InitButton('CoopHostButton', "Host co-op", OnHostClicked);
-			Button.AnchorTopRight();
-			Button.SetPosition(-160, 170);
+			Screen.Spawn(class'CoopHostButton', Screen).InitHostButton();
 		}
 		AddStatus(Screen, -720, 210, false);
 	}
@@ -66,13 +66,6 @@ function AddStatus(UIScreen Screen, float X, float Y, bool bBottomLeft)
 function OnJoinClicked(UIButton Button)
 {
 	class'CoopMenu'.static.OpenJoinDialog();
-}
-
-function OnHostClicked(UIButton Button)
-{
-	class'CoopMenu'.static.HostFromAvenger();
-	class'CoopMenu'.static.ShowHostAddress();
-	Button.Hide();
 }
 
 defaultproperties
