@@ -9,7 +9,8 @@
 //           the baton holder's merges overwrite them. A frame that starts a scan is rejected
 //           too: the scan waits for the baton (CoopEditGate.HoldGeoAction). So is a Geoscape
 //           pause frame: the history's clock is the holder's. So are the frames a follower's
-//           mirrored room writes as it opens (CoopFollowRooms.DropsFrame).
+//           mirrored screens write as they open (CoopFollowLists.DropsFrame, CoopFollowRooms.DropsFrame), and a
+//           breakthrough tech pick: only the holder makes random strategy rolls (DropsBreakthroughRoll).
 //---------------------------------------------------------------------------------------
 class CoopStrategyRuleset extends X2StrategyGameRuleset;
 
@@ -17,8 +18,10 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 {
 	local XComGameState NewState;
 	local int NewObjectID;
+	local bool bConnected;
 
-	if (class'CoopSession'.static.IsConnected() && !class'CoopSession'.default.bHasBaton && !class'CoopSession'.default.bApplyingRemote)
+	bConnected = class'CoopSession'.static.IsConnected();
+	if (WithoutBaton(bConnected))
 	{
 		// a scan runs on the clock of the Geoscape that starts it, and only the holder's clock runs (CoopGeoWatch).
 		// The Scan button, the scan key and the alerts' "scan" buttons all start it in this frame
@@ -70,6 +73,15 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 			}
 		}
 	}
+	if (DropsBreakthroughRoll(NewStates, bConnected))
+	{
+		foreach NewStates(NewState)
+		{
+			`log("dropped frame without baton (Tech Tree Exhausted: Add Breakthrough): the holder picks the breakthrough tech",, 'CoopCampaign');
+			CachedHistory.CleanupPendingGameState(NewState);
+		}
+		return false;
+	}
 	if (class'CoopClockHandOver'.static.GuestLossToHost(NewStates)) return false;
 	// squad slot ownership: undoes illegal slot changes in the pending frames (the partner's frames were checked on their side)
 	if (!class'CoopSession'.default.bApplyingRemote)
@@ -102,7 +114,24 @@ simulated function int FindNewObject(XComGameState NewState)
 	return 0;
 }
 
-simulated function bool HasChange(array<XComGameState> NewStates, string ChangeInfo)
+// A player without the baton: connected, not holding the baton, and not inside a submit of the co-op code's own frames
+// (CoopSession.bApplyingRemote: a batch, the history's alignment frames). bConnected is CoopSession.IsConnected(); a
+// script test cannot open a connection.
+static function bool WithoutBaton(bool bConnected)
+{
+	return bConnected && !class'CoopSession'.default.bHasBaton && !class'CoopSession'.default.bApplyingRemote;
+}
+
+// True for a breakthrough tech pick of a player without the baton. With no tech left to research and no breakthrough
+// tech set, XComGameState_HeadquartersXCom.GetAvailableTechsForResearch picks one with SYNC_RAND and submits it, and
+// every player's Avenger views call it (UIToDoWidget, UIAvengerShortcuts, the Power Core's attention flag). The
+// holder's pick reaches the other players in its merges.
+static function bool DropsBreakthroughRoll(const out array<XComGameState> NewStates, bool bConnected)
+{
+	return WithoutBaton(bConnected) && HasChange(NewStates, "Tech Tree Exhausted: Add Breakthrough");
+}
+
+static function bool HasChange(const out array<XComGameState> NewStates, string ChangeInfo)
 {
 	local XComGameState NewState;
 	local XComGameStateContext_ChangeContainer Context;

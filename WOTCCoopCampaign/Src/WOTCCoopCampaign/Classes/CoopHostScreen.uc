@@ -1,0 +1,215 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopHostScreen.uc
+//  PURPOSE: The hosting dialog on the Avenger (CoopHostButton). It shows who joined ("Waiting for players" until
+//           somebody does) and one line per kind of address friends enter with Join co-op: same network, Tailscale,
+//           internet. Its buttons: "Copy address", "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
+//           While the server runs over Steam sockets, Steam lines replace the address lines, and "Host by address"
+//           replaces "Copy address". The buttons follow the server each second (CoopMenu.SteamButtonState). A
+//           button that is off says why. The game reads one address of this PC (CoopMenu.LocalAddress), not its
+//           public one (that needs a web request).
+//---------------------------------------------------------------------------------------
+class CoopHostScreen extends UIScreen;
+
+const BOX_X = 460;
+const BOX_Y = 230;
+const BOX_W = 1000;
+const BOX_H = 520;
+
+var UIText Joined, Lines, Why;
+var UIButton FirstButton, SteamButton;
+var string Address;        // what "Copy address" copies; "" when this PC has no address but the loopback one
+var name ShownState;       // the Steam button state on screen ('' before the first refresh)
+var bool bShownSteam;      // the Steam lines are on screen
+var string ShownJoined;
+
+simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
+{
+	local UIPanel Fill;
+	local UIText Title;
+
+	super.InitScreen(InitController, InitMovie, InitName);
+	Fill = Spawn(class'UIPanel', self).InitPanel('CoopHostFill', class'UIUtilities_Controls'.const.MC_GenericPixel);
+	Fill.SetPosition(0, 0);
+	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
+	Fill.SetColor("000000");
+	Fill.SetAlpha(70);
+	Spawn(class'UIBGBox', self).InitBG('CoopHostBox', BOX_X, BOX_Y, BOX_W, BOX_H, eUIState_Normal);
+
+	Title = Spawn(class'UIText', self).InitText('CoopHostTitle');
+	Title.SetPosition(BOX_X, BOX_Y + 24);
+	Title.SetWidth(BOX_W);
+	Title.SetHTMLText(class'CoopLoadingScreen'.static.Centered("Hosting co-op", 32, "9ACBCB", true));
+	Joined = Spawn(class'UIText', self).InitText('CoopHostJoined');
+	Joined.SetPosition(BOX_X, BOX_Y + 76);
+	Joined.SetWidth(BOX_W);
+	Lines = Spawn(class'UIText', self).InitText('CoopHostLines');
+	Lines.SetPosition(BOX_X + 50, BOX_Y + 130);
+	Lines.SetWidth(BOX_W - 100);
+
+	FirstButton = Spawn(class'UIButton', self);
+	FirstButton.InitButton('CoopHostFirst', "Copy address", OnFirstClicked);
+	FirstButton.SetPosition(BOX_X + 50, BOX_Y + BOX_H - 130);
+	SteamButton = Spawn(class'UIButton', self);
+	SteamButton.InitButton('CoopHostSteam', "Invite a Steam friend", OnSteamClicked);
+	SteamButton.SetPosition(BOX_X + 330, BOX_Y + BOX_H - 130);
+	Spawn(class'UIButton', self).InitButton('CoopHostClose', "Close", OnCloseClicked).SetPosition(BOX_X + 760, BOX_Y + BOX_H - 130);
+	Why = Spawn(class'UIText', self).InitText('CoopHostWhy');
+	Why.SetPosition(BOX_X + 50, BOX_Y + BOX_H - 70);
+	Why.SetWidth(BOX_W - 100);
+
+	Refresh();
+	SetTimer(1.0, true, nameof(Refresh));
+}
+
+simulated function Refresh()
+{
+	local name Button;
+	local bool bSteam;
+	local string Text;
+
+	bSteam = class'CoopLink'.default.bHostSteam && (class'CoopMenu'.static.IsHosting() || class'CoopSteamJoin'.default.bStarting);
+	if (ShownState == '' || bSteam != bShownSteam)
+	{
+		bShownSteam = bSteam;
+		ShowLines();
+	}
+	Text = JoinedText();
+	if (Text != ShownJoined)
+	{
+		ShownJoined = Text;
+		Joined.SetHTMLText(class'CoopLoadingScreen'.static.Centered(Text, 22, "FFFFFF", false));
+	}
+	Button = class'CoopMenu'.static.CurrentSteamButtonState();
+	if (Button == ShownState)
+	{
+		return;
+	}
+	ShownState = Button;
+	// SetDisabled makes a new tooltip each call, so the buttons change only with the state.
+	SteamButton.SetVisible(Button != 'Hidden');
+	SteamButton.SetDisabled(Button != 'Invite' && Button != 'Switch', WhyOff(Button));
+	if (bShownSteam)
+	{
+		FirstButton.SetDisabled(Button != 'Invite', WhyOff(Button));
+	}
+	Text = WhyOff(Button);
+	Why.SetHTMLText(Text == "" ? "" : "<font size='18' color='#BFBFBF'>" $ Text $ "</font>");
+	`log("host dialog: Steam button" @ Button,, 'CoopMenu');
+}
+
+// "Waiting for players" until a guest joins, then the players who joined.
+static function string JoinedText()
+{
+	local string Text;
+	local int Slot;
+
+	foreach class'CoopRole'.default.ConnectedSlots(Slot)
+	{
+		Text $= (Text == "" ? "Joined: " : ", ") $ class'CoopRoster'.static.DisplayName(Slot);
+	}
+	return Text == "" ? "Waiting for players" : Text;
+}
+
+// Why the Steam button (or, over Steam, "Host by address") is off; "" while it is on.
+static function string WhyOff(name Button)
+{
+	switch (Button)
+	{
+	case 'Starting':
+		return "Steam is starting the session.";
+	case 'AddressBusy':
+		return "Players joined by address. One server runs at a time: Steam invites open once nobody is connected.";
+	case 'SteamFull':
+		return "A Steam invite takes one friend. A group of 3 or 4 hosts by address, before anyone joins.";
+	}
+	return "";
+}
+
+simulated function ShowLines()
+{
+	local string Here, Kind, Port, OnNetwork, OnTailscale, Html;
+
+	if (bShownSteam)
+	{
+		FirstButton.SetText("Host by address");
+		Address = "";
+		Html = Para("Your friend accepts your Steam invite and joins this campaign.")
+			$ Para("A Steam invite takes one friend. For 3 or 4 players, click Host by address before anyone joins.");
+		Lines.SetHTMLText(Html);
+		`log("host dialog: Steam",, 'CoopMenu');
+		return;
+	}
+	FirstButton.SetText("Copy address");
+	Here = class'CoopMenu'.static.LocalAddress();
+	Kind = class'CoopMenu'.static.AddressKind(Here);
+	Port = string(class'CoopLink'.default.HostPort);
+	Address = Here == "" ? "" : Here $ ":" $ Port;
+	OnNetwork = "this PC's IPv4 address, port " $ Port;
+	OnTailscale = "this PC's 100.x address, port " $ Port;
+	if (Kind == "tailscale")
+	{
+		OnTailscale = Address;
+	}
+	else if (Kind == "maybe virtual")
+	{
+		OnNetwork = Address $ ", or your Wi-Fi or Ethernet address (ipconfig)";
+	}
+	else if (Here != "")
+	{
+		OnNetwork = Address;
+	}
+	FirstButton.SetDisabled(Address == "", Address == "" ? "The game found no address of this PC." : "");
+	Html = Para("Friends click Join co-op on the main menu and enter one of these addresses.")
+		$ Para("<b>Same network:</b> " $ OnNetwork)
+		$ Para("<b>Tailscale:</b> " $ OnTailscale)
+		$ Para("<b>Internet:</b> your public IP, port " $ Port $ ", with UDP port " $ Port $ " forwarded to this PC")
+		$ Para("The player's guide explains the port forward and Tailscale.");
+	Lines.SetHTMLText(Html);
+	`log("host dialog: address" @ (Here != "" ? Here : "unknown") @ "(" $ Kind $ ") port" @ Port,, 'CoopMenu');
+}
+
+static function string Para(string Text)
+{
+	return "<p><font size='20' color='#E0E0E0'>" $ Text $ "</font></p>";
+}
+
+simulated function OnFirstClicked(UIButton Button)
+{
+	if (bShownSteam)
+	{
+		class'CoopMenu'.static.HostFromAvenger();
+	}
+	else if (Address != "")
+	{
+		GetALocalPlayerController().CopyToClipboard(Address);
+		`log("host dialog: copied" @ Address,, 'CoopMenu');
+	}
+}
+
+simulated function OnSteamClicked(UIButton Button)
+{
+	class'CoopMenu'.static.SteamFromAvenger();
+}
+
+simulated function OnCloseClicked(UIButton Button)
+{
+	CloseScreen();
+}
+
+simulated function bool OnUnrealCommand(int cmd, int arg)
+{
+	if (CheckInputIsReleaseOrDirectionRepeat(cmd, arg)
+		&& (cmd == class'UIUtilities_Input'.const.FXS_KEY_ESCAPE || cmd == class'UIUtilities_Input'.const.FXS_BUTTON_B
+			|| cmd == class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN))
+	{
+		CloseScreen();
+		return true;
+	}
+	return super.OnUnrealCommand(cmd, arg);
+}
+
+defaultproperties
+{
+	InputState = eInputState_Consume;
+	bConsumeMouseEvents = true;
+}

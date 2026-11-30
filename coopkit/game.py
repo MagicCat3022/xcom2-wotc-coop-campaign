@@ -11,8 +11,10 @@ import ctypes
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
+from contextlib import suppress
 from ctypes import wintypes as w
 from pathlib import Path
 
@@ -204,6 +206,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
     (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the values the
     last run wrote otherwise."""
+    drop_cut_photobooth(copy)
     if copy.mod.exists():
         shutil.rmtree(copy.mod)
     shutil.copytree(mod_package, copy.mod)
@@ -219,12 +222,37 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     active = "".join(f"ActiveMods={m}\n" for m in [MOD, *extra_mods])
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
+    # the Players button's saved choice (CoopHUDSettings): each run starts with the player panel shown
+    (copy.game / "Config" / "XComCoopHUD.ini").unlink(missing_ok=True)
     write_steps(copy, steps, cutscenes)
     graphics = LOW_GRAPHICS
     if normal_graphics:
         base = _keys(copy.install / "Engine" / "Config" / "BaseEngine.ini", "SystemSettings")
         graphics = {k: base[k] for k in LOW_GRAPHICS} | _keys(copy.game / "Config" / "DefaultCompat.ini", MEDIUM_BUCKET)
     set_ini_keys(copy.game / "Config" / "XComEngine.ini", "SystemSettings", graphics)
+
+
+# a headshot path in PhotoboothData.x2 names its campaign's folder
+PHOTOBOOTH_CAMPAIGN = re.compile(rb"\\Photobooth\\Campaign_(\d+)\\")
+
+
+def drop_cut_photobooth(copy: Copy) -> None:
+    """Move the copy's PhotoboothData.x2 aside when its content names fewer campaigns than its header counts (the u32
+    at byte 12). A game killed while it writes the file leaves it cut, and every later start of that copy hangs after
+    the shell map or grows to tens of GB (run 20261130-093946-test_joinrefused_dialog cut it at 332 of 384 campaigns).
+    The game writes a new file. A file cut inside its last campaign's entries passes."""
+    data = copy.game / "Photobooth" / "PhotoboothData.x2"
+    if not data.exists():
+        return
+    raw = data.read_bytes()
+    counted = struct.unpack_from("<I", raw, 12)[0] if len(raw) >= 16 else None
+    named = len(set(PHOTOBOOTH_CAMPAIGN.findall(raw)))
+    if named == counted:
+        return
+    aside = data.with_name(data.name + ".cut")
+    os.replace(data, aside)
+    print(f"lab: {copy.tag}: {data} names {named} campaigns and its header counts {counted}: moved to {aside}",
+          flush=True)
 
 
 def remove_extra_mods(copy: Copy) -> None:
@@ -288,10 +316,32 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
             raise
 
 
+# how long end_games waits for the games it asked to exit
+QUIT_SECONDS = 20
+
+
 def stop(proc: subprocess.Popen) -> None:
+    """Kill the game at once, as a crash or a pulled cable ends it: the rejoin and drop tests need that."""
     if proc.poll() is None:
         proc.kill()
         proc.wait(30)
+
+
+def end_games(procs: list[subprocess.Popen]) -> list[subprocess.Popen]:
+    """Ask each running game to exit, as its window's close button does (taskkill without /F sends WM_CLOSE), and
+    kill those still running QUIT_SECONDS later. A game killed while it writes a file leaves the file cut
+    (drop_cut_photobooth). Returns the games it killed."""
+    running = [p for p in procs if p.poll() is None]
+    for p in running:
+        subprocess.run(["taskkill", "/PID", str(p.pid)], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    deadline = time.monotonic() + QUIT_SECONDS
+    for p in running:
+        with suppress(subprocess.TimeoutExpired):
+            p.wait(max(0.0, deadline - time.monotonic()))
+    killed = [p for p in running if p.poll() is None]
+    for p in killed:
+        stop(p)
+    return killed
 
 
 def read_log(copy: Copy) -> str:

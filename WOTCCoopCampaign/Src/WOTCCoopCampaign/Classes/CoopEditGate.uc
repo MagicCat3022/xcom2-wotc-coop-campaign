@@ -331,12 +331,11 @@ function ShowWaitDialog(UIScreen Screen, optional bool bForce)
 {
 	local TProgressDialogData Data;
 
-	Data.strTitle = default.m_strWaitTitle;
-	Data.strDescription = default.m_strWaitText;
+	Data.strTitle = Repl(default.m_strWaitTitle, "%NAME", class'CoopBatonPanel'.static.HolderName());
+	Data.strDescription = Repl(default.m_strWaitText, "%NAME", class'CoopBatonPanel'.static.HolderName());
 	if (!bForce)
 	{
-		Data.strDescription = "Asked" @ class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-			@ "for control. Waiting for an answer...";
+		Data.strDescription = "Asked" @ class'CoopBatonPanel'.static.HolderName() @ "for control. Waiting for the answer...";
 	}
 	Data.strAbortButtonText = default.m_strCancel;
 	Data.fnCallback = OnWaitCancelled;
@@ -359,7 +358,7 @@ static function RequestDenied()
 
 	default.PendingGeoAction = '';
 	CloseWaitDialog();
-	class'CoopRoster'.static.Toast(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "kept control");
+	class'CoopRoster'.static.Toast(class'CoopBatonPanel'.static.HolderName() @ "kept control");
 	if (`SCREENSTACK == none)
 	{
 		return;

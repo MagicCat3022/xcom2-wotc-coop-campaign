@@ -1,11 +1,13 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopAvengerFeedPanel.uc
 //  PURPOSE: On the Avenger and the Geoscape, the lines of CoopAvengerFeed: what the other players did, oldest on top,
-//           each for LINE_SECONDS, in the mission feed's box and colour (CoopHUDScreen). Above the lines, while
-//           another player holds control, its follow messages arrive and this player looks around the Avenger, the
-//           "Follow <name>" button: a click starts follow mode (CoopFollow), and CoopFollowBar takes over.
+//           each for LINE_SECONDS, sliding in and out (CoopMotion), in the mission feed's box and colour
+//           (CoopHUDScreen). Above the lines, while another player holds control, its follow messages arrive and this
+//           player looks around the Avenger, the "Follow <name>" button: a click starts follow mode (CoopFollow), and
+//           CoopFollowBar takes over.
 //           Its timer also sends this machine's loadout lines when their time is up (CoopAvengerFeed.Tick).
-//           A child of CoopHUDScreen on the Avenger's map; that screen never takes the focus and passes it clicks.
+//           A child of CoopHUDScreen on the Avenger's map, shown where the player panel shows
+//           (CoopHUDScreen.PanelScreen); that screen never takes the focus and passes it clicks.
 //---------------------------------------------------------------------------------------
 class CoopAvengerFeedPanel extends UIPanel;
 
@@ -75,28 +77,11 @@ simulated function FeedTick()
 
 	Now = WorldInfo.RealTimeSeconds;
 	class'CoopAvengerFeed'.static.Tick(Now);
-	Top = KnownTopScreen();
-	SetVisible(Top != none && (Top.IsA('UIFacilityGrid') || Top.IsA('UIAvengerHUD') || Top.IsA('UIStrategyMap')));
+	Top = class'CoopHUDScreen'.static.PanelScreen(Movie.Pres.ScreenStack);
+	SetVisible(Top != none);
 	ExpireRows(Now);
 	ShowLines(Now);
 	FollowTick(Top != none && (Top.IsA('UIFacilityGrid') || Top.IsA('UIAvengerHUD')));
-}
-
-// The screen the player looks at: the first one from the top of the stack that CoopActivity names.
-simulated function UIScreen KnownTopScreen()
-{
-	local UIScreenStack Stack;
-	local int i;
-
-	Stack = Movie.Pres.ScreenStack;
-	for (i = 0; i < Stack.Screens.Length; i++)
-	{
-		if (class'CoopActivity'.static.TextFor(Stack.Screens[i]) != "")
-		{
-			return Stack.Screens[i];
-		}
-	}
-	return none;
 }
 
 simulated function ExpireRows(float Now)
@@ -107,7 +92,7 @@ simulated function ExpireRows(float Now)
 	{
 		if (Now >= RowUntil[Order[i]] || Now < RowUntil[Order[i]] - LINE_SECONDS)
 		{
-			Rows[Order[i]].Hide();
+			class'CoopMotion'.static.SlideOut(Rows[Order[i]]);
 			Order.Remove(i, 1);
 		}
 	}
@@ -157,7 +142,7 @@ simulated function ShowLines(float Now)
 	{
 		if (Order.Length >= MAX_ROWS)
 		{
-			Rows[Order[0]].Hide();
+			class'CoopMotion'.static.SlideOut(Rows[Order[0]]);
 			Order.Remove(0, 1);
 		}
 		Row = INDEX_NONE;
@@ -188,7 +173,7 @@ simulated function ShowLines(float Now)
 			Rows[Row].SetY(Rows[Last].Y + RowHeights[Last] + ROW_GAP);
 		}
 		Order.AddItem(Row);
-		Rows[Row].Show();
+		class'CoopMotion'.static.SlideIn(Rows[Row]);
 		`log("feed shown:" @ Line,, 'CoopAvengerFeed');
 	}
 }

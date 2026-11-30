@@ -126,3 +126,37 @@ def test_fixture_install_replaces_the_copy_without_writing_through_a_hard_link(t
     assert fixtures.install(game_dir, "soak4") == "save_Fixture soak4"
     assert game_dir.joinpath("SaveData", "save_Fixture soak4").read_bytes() == b"new campaign"
     assert old.read_bytes() == b"old campaign"
+
+
+# PhotoboothData.x2 as the game writes it (test-install-b's file, 2026-11-30): 12 bytes, the campaign count (u32), then
+# each campaign's headshot entries, whose paths name the campaign's folder
+PHOTOBOOTH_PREFIX = bytes.fromhex("07b070f04d03000078000000")
+
+
+def photobooth(copy: Copy, counted: int, campaigns: int) -> Path:
+    data = copy.game / "Photobooth" / "PhotoboothData.x2"
+    data.parent.mkdir(parents=True)
+    data.write_bytes(PHOTOBOOTH_PREFIX + struct.pack("<I", counted) + b"".join(
+        b"\x01\x00\x00\x00@\x00\x00\x00..\\..\\XComGame\\Photobooth\\Campaign_%d\\HeadShots\\Headshot_000.png\x00" % n
+        for n in range(1, campaigns + 1)))
+    return data
+
+
+def test_photobooth_data_that_names_every_counted_campaign_stays(copy):
+    # break: move the file whatever it holds, or read the count from another offset
+    data = photobooth(copy, 3, 3)
+    before = data.read_bytes()
+    game.drop_cut_photobooth(copy)
+    assert data.read_bytes() == before
+
+
+def test_photobooth_data_cut_before_its_last_campaign_is_moved_aside(copy, capsys):
+    # run 20261130-093946-test_joinrefused_dialog: the runner killed copy A while it wrote this file, which named 332
+    # of the 384 campaigns its header counted, and every later start of that copy hung or ran out of memory. break:
+    # keep the file, or delete it
+    data = photobooth(copy, 3, 2)
+    before = data.read_bytes()
+    game.drop_cut_photobooth(copy)
+    assert not data.exists()
+    assert data.with_name("PhotoboothData.x2.cut").read_bytes() == before
+    assert "names 2 campaigns and its header counts 3: moved to" in capsys.readouterr().out
