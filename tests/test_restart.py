@@ -1,6 +1,6 @@
 """A game that stops and starts again: the host quits and loads its save, a guest's game dies during its own
-mission turn or on its way back from a mission, guests quit on the Avenger and come back. A hosts, B (and C) join as
-guests.
+mission turn or on its way back from a mission, guests quit on the Avenger and come back, players go back to the
+main menu and play on in the same game process. A hosts, B (and C) join as guests.
 
 The runner starts a copy's second process with Scenario(restart=...) once the first one has quit by itself
 ("@quit"), and with Scenario(rejoin=...) once it has killed the first one (like a crash).
@@ -62,6 +62,32 @@ def test_loadscreen(play):
                            timeout=600))
     result.check({"A": ["loadscreen pick entry=0"]}, match={"A1": [r"save done slot=\d+ ok=true"]},
                  also=result.reload_problems("A"))
+
+
+def test_menu_trips(play):
+    # The pause menu's "Exit to main menu" (@mainmenu) in both roles, within one game process each. B joins, goes back
+    # to the main menu and joins again. Then the host saves, goes back to the main menu and loads that save from there
+    # (@loadsaved): it hosts again by itself, and B, sent to the main menu, rejoins. Last, the host exits the game.
+    # Each connection gives each side a mirror event manager that shares the critical section of
+    # Default__X2EventManager, and the map load after a closed connection collects its mirror: without
+    # CoopMirrorKeeper the second collected mirror frees that block twice, and the heap check stops the run. With it,
+    # no block is freed twice while the games run; at the host's exit the engine frees the block once per kept mirror
+    # (RunResult.notes).
+    result = play(Scenario({
+        "A": HOST + ["1|@waitguests 0", "1|@waitguests 1", "1|@sendfp", "1|@histinfo",
+                     "1|@save", "1|@mainmenu", "5|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp",
+                     "1|@histinfo", "3|@quit"],
+        "B": GUEST + ["2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo",
+                      "1|@waitfp 600", "1|@histinfo",
+                      # the host's exit sends B to the main menu; the host has ended by then
+                      "1|@waitmapchange", "5|@netinfo"],
+    }, timeout=900))
+    result.check({
+        "A": ["mainmenu: exit to the main menu accepted", "guest slot 1 disconnected; the host controls its soldiers",
+              "partner joined: player slot 1 (wanted 1)", "host: co-op campaign loaded on the Avenger: hosting again"],
+        "B": ["mainmenu: exit to the main menu accepted", "the host gave us player slot 1", "guest: lost the host",
+              "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
+    }, match={"A": [r"save done slot=\d+ ok=true"]})
 
 
 def test_dropguest(play):

@@ -9,6 +9,9 @@
 //! and ends the process with exit code E0C0DF01. The allocator never gets the second free: tbbmalloc does not check
 //! for one, and a block on its free list twice fails later in an unrelated place, or never. Every 2^26 frees the hook
 //! logs a "stats" line.
+//!
+//! One double free does not end the game: the engine's own at exit (engine_exit_free). The hook logs it as "engine
+//! exit double free", keeps it from the allocator, and lets the exit go on.
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -114,10 +117,32 @@ fn module_of(addr: usize) -> String {
     format!("{name}+{:#x}", addr - module)
 }
 
-/// Logs the report and ends the game: no code runs on after a block was freed twice.
-unsafe fn fail(kind: &str, p: usize, n: usize) -> ! {
+/// The thread's native stack from the caller of this function outwards, one "module+offset" per frame.
+#[inline(never)]
+unsafe fn stack() -> Vec<String> {
     let mut frames = [0usize; 62];
     let got = RtlCaptureStackBackTrace(1, 62, frames.as_mut_ptr(), std::ptr::null_mut()) as usize;
+    frames[..got].iter().map(|f| module_of(*f)).collect()
+}
+
+/// The free of every X2EventManager's critical section (X2EventManager::BeginDestroy deletes it: the game's free at
+/// XCom2.exe+0xb2d32 called from XCom2.exe+0xad5d54) inside UObject::StaticExit (XCom2.exe+0x178b8e), which destroys
+/// every object at exit, class defaults included. An event manager built from the class default object, as each
+/// network connection's mirror is, holds the default's section, so the engine frees that block once per such object
+/// on every exit after a connection. No script reaches the pointer (CoopMirrorKeeper).
+const SECTION_FREE: [&str; 2] = ["XCom2.exe+0xb2d32", "XCom2.exe+0xad5d54"];
+const STATIC_EXIT: &str = "XCom2.exe+0x178b8e";
+
+/// The stack (innermost frame first) is the engine's exit-time free of the event managers' shared critical section.
+fn engine_exit_free(stack: &[String]) -> bool {
+    stack
+        .windows(2)
+        .position(|w| w[0] == SECTION_FREE[0] && w[1] == SECTION_FREE[1])
+        .is_some_and(|i| stack[i + 2..].iter().any(|f| f == STATIC_EXIT))
+}
+
+/// A report: its first line (kind, block, size of a realloc), the block's first 64 bytes, then the stack.
+unsafe fn report(kind: &str, p: usize, n: usize, stack: &[String]) -> String {
     let mut bytes = [0u8; 64];
     let mut read = 0usize;
     ReadProcessMemory(GetCurrentProcess(), p, bytes.as_mut_ptr(), 64, &mut read);
@@ -130,10 +155,15 @@ unsafe fn fail(kind: &str, p: usize, n: usize) -> ! {
         GetCurrentThreadId(),
         FREES.load(Relaxed)
     );
-    for f in &frames[..got] {
-        s += &format!("  {}\n", module_of(*f));
+    for f in stack {
+        s += &format!("  {f}\n");
     }
-    log(&s);
+    s
+}
+
+/// Logs the report and ends the game: no code runs on after a block was freed twice.
+unsafe fn fail(kind: &str, p: usize, n: usize, stack: &[String]) -> ! {
+    log(&report(kind, p, n, stack));
     if RAISE.load(Relaxed) {
         RaiseException(CODE, 0, 1, &p);
     }
@@ -178,7 +208,12 @@ unsafe extern "C" fn h_free(p: *mut c_void) {
         log(&format!("stats t={} frees={frees}\n", GetTickCount64()));
     }
     if !lock(p as usize).insert(p as usize) {
-        fail("double free", p as usize, 0);
+        let stack = stack();
+        if !engine_exit_free(&stack) {
+            fail("double free", p as usize, 0, &stack);
+        }
+        log(&report("engine exit double free", p as usize, 0, &stack));
+        return;
     }
     free(p)
 }
@@ -193,7 +228,7 @@ unsafe fn realloc_with(p: *mut c_void, n: usize, call: impl FnOnce() -> *mut c_v
     }
     let mut set = lock(p as usize);
     if set.remove(&(p as usize)) {
-        fail("realloc of a freed block", p as usize, n);
+        fail("realloc of a freed block", p as usize, n, &stack());
     }
     let q = call();
     if q != p && !(q.is_null() && n > 0) {
@@ -298,4 +333,46 @@ pub extern "system" fn DllMain(_module: *mut c_void, reason: u32, _reserved: *mu
         ));
     }
     1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // data/heap-exit-A.log: run 20261129-203856-test_midsave[hostturn], the host's exit after its @quit
+    const EXIT: &str = include_str!("../../../tests/offline/data/heap-exit-A.log");
+    // data/heap-doublefree-A.log: run 20261129-154936-test_soak2_heap, the garbage collector destroying a mirror
+    // of a closed connection in the middle of the game
+    const GC: &str = include_str!("../../../tests/offline/data/heap-doublefree-A.log");
+
+    /// The stack of the first report in a heap check's log.
+    fn frames(log: &str) -> Vec<String> {
+        log.lines()
+            .skip_while(|l| !l.contains("double free"))
+            .skip(1)
+            .take_while(|l| l.starts_with("  "))
+            .filter(|l| !l.starts_with("  bytes") && !l.starts_with("  utf16"))
+            .map(|l| l.trim().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn free_of_the_shared_section_in_static_exit_is_the_engine_exit_free() {
+        // break: a wrong frame in SECTION_FREE or STATIC_EXIT
+        assert!(engine_exit_free(&frames(EXIT)));
+    }
+
+    #[test]
+    fn same_free_by_the_garbage_collector_still_ends_the_game() {
+        // break: drop the StaticExit frame from the check
+        assert!(!engine_exit_free(&frames(GC)));
+    }
+
+    #[test]
+    fn another_free_inside_static_exit_still_ends_the_game() {
+        // the exit stack without X2EventManager::BeginDestroy: a free StaticExit makes elsewhere. break: check the
+        // game's free frame alone, not the BeginDestroy frame after it
+        let stack: Vec<String> = frames(EXIT).into_iter().filter(|f| f != SECTION_FREE[1]).collect();
+        assert!(!engine_exit_free(&stack));
+    }
 }
