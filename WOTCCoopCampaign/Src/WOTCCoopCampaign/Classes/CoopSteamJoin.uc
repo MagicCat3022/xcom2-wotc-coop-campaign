@@ -14,19 +14,20 @@
 //             Avenger, in case the game's handler registered later): a co-op invite ends any old session, joins the
 //             invite's session, resolves the host's address and connects over Steam sockets; any other invite goes
 //             on to the game's handler.
-//           Drops: over Steam sockets a killed game closes nothing. The host noticed a killed guest 48 s and 52 s
-//             after the kill with a small campaign (runs 20261130-092714-steamprobe_invite on the code before the
-//             poll, 20261130-091519-steamprobe_invite with it), and only at InitialConnectTimeout (180 s,
-//             XComEngine.ini) after a 4.8 MB one (run 20261130-011508-steamprobe_invite). Steam closes the P2P
+//           Drops: over Steam sockets a killed game closes nothing. The host noticed a killed guest 48 s, 52 s and
+//             63 s after the kill with a small campaign (runs 20261130-092714-steamprobe_invite on the code before
+//             the poll, 20261130-091519-steamprobe_invite and 20261130-112332-steamprobe_button with it), and only at
+//             InitialConnectTimeout (180 s, XComEngine.ini) after a 4.8 MB one (run 20261130-011508-steamprobe_invite). Steam closes the P2P
 //             session about 24 s after a game dies. Each guest sends the host its Steam id ("CoopSteamId"), the
 //             host polls that guest's P2P session (HostTick), and a closed one starts a roll call (CoopRole). A
 //             guest that does not answer is gone, and the host closes its engine connection as the engine would
 //             (HostGuestGone). On one Steam account both games have the same Steam id and the poll never saw the
 //             session close, so the poll needs two accounts to test.
-//           Lab-tested on one Steam account in two games: the button path (run 20261130-090513-steamprobe_button),
-//           the join by invite, the connection and a mission start. Untested: the return from the first mission
-//           (that run's guest stalled, see CoopRole.DropStrangers), loads, and, with two accounts, the host's lobby
-//           step ("All players have joined", "Kicking off game"), the invite click in Steam, and two PCs.
+//           Lab-tested on one Steam account in two games (run 20261130-112332-steamprobe_button): the button path,
+//           the join by invite, a mission and the return after the 98 s movie, a load on the Avenger (the guest
+//           stays connected), and hosting again over Steam after a load from the main menu. Untested, needs two
+//           accounts: the host's lobby step ("All players have joined", "Kicking off game"), the invite click in
+//           Steam, the P2P poll, and two PCs.
 //           A plain Object (delegates on online interfaces must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopSteamJoin extends Object config(CoopCampaign);
