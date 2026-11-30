@@ -1,6 +1,17 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSteamJoin.uc
-//  PURPOSE: DRAFT, NEVER RUN (needs two Steam accounts). Joining by Steam invite (bSteamInvites, XComCoopCampaign.ini).
+//  PURPOSE: Joining by Steam invite (bSteamInvites, XComCoopCampaign.ini). DRAFT, off by default.
+//           Lab-tested with one Steam account in two games (run 20261130-011508-steamprobe_invite):
+//             - the host's session, lobby, Steam game server, server over Steam sockets and invite overlay work;
+//             - a guest started with "+connect_lobby" takes the invite, joins the session once the lobby names
+//               the game server, and connects over Steam sockets (@steamkickoff names it, in place of the
+//               host's own lobby step, which needs a second account);
+//             - co-op traffic works over that connection: the mod check, the roster, a 4.8 MB history in 16 paced
+//               batches (1.5 s through the local Steam client) and the fingerprint barrier;
+//             - the host notices a killed guest only after InitialConnectTimeout (180 s, XComEngine.ini). Steam
+//               closes the P2P session 24 s after the kill, and the engine connection stays open until the timeout.
+//           Untested, needs two accounts: the host's lobby step ("All players have joined", "Kicking off game"),
+//           the invite click in Steam, a connection between two machines, and 3-4 players (the lobby holds 2).
 //           Host (HostSteam): create an online session marked as co-op (squad cost and turn
 //             time set to marker values, as Team Dragonpunk did), then a game server over Steam
 //             sockets (URL option "steamsockets", like XComShellPresentationLayer does for
