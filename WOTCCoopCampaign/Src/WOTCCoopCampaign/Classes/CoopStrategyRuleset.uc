@@ -44,6 +44,15 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 			}
 			return false;
 		}
+		// frames a screen submits on its own while follow mode opens or redraws it on this player's side
+		if (class'CoopFollowLists'.static.DropsFrame(NewStates))
+		{
+			foreach NewStates(NewState)
+			{
+				CachedHistory.CleanupPendingGameState(NewState);
+			}
+			return false;
+		}
 		foreach NewStates(NewState)
 		{
 			NewObjectID = FindNewObject(NewState);
