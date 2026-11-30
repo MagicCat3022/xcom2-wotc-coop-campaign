@@ -9,7 +9,7 @@ from pathlib import Path
 from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
-from tests.test_follow import follow_problems
+from tests.test_follow import follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_restart import tower_problems, towers
 from tests.test_soak import completed_sends, mission_turns
@@ -396,3 +396,28 @@ def test_failed_holder_step_is_reported():
     # break: read only the follower's "could not open" lines
     found = follow_problems(follow_logs(A={"0121.83": "CoopFollow: fdrive: fselect 13 failed: no soldier 13"}))
     assert found == ["A: CoopFollow: fdrive: fselect 13 failed: no soldier 13"]
+
+
+# shot_problems (test_follow): follow-shots-A.log and follow-shots-B.log hold the "shot:" lines of the four shots both
+# copies took in run 20261130-153153, whose images show the same screens, rows and soldier.
+def test_follower_shots_that_match_the_holder_have_no_problems():
+    # the research list, the Armory screens and the build list sit in the 3D movie. break: look for the screen in the
+    # 2D movie only
+    assert shot_problems(excerpt("follow-shots-A.log"), excerpt("follow-shots-B.log"), "A", "B") == []
+
+
+def test_follower_shot_of_another_row_is_reported():
+    # B's research list selects another row than A's. break: compare only the screen the shots show
+    follower = excerpt("follow-shots-B.log").replace("on UIChooseResearch: Experimental Weapons",
+                                                     "on UIChooseResearch: Elerium")
+    assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
+        "B: its shot on UIChooseResearch draws ['drawn SelectedItem on UIChooseResearch: Elerium'], A's draws "
+        "['drawn SelectedItem on UIChooseResearch: Experimental Weapons']"]
+
+
+def test_follower_shot_without_stop_following_is_reported():
+    # B's bar on the build list has no Stop following button. break: check only the bar's text
+    follower = excerpt("follow-shots-B.log").replace(
+        "[0281.42] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following\r\n", "")
+    assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
+        "B: its shot on UIInventory_BuildItems does not draw 'drawn CoopFollowStop on CoopHUDScreen: Stop following'"]
