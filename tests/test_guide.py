@@ -182,9 +182,10 @@ def test_guide_drops(play):
     guest = GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange", "1|@waitline The host left",
               shot("B", "host-left", 4), shot("B", "host-left-later", 15), "1|@waittactical", "1|@waitmyturn",
-              "2|@endturn", "1|@waitfp 600", "1|@histinfo"]
+              "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]
     restart = ["1|@port {port}", "2|@loadscreen", shot("A", "load-screen", 5), "1|@loadscreenpick", "1|@waittactical",
-               "1|@waitmyturn", "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"]
+               "1|@waitmyturn", "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
+               "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin}, restart={"A": restart},
                            normal_graphics=True, timeout=1800))
     result.check({
