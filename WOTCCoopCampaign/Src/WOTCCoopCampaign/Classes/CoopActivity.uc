@@ -54,6 +54,7 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIArmory_WeaponUpgrade'))        return "Upgrading a weapon";
 	if (Screen.IsA('UIArmory_Implants'))             return "Fitting PCS implants";
 	if (Screen.IsA('UIArmory_Photobooth'))           return "In the photo booth";
+	if (Screen.IsA('UICustomize'))                   return "Customizing a soldier";
 	if (Screen.IsA('UIArmory'))                      return "In the Armory";
 	if (Screen.IsA('UIChooseResearch'))              return "Choosing research";
 	if (Screen.IsA('UIChooseProject'))               return "Choosing a Proving Ground project";
