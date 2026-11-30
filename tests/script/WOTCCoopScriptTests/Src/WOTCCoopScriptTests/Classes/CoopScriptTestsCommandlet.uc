@@ -49,4 +49,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_BatonTakenVoidsGrant')
 	Tests.Add(class'CoopTest_GrantWaitsForHeldBatch')
 	Tests.Add(class'CoopTest_OwnGroupTurn')
+	Tests.Add(class'CoopTest_MissionEnded')
 }

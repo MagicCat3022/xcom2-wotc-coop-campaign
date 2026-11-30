@@ -216,9 +216,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `@histinfo` step, and no mission is played to its end on counted turns: a copy that ends a fixed
   number of turns and then waits for the mission's end, which another copy brings after its own
   turns, hangs when the game gives a copy one turn more or less (it passes over a group none of
-  whose soldiers can act). `scenario_lint.TURN_COUNT_PENDING` lists the tests whose scripts still
-  do this. They also run the runner's and the tests' log readers on lines copied from real lab
-  runs (`tests/offline/data`), and coopkit's file work on a copy laid out in a temporary folder.
+  whose soldiers can act). Such a copy ends its further turns with `@passturns` before its wait;
+  `@passturns` stops when the mission ends on that map or the copy leaves the map (the mission's
+  end, or a transfer to the mission's next map). They also run the runner's and the tests' log
+  readers on lines copied from real lab runs (`tests/offline/data`), and coopkit's file work on a
+  copy laid out in a temporary folder.
   `uv run python -m tests.offline.scenario_lint` prints the lint findings of every lab test.
 - The script tests (`tests/offline/test_script.py`, `coopkit/scriptunit.py`) run the mod's UnrealScript
   without a game, from `tests/script/WOTCCoopScriptTests`, a test project compiled with the mod's source

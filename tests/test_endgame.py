@@ -19,6 +19,7 @@ import pytest
 
 from coopkit.lab import PAIRS, workspace
 from coopkit.runner import RunResult, Scenario
+from tests.test_soak import mission_turns
 from tests.test_strategy import GUEST, HOST
 
 HISTORY_KB = 12288
@@ -62,18 +63,20 @@ def report(result: RunResult) -> None:
     assert grown and int(grown[-1]) >= HISTORY_KB, f"{result.outdir}: history not grown to {HISTORY_KB} KB: {grown}"
 
 
-def guest_turns(result: RunResult) -> int:
-    return len([e for e in result.events("B", "step") if e["cmd"] == "@endturn"])
+def guest_turn_problems(result: RunResult, turns: int) -> list[str]:
+    """The guest's @waitturn steps saw `turns` turns of its group, and it played at least one of them."""
+    seen = mission_turns(result.logs["B"])[0]
+    if len(seen) == turns and any(played for _, played in seen):
+        return []
+    return [f"guest turns (XCom turn, played) {seen}, expected {turns} with at least one played"]
 
 
 def turn_problems(result: RunResult, won: list[tuple[str, str]], mission_type: str, rounds: int) -> list[str]:
-    """The host won the expected mission with its objectives done, and the guest played all its turns."""
+    """The host won the expected mission with its objectives done, and the guest got its turn of every round."""
     found = []
     if won != [(mission_type, "true")]:
         found.append(f"won {won}, expected [('{mission_type}', 'true')]")
-    if guest_turns(result) != rounds:
-        found.append(f"guest ended {guest_turns(result)} turns, expected {rounds}")
-    return found
+    return found + guest_turn_problems(result, rounds)
 
 
 def play_mission(play, spawn: list[str], source: str, mission_type: str, rounds: int = ROUNDS) -> None:
@@ -130,7 +133,12 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     # starts 60 s later, so the host leaves while the guest is still on its stats.
     # transfer ("host" or "guest"): after the lead-up's rounds the player whose turn it is goes on to the showdown
     # (GP_FortressShowdown, the mission's second map) by the lead-up's own kismet action, where both play one more
-    # round before the end.
+    # round before the end. The transfer clears every soldier's effects, so no group is passed over in the showdown's
+    # first round. The XCom turn count goes on across the transfer (run 20261129-184042: the host's first showdown
+    # turn is XCom turn 5), so the guest waits for its showdown turn as turn ROUNDS + 2 or later, once it is on the
+    # showdown map: @waitturn counts the turns after the map's start state.
+    # The copy that waits for the other's transfer or win ends every further turn it gets (@passturns): the game
+    # passes over a group none of whose soldiers can act, which gives the other copy its turn a round later.
     host, guest = mission_rounds([], "MissionSource_Final")
     showdown_round = ["1|@waittactical", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@objectives", "1|@groups",
                       "2|@endturn", "1|@waitmyturn"]
@@ -138,17 +146,21 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
         # 10 s into the host's turn, as a player completes the lead-up: the turn's autosave is written by then
         # (test_transfer_during_save transfers while it is written)
         host += ["1|@markloaded", "10|@transfer"] + showdown_round
-        guest += ["1|@waitmyturn", "2|@endturn"]
+        guest += ["1|@passturns", "1|@waittactical", f"1|@waitturn {ROUNDS + 2}", "2|@endturn"]
     elif transfer == "guest":
         # the host hands its turn to the guest and waits on the lead-up until the guest's transfer moves it on; the
-        # guest's last action of the turn completes the lead-up (its soldiers have no action left)
-        host += ["1|@markloaded", "2|@endturn", "1|@waitmapchange"] + showdown_round
-        guest += ["1|@waitmyturn", "1|@transfer spent", "1|@waittactical", "1|@waitmyturn", "2|@endturn"]
+        # guest's last action of the turn completes the lead-up (its soldiers have no action left). The host only
+        # ends its turn of that round, so it waits for it by number.
+        host = host[:-1] + [f"1|@waitturn {ROUNDS + 1}", "1|@markloaded", "2|@endturn", "1|@passturns"] \
+            + showdown_round
+        guest += ["1|@waitmyturn", "1|@transfer spent", "1|@waitmapchange", "1|@waittactical",
+                  f"1|@waitturn {ROUNDS + 2}", "2|@endturn"]
     end_mission = ["1|@markloaded", "1|@winmission"] if won else ["1|@markloaded", "1|EndBattle false"]
     host += end_mission + ["1|@waitstrategy", "1|@victory", "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo",
                            "2|@finale"]
     # a delay on @finale itself would run again on every map that step reruns on
-    guest += ["1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo", "60|@victory", "1|@finale"]
+    guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo", "60|@victory",
+              "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)
     shots = collect_shots(result)
@@ -162,8 +174,7 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     also = [f"guest after its end screens opened: {line}" for line in ("lost the host", "guest: connecting to",
                                                                         "guest: leaving the Avenger")
             if line in guest_end]
-    if guest_turns(result) != ROUNDS + bool(transfer):
-        also.append(f"guest ended {guest_turns(result)} turns, expected {ROUNDS + bool(transfer)}")
+    also += guest_turn_problems(result, ROUNDS + bool(transfer))
     won_type = "GP_FortressShowdown" if transfer else "GP_FortressLeadup"
     if won and WON.findall(result.logs["A"]) != [(won_type, "true")]:
         also.append(f"won {WON.findall(result.logs['A'])}, expected [('{won_type}', 'true')]")
@@ -250,7 +261,7 @@ def test_transfer_during_save(play, players):
         # the co-op save of this campaign is written 1.7-2.7 s after the turn starts
         host += ["0.1|@markloaded", "0.1|@quicksave", "0.1|@transfer", "1|@waittactical", "1|@waitloadedsince 1",
                  "1|@sendfp", "1|@histinfo"]
-        guest += ["1|@waitmapchange", "1|@waittactical", "1|@waitfp 600", "1|@histinfo"]
+        guest += ["1|@passturns", "1|@waittactical", "1|@waitfp 600", "1|@histinfo"]
         copies = {"A": host, "B": guest}
         expect += ["quicksave: checkpoint serializing=true", "quicksave refused"]
     result = play(Scenario(copies, timeout=TIMEOUT))
@@ -292,8 +303,8 @@ def test_avengerdefense_guestends(play):
     # cheat is no win: with no strategy objective done, XComGameState_BattleData.SetVictoriousPlayer records
     # the mission as failed (WasMissionSuccessfulFn), and a failed Avenger defense loses the campaign.
     host, guest = mission_rounds(["1|@avengerdefense"], "MissionSource_AvengerDefense")
-    host = host[:-2 * ROUNDS] + ["2|@endturn", "1|@markloaded", "1|@waitpostmission", "1|@waitloadedsince 1",
-                                 "2|@dismiss", "1|@syncfp", "1|@histinfo"]
+    host = host[:-2 * ROUNDS] + ["2|@endturn", "1|@markloaded", "1|@passturns", "1|@waitpostmission",
+                                 "1|@waitloadedsince 1", "2|@dismiss", "1|@syncfp", "1|@histinfo"]
     guest = guest[:-2 * ROUNDS] + ["1|@waitmyturn", "2|@winmission", "1|@waitstrategy", "1|@waitsynced",
                                    "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=1200))

@@ -89,8 +89,8 @@ def test_geolaunch(play):
              + ["1|@waitbaton", "3|@screens", "2|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfp 600"]
              + ASK + ["1|@waitbaton", "3|@screens", "2|@closescreen UIChooseResearch", "1|@geoscape", "1|@waitnobaton",
                       "1|@waitfp 600"] + ASK
-             + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitstrategy", "1|@waitsynced",
-                "2|@batonreq", "1|@waitbaton", "2|@sendfp", "1|@histinfo"],
+             + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@passturns", "1|@waitstrategy",
+                "1|@waitsynced", "2|@batonreq", "1|@waitbaton", "2|@sendfp", "1|@histinfo"],
     }, timeout=2400))
     result.check({
         "A": ["openmission top=UIMission_Council", "edit screen UIMission_Council opened without baton",
@@ -152,8 +152,8 @@ def test_mission_guestends(play):
     # to the host; the host runs the mission end as if it had ended there, and both go back to the Avenger as
     # in test_missionend.
     play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitpostmission",
-                                     "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@passturns",
+                                     "1|@waitpostmission", "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@winmission", "1|@waitstrategy", "1|@waitfp 600",
                       "1|@histinfo"],
     }, timeout=1200)).check({
@@ -200,8 +200,8 @@ def test_story_objectives(play):
                       "1|ForceCompleteObjective T1_M2_S2_BuildSKULLJACK", "1|GiveTech Skulljack", "3|" + obj,
                       "1|@objlisteners", "1|@sendfp", "1|@waittactical", "1|@waitmyturn",
                       "1|@useability owner:1 SKULLJACKAbility newest:AdvCaptainM1", "3|@hackscreen", "3|@hackscreen",
-                      "1|" + obj, "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@waitstrategy", "1|@waitsynced",
-                      "1|@histinfo", "1|" + obj, "1|@objlisteners"],
+                      "1|" + obj, "2|@endturn", "1|@waitturn 2", "2|@endturn", "1|@passturns", "1|@waitstrategy",
+                      "1|@waitsynced", "1|@histinfo", "1|" + obj, "1|@objlisteners"],
     }, timeout=1800, **FIXTURE_START))
     phases = {
         "fixture": [I, N, N, N, N, N],

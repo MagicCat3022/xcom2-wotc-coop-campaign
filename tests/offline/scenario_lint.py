@@ -31,31 +31,6 @@ BARRIERS = {"@waitfp": "@sendfp", "@waitsynced": "@syncfp"}
 MISSION_ENDS = ("@winmission", "EndBattle", "@transfer")
 END_WAITS = ("@waitstrategy", "@waitpostmission", "@waitmapchange")
 TURN_WAITS = ("@waitmyturn", "@waitturn")
-# Lab tests that turn_count_problems finds, each waiting for a change of its script: lint() leaves the rule out for
-# them, and tests/offline/test_turn_lint.py fails for an entry the rule no longer finds.
-TURN_COUNT_PENDING = frozenset({
-    "test_endgame.py::test_avengerdefense_guestends",
-    "test_endgame.py::test_finalmission",
-    "test_endgame.py::test_finalmission_lost",
-    "test_endgame.py::test_finaltransfer[guest]",
-    "test_endgame.py::test_finaltransfer[host]",
-    "test_endgame.py::test_transfer_during_save[coop]",
-    "test_guestclock.py::test_ambush_guestclock",
-    "test_guestclock.py::test_avengerattack_guestclock[chosen]",
-    "test_guestclock.py::test_avengerattack_guestclock[ufo]",
-    "test_lategame.py::test_lategame_soak",
-    "test_mission.py::test_geolaunch",
-    "test_mission.py::test_mission_guestends",
-    "test_mission.py::test_story_objectives",
-    "test_relay.py::test_relay",
-    "test_soak.py::test_fixture_join[grown12mb-m4]",
-    "test_soak.py::test_fixture_join[soak16]",
-    "test_soak.py::test_fixture_join[soak40]",
-    "test_soak.py::test_fixture_join[soak4]",
-    "test_soak.py::test_soak2_heap",
-    "test_soak.py::test_soak4",
-    "test_soak.py::test_soak40",
-})
 
 
 def log_keys(scenario: dict) -> set[str]:
@@ -223,8 +198,8 @@ def turn_count_problems(n: int, sc: dict) -> list[str]:
     soldiers can act. One turn more or less leaves a copy waiting for a turn the other copy never ends (run
     20261129-174706-test_stronghold: the guest went on to @waitstrategy after its three turns, and the host's fourth
     @waitmyturn timed out). A copy that ends every further turn until the mission ends (@passturns before its wait)
-    is safe. Steps that wait for or end a number of turns with no mission end between the copies are not this pattern
-    (test_missiontimer_coop)."""
+    is safe, and so is a copy that ends the mission itself before its wait. Steps that wait for or end a number of
+    turns with no mission end between the copies are not this pattern (test_missiontimer_coop)."""
     at = f"scenario {n}" if n else "scenario"
     lists = [(f"{field}[{tag}]", tag, commands(steps)) for field in ("steps", "rejoin", "restart")
              for tag, steps in sc[field].items()]
@@ -236,13 +211,16 @@ def turn_count_problems(n: int, sc: dict) -> list[str]:
             enders.append((where, tag, cmds[end], sum(c in TURN_WAITS for c in cmds[:end])))
     found = []
     for where, tag, cmds in lists:
-        # the first wait for a mission's end that follows @endturn steps with no @passturns after the last of them
+        # the first wait for a mission's end that follows @endturn steps with no @passturns and no mission end of the
+        # copy's own after the last of them
         ended, passing, wait = 0, False, None
         for i, c in enumerate(cmds):
             if c == "@endturn":
                 ended, passing = ended + 1, False
             elif c == "@passturns":
                 passing = True
+            elif c in MISSION_ENDS:
+                ended, passing = 0, False
             elif c in END_WAITS:
                 if ended and not passing:
                     wait = i
@@ -295,8 +273,7 @@ def lint(rec: dict, sdk=None) -> list[str]:
         found += scenario_problems(n if len(rec["scenarios"]) > 1 else 0, sc, sdk)
         if rec["checks"]:
             found += fingerprint_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
-        if rec.get("id") not in TURN_COUNT_PENDING:
-            found += turn_count_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
+        found += turn_count_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
     for n, check in enumerate(rec["checks"]):
         found += check_problems(n if len(rec["checks"]) > 1 else 0, check, keys)
     return found

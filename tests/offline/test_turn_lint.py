@@ -6,7 +6,6 @@ Every test names its break: the change that turns it red.
 from coopkit.runner import Scenario
 from tests import test_endgame
 from tests.offline import dryrun, scenario_lint
-from tests.offline.test_scenario_lint import RECORDS
 from tests.test_strategy import GUEST, HOST
 
 
@@ -66,9 +65,8 @@ def test_copy_that_passes_its_further_turns_passes_the_lint(tmp_path):
     assert lint_of(lab_test, tmp_path) == []
 
 
-def test_every_pending_test_is_still_found():
-    # lint() leaves the rule out for TURN_COUNT_PENDING. break: an entry for a test whose script no longer counts
-    # turns (drop it from the set), or for a test that does not exist
-    found = {rec["id"] for rec in RECORDS
-             if any(scenario_lint.turn_count_problems(n, sc) for n, sc in enumerate(rec["scenarios"]))}
-    assert scenario_lint.TURN_COUNT_PENDING - found == set()
+def test_copy_that_ends_the_mission_itself_passes_the_lint(tmp_path):
+    # test_finaltransfer[guest]: the guest's turn moves the lead-up on to the showdown (@transfer), and the host ends
+    # its showdown turn, wins and waits for the Avenger, its own mission end. break: count a copy's @endturn steps
+    # across a mission end of its own
+    assert lint_of(test_endgame.test_finaltransfer, tmp_path, by="guest") == []

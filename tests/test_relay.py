@@ -32,7 +32,7 @@ def test_relay(play):
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}", "1|@hostcoop {port}",
               "0.01|@players 3", "1|@waitguests 2", "1|@waitloaded 2", "1|@hud"] + MISSION
-             + ["2|@endturn", "1|@waitpostmission", "1|@waitguests 2"] + MISSION
+             + ["2|@endturn", "1|@passturns", "1|@waitpostmission", "1|@waitguests 2"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
                 "1|@waitmyturn", "1|@histinfo"],
         "B": guest(1) + ["1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waittactical",

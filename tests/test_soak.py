@@ -69,17 +69,22 @@ def completed_sends(log: str) -> list[float]:
 
 
 def mission_steps(n: int) -> tuple[list[str], list[str]]:
-    """The host's and the guest's steps for soak mission n, from the Avenger back to the Avenger."""
+    """The host's and the guest's steps for soak mission n, from the Avenger back to the Avenger. Each copy waits for
+    its turn of each round by the XCom turn number (@waitturn, as tests.test_endgame.mission_rounds): the game passes
+    over a group none of whose soldiers can act, and both copies count that turn too. The host's last wait is for a
+    turn it can play; the guest ends every turn it gets after its rounds until the mission ends (@passturns)."""
     # @markloaded right after the mission map loads: the server is closed for the mission build then, so the
     # next guest map load is the mission it watches
     host = [f"1|@mark soak mission {n}", f"1|@geotime {GEOSCAPE_HOURS}", "1|@hud", "2|@soakmission",
             "1|@squad 4", "1|@tagsquad", "2|@launch", "1|@waittactical", "1|@markloaded", "1|@missionstart",
             "1|@waitmyturn", "1|@waitloadedsince 1"]
-    host += ["2|@endturn", "1|@waitmyturn"] * ROUNDS
+    host += [step for turn in range(2, ROUNDS + 1) for step in ("2|@endturn", f"1|@waitturn {turn}")]
+    host += ["2|@endturn", "1|@waitmyturn"]
     host += ["1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss",
              "1|@syncfp", "1|@histinfo"]
-    guest = ["1|@waittactical"] + ["1|@waitmyturn", "2|@endturn"] * ROUNDS
-    guest += ["1|@waitstrategy", "1|@waitsynced", f"1|@mark soak back {n}", "1|@histinfo"]
+    guest = ["1|@waittactical"] + [step for turn in range(1, ROUNDS + 1)
+                                   for step in (f"1|@waitturn {turn}", "2|@endturn")]
+    guest += ["1|@passturns", "1|@waitstrategy", "1|@waitsynced", f"1|@mark soak back {n}", "1|@histinfo"]
     return host, guest
 
 
@@ -118,12 +123,14 @@ def report_sizes(result: RunResult, host_log: str) -> dict[int, list[tuple[float
 
 
 def check_missions(result: RunResult, host_log: str, missions: int, barriers: int) -> None:
-    """Every mission: the host won it with its objectives done, the guest (B) played its turns and came back, and
-    both copies had the same campaign at each fingerprint barrier (one per mission, `barriers` in all)."""
+    """Every mission: the host won it with its objectives done, the guest (B) began its turn in each of the mission's
+    rounds and played at least one of them, and came back, and both copies had the same campaign at each fingerprint
+    barrier (one per mission, `barriers` in all)."""
     won = WON.findall(host_log)
     assert [done for _, done in won] == ["true"] * missions, f"{result.outdir}: won {won}"
-    guest_turns = [e for e in result.events("B", "step") if e["cmd"] == "@endturn"]
-    assert len(guest_turns) == missions * ROUNDS, f"{result.outdir}: guest ended {len(guest_turns)} turns"
+    turns = mission_turns(result.logs["B"])[:missions]
+    assert [len(t) for t in turns] == [ROUNDS] * missions and all(any(p for _, p in t) for t in turns), \
+        f"{result.outdir}: the guest's turns by mission (XCom turn, played): {turns}"
     backs = [int(n) for n in re.findall(r"CoopContent: mark soak back (\d+)", result.logs["B"])]
     assert backs == list(range(1, missions + 1)), f"{result.outdir}: guest back from missions {backs}"
     host_fps = [e["fp"] for e in events(host_log) if e["event"] == "hist"]
