@@ -52,7 +52,8 @@ function TagEntries()
 		{
 			continue;
 		}
-		Description = class'CoopSaveTags'.static.TaggedDescription(class'CoopSaveTags'.default.Campaigns, Save.SaveGames[0].SaveGameHeader);
+		Description = class'CoopSaveTags'.static.TaggedDescription(class'CoopSaveTags'.default.Campaigns,
+			class'CoopSaveTags'.default.CoopSaves, Save.Filename, Save.SaveGames[0].SaveGameHeader);
 		if (Description == "")
 		{
 			continue;

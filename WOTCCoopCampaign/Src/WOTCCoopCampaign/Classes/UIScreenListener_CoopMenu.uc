@@ -4,7 +4,7 @@
 //             main menu (UIShell and subclasses): "Join co-op" and the status line;
 //             Avenger HUD: "Host co-op" while not hosting and not a guest, and the status line.
 //           A guest whose Avenger or mission HUD opens has reached the host's campaign: the Join co-op screen lists
-//           that host from then on (CoopGuestMemory).
+//           that host from then on (CoopGuestMemory). Both HUDs make CoopSaveWatch hear the saves the game writes.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopMenu extends UIScreenListener;
 
@@ -12,6 +12,10 @@ event OnInit(UIScreen Screen)
 {
 	local UIButton Button;
 
+	if (UIAvengerHUD(Screen) != none || UITacticalHUD(Screen) != none)
+	{
+		class'CoopSaveWatch'.static.Watch();
+	}
 	if (UIShell(Screen) != none)
 	{
 		Button = Screen.Spawn(class'UIButton', Screen);
