@@ -53,4 +53,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_OwnGroupTurn')
 	Tests.Add(class'CoopTest_MissionEnded')
 	Tests.Add(class'CoopTest_KismetParcelCopies')
+	Tests.Add(class'CoopTest_KismetOneSidedLevels')
+	Tests.Add(class'CoopTest_KismetUnmatchedObject')
+	Tests.Add(class'CoopTest_KismetCodeCollision')
 }
