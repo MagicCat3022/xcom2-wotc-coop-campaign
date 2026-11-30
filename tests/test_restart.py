@@ -74,8 +74,8 @@ SAVED = re.compile(r"save done slot=\d+ ok=true file=([^\r\n]+)")
 def test_coopsave_tag(play):
     # The Load screen tags only the saves the game wrote while co-op was on. The host saves its new campaign (1, no
     # co-op), clicks Host co-op (a dialog shows the address guests join at, @shot, and the host closes it), B joins,
-    # and the host saves (2). It loads save 1 again (no co-op) and saves (3), loads save 2 (co-op: it hosts again by
-    # itself and B rejoins) and saves (4), then quits. Started again, the host opens the Load screen from the main
+    # and the host saves (2). It loads save 1 again (no co-op) and saves (3), loads save 2 (co-op; its server stays
+    # open through the loads) and saves (4), then quits. Started again, the host opens the Load screen from the main
     # menu: saves 2 and 4 carry the tag with B's player name, 1 and 3 none (@shot). The host loads save 4 from there
     # and hosts again on the port set by @port; B rejoins.
     result = play(Scenario({
@@ -95,8 +95,7 @@ def test_coopsave_tag(play):
     want = {saves[1]: guest[0], saves[3]: guest[0]} if len(saves) == 4 and guest else None
     got = {f: tagged.get(f) for f in saves}
     result.check({
-        "A1": ["host dialog: address", "dialogcancel: closing the dialog", "partner joined: player slot 1",
-               "host: co-op campaign loaded on the Avenger: hosting again"],
+        "A1": ["host dialog: address", "dialogcancel: closing the dialog", "partner joined: player slot 1"],
         "A": ["host: co-op campaign loaded on the Avenger: hosting again", "partner joined: player slot 1"],
         "B": ["guest: lost the host", "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
     }, also=result.reload_problems("A")
