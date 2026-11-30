@@ -151,4 +151,5 @@ def test_effects_guest(play):
         key, pattern = REPAIRED[ability]
         if not re.search(pattern, result.logs[key]):
             also.append(f"{ability} {key}: no line matches {pattern!r}")
-    result.check(forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]}, also=also)
+    result.check(forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied"],
+                         "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]}, also=also)

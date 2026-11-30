@@ -210,3 +210,34 @@ static function array<int> OrderIndices(const out array<XComGameStateNetworkMana
 	}
 	return Indices;
 }
+
+// A level named LevelName at Offset on Machine, keyed as CoopTacticalKismet.Collect keys a streamed level: its
+// Main_Sequence
+static function Sequence AddKismetLevel(Sequence Machine, string LevelName, vector Offset, out array<Object> Levels,
+	out array<string> Keys)
+{
+	local Sequence Level;
+
+	Level = new(Machine, LevelName) class'Sequence';
+	Levels.AddItem(Level);
+	Keys.AddItem(class'CoopTacticalKismet'.static.LevelKey(Level.Name, Offset));
+	return new(Level, "Main_Sequence") class'Sequence';
+}
+
+static function SeqVar_Int AddKismetInt(Sequence Main, string VariableName, int Value, out array<SequenceObject> Objects)
+{
+	local SeqVar_Int Variable;
+
+	Variable = new(Main, VariableName) class'SeqVar_Int';
+	Variable.IntValue = Value;
+	Objects.AddItem(Variable);
+	return Variable;
+}
+
+// Machine A's kismet objects sent to machine B and applied there, as CoopTacticalKismet.Send and Apply carry them
+static function CoopTacticalKismet.KismetMatch SendKismet(array<SequenceObject> ObjectsA, array<Object> LevelsA,
+	array<string> KeysA, array<SequenceObject> ObjectsB, array<Object> LevelsB, array<string> KeysB)
+{
+	return class'CoopTacticalKismet'.static.Match(class'CoopTacticalKismet'.static.KeyObjects(ObjectsB, LevelsB, KeysB),
+		class'CoopTacticalKismet'.static.Pack(class'CoopTacticalKismet'.static.KeyObjects(ObjectsA, LevelsA, KeysA)));
+}
