@@ -257,10 +257,35 @@ function bool Run(string Cmd)
 		// "@barracks": the Armory's soldier list, as the Armory room opens it
 		`HQPRES.UIPersonnel_Armory();
 	}
-	else if (Cmd ~= "hoststeam")
+	else if (Left(Cmd, 10) ~= "hoststeam ")
 	{
+		// "@hoststeam 7778": the Avenger's "Host co-op" button with bSteamInvites on, Steam sockets on that port
 		class'CoopSteamJoin'.default.bSteamInvites = true;
-		class'CoopSteamJoin'.static.HostSteam();
+		class'CoopSteamJoin'.default.SteamPort = int(Mid(Cmd, 10));
+		class'CoopMenu'.static.HostFromAvenger();
+	}
+	else if (Cmd ~= "steaminfo")
+	{
+		class'CoopSteamJoin'.static.LogState("probe");
+	}
+	else if (Left(Cmd, 13) ~= "connectsteam ")
+	{
+		// "@connectsteam steam.<server id> 7778": connect over Steam sockets, unless an accepted invite already
+		// started a connection
+		Args = SplitString(Mid(Cmd, 13), " ", true);
+		if (class'CoopLink'.default.GuestHost != "")
+		{
+			`log("connectsteam: already connecting to" @ class'CoopLink'.default.GuestHost,, 'CoopExp');
+		}
+		else
+		{
+			`log("connectsteam host=" $ Args[0] @ "port=" $ Args[1],, 'CoopExp');
+			class'CoopLink'.static.GuestConnect(Args[0], int(Args[1]), true);
+		}
+	}
+	else if (Left(Cmd, 13) ~= "steamkickoff ")
+	{
+		SteamKickOff(Mid(Cmd, 13));
 	}
 	else if (Left(Cmd, 4) ~= "say ")
 	{
@@ -307,6 +332,26 @@ function bool Run(string Cmd)
 		return false;
 	}
 	return true;
+}
+
+// "@steamkickoff <game server id, hex>": set the lobby's game server, as the host's lobby does when a second member
+// joins it ("Kicking off game"). One Steam account in two games never fires that join, and script cannot read the
+// host's game server id (the log's "Steam game server UID" line has it). Any game of the lobby owner's account may
+// call it, so the guest copy does.
+function SteamKickOff(string ServerIdHex)
+{
+	local OnlineSubsystem OSS;
+	local OnlineGameInterfaceXCom LobbyGame;
+	local UniqueNetId ServerId;
+	local bool bParsed, bSet;
+
+	OSS = class'GameEngine'.static.GetOnlineSubsystem();
+	LobbyGame = OnlineGameInterfaceXCom(OSS.GameInterface);
+	bParsed = class'OnlineSubsystem'.static.StringToUniqueNetId(ServerIdHex, ServerId);
+	// returns false even when Steam takes it (run 20261129-234139: the lobby's members got OnSteamLobbyGameCreated)
+	bSet = bParsed && LobbyGame.SetLobbyServer(LobbyGame.CurrentLobbyId, ServerId, "");
+	`log("steamkickoff gameserver=" $ OnlineSubsystemSteamworks(OSS).UniqueNetIdToInt64(ServerId)
+		@ "parsed=" $ class'CoopHarness'.static.BoolStr(bParsed) @ "set=" $ class'CoopHarness'.static.BoolStr(bSet),, 'CoopExp');
 }
 
 //---------------------------------------------------------------------------------------
