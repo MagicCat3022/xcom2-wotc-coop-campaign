@@ -1,18 +1,59 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopScriptTest.uc
-//  PURPOSE: One script test (CoopScriptTestsCommandlet). Run() builds the campaign state it needs in the history
-//           the commandlet made for it, calls the mod's code, and checks the result: the first expectation that
-//           does not hold is the test's failure. Each test's header names its break: the change to the mod that
-//           turns it red. The mod's static state (config defaults) lasts for the whole run, so a test sets every
-//           default it reads.
+//  PURPOSE: One script test (CoopScriptTestsCommandlet, CoopTemplateTests). Run() builds the campaign state it
+//           needs in the history RunTests made for it, calls the mod's code, and checks the result: the first
+//           expectation that does not hold is the test's failure. Each test's header names its break: the change
+//           to the mod that turns it red. The mod's static state (config defaults) lasts for the whole run, so a
+//           test sets every default it reads.
 //---------------------------------------------------------------------------------------
 class CoopScriptTest extends Object abstract;
 
 var string Failure;
 var string SkipReason;
-var array<string> Fixtures;     // "<folder relative to XComGame>|<name>|<fingerprint>", from the command line
 
 function Run();
+
+// Runs each test of Tests that Names lists (every test when Names is empty), each with a new history and managers.
+// For each test it logs "ScriptUnit: RUN <name>", then "ScriptUnit: PASS <name>", "ScriptUnit: FAIL <name>: <detail>"
+// or "ScriptUnit: SKIP <name>: <why>"; "ScriptUnit: done ..." follows the last test (coopkit.scriptunit reads them).
+// Returns the number of tests that failed.
+static function int RunTests(array< class<CoopScriptTest> > Tests, array<string> Names)
+{
+	local class<CoopScriptTest> TestClass;
+	local CoopScriptTest Test;
+	local string TestName;
+	local int Passed, Failed, Skipped;
+
+	foreach Tests(TestClass)
+	{
+		TestName = Mid(string(TestClass.Name), Len("CoopTest_"));
+		if (Names.Length > 0 && Names.Find(TestName) == INDEX_NONE)
+		{
+			continue;
+		}
+		`log("RUN" @ TestName,, 'ScriptUnit');
+		NewEngineState();
+		Test = new TestClass;
+		Test.Run();
+		if (Test.Failure != "")
+		{
+			Failed++;
+			`log("FAIL" @ TestName $ ":" @ Test.Failure,, 'ScriptUnit');
+		}
+		else if (Test.SkipReason != "")
+		{
+			Skipped++;
+			`log("SKIP" @ TestName $ ":" @ Test.SkipReason,, 'ScriptUnit');
+		}
+		else
+		{
+			Passed++;
+			`log("PASS" @ TestName,, 'ScriptUnit');
+		}
+	}
+	`log("done passed=" $ Passed @ "failed=" $ Failed @ "skipped=" $ Skipped,, 'ScriptUnit');
+	return Failed;
+}
 
 static function NewEngineState()
 {
