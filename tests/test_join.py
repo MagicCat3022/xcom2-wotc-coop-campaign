@@ -55,6 +55,19 @@ def test_joinmismatch(play, where):
     }, match={"A": [refused_with_mod], "B": [refused_with_mod]})
 
 
+def test_joinrefused_dialog(play):
+    # A guest with an extra mod joins from the main menu and is refused: the refusal dialog is drawn and no join
+    # screen covers it (@shot logs the dialog and every screen it finds drawn).
+    result = play(Scenario({
+        "A": HOST[:3] + ["1|@waitrefused", "1|@waitguests 0", "1|@histinfo"],
+        "B": GUEST[:1] + ["1|@waitrefused", "3|@shot"],
+    }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900))
+    print(f"screenshots: {collect_shots(result)}")
+    result.check({"B": ["the host refused the join: mods differ:"]},
+                 forbid={"B": ["shot: shown CoopLoadingScreen"]},
+                 match={"B": [r"shot: drawn DialogTitle on UIDialogueBox: Co-op: mods do not match"]})
+
+
 def test_joinmismatch_mixed(play):
     # Two guests join together: B with the host's mods, C with an extra mod. C answers the host's mod list 60 s late
     # (@answerdelay), and B starts once C has its slot, so C's check still runs when B's campaign is due. Every
