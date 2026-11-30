@@ -138,6 +138,24 @@ static function string Toasts()
 	return Out;
 }
 
+function ExpectStr(string What, string Actual, string Expected)
+{
+	Expect(Actual == Expected, What $ ": \"" $ Actual $ "\", expected \"" $ Expected $ "\"");
+}
+
+// The labels of the Join co-op screen's host buttons, in order, joined with " / "
+static function string HostLabels(array<CoopGuestMemory.RecentHost> Hosts)
+{
+	local string Out;
+	local int i;
+
+	for (i = 0; i < Hosts.Length; i++)
+	{
+		Out $= (i > 0 ? " / " : "") $ class'CoopJoinScreen'.static.HostLabel(Hosts[i]);
+	}
+	return Out;
+}
+
 // The host in a mission, no guest connected, no wait. Default settings: ReconnectSeconds 600, WaitForGuestsSeconds 120.
 static function HostInMission()
 {
@@ -178,6 +196,13 @@ static function DropGuestInMission(int Slot)
 	Listener = new class'CoopDropWait';
 	Listener.OnRemoteCommand("CoopWatching", IntParam(Slot));
 	RollCallUnanswered();
+}
+
+// A guest got a slot from Host and then reached its campaign on Day
+static function JoinHost(out array<CoopGuestMemory.RecentHost> List, string Host, int Slot, string HostName, string Day)
+{
+	class'CoopGuestMemory'.static.NoteSlot(List, Host, 7778, false, Slot);
+	class'CoopGuestMemory'.static.NoteJoined(List, Host, 7778, HostName, Day);
 }
 
 static function XComGameState NewFrame()

@@ -65,6 +65,48 @@ def test_loadscreen(play):
                  also=result.reload_problems("A"))
 
 
+TAGGED = re.compile(r"load screen: tagged (save_[^:\r\n]+): [^\r\n]*\| CO-OP . with ([^\r\n]+?) . Geoscape \|")
+PICKED = re.compile(r"loadscreen pick entry=0 id=\d+ file=([^\r\n]+)")
+GUEST_NAME = re.compile(r"CoopRoster: name of player 1: ([^\r\n]+)")
+SAVED = re.compile(r"save done slot=\d+ ok=true file=([^\r\n]+)")
+
+
+def test_coopsave_tag(play):
+    # The Load screen tags only the saves the game wrote while co-op was on. The host saves its new campaign (1, no
+    # co-op), clicks Host co-op (a dialog shows the address guests join at, @shot, and the host closes it), B joins,
+    # and the host saves (2). It loads save 1 again (no co-op) and saves (3), loads save 2 (co-op; its server stays
+    # open through the loads) and saves (4), then quits. Started again, the host opens the Load screen from the main
+    # menu: saves 2 and 4 carry the tag with B's player name, 1 and 3 none (@shot). The host loads save 4 from there
+    # and hosts again on the port set by @port; B rejoins.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
+              "1|@dialogcancel", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@loadsaved 1", "1|@waitstrategy",
+              "1|@save", "1|@loadsaved 2", "1|@waitstrategy", "1|@waitguests 1", "1|@save", "1|@quit"],
+        "B": GUEST + ["1|@waitfp 900", "1|@histinfo"],
+    }, restart={
+        "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick", "1|@waitstrategy", "1|@histinfo",
+              "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1500))
+    print(f"screenshots: {collect_shots(result)}")
+    saves = [f.strip() for f in SAVED.findall(result.logs.get("A1", ""))]
+    picked = [f.strip() for f in PICKED.findall(result.logs.get("A", ""))]
+    tagged = {f.strip(): name.strip() for f, name in TAGGED.findall(result.logs.get("A", ""))}
+    guest = [name.strip() for name in GUEST_NAME.findall(result.logs.get("A1", ""))[:1]]
+    want = {saves[1]: guest[0], saves[3]: guest[0]} if len(saves) == 4 and guest else None
+    got = {f: tagged.get(f) for f in saves}
+    recorded = re.findall(r"save tags: wrote (.+?) (in co-op|without co-op)", result.logs.get("A1", ""))
+    want_recorded = [(f, mode) for f, mode in zip(saves, ["without co-op", "in co-op", "without co-op", "in co-op"])]
+    result.check({
+        "A1": ["host dialog: address", "dialogcancel: closing the dialog", "partner joined: player slot 1"],
+        "A": ["host: co-op campaign loaded on the Avenger: hosting again", "partner joined: player slot 1"],
+        "B": ["guest: lost the host", "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
+    }, also=result.reload_problems("A")
+        + ([] if want and got == {**{f: None for f in saves}, **want} and picked[:1] == [saves[3]]
+           else [f"A: saves {saves}: tags {got}, wanted B's name {guest} on the 2nd and 4th only; loaded {picked[:1]}"])
+        + ([] if [(f.strip(), mode) for f, mode in recorded] == want_recorded
+           else [f"A1: save records {recorded}, wanted {want_recorded}"]))
+
+
 def test_menu_trips(play):
     # The pause menu's "Exit to main menu" (@mainmenu) in both roles, within one game process each. B joins, goes back
     # to the main menu and joins again. Then the host saves, goes back to the main menu and loads that save from there

@@ -21,11 +21,14 @@ Windows x64.
 1. Every player installs the same mods. When a guest joins, the host's game compares both
    mod lists and refuses the join on a mismatch, naming the mods that differ.
 2. The host starts or loads a campaign and clicks **Host co-op** on the Avenger. That
-   turns a single-player campaign into a co-op one.
+   turns a single-player campaign into a co-op one. A dialog shows the address guests
+   join at; **Copy address** puts it on the clipboard.
 3. Each guest clicks **Join co-op** on the main menu and enters the host's address: its
-   public IP address over the internet, its local address on the same network. The port
-   is 7778 (UDP). For players over the internet, the host opens that port once (see
-   "Hosting over the internet" below).
+   public IP address over the internet, its local address on the same network, its
+   Tailscale address on a tailnet. The port is 7778 (UDP). For players over the internet,
+   the host opens that port (see "Hosting over the internet" below) or the players use
+   Tailscale (see "Joining without a port forward" below). Join co-op lists the last five
+   hosts the player joined, with the host's name and the date; a click on one joins it.
 4. On the Armory soldier screen the host gives soldiers to players (**Owner** button). In
    squad select the host sets which player gets each slot.
 5. Only the host saves (Ironman too). After loading, the host's game opens the server by
@@ -53,6 +56,25 @@ host's PC. Once per host:
 
 Another port works too: the host sets `CoopLink.DefaultPort` (see Settings) and forwards
 that port, and guests enter the address as `IP:port`.
+
+An open forward lets anyone on the internet send packets to the game's port, not only
+your friends. Keep the rule on while you host and turn it off when you stop.
+
+### Joining without a port forward: Tailscale
+
+[Tailscale](https://tailscale.com) puts the players' PCs on one private network, a
+tailnet. Guests reach the host's game through it, so the host's router needs no open
+port, and only the players on the tailnet can reach the game.
+
+1. Every player installs Tailscale and signs in.
+2. The host invites the other players to its tailnet (Tailscale admin console, **Users**,
+   **Invite users**), and each player accepts.
+3. The host reads its Tailscale address: the Tailscale icon in the taskbar shows it, and
+   `tailscale ip -4` prints it. It starts with `100.`.
+4. The host clicks **Host co-op**. If Windows asks whether XCOM 2 may use the network,
+   the host allows **Private** and **Public** networks.
+5. Each guest clicks **Join co-op** and enters the host's Tailscale address and port, for
+   example `100.101.102.103:7778`.
 
 ## What works (each item has an automated test)
 
@@ -117,6 +139,15 @@ that port, and guests enter the address as `IP:port`.
 
 **Connections and saves**
 
+- **Joining** (`CoopJoinScreen`, `CoopGuestMemory`): Join co-op lists the last five hosts
+  the player reached, newest first, with the host's name, address and date; a click joins.
+  A join that never reached the host's campaign is not listed. A guest asks each host for
+  the slot it had there, also after a restart of its game.
+- **Host address** (`CoopMenu.ShowHostAddress`): after Host co-op, a dialog shows what
+  guests enter on the same network, on Tailscale and over the internet. The game reads one
+  address of the PC. A `100.64.0.0/10` address goes on the Tailscale line. A `172.16.0.0/12`
+  or `169.254.0.0/16` address gets a note: WSL, Hyper-V and Docker adapters use those
+  ranges, and `ipconfig` shows the Wi-Fi or Ethernet address.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again
@@ -124,8 +155,7 @@ that port, and guests enter the address as `IP:port`.
   can press **Take over now**; after `ReconnectSeconds` the host takes over by itself. A
   guest that never loaded the mission has the launch wait only (`WaitForGuestsSeconds`),
   and then the host plays its soldiers until it is back. A guest that drops again while
-  it loads keeps the rest of its wait: the deadline does not start again. A guest that
-  restarts its game asks for its old slot again (`CoopGuestMemory`).
+  it loads keeps the rest of its wait: the deadline does not start again.
 - **The host leaves:** the guest sees "The host left" with a countdown and reconnects by
   itself once the host loads the latest save.
 - **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
@@ -135,7 +165,10 @@ that port, and guests enter the address as `IP:port`.
 - **Saves:** host only, mid-mission and Ironman included (`CoopAutosaveMgr`,
   `CoopSaveGate`). In a mission the host autosaves at the start of every XCom turn. On the
   Avenger it also autosaves once a guest's changes have merged, at most once a minute
-  (`AvengerAutosaveSeconds`), so a host crash there loses little of the guests' work.
+  (`AvengerAutosaveSeconds`), so a host crash there loses little of the guests' work. The
+  Load screen tags the saves of a co-op campaign "CO-OP · with" and the players who joined
+  it (`CoopSaveTags`, `UIScreenListener_CoopLoadScreen`). The tag is on the screen only;
+  the save files stay as the game writes them.
 - **Crash fixes:** the game's PvP lost-connection handling is skipped in co-op missions,
   and a guest leaving the Avenger pauses the world for a second first. Without that, the
   game's sound callback could run after the map was gone (`CoopHeadquartersController`).
