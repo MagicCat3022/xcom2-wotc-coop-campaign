@@ -13,7 +13,8 @@ GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}
 
 def test_bighistory_join(play):
     # A guest joins a campaign whose history is over 4 MB and gets all of it. During the transfer its screen shows
-    # how much of the campaign it has received (@shot logs each co-op text drawn and its screen).
+    # the address it connected to, how much of the campaign it has received, and Cancel (@shot logs each co-op text
+    # and button drawn, and its screen).
     result = play(Scenario({
         "A": GROWN_HOST + ["3|@sendfp", "1|@histinfo"],
         "B": GUEST[:1] + ["1|@waitline Receiving the host's game", "1|@shot", "1|@waitstrategy", "1|@waitfp 600",
@@ -24,8 +25,9 @@ def test_bighistory_join(play):
     print(f"screenshots: {result.shots}")
     result.check({
         "A": ["mods match: sending the campaign history", "history transfer done:"],
-        "B": ["entering Avenger as mirror", "wait Line met"],
-    }, match={"B": [r"shot: drawn \w+ on \w+: [^\n]*Receiving the campaign \(\d+\.\d of \d+\.\d MB\)"]})
+        "B": ["entering Avenger as mirror", "wait Line met", "shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"],
+    }, match={"B": [r"shot: drawn CoopLoadingSteps on CoopLoadingScreen: DONE  Connecting to 127\.0\.0\.1:\d+[^\n]*"
+                    r" / >  Receiving the campaign \(\d+\.\d of \d+\.\d MB\)"]})
 
 
 def test_bighistory_restart(play):

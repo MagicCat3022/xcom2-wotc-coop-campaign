@@ -1,7 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopJoinScreen.uc
-//  PURPOSE: "Join co-op" on the main menu when this player joined hosts before: the recent hosts (CoopGuestMemory),
-//           newest first, each a button that joins it, then "Enter an address" (the address dialog) and "Cancel".
+//  PURPOSE: "JOIN CO-OP" on the main menu when this player joined hosts before: the recent hosts (CoopGuestMemory),
+//           newest first, each a row of one width that joins it, then "Enter an address" (the address dialog) and
+//           "Cancel" at the right.
 //---------------------------------------------------------------------------------------
 class CoopJoinScreen extends UIScreen dependson(CoopGuestMemory);
 
@@ -9,6 +10,8 @@ const BOX_X = 510;
 const BOX_Y = 250;
 const BOX_W = 900;
 const ROW_H = 56;
+const ROW_X = 40;      // the rows' and buttons' inset from the box's sides
+const CANCEL_W = 200;
 
 var array<CoopGuestMemory.RecentHost> Shown;
 var array<UIButton> HostButtons;
@@ -16,7 +19,7 @@ var array<UIButton> HostButtons;
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
 	local UIPanel Fill;
-	local UIText Line;
+	local UIX2PanelHeader Header;
 	local UIButton Button;
 	local string Logged;
 	local int i, RowY;
@@ -29,29 +32,31 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
 	Fill.SetColor("000000");
 	Fill.SetAlpha(70);
-	Spawn(class'UIBGBox', self).InitBG('CoopJoinBox', BOX_X, BOX_Y, BOX_W, 200 + ROW_H * Shown.Length, eUIState_Normal);
+	Spawn(class'UIBGBox', self).InitBG('CoopJoinBox', BOX_X, BOX_Y, BOX_W, 190 + ROW_H * Shown.Length, eUIState_Normal);
 
-	Line = Spawn(class'UIText', self).InitText('CoopJoinTitle');
-	Line.SetPosition(BOX_X, BOX_Y + 24);
-	Line.SetWidth(BOX_W);
-	Line.SetHTMLText(class'CoopLoadingScreen'.static.Centered("Join co-op", 32, "9ACBCB", true));
-	Line = Spawn(class'UIText', self).InitText('CoopJoinHint');
-	Line.SetPosition(BOX_X, BOX_Y + 76);
-	Line.SetWidth(BOX_W);
-	Line.SetHTMLText(class'CoopLoadingScreen'.static.Centered("Click a host you joined before, or enter an address.", 20, "BFBFBF", false));
+	Header = Spawn(class'UIX2PanelHeader', self);
+	Header.InitPanelHeader('CoopJoinTitle', "JOIN CO-OP", "Click a host you joined before, or enter an address.");
+	Header.SetHeaderWidth(BOX_W - 2 * ROW_X);
+	Header.SetPosition(BOX_X + ROW_X, BOX_Y + 20);
 
-	RowY = BOX_Y + 124;
+	RowY = BOX_Y + 110;
 	for (i = 0; i < Shown.Length; i++)
 	{
 		Button = Spawn(class'UIButton', self);
+		Button.SetResizeToText(false);
 		Button.InitButton(name("CoopRecentHost" $ i), HostLabel(Shown[i]), OnHostClicked);
-		Button.SetPosition(BOX_X + 40, RowY);
+		Button.SetWidth(BOX_W - 2 * ROW_X);
+		Button.SetPosition(BOX_X + ROW_X, RowY);
 		HostButtons.AddItem(Button);
 		Logged $= (i == 0 ? "" : " / ") $ HostLabel(Shown[i]);
 		RowY += ROW_H;
 	}
-	Spawn(class'UIButton', self).InitButton('CoopJoinAddress', "Enter an address", OnAddressClicked).SetPosition(BOX_X + 40, RowY + 10);
-	Spawn(class'UIButton', self).InitButton('CoopJoinCancel', "Cancel", OnCancelClicked).SetPosition(BOX_X + 340, RowY + 10);
+	Spawn(class'UIButton', self).InitButton('CoopJoinAddress', "Enter an address", OnAddressClicked).SetPosition(BOX_X + ROW_X, RowY + 10);
+	Button = Spawn(class'UIButton', self);
+	Button.SetResizeToText(false);
+	Button.InitButton('CoopJoinCancel', "Cancel", OnCancelClicked);
+	Button.SetWidth(CANCEL_W);
+	Button.SetPosition(BOX_X + BOX_W - ROW_X - CANCEL_W, RowY + 10);
 	`log("join screen: recent hosts" @ Shown.Length $ ":" @ Logged,, 'CoopMenu');
 }
 

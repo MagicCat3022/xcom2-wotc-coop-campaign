@@ -190,16 +190,25 @@ static function bool Run(string Cmd)
 	{
 		// "@shot": a screenshot of this copy's screen (console "shot"; tests copy it into the run folder), with the
 		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first. Logs what
-		// the shot shows (LogDrawn), so a test checks it from the log.
+		// the shot shows (LogDrawn), so a test checks it from the log. The game moves a red screen back on top of each
+		// screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus). Closing
+		// the red screen shows it again through Flash commands the movie runs at its next update, and fades the main
+		// menu in (UIShell.OnReceiveFocus), so the shot waits a second for them ('Shot' in CoopHarness.PollWait):
+		// read in this frame, the clips are still the hidden ones the red screen covered.
 		Screen = `SCREENSTACK.GetCurrentScreen();
-		while (UIRedScreen(Screen) != none)
+		if (UIRedScreen(Screen) == none)
 		{
-			Screen.CloseScreen();
-			Screen = `SCREENSTACK.GetCurrentScreen();
+			TakeShot();
 		}
-		class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand("shot");
-		`log("shot taken",, 'CoopContent');
-		LogDrawn();
+		else
+		{
+			while (UIRedScreen(Screen) != none)
+			{
+				Screen.CloseScreen();
+				Screen = `SCREENSTACK.GetCurrentScreen();
+			}
+			class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Shot', 0);
+		}
 	}
 	else if (Cmd ~= "objectives")
 	{
@@ -1027,6 +1036,40 @@ static function LogDrawn()
 			LogText('DialogText', Screen, Repl(Dialog.strText, "\n", " / "));
 		}
 	}
+	LogDrawnControls();
+}
+
+// More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
+// input dialog's title and the text it opened with (InputTitle, InputText), and each disabled list item drawn
+// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game").
+static function LogDrawnControls()
+{
+	local UIX2PanelHeader Header;
+	local UIInputDialogue Input;
+	local UIListItemString Item;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
+	{
+		if (Left(string(Header.MCName), 4) == "Coop" && Drawn(Header))
+		{
+			LogText(Header.MCName, Header.Screen, Header.title $ (Header.label != "" ? " / " $ Header.label : ""));
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIInputDialogue', Input)
+	{
+		if (Drawn(Input))
+		{
+			LogText('InputTitle', Input, Input.m_kData.strTitle);
+			LogText('InputText', Input, Input.m_kData.strInputBoxText);
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIListItemString', Item)
+	{
+		if (Item.bDisabled && Drawn(Item))
+		{
+			LogText('DisabledItem', Item.Screen, PlainText(Item.Text));
+		}
+	}
 }
 
 static function LogText(name Panel, UIScreen Screen, string Text)
@@ -1049,6 +1092,14 @@ static function string ScreensOf(UIMovie Movie, string Kind)
 		}
 	}
 	return Line;
+}
+
+// @shot's screenshot and its log lines
+static function TakeShot()
+{
+	class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand("shot");
+	`log("shot taken",, 'CoopContent');
+	LogDrawn();
 }
 
 // The panel's Flash clip and every clip it sits in are shown, in a movie that is shown. The clips decide, not the
