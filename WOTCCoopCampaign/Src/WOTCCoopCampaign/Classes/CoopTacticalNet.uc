@@ -414,6 +414,7 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 		// as the partial history it replaces.
 		`log("full history received during the mission (resent instead of a partial one) frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
 		SendHistoryAck();
+		StreamCinematicMaps();
 		return;
 	}
 	if (class'CoopRole'.static.IsGuest())
@@ -520,6 +521,10 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 	`log("partial history received frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
 	SendHistoryAck();
 	class'CoopListenerRepair'.static.RepairAll("partial history");
+	if (class'CoopSession'.static.InTactical())
+	{
+		StreamCinematicMaps();
+	}
 	Rules = CoopTacticalRuleset(`TACTICALRULES);
 	if (Rules != none && !class'CoopRole'.static.IsGuest())
 	{
@@ -535,6 +540,62 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 		default.RelayAckSlots = class'CoopRole'.default.ConnectedSlots;
 		default.bRelayPending = true;
 		class'CoopLinkTimer'.static.Ensure();
+	}
+}
+
+// A unit's cinematic maps (its template's strMatineePackages: its reveal and ability matinees) stream on the machine
+// that creates the unit (XComGameState_Unit.PostCreateInit), and for the units already there on a machine that loads
+// the mission (X2TacticalGameRuleset.AddCharacterStreamingCinematicMaps). A unit the other machine created arrives in
+// its frames, where neither runs; without its maps its reveal finds no matinee and shows none (run
+// 20261129-220335-test_reveal_guest: the host played CIN_Archon_Reveal_3_CamF, the guest held no CIN_Archon level and
+// played no reveal). Stream the maps of the history's units as a mission load does, blocking: the replay shows the
+// received frames right after this.
+static function StreamCinematicMaps()
+{
+	local X2CharacterTemplateManager Templates;
+	local X2CharacterTemplate Template;
+	local XComGameState_Unit Unit;
+	local LevelStreaming Level;
+	local array<string> Maps;
+	local string Map, Added;
+	local bool bStreamed;
+
+	Templates = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager();
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		Template = Templates.FindCharacterTemplate(Unit.GetMyTemplateName());
+		if (Template == none)
+		{
+			continue;
+		}
+		foreach Template.strMatineePackages(Map)
+		{
+			if (Map != "" && Maps.Find(Map) == INDEX_NONE)
+			{
+				Maps.AddItem(Map);
+			}
+		}
+	}
+	foreach Maps(Map)
+	{
+		bStreamed = false;
+		foreach class'WorldInfo'.static.GetWorldInfo().StreamingLevels(Level)
+		{
+			if (Level.PackageName == name(Map))
+			{
+				bStreamed = true;
+				break;
+			}
+		}
+		if (!bStreamed)
+		{
+			`MAPS.AddStreamingMap(Map, , , true).bForceNoDupe = true;
+			Added @= Map;
+		}
+	}
+	if (Added != "")
+	{
+		`log("cinematic maps streamed for units the other machine created:" $ Added,, 'CoopHandoff');
 	}
 }
 

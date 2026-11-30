@@ -12,6 +12,9 @@ class CoopContentTests extends Object;
 static function bool Run(string Cmd)
 {
 	local array<string> Args;
+	local XComGameState_EvacZone Zone;
+	local X2Camera_LookAtLocationTimed LookAt;
+	local UIScreen Screen;
 
 	if (class'CoopSoakSteps'.static.Run(Cmd)) return true;
 	if (class'CoopEndgameSteps'.static.Run(Cmd)) return true;
@@ -38,8 +41,9 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "dropunit ")
 	{
-		// "@dropunit TEMPLATE TEAM [TILES]": a unit of TEAM (alien | lost | resistance) about TILES (default 6)
-		// tiles from the first host soldier, as the DropUnit cheat does
+		// "@dropunit TEMPLATE TEAM [TILES] [scamper]": a unit of TEAM (alien | lost | resistance) about TILES (default 6)
+		// tiles from the first host soldier, as the DropUnit cheat does. "scamper": its group reveals itself and
+		// scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it never does
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
 		{
@@ -47,7 +51,7 @@ static function bool Run(string Cmd)
 		}
 		else
 		{
-			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6);
+			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6, Args.Length > 3 && Args[3] ~= "scamper");
 		}
 	}
 	else if (Left(Cmd, 5) ~= "mark ")
@@ -140,6 +144,54 @@ static function bool Run(string Cmd)
 	{
 		// "@evacstate": evac zones in the history and whether the mission's objective object has been hacked
 		LogEvacState();
+	}
+	else if (Left(Cmd, 10) ~= "placeevac ")
+	{
+		// "@placeevac SPEC TILES" (the machine whose turn it is): the unit matching SPEC calls an evac zone (the game's
+		// PlaceEvacZone ability, granted if missing, no validation) on the first valid area about TILES tiles from it
+		Args = SplitString(Mid(Cmd, 10), " ", true);
+		PlaceEvac(Args[0], (Args.Length > 1) ? int(Args[1]) : 4);
+	}
+	else if (Cmd ~= "evacvis")
+	{
+		// "@evacvis": whether this machine shows each evac zone of the history: the zone's visualizer
+		// (X2Actor_EvacZone) and the blueprint it builds there (BP_Evac_Zone: the flare and the zone's outline)
+		LogEvacVisuals();
+	}
+	else if (Left(Cmd, 5) ~= "evac ")
+	{
+		// "@evac SPEC": a unit matching SPEC that stands in the evac zone evacuates through the HUD's call (normal
+		// validation); if none does, the first one with action points walks into the zone. Repeat until it logs "evac use"
+		Evacuate(Mid(Cmd, 5));
+	}
+	else if (Cmd ~= "lookevac")
+	{
+		// "@lookevac": the camera looks at the XCom evac zone for 6 s, as it does when a zone is called (for a @shot)
+		Zone = class'XComGameState_EvacZone'.static.GetEvacZone(eTeam_XCom);
+		if (Zone == none)
+		{
+			`log("lookevac failed: no XCom evac zone",, 'CoopContent');
+			return true;
+		}
+		LookAt = new class'X2Camera_LookAtLocationTimed';
+		LookAt.LookAtDuration = 6.0f;
+		LookAt.UseTether = false;
+		LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Zone.CenterLocation);
+		`CAMERASTACK.AddCamera(LookAt);
+		`log("lookevac at=" $ TileStr(Zone.CenterLocation),, 'CoopContent');
+	}
+	else if (Cmd ~= "shot")
+	{
+		// "@shot": a screenshot of this copy's screen (console "shot"; tests copy it into the run folder), with the
+		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first
+		Screen = `SCREENSTACK.GetCurrentScreen();
+		while (UIRedScreen(Screen) != none)
+		{
+			Screen.CloseScreen();
+			Screen = `SCREENSTACK.GetCurrentScreen();
+		}
+		class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand("shot");
+		`log("shot taken",, 'CoopContent');
 	}
 	else if (Cmd ~= "objectives")
 	{
@@ -352,7 +404,7 @@ static function UseAbility(string SourceSpec, name AbilityName, string TargetSpe
 		@ "(" $ TeamStr(Target.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Target) $ ") submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
-static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles)
+static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper)
 {
 	local XComGameStateHistory History;
 	local XComGameState_BattleData BattleData;
@@ -414,11 +466,12 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles)
 		Tile.Y += (Try % 4 < 2) ? Try : -Try;
 		Position = `XWORLD.GetPositionFromTileCoordinates(Tile);
 		Position = `XWORLD.GetValidSpawnLocation(Position);
-		NewUnit = Cheats.DropUnitAt(Position, Template, TeamIndex);
+		NewUnit = Cheats.DropUnitAt(Position, Template, TeamIndex, false, bScamper);
 	}
 	Dropped = XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID));
 	`log("dropunit" @ Template @ "team=" $ ((Dropped != none) ? TeamStr(Dropped.GetTeam()) : "none") @ "unit=" $ NewUnit.ObjectID
-		@ "group=" $ ((Dropped != none && Dropped.GetGroupMembership() != none) ? string(Dropped.GetGroupMembership().ObjectID) : "none"),, 'CoopContent');
+		@ "group=" $ ((Dropped != none && Dropped.GetGroupMembership() != none) ? string(Dropped.GetGroupMembership().ObjectID) : "none")
+		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper),, 'CoopContent');
 }
 
 // Every unit whose control matters: soldiers with an owner, and mind-controlled units.
@@ -984,6 +1037,186 @@ static function LogEvacState()
 		}
 	}
 	`log("evacstate zones=" $ Zones @ "objectiveObjects hacked:" $ Hacked,, 'CoopContent');
+}
+
+static function PlaceEvac(string Spec, int Tiles)
+{
+	local XComGameStateHistory History;
+	local X2TacticalGameRuleset Rules;
+	local XComWorldData World;
+	local X2AbilityTemplate Template;
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+	local XComGameState_Ability Ability;
+	local XComGameStateContext_Ability Context;
+	local array<int> NoTargets;
+	local array<vector> Locations;
+	local vector At;
+	local TTile T, Floor;
+	local int Ring, DX, DY;
+	local bool bFound, bSubmitted;
+
+	History = `XCOMHISTORY;
+	Rules = `TACTICALRULES;
+	World = `XWORLD;
+	Unit = FindUnit(Spec);
+	Template = class'X2AbilityTemplateManager'.static.GetAbilityTemplateManager().FindAbilityTemplate('PlaceEvacZone');
+	if (Unit == none || Template == none)
+	{
+		`log("placeevac failed: unit=" $ Spec $ "/" $ (Unit != none) @ "ability template=" $ (Template != none),, 'CoopContent');
+		return;
+	}
+	// an area the game would take for a zone: on the floor, mostly valid tiles, no XCom unit in it
+	for (Ring = Tiles; Ring <= Tiles + 4 && !bFound; Ring++)
+	{
+		for (DX = -Ring; DX <= Ring && !bFound; DX++)
+		{
+			for (DY = -Ring; DY <= Ring && !bFound; DY++)
+			{
+				T = Unit.TileLocation;
+				T.X += DX;
+				T.Y += DY;
+				At = World.GetPositionFromTileCoordinates(T);
+				bFound = Max(Abs(DX), Abs(DY)) == Ring && World.GetFloorTileForPosition(At, Floor)
+					&& class'X2TargetingMethod_EvacZone'.static.ValidateEvacArea(Floor, true);
+			}
+		}
+	}
+	if (!bFound)
+	{
+		`log("placeevac failed: no valid area" @ Tiles @ "to" @ (Tiles + 4) @ "tiles from unit" @ Unit.ObjectID,, 'CoopContent');
+		return;
+	}
+	if (Unit.FindAbility('PlaceEvacZone').ObjectID <= 0)
+	{
+		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: grant ability PlaceEvacZone");
+		Rules.InitAbilityForUnit(Template, XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID)), NewGameState);
+		Rules.SubmitGameState(NewGameState);
+		Unit = XComGameState_Unit(History.GetGameStateForObjectID(Unit.ObjectID));
+	}
+	Ability = XComGameState_Ability(History.GetGameStateForObjectID(Unit.FindAbility('PlaceEvacZone').ObjectID));
+	Locations.AddItem(World.GetPositionFromTileCoordinates(Floor));
+	Context = class'XComGameStateContext_Ability'.static.BuildContextFromAbility(Ability, Unit.ObjectID, NoTargets, Locations);
+	Context.bSkipValidation = true;
+	bSubmitted = Rules.SubmitGameStateContext(Context);
+	`log("placeevac unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "at=" $ TileStr(Floor)
+		@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+}
+
+static function LogEvacVisuals()
+{
+	local XComGameState_EvacZone Zone;
+	local X2Actor_EvacZone Vis;
+	local XComBlueprint Blueprint;
+	local int Zones, Shown;
+	local bool bBlueprint;
+	local string Detail;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_EvacZone', Zone)
+	{
+		Zones++;
+		Vis = X2Actor_EvacZone(Zone.GetVisualizer());
+		bBlueprint = false;
+		if (Vis != none)
+		{
+			// X2Actor_EvacZone.InitEvacZone builds the blueprint where it stands
+			foreach Vis.AllActors(class'XComBlueprint', Blueprint)
+			{
+				bBlueprint = bBlueprint || VSize(Blueprint.Location - Vis.Location) < 2 * class'XComWorldData'.const.WORLD_StepSize;
+			}
+		}
+		Shown += bBlueprint ? 1 : 0;
+		Detail $= " " $ Zone.ObjectID $ ":" $ TeamStr(Zone.Team) $ ":" $ TileStr(Zone.CenterLocation)
+			$ ":visualizer=" $ ((Vis != none) ? string(Vis.Class.Name) : "none") $ ":blueprint=" $ class'CoopHarness'.static.BoolStr(bBlueprint);
+	}
+	`log("evacvis zones=" $ Zones @ "shown=" $ Shown $ Detail,, 'CoopContent');
+}
+
+static function Evacuate(string Spec)
+{
+	local XComGameStateHistory History;
+	local XComGameState_EvacZone Zone;
+	local XComGameState_Unit Unit, Mover;
+	local XComGameState_Ability Ability;
+	local GameRulesCache_Unit Cache;
+	local AvailableAction Action;
+	local XGUnit Vis;
+	local array<TTile> All, Path;
+	local TTile Low, High, Best, T;
+	local int IsOnFloor, Gap, BestGap;
+	local bool bFound, bSubmitted;
+	local string Seen;
+
+	History = `XCOMHISTORY;
+	Zone = class'XComGameState_EvacZone'.static.GetEvacZone(eTeam_XCom);
+	if (Zone == none)
+	{
+		`log("evac failed: no XCom evac zone",, 'CoopContent');
+		return;
+	}
+	foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (!UnitMatches(Unit, Spec))
+		{
+			continue;
+		}
+		if (!Zone.IsUnitInEvacZone(Unit))
+		{
+			if (Mover == none && Unit.NumActionPoints() > 0)
+			{
+				Mover = Unit;
+			}
+			continue;
+		}
+		if (!`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
+		{
+			continue;
+		}
+		foreach Cache.AvailableActions(Action)
+		{
+			Ability = XComGameState_Ability(History.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
+			if (Ability == none || Ability.GetMyTemplateName() != 'Evac')
+			{
+				continue;
+			}
+			Seen $= " " $ Unit.ObjectID $ ":" $ Action.AvailableCode;
+			if (Action.AvailableCode == 'AA_Success')
+			{
+				bSubmitted = class'XComGameStateContext_Ability'.static.ActivateAbility(Action, 0);
+				`log("evac use unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
+					@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+				return;
+			}
+		}
+	}
+	Vis = (Mover != none) ? XGUnit(Mover.GetVisualizer()) : none;
+	if (Vis == none)
+	{
+		`log("evac failed: no unit matching" @ Spec @ "can evacuate (in the zone, unit:code" $ Seen $ ") or walk there",, 'CoopContent');
+		return;
+	}
+	class'XComGameState_EvacZone'.static.GetEvacMinMax(Zone.CenterLocation, Low, High);
+	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
+	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
+	BestGap = 1000000;
+	foreach All(T)
+	{
+		// the tiles XComGameState_EvacZone.IsUnitInEvacZone takes
+		Gap = Max(Abs(T.X - Mover.TileLocation.X), Abs(T.Y - Mover.TileLocation.Y));
+		if (Gap < BestGap && T.X >= Low.X && T.X <= High.X && T.Y >= Low.Y && T.Y <= High.Y && T.Z >= Low.Z && T.Z <= High.Z
+			&& class'X2TargetingMethod_EvacZone'.static.ValidateEvacTile(T, IsOnFloor, Zone.bMissionPlaced))
+		{
+			Best = T;
+			BestGap = Gap;
+			bFound = true;
+		}
+	}
+	`log("evac walk unit=" $ Mover.ObjectID @ "zone=" $ TileStr(Zone.CenterLocation) @ "to=" $ (bFound ? TileStr(Best) : "none"),, 'CoopContent');
+	if (bFound)
+	{
+		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
+		SubmitMove(Mover, Vis, Path, All.Length);
+	}
 }
 
 static function LogObjectives()
