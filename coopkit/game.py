@@ -24,7 +24,10 @@ from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 # no -log: it opens a console window, and Launch.log is written without it. No -nosound: without an audio device
 # UINarrativeMgr.FinishConversation0 hits a None AudioComponent, the conversation never ends, and the next
 # X2Action_PlayNarrative stalls the visualizer (the host's turn never comes). The desktop helper mutes each copy.
-ARGS = ["-allowconsole", "-nohomedir", "-windowed", "ResX=960", "ResY=540", "-nostartupmovies"]
+ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
+# the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
+LAB_SIZE = (960, 540)
+NORMAL_SIZE = (1280, 720)
 MUTEX_NAME = "UnrealEngine3_8"
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
@@ -32,7 +35,7 @@ MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
 # from Steam) to let go of the mutex
 MUTEX_WAIT_SECONDS = 300
 # [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
-# the tests check game logic, not rendering
+# the tests check game logic, not rendering. Scenario.normal_graphics writes the game's Medium preset instead.
 LOW_GRAPHICS = {
     "TextureLODBias": "2", "DetailMode": "0", "DecalDetailMode": "0", "MaxAnisotropy": "1", "FXAAQuality": "0",
     "DynamicShadows": "False", "LightEnvironmentShadows": "False", "bAllowWholeSceneDominantShadows": "False",
@@ -40,6 +43,8 @@ LOW_GRAPHICS = {
     "AmbientOcclusion": "False", "ScreenSpaceReflections": "False", "DepthOfField": "False", "Bloom": "False",
     "MotionBlur": "False",
 }
+# the game's Medium preset: the compat bucket the engine applies on a first start (XComGame/Config/DefaultCompat.ini)
+MEDIUM_BUCKET = "AppCompatBucket3"
 
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _k32.OpenProcess.restype = w.HANDLE
@@ -164,11 +169,22 @@ def replace_file(path: Path, text: str) -> None:
     path.write_bytes(text.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
 
 
+def _section(lines: list[str], section: str) -> tuple[int, int]:
+    """The index of an ini section's header line, and of the line after its last key."""
+    start = lines.index(f"[{section}]")
+    return start, next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+
+
+def _keys(path: Path, section: str) -> dict[str, str]:
+    lines = path.read_text(encoding="ascii").splitlines()
+    start, end = _section(lines, section)
+    return {k.strip(): v.strip() for k, v in (line.split("=", 1) for line in lines[start + 1:end] if "=" in line)}
+
+
 def set_ini_keys(path: Path, section: str, keys: dict[str, str]) -> None:
     """Set existing keys of one ini section; a key the section lacks is added at its end."""
     lines = path.read_text(encoding="ascii").splitlines()
-    start = lines.index(f"[{section}]")
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("[")), len(lines))
+    start, end = _section(lines, section)
     missing = dict(keys)
     for i in range(start + 1, end):
         name = lines[i].split("=", 1)[0]
@@ -181,10 +197,13 @@ def set_ini_keys(path: Path, section: str, keys: dict[str, str]) -> None:
 EXTRA_MOD_PREFIX = "CoopDummy"
 
 
-def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = ()) -> None:
+def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = (),
+            normal_graphics: bool = False) -> None:
     """Install the mod package, make it the only active mod besides extra_mods, and give the harness its steps.
     cutscenes: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed and active
-    as well."""
+    as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
+    (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the values the
+    last run wrote otherwise."""
     if copy.mod.exists():
         shutil.rmtree(copy.mod)
     shutil.copytree(mod_package, copy.mod)
@@ -201,7 +220,11 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
     write_steps(copy, steps, cutscenes)
-    set_ini_keys(copy.game / "Config" / "XComEngine.ini", "SystemSettings", LOW_GRAPHICS)
+    graphics = LOW_GRAPHICS
+    if normal_graphics:
+        base = _keys(copy.install / "Engine" / "Config" / "BaseEngine.ini", "SystemSettings")
+        graphics = {k: base[k] for k in LOW_GRAPHICS} | _keys(copy.game / "Config" / "DefaultCompat.ini", MEDIUM_BUCKET)
+    set_ini_keys(copy.game / "Config" / "XComEngine.ini", "SystemSettings", graphics)
 
 
 def remove_extra_mods(copy: Copy) -> None:
@@ -224,8 +247,10 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool) -> None:
     copy.log.unlink(missing_ok=True)
 
 
-def start(copy: Copy, heap_check: tuple[Path, Path] | None = None) -> subprocess.Popen:
-    """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs."""
+def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphics: bool = False) -> subprocess.Popen:
+    """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs.
+    normal_graphics: a NORMAL_SIZE window, else LAB_SIZE."""
+    width, height = NORMAL_SIZE if normal_graphics else LAB_SIZE
     env = None
     if heap_check:
         heap_check[1].mkdir(parents=True, exist_ok=True)
@@ -235,7 +260,8 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None) -> subprocess
     # the SDK lock: no mod build starts its compiler, which creates the same mutex, between the check and the close
     with lock("launch"), lock("sdk"):
         _wait_for_mutex()
-        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
+        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, f"ResX={width}", f"ResY={height}",
+                                 f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
         desktop.tame(proc.pid, copy.slot)
         try:
             deadline = time.monotonic() + 60

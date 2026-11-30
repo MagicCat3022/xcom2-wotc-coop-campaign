@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WOTC Co-op Campaign: player's guide</title>
+<style>
+  :root {
+    --bg: #0c1316;
+    --panel: #121d21;
+    --line: #2a3d43;
+    --text: #d6e3e3;
+    --dim: #93a7a9;
+    --teal: #9acbcb;
+    --gold: #fdce2b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  main { max-width: 1320px; margin: 0 auto; padding: 32px 20px 80px; }
+  h1 { color: var(--teal); font-size: 2.2em; letter-spacing: 0.04em; margin: 0 0 8px; }
+  h2 {
+    color: var(--teal);
+    font-size: 1.55em;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 6px;
+    margin: 64px 0 16px;
+  }
+  h3 { color: var(--text); font-size: 1.2em; margin: 40px 0 8px; }
+  p, ul, ol { max-width: 860px; }
+  a { color: var(--teal); }
+  code, kbd {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 0.92em;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 0 4px;
+  }
+  .ui { color: var(--gold); font-weight: 600; }
+  figure { margin: 16px 0 24px; }
+  figure img {
+    display: block;
+    width: 100%;
+    max-width: 1280px;
+    height: auto;
+    border: 1px solid var(--line);
+  }
+  figcaption { color: var(--dim); font-size: 0.9em; margin-top: 6px; max-width: 1280px; }
+  .do {
+    background: var(--panel);
+    border-left: 3px solid var(--gold);
+    padding: 10px 16px;
+    max-width: 860px;
+  }
+  .do > :first-child { margin-top: 0; }
+  .do > :last-child { margin-bottom: 0; }
+  .note {
+    border: 1px dashed var(--line);
+    padding: 10px 16px;
+    max-width: 860px;
+    color: var(--dim);
+  }
+  nav ol { columns: 2; column-gap: 40px; }
+  table { border-collapse: collapse; max-width: 1100px; width: 100%; }
+  th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--panel); color: var(--teal); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>WOTC Co-op Campaign: player's guide</h1>
+<p>This guide shows each co-op screen in the order you meet it in a campaign. Each part says what the screen
+means and what you do there.</p>
+<p>One test PC took the screenshots with two copies of the game, so both players have the same Steam name,
+Meowster's Kitten :3. Your screens show your own names.</p>
+
+<nav>
+<ol>
+  <li><a href="#install">Before you start</a></li>
+  <li><a href="#host">Host a campaign</a></li>
+  <li><a href="#join">Join a campaign</a></li>
+  <li><a href="#avenger">On the Avenger together</a></li>
+  <li><a href="#launch">Launch a mission</a></li>
+  <li><a href="#turns">Mission turns</a></li>
+  <li><a href="#drops">Drops and rejoins</a></li>
+  <li><a href="#saves">Saves</a></li>
+  <li><a href="#trouble">Troubleshooting</a></li>
+</ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="install">1. Before you start</h2>
+<p>Every player installs the same mods, WOTC Co-op Campaign among them. When a guest joins, the host's game
+compares the two mod lists and refuses the join when they differ.</p>
+<div class="do">
+<p><b>What you do:</b></p>
+<ul>
+  <li>Agree on one mod list. Every player enables exactly those mods in the launcher.</li>
+  <li>Restart the game after you change mods. The game loads mods only at start.</li>
+</ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="host">2. Host a campaign</h2>
+<p>One player hosts. The host starts a new campaign or loads one, then clicks <span class="ui">Host co-op</span>
+at the top right of the Avenger. The campaign becomes a co-op campaign.</p>
+<figure>
+  <img src="img/host-button.png" width="1280" height="720" alt="The Avenger with the Host co-op button at the top right">
+  <figcaption>The <span class="ui">Host co-op</span> button at the top right of the Avenger.</figcaption>
+</figure>
+<p>A dialog lists the addresses your friends enter. <span class="ui">Copy address</span> puts the address on the
+clipboard. <span class="ui">Close</span> closes the dialog; the game keeps hosting.</p>
+<figure>
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet addresses">
+  <figcaption>The <span class="ui">Hosting co-op</span> dialog. On the test PC the same-network address belongs to
+  a WSL adapter, so the dialog adds a note.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> send your friends one address with its port:</p>
+<ul>
+  <li><b>Same network:</b> the address on the <span class="ui">Same network</span> line. When it starts with
+    172 or 169.254, it can belong to a virtual adapter. Run <code>ipconfig</code> and use the IPv4 address of your
+    Wi-Fi or Ethernet adapter.</li>
+  <li><b>Tailscale:</b> your PC's Tailscale address, which starts with 100. See <a href="#tailscale">Tailscale</a>.</li>
+  <li><b>Internet:</b> your public IP address (search "what is my IP" in a browser). Your router must forward the
+    port. See <a href="#portforward">Port forward</a>.</li>
+</ul>
+<p>The first time you host, Windows asks whether XCOM 2 may use the network. Allow <b>Private</b> and
+<b>Public</b> networks.</p>
+</div>
+
+<h3 id="portforward">Port forward (internet)</h3>
+<p>Guests connect straight to the host's PC, so the host's router must pass UDP port 7778 to it. You set this up
+once.</p>
+<ol>
+  <li>Run <code>ipconfig</code> and note your PC's IPv4 address, for example <code>192.168.1.20</code>.</li>
+  <li>Open the router's admin page (usually <code>192.168.1.1</code> or <code>192.168.0.1</code>; the router's label
+    has the address and the password). Find <b>Port forwarding</b>, also called virtual server or NAT.</li>
+  <li>Add a rule: protocol <b>UDP</b>, external port <b>7778</b>, internal port <b>7778</b>, internal address
+    your PC's address from step 1. Save.</li>
+  <li>Give your friends your public IP address.</li>
+</ol>
+<p class="note">An open port lets anyone on the internet send packets to the game, not only your friends. Turn the
+rule on while you host and off when you stop.</p>
+
+<h3 id="tailscale">Tailscale (no port forward)</h3>
+<p><a href="https://tailscale.com">Tailscale</a> puts your PCs on one private network. Guests reach the host
+through it, so the router needs no open port, and only your friends reach the game.</p>
+<ol>
+  <li>Every player installs Tailscale and signs in.</li>
+  <li>The host invites the others to its tailnet (Tailscale admin console, <b>Users</b>, <b>Invite users</b>).
+    Each player accepts.</li>
+  <li>The host reads its Tailscale address from the Tailscale icon in the taskbar, or runs
+    <code>tailscale ip -4</code>. It starts with 100.</li>
+  <li>Guests join at that address and port, for example <code>100.101.102.103:7778</code>.</li>
+</ol>
+
+<!-- ============================================================ -->
+<h2 id="join">3. Join a campaign</h2>
+<p>Each guest clicks <span class="ui">Join co-op</span> at the bottom left of the main menu.</p>
+<figure>
+  <img src="img/main-menu.png" width="1280" height="720" alt="The main menu with the Join co-op button at the bottom left">
+  <figcaption>The <span class="ui">Join co-op</span> button. The test PC shows the game's developer main menu, so its
+  menu has other buttons than yours.</figcaption>
+</figure>
+
+<h3>Recent hosts</h3>
+<p>Join co-op lists the last five hosts you joined, newest first, with the host's name, address and date.</p>
+<figure>
+  <img src="img/join-recent.png" width="1280" height="720" alt="The Join co-op box with one recent host and the Enter an address button">
+  <figcaption>The <span class="ui">Join co-op</span> box with one recent host.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> click a host to join it, or click <span class="ui">Enter an address</span>.</p>
+</div>
+
+<h3>Enter an address</h3>
+<figure>
+  <img src="img/join-address.png" width="1280" height="720" alt="The address box: Join co-op: the host's address (IP, or IP:port)">
+  <figcaption>The address box.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> type the host's address and click <span class="ui">Confirm</span>. Add
+<code>:port</code> when the host uses a port other than 7778, for example <code>100.101.102.103:7878</code>.</p>
+</div>
+
+<h3>The join's progress</h3>
+<p>When the host answers, the join screen covers the menu. It shows the steps and how much of the campaign has
+arrived.</p>
+<figure>
+  <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN screen while the campaign arrives">
+  <figcaption>The join screen while the host's campaign arrives.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> wait. Your game opens the Avenger by itself. A long campaign takes longer to arrive.</p>
+</div>
+
+<h3>Mods do not match</h3>
+<p>When your mods differ from the host's, the host's game refuses the join. The dialog lists the mods that differ:
+a minus sign marks a mod the host has and you lack, a plus sign marks a mod only you have. The host sees no
+dialog.</p>
+<figure>
+  <img src="img/mods-differ.png" width="1280" height="720" alt="The dialog Co-op: mods do not match, with the list of mods that differ">
+  <figcaption>The guest has one mod the host lacks.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> install or turn off the listed mods, restart the game, and join again. The mod's repository
+also has CoopSync (<code>tools/coopsync</code>), a Python script that sets your mods to the host's list.</p>
+</div>
+
+<h3>Steam invites</h3>
+<p class="note">No screenshot. Steam invites are off by default and untested. Join by address.</p>
+
+<!-- ============================================================ -->
+<h2 id="avenger">4. On the Avenger together</h2>
+
+<h3>Who is playing</h3>
+<p>The <span class="ui">CO-OP PLAYERS</span> panel lists every player: slot, Steam name, connection state, and what
+the player does on the Avenger. Toasts at the top say when a player joins, leaves or comes back.</p>
+<figure>
+  <img src="img/avenger-players.png" width="1280" height="720" alt="The guest's Avenger with the CO-OP PLAYERS panel and the Control line">
+  <figcaption>The guest's Avenger right after the join.</figcaption>
+</figure>
+
+<h3>Control of the Avenger</h3>
+<p>One player at a time has control of the Avenger. The host has it at the start. The line at the top says who has
+it: <span class="ui">Control: you</span> or <span class="ui">Control: partner</span>. You need control to change the
+campaign: research, building, staff, the Black Market, covert actions, the Resistance Ring.</p>
+<p>Without control, a screen that changes the campaign asks the player with control, and a dialog covers the screen
+until the answer comes. <span class="ui">Ask for control</span> asks the same way.</p>
+<figure>
+  <img src="img/baton-asking.png" width="1280" height="720" alt="The guest's research screen covered by the dialog Partner has control, waiting for an answer">
+  <figcaption>The guest opened research without control.</figcaption>
+</figure>
+<p>The player with control sees <span class="ui">Hand over control?</span>.</p>
+<figure>
+  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control? with the buttons Hand it over and Keep it">
+  <figcaption>The host's prompt.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> click <span class="ui">Hand it over</span> to give control, or <span class="ui">Keep it</span>
+to keep it. The player who asked sees the answer. While you have a screen open that changes the campaign, the
+hand-over waits until you close it.</p>
+</div>
+<figure>
+  <img src="img/baton-kept.png" width="1280" height="720" alt="The guest's Avenger with the toast: the host kept control">
+  <figcaption>The host kept control. The guest's research screen closes.</figcaption>
+</figure>
+<figure>
+  <img src="img/baton-mine.png" width="1280" height="720" alt="The guest's research screen with Control: you">
+  <figcaption>The host handed control over. The guest chooses research.</figcaption>
+</figure>
+<p>The host can take control back at any time and gets no question. A guest with a screen open sees that the host
+asks.</p>
+<figure>
+  <img src="img/baton-requested.png" width="1280" height="720" alt="The guest's screen with the line Partner asks for control - close the screen to hand it over">
+  <figcaption>The host takes control back while the guest's research screen is open.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> finish and close the screen. Control moves to the host when you close it.</p>
+</div>
+<p>Some screens need no control. Everyone may open the Barracks, the memorial and a soldier's overview. A guest
+who opens one of its own soldiers in the Armory gets control without a question. A guest cannot open another
+player's soldier or Squad Select: the screen closes.</p>
+
+<h3>The Geoscape</h3>
+<p>Every player sees the Geoscape clock of the player with control. A guest's flight, scan or Make Contact without
+control asks for control first. The action runs once control arrives.</p>
+<figure>
+  <img src="img/geo-asking.png" width="1280" height="720" alt="The guest's Geoscape with the dialog that asks for control before the scan">
+  <figcaption>The guest started a scan without control.</figcaption>
+</figure>
+
+<h3>Chat</h3>
+<p>Click <span class="ui">Chat</span> at the top right of the Avenger, type a line of up to 120 characters, and
+press Enter. Every player sees the line with the sender's slot.</p>
+<figure>
+  <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat input box">
+  <figcaption>The host opens the chat box.</figcaption>
+</figure>
+<figure>
+  <img src="img/chat-received.png" width="1280" height="720" alt="The guest's Avenger with the host's chat line">
+  <figcaption>The guest sees the line.</figcaption>
+</figure>
+<p class="note">A mission has no Chat button. Start the game with the launch option <code>-allowconsole</code>, open
+the console with the <kbd>~</kbd> key, and type <code>CoopChat</code> and your line.</p>
+
+<h3>Soldiers and owners</h3>
+<p>Each soldier belongs to one player, and in a mission you play only your own soldiers. The host gives soldiers
+on the Armory soldier screen: each click on <span class="ui">Owner</span> gives the soldier to the next player, then
+to nobody, then to the host again. Guests see the owner but cannot change it.</p>
+<figure>
+  <img src="img/armory-owner.png" width="1280" height="720" alt="The host's Armory soldier screen with the Owner button">
+  <figcaption>The <span class="ui">Owner</span> button on the host's Armory soldier screen.</figcaption>
+</figure>
+<p>The soldier list shows each soldier's owner next to the name. Other players' soldiers have their player's
+colour.</p>
+<figure>
+  <img src="img/barracks.png" width="1280" height="720" alt="The guest's soldier list with the owner tags">
+  <figcaption>The guest's soldier list.</figcaption>
+</figure>
+
+<h3>Out of sync</h3>
+<p>After each change on the Avenger, the games compare their campaigns. When a guest's campaign differs from the
+host's, the host's game sends its whole campaign again. The host's campaign wins.</p>
+<figure>
+  <img src="img/resync-host.png" width="1280" height="720" alt="The host's Avenger with the toast: A player is out of sync: sending the campaign again">
+  <figcaption>The host's game sends the campaign again.</figcaption>
+</figure>
+<figure>
+  <img src="img/resync-guest.png" width="1280" height="720" alt="The guest's Avenger with the toast: Out of sync with the host: loading its campaign">
+  <figcaption>The guest's game loads the host's campaign.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> nothing. The guest's game loads the Avenger again by itself. The guest can lose a change it
+made in the last seconds before the resync.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="launch">5. Launch a mission</h2>
+<p>Only the host launches missions. The host opens the mission on the Geoscape and picks the squad. In Squad Select,
+<span class="ui">Slot N</span> picks a slot and <span class="ui">Player</span> gives that slot to the next player.</p>
+<figure>
+  <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select with the Slot and Player buttons">
+  <figcaption>The host's Squad Select.</figcaption>
+</figure>
+<p>Guests see the squad the host picks, with the mission's name. A guest's Launch button on a mission screen is
+greyed out: <span class="ui">Only the host launches missions</span>.</p>
+<figure>
+  <img src="img/squad-view.png" width="1280" height="720" alt="The guest's Avenger with the panel: the host is picking the squad">
+  <figcaption>The guest watches the host pick the squad.</figcaption>
+</figure>
+<p>When the host launches, each guest's game shows <span class="ui">THE HOST IS LAUNCHING A MISSION</span> with the
+steps. Under this screen the guest's game goes through the main menu and joins the mission by itself.</p>
+<figure>
+  <img src="img/launch-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS LAUNCHING A MISSION">
+  <figcaption>The guest's loading screen during the launch.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> guests wait and click nothing. The mission starts once every player has loaded it.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="turns">6. Mission turns</h2>
+<p>Each player has a turn of their own: the host's soldiers move first, then each guest's soldiers, then the aliens.
+<span class="ui">YOUR TURN</span> shows when your turn starts. During another player's turn the banner names that
+player.</p>
+<figure>
+  <img src="img/turn-guest.png" width="1280" height="720" alt="The guest's mission with the YOUR TURN banner">
+  <figcaption>The guest's turn starts.</figcaption>
+</figure>
+<p>You select only your own soldiers. A tag next to each unit flag names the owner: HOST gold, P2 green, P3 pink,
+P4 orange.</p>
+
+<h3>Watching another player</h3>
+<p>During another player's turn you see their cursor, the soldier they selected, a line that says what they do, and
+a feed of their actions.</p>
+<figure>
+  <img src="img/watch.png" width="1280" height="720" alt="The host watches the guest's turn: the PLAYER 2'S TURN banner, the line that says what the guest does, and the action feed">
+  <figcaption>The host watches the guest's turn.</figcaption>
+</figure>
+
+<h3>Pings</h3>
+<p>Alt + left click on a tile pings it. Every player sees the ping and its player for six seconds.</p>
+<figure>
+  <img src="img/ping.png" width="1280" height="720" alt="A ping on the map labelled Ping: Host">
+  <figcaption>The host's ping.</figcaption>
+</figure>
+
+<h3>The hand-over</h3>
+<p>When you end your turn, the next player's PC takes over. When that takes more than two seconds, a line says so.</p>
+<figure>
+  <img src="img/handing.png" width="1280" height="720" alt="The host's mission with the line Handing the turn to the guest">
+  <figcaption>The host's game hands the turn to the guest.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> end your turn as usual. The line goes away by itself.</p>
+</div>
+
+<h3>Back to the Avenger</h3>
+<p>When the mission ends, the host's game goes back to the Avenger first. Each guest's game shows
+<span class="ui">THE HOST IS RETURNING TO THE AVENGER</span> and follows by itself.</p>
+<figure>
+  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS RETURNING TO THE AVENGER, Mission complete">
+  <figcaption>The guest's loading screen after the mission.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> guests wait and click nothing. The game opens the Avenger by itself.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="drops">7. Drops and rejoins</h2>
+
+<h3>A guest drops during a mission</h3>
+<p>When a guest's game drops, the guest's turn waits for it, up to 10 minutes. Every player sees who is missing and
+for how long. The guest's game reconnects by itself and loads the running mission. A guest whose game crashed
+starts it again and joins the host from <span class="ui">Join co-op</span>; the host gives back the old slot.</p>
+<figure>
+  <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: waiting for the guest to reconnect, with the Take over now button">
+  <figcaption>The host waits for the guest.</figcaption>
+</figure>
+<figure>
+  <img src="img/drop-loading.png" width="1280" height="720" alt="The host's mission: the guest is loading the mission">
+  <figcaption>The guest is back and loads the mission.</figcaption>
+</figure>
+<p>A turn that dropped starts again from its start. The moves the guest made before the drop are lost, and a toast
+says so.</p>
+<div class="do">
+<p><b>What you do:</b> the host waits, or clicks <span class="ui">Take over now</span> to play the guest's soldiers.
+The guest gets its soldiers back at its next turn after it is back. After 10 minutes the host takes over by
+itself.</p>
+</div>
+<figure>
+  <img src="img/drop-takeover.png" width="1280" height="720" alt="The host's mission after Take over now">
+  <figcaption>The host plays the guest's soldiers.</figcaption>
+</figure>
+
+<h3>A guest misses the launch</h3>
+<p>When a guest has not loaded the mission, the host's game waits 2 minutes for it at the start.</p>
+<figure>
+  <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: waiting for the guest, loading">
+  <figcaption>The host's game waits for the guest.</figcaption>
+</figure>
+<p>Then the host plays the guest's soldiers until the guest is back.</p>
+<figure>
+  <img src="img/launch-timeout.png" width="1280" height="720" alt="The host's mission with the toast: the guest did not load the mission in time">
+  <figcaption>The wait is over.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> the guest starts the game again if needed and joins the host. It watches until its next
+turn.</p>
+</div>
+
+<h3>The host leaves</h3>
+<p>When the host's game closes, each guest's game shows <span class="ui">THE HOST LEFT</span> and keeps reconnecting
+for 10 minutes.</p>
+<figure>
+  <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen: THE HOST LEFT, waiting for the host to load the latest save">
+  <figcaption>The guest waits for the host.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> the host starts the game again and loads the latest save. The host's game hosts again by
+itself, and the guests come back by themselves. After 10 minutes a guest's game stops trying; the guest then joins
+from <span class="ui">Join co-op</span> once the host is back.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="saves">8. Saves</h2>
+<p>Only the host saves the campaign, Ironman included. A guest's Save item in the pause menu is greyed out. Its
+tooltip says <span class="ui">In co-op only the host saves the campaign</span>.</p>
+<figure>
+  <img src="img/save-greyed.png" width="1280" height="720" alt="The guest's pause menu with the Save item greyed out">
+  <figcaption>The guest's pause menu.</figcaption>
+</figure>
+<p class="note">No screenshot: autosaves show nothing on screen. In a mission the host's game saves at the start of
+each XCOM turn. On the Avenger it also saves after a guest's changes, at most once a minute.</p>
+<p>The Load screen tags each save of a co-op campaign with <span class="ui">CO-OP</span> and the players who
+joined it.</p>
+<figure>
+  <img src="img/load-screen.png" width="1280" height="720" alt="The host's Load screen with the CO-OP tag on the co-op saves">
+  <figcaption>The host's Load screen.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> the host loads a co-op save as usual. The game hosts again by itself, and guests join or
+reconnect.</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="trouble">9. Troubleshooting</h2>
+<table>
+  <tr><th>What you see</th><th>What you do</th></tr>
+  <tr>
+    <td><span class="ui">Co-op: mods do not match</span></td>
+    <td>Install or turn off the listed mods, restart the game, and join again.</td>
+  </tr>
+  <tr>
+    <td>The join never connects.</td>
+    <td>Check the address and the port. Over the internet, check the host's port forward (UDP 7778), or use
+      Tailscale. Check that Windows lets XCOM 2 use Private and Public networks.</td>
+  </tr>
+  <tr>
+    <td>A friend on the same network cannot connect, and the host's address starts with 172 or 169.254.</td>
+    <td>The host runs <code>ipconfig</code> and gives the IPv4 address of its Wi-Fi or Ethernet adapter.</td>
+  </tr>
+  <tr>
+    <td>A screen closes, or a dialog waits for an answer.</td>
+    <td>Another player has control of the Avenger. Wait for the answer, or ask again later.</td>
+  </tr>
+  <tr>
+    <td>A guest cannot launch a mission or save.</td>
+    <td>Only the host launches missions and saves.</td>
+  </tr>
+  <tr>
+    <td>You cannot select a soldier in a mission.</td>
+    <td>You select only your own soldiers. The host gives soldiers with <span class="ui">Owner</span> and the squad
+      slots with <span class="ui">Player</span>.</td>
+  </tr>
+  <tr>
+    <td>A guest's game crashed in a mission.</td>
+    <td>The guest starts the game again and joins the host. The host can click <span class="ui">Take over now</span>
+      meanwhile.</td>
+  </tr>
+  <tr>
+    <td>The host's game crashed.</td>
+    <td>The host starts the game again and loads the latest save. Guests reconnect by themselves within 10
+      minutes.</td>
+  </tr>
+</table>
+
+</main>
+</body>
+</html>

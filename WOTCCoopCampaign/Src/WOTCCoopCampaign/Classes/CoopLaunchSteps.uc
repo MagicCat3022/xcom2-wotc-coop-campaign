@@ -168,6 +168,8 @@ static function MissionLaunch()
 {
 	local UIMission Screen;
 
+	// a debug red screen the mission screen raised (a map's missing encounter list) sits over it
+	ClearTop();
 	Screen = UIMission(`SCREENSTACK.GetCurrentScreen());
 	if (Screen == none)
 	{

@@ -10,7 +10,6 @@ import re
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_endgame import collect_shots
 from tests.test_mission import LAUNCH, SQUAD
 from tests.test_strategy import GUEST, HOST
 
@@ -126,7 +125,7 @@ def test_coopsave_tag(play):
         "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick", "1|@waitstrategy", "1|@histinfo",
               "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     saves = [f.strip() for f in SAVED.findall(result.logs.get("A1", ""))]
     picked = [f.strip() for f in PICKED.findall(result.logs.get("A", ""))]
     tagged = {f.strip(): name.strip() for f, name in TAGGED.findall(result.logs.get("A", ""))}
@@ -191,7 +190,7 @@ def test_dropguest(play):
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
               "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     result.check({
         "A": ["guest slot 1 disconnected; its soldiers wait for it in the mission",
               "player 1 left during its turn: the turn waits for it and starts again from the hand-over",
@@ -232,7 +231,7 @@ def test_dropwait_rejoin(play):
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@unitsnow",
               "1|@waittoast Your turn restarts", "1|@shot", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     first, again = _units_now(result.logs.get("B1", "")), _units_now(result.logs["B"])
     also = []
     if len(first) < 2 or not first[0] or first[0] == first[1]:
@@ -285,7 +284,7 @@ def test_dropwait_takeover(play):
         "B": ["1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups",
               "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     result.check({
         "A": ["Take over now pressed", "player 1: the host pressed Take over now after",
               "player 1 is away: the host takes over initiative", "resumed unit actions at initiative",
@@ -315,7 +314,7 @@ def test_evac_rejoin(play):
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac",
               "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     result.check({
         "A": ["owned 1 xcom=1 alien=0"],
         "B1": ["evacvis zones=1 shown=1"],
@@ -420,7 +419,7 @@ def test_guestdies_launch(play, dies):
               "1|@waitfp 600", "1|@histinfo"],
     }, start_after={"B": ("A", "units xcom=" if load else "host: stopped waiting for guests after")},
         timeout=1500))
-    print(f"screenshots: {collect_shots(result)}")
+    print(f"screenshots: {result.shots}")
     # the kill point: load, before the guest's mission map finished loading; wait, before the guest was back
     start, late = (("loading the host's mission as a watcher", "told the host: map loaded") if load
                    else ("guest: lost the host", "guest: reconnected"))

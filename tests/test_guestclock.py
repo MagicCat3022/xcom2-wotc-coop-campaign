@@ -11,7 +11,7 @@ import re
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_endgame import after, collect_shots
+from tests.test_endgame import after
 from tests.test_strategy import GUEST, HOST
 
 # two soldiers per player in the squad: the soldiers the covert action and Squad Select take
@@ -96,7 +96,7 @@ def test_doomloss_guestclock(play):
         "B": GUEST + ["1|@waitsynced", "1|@waitbaton", "1|@histinfo", "1|@geoscape", "3|@doomloss",
                       "1|@waitcampaignover 300", "1|@waitfp", "1|@histinfo", "1|@finale"],
     }, timeout=1500))
-    shots = collect_shots(result)
+    shots = result.shots
     end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
            "finale: on the main menu after the credits won=false"]
     guest_end = after(result.logs["B"], "guest: the campaign is over")
