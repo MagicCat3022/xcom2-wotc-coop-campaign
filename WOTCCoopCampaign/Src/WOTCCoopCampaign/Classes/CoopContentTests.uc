@@ -1012,14 +1012,16 @@ static function LogDrawn()
 	}
 }
 
-// The panel and every panel it sits in are shown, in a movie that is shown.
+// The panel and every panel it sits in are shown, in script and in their Flash clips (the main menu's UIShell is shown
+// in script from the menu's load, while its clip stays hidden for the menu's first seconds), in a movie that is shown.
 static function bool Drawn(UIPanel Panel)
 {
 	local UIPanel Up;
 
 	for (Up = Panel; Up != none; Up = Up.ParentPanel)
 	{
-		if (!Up.bIsVisible || Up.bIsRemoved)
+		if (!Up.bIsVisible || Up.bIsRemoved || Up.Movie == none || !Up.Movie.GetVariableBool(string(Up.MCPath) $ "._visible")
+			|| Up.Movie.GetVariableNumber(string(Up.MCPath) $ "._alpha") <= 0)
 		{
 			return false;
 		}
