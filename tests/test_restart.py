@@ -472,7 +472,7 @@ def test_guestdies_launch(play, dies):
             "the host plays the turn of player 1"]
            if load else ["host: mission built, server reopened; waiting for guests [1]",
                          "Start without them pressed", "player 1: the host pressed Start without them after",
-                         "host: stopped waiting for guests after 120 s", "conceal: squad concealed before=",
+                         "conceal: squad concealed before=",
                          "turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn",
                          "shot: drawn CoopTurnBannerText on CoopHUDScreen: YOUR TURN",
                          "shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without them"]),
@@ -485,7 +485,8 @@ def test_guestdies_launch(play, dies):
                      "host: stopped waiting for guests after" if load else "host: guests back [1] of [1] : sending the mission"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0)]
-              + ([] if load else [r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for .+ to load the mission\. "
+              + ([] if load else [r"host: stopped waiting for guests after \d+ s: the host pressed Start without them",
+                                  r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for .+ to load the mission\. "
                                   r"You take over in \d+:\d\d\.",
                                   r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back"]),
               "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=also)

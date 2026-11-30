@@ -51,6 +51,8 @@ var config array<int> Watching;      // 1 once the guest's ruleset watches this 
 var config int HostTurnSlot;         // the guest whose group the host plays right now (-1 = none): it stays the host's turn
 var config string LastSent;
 var config int SentAt;
+var config float StartedWithoutAt;     // CoopLink.Now() when Start without them ended CoopLink's wait for the mission's guests
+var config float StartedWithoutAfter;  // seconds that wait had run then
 // guest: the host's waits as last received
 var config array<int> SeenSlots, SeenPhases, SeenLeft;
 var config int SeenAt;
@@ -382,8 +384,21 @@ static function StartWithoutAll()
 			TakeOver(Slot, NOTE_STARTED);
 		}
 	}
-	class'CoopLink'.default.WaitUntil = class'CoopLink'.static.Now();
+	default.StartedWithoutAt = class'CoopLink'.static.Now();
+	default.StartedWithoutAfter = default.StartedWithoutAt - class'CoopLink'.default.WaitUntil + class'CoopLink'.default.WaitForGuestsSeconds;
+	class'CoopLink'.default.WaitUntil = default.StartedWithoutAt;
 	Broadcast(true);
+}
+
+// The end of CoopLink's log line when its wait for the mission's guests ends: the seconds it ran and what ended it.
+static function string GuestWaitEnd()
+{
+	if (class'CoopLink'.default.WaitUntil == default.StartedWithoutAt)
+	{
+		return Round(default.StartedWithoutAfter) @ "s: the host pressed Start without them";
+	}
+	return Round(class'CoopLink'.static.Now() - class'CoopLink'.default.WaitUntil + class'CoopLink'.default.WaitForGuestsSeconds)
+		@ "s: the wait reached its time limit";
 }
 
 static function WaitEnded(int Slot)
