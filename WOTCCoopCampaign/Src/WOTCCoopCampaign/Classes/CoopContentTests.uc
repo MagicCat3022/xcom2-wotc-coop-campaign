@@ -980,13 +980,14 @@ static function GoToObjective(string Spec)
 
 // What a screenshot shows: each screen of the 2D movie (the stack's and those loaded beside it, CoopHUDScreen) and of
 // the modal movie (CoopLoadingScreen on the main menu), shown or hidden, a line for each shown one
-// ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text drawn
+// ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
 // ("shot: drawn CoopStatusText on UIFinalShell: ...") and the dialog a dialog box shows (DialogTitle, DialogText).
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
 	local UIScreen Screen;
 	local UIText T;
+	local UIButton B;
 	local TDialogueBoxData Dialog;
 	local string Line, Text;
 
@@ -1003,6 +1004,13 @@ static function LogDrawn()
 		if (Left(string(T.MCName), 4) == "Coop" && Text != "" && Drawn(T))
 		{
 			LogText(T.MCName, T.Screen, Text);
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIButton', B)
+	{
+		if (Left(string(B.MCName), 4) == "Coop" && B.Text != "" && Drawn(B))
+		{
+			LogText(B.MCName, B.Screen, PlainText(B.Text));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIScreen', Screen)
