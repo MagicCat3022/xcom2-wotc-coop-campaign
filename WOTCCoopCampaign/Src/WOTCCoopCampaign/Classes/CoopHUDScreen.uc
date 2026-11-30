@@ -446,14 +446,15 @@ static function bool ShowsOver(class<UIScreen> Top)
 		|| ClassIsChildOf(Top, class'UIStrategyMap') || ClassIsChildOf(Top, class'UIShell');
 }
 
-// The panel with rows and its Players button show where the panel belongs (ShowsOver, not under the loading
-// overlay); the panel itself only while the button has not hidden it.
+// The panel with rows and its Players button show where the panel belongs (ShowsOver the top screen, mouse guards
+// and debug red screens not counted; not under the loading overlay); the panel itself only while the button has not
+// hidden it.
 simulated function ShowPlayers(bool bRows)
 {
 	local UIScreen Top;
 	local string Now;
 
-	Top = Movie.Pres.ScreenStack.GetCurrentScreen();
+	Top = class'CoopMissionLoading'.static.TopScreen(Movie.Pres.ScreenStack);
 	if (!bRows)
 	{
 		Now = "none";
