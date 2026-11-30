@@ -7,7 +7,11 @@
 //           @followframes       the frames line (history, remote, local)
 //           @followclick        a left click on a list row or button of the top mirrored screen (ClickTarget)
 //           @followkey          Enter, A and Escape, pressed and released, through the game's input
-//           @followbar stop|take  a left click on a bar button, as the mouse sends it
+//           @followbar stop|take|chat  a left click on a bar button, as the mouse sends it
+//           @followinput        the chat's text input: whether it has the focus and the mouse, and the stack's gate
+//           @roomclick R        a left click on the room of facility template R in the Avenger view, as the mouse
+//                               sends it; logs the top screen after it
+//           @playername N       this copy's player name (as Steam gives it) becomes N; the roster sends it on
 //           @fopen, @fselect, @ftab, @fequip  the holder's screen changes (CoopFollowScreens.Drive)
 //           The waits and the input tests hold the harness's step list (CoopHarness.WaitKind). Result lines use the
 //           'CoopFollow' tag.
@@ -80,11 +84,39 @@ static function bool Run(string Cmd)
 	{
 		BarClick(Parts[1]);
 	}
+	else if (Parts[0] ~= "followinput")
+	{
+		LogChatInput();
+	}
+	else if (Parts[0] ~= "roomclick" && Parts.Length > 1)
+	{
+		RoomClick(name(Parts[1]));
+	}
+	else if (Parts[0] ~= "playername" && Parts.Length > 1)
+	{
+		SetPlayerName(Mid(Cmd, Len(Parts[0]) + 1));
+	}
 	else
 	{
 		return false;
 	}
 	return true;
+}
+
+// The name CoopRoster.LocalName reads; the roster's tick takes it as this player's name and sends it to the others.
+static function SetPlayerName(string PlayerName)
+{
+	local PlayerController PC;
+
+	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
+	if (PC == none || PC.PlayerReplicationInfo == none)
+	{
+		`log("playername failed: no player",, 'CoopFollow');
+		return;
+	}
+	// PlayerReplicationInfo.SetPlayerName leaves the name as it was in this game
+	PC.PlayerReplicationInfo.PlayerName = PlayerName;
+	`log("playername" @ class'CoopRoster'.static.LocalName(),, 'CoopFollow');
 }
 
 static function CoopFollowSteps EnsureSpawned()
@@ -122,7 +154,7 @@ static function BarClick(string Which)
 	Bar = class'CoopFollowBar'.static.Find();
 	if (Bar != none)
 	{
-		Button = Which ~= "stop" ? Bar.StopButton : (Which ~= "take" ? Bar.TakeButton : none);
+		Button = Which ~= "stop" ? Bar.StopButton : (Which ~= "take" ? Bar.TakeButton : (Which ~= "chat" ? Bar.ChatButton : none));
 	}
 	if (Button == none)
 	{
@@ -132,6 +164,52 @@ static function BarClick(string Which)
 	Bar.Movie.FlashRaiseMouseEvent(string(Button.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_DOWN, "");
 	Bar.Movie.FlashRaiseMouseEvent(string(Button.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, "");
 	`log("followbar" @ Which @ "clicked following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
+}
+
+static function LogChatInput()
+{
+	local UIScreenStack Stack;
+	local UIScreen Input;
+
+	Stack = class'CoopFollow'.static.FollowStack();
+	Input = Stack != none ? class'CoopChat'.static.InputScreen(Stack) : none;
+	if (Input == none)
+	{
+		`log("follow: chat input failed: not open",, 'CoopFollow');
+		return;
+	}
+	`log("follow: chat input focused=" $ class'CoopHarness'.static.BoolStr(Input.bIsFocused)
+		@ "mouse=" $ class'CoopHarness'.static.BoolStr(Input.bIsFocused || Input.bProcessMouseEventsIfNotFocused)
+		@ "gate=" $ class'CoopHarness'.static.BoolStr(Stack.IsInputBlocked)
+		@ "following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
+}
+
+// A left click on the room's outline, as UIMovie passes it on: the room's overlay opens the room on the release
+// (UIFacilityGrid_FacilityOverlay.OnChildMouseEvent) while the Avenger view takes clicks. The first line names the
+// gates the click passes (UIMovie.FlashRaiseMouseEvent, UIFacilityGrid_FacilityOverlay.OnConfirm).
+static function RoomClick(name TemplateName)
+{
+	local UIFacilityGrid_FacilityOverlay Overlay;
+	local XComGameState_FacilityXCom Facility;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIFacilityGrid_FacilityOverlay', Overlay)
+	{
+		Facility = Overlay.GetFacility();
+		if (Facility != none && Facility.GetMyTemplateName() == TemplateName)
+		{
+			`log("roomclick" @ TemplateName @ "grid focused=" $ class'CoopHarness'.static.BoolStr(Overlay.Screen.bIsFocused)
+				@ "mouse=" $ class'CoopHarness'.static.BoolStr(Overlay.Screen.bProcessMouseEventsIfNotFocused)
+				@ "locked=" $ class'CoopHarness'.static.BoolStr(Overlay.bLocked)
+				@ "mouseactive=" $ class'CoopHarness'.static.BoolStr(Overlay.Movie.MouseActive)
+				@ "alttab=" $ class'CoopHarness'.static.BoolStr(XComPlayerController(Overlay.Movie.Pres.Owner).InAltTab()),,
+				'CoopFollow');
+			Overlay.Movie.FlashRaiseMouseEvent(string(Overlay.BGPanel.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_DOWN, "");
+			Overlay.Movie.FlashRaiseMouseEvent(string(Overlay.BGPanel.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, "");
+			`log("roomclick" @ TemplateName @ "top=" $ `SCREENSTACK.GetCurrentScreen().Class.Name,, 'CoopFollow');
+			return;
+		}
+	}
+	`log("roomclick" @ TemplateName @ "failed: no such room",, 'CoopFollow');
 }
 
 function StartWait(name Kind, float Seconds)

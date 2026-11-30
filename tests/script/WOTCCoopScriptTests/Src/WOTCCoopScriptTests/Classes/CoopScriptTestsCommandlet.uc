@@ -124,6 +124,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_FollowPlanReopensAbove')
 	Tests.Add(class'CoopTest_FollowPlanSelectsInPlace')
 	Tests.Add(class'CoopTest_FollowTakeControl')
+	Tests.Add(class'CoopTest_FollowHidesAsk')
 	Tests.Add(class'CoopTest_FollowBatonStops')
 	Tests.Add(class'CoopTest_FollowMirroredByInstance')
 	Tests.Add(class'CoopTest_SquadControlsBelowSitreps')

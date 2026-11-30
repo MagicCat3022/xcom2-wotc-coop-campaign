@@ -999,6 +999,10 @@ function RunHarnessCommand(string Cmd)
 			`log("cancelwait: no dialog",, 'CoopHarness');
 		}
 	}
+	else if (Cmd ~= "dialog")
+	{
+		RaiseDialog();
+	}
 	else if (Cmd ~= "dialogcancel")
 	{
 		// the top dialog's Cancel button (a refused join's dialog)
@@ -1466,6 +1470,20 @@ function ClickUI(name ButtonName)
 		}
 	}
 	`log("clickui" @ ButtonName @ "not found",, 'CoopHarness');
+}
+
+// "@dialog": a dialog box with an OK button. UIScreenStack keeps it above every screen pushed after it
+// (ForceStackOrder); @dialogcancel closes it.
+function RaiseDialog()
+{
+	local TDialogueBoxData Dialog;
+
+	Dialog.eType = eDialog_Normal;
+	Dialog.strTitle = "Harness dialog";
+	Dialog.strText = "A dialog box over the screens.";
+	Dialog.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
+	`PRESBASE.UIRaiseDialog(Dialog);
+	`log("dialog: raised",, 'CoopHarness');
 }
 
 // "@pausepick Load Game": a click on the open pause menu's item with this label, disabled or not (a disabled item still

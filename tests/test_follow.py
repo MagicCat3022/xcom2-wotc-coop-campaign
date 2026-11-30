@@ -2,15 +2,19 @@
 CoopFollowLists). The host holds control and walks every screen follow mode mirrors: five facility rooms (the
 research list on top of the Laboratory), the Armory screens with a soldier change and an equip, and the list screens.
 The guest follows: it opens each screen, shows each selection, redraws the loadout after the equip, and a click or a
-key on a mirrored screen changes nothing. On the Armory main menu the host opens customization, which no family
-mirrors, and the guest stays on the main menu. Then the guest stops following while a mirrored screen is open,
-follows again, and takes control from the follow bar. The host follows the guest through the Armory and an equip, so
-the guest's batches reach a follower through the host's receive path.
+key on a mirrored screen changes nothing. A dialog box on the guest stays above the screens it opens while the
+Laboratory and the research list open. On the Armory main menu the host opens customization, which no family
+mirrors, and the guest stays on the main menu. The guest shows the host with a long name and chats from its follow
+bar. Then the guest stops following while a mirrored screen is open, follows again, and asks for control from the
+follow bar twice: the host says no, and the guest still follows; then yes, and following ends. The guest's room
+clicks work after that. The host follows the guest through the Armory and an equip, so the guest's batches reach a
+follower through the host's receive path.
 
 The checks read the "CoopFollow" lines of both logs: the follower shows every chain of screens the holder changed to,
-in order; it holds no frame of its own while it follows; the holder never counts it as editing. Both copies take a
-screenshot at four points (SHOTS), and the follower's shot draws the holder's screen, selected row and soldier, and
-its follow bar ("shot:" lines, shot_problems).
+in order; it holds no frame of its own while it follows; the holder never counts it as editing; no CoopFollow class
+accesses None. Both copies take a screenshot at six points (SHOTS), and the follower's shot draws the holder's screen,
+selected row, soldier and room parts, its follow bar inside the bar's box, and no Control box button ("shot:" lines,
+shot_problems).
 """
 import math
 import re
@@ -44,8 +48,28 @@ NOT_OPENED = re.compile(r"CoopFollow: follow: could not open [^\r\n]*")
 CUSTOMIZE_OPENED = f"CoopFollow: fdrive: fopen customize top={CUSTOMIZE}"
 STOP_STEP = re.compile(r"CoopHarness: step \d+ cmd=@(followbar stop|followbar take|follow off)\s*$")
 SHOT_LINE = re.compile(r"CoopContent: shot: (.*?)\r?$")
-# the follow bar's text and its Stop following button (CoopFollowBar), as a follower's shot draws them
-FOLLOW_BAR = ["drawn CoopFollowBarText on CoopHUDScreen: ", "drawn CoopFollowStop on CoopHUDScreen: Stop following"]
+# the longest name Steam allows (32 characters): the host plays with it, and the guest's follow bar shortens it to
+# CoopFollowBar.MAX_NAME_CHARS
+LONG_NAME = "Meowster's Kitten Extraordinaire"
+SHORT_NAME = "Meowster's Kitten Ext..."
+# the follow bar as a follower's shot draws it (CoopFollowBar): its text, its buttons (a guest's control button asks)
+# and the box around them all (FitText)
+FOLLOW_BAR = [f"drawn CoopFollowBarText on CoopHUDScreen: Watching {SHORT_NAME}",
+              "drawn CoopFollowStop on CoopHUDScreen: Stop following",
+              "drawn CoopFollowTake on CoopHUDScreen: Ask for control", "drawn CoopFollowChat on CoopHUDScreen: Chat",
+              "drawn CoopFollowBarFit on CoopHUDScreen: fits"]
+# the Control box's buttons, which take no clicks while following (CoopFollow.Lock): hidden then
+HIDDEN_WHILE_FOLLOWING = ["drawn CoopBatonAsk on ", "drawn CoopChatButton on "]
+# the parts of a facility room that UIFacility hides when the room loses the focus (CoopContentTests.LogDrawnRoom)
+ROOM_PARTS = ["FacilityHeader", "StaffSlots", "UpgradeButton"]
+CHAT_LINE = "Watching along"
+ROOM_CLICK = re.compile(r"CoopFollow: roomclick Laboratory top=(\S+)")
+CHAT_INPUT = re.compile(r"CoopFollow: follow: chat input [^\r\n]*")
+ASK_EVENTS = re.compile(r"CoopFollow: followbar take clicked following=\w+|CoopCampaign: baton request: the holder said no"
+                        r"|CoopFollow: follow: stopped: [^\r\n]*")
+# a script warning from a CoopFollow class: the warning, the object, the function (CoopFollowArmory:Read:0754)
+FOLLOW_WARNING = re.compile(r"ScriptWarning: Accessed None[^\r\n]*\r*\n\t[^\r\n]*\r*\n\tFunction WOTCCoopCampaign\."
+                            r"(CoopFollow\w*:\w+):")
 # The follower opens only the latest chain it received, so it may pass over a chain the holder replaced at once (a
 # list that selects its first row a moment after it opens). Each step of the scenario (lockstep) keeps its chain for
 # about 3 s: its two fingerprint barriers and the follower's wait.
@@ -177,8 +201,8 @@ def editing_problems(window: str, holder: str, follower_slot: int) -> list[str]:
 
 
 def stop_problems(log: str, tag: str) -> list[str]:
-    """Each step that stops following (the bar's Stop following and Take control, @follow off) ran while the copy
-    followed, and a "follow: stopped:" line came after it, before the copy followed again."""
+    """Each step that ends following (the bar's Stop following, its control button once control arrives, @follow off)
+    ran while the copy followed, and a "follow: stopped:" line came after it, before the copy followed again."""
     found, following, pending = [], False, None
     for line in log.splitlines():
         if STARTED in line:
@@ -234,27 +258,77 @@ def shots(log: str) -> list[list[str]]:
 
 
 def shot_problems(holder_log: str, follower_log: str, holder: str, follower: str) -> list[str]:
-    """Both copies took a @shot at each of SHOTS (screen class, key controls) while the follower showed the holder's
-    chain: each shot shows the screen; the follower draws each key control's lines on it as the holder draws them (the
-    selected row of each list, the soldier in the header); and the follower draws its follow bar with Stop
-    following."""
+    """Both copies took a @shot at each of SHOTS (screen class, key controls[, the holder's screen class when it
+    differs]) while the follower showed the holder's chain: each shot shows the screen; the follower draws each key
+    control's lines on it as the holder draws them (the selected row of each list, the soldier in the header) and the
+    room parts (ROOM_PARTS) the holder draws, no more; it draws its follow bar (FOLLOW_BAR) and none of the Control
+    box's buttons (HIDDEN_WHILE_FOLLOWING)."""
     held, followed = shots(holder_log), shots(follower_log)
     if len(held) != len(SHOTS) or len(followed) != len(SHOTS):
         return [f"{holder} took {len(held)} shots and {follower} {len(followed)}, the scenario has {len(SHOTS)}"]
     found = []
-    for (top, keys), held_lines, followed_lines in zip(SHOTS, held, followed):
-        for tag, lines in ((holder, held_lines), (follower, followed_lines)):
-            # the Armory and list screens sit in the 3D movie, the rooms in the 2D movie
-            if not any(line.startswith(f"shown {top} in the ") for line in lines):
-                found.append(f"{tag}: its shot on {top} does not show {top}")
+    for (top, keys, *holder_top), held_lines, followed_lines in zip(SHOTS, held, followed):
+        # the Armory and list screens sit in the 3D movie, the rooms in the 2D movie
+        for tag, lines, shown in ((holder, held_lines, (holder_top or [top])[0]), (follower, followed_lines, top)):
+            if not any(line.startswith(f"shown {shown} in the ") for line in lines):
+                found.append(f"{tag}: its shot on {top} does not show {shown}")
         for key in keys:
             want = sorted(line for line in held_lines if line.startswith(f"drawn {key} on {top}: "))
             got = sorted(line for line in followed_lines if line.startswith(f"drawn {key} on {top}: "))
             if not want or got != want:
                 found.append(f"{follower}: its shot on {top} draws {got}, {holder}'s draws {want}")
+        for part in ROOM_PARTS:
+            want = sorted(line for line in held_lines if line.startswith(f"drawn {part} on "))
+            got = sorted(line for line in followed_lines if line.startswith(f"drawn {part} on "))
+            if got != want:
+                found.append(f"{follower}: its shot on {top} draws {got}, {holder}'s draws {want}")
         found += [f"{follower}: its shot on {top} does not draw {bar!r}" for bar in FOLLOW_BAR
                   if not any(line.startswith(bar) for line in followed_lines)]
+        found += [f"{follower}: its shot on {top} draws {line!r}" for line in followed_lines
+                  if any(line.startswith(hidden) for hidden in HIDDEN_WHILE_FOLLOWING)]
     return found
+
+
+def ask_problems(follower_part: str, follower: str) -> list[str]:
+    """In its part of the scenario that asks for control (follower_part), the follower asked from the follow bar
+    while it followed, the holder said no, the follower asked again while it still followed, and following ended once
+    control arrived."""
+    want = ["CoopFollow: followbar take clicked following=true", "CoopCampaign: baton request: the holder said no",
+            "CoopFollow: followbar take clicked following=true", "CoopFollow: follow: stopped: you have control"]
+    got = ASK_EVENTS.findall(follower_part)
+    return [] if got == want else [f"{follower}: asked for control with {got}, not {want}"]
+
+
+def chat_problems(holder_log: str, follower_log: str, holder: str, follower: str) -> list[str]:
+    """The follower opened the chat from its follow bar while it followed: the chat's text input took the focus and
+    the mouse with the stack's input gate open, and its line (CHAT_LINE) reached both copies."""
+    found = []
+    opened = CHAT_INPUT.findall(follower_log)
+    if opened != ["CoopFollow: follow: chat input focused=true mouse=true gate=false following=true"]:
+        found.append(f"{follower}: its chat input while it followed: {opened}")
+    found += [f"{tag}: no chat line {CHAT_LINE!r}" for tag, log in ((holder, holder_log), (follower, follower_log))
+              if not re.search(rf"CoopChat: chat [^\r\n]*: {CHAT_LINE}\r*$", log, re.M)]
+    return found
+
+
+def room_click_problems(log: str, tag: str) -> list[str]:
+    """After following ended, a click on the Laboratory in the Avenger view opened its room (@roomclick)."""
+    tops = ROOM_CLICK.findall(log)
+    return [] if tops == ["UIFacility_Labs"] else [f"{tag}: its clicks on the Laboratory left on top: {tops}"]
+
+
+def warning_problems(log: str, tag: str) -> list[str]:
+    """No CoopFollow class accessed None (a script warning names the class and function)."""
+    return [f"{tag}: accessed None in {where}" for where in sorted(set(FOLLOW_WARNING.findall(log)))]
+
+
+def control_problems(logs: dict[str, str]) -> list[str]:
+    """What test_follow's run did wrong with control, chat and room clicks around following, and its script
+    warnings (the parts as follow_problems reads them)."""
+    a, b = logs["A"], logs["B"]
+    _, _, asking, _ = split_parts(logs, 4)
+    return (ask_problems(asking["B"], "B") + chat_problems(a, b, "A", "B") + room_click_problems(b, "B")
+            + warning_problems(a, "A") + warning_problems(b, "B"))
 
 
 def lockstep(steps: list[tuple]) -> tuple[list[str], list[str]]:
@@ -278,10 +352,15 @@ LOCK_TESTS = ["1|@followclick", "2|@followkey", "2|@followframes"]
 # a click on a research row changes nothing on the follower even without the input lock, so the research list gets the
 # key test only
 KEY_TEST = ["1|@followkey", "2|@followframes"]
-# both copies' screenshots of the same moment (shot_problems), at SHOTS: the screen class and its key controls
+# both copies' screenshots of the same moment (shot_problems), at SHOTS: the screen class and its key controls (and
+# the holder's screen class when it differs)
 SHOT = ["1|@shot"]
-SHOTS = [("UIChooseResearch", ["SelectedItem"]), ("UIArmory_MainMenu", ["SoldierHeader"]),
-         ("UIArmory_Loadout", ["SelectedItem", "SoldierHeader"]), ("UIInventory_BuildItems", ["SelectedItem"])]
+# OTHER_SOLDIER is a SPARK: customization opens UICustomize_SparkMenu
+SHOTS = [("UIChooseResearch", ["SelectedItem"]), ("UIFacility_Labs", []), ("UIArmory_MainMenu", ["SoldierHeader"]),
+         ("UIArmory_Loadout", ["SelectedItem", "SoldierHeader"]), ("UIArmory_MainMenu", [], "UICustomize_SparkMenu"),
+         ("UIInventory_BuildItems", ["SelectedItem"])]
+# the guest's chat from its follow bar while it follows (chat_problems)
+CHAT = ["1|@followbar chat", "1|@followinput", f"1|@inputaccept {CHAT_LINE}"]
 
 
 def screen(key: str, top: str, *changes: str) -> list[tuple]:
@@ -293,18 +372,22 @@ def screen(key: str, top: str, *changes: str) -> list[tuple]:
 # the research list on top of the Laboratory, whose staff slot list is open beneath it, three more rooms with a staff
 # slot list (CoopFollowRooms: fselect n opens slot n's list, fselect -1 closes it), and the Hangar, whose screen class
 # with the Alien Hunters DLC is UIFacility_HuntersLodge. The Psi Lab's first visit shows its intro alert over the room.
+# The guest's dialog box (@dialog in its setup) stays above the Laboratory and the research list while they open
+# (UIScreenStack.ForceStackOrder), then closes.
 ROOMS = [("fopen room Laboratory", "UIFacility_Labs"), ("fselect 0", "UIFacility_Labs"),
-         ("fopen research", "UIChooseResearch"), ("fselect 1", "UIChooseResearch"),
-         ("fselect 2", "UIChooseResearch", SHOT + KEY_TEST, SHOT), ("closescreen UIChooseResearch", "UIFacility_Labs"),
+         ("fopen research", "UIChooseResearch", ["1|@dialogcancel"]), ("fselect 1", "UIChooseResearch"),
+         ("fselect 2", "UIChooseResearch", SHOT + KEY_TEST, SHOT),
+         ("closescreen UIChooseResearch", "UIFacility_Labs", SHOT, SHOT),
          ("fselect -1", "UIFacility_Labs"), ("closescreen UIFacility_Labs", "base", FOLLOW_FRAMES)] \
     + screen("room Workshop", "UIFacility_Workshop", "fselect 0") \
     + screen("room ProvingGround", "UIFacility_ProvingGround", "fselect 0") \
     + screen("room PsiChamber", "UIFacility_PsiLab", "closescreen UIAlert", "fselect 0") \
     + screen("room Hangar", "UIFacility_HuntersLodge")
-# a soldier change on the main menu; the loadout's primary weapon list (ftab 1), where the equip makes a merge for
-# the redraw; customization, which no family mirrors, over the main menu
+# a soldier change on the main menu, where the guest chats; the loadout's primary weapon list (ftab 1), where the
+# equip makes a merge for the redraw; customization, which no family mirrors, over the main menu: the guest's bar
+# names it after the host's long name
 ARMORY = [(f"fopen armory {SOLDIER}", "UIArmory_MainMenu"),
-          (f"fselect {OTHER_SOLDIER}", "UIArmory_MainMenu", SHOT, SHOT),
+          (f"fselect {OTHER_SOLDIER}", "UIArmory_MainMenu", SHOT + CHAT, SHOT),
           ("fopen loadout", "UIArmory_Loadout"), ("ftab 1", "UIArmory_Loadout"),
           ("fequip", "UIArmory_Loadout", SHOT + FOLLOW_FRAMES + LOCK_TESTS, SHOT),
           ("closescreen UIArmory_Loadout", "UIArmory_MainMenu"),
@@ -313,7 +396,8 @@ ARMORY = [(f"fopen armory {SOLDIER}", "UIArmory_MainMenu"),
           ("fopen implants", "UIInventory_Implants"), ("closescreen UIInventory_Implants", "UIArmory_MainMenu"),
           ("fopen weaponupgrade", "UIArmory_WeaponUpgrade"),
           ("closescreen UIArmory_WeaponUpgrade", "UIArmory_MainMenu"),
-          ("fopen customize", "UIArmory_MainMenu", [f"0.2|@mark {CUSTOMIZE_MARK}", "1|@followclick", "2|@followframes"]),
+          ("fopen customize", "UIArmory_MainMenu",
+           SHOT + [f"0.2|@mark {CUSTOMIZE_MARK}", "1|@followclick", "2|@followframes"], SHOT),
           (f"closescreen {CUSTOMIZE}", "UIArmory_MainMenu"),
           ("closescreen UIArmory_MainMenu", "base", FOLLOW_FRAMES)]
 # the facility upgrade list has one or two rows and the facility list one (the Power Relay); build mode's lists open
@@ -386,12 +470,16 @@ def test_follow(play):
     host_sweep, guest_sweep = lockstep(ROOMS + ARMORY + LISTS + STOP_AGAIN)
     guest_holds, host_follows = lockstep(GUEST_ARMORY)
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["1|@hud", "1|@clearroom 12", "1|@screens", "1|@sendfp", "1|@waitfp", NEXT_PART]
-             + host_sweep + [NEXT_PART, "1|@waitprompt", "1|@batonanswer yes", "1|@follow on", "1|@followframes",
-                             "1|@sendfp", NEXT_PART]
+        "A": BATON_RULES + HOST + ["1|@hud", "1|@clearroom 12", "1|@screens", f"1|@playername {LONG_NAME}", "1|@sendfp",
+                                   "1|@waitfp", NEXT_PART]
+             + host_sweep + [NEXT_PART, "1|@waitprompt", "1|@batonanswer no", "1|@waitprompt", "1|@batonanswer yes",
+                             "1|@follow on", "1|@followframes", "1|@sendfp", NEXT_PART]
              + host_follows + ["1|@follow off", "1|@waitfp", "1|@histinfo"],
-        "B": BATON_RULES + GUEST + ["1|@hud", "1|@waitfp", "1|@follow on", "1|@followframes", "1|@sendfp", NEXT_PART]
-             + guest_sweep + [NEXT_PART, "2|@followbar take", "1|@waitbaton", "1|@waitfp", NEXT_PART]
+        "B": BATON_RULES + GUEST + ["1|@hud", "1|@waitfp", "1|@follow on", "1|@followframes", "1|@dialog", "1|@sendfp",
+                                    NEXT_PART]
+             + guest_sweep + [NEXT_PART, "2|@followbar take", "1|@waittoast kept control", "1|@followbar take",
+                              "1|@waitbaton", "1|@roomclick Laboratory", "1|@closescreen UIFacility_Labs", "1|@waitfp",
+                              NEXT_PART]
              + guest_holds + ["1|@sendfp", "1|@histinfo"],
     # normal graphics: the lab's low graphics leave out the 3D movie's screens (the Armory and the lists) in the shots
     }, normal_graphics=True, timeout=1200))
@@ -405,5 +493,8 @@ def test_follow(play):
         "B": [PART_LINE, "follow: sent want=", EQUIP, f"{STARTED}{HOST_SLOT}", "follow: shown ",
               "follow: frames history=", "follow: redraw UIArmory_Loadout objects=", STOPPED,
               "follow: click test top=UIArmory_Loadout before=", "follow: key test top=UIChooseResearch before=",
-              f"CoopContent: mark {CUSTOMIZE_MARK}", "CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: "],
-    }, also=follow_problems(result.logs) + shot_problems(result.logs["A"], result.logs["B"], "A", "B"))
+              f"CoopContent: mark {CUSTOMIZE_MARK}", "CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: ",
+              "CoopFollow: follow: chat input focused=", "CoopFollow: roomclick Laboratory top=",
+              "CoopFollow: followbar take clicked following=", "CoopCampaign: baton request: the holder said no"],
+    }, also=follow_problems(result.logs) + control_problems(result.logs)
+            + shot_problems(result.logs["A"], result.logs["B"], "A", "B"))
