@@ -342,13 +342,13 @@ def test_towercopies_solo(play):
 
 
 def test_towercopies(play):
-    # test_dropguest on the Wash plot: the runner kills the guest 6 s into its first turn, the host plays the guest's
-    # group, and the restarted guest joins the running mission and gets its group back in round 2: it moves a soldier
-    # and ends its turn, and the fingerprint barrier follows at its next turn. On each of the guest's loads of the
-    # mission map, each tower copy names a tower state of the host's, and the guest holds no state of its own on the
-    # towers' tiles; the host ends with the tower states it built.
+    # test_dropguest on the Wash plot: the runner kills the guest 6 s into its first turn, its soldiers wait 5 s for it
+    # (@reconnectseconds), the host plays the guest's group, and the restarted guest joins the running mission and
+    # gets its group back in round 2: it moves a soldier and ends its turn, and the fingerprint barrier follows at its
+    # next turn. On each of the guest's loads of the mission map, each tower copy names a tower state of the host's,
+    # and the guest holds no state of its own on the towers' tiles; the host ends with the tower states it built.
     result = play(Scenario({
-        "A": HOST + ["1|@squad 4", "1|@tagsquad"] + WASH + LAUNCH
+        "A": ["1|@reconnectseconds 5"] + HOST + ["1|@squad 4", "1|@tagsquad"] + WASH + LAUNCH
         + ["1|@waitmyturn", "1|@towers", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo",
            "1|@towers"],
@@ -361,7 +361,7 @@ def test_towercopies(play):
     host = towers(result.logs.get("A", ""))
     also = [] if host and host[-1]["states"] == host[0]["states"] else [f"A: tower states {host}, not as built"]
     result.check({
-        "A": ["player 1 left during its turn: the host takes over initiative",
+        "A": ["player 1 is away: the host takes over initiative",
               "host: player 1 joined the running mission: sending the mission history"],
         "B1": ["turn banner: YOUR TURN (player 1)"],
         "B": ["loading the host's mission as a watcher:", "switch turn received: taking over initiative",
