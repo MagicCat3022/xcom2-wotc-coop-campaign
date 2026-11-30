@@ -62,5 +62,4 @@ defaultproperties
 	Tests.Add(class'CoopTest_LaunchWaitOnly')
 	Tests.Add(class'CoopTest_ReconnectPastMidnight')
 	Tests.Add(class'CoopTest_DropAgainKeepsDeadline')
-	Tests.Add(class'CoopTest_NoWaitAfterTimeout')
 }

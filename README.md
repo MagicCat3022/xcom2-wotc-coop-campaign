@@ -123,10 +123,9 @@ that port, and guests enter the address as `IP:port`.
   from the hand-over; moves made before the drop are lost, and a toast says so. The host
   can press **Take over now**; after `ReconnectSeconds` the host takes over by itself. A
   guest that never loaded the mission has the launch wait only (`WaitForGuestsSeconds`),
-  and then the host plays its soldiers until it is back. One wait per absence: a guest
-  that drops again while it loads keeps the rest of its wait, and after a wait ran out the
-  host plays on until the guest is back in the mission. A guest that restarts its game
-  asks for its old slot again (`CoopGuestMemory`).
+  and then the host plays its soldiers until it is back. A guest that drops again while
+  it loads keeps the rest of its wait: the deadline does not start again. A guest that
+  restarts its game asks for its old slot again (`CoopGuestMemory`).
 - **The host leaves:** the guest sees "The host left" with a countdown and reconnects by
   itself once the host loads the latest save.
 - **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
