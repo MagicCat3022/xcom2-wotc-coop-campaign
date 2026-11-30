@@ -6,8 +6,9 @@
 //           which the guest used to see the main menu with one line of text. From the host's "CoopMissionBuilding"
 //           until the guest watches the mission, CoopLoadingScreen covers every screen with the mission's name and
 //           the step the guest is at. When the host leaves without such a launch (it quit, lost its game, or loads a
-//           save), the same screen tells the guest so while it reconnects (BeginHostLeft). The state lives in class
-//           defaults, which survive the map changes.
+//           save), the same screen tells the guest so while it reconnects (BeginHostLeft). A guest that joins from the
+//           main menu gets the same screen from its slot until the Avenger loads, with how much of the campaign has
+//           arrived (BeginJoin). The state lives in class defaults, which survive the map changes.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
@@ -20,6 +21,7 @@ const GIVE_UP_SECONDS = 1200;
 var config bool bActive;
 var config bool bReturn;    // the way back to the Avenger after a mission ("CoopMissionReturning"), not a launch
 var config bool bHostLeft;  // the host left without a launch or a return (CoopLink.GuestLostHost)
+var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
 var config string MissionName;
 var config int Step;
 var config int StartedAt;   // seconds of the day (wall clock: map changes reset the game's own clocks)
@@ -54,6 +56,7 @@ static function Begin(string Name, optional bool bBackToAvenger)
 	default.bActive = true;
 	default.bReturn = bBackToAvenger;
 	default.bHostLeft = false;
+	default.bJoin = false;
 	default.MissionName = Name;
 	default.Step = STEP_BUILDING;
 	default.Attempts = 0;
@@ -81,6 +84,7 @@ static function BeginHostLeft()
 	default.bActive = true;
 	default.bReturn = false;
 	default.bHostLeft = true;
+	default.bJoin = false;
 	default.MissionName = "";
 	default.Step = STEP_BUILDING;
 	default.Attempts = 0;
@@ -90,12 +94,35 @@ static function BeginHostLeft()
 	Show();
 }
 
+// CoopLink.GuestJoined: a guest on the main menu got its slot and the campaign is on its way. The main menu's own
+// status line is no help here: the menu's clip stays hidden for its first seconds (a guest that joins then sees only
+// the background), and after that the line sits small under the menu's buttons, which stay clickable.
+static function BeginJoin()
+{
+	if (default.bActive || XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+	{
+		return;
+	}
+	default.bActive = true;
+	default.bReturn = false;
+	default.bHostLeft = false;
+	default.bJoin = true;
+	default.MissionName = "";
+	default.Step = STEP_JOINING;
+	default.Attempts = 0;
+	default.AckedAt = 0;
+	default.StartedAt = ClockSeconds();
+	`log("mission loading: begin (joining the host's campaign)",, 'CoopLoading');
+	Show();
+}
+
 // Test hook (@loadtest): the screen on this map without a launch, on any machine.
 static function TestBegin()
 {
 	default.bActive = true;
 	default.bReturn = false;
 	default.bHostLeft = false;
+	default.bJoin = false;
 	default.MissionName = "Operation Test - Loading Screen";
 	default.Step = STEP_BUILDING;
 	default.Attempts = 3;
@@ -157,6 +184,7 @@ static function End(string Why)
 	}
 	default.bActive = false;
 	default.bHostLeft = false;
+	default.bJoin = false;
 	`log("mission loading: end (" $ Why $ ") after" @ ElapsedSeconds() @ "s",, 'CoopLoading');
 }
 
@@ -229,6 +257,10 @@ static function UIScreen TopScreen(UIScreenStack Stack)
 
 static function string Title()
 {
+	if (default.bJoin)
+	{
+		return "JOINING A CO-OP CAMPAIGN";
+	}
 	if (default.bHostLeft)
 	{
 		return "THE HOST LEFT";
@@ -239,6 +271,12 @@ static function string Title()
 // The line under the title.
 static function string Subtitle()
 {
+	if (default.bJoin)
+	{
+		// the host's name comes in its first roster message, just after the slot
+		return class'CoopRoster'.default.PlayerNames.Length > 0 && class'CoopRoster'.default.PlayerNames[0] != ""
+			? "Hosted by" @ class'CoopRoster'.default.PlayerNames[0] : "";
+	}
 	if (default.bHostLeft)
 	{
 		return "Waiting for the host to load the latest save";
@@ -250,8 +288,35 @@ static function string Subtitle()
 	return default.bReturn ? "Mission complete" : "Mission";
 }
 
+// The line at the bottom: what happens next without the player.
+static function string Hint()
+{
+	if (default.bJoin)
+	{
+		return "You enter the Avenger automatically.";
+	}
+	if (default.bHostLeft)
+	{
+		return "You rejoin the game automatically.";
+	}
+	return default.bReturn ? "You rejoin the Avenger automatically." : "You join the mission automatically.";
+}
+
 static function string StepText(int Which)
 {
+	if (default.bJoin)
+	{
+		switch (Which)
+		{
+		case STEP_BUILDING:
+			return "Connecting to the host";
+		case STEP_JOINING:
+			return "Receiving the campaign";
+		case STEP_LOADING:
+			return "Loading the Avenger";
+		}
+		return "";
+	}
 	if (default.bHostLeft)
 	{
 		switch (Which)
