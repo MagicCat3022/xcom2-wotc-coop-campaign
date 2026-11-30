@@ -79,7 +79,8 @@
 <p>This guide shows each co-op screen in the order you meet it in a campaign. Each part says what the screen
 means and what you do there.</p>
 <p>One test PC took the screenshots with two copies of the game, so both players have the same Steam name,
-Meowster's Kitten :3. Your screens show your own names.</p>
+Meowster's Kitten :3. In the shots of following another player, the host has a long name to show how the follow bar
+shortens it. Your screens show your own names.</p>
 
 <nav>
 <ol>
@@ -335,8 +336,7 @@ control when the guest closes the screen.</p>
 <p>The host's Control box says that the guest hands over control after closing their screen.</p>
 <figure>
   <img src="img/control-deferred.png" width="1280" height="720" alt="The host's Avenger with the line: the guest hands over control after closing their screen">
-  <figcaption>The host's Avenger while the hand-over waits. A comm portrait covers the
-  <span class="ui">Players</span> button.</figcaption>
+  <figcaption>The host's Avenger while the hand-over waits.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> finish and close the screen. Control moves to the host when you close it.</p>
@@ -356,21 +356,30 @@ once. The feed shows on the Avenger and the Geoscape.</p>
 <p>Above the feed, the <span class="ui">Follow</span> button names the player with control, for example
 <span class="ui">Follow Ann</span>. It shows while you look around the Avenger with no screen open. A click starts
 following that player: see <a href="#follow">Following another player</a>.</p>
-<!-- FOLLOW SHOT follow-button (test_guide_follow): the guest's feed line under the Follow button. Goes in after the
-     follow-fix run. -->
+<figure>
+  <img src="img/feed-live.png" width="1280" height="720" alt="The guest's Avenger with the Follow button and, under it, the feed line: the host started research on Alien Biotech">
+  <figcaption>The guest's feed after the host started research.</figcaption>
+</figure>
 
 <h3 id="follow">Following another player</h3>
 <p>While you follow a player, your game opens the screens that player has open and shows each selection as it
 changes. You watch; you change nothing. The follow bar at the top says <span class="ui">Watching</span> and the
-player's name. It has two buttons:</p>
+player's name. A name longer than 24 characters ends in "...". The bar has three buttons:</p>
 <ul>
   <li><span class="ui">Stop following</span> closes the mirrored screens. You look around the Avenger
     yourself again.</li>
-  <li><span class="ui">Take control</span> stops following and asks for control, like
-    <span class="ui">Ask for control</span> in the Control box.</li>
+  <li>The control button works like the one in the Control box. It reads <span class="ui">Ask for control</span>
+    on a guest and <span class="ui">Take control</span> on the host. You keep following until control arrives. After
+    a No, you still follow.</li>
+  <li><span class="ui">Chat</span> opens the chat box. No mirrored screen opens over it.</li>
 </ul>
-<!-- FOLLOW SHOT follow-research (test_guide_follow): the guest's mirrored research list under the follow bar. Goes in
-     after the follow-fix run. -->
+<p>While you follow, the Control box at the top right hides its control button and <span class="ui">Chat</span>.
+The follow bar has them.</p>
+<figure>
+  <img src="img/follow-research.png" width="1280" height="720" alt="The guest's research list as the host sees it, with the follow bar: Watching and the host's shortened name, Stop following, Ask for control and Chat">
+  <figcaption>The guest follows the host into the research list. The host's name is shortened on the
+  bar.</figcaption>
+</figure>
 <p>Follow mode opens most facility rooms, the Armory screens (the soldier's menu, the loadout, promotion, PCS
 implants, weapon upgrades) and the lists: research, the Shadow Chamber, Proving Ground projects, the Guerrilla
 Tactics School, class and psionic training, Engineering's items, facilities and upgrades, storage, recruits and
@@ -379,17 +388,23 @@ player leaves the room, the camera shows the whole Avenger again.</p>
 <p>Some screens are not mirrored, for example customization and the photo booth. Your game then stays on the last
 mirrored screen, and the bar says what the player does, for example
 <span class="ui">Watching Ann - Customizing a soldier</span>.</p>
-<!-- FOLLOW SHOT follow-customize (test_guide_follow): the guest's Armory soldier menu while the host customizes;
-     the bar reads "Watching <name> - Customizing a soldier". Goes in after the follow-fix run. -->
-<p>Following stops by itself when you get control, when the connection closes, when you leave the Avenger, or when
+<figure>
+  <img src="img/follow-customize.png" width="1280" height="720" alt="The guest's Armory soldier menu with the follow bar: Watching the host - Customizing a soldier">
+  <figcaption>The host customizes a soldier. The guest stays on the soldier's Armory menu.</figcaption>
+</figure>
+<p>Following ends by itself when control arrives, when the connection closes, when you leave the Avenger, or when
 a mission starts. A toast says why.</p>
+<figure>
+  <img src="img/follow-kept.png" width="1280" height="720" alt="The guest's Avenger with the toast that the host kept control, and the follow bar still showing">
+  <figcaption>The host said no to the guest's Ask for control. The guest still follows.</figcaption>
+</figure>
 <div class="do">
 <p><b>What you do:</b> watch. Clicks and keys on the mirrored screens do nothing. To act yourself, click
-<span class="ui">Stop following</span> or <span class="ui">Take control</span> in the follow bar.</p>
+<span class="ui">Stop following</span>, or ask for control with the bar's control button.</p>
 </div>
-<p class="note">Known limit: the camera still pans while you follow.</p>
-<!-- FOLLOW LIMITS OPEN (follow-fix): the room's header, staff panel and Upgrade button behind a room's list, and the
-     HUD's Ask for control next to the follow bar's Take control. Write them from the follow-fix run. -->
+<p class="note">Known limits: the camera still pans while you follow. A dialog that opens while you follow takes no
+input until you stop following: click <span class="ui">Stop following</span> on the bar, then answer the
+dialog.</p>
 
 <h3>Chat</h3>
 <p>Click <span class="ui">Chat</span> in the Control box, type a line of up to 120 characters, and press Enter. A
@@ -641,8 +656,8 @@ reconnect.</p>
   </tr>
   <tr>
     <td>Clicks and keys do nothing, and a bar at the top says <span class="ui">Watching</span> and a name.</td>
-    <td>You follow that player. Click <span class="ui">Stop following</span> to look around yourself, or
-      <span class="ui">Take control</span> to ask for control.</td>
+    <td>You follow that player. Click <span class="ui">Stop following</span> to look around yourself, or the bar's
+      control button to ask for control.</td>
   </tr>
   <tr>
     <td>A screen closes as soon as it opens.</td>
