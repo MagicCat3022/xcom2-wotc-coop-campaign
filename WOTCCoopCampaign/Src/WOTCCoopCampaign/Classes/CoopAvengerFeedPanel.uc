@@ -63,6 +63,7 @@ simulated function CoopAvengerFeedPanel InitFeed()
 	}
 	Spawn(class'CoopFollowBar', Screen).InitFollowBar();
 	class'CoopAvengerFeed'.static.Init();
+	class'CoopFollow'.static.Init();
 	SetTimer(0.25f, true, nameof(FeedTick));
 	return self;
 }
