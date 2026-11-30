@@ -47,6 +47,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_AckUnknownGuest')
 	Tests.Add(class'CoopTest_RelayAckOutsideMission')
 	Tests.Add(class'CoopTest_RelayAckAfterMissionAck')
+	Tests.Add(class'CoopTest_LateMissionSendWaitsForLoader')
 	Tests.Add(class'CoopTest_PacerBatches')
 	Tests.Add(class'CoopTest_PacerStaleMark')
 	Tests.Add(class'CoopTest_PacerConnectionClosed')
