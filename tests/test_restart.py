@@ -65,6 +65,38 @@ def test_loadscreen(play):
                  also=result.reload_problems("A"))
 
 
+TAGGED = re.compile(r"load screen: tagged (save_[^:\r\n]+): [^\r\n]*\| CO-OP . with ([^\r\n]+?) . Geoscape \|")
+PICKED = re.compile(r"loadscreen pick entry=0 id=\d+ file=([^\r\n]+)")
+GUEST_NAME = re.compile(r"CoopRoster: name of player 1: ([^\r\n]+)")
+
+
+def test_coopsave_tag(play):
+    # The host clicks Host co-op: a dialog shows the address guests join at (@shot), and the host closes it. B joins,
+    # and the host saves and quits. Started again, the host opens the Load screen from the main menu: the save it made
+    # carries the co-op tag with B's player name (@shot). The host loads it from there and hosts again by itself on
+    # the port set by @port; B rejoins.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
+              "1|@dialogcancel", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@quit"],
+        "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
+    }, restart={
+        "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick", "1|@waitstrategy", "1|@histinfo",
+              "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=900))
+    print(f"screenshots: {collect_shots(result)}")
+    picked = PICKED.findall(result.logs.get("A", ""))
+    tagged = dict(TAGGED.findall(result.logs.get("A", "")))
+    guest = GUEST_NAME.findall(result.logs.get("A1", ""))[:1]
+    result.check({
+        "A1": ["host dialog: address", "dialogcancel: closing the dialog", "partner joined: player slot 1"],
+        "A": ["host: co-op campaign loaded on the Avenger: hosting again", "partner joined: player slot 1"],
+        "B": ["guest: lost the host", "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
+    }, match={"A1": [r"save done slot=\d+ ok=true"]},
+        also=result.reload_problems("A")
+        + ([] if picked and guest and tagged.get(picked[0].strip()) == guest[0].strip()
+           else [f"A: the save loaded ({picked}) is not tagged with B's name {guest}: tagged {tagged}"]))
+
+
 def test_menu_trips(play):
     # The pause menu's "Exit to main menu" (@mainmenu) in both roles, within one game process each. B joins, goes back
     # to the main menu and joins again. Then the host saves, goes back to the main menu and loads that save from there

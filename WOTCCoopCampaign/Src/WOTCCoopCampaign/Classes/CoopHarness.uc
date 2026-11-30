@@ -850,6 +850,19 @@ function RunHarnessCommand(string Cmd)
 			`log("cancelwait: no dialog",, 'CoopHarness');
 		}
 	}
+	else if (Cmd ~= "dialogcancel")
+	{
+		// the top dialog's Cancel button (the host's address dialog: "Close")
+		if (`PRESBASE.Get2DMovie().DialogBox.ShowingDialog())
+		{
+			`log("dialogcancel: closing the dialog",, 'CoopHarness');
+			`PRESBASE.Get2DMovie().DialogBox.OnCancel();
+		}
+		else
+		{
+			`log("dialogcancel: no dialog",, 'CoopHarness');
+		}
+	}
 	else if (Cmd ~= "panel")
 	{
 		LogPanel();

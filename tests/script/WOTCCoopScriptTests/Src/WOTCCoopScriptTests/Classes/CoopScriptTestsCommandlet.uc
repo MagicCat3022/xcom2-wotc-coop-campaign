@@ -56,4 +56,13 @@ defaultproperties
 	Tests.Add(class'CoopTest_KismetOneSidedLevels')
 	Tests.Add(class'CoopTest_KismetUnmatchedObject')
 	Tests.Add(class'CoopTest_KismetCodeCollision')
+	Tests.Add(class'CoopTest_RecentHostsNewestFirst')
+	Tests.Add(class'CoopTest_RecentHostsCapped')
+	Tests.Add(class'CoopTest_RecentHostUnreached')
+	Tests.Add(class'CoopTest_RecentHostSlotPerHost')
+	Tests.Add(class'CoopTest_SaveTagCoopCampaign')
+	Tests.Add(class'CoopTest_SaveTagOtherCampaign')
+	Tests.Add(class'CoopTest_SaveTagPlayerOnce')
+	Tests.Add(class'CoopTest_HostAddressTailscale')
+	Tests.Add(class'CoopTest_HostAddressVirtual')
 }
