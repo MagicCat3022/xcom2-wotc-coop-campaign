@@ -112,10 +112,8 @@ static function bool Select(UIScreen Screen, const out CoopFollow.FollowEntry En
 	{
 		return true;
 	}
-	if (Entry.Tab >= 0 && Entry.Tab < Slots.StaffSlots.Length)
+	if (Entry.Tab >= 0 && Entry.Tab < Slots.StaffSlots.Length && OpensList(Slots.StaffSlots[Entry.Tab]))
 	{
-		// the container's list, not the slot's own ShowDropDown: on a filled training slot that one asks to stop
-		// the training (UIFacility_AcademySlot...)
 		Slots.ShowDropDown(Slots.StaffSlots[Entry.Tab]);
 	}
 	else if (Slots.m_kPersonnelDropDown != none)
@@ -132,7 +130,8 @@ static function Redraw(UIScreen Screen, const out CoopFollow.FollowEntry Entry, 
 	local UIFacility Room;
 	local UIStaffContainer Slots;
 	local array<int> Shown;
-	local int OpenList, ID;
+	local bool bListOpen;
+	local int ID;
 	local string IDs;
 
 	Room = UIFacility(Screen);
@@ -140,27 +139,22 @@ static function Redraw(UIScreen Screen, const out CoopFollow.FollowEntry Entry, 
 	{
 		return;
 	}
-	Shown = ShownChanges(Room, Changed);
+	Slots = Room.m_kStaffSlotContainer;
+	bListOpen = OpenStaffList(Room) >= 0;
+	Shown = ShownChanges(Room, Changed, bListOpen);
 	if (Shown.Length == 0)
 	{
 		return;
-	}
-	Slots = Room.m_kStaffSlotContainer;
-	OpenList = OpenStaffList(Room);
-	// a pick in the list staffs its slot and closes the list (UIPersonnel_DropDown.OnStaffSelected)
-	if (OpenList >= 0 && Shown.Find(Slots.StaffSlots[OpenList].StaffSlotRef.ObjectID) != INDEX_NONE)
-	{
-		Slots.m_kPersonnelDropDown.Hide();
 	}
 	Room.RealizeNavHelp();
 	Room.RealizeStaffSlots();
 	if (UIFacility_Powercore(Room) != none)
 	{
-		UIFacility_Powercore(Room).UpdateData();
+		UIFacility_Powercore(Room).BuildScreen();
 	}
 	else if (UIFacility_ShadowChamber(Room) != none)
 	{
-		UIFacility_ShadowChamber(Room).UpdateData();
+		UIFacility_ShadowChamber(Room).BuildScreen();
 	}
 	else if (UIFacility_ProvingGround(Room) != none)
 	{
@@ -175,7 +169,7 @@ static function Redraw(UIScreen Screen, const out CoopFollow.FollowEntry Entry, 
 	{
 		UIFacility_Storage(Room).BuildScreen();
 	}
-	if (Slots != none && Slots.m_kPersonnelDropDown != none && Slots.m_kPersonnelDropDown.bIsVisible)
+	if (bListOpen)
 	{
 		Slots.m_kPersonnelDropDown.RefreshData();
 	}
@@ -264,7 +258,6 @@ static function DriveOpen(string Cmd, name TemplateName)
 static function DriveSelect(string Cmd, UIFacility Room, int Index)
 {
 	local UIStaffContainer Slots;
-	local XComGameState_StaffSlot SlotState;
 
 	Slots = Room.m_kStaffSlotContainer;
 	if (Index < 0)
@@ -279,24 +272,27 @@ static function DriveSelect(string Cmd, UIFacility Room, int Index)
 		`log("fdrive:" @ Cmd @ "failed: the room shows" @ (Slots == none ? 0 : Slots.StaffSlots.Length) @ "staff slots",, 'CoopFollow');
 		return;
 	}
+	else if (!OpensList(Slots.StaffSlots[Index]))
+	{
+		`log("fdrive:" @ Cmd @ "failed: a click on staff slot" @ Index @ "opens no personnel list",, 'CoopFollow');
+		return;
+	}
 	else
 	{
-		SlotState = XComGameState_StaffSlot(`XCOMHISTORY.GetGameStateForObjectID(Slots.StaffSlots[Index].StaffSlotRef.ObjectID));
-		if (SlotState.IsLocked())
-		{
-			// its click opens the facility upgrade screen (UIStaffSlot.HandleClick)
-			`log("fdrive:" @ Cmd @ "failed: staff slot" @ Index @ "is locked",, 'CoopFollow');
-			return;
-		}
-		if (SlotState.IsSlotFilled() && Slots.StaffSlots[Index].Class != class'UIFacility_StaffSlot')
-		{
-			// a filled training slot asks to stop the training instead (UIFacility_AcademySlot.ShowDropDown...)
-			`log("fdrive:" @ Cmd @ "failed: staff slot" @ Index @ "asks to stop its project",, 'CoopFollow');
-			return;
-		}
 		Slots.StaffSlots[Index].ShowDropDown();
 	}
 	`log("fdrive:" @ Cmd @ "top=" $ Room.Class.Name,, 'CoopFollow');
+}
+
+// True when a click on Slot opens its personnel list (UIStaffSlot.HandleClick). A locked slot's click opens the
+// facility upgrade screen instead, and a filled training slot's click asks to stop the training
+// (UIFacility_AcademySlot.ShowDropDown and the other UIFacility_StaffSlot subclasses).
+static function bool OpensList(UIStaffSlot Slot)
+{
+	local XComGameState_StaffSlot SlotState;
+
+	SlotState = XComGameState_StaffSlot(`XCOMHISTORY.GetGameStateForObjectID(Slot.StaffSlotRef.ObjectID));
+	return !SlotState.IsLocked() && (SlotState.IsSlotEmpty() || Slot.Class == class'UIFacility_StaffSlot');
 }
 
 // The staff slot (index in the room's StaffSlots) whose personnel list is open; -1 when none is, or while a screen
@@ -322,9 +318,9 @@ static function int OpenStaffList(UIFacility Room)
 }
 
 // The objects of Changed the room shows: its facility, its staff slots and their staff, XComHQ (staff counts, current
-// projects), HQ projects (research, Proving Ground and Shadow Chamber progress) and covert actions (the Resistance
-// Ring).
-static function array<int> ShownChanges(UIFacility Room, const out array<int> Changed)
+// projects), HQ projects (research, Proving Ground and Shadow Chamber progress), covert actions (the Resistance Ring)
+// and, while a personnel list is open, the units it lists.
+static function array<int> ShownChanges(UIFacility Room, const out array<int> Changed, bool bListOpen)
 {
 	local XComGameStateHistory History;
 	local XComGameState_FacilityXCom Facility;
@@ -347,7 +343,8 @@ static function array<int> ShownChanges(UIFacility Room, const out array<int> Ch
 		if (!bShown)
 		{
 			Other = History.GetGameStateForObjectID(ID);
-			bShown = XComGameState_HeadquartersProject(Other) != none || XComGameState_CovertAction(Other) != none;
+			bShown = XComGameState_HeadquartersProject(Other) != none || XComGameState_CovertAction(Other) != none
+				|| (bListOpen && XComGameState_Unit(Other) != none);
 		}
 		if (bShown)
 		{
@@ -364,7 +361,6 @@ static function string OpenRefusal(name ScreenClass)
 {
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_FacilityXCom Storage;
-	local array<name> NoDelayedTechs;
 
 	XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
 	switch (ScreenClass)
@@ -388,7 +384,7 @@ static function string OpenRefusal(name ScreenClass)
 		}
 		break;
 	case 'UIFacility_ProvingGround':
-		if (UnseenReport(XComHQ, false, true, NoDelayedTechs))
+		if (UnseenReport(XComHQ, false, true))
 		{
 			return "a Proving Ground report is unseen";
 		}
@@ -418,7 +414,7 @@ static function string OpenRefusal(name ScreenClass)
 // True when a finished research of the room's kind (Shadow Chamber project, Proving Ground project or neither) has an
 // unseen report that the room does not delay: the room's open then shows the report popups, which write
 // (NeedResearchReportPopup of UIFacility_Powercore, UIFacility_ShadowChamber and UIFacility_ProvingGround).
-static function bool UnseenReport(XComGameState_HeadquartersXCom XComHQ, bool bShadowProject, bool bProvingGround, array<name> DelayedTechs)
+static function bool UnseenReport(XComGameState_HeadquartersXCom XComHQ, bool bShadowProject, bool bProvingGround, optional array<name> DelayedTechs)
 {
 	local XComGameState_Tech Tech;
 	local StateObjectReference TechRef;
