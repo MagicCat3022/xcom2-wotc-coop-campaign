@@ -14,16 +14,19 @@
 //             Avenger, in case the game's handler registered later): a co-op invite ends any old session, joins the
 //             invite's session, resolves the host's address and connects over Steam sockets; any other invite goes
 //             on to the game's handler.
-//           Drops: over Steam sockets a killed game closes nothing, and the engine closes its connection only after
-//             InitialConnectTimeout (180 s, XComEngine.ini). Steam closes the P2P session about 24 s after a game
-//             dies, and Steam keeps the session up while a game is busy (the host's 98 s movie, a guest's map
-//             load). Each guest sends the host its Steam id ("CoopSteamId"), the host polls that guest's P2P
-//             session (HostTick), and a closed one starts a roll call (CoopRole). A guest that does not answer is
-//             gone, and the host closes its engine connection as the engine would (HostGuestGone).
-//           Lab-tested on one Steam account in two games (runs 20261130-011508-steamprobe_invite and the
-//           steamprobe_button runs): the button path, the connection, a 4.8 MB history, a mission and a load with
-//           the guest coming back, and drop detection. Untested, needs two accounts: the host's lobby step ("All
-//           players have joined", "Kicking off game"), the invite click in Steam, and a connection between two PCs.
+//           Drops: over Steam sockets a killed game closes nothing. The host noticed a killed guest 48 s and 52 s
+//             after the kill with a small campaign (runs 20261130-092714-steamprobe_invite on the code before the
+//             poll, 20261130-091519-steamprobe_invite with it), and only at InitialConnectTimeout (180 s,
+//             XComEngine.ini) after a 4.8 MB one (run 20261130-011508-steamprobe_invite). Steam closes the P2P
+//             session about 24 s after a game dies. Each guest sends the host its Steam id ("CoopSteamId"), the
+//             host polls that guest's P2P session (HostTick), and a closed one starts a roll call (CoopRole). A
+//             guest that does not answer is gone, and the host closes its engine connection as the engine would
+//             (HostGuestGone). On one Steam account both games have the same Steam id and the poll never saw the
+//             session close, so the poll needs two accounts to test.
+//           Lab-tested on one Steam account in two games: the button path (run 20261130-090513-steamprobe_button),
+//           the join by invite, the connection and a mission start. Untested: the return from the first mission
+//           (that run's guest stalled, see CoopRole.DropStrangers), loads, and, with two accounts, the host's lobby
+//           step ("All players have joined", "Kicking off game"), the invite click in Steam, and two PCs.
 //           A plain Object (delegates on online interfaces must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopSteamJoin extends Object config(CoopCampaign);
