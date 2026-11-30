@@ -3,7 +3,8 @@
 //  PURPOSE: The guest's "the host is launching a mission" screen (CoopMissionLoading has the state): the whole
 //           screen dimmed, the mission's name, the three steps with the current one marked, and the time waited.
 //           The same screen says that the host left, and how long the guest keeps reconnecting, and shows a guest
-//           that joins from the main menu how much of the campaign has arrived.
+//           that joins from the main menu its connection attempt and how much of the campaign has arrived. A join
+//           has a Cancel button and a wait for a host that left a Stop waiting button (CoopLink.GuestStop).
 //           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake (OnFillMouse).
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
@@ -13,11 +14,13 @@ class CoopLoadingScreen extends UIScreen;
 const BOX_X = 420;
 const BOX_Y = 300;
 const BOX_W = 1080;
-const BOX_H = 470;
+const BOX_H = 500;
+const STOP_W = 220;
 
 var UIPanel Fill;
 var UIBGBox BG;
-var UIText Title, Mission, Steps, Waited, Hint;
+var UIText Title, Mission, Steps, Waited, NoAnswer, Hint;
+var UIButton StopButton;
 var int Tick;
 var int ShotStep;   // the step of the last test screenshot (bLoadingTestShots)
 var int StepSeenAt; // Tick when the current step was first drawn
@@ -41,8 +44,16 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Title = AddText('CoopLoadingTitle', 30);
 	Mission = AddText('CoopLoadingMission', 92);
 	Steps = AddText('CoopLoadingSteps', 170);
-	Waited = AddText('CoopLoadingWaited', 330);
-	Hint = AddText('CoopLoadingHint', 390);
+	Waited = AddText('CoopLoadingWaited', 300);
+	NoAnswer = AddText('CoopLoadingNoAnswer', 340);
+	Hint = AddText('CoopLoadingHint', 386);
+
+	StopButton = Spawn(class'UIButton', self);
+	StopButton.SetResizeToText(false);
+	StopButton.InitButton('CoopLoadingStop', "", OnStopClicked);
+	StopButton.SetWidth(STOP_W);
+	StopButton.SetPosition(BOX_X + BOX_W - STOP_W - 30, BOX_Y + BOX_H - 60);
+	StopButton.Hide();
 
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
@@ -96,6 +107,18 @@ simulated function Refresh()
 	Title.SetHTMLText(Centered(class'CoopMissionLoading'.static.Title(), 34, "9ACBCB", true));
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
 	Hint.SetHTMLText(Centered(class'CoopMissionLoading'.static.Hint(), 18, "828282", false));
+	NoAnswer.SetHTMLText(Centered(class'CoopMissionLoading'.static.NoAnswerLine(), 20,
+		class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false));
+	P = class'CoopMissionLoading'.static.StopLabel();
+	if (P == "")
+	{
+		StopButton.Hide();
+	}
+	else
+	{
+		StopButton.SetText(P);
+		StopButton.Show();
+	}
 	Step = class'CoopMissionLoading'.default.Step;
 	for (i = 1; i <= 3; i++)
 	{
@@ -108,7 +131,8 @@ simulated function Refresh()
 		{
 			if (i == class'CoopMissionLoading'.const.STEP_BUILDING && class'CoopMissionLoading'.default.Attempts > 1)
 			{
-				Line $= " (reconnect attempt" @ class'CoopMissionLoading'.default.Attempts $ ")";
+				Line $= (class'CoopMissionLoading'.default.bJoin ? " (attempt" : " (reconnect attempt")
+					@ class'CoopMissionLoading'.default.Attempts $ ")";
 			}
 			if (i == class'CoopMissionLoading'.const.STEP_JOINING)
 			{
@@ -141,7 +165,8 @@ simulated function Refresh()
 	}
 	if ((class'CoopMissionLoading'.default.bHostLeft || class'CoopMissionLoading'.default.bJoin) && class'CoopLink'.default.bReconnecting)
 	{
-		Waited.SetHTMLText(Centered("Reconnecting... (" $ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.ReconnectLeft()) @ "left)", 20, "BFBFBF", false));
+		Waited.SetHTMLText(Centered("Your game stops trying in" @ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.ReconnectLeft()) $ ".",
+			20, "BFBFBF", false));
 		return;
 	}
 	Seconds = class'CoopMissionLoading'.static.ElapsedSeconds();
@@ -149,9 +174,25 @@ simulated function Refresh()
 }
 
 // Clicks are swallowed, not used to hide it: hidden on the main menu a guest returns to, nothing was left on screen
-// (that menu shows no UI of its own then) and the game looked frozen (two-PC play test 2026-11-19).
+// (that menu shows no UI of its own then) and the game looked frozen (two-PC play test 2026-11-19). The button stops
+// the wait instead.
 simulated function OnFillMouse(UIPanel Panel, int Cmd)
 {
+}
+
+// The stop runs after the click: it removes this screen, the button included, and the button's click handling goes on
+// after this call.
+simulated function OnStopClicked(UIButton Button)
+{
+	`log("loading screen:" @ Button.Text @ "pressed",, 'CoopLoading');
+	Button.Hide();
+	SetTimer(0.05f, false, nameof(StopNow));
+}
+
+simulated function StopNow()
+{
+	class'CoopLink'.static.GuestStop(class'CoopMissionLoading'.default.bJoin ? "the player cancelled the join"
+		: "the player stopped waiting for the host");
 }
 
 defaultproperties

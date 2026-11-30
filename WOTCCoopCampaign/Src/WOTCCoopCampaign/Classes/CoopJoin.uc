@@ -310,6 +310,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		class'CoopLink'.default.bTearDownPending = true;    // CoopLink.Tick disconnects, outside this callback
 		class'CoopLinkTimer'.static.Ensure();
 		`log("the host refused the join: mods differ:" @ Diff,, 'CoopJoin');
+		class'CoopMissionLoading'.static.End("the host refused the join");    // first: the overlay sits above the dialog
 		ShowRefusal(Diff);
 	}
 }
@@ -376,8 +377,58 @@ static function ShowRefusal(string Diff)
 	Dialog.eType = eDialog_Warning;
 	Dialog.strTitle = "Co-op: mods do not match";
 	Dialog.strText = "Install and enable the same mods as the host, then restart the game and join again. "
-		$ "CoopSync can do it for you: close the game and run it; it has the host's list now.\n\n"
-		$ "Missing here (-) / only here (+):\n" $ Repl(Diff, " ", "\n");
+		$ "CoopSync can do it for you: close the game and run it; it has the host's list now.\n\n" $ DiffLists(Diff);
 	Dialog.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
 	Pres.UIRaiseDialog(Dialog);
+}
+
+// The guest's comparison (CoopModCheck.Compare: " -ModA +ModB", "-" the host has it, "+" only the guest has it) as two
+// lists, one name per line. A name can hold spaces ("WOTCCoopCampaign build 2026-11-30").
+static function string DiffLists(string Diff)
+{
+	local array<string> Words, HostHas, YouHave;
+	local string Word, Out;
+	local bool bHostHas;
+
+	Words = SplitString(Diff, " ", true);
+	foreach Words(Word)
+	{
+		if (Left(Word, 1) == "-" || Left(Word, 1) == "+")
+		{
+			bHostHas = Left(Word, 1) == "-";
+			if (bHostHas)
+			{
+				HostHas.AddItem(Mid(Word, 1));
+			}
+			else
+			{
+				YouHave.AddItem(Mid(Word, 1));
+			}
+		}
+		else if (bHostHas && HostHas.Length > 0)
+		{
+			HostHas[HostHas.Length - 1] = HostHas[HostHas.Length - 1] @ Word;
+		}
+		else if (!bHostHas && YouHave.Length > 0)
+		{
+			YouHave[YouHave.Length - 1] = YouHave[YouHave.Length - 1] @ Word;
+		}
+	}
+	if (HostHas.Length > 0)
+	{
+		Out = "The host has, you lack:";
+		foreach HostHas(Word)
+		{
+			Out $= "\n" $ Word;
+		}
+	}
+	if (YouHave.Length > 0)
+	{
+		Out $= (Out == "" ? "" : "\n\n") $ "You have, the host lacks:";
+		foreach YouHave(Word)
+		{
+			Out $= "\n" $ Word;
+		}
+	}
+	return Out;
 }

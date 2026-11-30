@@ -6,7 +6,7 @@ import pytest
 from coopkit.lab import BASE_PORT, PORT_STEP
 from coopkit.runner import Scenario
 from tests.test_mission import LAUNCH
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, shot_problems
 
 
 def test_join(play):
@@ -55,16 +55,76 @@ def test_joinmismatch(play, where):
 
 
 def test_joinrefused_dialog(play):
-    # A guest with an extra mod joins from the main menu and is refused: the refusal dialog is drawn and no join
-    # screen covers it (@shot logs the dialog and every screen it finds drawn).
+    # A guest with an extra mod joins from the main menu and is refused: the joining screen opens at the connection and
+    # ends with the refusal, so no join screen covers the refusal dialog. The dialog lists the guest's extra mod under
+    # "You have, the host lacks:" (@shot logs the dialog and every screen it finds drawn).
     result = play(Scenario({
         "A": HOST[:3] + ["1|@waitrefused", "1|@waitguests 0", "1|@histinfo"],
         "B": GUEST[:1] + ["1|@waitrefused", "3|@shot"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900))
     print(f"screenshots: {result.shots}")
     result.check({"B": ["the host refused the join: mods differ:"]},
-                 forbid={"B": ["shot: shown CoopLoadingScreen"]},
-                 match={"B": [r"shot: drawn DialogTitle on UIDialogueBox: Co-op: mods do not match"]})
+                 forbid={"B": ["shot: shown CoopLoadingScreen", "The host has, you lack:"]},
+                 match={"B": [r"shot: drawn DialogTitle on UIDialogueBox: Co-op: mods do not match",
+                              rf"shot: drawn DialogText on UIDialogueBox: .*You have, the host lacks:.*{EXTRA_MOD}",
+                              r"mission loading: begin \(connecting to 127\.0\.0\.1:\d+\)"]})
+
+
+# nothing listens at this port of the lab machine: a join there gets no answer
+NO_ANSWER_PORT = 7990
+NO_ANSWER = f"127.0.0.1:{NO_ANSWER_PORT}"
+# the main menu's JOIN CO-OP item, then Enter an address on the recent hosts screen (the address box itself when this
+# copy joined no host before)
+OPEN_ADDRESS_BOX = ["1|@clickui CoopJoinButton", "2|@clickui CoopJoinAddress"]
+
+
+def test_join_noanswer(play):
+    # A guest joins from the main menu's JOIN CO-OP item, which stays in the menu's bar when the menu builds its bar
+    # again (@menurebuild). A host name in the address box opens a warning with an example, and the box opens again
+    # with that text. An address nobody answers at shows the joining screen, after 20 s with a hint, and its Cancel
+    # ends the attempts. With a give-up of 15 s, the next such join ends by itself with a dialog. Then the guest joins
+    # the host through the same box.
+    result = play(Scenario({
+        "A": HOST + ["3|@sendfp", "1|@histinfo"],
+        "B": ["30|@menurebuild", "8|@shot"] + OPEN_ADDRESS_BOX
+        + ["2|@inputaccept host.example.com", "2|@shot", "1|@dialogcancel", "2|@shot", f"1|@inputaccept {NO_ANSWER}",
+           "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot", "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
+        + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host", "1|@shot", "1|@dialogcancel",
+           "1|@joinretryseconds 300"] + OPEN_ADDRESS_BOX
+        + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
+    }, timeout=900))
+    print(f"screenshots: {result.shots}")
+    b = result.logs.get("B", "")
+    loading = "shot: shown CoopLoadingScreen"
+    also = shot_problems("B", b, [
+        ([r"shot: drawn CoopJoinButton on \w+: JOIN CO-OP"], []),
+        ([r"shot: drawn DialogTitle on UIDialogueBox: Host address",
+          r"shot: drawn DialogText on UIDialogueBox: That is not an IP address\. Example: 192\.168\.1\.20:7778"], []),
+        ([r"shot: drawn InputTitle on UIInputDialogue: Host address \(IP or IP:port\)",
+          r"shot: drawn inputText on UIInputDialogue: host\.example\.com"], []),
+        ([rf"shot: drawn CoopLoadingSteps on CoopLoadingScreen: \W*Connecting to {re.escape(NO_ANSWER)}",
+          r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: "
+          r"No answer yet\. Check the address, the port forward, or Tailscale\.",
+          r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"], []),
+        ([], [loading]),
+        ([r"shot: drawn DialogTitle on UIDialogueBox: Co-op: no answer from the host"], [loading]),
+    ])
+    # Cancel and the give-up each end the attempts: no attempt until the player joins again
+    for stop in ("guest: stopped (the player cancelled the join)", "guest: stopped (no answer from the host)"):
+        at = b.find(stop)
+        rejoin = b.find("CoopMenu: join: connecting to", at)
+        if at >= 0 and "CoopLink: guest: connecting to" in b[at:rejoin if rejoin >= 0 else len(b)]:
+            also.append(f"B: a connection attempt after {stop!r}, before the next join")
+    result.check({
+        "A": ["mods match: sending the campaign history"],
+        "B": ["main menu: JOIN CO-OP item added", "join: not an IPv4 address: host.example.com",
+              f"mission loading: begin (connecting to {NO_ANSWER})", "loading screen: Cancel pressed",
+              "guest: stopped (the player cancelled the join): no more connection attempts",
+              f"guest: gave up joining {NO_ANSWER} after 15 s",
+              f"join: no answer dialog: The host at {NO_ANSWER} did not answer in 0:15. Check the address, the port "
+              "forward, or Tailscale, then join again.",
+              "guest: stopped (no answer from the host): no more connection attempts", "entering Avenger as mirror"],
+    }, also=also)
 
 
 def test_joinmismatch_mixed(play):
@@ -99,9 +159,10 @@ JOINED = re.compile(r"partner joined: player slot \d+ \(wanted \d+\)")
 
 def test_recenthosts(play):
     # One guest process joins two hosts in turn and asks each for the slot it had there. B joins A (player 1), goes back
-    # to the main menu and joins C as the player 2 it remembers there, goes back again and opens Join co-op: it lists
-    # C, then A, with the host's name (@shot). A click on A joins A, and B asks A for player 1. Both campaigns have
-    # three players, so A would give B the player 2 it played at C if B asked for it.
+    # to the main menu and joins C as the player 2 it remembers there, goes back again and opens JOIN CO-OP: it lists
+    # C, then A, with the host's name, under the panel's title, with Cancel at the right (@shot). A click on A joins A,
+    # and B asks A for player 1. Both campaigns have three players, so A would give B the player 2 it played at C if B
+    # asked for it.
     c = SECOND_HOST_PORT
     result = play(Scenario({
         "A": HOST[:3] + ["0.01|@players 3", "1|@waitconn", "1|@waitloaded 1", "1|@waitguests 0", "1|@waitloaded 2",
@@ -116,10 +177,15 @@ def test_recenthosts(play):
     joins_a = JOINED.findall(result.logs.get("A", ""))
     result.check({
         "B": ["mainmenu: exit to the main menu accepted", "clickui CoopRecentHost1", "join: recent host 1",
-              f"recent hosts: joined 127.0.0.1:{c}", "entering Avenger as mirror"],
+              f"recent hosts: joined 127.0.0.1:{c}", "entering Avenger as mirror",
+              f"mission loading: begin (connecting to 127.0.0.1:{c})",
+              "shot: drawn CoopJoinTitle on CoopJoinScreen: JOIN CO-OP / Click a host you joined before, or enter an "
+              "address.", "shot: drawn CoopJoinCancel on CoopJoinScreen: Cancel"],
         "C": ["partner joined: player slot 2 (wanted 2)"],
     }, match={
         "B": [rf"join screen: recent hosts \d+: \S.* - 127\.0\.0\.1:{c} - last joined \d{{4}}-\d\d-\d\d"
-              rf" / \S.* - 127\.0\.0\.1:{BASE_PORT} - last joined \d{{4}}-\d\d-\d\d"],
+              rf" / \S.* - 127\.0\.0\.1:{BASE_PORT} - last joined \d{{4}}-\d\d-\d\d",
+              # the click on A opens the joining screen at once
+              rf"join: recent host 1[\s\S]*mission loading: begin \(connecting to 127\.0\.0\.1:{BASE_PORT}\)"],
     }, also=[] if joins_a[-1:] == ["partner joined: player slot 1 (wanted 1)"]
         else [f"A: B's last join was {joins_a[-1:]}, not player slot 1 (wanted 1)"])

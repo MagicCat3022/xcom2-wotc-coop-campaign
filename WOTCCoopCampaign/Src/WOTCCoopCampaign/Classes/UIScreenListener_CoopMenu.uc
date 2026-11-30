@@ -1,7 +1,7 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    UIScreenListener_CoopMenu.uc
 //  PURPOSE: The player-facing co-op buttons (CoopMenu does the work):
-//             main menu (UIShell and subclasses): "Join co-op" and the status line;
+//             main menu (UIShell and subclasses): "JOIN CO-OP" in the menu's bar of buttons, and the status line;
 //             Avenger HUD, not for a guest: "Host co-op", "Host address" once hosting (CoopHostButton), and the status
 //             line.
 //           A guest whose Avenger or mission HUD opens has reached the host's campaign: the Join co-op screen lists
@@ -13,19 +13,20 @@ class UIScreenListener_CoopMenu extends UIScreenListener;
 
 event OnInit(UIScreen Screen)
 {
-	local UIButton Button;
+	local UIShell Shell;
 
 	if (UIShell(Screen) != none || UIAvengerHUD(Screen) != none || UITacticalHUD(Screen) != none)
 	{
 		class'CoopSaveWatch'.static.Watch();
 		class'CoopSteamJoin'.static.Init();
 	}
-	if (UIShell(Screen) != none)
+	Shell = UIShell(Screen);
+	if (Shell != none)
 	{
-		Button = Screen.Spawn(class'UIButton', Screen);
-		Button.InitButton('CoopJoinButton', "Join co-op", OnJoinClicked);
-		Button.AnchorBottomLeft();
-		Button.SetPosition(40, -110);
+		AddJoinItem(Shell);
+		// the shell builds its bar again (UpdateMenu: UIFinalShell after a login or the challenge data) and drops
+		// every item it did not create
+		Shell.SetTimer(0.5f, true, nameof(KeepJoinItem), self);
 		AddStatus(Screen, 40, -70, true);
 	}
 	else if (UIAvengerHUD(Screen) != none)
@@ -44,6 +45,40 @@ event OnInit(UIScreen Screen)
 	else if (UITacticalHUD(Screen) != none && class'CoopRole'.static.IsGuest())
 	{
 		class'CoopGuestMemory'.static.JoinedCampaign();
+	}
+}
+
+// "JOIN CO-OP" after the shell's LOAD GAME, made the way UIShell.CreateItem makes the bar's items, with its own click.
+function AddJoinItem(UIShell Shell)
+{
+	local UIX2MenuButton Item;
+	local int i;
+
+	for (i = 0; i < Shell.MainMenu.Length; i++)
+	{
+		if (Shell.MainMenu[i].MCName == 'CoopJoinButton')
+		{
+			return;
+		}
+	}
+	Item = Shell.Spawn(class'UIX2MenuButton', Shell.MainMenuContainer);
+	Item.InitMenuButton(false, 'CoopJoinButton', "JOIN CO-OP", OnJoinClicked);
+	Item.OnSizeRealized = Shell.OnButtonSizeRealized;
+	for (i = 0; i < Shell.MainMenu.Length && Shell.MainMenu[i].MCName != 'Load'; i++)
+	{
+	}
+	Shell.MainMenu.InsertItem(Min(i + 1, Shell.MainMenu.Length), Item);
+	`log("main menu: JOIN CO-OP item added at" @ Min(i + 1, Shell.MainMenu.Length - 1) @ "of" @ Shell.MainMenu.Length,, 'CoopMenu');
+}
+
+function KeepJoinItem()
+{
+	local UIShell Shell;
+
+	Shell = UIShell(`SCREENSTACK.GetFirstInstanceOf(class'UIShell'));
+	if (Shell != none)
+	{
+		AddJoinItem(Shell);
 	}
 }
 

@@ -4,7 +4,8 @@
 //           campaign outside the XComHQ summary. Alien HQ with its Dark Events (doom, force level, Chosen
 //           activation), the Chosen (knowledge, met, monthly action), Resistance HQ with its factions (month,
 //           orders, influence), covert actions, mission sites, story objectives, the black market, the
-//           soldiers (class, rank, HP, will, status, abilities, bonds, items carried), and the breakthrough tech.
+//           soldiers (class, rank, HP, will, status, abilities, bonds, items carried), the breakthrough tech and
+//           the campaign's difficulty level.
 //           Only values the baton holder's frames set are read. A machine also changes the campaign for its own
 //           screens (seen flags, narrative moments played, queued popups): on a watcher those frames stay local
 //           (CoopStrategyRuleset), so such values differ between two machines with the same campaign.
@@ -20,7 +21,7 @@ class CoopFingerprint extends Object;
 
 // Raise when CoopSession.Fingerprint changes what it covers. coopkit.fixtures stores it with a fixture's fingerprint,
 // and test_fixture_join stops on a fixture stored with another format (it needs a refresh).
-const FORMAT = 4;
+const FORMAT = 5;
 
 const HASH_START = -2128831035;     // FNV-1a offset basis
 const HASH_PRIME = 16777619;
@@ -47,7 +48,8 @@ function string Parts()
 {
 	return ".ahq:" $ ToHex(AlienPart()) $ ".ch:" $ ToHex(ChosenPart()) $ ".res:" $ ToHex(ResistancePart())
 		$ ".ca:" $ ToHex(CovertPart()) $ ".ms:" $ ToHex(MissionPart()) $ ".obj:" $ ToHex(ObjectivePart())
-		$ ".bm:" $ ToHex(BlackMarketPart()) $ ".sol:" $ ToHex(SoldierPart()) $ ".bt:" $ ToHex(BreakthroughPart());
+		$ ".bm:" $ ToHex(BlackMarketPart()) $ ".sol:" $ ToHex(SoldierPart()) $ ".bt:" $ ToHex(BreakthroughPart())
+		$ ".set:" $ ToHex(SettingsPart());
 }
 
 function BeginPart()
@@ -404,6 +406,23 @@ function int BreakthroughPart()
 			BeginObject(Tech.ObjectID, string(Tech.GetMyTemplateName()));
 			EndObject();
 		}
+	}
+	return PartHash;
+}
+
+// The campaign settings: the difficulty level, which the pause menu's Change Difficulty sets (the tactical and
+// strategy values it sets with it follow from the level)
+function int SettingsPart()
+{
+	local XComGameState_CampaignSettings Settings;
+
+	BeginPart();
+	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
+	if (Settings != none)
+	{
+		BeginObject(Settings.ObjectID, "settings");
+		AddInt("difficulty", Settings.DifficultySetting);
+		EndObject();
 	}
 	return PartHash;
 }

@@ -238,6 +238,7 @@ function PollWait()
 {
 	local bool bMet;
 	local int Turn;
+	local TDialogueBoxData Dialog;
 
 	if (WaitKind == 'Conn')
 	{
@@ -364,9 +365,19 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopHUDScreen'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
+	else if (WaitKind == 'Dialog')
+	{
+		bMet = `PRESBASE.Get2DMovie().DialogBox.ShowingDialog() && `PRESBASE.Get2DMovie().DialogBox.GetTopDialogBoxData(Dialog)
+			&& InStr(Locs(Dialog.strTitle), Locs(WaitText)) != INDEX_NONE;
+	}
 	else if (WaitKind == 'Banner')
 	{
 		bMet = InStr(Locs(class'CoopTurnBannerPanel'.static.Shown(self)), Locs(WaitText)) != INDEX_NONE;
+	}
+	else if (WaitKind == 'Shot')
+	{
+		class'CoopContentTests'.static.TakeShot();
+		bMet = true;
 	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
@@ -686,6 +697,29 @@ function RunHarnessCommand(string Cmd)
 		class'CoopLink'.default.ReconnectSeconds = float(Mid(Cmd, 17));
 		`log("reconnectseconds" @ int(class'CoopLink'.default.ReconnectSeconds),, 'CoopHarness');
 	}
+	else if (Left(Cmd, 17) ~= "joinretryseconds ")
+	{
+		// how long a first join keeps trying before its "no answer" dialog (CoopLink.JoinRetrySeconds)
+		class'CoopLink'.default.JoinRetrySeconds = float(Mid(Cmd, 17));
+		`log("joinretryseconds" @ int(class'CoopLink'.default.JoinRetrySeconds),, 'CoopHarness');
+	}
+	else if (Cmd ~= "menurebuild")
+	{
+		// the main menu builds its bar of buttons again, as UIFinalShell does after a login (UIShell.UpdateMenu)
+		if (UIShell(`SCREENSTACK.GetFirstInstanceOf(class'UIShell')) != none)
+		{
+			UIShell(`SCREENSTACK.GetFirstInstanceOf(class'UIShell')).UpdateMenu();
+			`log("menurebuild: the main menu's bar is built again",, 'CoopHarness');
+		}
+		else
+		{
+			`log("menurebuild: no main menu",, 'CoopHarness');
+		}
+	}
+	else if (Left(Cmd, 10) ~= "pausepick ")
+	{
+		PausePick(Mid(Cmd, 10));
+	}
 	else if (Left(Cmd, 8) ~= "holdack ")
 	{
 		// "@holdack 6": the next partial history's ack waits 6 s, so the sender's hand-over lasts that long
@@ -704,6 +738,12 @@ function RunHarnessCommand(string Cmd)
 		// the toast on screen (CoopHUDScreen) contains this text (any case)
 		WaitText = Mid(Cmd, 10);
 		StartWait('Toast', 0);
+	}
+	else if (Left(Cmd, 11) ~= "waitdialog ")
+	{
+		// the dialog box shows a dialog whose title contains this text (any case)
+		WaitText = Mid(Cmd, 11);
+		StartWait('Dialog', 0);
 	}
 	else if (Left(Cmd, 11) ~= "waitbanner ")
 	{
@@ -1378,6 +1418,28 @@ function ClickUI(name ButtonName)
 		}
 	}
 	`log("clickui" @ ButtonName @ "not found",, 'CoopHarness');
+}
+
+// "@pausepick Load Game": a click on the open pause menu's item with this label, disabled or not (a disabled item still
+// reports clicks): UIPauseMenu.OnChildClicked, which the list calls for a click.
+function PausePick(string Label)
+{
+	local UIPauseMenu Menu;
+	local UIListItemString Item;
+	local int i;
+
+	Menu = UIPauseMenu(`SCREENSTACK.GetFirstInstanceOf(class'UIPauseMenu'));
+	for (i = 0; Menu != none && i < Menu.List.ItemCount; i++)
+	{
+		Item = UIListItemString(Menu.List.GetItem(i));
+		if (Item != none && Item.Text ~= Label)
+		{
+			`log("pausepick" @ Label @ "disabled=" $ BoolStr(Item.bDisabled),, 'CoopHarness');
+			Menu.OnChildClicked(Menu.List, i);
+			return;
+		}
+	}
+	`log("pausepick" @ Label @ "not found",, 'CoopHarness');
 }
 
 // "@inputaccept 127.0.0.1:7778": accept the open text input dialog with this text (typing it in Flash is not

@@ -50,6 +50,17 @@ def split_parts(logs: dict[str, str], count: int) -> list[dict[str, str]]:
     return [{key: split[n] if n < len(split) else "" for key, split in pieces.items()} for n in range(count)]
 
 
+def shot_problems(tag: str, log: str, want: list[tuple[list[str], list[str]]]) -> list[str]:
+    """Each @shot of a copy's process, in order, logs a line that matches each regular expression of its entry in want,
+    and none of that entry's forbidden lines (plain text). A shot's lines run from its "shot taken" line to the next."""
+    shots = log.split("CoopContent: shot taken")[1:]
+    found = [] if len(shots) >= len(want) else [f"{tag}: {len(shots)} shots, not {len(want)}"]
+    for n, (shot, (lines, forbidden)) in enumerate(zip(shots, want), 1):
+        found += [f"{tag}: shot {n}: no line matches: {line}" for line in lines if not re.search(line, shot)]
+        found += [f"{tag}: shot {n} shows: {line}" for line in forbidden if line in shot]
+    return found
+
+
 def test_baton_objects(play):
     # resources and new units both ways; the grant goes out right after a frame (command/merge race).
     # @walkback looks up the Avenger map item over the last 20 frames (the host crashed there before AlignHistory)
@@ -234,17 +245,45 @@ def test_client_save(play):
     })
 
 
+PAUSE_ITEMS = ("Save Game", "Load Game", "Change Difficulty")
+DIFFICULTY = re.compile(r"CoopExp: difficulty now=(\d+)")
+DIFFICULTY_FRAME = "local frame without baton: CC Changing User-Selected Difficulty"
+
+
 def test_client_save_menu(play):
-    # manual saves on the guest: the pause menu's Save item is disabled and the save screen closes; the host's
-    # pause menu keeps Save
-    play(Scenario({
-        "A": HOST + ["15|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@close", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["10|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@savescreen", "2|@screens", "1|@close",
-                      "1|@waitfp", "1|@histinfo"],
-    })).check({
-        "A": ["screens UIPauseMenu"],
-        "B": ["pause menu: save disabled on co-op client", "save screen closed: co-op client", "screens UIPauseMenu"],
-    })
+    # The guest's pause menu greys out Save, Load Game and Change Difficulty (@shot), and a save, load or difficulty
+    # screen that the menu opens anyway closes at once. The host's pause menu keeps all three. A difficulty change the
+    # guest makes anyway (@difficulty 3: the frame Change Difficulty submits) stays on its machine; the host's next
+    # batch shows it in the fingerprint's settings part, and the resync gives the guest the host's difficulty back.
+    result = play(Scenario({
+        "A": HOST + ["15|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@shot", "1|@close", "1|@sendfp",
+                     "30|GiveResource Supplies 10", "1|@waitresync 1", "1|@sendfp", "1|@difficulty", "1|@histinfo"],
+        "B": GUEST + ["10|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@shot", "1|@savescreen", "2|@screens",
+                      "1|@pausepick Load Game", "2|@screens", "1|@pausepick Change Difficulty", "2|@screens",
+                      "1|@close", "1|@waitfp", "1|@difficulty 3", "1|@waitfp", "1|@difficulty", "1|@histinfo"],
+    }, desync=("B",)))
+    print(f"screenshots: {result.shots}")
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    greyed = [f"shot: drawn DisabledItem on UIPauseMenu: {item}" for item in PAUSE_ITEMS]
+    levels = {"A": DIFFICULTY.findall(a)[-1:], "B": DIFFICULTY.findall(b)[-1:]}
+    also = shot_problems("A", a, [(["shot: shown UIPauseMenu"], greyed)])
+    also += shot_problems("B", b, [([re.escape(line) for line in greyed], [])])
+    also += [] if levels["A"] and levels["A"] == levels["B"] else [f"difficulty: host {levels['A']}, guest {levels['B']}"]
+    # only @difficulty 3 changes the guest's difficulty: the pause menu's screen closed before it could
+    also += [] if b.count(DIFFICULTY_FRAME) == 1 else [f"B: {b.count(DIFFICULTY_FRAME)} difficulty frames, not 1"]
+    desync = re.search(r"DESYNC remote=(\S+) local=(\S+)", b)
+    if desync:
+        remote, local = (fp_parts(fp)[1] for fp in desync.groups())
+        also += [] if remote.get("set") != local.get("set") else [f"B: same settings part at the DESYNC: {remote}"]
+        also += [f"B: {name} part differs at the DESYNC" for name in remote if name != "set" and remote[name] != local.get(name)]
+    result.check({
+        "A": ["screens UIPauseMenu", "resync request from player 1: fingerprint differs after a batch"],
+        "B": ["pause menu: save disabled on co-op client", "pause menu: load and difficulty disabled on co-op client",
+              "save screen closed: co-op client", "screens UIPauseMenu",
+              "UILoadGame closed: co-op client (the pause menu opened it)",
+              "UIShellDifficulty closed: co-op client (the pause menu opened it)", "difficulty set=3 now=3",
+              "DESYNC remote=", "resync done: in sync"],
+    }, also=also)
 
 
 def test_panel_replies(play):
