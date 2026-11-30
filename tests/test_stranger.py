@@ -1,0 +1,37 @@
+"""Connections that never log in. Internet hosts reach a forwarded game port, and the host's engine accepts each one
+as a connection (runs 20261127-195541-test_guestrestart, 20261129-200533-test_lategame_soak: 9 of them in 6 runs).
+The runner's strangers (Scenario.strangers) are such connections: a UDP socket each, which sends a STUN binding
+request and closes later."""
+from coopkit.runner import Scenario
+from tests.test_lategame import grown_host
+from tests.test_mission import LAUNCH, SQUAD
+from tests.test_strategy import GUEST
+
+# A handoff's partial history grows with the campaign: 111 pieces in a new campaign (one batch, sent without the
+# pacer), 950 with a 12 MB one (lategame_soak 2026-11-29). 8 MB makes it two batches, so the pacer runs the transfer.
+GROWN_KB = 8192
+# the host's handoff at the end of its first turn: its partial history is on the way to the guest
+HANDOFF_SENT = "handoff: partial history sent"
+
+
+def test_stranger_handoff(play):
+    # Two strangers close while the host hands its first turn to the guest (lategame_soak 2026-11-29: a stranger's
+    # close dropped the handoff's history transfer, and the guest never got its turn). The first connects as the
+    # guest loads the mission map, more than the login limit before the handoff: the host has dropped it from the
+    # network manager's list by then. The second connects as the host ends its turn: it is still waiting to log in.
+    # Neither is a player: the guest gets its turn and the host gets its own back. The host's one "partner left" is
+    # the close for the mission's build.
+    result = play(Scenario({
+        "A": grown_host(GROWN_KB) + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
+                                                     "1|@netinfo", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitfp 600", "1|@histinfo"],
+    }, strangers=[("A", "guest has the mission history: telling it to load the map", HANDOFF_SENT),
+                  ("A", "CoopExp: endturn result=", HANDOFF_SENT)], timeout=1200))
+    left = result.logs["A"].count("the partner left")
+    result.check({
+        "A": ["host: connection closed while the mission is built", "never logged in within",
+              "a connection that never logged in closed", "handoff: switch sent, watching player 1",
+              "turn banner: PLAYER 2'S TURN (player 1)"],
+        "B": ["turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0"],
+    }, forbid={"A": ["history transfer dropped", "a connection closed: roll call"]},
+        also=[] if left == 1 else [f"A: \"the partner left\" {left} times, not once"])

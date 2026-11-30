@@ -27,6 +27,7 @@ var config bool bInited;               // config only so the default may be writ
 // the count stayed at 1 and player 2 never got "CoopEnterAvenger").
 var config array<int> MissionAckSlots;     // mission history sent
 var config bool bRelayPending;         // host: a guest's partial history to forward on the next tick
+var config bool bHandoffResendPending; // host: its handoff's partial history was dropped; the whole history goes out on the next tick
 var config bool bPartialIsWhole;
 var config array<byte> SavedBase;           // copy of the network manager's BaseHistoryData (see KeepBase; runtime, never saved)
 var config float SavedBaseAt;           // guest: the next partial history stands in for a whole one
@@ -98,6 +99,29 @@ static function SendRelay()
 	`log("relayed the history (" $ `XCOMHISTORY.GetNumGameStates() @ "frames) to" @ default.RelayAckSlots.Length @ "guests",, 'CoopHandoff');
 }
 
+// CoopLink.Tick, host: the whole history in place of its handoff's partial one, which a closing connection took down
+// (TransferDropped). A watching guest acknowledges a whole history like the partial one it replaces
+// (OnReceiveHistory), so the handoff counts the acks of the guests still connected again; the ruleset subtracts a
+// guest whose roll call is still running when that call ends (OnGuestDisconnected).
+// An ack of the dropped partial history still on its way when this runs counts as one of these.
+static function ResendHandoff()
+{
+	local CoopTacticalRuleset Rules;
+
+	default.bHandoffResendPending = false;
+	Rules = class'CoopSession'.static.InTactical() ? CoopTacticalRuleset(`TACTICALRULES) : none;
+	if (Rules == none || !Rules.IsInState('TurnPhase_CoopHandoff') || Rules.AcksNeeded <= 0
+		|| class'CoopRole'.default.ConnectedSlots.Length == 0)
+	{
+		return;
+	}
+	Rules.AcksNeeded = class'CoopRole'.default.ConnectedSlots.Length;
+	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+	class'CoopHistoryPacer'.static.TakeOver();
+	`log("handoff: sent the whole history (" $ `XCOMHISTORY.GetNumGameStates() @ "frames) in place of the dropped partial one,"
+		@ "waiting for" @ Rules.AcksNeeded @ "acks",, 'CoopHandoff');
+}
+
 // Host, back on the Avenger after a mission: send the campaign; the guests enter it on "CoopEnterAvenger".
 static function HostSendCampaign()
 {
@@ -165,10 +189,20 @@ static function bool HoldSend(string Kind)
 // 3-4 players: a relay that guests have not acknowledged goes out again to the guests still connected. They threw away
 // its pieces ("CoopHistoryDropped"), so without it their acks never come: a switch held for them stays held, and the
 // list takes the acks of the host's next handoff, which then waits for good.
+// 3-4 players: so does the host's own handoff, which waits for those guests' acks (ResendHandoff).
 static function TransferDropped()
 {
+	local CoopTacticalRuleset Rules;
 	local string Kind;
 
+	Rules = class'CoopSession'.static.InTactical() ? CoopTacticalRuleset(`TACTICALRULES) : none;
+	if (Rules != none && Rules.IsInState('TurnPhase_CoopHandoff') && Rules.AcksNeeded > 0
+		&& class'CoopRole'.default.ConnectedSlots.Length > 0)
+	{
+		default.bHandoffResendPending = true;
+		`log("host: the handoff's history transfer was dropped: the whole history goes out to the guests still connected",, 'CoopHandoff');
+		class'CoopLinkTimer'.static.Ensure();
+	}
 	if (default.RelayAckSlots.Length > 0 && class'CoopRole'.default.ConnectedSlots.Length > 0)
 	{
 		default.RelayAckSlots = class'CoopRole'.default.ConnectedSlots;

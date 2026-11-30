@@ -98,9 +98,14 @@ static function Init()
 // takes the baton back: a client that died holding it left nobody able to change the
 // campaign, and the host's own changes were not sent after the client came back
 // (supplies 4005 on the host, 4000 on the rejoined client). The client rejoins by
-// receiving the whole history again.
+// receiving the whole history again. A connection that never logged in was no partner's
+// (CoopRole.IsStranger): its close changes nothing.
 function OnConnectionClosed(int ConnectionIdx)
 {
+	if (class'CoopRole'.static.IsStranger(ConnectionIdx))
+	{
+		return;
+	}
 	default.bGrantPending = false;
 	default.bGrantRequested = false;
 	default.bGrantAfterFlush = false;
