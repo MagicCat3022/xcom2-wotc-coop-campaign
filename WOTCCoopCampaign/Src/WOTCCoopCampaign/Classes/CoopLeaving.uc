@@ -9,7 +9,7 @@
 //           reconnecting and reads "<name> ended the session" on the main menu (Tick).
 //           A guest's exit of either kind ends that guest's session: in a mission the host plays its soldiers at
 //           once (CoopDropWait.GuestLeft).
-//           A crash or a lost network sends nothing, and the waits for a dropped player run as before.
+//           A crash or a lost network sends nothing: the waits for a dropped player apply.
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopLeaving extends Object config(CoopCampaign);
