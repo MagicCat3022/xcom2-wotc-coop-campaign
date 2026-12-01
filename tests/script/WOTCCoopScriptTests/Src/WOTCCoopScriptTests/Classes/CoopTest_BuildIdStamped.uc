@@ -1,7 +1,6 @@
-// The package carries the build id of its source: CoopBuildInfo.BUILD_ID holds the eight hex digits that the build
-// writes into its copy of the class (tools/build_mod.ps1, tools/build_id.ps1), not the source's "unstamped".
-// Break: the build compiles CoopBuildInfo as the source has it (build_mod.ps1 passes no id, or the hook in
-// .scripts/build.ps1 writes none).
+// The package carries a build id: CoopBuildInfo.BUILD_ID holds the eight hex digits that the build writes into its copy
+// of the class (.scripts/build.ps1, tools/build_id.ps1), not the source's "unstamped".
+// Break: the build compiles CoopBuildInfo as the source has it (the hook in .scripts/build.ps1 writes no id).
 class CoopTest_BuildIdStamped extends CoopScriptTest;
 
 function Run()

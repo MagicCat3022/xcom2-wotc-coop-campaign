@@ -4,8 +4,7 @@ Param(
     [string] $gamePath,     # ...\XCom2-WarOfTheChosen (use a TEST install)
     [string] $config,       # build configuration
     [string] $mod = "WOTCCoopCampaign",
-    [string] $include = "", # a source folder of script packages the mod compiles against (X2ModBuildCommon IncludeSrc)
-    [string] $buildId       # tools/build_id.ps1: the id the build writes into CoopBuildInfo.uc
+    [string] $include = ""  # a source folder of script packages the mod compiles against (X2ModBuildCommon IncludeSrc)
 )
 
 $ScriptDirectory = Split-Path $MyInvocation.MyCommand.Path
@@ -23,11 +22,14 @@ switch ($config)
     "" { ThrowFailure "Missing build configuration" }
     default { ThrowFailure "Unknown build configuration $config" }
 }
-if (-not $buildId) { ThrowFailure "Missing build id" }
 
-# After X2ModBuildCommon copied the source, before it compiles: the build id goes into the copy of CoopBuildInfo.uc
-# that the SDK compiles (Development\Src) and, in a build of the mod, into the copy the package ships (its Src).
+# After X2ModBuildCommon copied the source, before it compiles: the build id of the repo's WOTCCoopCampaign
+# (tools/build_id.ps1) goes into the copy of CoopBuildInfo.uc that the SDK compiles (Development\Src) and, in a build of
+# the mod, into the copy the package ships (its Src). Every caller gets it: tools/build_mod.ps1 and ModBuddy
+# (X2ModBuildCommon's XCOM2.targets).
+$idScript = Join-Path (Split-Path $ScriptDirectory -Parent) "tools\build_id.ps1"
 $builder.AddPreMakeHook({
+    $buildId = & $idScript
     $files = @("$sdkPath\Development\Src\WOTCCoopCampaign\Classes\CoopBuildInfo.uc")
     $shipped = "$sdkPath\XComGame\Mods\$mod\Src\WOTCCoopCampaign\Classes\CoopBuildInfo.uc"
     if (Test-Path $shipped) { $files += $shipped }

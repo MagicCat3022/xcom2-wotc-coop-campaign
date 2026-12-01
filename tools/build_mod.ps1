@@ -13,8 +13,6 @@ $ErrorActionPreference = "Stop"
 if (-not $env:XCOM2_SDK -or -not $env:COOP_WORKSPACE) { throw "set XCOM2_SDK and COOP_WORKSPACE" }
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $OutDir) { $OutDir = "$repo\.build\Mods" }
-$buildId = & "$PSScriptRoot\build_id.ps1"
-Write-Host "build id $buildId"
 New-Item -ItemType Directory -Force $OutDir, "$env:COOP_WORKSPACE\locks" | Out-Null
 
 $lockPath = "$env:COOP_WORKSPACE\locks\sdk.lock"
@@ -32,8 +30,7 @@ try {
   $env:X2MBC_MODS_ROOT = (Resolve-Path $OutDir).Path
   # X2ModBuildCommon needs Windows PowerShell 5.1: under PowerShell 7 its package list holds full
   # paths (DirectoryInfo.ToString), and the copy of the compiled .u files fails.
-  $common = @("-sdkPath", $env:XCOM2_SDK, "-gamePath", "$env:COOP_WORKSPACE\clean-reference\XCom2-WarOfTheChosen", "-config", $Config,
-    "-buildId", $buildId)
+  $common = @("-sdkPath", $env:XCOM2_SDK, "-gamePath", "$env:COOP_WORKSPACE\clean-reference\XCom2-WarOfTheChosen", "-config", $Config)
   if ($ScriptTests) {
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass `
       -File "$repo\.scripts\build.ps1" -srcDirectory "$repo\tests\script" @common -mod WOTCCoopScriptTests `
