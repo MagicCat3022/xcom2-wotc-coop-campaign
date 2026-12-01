@@ -423,7 +423,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         hook = outdir / "coophook.dll"
         shutil.copyfile(build.build_heap_hook(), hook)
     with lease(len(tags), outdir.name, whole_lab=scenario.whole_lab) as held:
-        # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are copied
+        # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are moved out
         leased_at = time.time()
         admitted = time.monotonic()
         # a whole-lab run holds the lab scenario.timeout from its admission, its starts included

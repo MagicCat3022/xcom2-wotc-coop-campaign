@@ -238,7 +238,7 @@ uv run pytest -n 0                  # the default suite, one scenario at a time
 uv run pytest -k facility           # one scenario
 uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
-uv run pytest -m guide -n 0         # the screenshots of the player's guide (docs/guide), two copies on normal graphics
+uv run pytest -m guide -n 0 tests/test_guide.py  # the screenshots of the player's guide (docs/guide), two copies on normal graphics
 uv run pytest -m guide -n 0 tests/test_clips.py  # the README's GIFs (docs/media/*.gif); needs ffmpeg on PATH
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```

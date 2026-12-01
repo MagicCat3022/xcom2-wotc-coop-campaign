@@ -196,7 +196,7 @@ static function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "shot")
 	{
-		// "@shot": a screenshot of this copy's screen (console "shot"; tests copy it into the run folder), with the
+		// "@shot": a screenshot of this copy's screen (console "shot"; tests move it into the run folder), with the
 		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first. Logs what
 		// the shot shows (LogDrawn), so a test checks it from the log. The game moves the first red screen back on top
 		// of each screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus); a
