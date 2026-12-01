@@ -565,8 +565,8 @@ static function string ToastHtml(string Text, bool bLong)
 }
 
 // One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh. A player's
-// news (CoopRoster.PlayerNews) takes the place of the toast on screen at once, unless that one is another player's news:
-// its text changes in place.
+// news (CoopRoster.PlayerNews) replaces the toast on screen at once, and its text changes in place. Another player's news
+// on screen keeps its time.
 simulated function ShowNextToast()
 {
 	local string Text;

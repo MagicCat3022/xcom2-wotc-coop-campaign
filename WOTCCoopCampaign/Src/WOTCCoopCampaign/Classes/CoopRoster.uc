@@ -173,9 +173,9 @@ static function Toast(string Text, optional int Slot = -1)
 	`log("toast:" @ Text,, 'CoopRoster');
 }
 
-// CoopDropWait: what happens to the soldiers of the player in Slot (a lost turn, the host plays them). It is the latest
-// word on that player: the player's toasts still waiting go, and it shows before every toast that is not news, in place
-// of the one on screen unless that one is another player's news (CoopHUDScreen.ShowNextToast).
+// CoopDropWait: news of the player in Slot and its soldiers (a drop, its return, a lost turn, the host plays them). It
+// is the latest word on that player: the player's toasts still waiting go, and it shows before every toast that is not
+// news, in place of the one on screen unless that one is another player's news (CoopHUDScreen.ShowNextToast).
 static function PlayerNews(int Slot, string Text)
 {
 	local CoopToast Entry;
