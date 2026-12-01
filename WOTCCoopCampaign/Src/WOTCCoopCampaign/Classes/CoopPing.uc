@@ -2,9 +2,10 @@
 //  FILE:    CoopPing.uc
 //  PURPOSE: Map pings in missions: "CoopMapPing"(slot, x, y, z) marks a spot for the other
 //           players with a floating world message (the game's QueueWorldMessage, as used for
-//           the "suppressed" label). Sent from CoopTacticalController's console command
-//           CoopPing (bindable to a key) at the 3D cursor. With 3-4 players the host forwards
-//           a guest's ping to the other guests (guests connect only to the host).
+//           the "suppressed" label) for PING_SECONDS (CoopPingLabel). Sent from
+//           CoopTacticalController's console command CoopPing (bindable to a key) at the 3D
+//           cursor. With 3-4 players the host forwards a guest's ping to the other guests
+//           (guests connect only to the host).
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopPing extends Object config(CoopCampaign);
@@ -67,6 +68,7 @@ static function Show(int Slot, vector Location)
 		`log("ping from player" @ Slot @ "(" $ Text $ ") at" @ Location @ "(no world message manager: queued)",, 'CoopPing');
 		class'XComPresentationLayerBase'.static.QueueWorldMessage(Text, Location, , eColor_Attention,
 			class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY, Id, , , , PING_SECONDS);
+		class'CoopPingLabel'.static.Schedule(Id, false);
 		return;
 	}
 	if (Slot >= 0 && Slot < default.LastPingId.Length && default.LastPingId[Slot] != "")
@@ -83,6 +85,7 @@ static function Show(int Slot, vector Location)
 	}
 	Mgr.Message(Text, Location, , eColor_Attention, class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY,
 		Id, , , , PING_SECONDS);
+	class'CoopPingLabel'.static.Schedule(Id, true);
 	i = Mgr.m_arrMsgs.Find('m_sId', Id);
 	`log("ping from player" @ Slot @ "(" $ Text $ ") at" @ Location @ "shown=" $ (i != INDEX_NONE) @ "managerVisible=" $ Mgr.bIsVisible
 		@ "active=" $ (i != INDEX_NONE && Mgr.m_arrActiveMessages.Find(i) != INDEX_NONE),, 'CoopPing');
