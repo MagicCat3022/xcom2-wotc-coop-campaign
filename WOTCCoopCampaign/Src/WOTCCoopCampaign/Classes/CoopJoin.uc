@@ -4,13 +4,14 @@
 //           Always: the host greets a new connection with "CoopWelcome"; a guest without a slot
 //             answers "CoopHello"(nonce, wanted slot); the host picks the wanted slot if free, else
 //             the lowest free one (1-3) whose guest it does not expect back, and answers "CoopSlotFor"(nonce, slot).
-//             Remote commands reach every connection, so only the guest with that nonce takes it. A slot at or
-//             above the campaign's PlayerCount raises it (CoopHostActions.CountPlayer).
+//             Remote commands reach every connection, so only the guest with that nonce takes it. A guest with no
+//             claim of a slot the campaign counts is a new player: its slot raises the campaign's PlayerCount when it
+//             is at or above it (CoopHostActions.CountPlayer), once the join goes on (AdmitGuest).
 //           With bGateJoinOnMods (XComCoopCampaign.ini), the mod check comes first:
 //             host: partner joined -> send our mod list (CoopModCheck); its hello gives it a slot, nothing more
 //             guest: compare -> "CoopModsResult"(match, diff, nonce); a guest that already has a slot does not
 //                   answer
-//             host: match from a join waiting for its check -> CoopLink.HostGuestJoined (in a mission: the
+//             host: match from a join waiting for its check -> AdmitGuest (in a mission: the
 //                   mission history); on the Avenger the campaign history goes out JoinCoalesceSeconds later,
 //                   one send for guests joining together; any other answer sends nothing;
 //                   no match -> the slot is free again and "CoopJoinRefused"(diff, nonce): no history is
@@ -33,6 +34,7 @@ var config array<int> HelloNonces;      // host: guests by nonce ...
 var config array<int> HelloSlots;       // ... and the slot each got
 var config array<int> HelloClosed;      // ... and ClosedCount at that hello
 var config int ClosedCount;             // host: connections closed so far
+var config array<int> NewPlayerSlots;   // host: slots given to new players since the last load of a campaign
 
 static function Init()
 {
@@ -106,10 +108,10 @@ static function HostOnHello(array<byte> RawParams)
 	{
 		return;
 	}
-	// a slot remembered from another campaign may not exist in this one; a slot this host gave out does (a guest that
-	// joined a running mission, which the campaign counts only from its next hello on the Avenger: CountPlayer)
+	// a slot remembered from another campaign may not exist in this one; a slot this host gave a new player does (a
+	// guest that joined a running mission, which the campaign counts only from its next hello on the Avenger: CountPlayer)
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	if (Coop != none && Want >= Coop.PlayerCount && default.HelloSlots.Find(Want) == INDEX_NONE)
+	if (Coop != none && Want >= Coop.PlayerCount && default.NewPlayerSlots.Find(Want) == INDEX_NONE)
 	{
 		Want = 0;
 	}
@@ -133,6 +135,13 @@ static function HostOnHello(array<byte> RawParams)
 		{
 			Slot = (Want > 0 && Want < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && class'CoopRole'.default.ConnectedSlots.Find(Want) == INDEX_NONE)
 				? Want : class'CoopRole'.static.FreeGuestSlot();
+			// A guest that claims a slot the campaign counts is a returning player, also when it gets another slot: a
+			// game that restarted before the host noticed its old connection finds its slot still held. Only a new
+			// player's slot counts, and the claim of it holds at the guest's next hello.
+			if ((Coop == none || Want <= 0 || Want >= Coop.PlayerCount) && Slot > 0 && default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
+			{
+				default.NewPlayerSlots.AddItem(Slot);
+			}
 		}
 		if (Slot < 0)
 		{
@@ -163,7 +172,6 @@ static function HostOnHello(array<byte> RawParams)
 		class'CoopRole'.static.SlotConnected(Slot, -1);
 		class'CoopRole'.static.MarkPresent(Slot);
 		`log("partner joined: player slot" @ Slot @ "(wanted" @ Want $ ")",, 'CoopJoin');
-		class'CoopHostActions'.static.CountPlayer(Slot);    // before any send: the history holds the count
 		if (default.bGateJoinOnMods)
 		{
 			// the join goes on (a history) once its mods match: OnModsResult
@@ -174,12 +182,23 @@ static function HostOnHello(array<byte> RawParams)
 		}
 		else
 		{
-			class'CoopLink'.static.HostGuestJoined(Slot);
+			AdmitGuest(Slot);
 		}
 	}
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSlotFor", Params);
+}
+
+// Host: player Slot's join goes on (its mods matched, or the check is off). A new player's slot counts before CoopLink
+// sends a history, so the history holds the count.
+static function AdmitGuest(int Slot)
+{
+	if (default.NewPlayerSlots.Find(Slot) != INDEX_NONE)
+	{
+		class'CoopHostActions'.static.CountPlayer(Slot);
+	}
+	class'CoopLink'.static.HostGuestJoined(Slot);
 }
 
 // Host: every open connection is a guest whose mods matched (always true without the check). False while a join's
@@ -342,7 +361,7 @@ static function OnModsResult(bool bMatch, string Diff, int Nonce)
 	{
 		`log("mods match: player" @ Slot @ "is in",, 'CoopJoin');
 		bReturnSends = class'CoopLink'.default.bCampaignWait;    // the return from a mission sends the campaign
-		class'CoopLink'.static.HostGuestJoined(Slot);
+		AdmitGuest(Slot);
 		// In a mission CoopLink sends the mission; the campaign there would replace the pending mission ack, and
 		// the guest would never get "CoopLoadMission" (two-PC play test 2026-11-19).
 		if (!class'CoopSession'.static.InTactical() && !bReturnSends)

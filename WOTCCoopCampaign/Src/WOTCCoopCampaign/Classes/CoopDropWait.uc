@@ -168,7 +168,7 @@ static function bool HasMission(int Slot)
 	return ValidSlot(Slot) && Slot < default.MissionAcked.Length && default.MissionAcked[Slot] != 0;
 }
 
-// Host (CoopTacticalNet): the guest acknowledged a whole history of this mission.
+// Host (CoopTacticalNet): the guest acknowledged the mission send that awaited it.
 static function NoteMissionAck(int Slot)
 {
 	if (ValidSlot(Slot))

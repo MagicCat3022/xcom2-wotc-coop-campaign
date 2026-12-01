@@ -24,19 +24,34 @@ def test_join(play):
     })
 
 
-def test_tutorial_host(play):
-    # A campaign started as a player starts one: the main menu's difficulty screen with the tutorial on. The tutorial
-    # mission is won with the SimCombat cheat once it waits for the player; the campaign goes on to the Avenger, where
-    # the host hosts co-op and a guest joins.
+# A new campaign from the main menu with the tutorial checkbox on or off, up to its first mission won with SimCombat,
+# and the line the mission's wait logs. Without the tutorial the difficulty screen's Start opens the Ironman choice
+# (Start without Ironman). The tutorial waits for the player's first input; Gatecrasher's drop-ship briefing waits for
+# a key, and SimCombat waits for XCom's first turn: SimCombat while the game still builds the mission crashes the game.
+NEW_GAME = {
+    "on": (["2|@newgame tutorial", "2|@clickui difficultyLaunchButton", "2|@clickui narrativeLaunchButton",
+            "1|@waittactical", "1|@waittutorial", "1|SimCombat"], "waittutorial: the tutorial waits for the player"),
+    "off": (["2|@newgame notutorial", "2|@clickui difficultyLaunchButton", "2|@clickui ironmanLaunchButton",
+             "2|@clickui narrativeLaunchButton", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
+             "1|SimCombat"], "missionstart: map loaded, leaving the drop-ship briefing"),
+}
+
+
+@pytest.mark.parametrize("tutorial", ["on", "off"])
+def test_tutorial_host(play, tutorial):
+    # A campaign started as a player starts one: the main menu's difficulty screen with the tutorial on or off, and
+    # its first mission won. On the Avenger the host hosts co-op, a guest joins, and the host enters the Power Core
+    # (with the tutorial, its next step: it completes the tutorial's first objective). The guest compares fingerprints
+    # on each batch ("in sync"), and a host that changes nothing after the join sends none.
+    steps, waited = NEW_GAME[tutorial]
     play(Scenario({
-        "A": ["2|@newgame tutorial", "2|@clickui difficultyLaunchButton", "2|@clickui narrativeLaunchButton",
-              "1|@waittactical", "1|@waittutorial", "1|SimCombat", "1|@waitstrategy", "30|@screens",
-              "1|@hostcoop {port}", "1|@waitconn 900", "1|@waitloaded 1", "3|@sendfp", "1|@histinfo", "1|@screens"],
+        "A": steps + ["1|@waitpostmission", "30|@screens", "1|@hostcoop {port}", "1|@waitconn 900", "1|@waitloaded 1",
+                      "2|@facility PowerCore", "5|@sendfp", "1|@histinfo", "1|@screens"],
         "B": GUEST + ["1|@waitfp", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, timeout=2400)).check({
-        "A": ["newgame: the difficulty screen at Veteran, tutorial on", "clickui difficultyLaunchButton",
-              "clickui narrativeLaunchButton", "waittutorial: the tutorial waits for the player",
-              "partner joined: player slot 1 (wanted", "mods match: sending the campaign history"],
+        "A": [f"newgame: the difficulty screen at Veteran, tutorial {tutorial}", waited,
+              "partner joined: player slot 1 (wanted", "mods match: sending the campaign history",
+              "facility PowerCore opened"],
         "B": ["the host gave us player slot 1", "entering Avenger as mirror", "in sync"],
     })
 

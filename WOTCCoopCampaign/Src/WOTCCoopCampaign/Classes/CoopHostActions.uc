@@ -78,11 +78,11 @@ static function bool SetPlayerCount(int Count)
 	return true;
 }
 
-// CoopJoin, host: a guest got player Slot. A slot at or above PlayerCount raises it to Slot + 1, so the Owner and squad
-// slot buttons offer that player; the squad slot owners stay as they are. Returns the frame, none when the campaign
-// counts Slot already. Not in a mission: there only the machine whose turn runs adds frames (the hand-overs' partial
-// histories build on them), so the guest's next hello on the Avenger counts the slot.
-static function XComGameState CountPlayer(int Slot)
+// CoopJoin, host: a new player got player Slot. A slot at or above PlayerCount raises it to Slot + 1, so the Owner and
+// squad slot buttons offer that player; the squad slot owners stay as they are. Not in a mission: there only the machine
+// whose turn runs adds frames (the hand-overs' partial histories build on them), so the guest's next hello on the
+// Avenger counts the slot.
+static function CountPlayer(int Slot)
 {
 	local XComGameState NewGameState;
 	local XComGameState_CoopCampaign Coop;
@@ -90,12 +90,11 @@ static function XComGameState CountPlayer(int Slot)
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
 	if (Coop == none || Slot < Coop.PlayerCount || class'CoopSession'.static.InTactical())
 	{
-		return none;
+		return;
 	}
 	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: player joined");
 	Coop = XComGameState_CoopCampaign(NewGameState.ModifyStateObject(class'XComGameState_CoopCampaign', Coop.ObjectID));
 	Coop.PlayerCount = Slot + 1;
 	`GAMERULES.SubmitGameState(NewGameState);
 	`log("players" @ Coop.PlayerCount @ "(player" @ Slot @ "joined)" @ Coop.Describe(),, 'CoopHost');
-	return NewGameState;
 }

@@ -99,8 +99,10 @@ def test_saveload(play):
 def test_loadscreen(play):
     # A player's way back into a campaign: the main menu's Load screen and its top entry, the newest save. A save's ID
     # is its file's position in SaveData's name order, so with "save_Save 1xx" beside "save_Save 9x" the highest ID
-    # names an older save; the screen sorts by time and loads the entry by its file name.
-    result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@quit"]},
+    # names an older save; the screen sorts by time and loads the entry by its file name. The screen's times have
+    # minutes only and it lists same-minute saves in any order: the save comes over 60 s after the game started, so no
+    # other save in the copy's SaveData shares its minute.
+    result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "61|@save", "1|@quit"]},
                            restart={"A": ["3|@loadscreen", "5|@loadscreenpick", "1|@waitstrategy", "1|@histinfo"]},
                            timeout=600))
     result.check({"A": ["loadscreen pick entry=0"]}, match={"A1": [r"save done slot=\d+ ok=true"]},
@@ -108,7 +110,7 @@ def test_loadscreen(play):
 
 
 TAGGED = re.compile(r"load screen: tagged (save_[^:\r\n]+): [^\r\n]*\| CO-OP . with ([^\r\n]+?) . Geoscape \|")
-PICKED = re.compile(r"loadscreen pick entry=0 id=\d+ file=([^\r\n]+)")
+PICKED = re.compile(r"loadscreen pick entry=\d+ id=\d+ file=([^\r\n]+)")
 GUEST_NAME = re.compile(r"CoopRoster: name of player 1: ([^\r\n]+)")
 SAVED = re.compile(r"save done slot=\d+ ok=true file=([^\r\n]+)")
 
@@ -118,8 +120,9 @@ def test_coopsave_tag(play):
     # co-op), clicks Host co-op (a dialog shows the address guests join at, @shot, and the host closes it), B joins,
     # and the host saves (2). It loads save 1 again (no co-op) and saves (3), loads save 2 (co-op; its server stays
     # open through the loads) and saves (4), then quits. Started again, the host opens the Load screen from the main
-    # menu: saves 2 and 4 carry the tag with B's player name, 1 and 3 none (@shot). The host loads save 4 from there
-    # and hosts again on the port set by @port; B rejoins.
+    # menu: saves 2 and 4 carry the tag with B's player name, 1 and 3 none (@shot). The host clicks save 4 there (the
+    # four saves share a minute, and the screen lists same-minute saves in any order) and hosts again on the port set
+    # by @port; B rejoins.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
               "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@loadsaved 1",
@@ -127,8 +130,8 @@ def test_coopsave_tag(play):
               "1|@quit"],
         "B": GUEST + ["1|@waitfp 900", "1|@histinfo"],
     }, restart={
-        "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick", "1|@waitstrategy", "1|@histinfo",
-              "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
+        "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick {saved}", "1|@waitstrategy",
+              "1|@histinfo", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {result.shots}")
     saves = [f.strip() for f in SAVED.findall(result.logs.get("A1", ""))]
@@ -536,6 +539,38 @@ def test_guestrestart(play):
         "C": ["slot wanted=2", "the host gave us player slot 2"],
     }, match={key: owners for key in ("B1", "C1", "B", "C")},
        also=[] if rejoined == [("2", "2"), ("1", "1")] else [f"A: joins after both left: {rejoined}, not player 2 then 1"])
+
+
+def test_guestrestart_displaced(play):
+    # Two players. Player 1's game dies, starts again and joins before the host has noticed the old game (over Steam that
+    # takes 50-65 s, over the internet 180 s). On one PC the host notices a game that dies at once, so B plays player 1's
+    # old game, which stays connected, and C plays the game started again: C asks for slot 1 (@remember), which B still
+    # holds, and gets slot 2. C is player 1, not a new player: the campaign keeps two players. B leaves; C goes to the
+    # main menu and joins again, asks for slot 2 (the slot it got) and gets slot 1 back, and keeps it for a mission (the
+    # host wins it on its first turn) and the return to the Avenger.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@waitloaded 2",
+              "1|@waitguests 0", "1|@waitguests 1"] + SQUAD
+             + ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
+                "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",
+                "1|@waitloadedsince 1", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittoast joined as Player 3", "1|@quit"],
+        "C": ["1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+              "1|@waittoast left the game", "1|@mainmenu", "10|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+              "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+    }, start_after={"C": ("B", "the host gave us player slot 1")}, apart=("B",), timeout=1200))
+    c = result.logs["C"]
+    given = re.findall(r"the host gave us player slot (\d)", c)
+    back = c.count("guest: reconnected, given player 1")
+    result.check({
+        "A": ["partner joined: player slot 2 (wanted 1)"],
+        "C": ["slot wanted=2"],
+    }, forbid={"A": ["players 3"]},
+       also=([] if given[:1] == ["2"] and len(given) >= 4 and set(given[1:]) == {"1"} else
+             [f"C: slots from the host {given}, not 2 (B held slot 1) and then only 1 (the join again, the mission "
+              "build and the return)"])
+       + ([] if back == 2 else [f"C: \"guest: reconnected, given player 1\" {back} times, not 2 (the mission build and "
+                                "the return)"]))
 
 
 def _last_ustate(text: str) -> list[str]:
