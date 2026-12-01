@@ -4,8 +4,8 @@
 //           (control of the Avenger), the button that asks for it ("Take control" on the host, whose request is
 //           forced) and the Chat button. While this player follows another one, both buttons hide: the follow bar
 //           (CoopFollowBar) has its own. The box is as wide as its text and buttons.
-//           Added to UIAvengerHUD by CoopEditGate; polls CoopSession twice a second and stays hidden while no
-//           partner is connected.
+//           Added to UIAvengerHUD by CoopEditGate; polls CoopSession twice a second, refreshes at once when the baton
+//           changes hands or a request is answered (RefreshAll), and stays hidden while no partner is connected.
 //---------------------------------------------------------------------------------------
 class CoopBatonPanel extends UIPanel;
 
@@ -160,6 +160,19 @@ simulated function Refresh()
 static function bool HiddenOver(UIScreenStack Stack)
 {
 	return class'CoopMissionLoading'.default.bActive || UIPauseMenu(class'CoopMissionLoading'.static.TopScreen(Stack)) != none;
+}
+
+// Every Control box shows the baton's state at once. CoopSession calls this when the state changes: the poll alone
+// changed the box up to half a second after the toast "You have control" and after the holder's prompt had closed
+// (run 20261201-112735-test_clips_control: "baton=mine" at 61.59, "control box: Control: you" at 62.05).
+static function RefreshAll()
+{
+	local CoopBatonPanel Panel;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopBatonPanel', Panel)
+	{
+		Panel.Refresh();
+	}
 }
 
 // Text, then the ask button and Chat when they show; the box ends after the last one.

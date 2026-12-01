@@ -216,6 +216,7 @@ static function SetBaton(bool bHolder)
 			RelayGuestBatches();
 		}
 	}
+	class'CoopBatonPanel'.static.RefreshAll();
 }
 
 // Host, 3-4 players: the objects of a guest's batches go to the guests in the next batch once that guest has given
@@ -1051,6 +1052,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			default.GrantUnacked = 0;
 		}
+	}
+	if (Left(Command, 9) == "CoopBaton")
+	{
+		class'CoopBatonPanel'.static.RefreshAll();    // a grant on its way, a queued, refused or busy request
 	}
 }
 
