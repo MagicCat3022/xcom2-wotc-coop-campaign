@@ -166,4 +166,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_PromptYesAfterTake')
 	Tests.Add(class'CoopTest_BusyEndsQueuedRequest')
 	Tests.Add(class'CoopTest_PassOnWaitsForHeldBatch')
+	Tests.Add(class'CoopTest_HolderStaysWhenGuestLeaves')
 }

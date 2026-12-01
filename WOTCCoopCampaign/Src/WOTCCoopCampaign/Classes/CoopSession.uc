@@ -124,6 +124,12 @@ function OnConnectionClosed(int ConnectionIdx)
 	{
 		return;
 	}
+	if (!default.bMirrorClient && class'CoopRole'.default.ConnectedSlots.Length > 1)
+	{
+		// 3-4 players: the other guests stay, with the batch for them; the roll call names who left (GuestsGone)
+		`log("connection closed: control waits for the roll call",, 'CoopCampaign');
+		return;
+	}
 	default.bGrantPending = false;
 	default.bGrantRequested = false;
 	default.bGrantAfterFlush = false;
@@ -189,25 +195,51 @@ static function SetBaton(bool bHolder)
 	}
 }
 
-// Host, 3-4 players: the objects of a guest's batches go to every guest in the next batch once that guest has given
-// control away (SetBaton, TryAcceptGrant). With one guest connected nobody else needs them.
+// Host, 3-4 players: the objects of a guest's batches go to the guests in the next batch once that guest has given
+// control away or left (SetBaton, TryAcceptGrant).
 static function RelayGuestBatches()
 {
 	local int ObjectID;
 
-	if (class'CoopRole'.default.ConnectedSlots.Length > 1)
+	foreach default.RelayObjects(ObjectID)
 	{
-		foreach default.RelayObjects(ObjectID)
+		if (default.BatchObjects.Find(ObjectID) == INDEX_NONE)
 		{
-			if (default.BatchObjects.Find(ObjectID) == INDEX_NONE)
-			{
-				default.BatchObjects.AddItem(ObjectID);
-			}
+			default.BatchObjects.AddItem(ObjectID);
 		}
-		`log("relaying" @ default.RelayObjects.Length @ "objects of a guest's batches to the guests",, 'CoopCampaign');
-		RescheduleFlush();
 	}
+	`log("relaying" @ default.RelayObjects.Length @ "objects of a guest's batches to the guests",, 'CoopCampaign');
+	RescheduleFlush();
 	default.RelayObjects.Length = 0;
+}
+
+// Host, 3-4 players: the roll call after a closed connection found the guests Gone (CoopRole.RollCallDone). The host
+// takes control back only when one of them held it or was getting it: while another guest holds it, the host stays out,
+// so that guest stays the only holder and its batches do not come back to it.
+static function GuestsGone(array<int> Gone)
+{
+	local array<byte> Params;
+
+	if (default.bHasBaton)
+	{
+		if (default.bGrantRequested && Gone.Find(default.RequestFromSlot) != INDEX_NONE)
+		{
+			default.bGrantRequested = false;
+		}
+		if (default.bGrantAfterFlush && Gone.Find(default.GrantAfterFlushTo) != INDEX_NONE)
+		{
+			default.bGrantAfterFlush = false;
+		}
+		return;
+	}
+	if (Gone.Find(default.HolderSlot) == INDEX_NONE && !(default.bPassOnGrant && Gone.Find(default.GrantTo) != INDEX_NONE))
+	{
+		return;
+	}
+	`log("baton: player" @ default.HolderSlot @ "had control and left; the host takes it back",, 'CoopCampaign');
+	default.bGrantPending = false;
+	SetBaton(true);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonTaken", Params);
 }
 
 // The baton is on its way: this machine asked for it, waits to take a grant, holds a grant back for a save or a held

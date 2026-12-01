@@ -362,6 +362,7 @@ static function RollCallDone()
 		}
 		class'CoopSteamJoin'.static.HostGuestGone(Slot);
 	}
+	class'CoopSession'.static.GuestsGone(Gone);
 	// first: a hello that waited for this roll call may get a gone guest's slot (RollCallEnded), and the history batch in
 	// flight would wait for that slot's answer to its mark, which the new guest sent before it had a slot (run
 	// 20261130-223642-test_guestrestart_silentholder: the transfer waited until the guest's watchdog reconnected)
