@@ -39,6 +39,7 @@ var config int JoiningConnections;   // host: of those, how many have no guest t
 var config int HoldSince;            // host: clock seconds since merges are held for a loading guest (0 = not holding)    // host, by slot: when a new player first showed as connected (its toast waits for the name)
 var config int RefusedSlot;          // host: a guest refused for its mods whose name has not come yet (0 = none)
 var config int RefusedAt;            // clock seconds of that refusal
+var config string RefusedDiff;       // the guest's comparison in that refusal (CoopModCheck.Compare)
 var config string TestName;         // test harness (@playername): this copy's name in place of the game's; it outlives
                                      // map changes, which give the player's PlayerReplicationInfo the Steam name again
 
@@ -157,17 +158,37 @@ static function Toast(string Text)
 	`log("toast:" @ Text,, 'CoopRoster');
 }
 
-// Host: CoopJoin refused the guest in Slot because its mods differ. The toast names the guest. A new guest sends its
-// name once it has a slot, about a second after the refusal (lab run 2026-11-30), so the toast then waits for it.
-static function JoinRefused(int Slot)
+// Host: CoopJoin refused the guest in Slot because its mods differ (Diff: the guest's comparison). The toast names the
+// guest. A new guest sends its name once it has a slot, about a second after the refusal (lab run 2026-11-30), so the
+// toast then waits for it.
+static function JoinRefused(int Slot, string Diff)
 {
 	if (Slot < default.PlayerNames.Length && default.PlayerNames[Slot] != "")
 	{
-		Toast(DisplayName(Slot) $ "'s mods differ: join refused");
+		Toast(RefusalText(Slot, Diff));
 		return;
 	}
 	default.RefusedSlot = Slot;
 	default.RefusedAt = class'CoopMissionLoading'.static.ClockSeconds();
+	default.RefusedDiff = Diff;
+}
+
+// The host's refusal toast: "Ann's mods differ: join refused", and when Ann runs another build of this mod, both builds,
+// Ann's first: "... (co-op mod version 1a2b3c4d, yours 5e6f7a8b)".
+static function string RefusalText(int Slot, string Diff)
+{
+	local array<string> HostHas, GuestHas;
+	local string Text, HostBuild, GuestBuild;
+
+	Text = DisplayName(Slot) $ "'s mods differ: join refused";
+	class'CoopJoin'.static.SplitDiff(Diff, HostHas, GuestHas);
+	HostBuild = class'CoopJoin'.static.TakeBuild(HostHas);
+	GuestBuild = class'CoopJoin'.static.TakeBuild(GuestHas);
+	if (HostBuild != "" || GuestBuild != "")
+	{
+		Text @= "(co-op mod version" @ GuestBuild $ ", yours" @ HostBuild $ ")";
+	}
+	return Text;
 }
 
 // CoopLink.Tick, every second, on every machine once a session is on.
@@ -422,7 +443,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			Now = class'CoopMissionLoading'.static.ClockSeconds();
 			if (Now - default.RefusedAt <= RESEND_SECONDS && Now >= default.RefusedAt)
 			{
-				Toast(DisplayName(Slot) $ "'s mods differ: join refused");
+				Toast(RefusalText(Slot, default.RefusedDiff));
 			}
 		}
 		return;

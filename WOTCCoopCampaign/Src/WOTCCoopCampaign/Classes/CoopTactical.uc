@@ -5,8 +5,8 @@
 //           their own with InitiativePriority = host group + guest slot, so the game runs
 //           host -> guest 1 -> guest 2 -> guest 3 -> aliens (only the group with initiative
 //           may act). Unowned soldiers stay with the host.
-//           Not proven yet: see the design doc, experiment 2. Off by default
-//           (XComCoopCampaign.ini, bSplitXComGroupAtStart).
+//           On by default (XComCoopCampaign.ini, bSplitXComGroupAtStart=true): the host splits the
+//           group only when guests were connected at launch.
 //---------------------------------------------------------------------------------------
 class CoopTactical extends Object config(CoopCampaign);
 

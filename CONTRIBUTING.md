@@ -216,6 +216,17 @@ The build compiles inside the SDK, so `build_mod.ps1` holds `<workspace>\locks\s
 and builds run one at a time. Script test runs and game starts hold the same lock (see the
 mutex note under [Tests](#tests-several-game-copies-on-one-pc)).
 
+Each build writes a build id into the package. `tools/build_id.ps1` prints it: 8 hex digits of a
+SHA-256 over the files in `WOTCCoopCampaign`, by path and content. The `.x2proj` stays out, because the
+package does not ship it. Line endings do not count: a checkout with CRLF and one with LF give the same
+id. Two builds of the same source get the same id; a change to any other file there gives a new one.
+`.scripts/build.ps1` writes the id into the SDK's copies of `CoopBuildInfo.uc`, the one it compiles and
+the one the package ships, for `build_mod.ps1` and ModBuddy alike. The repo's copy keeps `unstamped`, so
+a build changes no tracked file. The game logs the id at start (`CoopModCheck: build <id>`). The mod
+check refuses a partner whose id differs: the guest's dialog and the host's toast show both ids. Lab
+runs build through `build_mod.ps1` too; `coopkit` builds again when the mod's source or a build script
+changes.
+
 Build scripts: [X2ModBuildCommon](https://github.com/X2CommunityCore/X2ModBuildCommon)
 (MIT, in `.scripts/`). They need Windows PowerShell 5.1; `build_mod.ps1` starts them there.
 
@@ -229,6 +240,10 @@ gh release create v0.2.0 .build\release\WOTCCoopCampaign-v0.2.0.zip --prerelease
 `install.ps1` installs the newest release, pre-releases included, from the zip asset whose name starts with
 `WOTCCoopCampaign-`. The README's install command fetches `install.ps1` from `master`.
 `tests/offline/test_installer.py` runs it in Windows PowerShell 5.1 on a fake Steam library.
+
+A release carries the build id of the source it was built from (see [Build](#build)). Two releases
+built from different mod source get different ids, so their players cannot join each other; the mod
+check shows both ids.
 
 ## Tests: several game copies on one PC
 
