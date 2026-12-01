@@ -6,10 +6,12 @@
 //           which the guest used to see the main menu with one line of text. From the host's "CoopMissionBuilding"
 //           until the guest watches the mission, CoopLoadingScreen covers every screen with the mission's name and
 //           the step the guest is at. When the host leaves without such a launch (it quit, lost its game, or loads a
-//           save), the same screen tells the guest so while it reconnects (BeginHostLeft). A guest that joins from the
-//           main menu gets the same screen from the moment it confirms the host (BeginConnect) until the Avenger loads,
-//           with how much of the campaign has arrived. A join or a wait for a host that left has a button that stops
-//           it (CoopLink.GuestStop). The state lives in class defaults, which survive the map changes.
+//           save), the same screen tells the guest so while it reconnects (BeginHostLeft), and says when the host
+//           went to the main menu (CoopLeaving). A guest that joins from the main menu gets the same screen from the
+//           moment it confirms the host (BeginConnect) until the Avenger loads, with how much of the campaign has
+//           arrived. A join, a wait for a host that left, and a launch or a return after STOP_SECONDS have a button
+//           that stops it (CoopLink.GuestStop). The way back names the mission's result (CoopMissionReport). The
+//           state lives in class defaults, which survive the map changes.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
@@ -19,10 +21,12 @@ const STEP_JOINING = 2;    // the host took the guest back; the mission's data i
 const STEP_LOADING = 3;    // the guest loads the mission map
 const GIVE_UP_SECONDS = 1200;
 const NO_ANSWER_SECONDS = 20;    // a join's connection attempt this long without an answer: the screen says what to check
+const STOP_SECONDS = 120;        // a launch or a return this long: the screen offers Stop waiting (a host that crashed)
 
 var config bool bActive;
 var config bool bReturn;    // the way back to the Avenger after a mission ("CoopMissionReturning"), not a launch
 var config bool bHostLeft;  // the host left without a launch or a return (CoopLink.GuestLostHost)
+var config bool bHostAtMenu;    // that host said it went to the main menu (CoopLeaving)
 var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
 var config string MissionName;
 var config string JoinTarget; // what a join from the main menu connects to ("1.2.3.4:7778"), for its first step
@@ -77,8 +81,9 @@ static function Begin(string Name, optional bool bBackToAvenger)
 }
 
 // CoopLink.GuestLostHost: the connection closed with no launch or return announced. The guest reconnects by itself
-// (CoopLink.ReconnectSeconds); the host comes back once it loads a save or hosts again.
-static function BeginHostLeft()
+// (CoopLink.ReconnectSeconds); the host comes back once it loads a save or hosts again. bAtMenu: the host said it went
+// to the main menu (CoopLeaving).
+static function BeginHostLeft(optional bool bAtMenu)
 {
 	if (!class'CoopRoster'.static.GuestSide())
 	{
@@ -87,6 +92,7 @@ static function BeginHostLeft()
 	default.bActive = true;
 	default.bReturn = false;
 	default.bHostLeft = true;
+	default.bHostAtMenu = bAtMenu;
 	default.bJoin = false;
 	default.MissionName = "";
 	default.Step = STEP_BUILDING;
@@ -312,13 +318,15 @@ static function string Subtitle()
 	}
 	if (default.bHostLeft)
 	{
-		return "Waiting for the host to load the latest save";
+		return default.bHostAtMenu
+			? class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "went to the main menu"
+			: "Waiting for the host to load the latest save";
 	}
 	if (default.MissionName != "")
 	{
 		return default.MissionName;
 	}
-	return default.bReturn ? "Mission complete" : "Mission";
+	return default.bReturn ? class'CoopMissionReport'.static.ResultText() : "Mission";
 }
 
 // The line at the bottom: what happens next without the player.
@@ -330,7 +338,7 @@ static function string Hint()
 	}
 	if (default.bHostLeft)
 	{
-		return "You rejoin the game automatically.";
+		return default.bHostAtMenu ? "You rejoin when they load a save." : "You rejoin the game automatically.";
 	}
 	return default.bReturn ? "You rejoin the Avenger automatically." : "You join the mission automatically.";
 }
@@ -355,14 +363,20 @@ static function string NoAnswerLineAt(int Seconds)
 	return "No answer yet. Check the address, the port forward, or Tailscale.";
 }
 
-// The screen's button: it stops a join or the wait for a host that left (CoopLink.GuestStop); "" = no button.
+// The screen's button: it stops a join, the wait for a host that left, or a launch or a return that has taken
+// STOP_SECONDS (CoopLink.GuestStop); "" = no button.
 static function string StopLabel()
+{
+	return StopLabelAt(ElapsedSeconds());
+}
+
+static function string StopLabelAt(int Seconds)
 {
 	if (default.bJoin)
 	{
 		return "Cancel";
 	}
-	return default.bHostLeft ? "Stop waiting" : "";
+	return (default.bHostLeft || Seconds >= STOP_SECONDS) ? "Stop waiting" : "";
 }
 
 static function string StepText(int Which)

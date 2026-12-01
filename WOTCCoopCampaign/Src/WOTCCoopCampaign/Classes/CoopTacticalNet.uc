@@ -762,6 +762,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	if (Command == "CoopMissionReturning")
 	{
 		`log("the host is going back to the Avenger; the connection closes until it is there",, 'CoopHandoff');
+		class'CoopMissionReport'.static.Receive(RawParams);
 		class'CoopMissionLoading'.static.Begin("", true);
 		return;
 	}
