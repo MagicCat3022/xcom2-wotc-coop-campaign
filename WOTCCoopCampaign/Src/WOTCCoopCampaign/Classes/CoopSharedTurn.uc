@@ -282,6 +282,7 @@ static function GrantLocal()
 	default.GrantedAt = Now();
 	default.FramesAtGrant = Frames();
 	default.ReadySlots.RemoveItem(default.Holder);
+	default.bRequested = false;
 	`log("shared turn: token granted to player 0 (grant" @ default.Epoch $ ")",, 'CoopShared');
 	Broadcast();
 }

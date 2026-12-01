@@ -160,6 +160,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedReadyLeavesQueue')
 	Tests.Add(class'CoopTest_SharedGoneGuestLeavesTurn')
 	Tests.Add(class'CoopTest_SharedTurnWaitsForDroppedGuest')
+	Tests.Add(class'CoopTest_SharedHostAsksAgain')
 	Tests.Add(class'CoopTest_SoldierClickToastOnce')
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')
