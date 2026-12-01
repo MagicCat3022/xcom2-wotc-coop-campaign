@@ -52,6 +52,7 @@ var config string LeaseEnd;         // guest: why it returns the token
 // this machine
 var config bool bRequested;         // a request is on its way or queued
 var config bool bSeenQueued;        // guest: a "CoopTokenState" named this guest in the queue since its request
+var config bool bReady;             // this machine's player pressed End Turn and did not act or ask since
 var config int AskedShow;           // guest: the last "CoopShowQuery"
 var config int AnsweredShow;
 var config bool bLookOnly;          // watcher: the active-unit input is on for looking
@@ -93,6 +94,7 @@ static function Reset()
 	default.bLease = false;
 	default.bRequested = false;
 	default.bSeenQueued = false;
+	default.bReady = false;
 	default.AskedShow = 0;
 	default.AnsweredShow = 0;
 	default.bLookOnly = false;
@@ -262,6 +264,7 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.Queue.Length = 0;
 		EndLocalRequest("the turn began again");
 		default.ReadySlots.Length = 0;
+		default.bReady = false;
 		default.ShownMissing.Length = 0;
 		default.ReleasedSlot = NOBODY;
 		default.bEnding = false;
@@ -288,6 +291,7 @@ static function GrantLocal()
 	default.GrantedAt = Now();
 	default.FramesAtGrant = Frames();
 	default.bActed = false;
+	default.bReady = false;
 	default.ReadySlots.RemoveItem(default.Holder);
 	default.bRequested = false;
 	`log("shared turn: token granted to player 0 (grant" @ default.Epoch $ ")",, 'CoopShared');
@@ -338,6 +342,10 @@ static function HostStep(CoopTacticalRuleset R)
 		else if (default.bActed)
 		{
 			ReleaseLocal("acted");
+		}
+		else if (default.bReady)
+		{
+			ReleaseLocal("ready");
 		}
 		else if (!HasActions(default.Holder))
 		{
@@ -674,6 +682,10 @@ static function HolderTick(CoopTacticalRuleset R)
 	{
 		R.ReturnLease("acted");
 	}
+	else if (default.bReady)
+	{
+		R.ReturnLease("ready");
+	}
 	else if (!HasActions(class'CoopRole'.static.LocalSlot()))
 	{
 		R.ReturnLease("no soldier of this player can act");
@@ -814,6 +826,7 @@ static function RequestToken()
 	}
 	default.bRequested = true;
 	default.bSeenQueued = false;
+	default.bReady = false;
 	if (class'CoopRole'.static.IsHost())
 	{
 		if (!TakeRequest(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
@@ -846,16 +859,14 @@ static function EndLocalRequest(string Why)
 }
 
 // The End Turn button (CoopTacticalController.PerformEndTurn) in a shared turn: the player is ready, and asks for
-// nothing.
+// nothing. A holder gives the token back at its next decision point (HolderTick, HostStep).
 static function PressReady()
 {
-	local CoopTacticalRuleset R;
-
-	R = Rules();
 	if (default.bRequested || default.bPending)
 	{
 		Refused("this player is ready");
 	}
+	default.bReady = true;
 	if (class'CoopRole'.static.IsHost())
 	{
 		MarkReady(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
@@ -864,10 +875,6 @@ static function PressReady()
 	}
 	SendSlotCommand("CoopReady", class'CoopRole'.static.LocalSlot());
 	`log("ready sent by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
-	if (default.bLease && R != none && R.IsInState('TurnPhase_UnitActions'))
-	{
-		R.ReturnLease("ready");
-	}
 }
 
 // CoopTacticalRuleset.SharedTick on a machine that watches: the "CoopShown" answer (guest), and the look-only input.
@@ -1063,6 +1070,10 @@ static function TakeState(out array<byte> RawParams)
 	else if (default.bRequested && default.bSeenQueued && default.Holder != Me)
 	{
 		Refused("the host's queue no longer holds it");
+	}
+	if (!default.bTurnActive)
+	{
+		default.bReady = false;
 	}
 }
 
