@@ -27,8 +27,8 @@ var localized string m_strAnother;
 
 const PanelHeight = 40;
 const PanelY = 62;
-// from the screen's right edge: left of the comm link's portrait (Central, UI x 1777-1908 at 1920 wide, y 22-262),
-// which the box covered; the Host address button and the player panel keep the same edge
+// from the screen's right edge: left of the comm link's portrait (Central, UI x 1777-1908 at 1920 wide, y 22-262);
+// the Host address button and the player panel keep the same edge
 const EdgeGap = 165;
 const Pad = 10;
 const Gap = 8;
