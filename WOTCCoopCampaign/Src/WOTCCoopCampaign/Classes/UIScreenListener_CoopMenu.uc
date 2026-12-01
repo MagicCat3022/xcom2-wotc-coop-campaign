@@ -34,7 +34,9 @@ event OnInit(UIScreen Screen)
 		// the shell builds its bar again (UpdateMenu: UIFinalShell after a login or the challenge data) and drops
 		// every item it did not create
 		Shell.SetTimer(0.5f, true, nameof(KeepJoinItem), self);
-		AddStatus(Screen, 40, -70, true);
+		// above the menu's bar of buttons (its top at UI y -55 from the bottom), also when the news ticker lifts the bar
+		// 30 px (UIShell.SetTicker) and a gamepad's bumper icons sit 20 px above it
+		AddStatus(Screen, 40, -130, true);
 	}
 	else if (UIAvengerHUD(Screen) != none)
 	{
