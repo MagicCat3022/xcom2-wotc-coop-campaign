@@ -41,4 +41,6 @@ defaultproperties
 	Tests.Add(class'CoopTest_FollowResearchRollsUnmet')
 	Tests.Add(class'CoopTest_ReturnReportOwnSoldiers')
 	Tests.Add(class'CoopTest_ReturnReportBleedingOut')
+	Tests.Add(class'CoopTest_ReturnReportRankedUp')
+	Tests.Add(class'CoopTest_ReturnReportDiesWhenCaptured')
 }

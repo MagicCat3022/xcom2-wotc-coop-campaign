@@ -85,7 +85,7 @@ static function bool Run(string Cmd)
 	else if (Left(Cmd, 7) ~= "damage " || Left(Cmd, 9) ~= "addkills ")
 	{
 		// "@damage SPEC N": N damage to that unit, as the DamageUnit cheat does. "@addkills SPEC N": N more kills on
-		// that soldier's record (a soldier with the kills for the next rank is promoted after the mission)
+		// that soldier's record; "rankup=true": it has the kills for the next rank (CoopMissionReport.EarnsPromotion)
 		Args = SplitString(Mid(Cmd, InStr(Cmd, " ") + 1), " ", true);
 		if (Args.Length < 2)
 		{
@@ -149,7 +149,8 @@ static function AddKills(string Spec, int Kills)
 	Unit.KillCount += Kills;
 	`TACTICALRULES.SubmitGameState(NewGameState);
 	`log("addkills unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "kills=" $ int(Unit.KillCount)
-		@ "rankup=" $ class'CoopHarness'.static.BoolStr(Unit.CanRankUpSoldier()),, 'CoopTacSteps');
+		@ "rankedup=" $ class'CoopHarness'.static.BoolStr(Unit.bRankedUp)
+		@ "rankup=" $ class'CoopHarness'.static.BoolStr(class'CoopMissionReport'.static.EarnsPromotion(Unit)),, 'CoopTacSteps');
 }
 
 static function LogUnitsNow()

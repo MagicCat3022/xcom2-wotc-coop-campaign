@@ -79,13 +79,14 @@ static function array<byte> Build()
 
 // "killed", "captured", "promoted to Sergeant", "wounded", "promoted to Sergeant, wounded"; "" = no news. Wounded: the
 // soldier lost health in the mission (the strategy layer heals what it lost, XComGameState_Unit.EndTacticalHealthMod).
-// A soldier still bleeding out dies on the way back (XComGameStateContext_StrategyGameRule.SquadTacticalToStrategyTransfer)
-// unless the squad completed every objective (bSwept: X2TacticalGameRuleset.CleanupTacticalMission recovers it).
+// The way back (XComGameStateContext_StrategyGameRule.SquadTacticalToStrategyTransfer) kills a soldier still bleeding
+// out unless the squad completed every objective (bSwept: X2TacticalGameRuleset.CleanupTacticalMission recovers it),
+// and a captured soldier whose template dies when captured.
 static function string SoldierNews(XComGameState_Unit Unit, bool bSwept)
 {
 	local string News;
 
-	if (Unit.IsDead() || (Unit.bBleedingOut && !bSwept))
+	if (Unit.IsDead() || (Unit.bBleedingOut && !bSwept) || (Unit.bCaptured && Unit.GetMyTemplate().bDiesWhenCaptured))
 	{
 		return "killed";
 	}
@@ -93,7 +94,7 @@ static function string SoldierNews(XComGameState_Unit Unit, bool bSwept)
 	{
 		return "captured";
 	}
-	if (Unit.CanRankUpSoldier())
+	if (EarnsPromotion(Unit))
 	{
 		News = "promoted to" @ class'X2ExperienceConfig'.static.GetRankName(Unit.GetRank() + 1, Unit.GetSoldierClassTemplateName());
 	}
@@ -102,6 +103,20 @@ static function string SoldierNews(XComGameState_Unit Unit, bool bSwept)
 		News $= (News == "" ? "" : ", ") $ "wounded";
 	}
 	return News;
+}
+
+// XComGameState_Unit.CanRankUpSoldier without its bRankedUp check. The flag stays from the soldier's last promotion
+// (armory, class training, a reward soldier's rank) until CleanupTacticalMission clears it, after the report is built
+// and before the after-action promotes.
+static function bool EarnsPromotion(XComGameState_Unit Unit)
+{
+	local int Next;
+
+	Next = Unit.GetRank() + 1;
+	return Next < `GET_MAX_RANK && Unit.GetTotalNumKills() >= class'X2ExperienceConfig'.static.GetRequiredKills(Next)
+		&& (!class'X2ExperienceConfig'.default.bUseFullXpSystem || Unit.GetXPValue() >= class'X2ExperienceConfig'.static.GetRequiredXp(Next))
+		&& Unit.GetStatus() != eStatus_PsiTesting && Unit.GetStatus() != eStatus_Training
+		&& !Unit.GetSoldierClassTemplate().bBlockRankingUp;
 }
 
 // Guest, "CoopMissionReturning": the result and the lines on this guest's soldiers.
