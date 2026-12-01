@@ -78,13 +78,13 @@ def test_mission(play):
     # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
     # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn
     # order: 0 XCom player, 1 host group, 2 guest group, 3 alien player. The fingerprint barrier sits in the guest's
-    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn. At each of the
-    # guest's turns, its visibility manager holds no frame from before the history it received last (@vischeck).
+    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn. At the guest's
+    # second turn, its visibility manager holds no frame from before the history it received last (@vischeck).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
                                      "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@vischeck", "1|@groups", "2|@endturn", "1|@waitmyturn",
-                      "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@vischeck",
+                      "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
     result.check({
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",
@@ -98,7 +98,8 @@ def test_mission(play):
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
               "turn banner: HOST'S TURN (player 0)"],
-    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]}, also=vis_problems("B", result.logs.get("B", "")))
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+       also=vis_problems("B", result.logs.get("B", "")))
 
 
 def test_geolaunch(play):

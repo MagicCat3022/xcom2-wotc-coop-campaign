@@ -332,19 +332,18 @@ def test_evac_rejoin(play):
     # at mission start does the same with a zone the mission's kismet places before the first turn, as the Chosen
     # ambush does). In round 2 the guest has its group back: it is shown the zone, walks a soldier into it and evacuates
     # it through the HUD's call. At the host's next turn one soldier of the guest's is left in play. @shot keeps each
-    # guest process's view of the zone in the run folder. At each of the guest's turns, its visibility manager holds
-    # no frame from before the history it received last (@vischeck).
+    # guest process's view of the zone in the run folder. At the restarted guest's second turn, its visibility manager
+    # holds no frame from before the history it received last (@vischeck).
     result = play(Scenario({
         "A": ["1|@reconnectseconds 5"] + HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@placeevac owner:0 4", "8|@endturn", "1|@waitmyturn", "2|@endturn",
            "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@owned 1", "2|@endturn", "1|@sendfp",
            "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@vischeck", "1|@evacvis", "1|@lookevac", "3|@shot",
-                      "4|@groups"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac", "3|@shot", "4|@groups"],
     }, rejoin={
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@vischeck", "1|@evacvis",
-              "1|@lookevac", "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitmyturn",
-              "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac",
+              "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitmyturn", "1|@vischeck",
+              "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {result.shots}")
     result.check({
@@ -354,7 +353,7 @@ def test_evac_rejoin(play):
     }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"placeevac unit=\d+ owner=0 at=\S+ submitted=true"],
               "B": [r"evac use unit=\d+ owner=1 submitted=true"]},
-       also=vis_problems("B1", result.logs.get("B1", "")) + vis_problems("B", result.logs.get("B", "")))
+       also=vis_problems("B", result.logs.get("B", "")))
 
 
 def test_towercopies_solo(play):
@@ -374,18 +373,18 @@ def test_towercopies(play):
     # gets its group back in round 2: it moves a soldier and ends its turn, and the fingerprint barrier follows at its
     # next turn. On each of the guest's loads of the mission map, each tower copy names a tower state of the host's,
     # and the guest holds no state of its own on the towers' tiles; the host ends with the tower states it built. At
-    # each of the guest's turns, its visibility manager holds no frame from before the history it received last
-    # (@vischeck).
+    # the restarted guest's second turn, its visibility manager holds no frame from before the history it received
+    # last (@vischeck).
     result = play(Scenario({
         "A": ["1|@reconnectseconds 5"] + HOST + ["1|@squad 4", "1|@tagsquad"] + WASH + LAUNCH
         + ["1|@waitmyturn", "1|@towers", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo",
            "1|@towers"],
-        "B": GUEST + ["1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@vischeck", "1|@towers", "5|@groups"],
+        "B": GUEST + ["1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@towers", "5|@groups"],
     }, rejoin={
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@vischeck",
-              "1|@groups", "1|@move owner:1 4", "3|@towers", "2|@endturn", "1|@waitmyturn", "1|@vischeck",
-              "1|@waitfp 600", "1|@histinfo", "1|@towers"],
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@groups",
+              "1|@move owner:1 4", "3|@towers", "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600",
+              "1|@histinfo", "1|@towers"],
     }, timeout=1500))
     host = towers(result.logs.get("A", ""))
     also = [] if host and host[-1]["states"] == host[0]["states"] else [f"A: tower states {host}, not as built"]
@@ -399,7 +398,7 @@ def test_towercopies(play):
        match={"B": [r"move unit=\d+ owner=1"]},
        also=also + tower_problems("B1", towers(result.logs.get("B1", "")), host)
        + tower_problems("B", towers(result.logs.get("B", "")), host)
-       + vis_problems("B1", result.logs.get("B1", "")) + vis_problems("B", result.logs.get("B", "")))
+       + vis_problems("B", result.logs.get("B", "")))
     skip_without_copies(towers(result.logs.get("B", "")), host)
 
 

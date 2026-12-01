@@ -427,10 +427,11 @@ function RebuildVisibilityWhenIdle()
 }
 
 // InitialUpdate builds one frame from the history's current state. While this machine watches, that is the frame the
-// replay shows, so the replay steps through the received frames from it and shows no visibility ahead of them; the
-// replay sets the history's current index at each step (XComReplayMgr.StepReplayForward), and a re-read leaves it at
-// the last frame (run 20261130-195925-test_relay: "frames=976 shown=971 current=975"). On the frames it has,
-// InitialUpdate builds on the newest one and keeps its objects: Clear drops them first.
+// replay shows, so the replay steps through the received frames from it and shows no visibility ahead of them. The
+// replay sets the history's current index at each step (XComReplayMgr.StepReplayForward); the re-read of a partial
+// history leaves it at the last frame (run 20261130-195925-test_relay: "frames=976 shown=971 current=975"), and that of
+// a whole history at the sender's index (run 20261130-202202-test_relay_rejoin: "frames=474 shown=466 current=466").
+// On the frames it has, InitialUpdate builds on the newest one and keeps its objects: Clear drops them first.
 function RebuildVisibility()
 {
 	local int Started, Frames;
