@@ -117,11 +117,12 @@ at the top right of the Avenger. The campaign becomes a co-op campaign, and the 
   <figcaption>The <span class="ui">Host co-op</span> button at the top right of the Avenger.</figcaption>
 </figure>
 <p>The hosting dialog shows "Waiting for players" until somebody joins, then who joined. It has one line for each
-kind of address your friends can enter. <span class="ui">Copy address</span> puts the address on the clipboard.
-<span class="ui">Close</span> closes the dialog; the game keeps hosting. For one friend on Steam, see
-<a href="#steam">Steam invites</a>.</p>
+kind of address your friends can enter. <span class="ui">Copy same-network address</span> puts this PC's address on
+the clipboard and reads <span class="ui">Copied</span> for 2 seconds. When this PC's address is a Tailscale address,
+the button reads <span class="ui">Copy Tailscale address</span>. <span class="ui">Close</span> closes the dialog; the
+game keeps hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the buttons Copy address, Invite a Steam friend and Close">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the buttons Copy same-network address, Invite a Steam friend and Close">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. On the test PC the same-network address belongs to
   a virtual adapter, so its line also points to the Wi-Fi or Ethernet address.</figcaption>
 </figure>
@@ -236,10 +237,17 @@ forward, or Tailscale. For a join over Steam, the line says that the host may ne
 <h3>Mods do not match</h3>
 <p>When your mods differ from the host's, the host's game refuses the join. The dialog lists the mods that differ in
 two lists: <span class="ui">The host has, you lack:</span> and <span class="ui">You have, the host lacks:</span>, one
-mod per line. The host sees no dialog.</p>
+mod per line. Each list shows at most 10 mods, then "and N more". When the host runs another build of the co-op
+mod, a line above the lists names both builds: "Co-op mod versions differ. Yours: X. Host's: Y. Install the host's
+version."</p>
 <figure>
   <img src="img/mods-differ.png" width="1280" height="720" alt="The dialog Co-op: mods do not match, with the list of mods that differ">
   <figcaption>The guest has one mod the host lacks.</figcaption>
+</figure>
+<p>The host sees a toast with the guest's name: "Bob's mods differ: join refused".</p>
+<figure>
+  <img src="img/mods-refused.png" width="1280" height="720" alt="The host's Avenger with the toast: Bob's mods differ: join refused">
+  <figcaption>The host's toast for the refused join.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> install or turn off the listed mods, restart the game, and join again. The mod's repository
@@ -271,9 +279,10 @@ in Steam.</p>
 <h2 id="avenger">4. On the Avenger together</h2>
 
 <h3>Who is playing</h3>
-<p>The <span class="ui">CO-OP PLAYERS</span> panel lists every player: slot, Steam name, connection state, what the
-player does on the Avenger, and who has control. It shows on the Avenger, the Geoscape and the main menu, and hides
-while another screen is open. Toasts at the top say when a player joins, leaves or comes back.</p>
+<p>The <span class="ui">CO-OP PLAYERS</span> panel lists every player: a tag in the player's colour
+(<span class="ui">HOST</span>, <span class="ui">P2</span>...), the Steam name, the connection state, what the player
+does on the Avenger, and who has control. It shows on the Avenger, the Geoscape and the main menu, and hides while
+another screen is open. Toasts at the top say when a player joins, leaves or comes back.</p>
 <figure>
   <img src="img/players-shown.png" width="1280" height="720" alt="The guest's Avenger with the Control box, the Players (2) button and the CO-OP PLAYERS panel">
   <figcaption>The guest's Avenger right after the join.</figcaption>
@@ -407,9 +416,9 @@ input until you stop following: click <span class="ui">Stop following</span> on 
 dialog.</p>
 
 <h3>Chat</h3>
-<p>Click <span class="ui">Chat</span> in the Control box, type a line of up to 120 characters, and press Enter. A
-mission has no Chat button: press <kbd>H</kbd> to open the chat box there. Every player sees the line as
-"name: text" in the sender's colour.</p>
+<p>Click <span class="ui">Chat</span> in the Control box, type a line of up to 120 characters, and press Enter. In a
+mission, click <span class="ui">Chat (H)</span> at the bottom left, or press <kbd>H</kbd>. Every player sees the line
+as "name: text" in the sender's colour.</p>
 <figure>
   <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat input box">
   <figcaption>The host opens the chat box.</figcaption>
@@ -420,7 +429,8 @@ mission has no Chat button: press <kbd>H</kbd> to open the chat box there. Every
 </figure>
 <figure>
   <img src="img/chat-mission.png" width="1280" height="720" alt="The guest's mission with its chat line at the right">
-  <figcaption>In a mission, the guest pressed <kbd>H</kbd> and sent a line.</figcaption>
+  <figcaption>In a mission, the guest pressed <kbd>H</kbd> and sent a line. <span class="ui">Chat (H)</span> shows
+  above the soldier's name.</figcaption>
 </figure>
 
 <h3>Soldiers and owners</h3>
@@ -486,21 +496,26 @@ steps. Under this screen the guest's game goes through the main menu and joins t
 <p>Each player has a turn of their own: the host's soldiers move first, then each guest's soldiers, then the aliens.
 A banner at the top centre says whose turn it is. It sits under the game's <span class="ui">SQUAD CONCEALED</span>
 label. <span class="ui">YOUR TURN</span> shows for a few seconds when your turn starts. During another player's turn,
-the banner names that player, for example <span class="ui">PLAYER 2'S TURN</span>, and stays up while they
+the banner names that player, for example <span class="ui">BOB'S TURN</span>, and stays up while they
 play.</p>
 <figure>
   <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the YOUR TURN banner under the SQUAD CONCEALED label">
   <figcaption>The host's turn starts while the squad is concealed.</figcaption>
 </figure>
 <p>You select only your own soldiers. A tag next to each unit flag names the owner: HOST gold, P2 green, P3 pink,
-P4 orange.</p>
+P4 orange. A click on another player's soldier shows a toast that names the soldier's player and the player who
+moves it.</p>
+<figure>
+  <img src="img/soldier-click.png" width="1280" height="720" alt="The guest's mission with the toast: Ann's soldier: Ann moves it on their turn">
+  <figcaption>The guest clicked one of the host's soldiers.</figcaption>
+</figure>
 
 <h3>Watching another player</h3>
 <p>During another player's turn, a box under the banner says what that player does: the soldier they selected, a
 move they plan, or an ability they aim. For each ability they use, a second line shows the soldier and the ability
 for 4 seconds. Moves get no line. Their cursor shows on the map with their name.</p>
 <figure>
-  <img src="img/watch-feed.png" width="1280" height="720" alt="The host watches the guest's turn: the PLAYER 2'S TURN banner, the box with the guest's selected soldier and its Reload, the guest's cursor, and the guest's chat line">
+  <img src="img/watch-feed.png" width="1280" height="720" alt="The host watches the guest's turn: the BOB'S TURN banner, the box with the guest's selected soldier and its Reload, the guest's cursor, and the guest's chat line">
   <figcaption>The host watches the guest's turn. The guest selected a soldier and used Reload. The guest's chat
   line shows at the right.</figcaption>
 </figure>
@@ -508,7 +523,7 @@ for 4 seconds. Moves get no line. Their cursor shows on the map with their name.
 <h3>Pings</h3>
 <p>Alt + left click on a tile pings it. Every player sees the ping and its player for six seconds.</p>
 <figure>
-  <img src="img/ping.png" width="1280" height="720" alt="A ping on the map labelled Ping: Host">
+  <img src="img/ping.png" width="1280" height="720" alt="A ping on the map labelled Ping: Ann">
   <figcaption>The host's ping.</figcaption>
 </figure>
 
