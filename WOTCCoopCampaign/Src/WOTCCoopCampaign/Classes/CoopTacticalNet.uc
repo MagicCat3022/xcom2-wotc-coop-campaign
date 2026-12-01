@@ -717,12 +717,6 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			return;
 		}
-		// in a mission the guest holds the mission's history: a later send for a guest joining the mission does not wait
-		// for it
-		if (class'CoopLink'.default.bMissionRunning)
-		{
-			class'CoopDropWait'.static.NoteMissionAck(Slot);
-		}
 		// A guest outside the mission (one that rejoined and has not loaded the map yet) acknowledges every whole
 		// history this way, a relay too. Acks come in the order of the sends: the mission send that awaits this guest
 		// takes its ack first, a relay the next one.
@@ -733,6 +727,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 				ForwardPendingSwitch("relay acknowledged");
 			}
 			return;
+		}
+		if (default.MissionAckSlots.Find(Slot) != INDEX_NONE || default.MissionAckSlots.Find(-1) != INDEX_NONE)
+		{
+			// the guest holds the mission's history: a later send for a guest joining the mission does not wait for it
+			class'CoopDropWait'.static.NoteMissionAck(Slot);
 		}
 		if (TakeAck(default.MissionAckSlots, Slot))
 		{
