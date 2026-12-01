@@ -41,6 +41,12 @@ static function bool Run(string Cmd)
 		// the towers' tiles
 		LogTowers();
 	}
+	else if (Cmd ~= "vischeck")
+	{
+		// "@vischeck": the history indexes of the visibility manager's newest and oldest frames, the history's last
+		// index, and the objects the newest frame names which have no state at its index
+		LogVisibilityCheck();
+	}
 	else if (Left(Cmd, 4) ~= "hit ")
 	{
 		// "@hit SRC ABILITY SLOT N [contest:K]": SRC uses ABILITY on the N-th (from 0, by object ID) living soldier of
@@ -249,6 +255,43 @@ static function LogTowers()
 		}
 	}
 	`log("towers actors=" $ Tiles.Length @ "unbound=" $ Unbound @ "stale=" $ Stale @ "ids=" $ Ids @ "states=" $ States,, 'CoopTacSteps');
+}
+
+// The game reads the state of every object a visibility frame names, at that frame's index, and uses it without a null
+// check (X2GameRulesetVisibilityManager.GetAllViewersOfLocation, OnNewGameState): an object listed as missing ends the
+// game at its next lookup.
+static function LogVisibilityCheck()
+{
+	local XComGameStateHistory History;
+	local X2GameRulesetVisibilityManager VisMgr;
+	local VisibilityInfoFrame Frame, Oldest;
+	local GameRulesCache_VisibilityInfo Info;
+	local array<int> Seen;
+	local string Missing;
+	local int ID, i;
+
+	History = `XCOMHISTORY;
+	VisMgr = `TACTICALRULES.VisibilityMgr;
+	VisMgr.GetVisibilityInfoFrame(Frame);
+	VisMgr.GetVisibilityInfoFrame(Oldest, 0);    // no frame is at index 0: the manager returns its first frame
+	foreach Frame.VisibilityCache(Info)
+	{
+		for (i = 0; i < 2; i++)
+		{
+			ID = (i == 0) ? Info.SourceID : Info.TargetID;
+			if (Seen.Find(ID) != INDEX_NONE)
+			{
+				continue;
+			}
+			Seen.AddItem(ID);
+			if (History.GetGameStateForObjectID(ID, eReturnType_Reference, Frame.HistoryFrameIndex) == none)
+			{
+				Missing $= ((Missing != "") ? "," : "") $ ID;
+			}
+		}
+	}
+	`log("vischeck frame=" $ Frame.HistoryFrameIndex @ "oldest=" $ Oldest.HistoryFrameIndex
+		@ "latest=" $ (History.GetNumGameStates() - 1) @ "objects=" $ Seen.Length @ "missing=" $ Missing,, 'CoopTacSteps');
 }
 
 function ArmInterrupt(string Source, string Target)
