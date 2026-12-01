@@ -230,6 +230,24 @@ def test_mission(play):
            ([], [PING_LABEL, PING_MARKER, "shot: drawn CoopPingArrow", PING_ON_SCREEN, PING_OFF_SCREEN])]))
 
 
+def test_turn_out_of_actions(play):
+    # The host's two soldiers go on overwatch (@useability), which takes all their actions, so the game ends the
+    # host's turn by itself, with no End Turn. The guest's group is next, of the same XCom player: the game releases
+    # the host's soldiers as it shows the end of the host group's turn (X2Action_UpdateUI,
+    # XGPlayer.OnEndTurnVisualized), and the hand-over waits for the visualizer. While the host watches the guest's
+    # turn, none of its units is the active unit (@activeunits).
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@useability owner:0 Overwatch owner:0",
+           "2|@useability newest:owner:0 Overwatch newest:owner:0", "1|@waitwatching", "1|@activeunits",
+           "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@histinfo"],
+    }, apart=("B",), timeout=900))
+    result.check({
+        "A": ["handoff: switch sent, watching player 1", "active units: none"],
+    }, forbid={"A": ["useability failed", "submitted=false"]})
+
+
 STAMP = re.compile(r"^\[(\d+\.\d+)\]", re.M)
 MAP_SENT = "loading the host's mission as a watcher: open Plot_CoopMissingMap"
 MAP_FAILED = "mission loading: the mission map did not load:"

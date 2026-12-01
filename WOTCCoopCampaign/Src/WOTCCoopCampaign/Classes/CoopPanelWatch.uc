@@ -6,6 +6,8 @@
 //           of the HUD's soldier panel, weapon and perks are shown, and whether the objective list's own clip is
 //           shown and not faded out (an intro fade not yet run, CoopWatchHUD.EndFadeIns): "panels: watching=true
 //           soldier=false weapon=false perks=false objectives=true". A panel shown for a single frame gets its line.
+//           "@activeunits" logs the units whose visualizer is the active unit on this machine (XGUnit state 'Active',
+//           which a soldier's selection sets and its deactivation ends): "active units: 412" or "active units: none".
 //---------------------------------------------------------------------------------------
 class CoopPanelWatch extends Actor;
 
@@ -24,7 +26,27 @@ static function bool Run(string Cmd)
 		`log("panel watch begins:" @ Mid(Cmd, 11) @ "s",, 'CoopPanels');
 		return true;
 	}
+	if (Cmd ~= "activeunits")
+	{
+		LogActiveUnits();
+		return true;
+	}
 	return false;
+}
+
+static function LogActiveUnits()
+{
+	local XGUnit Unit;
+	local string Ids;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'XGUnit', Unit)
+	{
+		if (Unit.IsActiveUnit())
+		{
+			Ids $= (Ids == "" ? "" : ",") $ Unit.ObjectID;
+		}
+	}
+	`log("active units:" @ (Ids == "" ? "none" : Ids),, 'CoopPanels');
 }
 
 event Tick(float DeltaTime)
