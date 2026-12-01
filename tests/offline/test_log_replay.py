@@ -11,7 +11,7 @@ from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
-from tests.test_mission import vis_problems
+from tests.test_mission import cover_problems, vis_problems
 from tests.test_restart import tower_problems, towers
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import fp_parts, screen_lookup_warnings, split_parts
@@ -299,6 +299,30 @@ def test_visibility_frames_rebuilt_at_each_history_read_pass():
     # 1195, the frame B showed when its last history came; its newest frame 1212 is not the last index 1324, since the
     # frames after it changed no visibility. break: require the newest frame at the history's last index
     assert vis_problems("B", excerpt("vischeck-green-B.log")) == []
+
+
+def test_launch_screen_that_covers_every_frame_to_the_mission_passes():
+    # run 20261201-133023-test_mission: the guest's launch screen is up when it leaves the Avenger and in the first
+    # frame after each loading movie, until the mission map shows. break: count a loading movie as uncovered
+    assert cover_problems("B", excerpt("cover-green-B.log")) == []
+
+
+def test_main_menu_and_black_map_between_launch_and_mission_are_reported():
+    # run 20261201-133332-test_mission, with the launch screen shown only once the main menu settled and closed when
+    # the mission map began loading; the Avenger's frame before the screen's first drawn frame is not a gap. break:
+    # check the frames from the launch's begin instead of from the Avenger's last frame
+    assert cover_problems("B", excerpt("cover-red-B.log")) == [
+        "B: between the launch screen and the mission, the screen showed: none, UIFinalShell on top on XPACK_Shell_Intro",
+        "B: between the launch screen and the mission, the screen showed: none, UIFinalShell on top on XPACK_Shell_Intro",
+        "B: between the launch screen and the mission, the screen showed: black map on Plot_TUN_Sewer_Guerilla_02"]
+
+
+def test_avenger_left_without_the_launch_screen_is_reported():
+    # the covered launch, with the Avenger's frames after the launch's begin showing the Avenger itself: the guest
+    # left it without the launch screen. break: drop the check of the Avenger's last frame
+    log = excerpt("cover-green-B.log").replace("[0046.61] CoopCover: cover: loading screen on Avenger_Root",
+                                               "[0046.61] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root")
+    assert cover_problems("B", log) == ["B: the last frame on Avenger_Root showed: none, UIFacilityGrid on top"]
 
 
 # follow_problems (test_follow): follow-A.log and follow-B.log hold the lines the checks read from a run that kept

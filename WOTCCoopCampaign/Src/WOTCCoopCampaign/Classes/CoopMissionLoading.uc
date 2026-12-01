@@ -2,16 +2,17 @@
 //  FILE:    CoopMissionLoading.uc
 //  PURPOSE: Guest side of a mission launch, as something the player can see. When the host launches a mission it
 //           closes the connection while the mission is built (CoopLink explains why), the guest leaves the Avenger
-//           for the main menu, reconnects and loads the mission from there: half a minute to a few minutes in
-//           which the guest used to see the main menu with one line of text. From the host's "CoopMissionBuilding"
-//           until the guest watches the mission, CoopLoadingScreen covers every screen with the mission's name and
-//           the step the guest is at. When the host leaves without such a launch (it quit, lost its game, or loads a
-//           save), the same screen tells the guest so while it reconnects (BeginHostLeft), and says when the host
-//           went to the main menu (CoopLeaving). A guest that joins from the main menu gets the same screen from the
-//           moment it confirms the host (BeginConnect) until the Avenger loads, with how much of the campaign has
-//           arrived. A join, a wait for a host that left, and a launch or a return after STOP_SECONDS have a button
-//           that stops it (CoopLink.GuestStop). The way back names the mission's result (CoopMissionReport). The
-//           state lives in class defaults, which survive the map changes.
+//           for the main menu, reconnects and loads the mission from there: half a minute to a few minutes. From
+//           the host's "CoopMissionBuilding" until the mission map shows (CoopTacticalRuleset ends the game's load),
+//           CoopLoadingScreen covers every screen with the mission's name and the step the guest is at, the main
+//           menu on the way and the mission map's black screen after its loading movie included. When the host
+//           leaves without such a launch (it quit, lost its game, or loads a save), the same screen tells the guest
+//           so while it reconnects (BeginHostLeft), and says when the host went to the main menu (CoopLeaving). A
+//           guest that joins from the main menu gets the same screen from the moment it confirms the host
+//           (BeginConnect) until the Avenger loads or, in a running mission, until the mission map shows, with how
+//           much of the campaign has arrived. A join, a wait for a host that left, and a launch or a return after
+//           STOP_SECONDS have a button that stops it (CoopLink.GuestStop). The way back names the mission's result
+//           (CoopMissionReport). The state lives in class defaults, which survive the map changes.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
@@ -227,18 +228,22 @@ static function End(string Why)
 	}
 }
 
-// The overlay on this map (UIScreenListener_CoopLoading calls this for every new screen): loaded once per map
-// into the 2D movie, as CoopHUDScreen is, not pushed on the screen stack. Pushed on the stack it never showed in
+// The overlay on this map (CoopLinkTimer calls this every frame): loaded once per map into the modal movie, or the 2D
+// movie without one, as CoopHUDScreen is, not pushed on the screen stack. Pushed on the stack it never showed in
 // the screenshots (loadshow 2026-11-18: neither on the Avenger nor on the main menu, while CoopHUDScreen, loaded
-// this way, did), and a screen of ours on the stack kept a mission map's loading screen up for minutes. Not on a
-// mission map: the game's own loading screen covers the map load there.
+// this way, did), and a screen of ours on the stack kept a mission map's loading screen up for minutes. It loads
+// while the map's loading movie still plays, so it is up in the movie's last frame. On a mission map only in the last
+// step (a launch, a join of a running mission, or a wait for a host that left and loaded a mission): once the game's
+// load work is done (IsPresentationLayerReady), the game stops its loading movie and keeps the map black for 4 s
+// (X2TacticalGameRuleset.LoadTacticalGame), which the overlay covers.
 static function Show()
 {
+	local XComPlayerController PC;
 	local XComPresentationLayerBase Pres;
 	local CoopLoadingScreen Overlay;
 	local UIMovie Movie;
 
-	if (!default.bActive || class'CoopSession'.static.InTactical())
+	if (!default.bActive || (class'CoopSession'.static.InTactical() && default.Step != STEP_LOADING))
 	{
 		return;
 	}
@@ -247,17 +252,11 @@ static function Show()
 		End("gave up after" @ GIVE_UP_SECONDS @ "s");
 		return;
 	}
-	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
+	PC = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	Pres = PC != none ? PC.Pres : none;
 	// not before the presentation layer is ready: a screen loaded earlier never shows (the game's own red screens
-	// wait for this too, XComPresentationLayerBase.UIRedScreen); CoopLink's timer calls again every second
+	// wait for this too, XComPresentationLayerBase.UIRedScreen)
 	if (Pres == none || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited || !Pres.IsPresentationLayerReady())
-	{
-		return;
-	}
-	// nor while the map's loading movie still plays, nor in its first seconds: loaded within a second of the main
-	// menu's load (the movie "1080_LoadingScreen_XCOM_3" still on), it never showed; loaded later on the same main
-	// menu (overlaytest 2026-11-19) it did
-	if (!MapSettled())
 	{
 		return;
 	}
@@ -334,7 +333,8 @@ static function string Hint()
 {
 	if (default.bJoin)
 	{
-		return "You enter the Avenger automatically.";
+		return class'CoopTactical'.default.bEnterMissionWatching
+			? "You join the mission automatically." : "You enter the Avenger automatically.";
 	}
 	if (default.bHostLeft)
 	{
@@ -364,10 +364,11 @@ static function string NoAnswerLineAt(int Seconds)
 }
 
 // The screen's button: it stops a join, the wait for a host that left, or a launch or a return that has taken
-// STOP_SECONDS (CoopLink.GuestStop); "" = no button.
+// STOP_SECONDS (CoopLink.GuestStop); "" = no button. None on a mission map: the overlay is up there for the last
+// seconds of the load, and a stop there leaves the guest in the mission without a connection.
 static function string StopLabel()
 {
-	return StopLabelAt(ElapsedSeconds());
+	return class'CoopSession'.static.InTactical() ? "" : StopLabelAt(ElapsedSeconds());
 }
 
 static function string StopLabelAt(int Seconds)
@@ -390,7 +391,7 @@ static function string StepText(int Which)
 		case STEP_JOINING:
 			return "Receiving the campaign";
 		case STEP_LOADING:
-			return "Loading the Avenger";
+			return class'CoopTactical'.default.bEnterMissionWatching ? "Loading the mission map" : "Loading the Avenger";
 		}
 		return "";
 	}

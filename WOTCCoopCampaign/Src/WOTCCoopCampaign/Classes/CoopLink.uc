@@ -518,7 +518,9 @@ static function GuestLostHost(int Slot)
 	}
 	default.bReconnecting = true;
 	default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
-	if (!class'CoopMissionLoading'.default.bActive)
+	// a launch in its last step has its connection back (CoopTacticalNet.LoadMissionAsWatcher): a close now is the host
+	// leaving, not the mission build
+	if (!class'CoopMissionLoading'.default.bActive || class'CoopMissionLoading'.default.Step == class'CoopMissionLoading'.const.STEP_LOADING)
 	{
 		if (HostKind != class'CoopLeaving'.const.KIND_MENU)
 		{
@@ -638,7 +640,6 @@ static function Tick()
 	{
 		class'CoopHUDScreen'.static.Ensure();
 	}
-	class'CoopMissionLoading'.static.Show();
 	class'CoopMissionLoading'.static.CheckLoadOverdue();
 	class'CoopModCheck'.static.SendHeldAnswer();
 	if (default.NoAnswerText != "" && ShowDialog("Co-op: no answer from the host", default.NoAnswerText))

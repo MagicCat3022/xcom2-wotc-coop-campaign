@@ -1,7 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopLinkTimer.uc
 //  PURPOSE: Runs CoopLink.Tick and SweepNotices every second while CoopLink needs it (from the
-//           first host or join on). One per map; a map change destroys it, Ensure spawns a new one.
+//           first host or join on), and CoopMissionLoading.Show every frame. One per map; a map change destroys
+//           it, Ensure spawns a new one.
 //---------------------------------------------------------------------------------------
 class CoopLinkTimer extends Actor;
 
@@ -27,6 +28,12 @@ function Fire()
 	{
 		Destroy();
 	}
+}
+
+// the guest's loading screen goes up in the first frame it can, under the map's loading movie
+event Tick(float DeltaTime)
+{
+	class'CoopMissionLoading'.static.Show();
 }
 
 defaultproperties

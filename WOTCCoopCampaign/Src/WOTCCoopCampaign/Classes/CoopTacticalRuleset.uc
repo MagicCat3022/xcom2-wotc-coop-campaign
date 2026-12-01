@@ -458,6 +458,14 @@ simulated state LoadTacticalGame
 		BindMapActors("loading the map");
 		super.CreateMapActorGameStates();
 	}
+
+	// The load's last step clears the camera's black fade (the map shows) and moves on: a guest's loading screen
+	// (CoopMissionLoading) covered the map until then.
+	simulated event EndState(name NextStateName)
+	{
+		super.EndState(NextStateName);
+		class'CoopMissionLoading'.static.End("the mission map shows");
+	}
 }
 
 simulated state TurnPhase_UnitActions
@@ -813,7 +821,6 @@ simulated state PerformingReplay
 			Replay.StartReplay(Frame);
 			Replay.GotoState('PlayingReplay');
 			`log("watching from frame" @ Frame,, 'CoopHandoff');
-			class'CoopMissionLoading'.static.End("watching the mission");
 			// the host hands this guest a turn only from now on (CoopDropWait.IsReady)
 			if (class'CoopRole'.static.IsGuest())
 			{

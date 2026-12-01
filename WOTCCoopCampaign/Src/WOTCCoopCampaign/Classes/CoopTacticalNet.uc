@@ -856,8 +856,8 @@ static function LoadMissionAsWatcher()
 		return;
 	}
 	class'CoopTactical'.default.bEnterMissionWatching = true;
+	// the loading screen stays up until the mission map shows (CoopTacticalRuleset)
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_LOADING, "loading the map");
-	class'CoopMissionLoading'.static.End("the game's loading screen takes over");
 	class'CoopRoster'.static.GuestLoading(true);
 	ClearShellLiveDelegates();    // a guest that started the game and joined from the main menu travels from the shell
 	`log("loading the host's mission as a watcher:" @ BattleData.m_strMapCommand,, 'CoopHandoff');

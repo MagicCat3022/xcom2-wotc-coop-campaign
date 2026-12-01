@@ -37,6 +37,11 @@ VISCHECK = re.compile(r"vischeck frame=(-?\d+) oldest=(-?\d+) latest=(-?\d+) obj
 HISTORY_READ = re.compile(
     r"(?:partial history received|full history received during the mission)\D*frames=(\d+) shown=(-?\d+)")
 ENTERED = "entering the mission as a watcher"
+# a guest's launch screen for a mission launch (not a join, a host that left or the way back), and what its screen
+# shows in a frame (@coverwatch)
+LAUNCH_BEGIN = re.compile(r"CoopLoading: mission loading: begin (?!\()")
+COVER = re.compile(r"CoopCover: cover: (.+) on (\S+)")
+COVERED = ("movie", "loading screen")
 # each copy's player name (@playername): lab copies share one Steam name
 NAMES = {"A": "Ann", "B": "Bob"}
 NAME_STEP = {tag: f"1|@playername {name}" for tag, name in NAMES.items()}
@@ -99,6 +104,29 @@ def click_problems(text: str) -> list[str]:
     return found + ([] if count == 1 else [f"B: {count} click toasts, not 1"])
 
 
+def cover_problems(key: str, text: str) -> list[str]:
+    """After the launch's "mission loading: begin", the launch screen is up in the last frame of the map the launch
+    began on (the Avenger, where the screen's own first frames come after the begin), and from that map's change to
+    the first frame of the mission map ("cover: mission view") a full-screen movie or the launch screen covers each
+    frame (@coverwatch): the guest sees neither the main menu nor the mission map's black screen."""
+    begin = LAUNCH_BEGIN.search(text)
+    if not begin:
+        return [f"{key}: no launch screen began"]
+    frames = [(m[1], m[2]) for m in COVER.finditer(text, begin.end())]
+    left = next((n for n, (what, _) in enumerate(frames) if what == "movie"), None)
+    if left is None:
+        return [f"{key}: no map change followed the launch"]
+    if left == 0:
+        return [f"{key}: no frame between the launch and the next map's loading movie"]
+    end = next((n for n, (what, _) in enumerate(frames) if what == "mission view"), None)
+    if end is None:
+        return [f"{key}: the mission map never showed"]
+    found = [] if frames[left - 1][0] == "loading screen" else \
+        [f"{key}: the last frame on {frames[left - 1][1]} showed: {frames[left - 1][0]}"]
+    return found + [f"{key}: between the launch screen and the mission, the screen showed: {what} on {where}"
+                    for what, where in frames[left:end] if what not in COVERED]
+
+
 def test_mission(play):
     # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
     # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn
@@ -109,13 +137,15 @@ def test_mission(play):
     # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
     # pings and chats with the mission's Chat button; the host sees Bob's ping and line. The guest's ping label shows
     # a second after the ping and is gone 9 s after it: a ping lasts 6 s. The guest's shot before the ping closes the
-    # red screens of the mission's first turn, so its shots after the ping are taken at once.
+    # red screens of the mission's first turn, so its shots after the ping are taken at once. From the launch screen
+    # to the mission map, the guest's screen shows only that screen or the game's loading movies (@coverwatch).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
         + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0", "1|@cyclesoldier owner:0",
+        + ["1|@coverwatch 900", "1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0",
+           "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
            "1|@clicksoldier owner:0", "1|@shot", "1|CoopPing", "1|@shot", "1|@clickui CoopMissionChat",
            f"1|@inputaccept {CHAT}", "6|@shot",
@@ -135,6 +165,7 @@ def test_mission(play):
               "turn banner: ANN'S TURN (player 0)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
+       + cover_problems("B", result.logs.get("B", ""))
        + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [])])
        + shot_problems("B", result.logs.get("B", ""), [([], []), ([re.escape(PING_LABEL)], []), ([], [PING_LABEL])]))
 

@@ -10,6 +10,8 @@
 //           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake (OnFillMouse).
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
+//           It shows whole in its first frame, with no fade-in: on a mission map the game's loading movie can end
+//           0.2 s after the screen loads under it, and the screen comes again on each map of the way.
 //---------------------------------------------------------------------------------------
 class CoopLoadingScreen extends UIScreen;
 
@@ -36,7 +38,9 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 {
 	super.InitScreen(InitController, InitMovie, InitName);
 
-	Fill = Spawn(class'UIPanel', self).InitPanel('CoopLoadingFill', class'UIUtilities_Controls'.const.MC_GenericPixel);
+	Fill = Spawn(class'UIPanel', self);
+	Fill.bAnimateOnInit = false;
+	Fill.InitPanel('CoopLoadingFill', class'UIUtilities_Controls'.const.MC_GenericPixel);
 	Fill.SetPosition(0, 0);
 	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
 	Fill.SetColor("000000");
@@ -44,6 +48,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.ProcessMouseEvents(OnFillMouse);    // takes the clicks (the menu under it is not for now); does not hide
 
 	BG = Spawn(class'UIBGBox', self);
+	BG.bAnimateOnInit = false;
 	BG.InitBG('CoopLoadingBox', BOX_X, BOX_Y, BOX_W, BOX_H, eUIState_Normal);
 
 	Title = AddText('CoopLoadingTitle', 30);
@@ -55,6 +60,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Hint = AddText('CoopLoadingHint', 386);
 
 	StopButton = Spawn(class'UIButton', self);
+	StopButton.bAnimateOnInit = false;
 	StopButton.SetResizeToText(false);
 	StopButton.InitButton('CoopLoadingStop', "", OnStopClicked);
 	StopButton.SetWidth(STOP_W);
@@ -63,7 +69,9 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
-	`log("loading screen up: step" @ class'CoopMissionLoading'.default.Step,, 'CoopLoading');
+	`log("loading screen up: step" @ class'CoopMissionLoading'.default.Step $ ":"
+		@ class'CoopMissionLoading'.static.StepText(class'CoopMissionLoading'.default.Step) @ "/"
+		@ class'CoopMissionLoading'.static.Hint(),, 'CoopLoading');
 }
 
 simulated function UIText AddText(name TextName, float Y)
@@ -71,6 +79,7 @@ simulated function UIText AddText(name TextName, float Y)
 	local UIText T;
 
 	T = Spawn(class'UIText', self);
+	T.bAnimateOnInit = false;
 	T.InitText(TextName, "");
 	T.SetPosition(BOX_X, BOX_Y + Y);
 	T.SetWidth(BOX_W);
@@ -189,7 +198,7 @@ simulated function Refresh()
 		LastStep = Step;
 		StepSeenAt = Tick;
 	}
-	// after the screen's fade-in (3 s) and a second on the step
+	// after the screen's first 3 s and a second on the step
 	if (class'CoopMissionLoading'.default.bLoadingTestShots && Step != ShotStep && Tick >= 6 && Tick - StepSeenAt >= 2)
 	{
 		ShotStep = Step;
@@ -231,6 +240,7 @@ simulated function StopNow()
 defaultproperties
 {
 	InputState = eInputState_None;
+	bAnimateOnInit = false;
 	bHideOnLoseFocus = false;
 	// the main menu after a guest leaves the Avenger plays the shell's intro cinematic: the stack is in cinematic
 	// mode and every screen without this hides (UIScreen.Show); the game's red screens set it too

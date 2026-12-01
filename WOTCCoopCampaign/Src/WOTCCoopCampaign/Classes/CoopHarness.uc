@@ -82,6 +82,7 @@ event PostBeginPlay()
 		class'CoopCutsceneSkip'.static.EnsureSpawned(self);
 	}
 	class'CoopFilm'.static.Resume(self);
+	class'CoopCoverWatch'.static.Resume(self);
 }
 
 function float WallSeconds()

@@ -230,7 +230,8 @@ def test_dropwait_rejoin(play):
     # still loads it (@shot each). Only once the guest has loaded the mission and watches it does the host hand it the
     # same turn again: its units stand where they stood at the hand-over, with the same health and action points
     # (@unitsnow before the move in the first process and at the restarted turn's start), and the move made before
-    # the kill is gone.
+    # the kill is gone. The restarted guest's join screen, still up on the mission map until it shows, names the
+    # mission map, not the Avenger.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitbanner selected",
                                      "0.5|@shot", "1|@waittoast dropped. Their turn starts again", "1|@shot",
@@ -275,7 +276,8 @@ def test_dropwait_rejoin(play):
               "player 1 is back: its turn starts again from the hand-over; switch sent again for initiative",
               "shot: drawn CoopTakeOverButton on CoopHUDScreen: Take over now"],
         "B": ["told the host: watching the mission", "switch turn received: taking over initiative",
-              "toast shown: You dropped. Your turn starts again."],
+              "toast shown: You dropped. Your turn starts again.",
+              "loading screen up: step 3: Loading the mission map / You join the mission automatically."],
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: .+'S TURN",
