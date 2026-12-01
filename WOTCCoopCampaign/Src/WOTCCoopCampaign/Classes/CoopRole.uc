@@ -24,9 +24,12 @@ var config int AssignedSlot;        // guest: slot the host gave us (0 = none ye
 var config array<int> ConnectedSlots;    // host: guest slots connected now
 var config array<int> ConnectionSlots;   // host: guest slot per network connection index (-1 = none; unused since the roll call)
 var config float RollCallSeconds;        // host: how long guests have to answer a roll call
+var config float RollCallLoadSeconds;    // host: how long a roll call waits for a guest that loads a map, from its load's start
 var config int RollToken;                // host: the roll call running (0 = none)
 var config array<int> RollReplies;
-var config float RollUntil;
+var config array<int> ClosedSlots;      // host: slots whose own connection closed while the roll call runs (ConnectionClosed)
+var config float RollUntil;              // host: wall clock (CoopMissionLoading.ClockSeconds) at which the roll call's time is up
+var config bool bIgnoreRollCalls;       // guest, tests (@ignorerollcalls): no answer to roll calls and no connection attempt, as a game that hangs
 var config array<int> LoginTicks;        // host: by engine connection index, host ticks since the engine accepted it
 
 static function int LocalSlot()
@@ -79,7 +82,8 @@ static function int FreeGuestSlot()
 // from 2026-11-27 on, most from port 3478, STUN's (20261127-195541-test_guestrestart, 20261129-200533-
 // test_lategame_soak). A joining game logs in (NMT_Login), and the engine writes the name it sent into the
 // connection's entry right before it calls the PlayerJoined delegates (XCom2.exe +0xdf0d57); the entry is empty
-// until then. Commands carry no connection index, so this name is the only mark of a player's connection.
+// until then. Commands carry no connection index, so this name and the join nonce a guest sends as its sync point
+// (CoopJoin, the entry's CurrentSyncPoint) are the only marks of a player's connection.
 // The connection delegates see the entry of a closing connection (the engine removes it after them).
 static function bool IsStranger(int ConnectionIdx)
 {
@@ -125,6 +129,35 @@ static function ConnectionGone(int ConnectionIdx)
 	}
 }
 
+// Host: closes the connection at Idx as the engine does: the connection delegates for its entry, then the entry
+// leaves the list. When the engine closes it later (its time-out), it finds no entry and calls no delegate
+// (DropStrangers).
+static function CloseConnection(int Idx)
+{
+	local XComGameStateNetworkManager NetMgr;
+	local CoopRole Role;
+
+	NetMgr = `XCOMNETMANAGER;
+	Role = new class'CoopRole';
+	Role.NotifyClosed(NetMgr, Idx);
+	NetMgr.Connections.Remove(Idx, 1);
+}
+
+// The network manager's connection delegates for entry Idx (a static function cannot call a delegate).
+function NotifyClosed(XComGameStateNetworkManager NetMgr, int Idx)
+{
+	local delegate<XComGameStateNetworkManager.OnNotifyConnectionClosed> Closed;
+	local array<delegate<XComGameStateNetworkManager.OnNotifyConnectionClosed> > Delegates;
+	local int i;
+
+	Delegates = NetMgr.NotifyConnectionClosedDelegates;
+	for (i = 0; i < Delegates.Length; i++)
+	{
+		Closed = Delegates[i];
+		Closed(Idx);
+	}
+}
+
 // CoopLink.Tick, host: a connection that has not logged in LOGIN_SECONDS ticks after its accept leaves the network
 // manager's list. The engine sends histories, merges and commands only to the connections in that list, and it calls
 // the connection delegates only for them: when it closes this one (its idle time-out, InitialConnectTimeout), it finds
@@ -151,11 +184,22 @@ static function DropStrangers()
 	}
 }
 
+// Host: a game has slot Slot. Its loads have not begun: a flag and a start left by the slot's earlier game (a game that
+// quit while it loaded a map keeps them) would end the roll call's wait for this game's first load (Tick) too soon.
 static function SlotConnected(int Slot, int ConnectionIdx)
 {
 	if (default.ConnectedSlots.Find(Slot) == INDEX_NONE)
 	{
 		default.ConnectedSlots.AddItem(Slot);
+	}
+	default.ClosedSlots.RemoveItem(Slot);
+	if (Slot < class'CoopRoster'.default.LoadingFlags.Length)
+	{
+		class'CoopRoster'.default.LoadingFlags[Slot] = 0;
+	}
+	if (Slot < class'CoopRoster'.default.LoadingSince.Length)
+	{
+		class'CoopRoster'.default.LoadingSince[Slot] = 0;
 	}
 	class'CoopDropWait'.static.SlotJoined(Slot);
 	if (ConnectionIdx >= 0)
@@ -168,19 +212,27 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 	}
 }
 
-// Host: a connection closed. The host cannot tell which guest it was (commands carry no connection), so
-// it asks the others (RollCall).
-static function ConnectionClosed(int ConnectionIdx)
+// Host: a connection closed; Slot is the slot of the hello whose nonce the closed entry holds as its mark
+// (CoopJoin.OnConnectionClosed), -1 when no hello's. Commands carry no connection, so the host asks the guests
+// (RollCall). The guest of Slot cannot answer, so the roll call does not wait for its load (Tick).
+static function ConnectionClosed(int ConnectionIdx, int Slot)
 {
 	if (RollCall())
 	{
+		if (Slot > 0 && default.ConnectedSlots.Find(Slot) != INDEX_NONE && default.ClosedSlots.Find(Slot) == INDEX_NONE)
+		{
+			default.ClosedSlots.AddItem(Slot);
+			`log("a connection closed: roll call" @ default.RollToken $ "; it was player" @ Slot $ "'s, which gets no wait for a load",, 'CoopRole');
+			return;
+		}
 		`log("a connection closed: roll call" @ default.RollToken,, 'CoopRole');
 	}
 }
 
 // Host: "CoopRollCall"(token); each guest answers "CoopHere"(token, slot); a slot that did not answer within
-// RollCallSeconds is gone (CoopLink.Tick -> RollCallDone). Callers: a closed connection, a guest's closed Steam
-// session (CoopSteamJoin.HostTick). False when no guest is connected.
+// RollCallSeconds is gone (Tick -> RollCallDone). Callers: a closed connection, a guest's closed Steam
+// session (CoopSteamJoin.HostTick), a hello that claims a slot a connected guest holds (CoopJoin.WaitForRollCall).
+// False when no guest is connected.
 static function bool RollCall()
 {
 	local array<byte> Params;
@@ -191,7 +243,7 @@ static function bool RollCall()
 	}
 	default.RollToken = 1 + Rand(1000000);
 	default.RollReplies.Length = 0;
-	default.RollUntil = class'CoopLink'.static.Now() + default.RollCallSeconds;
+	default.RollUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.RollCallSeconds;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.RollToken, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopRollCall", Params);
 	class'CoopLinkTimer'.static.Ensure();
@@ -204,6 +256,11 @@ static function OnRollCall(array<byte> RawParams)
 	local int Token;
 
 	Token = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	if (default.bIgnoreRollCalls)
+	{
+		`log("roll call" @ Token @ "ignored (@ignorerollcalls)",, 'CoopRole');
+		return;
+	}
 	if (IsGuest() && default.AssignedSlot > 0)
 	{
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Token, Params);
@@ -234,13 +291,51 @@ static function MarkPresent(int Slot)
 	}
 }
 
-// CoopLink.Tick, host: the roll call's time is up.
+// CoopLink.Tick, host: ends the roll call once RollCallSeconds have passed on the wall clock, which a map change leaves
+// alone (each map's WorldInfo.RealTimeSeconds starts from 0). The clock counts whole seconds: the roll call never ends
+// sooner than RollCallSeconds after it started.
+// A guest that loads a map handles no command until its load and the first seconds on the new map are over (3.4 s
+// after the Avenger load in run 20261130-233500-test_staleslot_secondguest-ctevoqnz), so it cannot answer while it
+// loads. The roll call does not end while a guest that has not answered loads, and it ends RollCallSeconds after the
+// load at the earliest. A game that crashed or hangs in a load keeps its loading flag, so the roll call waits at most
+// RollCallLoadSeconds from the load's start; the guest then counts as silent. A guest whose own connection closed
+// (ClosedSlots) gets no wait: it cannot answer.
+// The end is set RollCallSeconds ahead (RollCall, and each wait here), and the 1 s timer reads it seconds later, long
+// before Since would fold it (12 h).
+static function Tick()
+{
+	local int Slot, Age;
+
+	if (default.RollToken == 0 || class'CoopDropWait'.static.Since(int(default.RollUntil)) <= 0)
+	{
+		return;
+	}
+	foreach default.ConnectedSlots(Slot)
+	{
+		if (default.RollReplies.Find(Slot) != INDEX_NONE || default.ClosedSlots.Find(Slot) != INDEX_NONE
+			|| Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0)
+		{
+			continue;
+		}
+		// Since folds an age into -12 h to +12 h: a start more than 12 h old reads negative
+		Age = class'CoopDropWait'.static.Since(class'CoopRoster'.default.LoadingSince[Slot]);
+		if (Age >= 0 && Age < default.RollCallLoadSeconds)
+		{
+			default.RollUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.RollCallSeconds;
+			return;
+		}
+	}
+	RollCallDone();
+}
+
+// The roll call's time is up. Hellos that waited for it get their slots after the gone guests left.
 static function RollCallDone()
 {
 	local array<int> Gone;
 	local int Slot;
 
 	default.RollToken = 0;
+	default.ClosedSlots.Length = 0;
 	foreach default.ConnectedSlots(Slot)
 	{
 		if (default.RollReplies.Find(Slot) == INDEX_NONE)
@@ -267,6 +362,11 @@ static function RollCallDone()
 		}
 		class'CoopSteamJoin'.static.HostGuestGone(Slot);
 	}
+	// first: a hello that waited for this roll call may get a gone guest's slot (RollCallEnded), and the history batch in
+	// flight would wait for that slot's answer to its mark, which the new guest sent before it had a slot (run
+	// 20261130-223642-test_guestrestart_silentholder: the transfer waited until the guest's watchdog reconnected)
+	class'CoopHistoryPacer'.static.ForgetLeftPeers();
+	class'CoopJoin'.static.RollCallEnded();
 }
 
 // (before the roll call, kept for reference: mapping by connection index)

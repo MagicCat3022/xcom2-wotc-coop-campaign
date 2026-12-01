@@ -142,6 +142,35 @@ def test_threeplayers(play):
                                    "hello first, so the run did not test a claim of slot 2 with slot 1 free"]))
 
 
+def test_staleslot_secondguest(play):
+    # Three players; nobody sets the number of players. C had slot 1 in an older campaign of this host and still
+    # remembers it (@remember writes XComCoopGuest.ini as that campaign left it). B joins first and gets slot 1; C joins
+    # second and claims slot 1. B answers the roll call the claim starts, so C is another player: it gets slot 2 and
+    # counts, and the campaign has three players. One mission with a soldier for each player: the host's group, player
+    # 1's, then player 2's, who ends the mission in its turn; everyone goes back to the Avenger. C claims slot 2 at the
+    # mission build and the return, and keeps it.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
+              "1|@hud"] + MISSION
+             + ["2|@endturn", "1|@passturns", "1|@waitpostmission", "1|@waitguests 2", "1|@sendfp", "1|@histinfo"],
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
+              "1|@passturns", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+        "C": guest(1) + ["1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+    }, start_after={"C": ("B", "the host gave us player slot 1")}, timeout=2400))
+    c = result.logs["C"]
+    given = re.findall(r"the host gave us player slot (\d)", c)
+    back = c.count("guest: reconnected, given player 2")
+    result.check({
+        "A": ["partner said hello for slot 1, which a connected guest holds",
+              "partner joined: player slot 2 (wanted 1)", "players 3 (player 2 joined)"],
+        "C": ["slot wanted=1", "mission ended on this machine's turn: frames sent to the host"],
+    }, forbid={"A": ["players 4"]}, match={"C": [r"flag unit=\d+ owner=2 "]},
+       also=([] if len(given) >= 3 and set(given) == {"2"} else
+             [f"C: slots from the host {given}, not only 2 (the first join, the mission build and the return)"])
+       + ([] if back == 2 else [f"C: \"guest: reconnected, given player 2\" {back} times, not 2 (the mission build and "
+                                "the return)"]))
+
+
 def test_relay_rejoin(play):
     # Player 3 (C) quits in player 2's turn and starts again. When C has its slot back, the host sends the mission
     # history again and waits only for C's ack: player 2 (B) plays the mission and acknowledges that send with

@@ -33,6 +33,7 @@ var config string LastSent;          // the roster as last sent (host)
 var config array<string> Toasts;     // waiting to be shown (CoopHUDScreen takes them)
 var config array<int> JoinSeenAt;
 var config array<int> LoadingFlags;  // host, by slot: 1 while that guest loads a map
+var config array<int> LoadingSince;  // host, by slot: wall clock (CoopMissionLoading.ClockSeconds) at which that load started
 var config int LiveConnections;      // host: connections logged in and not closed
 var config int JoiningConnections;   // host: of those, how many have no guest that loaded a map with our history yet
 var config int HoldSince;            // host: clock seconds since merges are held for a loading guest (0 = not holding)    // host, by slot: when a new player first showed as connected (its toast waits for the name)
@@ -390,18 +391,21 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		if (!GuestSide() && Slot > 0 && Slot < MAX_PLAYERS)
 		{
-			if (default.LoadingFlags.Length < MAX_PLAYERS)
-			{
-				default.LoadingFlags.Length = MAX_PLAYERS;
-			}
-			default.LoadingFlags[Slot] = 0;
 			if (Command == "CoopLoading")
 			{
-				default.LoadingFlags[Slot] = 1;    // not a ternary into an array element (they went wrong in this mod)
+				MarkLoading(Slot);
 			}
-			else if (default.JoiningConnections > 0)
+			else
 			{
-				default.JoiningConnections--;
+				if (default.LoadingFlags.Length < MAX_PLAYERS)
+				{
+					default.LoadingFlags.Length = MAX_PLAYERS;
+				}
+				default.LoadingFlags[Slot] = 0;
+				if (default.JoiningConnections > 0)
+				{
+					default.JoiningConnections--;
+				}
 			}
 			`log("player" @ Slot @ (Command == "CoopLoading" ? "is loading a map" : "finished loading"),, 'CoopRoster');
 		}
@@ -442,7 +446,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	Apply(NewStates);
 }
 
-// Host: a guest is about to load the Avenger with the campaign just sent (CoopTacticalNet, "CoopEnterAvenger").
+// Host: a guest is about to load the Avenger with the campaign just sent (CoopTacticalNet, "CoopEnterAvenger"), or it
+// told us it loads a map ("CoopLoading"). The load's start is the first of the two.
 static function MarkLoading(int Slot)
 {
 	if (Slot <= 0 || Slot >= MAX_PLAYERS)
@@ -452,6 +457,14 @@ static function MarkLoading(int Slot)
 	if (default.LoadingFlags.Length < MAX_PLAYERS)
 	{
 		default.LoadingFlags.Length = MAX_PLAYERS;
+	}
+	if (default.LoadingSince.Length < MAX_PLAYERS)
+	{
+		default.LoadingSince.Length = MAX_PLAYERS;
+	}
+	if (default.LoadingFlags[Slot] == 0)
+	{
+		default.LoadingSince[Slot] = class'CoopMissionLoading'.static.ClockSeconds();
 	}
 	default.LoadingFlags[Slot] = 1;
 }

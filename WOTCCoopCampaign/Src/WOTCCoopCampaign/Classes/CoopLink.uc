@@ -461,6 +461,11 @@ static function bool TryConnect()
 	local URL ClientURL;
 	local string Error;
 
+	if (class'CoopRole'.default.bIgnoreRollCalls)
+	{
+		`log("guest: no connection attempt: this game hangs (@ignorerollcalls)",, 'CoopLink');
+		return false;
+	}
 	if (default.bGuestSteam)
 	{
 		ClientURL.Host = default.GuestHost;
@@ -652,10 +657,7 @@ static function Tick()
 	{
 		class'CoopTacticalNet'.static.ResendHandoff();
 	}
-	if (class'CoopRole'.default.RollToken > 0 && Now() >= class'CoopRole'.default.RollUntil)
-	{
-		class'CoopRole'.static.RollCallDone();
-	}
+	class'CoopRole'.static.Tick();
 	class'CoopDropWait'.static.Tick();
 	class'CoopAutosaveMgr'.static.AvengerTick();
 	if (default.bReopenAfterReturn && Now() >= default.ReopenAt)

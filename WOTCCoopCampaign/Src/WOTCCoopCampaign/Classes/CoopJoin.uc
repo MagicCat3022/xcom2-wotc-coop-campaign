@@ -4,8 +4,15 @@
 //           Always: the host greets a new connection with "CoopWelcome"; a guest without a slot
 //             answers "CoopHello"(nonce, wanted slot); the host picks the wanted slot if free, else
 //             the lowest free one (1-3) whose guest it does not expect back, and answers "CoopSlotFor"(nonce, slot).
-//             Remote commands reach every connection, so only the guest with that nonce takes it. A guest with no
-//             claim of a slot the campaign counts is a new player: its slot raises the campaign's PlayerCount when it
+//             A wanted slot that a connected guest holds may be the claimant's own, held by its old game that hangs:
+//             the claimant waits for a roll call (CoopRole), and gets that slot when its holder does not answer.
+//             The host then closes the holder's connection. With its hello a guest sends its nonce as an engine sync
+//             point, which the host's engine writes into that guest's connection entry (CurrentSyncPoint): the
+//             entry with the holder's nonce is the holder's connection. Co-op uses no other sync point (only the
+//             multiplayer tactical ruleset waits on them). A holder that answers is a live game, so the claimant is
+//             another player, such as one who remembers that slot from another campaign of this host.
+//             Remote commands reach every connection, so only the guest with that nonce takes it. A guest that does
+//             not get the counted slot it claims is a new player: its slot raises the campaign's PlayerCount when it
 //             is at or above it (CoopHostActions.CountPlayer), once the join goes on (AdmitGuest).
 //           With bGateJoinOnMods (XComCoopCampaign.ini), the mod check comes first:
 //             host: partner joined -> send our mod list (CoopModCheck); its hello gives it a slot, nothing more
@@ -37,6 +44,10 @@ var config array<int> HelloSlots;       // ... and the slot each got
 var config array<int> HelloClosed;      // ... and ClosedCount at that hello
 var config int ClosedCount;             // host: connections closed so far
 var config array<int> NewPlayerSlots;   // host: slots given to new players since the last load of a campaign
+var config array<int> WaitNonces;      // host: hellos that wait for a roll call ...
+var config array<int> WaitWants;       // ... the slot each claims ...
+var config array<int> WaitMods;        // ... its answer to our mod list (0 = none yet, 1 = match, -1 = differ) ...
+var config array<string> WaitDiffs;    // ... and the difference in that answer
 
 static function Init()
 {
@@ -100,16 +111,24 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 // Host: "CoopHello"(nonce, wanted slot).
 static function HostOnHello(array<byte> RawParams)
 {
-	local array<byte> Params;
-	local int Nonce, Want, Slot, Idx, i;
-	local XComGameState_CoopCampaign Coop;
+	local int Nonce, Want;
 
 	Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Want = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-	if (class'CoopRole'.static.IsGuest())
+	if (class'CoopRole'.static.IsGuest() || default.WaitNonces.Find(Nonce) != INDEX_NONE)
 	{
-		return;
+		return;    // a guest that waits for a roll call said hello twice (two welcomes): it gets one answer
 	}
+	AnswerHello(Nonce, Want, false);
+}
+
+// Host: the slot for a hello. bRollCallDone: the roll call this hello waited for has ended.
+static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
+{
+	local array<byte> Params;
+	local int Slot, Idx, i;
+	local XComGameState_CoopCampaign Coop;
+
 	// a slot remembered from another campaign may not exist in this one; a slot this host gave a new player does (a
 	// guest that joined a running mission, which the campaign counts only from its next hello on the Avenger: CountPlayer)
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
@@ -135,12 +154,17 @@ static function HostOnHello(array<byte> RawParams)
 		}
 		else
 		{
+			if (!bRollCallDone && Want > 0 && class'CoopRole'.default.ConnectedSlots.Find(Want) != INDEX_NONE)
+			{
+				WaitForRollCall(Nonce, Want);
+				return;
+			}
 			Slot = (Want > 0 && Want < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && class'CoopRole'.default.ConnectedSlots.Find(Want) == INDEX_NONE)
 				? Want : class'CoopRole'.static.FreeGuestSlot();
-			// A guest that claims a slot the campaign counts is a returning player, also when it gets another slot: a
-			// game that restarted before the host noticed its old connection finds its slot still held. Only a new
-			// player's slot counts, and the claim of it holds at the guest's next hello.
-			if ((Coop == none || Want <= 0 || Want >= Coop.PlayerCount) && Slot > 0 && default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
+			// A guest that gets the counted slot it claims is a returning player. Any other guest is a new player, also
+			// one whose claimed slot a live game keeps (it answered the roll call): its slot counts, and the claim of
+			// it holds at the guest's next hello.
+			if ((Coop == none || Want != Slot) && Slot > 0 && default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
 			{
 				default.NewPlayerSlots.AddItem(Slot);
 			}
@@ -192,6 +216,67 @@ static function HostOnHello(array<byte> RawParams)
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSlotFor", Params);
 }
 
+// Host: a hello that claims a slot a connected guest holds. That guest may be the claimant's old game, which hangs or
+// died before the host noticed: a game that restarts and joins again. The claimant gets no slot and no history until
+// the roll call ends (RollCallEnded), and none when its connection closes first (OnConnectionClosed). A roll call
+// already running decides too.
+static function WaitForRollCall(int Nonce, int Want)
+{
+	default.WaitNonces.AddItem(Nonce);
+	default.WaitWants.AddItem(Want);
+	default.WaitMods.AddItem(0);
+	default.WaitDiffs.AddItem("");
+	if (class'CoopRole'.default.RollToken == 0)
+	{
+		class'CoopRole'.static.RollCall();
+	}
+	`log("partner said hello for slot" @ Want $ ", which a connected guest holds: it waits for roll call"
+		@ class'CoopRole'.default.RollToken,, 'CoopJoin');
+}
+
+// CoopRole.RollCallDone, host: the hellos that waited for the roll call get their slots, the claimed slot when its
+// holder did not answer, else a free one. A mods answer that came during the wait applies now.
+// A holder that did not answer hangs or died. Its connection stays in the network manager's list until the engine's
+// time-out (InitialConnectTimeout, 180 s), and the host holds every history while it does (AllConnectionsApproved), so
+// the host closes every connection whose entry holds the nonce of the holder's hello.
+static function RollCallEnded()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local array<int> Nonces, Wants, Mods;
+	local array<string> Diffs;
+	local int i, Holder, Conn;
+
+	NetMgr = `XCOMNETMANAGER;
+	Nonces = default.WaitNonces;
+	Wants = default.WaitWants;
+	Mods = default.WaitMods;
+	Diffs = default.WaitDiffs;
+	default.WaitNonces.Length = 0;
+	default.WaitWants.Length = 0;
+	default.WaitMods.Length = 0;
+	default.WaitDiffs.Length = 0;
+	for (i = 0; i < Nonces.Length; i++)
+	{
+		Holder = default.HelloSlots.Find(Wants[i]);
+		if (Holder != INDEX_NONE && class'CoopRole'.default.ConnectedSlots.Find(Wants[i]) == INDEX_NONE)
+		{
+			for (Conn = NetMgr.Connections.Length - 1; Conn >= 0; Conn--)
+			{
+				if (NetMgr.Connections[Conn].CurrentSyncPoint == default.HelloNonces[Holder])
+				{
+					`log("the old game of player" @ Wants[i] @ "did not answer the roll call: closing its connection" @ Conn,, 'CoopJoin');
+					class'CoopRole'.static.CloseConnection(Conn);
+				}
+			}
+		}
+		AnswerHello(Nonces[i], Wants[i], true);
+		if (Mods[i] != 0)
+		{
+			OnModsResult(Mods[i] > 0, Diffs[i], Nonces[i]);
+		}
+	}
+}
+
 // Host: player Slot's join goes on (its mods matched, or the check is off). A new player's slot counts before CoopLink
 // sends a history, so the history holds the count.
 static function AdmitGuest(int Slot)
@@ -204,8 +289,12 @@ static function AdmitGuest(int Slot)
 }
 
 // Host: every open connection is a guest whose mods matched (always true without the check). False while a join's
-// check runs (from its connection to its answer) and while a refused guest is still connected. A connection that
-// never logs in counts until CoopRole.DropStrangers takes it off the list, at most CoopRole.LOGIN_SECONDS.
+// check runs (from its connection to its answer), while a refused guest is still connected, and while a hello waits for
+// a roll call. A connection that never logs in counts until CoopRole.DropStrangers takes it off the list, at most
+// CoopRole.LOGIN_SECONDS.
+// The count of guests counts slots: a guest whose connection closed keeps its slot until the roll call ends, and a
+// waiting hello's connection has none (run 20261130-223642-test_guestrestart_silentholder: the held mission history
+// went to a claimant 2 s before its slot), so each waiting hello takes one off.
 static function bool AllConnectionsApproved()
 {
 	local int Nonce, Approved;
@@ -214,7 +303,7 @@ static function bool AllConnectionsApproved()
 	{
 		return true;
 	}
-	Approved = class'CoopRole'.default.ConnectedSlots.Length;
+	Approved = class'CoopRole'.default.ConnectedSlots.Length - default.WaitNonces.Length;
 	foreach default.ApprovalNonces(Nonce)
 	{
 		if (class'CoopRole'.default.ConnectedSlots.Find(default.HelloSlots[default.HelloNonces.Find(Nonce)]) != INDEX_NONE)
@@ -250,7 +339,7 @@ static function int MyNonce()
 
 function OnConnectionClosed(int ConnectionIdx)
 {
-	local int OldSlot;
+	local int OldSlot, Wait, Hello;
 
 	if (class'CoopRole'.static.IsGuest() || class'CoopRole'.default.AssignedSlot > 0)
 	{
@@ -267,8 +356,22 @@ function OnConnectionClosed(int ConnectionIdx)
 		`log("a connection that never logged in closed (connection" @ ConnectionIdx $ "): no player left",, 'CoopJoin');
 		return;
 	}
+	// a guest whose hello waits for a roll call has no slot, so no player left, and its hello gets no answer; the entry
+	// holds the nonce it sent as a sync point with that hello
+	Wait = default.WaitNonces.Find(`XCOMNETMANAGER.Connections[ConnectionIdx].CurrentSyncPoint);
+	if (Wait != INDEX_NONE)
+	{
+		`log("a guest that waited for roll call" @ class'CoopRole'.default.RollToken @ "left (connection" @ ConnectionIdx $ "): no slot for it",, 'CoopJoin');
+		default.WaitNonces.Remove(Wait, 1);
+		default.WaitWants.Remove(Wait, 1);
+		default.WaitMods.Remove(Wait, 1);
+		default.WaitDiffs.Remove(Wait, 1);
+		return;
+	}
 	default.ClosedCount++;
-	class'CoopRole'.static.ConnectionClosed(ConnectionIdx);
+	// the closed entry's mark is the nonce of its game's hello; a slot that passed to a newer hello reads -1 there
+	Hello = default.HelloNonces.Find(`XCOMNETMANAGER.Connections[ConnectionIdx].CurrentSyncPoint);
+	class'CoopRole'.static.ConnectionClosed(ConnectionIdx, Hello != INDEX_NONE ? default.HelloSlots[Hello] : -1);
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
@@ -284,6 +387,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MyNonce(), Params);
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopLink'.default.WantSlot, Params);
 			`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
+			`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
 		}
 		return;
 	}
@@ -345,11 +449,19 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 static function OnModsResult(bool bMatch, string Diff, int Nonce)
 {
 	local array<byte> Params;
-	local int Slot;
+	local int Slot, Idx;
 	local bool bReturnSends;
 
 	if (!default.bGateJoinOnMods || class'CoopRole'.static.IsGuest())
 	{
+		return;
+	}
+	Idx = default.WaitNonces.Find(Nonce);
+	if (Idx != INDEX_NONE)
+	{
+		// its hello waits for a roll call: the answer applies once it has a slot (RollCallEnded)
+		default.WaitMods[Idx] = bMatch ? 1 : -1;
+		default.WaitDiffs[Idx] = Diff;
 		return;
 	}
 	if (default.ApprovalNonces.Find(Nonce) == INDEX_NONE)
