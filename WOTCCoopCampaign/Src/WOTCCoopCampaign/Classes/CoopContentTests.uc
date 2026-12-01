@@ -1064,7 +1064,9 @@ static function GoToObjective(string Spec)
 // 3D movie (the Avenger's Armory and list screens; read only while a screen of the stack sits in it, since
 // Get3DMovie makes the movie) and of the modal movie (CoopLoadingScreen on the main menu), shown or hidden, a line
 // for each shown one ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
-// ("shot: drawn CoopStatusText on UIFinalShell: ...") and the dialog a dialog box shows (DialogTitle, DialogText).
+// ("shot: drawn CoopStatusText on UIFinalShell: ..."), the dialog a dialog box shows (DialogTitle, DialogText) and each
+// map ping's label on screen ("shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob": a world message the manager
+// keeps active and shown).
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
@@ -1072,7 +1074,9 @@ static function LogDrawn()
 	local UIText T;
 	local UIButton B;
 	local TDialogueBoxData Dialog;
+	local UIWorldMessageMgr Mgr;
 	local string Line, Text;
+	local int i;
 
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
 	Line = ScreensOf(Pres.Get2DMovie(), "2D");
@@ -1110,6 +1114,17 @@ static function LogDrawn()
 		{
 			LogText('DialogTitle', Screen, Dialog.strTitle);
 			LogText('DialogText', Screen, Repl(Dialog.strText, "\n", " / "));
+		}
+	}
+	Mgr = Pres.GetWorldMessenger();
+	if (Mgr != none && Drawn(Mgr))
+	{
+		foreach Mgr.m_arrActiveMessages(i)
+		{
+			if (Left(Mgr.m_arrMsgs[i].m_sId, 8) == "CoopPing" && Mgr.m_arrMsgs[i].m_bVisible)
+			{
+				LogText('CoopPing', Mgr, Mgr.m_arrMsgs[i].m_txtMsg);
+			}
 		}
 	}
 	LogDrawnControls();

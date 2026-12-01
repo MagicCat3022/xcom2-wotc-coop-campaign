@@ -47,6 +47,8 @@ CYCLED = "cmd=@cyclesoldier owner:0"
 CLICKED = "cmd=@clicksoldier owner:0"
 CLICK_TOAST = "toast: Ann moves this soldier on their turn"
 CHAT = "Squad two moving"
+# the guest's ping label in a shot's lines (CoopContentTests.LogDrawn)
+PING_LABEL = "shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob"
 
 
 def vischecks(text: str) -> list[dict]:
@@ -105,7 +107,9 @@ def test_mission(play):
     # second turn, its visibility manager holds no frame from before the history it received last (@vischeck).
     # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
     # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
-    # pings and chats with the mission's Chat button; the host sees Bob's ping and line.
+    # pings and chats with the mission's Chat button; the host sees Bob's ping and line. The guest's ping label shows
+    # a second after the ping and is gone 9 s after it: a ping lasts 6 s. The guest's shot before the ping closes the
+    # red screens of the mission's first turn, so its shots after the ping are taken at once.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
         + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
@@ -113,7 +117,8 @@ def test_mission(play):
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0", "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
-           "1|@clicksoldier owner:0", "1|CoopPing", "1|@clickui CoopMissionChat", f"1|@inputaccept {CHAT}",
+           "1|@clicksoldier owner:0", "1|@shot", "1|CoopPing", "1|@shot", "1|@clickui CoopMissionChat",
+           f"1|@inputaccept {CHAT}", "6|@shot",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
     result.check({
@@ -130,7 +135,8 @@ def test_mission(play):
               "turn banner: ANN'S TURN (player 0)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
-       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [])]))
+       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [])])
+       + shot_problems("B", result.logs.get("B", ""), [([], []), ([re.escape(PING_LABEL)], []), ([], [PING_LABEL])]))
 
 
 def test_geolaunch(play):
