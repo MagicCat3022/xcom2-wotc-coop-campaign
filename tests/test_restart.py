@@ -576,10 +576,10 @@ def test_guestrestart_silentholder(play):
     # Two players. Player 1's game hangs, the player starts the game again and it joins while the host still lists the
     # old game's connection. B plays the old game, which stops answering the host's roll calls (@ignorerollcalls) and
     # quits 45 s later. C plays the game started again and asks for slot 1 (@remember). The host's roll call finds no
-    # answer for slot 1, so the host closes B's connection (found by the join nonce of B's login) and C gets slot 1 at
-    # its first join, with the soldier of player 1, and keeps it for a mission (the host wins it on its first turn) and
-    # the return to the Avenger. The campaign keeps two players. That soldier is soldier 2: @tagsquad gives the first
-    # half of the squad to the host and the second half, soldier 2 among them, to player 1.
+    # answer for slot 1, so the host closes B's connection (found by the join nonce B sent with its hello) and C gets
+    # slot 1 at its first join, with the soldier of player 1, and keeps it for a mission (the host wins it on its first
+    # turn) and the return to the Avenger. The campaign keeps two players. That soldier is soldier 2: @tagsquad gives
+    # the first half of the squad to the host and the second half, soldier 2 among them, to player 1.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@give 2 1",
               "1|@waitloaded 2", "1|@waitguests 1"] + SQUAD

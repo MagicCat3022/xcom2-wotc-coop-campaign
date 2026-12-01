@@ -29,7 +29,6 @@ var config array<int> RollReplies;
 var config float RollUntil;
 var config bool bIgnoreRollCalls;       // guest, tests (@ignorerollcalls): no answer to roll calls, as a game that hangs
 var config array<int> LoginTicks;        // host: by engine connection index, host ticks since the engine accepted it
-var config array<int> ConnectionNonces;  // host: by engine connection index, the join nonce in its login (0 = no login yet, -1 = none)
 
 static function int LocalSlot()
 {
@@ -81,8 +80,8 @@ static function int FreeGuestSlot()
 // from 2026-11-27 on, most from port 3478, STUN's (20261127-195541-test_guestrestart, 20261129-200533-
 // test_lategame_soak). A joining game logs in (NMT_Login), and the engine writes the name it sent into the
 // connection's entry right before it calls the PlayerJoined delegates (XCom2.exe +0xdf0d57); the entry is empty
-// until then. Commands carry no connection index, so this name and the join nonce of a direct-IP login
-// (ConnectionNonces) are the only marks of a player's connection.
+// until then. Commands carry no connection index, so this name and the join nonce a guest sends as its sync point
+// (CoopJoin, the entry's CurrentSyncPoint) are the only marks of a player's connection.
 // The connection delegates see the entry of a closing connection (the engine removes it after them).
 static function bool IsStranger(int ConnectionIdx)
 {
@@ -112,32 +111,11 @@ static function int LoginsPending()
 static function ConnectionAccepted(int ConnectionIdx)
 {
 	default.LoginTicks.Length = `XCOMNETMANAGER.Connections.Length;
-	default.ConnectionNonces.Length = `XCOMNETMANAGER.Connections.Length;
 	if (ConnectionIdx >= 0 && ConnectionIdx < default.LoginTicks.Length)
 	{
 		default.LoginTicks[ConnectionIdx] = 0;
-		default.ConnectionNonces[ConnectionIdx] = 0;
 	}
 	class'CoopLinkTimer'.static.Ensure();    // DropStrangers
-}
-
-// Host (CoopJoin.OnPlayerJoined): a connection logged in with join nonce Nonce (0 = its login had none). The engine
-// has just written its login name into its entry, so it is the entry with a name and no login noted yet.
-static function ConnectionLoggedIn(int Nonce)
-{
-	local XComGameStateNetworkManager NetMgr;
-	local int i;
-
-	NetMgr = `XCOMNETMANAGER;
-	default.ConnectionNonces.Length = NetMgr.Connections.Length;
-	for (i = 0; i < NetMgr.Connections.Length; i++)
-	{
-		if (NetMgr.Connections[i].ConnectedPlayerName != "" && default.ConnectionNonces[i] == 0)
-		{
-			default.ConnectionNonces[i] = (Nonce > 0) ? Nonce : -1;
-			return;
-		}
-	}
 }
 
 // Host (CoopJoin): a connection closed; the engine removes its entry, and the later ones move up.
@@ -146,10 +124,6 @@ static function ConnectionGone(int ConnectionIdx)
 	if (ConnectionIdx >= 0 && ConnectionIdx < default.LoginTicks.Length)
 	{
 		default.LoginTicks.Remove(ConnectionIdx, 1);
-	}
-	if (ConnectionIdx >= 0 && ConnectionIdx < default.ConnectionNonces.Length)
-	{
-		default.ConnectionNonces.Remove(ConnectionIdx, 1);
 	}
 }
 
@@ -202,7 +176,7 @@ static function DropStrangers()
 		if (default.LoginTicks[i] >= LOGIN_SECONDS)
 		{
 			NetMgr.Connections.Remove(i, 1);
-			ConnectionGone(i);
+			default.LoginTicks.Remove(i, 1);
 			`log("connection" @ i @ "never logged in within" @ LOGIN_SECONDS @ "s of the host's game: dropped from the network manager's list",, 'CoopRole');
 		}
 	}

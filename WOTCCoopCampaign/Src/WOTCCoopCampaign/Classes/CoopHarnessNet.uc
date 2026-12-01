@@ -56,7 +56,7 @@ static function SendFingerprint()
 function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId UniqueId, bool bSupportsAuth)
 {
 	default.JoinCount++;
-	`log("event PlayerJoined addr=" $ Address @ "url=" $ RequestURL @ "joins=" $ default.JoinCount @ "connections:" @ ConnectionNames(),, 'CoopHarness');
+	`log("event PlayerJoined addr=" $ Address @ "joins=" $ default.JoinCount @ "connections:" @ ConnectionNames(),, 'CoopHarness');
 	default.bPeerJoined = true;
 }
 
@@ -74,7 +74,8 @@ function OnAcceptedConnection(int ConnectionIdx)
 	}
 }
 
-// Each engine connection with the player name its login gave it (none: it has not logged in).
+// Each engine connection with the player name its login gave it (none: it has not logged in), and its sync point when
+// it has one (a guest's join nonce, CoopJoin)
 static function string ConnectionNames()
 {
 	local XComGameStateNetworkManager NetMgr;
@@ -84,7 +85,8 @@ static function string ConnectionNames()
 	NetMgr = `XCOMNETMANAGER;
 	for (i = 0; i < NetMgr.Connections.Length; i++)
 	{
-		Out $= (i > 0 ? " " : "") $ i $ "='" $ NetMgr.Connections[i].ConnectedPlayerName $ "'";
+		Out $= (i > 0 ? " " : "") $ i $ "='" $ NetMgr.Connections[i].ConnectedPlayerName $ "'"
+			$ (NetMgr.Connections[i].CurrentSyncPoint != 0 ? " sync=" $ NetMgr.Connections[i].CurrentSyncPoint : "");
 	}
 	return Out;
 }

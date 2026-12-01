@@ -6,7 +6,10 @@
 //             the lowest free one (1-3) whose guest it does not expect back, and answers "CoopSlotFor"(nonce, slot).
 //             A wanted slot that a connected guest holds may be the claimant's own, held by its old game that hangs:
 //             the claimant waits for a roll call (CoopRole), and gets that slot when its holder does not answer.
-//             The host then closes the holder's connection, found by the join nonce of its direct-IP login.
+//             The host then closes the holder's connection. With its hello a guest sends its nonce as an engine sync
+//             point, which the host's engine writes into that guest's connection entry (CurrentSyncPoint): the
+//             entry with the holder's nonce is the holder's connection. Co-op uses no other sync point (only the
+//             multiplayer tactical ruleset waits on them).
 //             Remote commands reach every connection, so only the guest with that nonce takes it. A guest with no
 //             claim of a slot the campaign counts is a new player: its slot raises the campaign's PlayerCount when it
 //             is at or above it (CoopHostActions.CountPlayer), once the join goes on (AdmitGuest).
@@ -82,21 +85,17 @@ function OnAcceptedConnection(int ConnectionIdx)
 function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId UniqueId, bool bSupportsAuth)
 {
 	local array<byte> Params;
-	local int Nonce;
 
 	if (class'CoopRole'.static.IsGuest())
 	{
 		return;
 	}
-	// a direct-IP join URL carries the guest's nonce (CoopLink.TryConnect): it ties this connection to the guest's hello
-	Nonce = class'GameInfo'.static.GetIntOption(Mid(RequestURL, InStr(RequestURL, "?")), "CoopNonce", 0);
-	class'CoopRole'.static.ConnectionLoggedIn(Nonce);
 	// Remote commands reach every connection and the host cannot tell which connection sent one, so the
 	// slot is agreed by a nonce: the new guest answers "CoopWelcome" with "CoopHello"(nonce, wanted slot)
 	// and takes only a "CoopSlotFor" naming its own nonce. (A broadcast "CoopAssignSlot"(slot) gave two
 	// guests reconnecting at the same moment the same slot, run mission3-20261112-182510.)
 	`XCOMNETMANAGER.SendRemoteCommand("CoopWelcome", Params);
-	`log("partner joined: waiting for its hello (join nonce" @ Nonce $ ")",, 'CoopJoin');
+	`log("partner joined: waiting for its hello",, 'CoopJoin');
 
 	if (default.bGateJoinOnMods)
 	{
@@ -235,14 +234,15 @@ static function WaitForRollCall(int Nonce, int Want)
 // holder did not answer, else a free one. A mods answer that came during the wait applies now.
 // A holder that did not answer hangs or died. Its connection stays in the network manager's list until the engine's
 // time-out (InitialConnectTimeout, 180 s), and the host holds every history while it does (AllConnectionsApproved), so
-// the host closes it. The join nonce of the holder's hello finds it; a login without one (Steam) leaves it to
-// CoopSteamJoin.HostGuestGone.
+// the host closes every connection whose entry holds the nonce of the holder's hello.
 static function RollCallEnded()
 {
+	local XComGameStateNetworkManager NetMgr;
 	local array<int> Nonces, Wants, Mods;
 	local array<string> Diffs;
 	local int i, Holder, Conn;
 
+	NetMgr = `XCOMNETMANAGER;
 	Nonces = default.WaitNonces;
 	Wants = default.WaitWants;
 	Mods = default.WaitMods;
@@ -256,11 +256,13 @@ static function RollCallEnded()
 		Holder = default.HelloSlots.Find(Wants[i]);
 		if (Holder != INDEX_NONE && class'CoopRole'.default.ConnectedSlots.Find(Wants[i]) == INDEX_NONE)
 		{
-			Conn = class'CoopRole'.default.ConnectionNonces.Find(default.HelloNonces[Holder]);
-			if (Conn != INDEX_NONE)
+			for (Conn = NetMgr.Connections.Length - 1; Conn >= 0; Conn--)
 			{
-				`log("the old game of player" @ Wants[i] @ "did not answer the roll call: closing its connection" @ Conn,, 'CoopJoin');
-				class'CoopRole'.static.CloseConnection(Conn);
+				if (NetMgr.Connections[Conn].CurrentSyncPoint == default.HelloNonces[Holder])
+				{
+					`log("the old game of player" @ Wants[i] @ "did not answer the roll call: closing its connection" @ Conn,, 'CoopJoin');
+					class'CoopRole'.static.CloseConnection(Conn);
+				}
 			}
 		}
 		AnswerHello(Nonces[i], Wants[i], true);
@@ -363,6 +365,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MyNonce(), Params);
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopLink'.default.WantSlot, Params);
 			`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
+			`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
 		}
 		return;
 	}
