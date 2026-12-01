@@ -278,7 +278,7 @@ static function ReleaseDeferred(string Why, optional UIScreen Closing)
 		return;
 	}
 	`log(Why $ ", handing over the requested baton",, 'CoopCampaign');
-	class'CoopSession'.static.GrantBaton();
+	class'CoopSession'.static.GrantBaton(class'CoopSession'.default.RequestFromSlot);
 }
 
 event OnInit(UIScreen Screen)
@@ -351,14 +351,15 @@ static function CloseWaitDialog()
 	}
 }
 
-// CoopSession: the holder said no. Close the waiting dialog and the screen that asked.
-static function RequestDenied()
+// CoopSession: the holder said no, or answers another player's request first. Close the waiting dialog and the screen
+// that asked, and say why.
+static function RequestDenied(string Why)
 {
 	local UIScreen Screen;
 
 	default.PendingGeoAction = '';
 	CloseWaitDialog();
-	class'CoopRoster'.static.Toast(class'CoopBatonPanel'.static.HolderName() @ "kept control");
+	class'CoopRoster'.static.Toast(Why);
 	if (`SCREENSTACK == none)
 	{
 		return;
