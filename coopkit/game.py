@@ -224,6 +224,10 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
     # the Players button's saved choice (CoopHUDSettings): each run starts with the player panel shown
     (copy.game / "Config" / "XComCoopHUD.ini").unlink(missing_ok=True)
+    # the hosts and slots a guest remembers (CoopGuestMemory): each run starts with none, so a guest's first hello asks
+    # for no slot unless a step remembers one (@remember); run 20261130-220151-test_threeplayers asked for the slot 1
+    # an earlier run's @remember left in its copy, and lost its own slot at the mission build
+    (copy.game / "Config" / "XComCoopGuest.ini").unlink(missing_ok=True)
     write_steps(copy, steps, cutscenes)
     graphics = LOW_GRAPHICS
     if normal_graphics:
