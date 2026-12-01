@@ -313,14 +313,14 @@ def test_guide_drops(play):
     rejoin = ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange", "1|@waitline The host left",
               shot("B", "host-left", 4, shows=(LOADING + "THE HOST LEFT", STOP + "Stop waiting")),
               "1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]
-    restart = ["1|@port {port}", "2|@loadscreen", shot("A", "load-screen", 5), "1|@loadscreenpick", "1|@waittactical",
-               "1|@waitmyturn", "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
-               "1|@histinfo"]
+    restart = ["1|@port {port}", "2|@loadscreen", shot("A", "load-screen", 5), "1|@loadscreenpick {saved}",
+               "1|@waittactical", "1|@waitmyturn", "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "2|@endturn",
+               "1|@sendfp", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin}, restart={"A": restart},
                            normal_graphics=True, timeout=1800))
     result.check({
         "A1": ["Take over now pressed", "conceal: squad concealed before="],
-        "A": ["loadscreen pick entry=0", "host: co-op campaign loaded on a mission: hosting again"],
+        "A": ["loadscreen pick entry=", "host: co-op campaign loaded on a mission: hosting again"],
         "B": ["guest: lost the host", "mission loading: begin (the host left)"],
     }, match={"A": [r"load screen: tagged save_[^:\r\n]+: [^\r\n]*\| CO-OP "]},
         also=shot.save(result) + shot.problems(result))
