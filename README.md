@@ -96,17 +96,17 @@ and the game tells you whose it is.
 While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
 line for each action:
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn. The banner BOB'S TURN appears with the line Bob is planning a move with one of his soldiers, and Bob's cursor is on that soldier">
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Tariq Hicks, and that soldier's flag reads SELECTED BY BOB">
 
 **Talk without voice chat.** Press **H** (or click **Chat (H)**) to type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
 when it is off screen:
 
-<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping, Ping: Bob, appears next to a soldier, then Bob's chat line Moving up on the left at the bottom right">
+<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping appears next to one of Ann's soldiers, a yellow marker on the tile with the label Ping: Bob, then Bob's chat line Moving up on the left at the bottom right">
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. April Anderson, and Ann's cursor">
 
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.
@@ -123,7 +123,7 @@ or research yourself, click **Ask for control**:
 
 The player with control gets the question and answers it:
 
-<img src="docs/media/ask-control.gif" width="880" alt="Bob asks for control. Ann gets the dialog Hand over control? and clicks Hand over control. Bob's screen shows You have control">
+<img src="docs/media/ask-control.gif" width="880" alt="Bob clicks Ask for control, which then reads Asked... Ann gets the dialog Hand over control? with the buttons Keep control and Hand over control, and clicks Hand over control. Bob's Control box reads Control: you, and his toast says You have control">
 
 The host can always take control back. With three or four players, a friend asks whoever has
 control at the moment.
@@ -139,7 +139,7 @@ or the soldier they are looking at:
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and moves one of Bob's soldiers">
+<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says that his turn starts over when he is back, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
