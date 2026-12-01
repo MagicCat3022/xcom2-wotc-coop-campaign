@@ -68,7 +68,7 @@ static function bool DecorateRow(UIPersonnel_ListItem Row)
 		return false;    // unassigned: no tag (only soldiers given to the host say HOST)
 	}
 	HexColor = class'CoopUnitFlag'.static.OwnerColor(Owner);
-	Label = class'CoopUnitFlag'.static.OwnerLabel(Owner) @ class'CoopRoster'.static.ShortName(Owner);
+	Label = class'UIScreenListener_CoopOwnerButton'.static.SlotName(Owner);
 	RowW = 1000;
 	if (Row.Width > 0)
 	{

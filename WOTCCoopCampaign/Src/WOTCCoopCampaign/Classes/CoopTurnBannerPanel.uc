@@ -58,7 +58,7 @@ simulated function CoopTurnBannerPanel InitBanner()
 // Shows Text in the player's color, for a few seconds or (bStay) until hidden.
 simulated function ShowText(string Text, string HexColor, bool bStay)
 {
-	BannerText.SetHTMLText("<p align='CENTER'><font size='30' color='#" $ HexColor $ "'><b>" $ Text $ "</b></font></p>");
+	BannerText.SetHTMLText(BannerHtml(Text, HexColor));
 	BannerShown = Text;
 	class'CoopMotion'.static.SlideIn(Banner);
 	ClearTimer(nameof(HideBanner));
@@ -66,6 +66,12 @@ simulated function ShowText(string Text, string HexColor, bool bStay)
 	{
 		SetTimer(BANNER_SECONDS, false, nameof(HideBanner));
 	}
+}
+
+// The banner's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.
+static function string BannerHtml(string Text, string HexColor)
+{
+	return "<p align='CENTER'><font size='30' color='#" $ HexColor $ "'><b>" $ class'CoopChat'.static.Escape(Text) $ "</b></font></p>";
 }
 
 simulated function HideBanner()

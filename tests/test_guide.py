@@ -230,13 +230,13 @@ def test_guide_campaign(play):
                "2|@clickui CoopChatButton",
                shot("A", "chat-input", 2, shows=(drawn("InputTitle", "UIInputDialogue", "Co-op chat"),)),
                "1|@inputaccept Squad is ready - launching soon", "3|@armory 0",
-               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerButton", "UIArmory_MainMenu", "Owner: Ann"),)), "1|@hud",
+               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerButton", "UIArmory_MainMenu", "Owner: HOST Ann"),)), "1|@hud",
                # the guest's scan; then the Geoscape, where the host opens the mission
                "1|@waitprompt", "12|@batonanswer yes", "10|@batonreq", "1|@waitbaton", "1|@geoscape", "10|@screens"]
             + OPEN_MISSION
             + [shot("A", "squad-select", 2, shows=(
                    drawn("CoopAssignSlot", "UISquadSelect", "Slot 1"),
-                   drawn("CoopAssignOwner", "UISquadSelect", "Player: Ann"),
+                   drawn("CoopAssignOwner", "UISquadSelect", "Player: HOST Ann"),
                    drawn("CoopAssignLine", "UISquadSelect", r"1 Ann .*2 Ann .*3 Bob .*4 Bob"))),
                "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",

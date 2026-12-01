@@ -248,7 +248,8 @@ simulated function PresenceTick()
 		{
 			UIPos = Movie.ConvertNormalizedScreenCoordsToUICoords(Screen2D.X, Screen2D.Y, false);
 			UnitTag.SetPosition(UIPos.X - 150, UIPos.Y - 20);
-			UnitTag.SetHTMLText("<p align='CENTER'><font size='16' color='#" $ HexColor $ "'><b>SELECTED BY " $ Caps(class'CoopRoster'.static.ShortName(Slot)) $ "</b></font></p>");
+			UnitTag.SetHTMLText("<p align='CENTER'><font size='16' color='#" $ HexColor $ "'><b>SELECTED BY "
+				$ class'CoopChat'.static.Escape(Caps(class'CoopRoster'.static.ShortName(Slot))) $ "</b></font></p>");
 			UnitTag.Show();
 			return;
 		}
@@ -556,6 +557,12 @@ simulated function ShowStatus()
 	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
 }
 
+// A toast's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.
+static function string ToastHtml(string Text, bool bLong)
+{
+	return "<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ class'CoopChat'.static.Escape(Text) $ "</b></font></p>";
+}
+
 // One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh.
 simulated function ShowNextToast()
 {
@@ -585,7 +592,7 @@ simulated function ShowNextToast()
 	ToastBG.SetX(-W / 2);
 	ToastText.SetWidth(W);
 	ToastText.SetPosition(-W / 2, bLong ? 12 : 9);
-	ToastText.SetHTMLText("<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ Text $ "</b></font></p>");
+	ToastText.SetHTMLText(ToastHtml(Text, bLong));
 	class'CoopMotion'.static.SlideIn(ToastPanel);
 	ToastUntil = WorldInfo.RealTimeSeconds + TOAST_SECONDS;
 	ToastNow = Text;

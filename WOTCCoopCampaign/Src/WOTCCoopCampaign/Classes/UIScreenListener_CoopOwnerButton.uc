@@ -1,6 +1,6 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    UIScreenListener_CoopOwnerButton.uc
-//  PURPOSE: Armory soldier screen (UIArmory_MainMenu): an "Owner: <player name>" button for the host.
+//  PURPOSE: Armory soldier screen (UIArmory_MainMenu): an "Owner: P2 Sam" button for the host.
 //           Each click gives the soldier to the next player slot of the campaign, then to
 //           nobody, then to the host again (CoopHostActions.GiveSoldier, one ordinary frame).
 //           Guests see who owns the soldier but cannot change it. Only once the campaign has
@@ -37,14 +37,15 @@ event OnReceiveFocus(UIScreen Screen)
 	}
 }
 
-// The short name of the player in Slot (CoopRoster.ShortName), or "nobody".
+// The player in Slot for an HTML label (these buttons, Squad Select's Player button, the Barracks tag): the slot's tag
+// and short name, "HOST Sam" or "P2 Sam" (players may share a name), or "nobody".
 static function string SlotName(int Slot)
 {
 	if (Slot == class'CoopOwnership'.const.NO_OWNER)
 	{
 		return "nobody";
 	}
-	return class'CoopRoster'.static.ShortName(Slot);
+	return class'CoopChat'.static.Escape(class'CoopUnitFlag'.static.OwnerLabel(Slot) @ class'CoopRoster'.static.ShortName(Slot));
 }
 
 static function string Label(UIArmory Armory)

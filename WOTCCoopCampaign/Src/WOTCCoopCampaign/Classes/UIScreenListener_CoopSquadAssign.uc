@@ -2,7 +2,7 @@
 //  FILE:    UIScreenListener_CoopSquadAssign.uc
 //  PURPOSE: Squad select (vanilla and robojumper's, both are UISquadSelect): the host assigns
 //           squad slots to players for this mission. Under the mission's REWARDS, and under its SITREP list when
-//           it has one: two buttons, "Slot N" picks the slot, "Player: Ann" gives that slot to the next player of
+//           it has one: two buttons, "Slot N" picks the slot, "Player: HOST Ann" gives that slot to the next player of
 //           the campaign (CoopHostActions.AssignSquadSlot, one ordinary frame), and one line with every slot's
 //           player, "1 Ann", "2 Ann", "3 Bob"... between middle dots, the picked slot bold and underlined. Guests
 //           see the assignment but cannot change it. Only once the campaign has a co-op object.
