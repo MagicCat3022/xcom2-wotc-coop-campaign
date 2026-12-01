@@ -36,14 +36,16 @@ var config array<int> ReadySlots;   // slots whose player pressed End Turn in th
 var config array<int> ShownMissing; // guests whose "CoopShown" for ShowEpoch is missing
 var config int ShowEpoch;
 var config int ShownSince;
-var config int SyncedFrames;        // the history length the host sent the guests last
+var config int SentFrames;          // the history length of the host's last send to the guests
+var config int SyncedFrames;        // the history length every guest acknowledged last
 var config bool bShownNeeded;       // an action reached the guests since the last shown wait
 var config int ReleasedSlot;        // a guest returned the token; the host takes the turn back after the relay (NOBODY: none)
 var config bool bEnding;            // the host asked the game to end the XCOM turn
 var config bool bDirty;             // the token's state changed in this host tick: the guests hear of it at its end
 // this machine as the holder
 var config int GrantedAt;           // clock seconds of the grant
-var config int FramesAtGrant;       // history length as the turn came here
+var config int FramesAtGrant;       // history length as the grant came, before this machine took the turn
+var config bool bActed;             // the gate let this machine's player act since the grant
 var config bool bLease;             // guest: this machine holds the token
 var config int LeaseEpoch;          // guest: the grant it holds
 var config string LeaseEnd;         // guest: why it returns the token
@@ -84,7 +86,9 @@ static function Reset()
 	default.Queue.Length = 0;
 	default.ReadySlots.Length = 0;
 	default.ShownMissing.Length = 0;
+	default.SentFrames = 0;
 	default.SyncedFrames = 0;
+	default.bActed = false;
 	default.bShownNeeded = false;
 	default.ReleasedSlot = NOBODY;
 	default.bEnding = false;
@@ -171,7 +175,7 @@ static function bool TakeRequest(int Slot)
 		`log("shared turn: player" @ Slot @ "asks for the token outside a shared turn: refused",, 'CoopShared');
 		return false;
 	}
-	if (default.Holder == Slot || default.Queue.Find(Slot) != INDEX_NONE)
+	if (default.Queue.Find(Slot) != INDEX_NONE || (default.Holder == Slot && default.ReleasedSlot != Slot))
 	{
 		`log("shared turn: player" @ Slot @ "already holds or waits for the token",, 'CoopShared');
 		return true;
@@ -285,19 +289,25 @@ static function GrantLocal()
 	default.Epoch++;
 	default.GrantedAt = Now();
 	default.FramesAtGrant = Frames();
+	default.bActed = false;
 	default.ReadySlots.RemoveItem(default.Holder);
 	default.bRequested = false;
 	`log("shared turn: token granted to player 0 (grant" @ default.Epoch $ ")",, 'CoopShared');
 	Broadcast();
 }
 
-// The host's player gives the token back (inside HostTick, which tells the guests).
+// The host's player gives the token back (inside HostTick, which tells the guests). An action its player confirmed
+// after acting asks for the token again.
 static function ReleaseLocal(string Why)
 {
 	default.Holder = NOBODY;
 	default.Phase = PHASE_FREE;
 	default.bDirty = true;
 	`log("shared turn: player 0 returns the token (" $ Why $ ")",, 'CoopShared');
+	if (default.bPending)
+	{
+		RequestToken();
+	}
 }
 
 // CoopTacticalRuleset.SharedTick, host, while it runs the shared initiative (TurnPhase_UnitActions). The guests hear of
@@ -322,14 +332,14 @@ static function HostStep(CoopTacticalRuleset R)
 	}
 	if (default.Holder == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 	{
-		if (Frames() > default.FramesAtGrant)
-		{
-			ReleaseLocal("acted");
-		}
-		else if (default.bPending)
+		if (default.bPending && !default.bActed)
 		{
 			FirePending(R);
 			return;
+		}
+		else if (default.bActed)
+		{
+			ReleaseLocal("acted");
 		}
 		else if (!HasActions(default.Holder))
 		{
@@ -381,7 +391,7 @@ static function HostStep(CoopTacticalRuleset R)
 		{
 			return;
 		}
-		default.SyncedFrames = Frames();
+		default.SyncedFrames = default.SentFrames;
 		StartShown();
 		return;
 	}
@@ -408,6 +418,10 @@ static function HostStep(CoopTacticalRuleset R)
 		default.ShownMissing.Length = 0;
 		default.Phase = PHASE_FREE;
 		default.bDirty = true;
+	}
+	if (Frames() > default.SyncedFrames && class'CoopRole'.default.ConnectedSlots.Length > 0)
+	{
+		return;    // frames since the last send: the guests get them before anyone takes the token
 	}
 	Next = PopNext();
 	if (Next == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
@@ -456,10 +470,11 @@ static function StartSync(CoopTacticalRuleset R)
 {
 	default.Phase = PHASE_SYNC;
 	default.bDirty = true;
+	default.SentFrames = Frames();
 	R.AcksNeeded = class'CoopRole'.default.ConnectedSlots.Length;
 	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
 	class'CoopHistoryPacer'.static.TakeOver();
-	`log("shared turn: frames up to" @ (Frames() - 1) @ "sent to" @ R.AcksNeeded @ "guests",, 'CoopShared');
+	`log("shared turn: frames up to" @ (default.SentFrames - 1) @ "sent to" @ R.AcksNeeded @ "guests",, 'CoopShared');
 }
 
 static function StartShown()
@@ -653,13 +668,13 @@ static function HolderTick(CoopTacticalRuleset R)
 	{
 		return;
 	}
-	if (Frames() > default.FramesAtGrant)
-	{
-		R.ReturnLease("acted");
-	}
-	else if (default.bPending)
+	if (default.bPending && !default.bActed)
 	{
 		FirePending(R);
+	}
+	else if (default.bActed)
+	{
+		R.ReturnLease("acted");
 	}
 	else if (!HasActions(class'CoopRole'.static.LocalSlot()))
 	{
@@ -674,12 +689,12 @@ static function HolderTick(CoopTacticalRuleset R)
 // CoopTacticalRuleset, guest: the turn came here with the grant.
 static function OnLeaseBegun()
 {
-	default.FramesAtGrant = Frames();
 	default.GrantedAt = Now();
-	`log("token held: acting in the shared turn at frame" @ (default.FramesAtGrant - 1) @ "(grant" @ default.LeaseEpoch $ ")",, 'CoopShared');
+	`log("token held: acting in the shared turn at frame" @ (Frames() - 1) @ "(grant" @ default.LeaseEpoch $ ")",, 'CoopShared');
 }
 
-// TurnPhase_CoopLeaseReturn, guest: the frames and the kismet state are on the host.
+// TurnPhase_CoopLeaseReturn, guest: the frames and the kismet state are on the host. An action its player confirmed
+// after acting asks for the token again.
 static function SendRelease()
 {
 	local array<byte> Params;
@@ -689,6 +704,10 @@ static function SendRelease()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.LeaseEpoch, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopTokenRelease", Params);
 	`log("token returned (" $ default.LeaseEnd $ "), grant" @ default.LeaseEpoch,, 'CoopShared');
+	if (default.bPending)
+	{
+		RequestToken();
+	}
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -696,7 +715,8 @@ static function SendRelease()
 // ------------------------------------------------------------------------------------------------------------------
 
 // CoopTacticalRuleset's submission gate: an XCom soldier's player-input ability at the start of an event chain. True
-// when this machine may submit it now.
+// when this machine may submit it now. A holder acts once per grant: its next action waits, and asks for the token
+// once the holder gave it back.
 static function bool MayCommit(XComGameStateContext_Ability Context, XComGameState_Unit Unit, CoopTacticalRuleset R)
 {
 	local int Controller, Me;
@@ -710,8 +730,9 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 		NotYourSoldier(Controller);
 		return false;
 	}
-	if (LocalHolds(R))
+	if (LocalHolds(R) && !default.bActed)
 	{
+		default.bActed = true;
 		`log("commit allowed: player" @ Me @ "holds the token:" @ Context.InputContext.AbilityTemplateName @ "of unit" @ Unit.ObjectID,, 'CoopShared');
 		return true;
 	}
@@ -719,13 +740,17 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 		&& default.Queue.Length == 0 && R.IsInState('TurnPhase_UnitActions'))
 	{
 		GrantLocal();
+		default.bActed = true;
 		`log("commit allowed: player 0 took the free token:" @ Context.InputContext.AbilityTemplateName @ "of unit" @ Unit.ObjectID,, 'CoopShared');
 		return true;
 	}
 	KeepPending(Context);
 	`log("commit held: player" @ Me @ "waits for the token (holder" @ default.Holder $ "):" @ Context.InputContext.AbilityTemplateName
 		@ "of unit" @ Unit.ObjectID @ "on" @ Context.InputContext.PrimaryTarget.ObjectID,, 'CoopShared');
-	RequestToken();
+	if (!LocalHolds(R))
+	{
+		RequestToken();
+	}
 	return false;
 }
 
@@ -1068,6 +1093,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		default.bLease = true;
 		default.LeaseEpoch = Value;
 		default.LeaseEnd = "";
+		default.FramesAtGrant = Frames();    // the frames this machine's take-over adds go back with its action
+		default.bActed = false;
 		`log("token granted (grant" @ Value $ "): taking the turn at initiative" @ InitiativeID @ "index" @ Index,, 'CoopShared');
 		R.TakeLease(InitiativeID, Index);
 	}
