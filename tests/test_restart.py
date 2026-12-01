@@ -541,12 +541,12 @@ def test_guestrestart(play):
 
 
 def test_guestrestart_displaced(play):
-    # Two players. Player 1's game dies, starts again and joins before the host has noticed the old game (over Steam that
-    # takes 50-65 s, over the internet 180 s). On one PC the host notices a game that dies at once, so B plays player 1's
-    # old game, which stays connected, and C plays the game started again: C asks for slot 1 (@remember), which B still
-    # holds, and gets slot 2. C is player 1, not a new player: the campaign keeps two players. B leaves; C goes to the
-    # main menu and joins again, asks for slot 2 (the slot it got) and gets slot 1 back, and keeps it for a mission (the
-    # host wins it on its first turn) and the return to the Avenger.
+    # Two players. A game that holds slot 1 and answers the host's roll call is a live game, so a guest that claims slot
+    # 1 meanwhile is another player (a crashed or hung game answers no roll call: test_guestrestart_silentholder). B
+    # plays player 1; C asks for slot 1 (@remember), which B holds. B answers the roll call, so C gets slot 2 and counts
+    # as a new player: the campaign has three players. B leaves; C goes to the main menu and joins again, asks for slot
+    # 2 and gets it, though slot 1 is free, and keeps it for a mission (the host wins it on its first turn) and the
+    # return to the Avenger.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@waitloaded 2",
               "1|@waitguests 0", "1|@waitguests 1"] + SQUAD
@@ -560,15 +560,15 @@ def test_guestrestart_displaced(play):
     }, start_after={"C": ("B", "the host gave us player slot 1")}, apart=("B",), timeout=1200))
     c = result.logs["C"]
     given = re.findall(r"the host gave us player slot (\d)", c)
-    back = c.count("guest: reconnected, given player 1")
+    back = c.count("guest: reconnected, given player 2")
     result.check({
-        "A": ["partner joined: player slot 2 (wanted 1)"],
+        "A": ["partner joined: player slot 2 (wanted 1)", "players 3 (player 2 joined)"],
         "C": ["slot wanted=2"],
-    }, forbid={"A": ["players 3"]},
-       also=([] if given[:1] == ["2"] and len(given) >= 4 and set(given[1:]) == {"1"} else
-             [f"C: slots from the host {given}, not 2 (B held slot 1) and then only 1 (the join again, the mission "
-              "build and the return)"])
-       + ([] if back == 2 else [f"C: \"guest: reconnected, given player 1\" {back} times, not 2 (the mission build and "
+    }, forbid={"A": ["players 4"]},
+       also=([] if len(given) >= 4 and set(given) == {"2"} else
+             [f"C: slots from the host {given}, not only 2 (the first join, the join again, the mission build and the "
+              "return)"])
+       + ([] if back == 2 else [f"C: \"guest: reconnected, given player 2\" {back} times, not 2 (the mission build and "
                                 "the return)"]))
 
 

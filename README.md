@@ -224,11 +224,11 @@ port, and only the players on the tailnet can reach the game.
   campaign again on the Avenger (Host co-op, or a loaded save), a new player who joins before a
   returning player takes the lowest free slot, and with it the soldiers of the player who had
   that slot. The returning player then gets another slot. Let the returning players join first.
-- A player whose game restarts and joins again before the host has noticed the old game
-  gets its own slot once the old game misses the host's roll call (2 s); the host then
-  closes the old game's connection. An old game that still answers keeps the slot: the new
-  game gets a free slot and none of its soldiers, and its own slot back the next time it
-  joins.
+- A guest that asks for a slot another game still plays joins as a new player: that game
+  answers the host's roll call (2 s), so the guest gets a free slot and counts, with no
+  soldiers until the host gives it some. This also happens to a player whose old game
+  still answers after a restart. An old game that hangs or crashed misses the roll call:
+  the host closes its connection, and the restarted game gets its slot back.
 - A resync reloads the Avenger on every guest, also on guests still in sync: the engine
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises

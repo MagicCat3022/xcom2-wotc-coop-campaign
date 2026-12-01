@@ -9,9 +9,10 @@
 //             The host then closes the holder's connection. With its hello a guest sends its nonce as an engine sync
 //             point, which the host's engine writes into that guest's connection entry (CurrentSyncPoint): the
 //             entry with the holder's nonce is the holder's connection. Co-op uses no other sync point (only the
-//             multiplayer tactical ruleset waits on them).
-//             Remote commands reach every connection, so only the guest with that nonce takes it. A guest with no
-//             claim of a slot the campaign counts is a new player: its slot raises the campaign's PlayerCount when it
+//             multiplayer tactical ruleset waits on them). A holder that answers is a live game, so the claimant is
+//             another player, such as one who remembers that slot from another campaign of this host.
+//             Remote commands reach every connection, so only the guest with that nonce takes it. A guest that does
+//             not get the counted slot it claims is a new player: its slot raises the campaign's PlayerCount when it
 //             is at or above it (CoopHostActions.CountPlayer), once the join goes on (AdmitGuest).
 //           With bGateJoinOnMods (XComCoopCampaign.ini), the mod check comes first:
 //             host: partner joined -> send our mod list (CoopModCheck); its hello gives it a slot, nothing more
@@ -158,10 +159,10 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 			}
 			Slot = (Want > 0 && Want < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && class'CoopRole'.default.ConnectedSlots.Find(Want) == INDEX_NONE)
 				? Want : class'CoopRole'.static.FreeGuestSlot();
-			// A guest that claims a slot the campaign counts is a returning player, also when it gets another slot: a
-			// game that restarted before the host noticed its old connection finds its slot still held. Only a new
-			// player's slot counts, and the claim of it holds at the guest's next hello.
-			if ((Coop == none || Want <= 0 || Want >= Coop.PlayerCount) && Slot > 0 && default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
+			// A guest that gets the counted slot it claims is a returning player. Any other guest is a new player, also
+			// one whose claimed slot a live game keeps (it answered the roll call): its slot counts, and the claim of
+			// it holds at the guest's next hello.
+			if ((Coop == none || Want != Slot) && Slot > 0 && default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
 			{
 				default.NewPlayerSlots.AddItem(Slot);
 			}
