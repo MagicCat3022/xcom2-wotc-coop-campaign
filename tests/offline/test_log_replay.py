@@ -317,6 +317,14 @@ def test_main_menu_and_black_map_between_launch_and_mission_are_reported():
         "B: between the launch screen and the mission, the screen showed: black map on Plot_TUN_Sewer_Guerilla_02"]
 
 
+def test_avenger_left_without_the_launch_screen_is_reported():
+    # the covered launch, with the Avenger's frames after the launch's begin showing the Avenger itself: the guest
+    # left it without the launch screen. break: drop the check of the Avenger's last frame
+    log = excerpt("cover-green-B.log").replace("[0046.61] CoopCover: cover: loading screen on Avenger_Root",
+                                               "[0046.61] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root")
+    assert cover_problems("B", log) == ["B: the last frame on Avenger_Root showed: none, UIFacilityGrid on top"]
+
+
 # follow_problems (test_follow): follow-A.log and follow-B.log hold the lines the checks read from a run that kept
 # every rule. A holds control and walks every screen while B follows; B stops and follows again, then takes control,
 # and A follows B through an equip. Each test below changes the lines of a few time stamps; a line the checks do not
