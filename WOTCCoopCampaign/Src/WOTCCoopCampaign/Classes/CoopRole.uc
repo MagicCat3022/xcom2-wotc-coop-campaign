@@ -27,6 +27,7 @@ var config float RollCallSeconds;        // host: how long guests have to answer
 var config float RollCallLoadSeconds;    // host: how long a roll call waits for a guest that loads a map, from its load's start
 var config int RollToken;                // host: the roll call running (0 = none)
 var config array<int> RollReplies;
+var config array<int> ClosedSlots;      // host: slots whose own connection closed while the roll call runs (ConnectionClosed)
 var config float RollUntil;              // host: wall clock (CoopMissionLoading.ClockSeconds) at which the roll call's time is up
 var config bool bIgnoreRollCalls;       // guest, tests (@ignorerollcalls): no answer to roll calls and no connection attempt, as a game that hangs
 var config array<int> LoginTicks;        // host: by engine connection index, host ticks since the engine accepted it
@@ -183,11 +184,22 @@ static function DropStrangers()
 	}
 }
 
+// Host: a game has slot Slot. Its loads have not begun: a flag and a start left by the slot's earlier game (a game that
+// quit while it loaded a map keeps them) would end the roll call's wait for this game's first load (Tick) too soon.
 static function SlotConnected(int Slot, int ConnectionIdx)
 {
 	if (default.ConnectedSlots.Find(Slot) == INDEX_NONE)
 	{
 		default.ConnectedSlots.AddItem(Slot);
+	}
+	default.ClosedSlots.RemoveItem(Slot);
+	if (Slot < class'CoopRoster'.default.LoadingFlags.Length)
+	{
+		class'CoopRoster'.default.LoadingFlags[Slot] = 0;
+	}
+	if (Slot < class'CoopRoster'.default.LoadingSince.Length)
+	{
+		class'CoopRoster'.default.LoadingSince[Slot] = 0;
 	}
 	class'CoopDropWait'.static.SlotJoined(Slot);
 	if (ConnectionIdx >= 0)
@@ -200,12 +212,19 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 	}
 }
 
-// Host: a connection closed. The host cannot tell which guest it was (commands carry no connection), so
-// it asks the others (RollCall).
-static function ConnectionClosed(int ConnectionIdx)
+// Host: a connection closed; Slot is the slot of the hello whose nonce the closed entry holds as its mark
+// (CoopJoin.OnConnectionClosed), -1 when no hello's. Commands carry no connection, so the host asks the guests
+// (RollCall). The guest of Slot cannot answer, so the roll call does not wait for its load (Tick).
+static function ConnectionClosed(int ConnectionIdx, int Slot)
 {
 	if (RollCall())
 	{
+		if (Slot > 0 && default.ConnectedSlots.Find(Slot) != INDEX_NONE && default.ClosedSlots.Find(Slot) == INDEX_NONE)
+		{
+			default.ClosedSlots.AddItem(Slot);
+			`log("a connection closed: roll call" @ default.RollToken $ "; it was player" @ Slot $ "'s, which gets no wait for a load",, 'CoopRole');
+			return;
+		}
 		`log("a connection closed: roll call" @ default.RollToken,, 'CoopRole');
 	}
 }
@@ -279,10 +298,13 @@ static function MarkPresent(int Slot)
 // after the Avenger load in run 20261130-233500-test_staleslot_secondguest-ctevoqnz), so it cannot answer while it
 // loads. The roll call does not end while a guest that has not answered loads, and it ends RollCallSeconds after the
 // load at the earliest. A game that crashed or hangs in a load keeps its loading flag, so the roll call waits at most
-// RollCallLoadSeconds from the load's start; the guest then counts as silent.
+// RollCallLoadSeconds from the load's start; the guest then counts as silent. A guest whose own connection closed
+// (ClosedSlots) gets no wait: it cannot answer.
+// The end is set RollCallSeconds ahead (RollCall, and each wait here), and the 1 s timer reads it seconds later, long
+// before Since would fold it (12 h).
 static function Tick()
 {
-	local int Slot;
+	local int Slot, Age;
 
 	if (default.RollToken == 0 || class'CoopDropWait'.static.Since(int(default.RollUntil)) <= 0)
 	{
@@ -290,9 +312,14 @@ static function Tick()
 	}
 	foreach default.ConnectedSlots(Slot)
 	{
-		if (default.RollReplies.Find(Slot) == INDEX_NONE
-			&& Slot < class'CoopRoster'.default.LoadingFlags.Length && class'CoopRoster'.default.LoadingFlags[Slot] != 0
-			&& class'CoopDropWait'.static.Since(class'CoopRoster'.default.LoadingSince[Slot]) < default.RollCallLoadSeconds)
+		if (default.RollReplies.Find(Slot) != INDEX_NONE || default.ClosedSlots.Find(Slot) != INDEX_NONE
+			|| Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0)
+		{
+			continue;
+		}
+		// Since folds an age into -12 h to +12 h: a start more than 12 h old reads negative
+		Age = class'CoopDropWait'.static.Since(class'CoopRoster'.default.LoadingSince[Slot]);
+		if (Age >= 0 && Age < default.RollCallLoadSeconds)
 		{
 			default.RollUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.RollCallSeconds;
 			return;
@@ -308,6 +335,7 @@ static function RollCallDone()
 	local int Slot;
 
 	default.RollToken = 0;
+	default.ClosedSlots.Length = 0;
 	foreach default.ConnectedSlots(Slot)
 	{
 		if (default.RollReplies.Find(Slot) == INDEX_NONE)

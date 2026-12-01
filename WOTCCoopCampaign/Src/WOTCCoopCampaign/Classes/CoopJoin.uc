@@ -337,7 +337,7 @@ static function int MyNonce()
 
 function OnConnectionClosed(int ConnectionIdx)
 {
-	local int OldSlot, Wait;
+	local int OldSlot, Wait, Hello;
 
 	if (class'CoopRole'.static.IsGuest() || class'CoopRole'.default.AssignedSlot > 0)
 	{
@@ -367,7 +367,9 @@ function OnConnectionClosed(int ConnectionIdx)
 		return;
 	}
 	default.ClosedCount++;
-	class'CoopRole'.static.ConnectionClosed(ConnectionIdx);
+	// the closed entry's mark is the nonce of its game's hello; a slot that passed to a newer hello reads -1 there
+	Hello = default.HelloNonces.Find(`XCOMNETMANAGER.Connections[ConnectionIdx].CurrentSyncPoint);
+	class'CoopRole'.static.ConnectionClosed(ConnectionIdx, Hello != INDEX_NONE ? default.HelloSlots[Hello] : -1);
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
