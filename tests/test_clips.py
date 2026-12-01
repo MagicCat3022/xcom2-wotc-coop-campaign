@@ -11,10 +11,12 @@ import re
 import shutil
 import statistics
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageChops
 
 from coopkit.runner import RunResult, Scenario
 from tests.test_guide import CLOSE_ALERTS, PLAYER_VIEW, first_pair  # noqa: F401 (first_pair: an autouse fixture)
@@ -33,6 +35,10 @@ MAX_FRAME_SECONDS = 0.4
 # the README shows a GIF at most this wide
 WIDTH = 880
 MAX_GIF_BYTES = 4 * 2**20
+# a GIF's pixel keeps the colour it showed while no channel of the shot moves more than this many levels (of 255) from
+# it: the game's frame-to-frame shimmer on a dark map then redraws no part of the GIF, which stays a fraction of the
+# size it has with every shot's own colours (ping-chat of run 20261201-183802-test_clips_mission: 1.6 MB against 8.3 MB)
+STILL_LEVELS = 6
 CHAT = "Moving up on the left"
 
 
@@ -165,22 +171,38 @@ class Films:
 
 def write_gif(frames: list[tuple[Path, float]], gif: Gif, out: Path) -> list[str]:
     """A looping GIF of the frames (each a screenshot file and the seconds it shows): gif's crop of each, scaled to
-    its width (lanczos), with one palette for the whole GIF. Returns ffmpeg's failure, if any."""
+    its width (Lanczos), each pixel held within STILL_LEVELS, with one palette for the whole GIF. Returns ffmpeg's
+    failure, if any."""
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:
         return [f"{out.name}: ffmpeg is not on PATH"]
-    listing = out.with_suffix(".ffconcat")
-    lines = ["ffconcat version 1.0"]
-    for path, seconds in frames:
-        lines += [f"file '{path.as_posix()}'", f"duration {seconds:.3f}"]
-    # the concat demuxer takes the last entry's duration only when a file follows it
-    lines.append(f"file '{frames[-1][0].as_posix()}'")
-    listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    crop = "crop={2}:{3}:{0}:{1},".format(*gif.crop) if gif.crop else ""
-    graph = (f"{crop}scale={gif.width}:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];"
-             "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle")
-    done = subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-vf", graph,
-                           "-loop", "0", str(out)], capture_output=True, text=True)
+    with tempfile.TemporaryDirectory() as temp:
+        lines = ["ffconcat version 1.0"]
+        shown = None
+        for n, (path, seconds) in enumerate(frames):
+            with Image.open(path) as shot:
+                image = shot.convert("RGB")
+            if gif.crop:
+                x, y, width, height = gif.crop
+                image = image.crop((x, y, x + width, y + height))
+            image = image.resize((gif.width, round(image.height * gif.width / image.width)), Image.Resampling.LANCZOS)
+            if shown is not None:
+                red, green, blue = ImageChops.difference(image, shown).split()
+                moved = ImageChops.lighter(ImageChops.lighter(red, green), blue).point(
+                    lambda level: 255 if level > STILL_LEVELS else 0)
+                image = Image.composite(image, shown, moved)
+            shown = image
+            frame = Path(temp) / f"{n:04d}.png"
+            image.save(frame, compress_level=1)
+            lines += [f"file '{frame.as_posix()}'", f"duration {seconds:.3f}"]
+        # the concat demuxer takes the last entry's duration only when a file follows it
+        lines.append(f"file '{frame.as_posix()}'")
+        listing = Path(temp) / "frames.ffconcat"
+        listing.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        graph = ("split[a][b];[a]palettegen=stats_mode=diff[p];"
+                 "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle")
+        done = subprocess.run([ffmpeg, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-vf",
+                               graph, "-loop", "0", str(out)], capture_output=True, text=True)
     return [f"{out.name}: ffmpeg failed: {done.stderr.strip()}"] if done.returncode else []
 
 
