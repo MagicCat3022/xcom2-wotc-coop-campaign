@@ -67,6 +67,12 @@ static function Answer(bool bYes)
 		class'CoopSession'.static.AnswerRequest("CoopBatonDenied", default.AskingSlot);
 		return;
 	}
+	if (class'CoopSession'.default.bGrantRequested && class'CoopSession'.default.RequestFromSlot != default.AskingSlot)
+	{
+		// a forced request came while the prompt was up and goes first
+		class'CoopSession'.static.AnswerRequest("CoopBatonBusy", default.AskingSlot, class'CoopSession'.default.RequestFromSlot);
+		return;
+	}
 	if (class'CoopEditGate'.static.IsEditing())
 	{
 		class'CoopSession'.default.bGrantRequested = true;    // granted when the last edit screen closes

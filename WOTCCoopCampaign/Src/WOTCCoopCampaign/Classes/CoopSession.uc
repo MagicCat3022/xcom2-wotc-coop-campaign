@@ -344,8 +344,9 @@ static function float Now()
 }
 
 // Takes a received grant once the holder's frames sent before it have been applied. The host passes a guest's grant to
-// another guest on at that point, after the guests' frames it relays (RelayGuestBatches).
-// Retried on every merge state and by a timer while waiting for the frames or the quiet period.
+// another guest on at that point, with the giver's batches it relays (RelayGuestBatches); while FlushBatch holds those
+// (a save, a guest's load), the grant waits too, so the receiver's wait (GrantResyncSeconds) never counts the hold.
+// Retried on every merge state and by a timer while waiting for the frames, the quiet period or the held batch.
 function TryAcceptGrant()
 {
 	local array<byte> Params;
@@ -384,9 +385,21 @@ function TryAcceptGrant()
 	}
 	if (default.bPassOnGrant)
 	{
+		if (default.RelayObjects.Length > 0)
+		{
+			RelayGuestBatches();
+		}
+		if (`ONLINEEVENTMGR.SaveInProgress() || class'CoopRoster'.static.HoldMerges())
+		{
+			`log("baton grant to player" @ default.GrantTo @ "waits for the held batch",, 'CoopCampaign');
+			if (!class'CoopGrantRetry'.static.Pending())
+			{
+				class'CoopGrantRetry'.static.Schedule(self, GrantRetrySeconds);
+			}
+			return;
+		}
 		default.bPassOnGrant = false;
 		default.HolderSlot = default.GrantTo;
-		RelayGuestBatches();
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.BatonEpoch, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(default.GrantFp, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.GrantMaxID, Params);
@@ -807,20 +820,37 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			return;    // our own request, passed on by the host to every guest
 		}
-		if (default.bHasBaton && !bForced && FromSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		if (default.bHasBaton && default.bGrantRequested && default.RequestFromSlot != FromSlot
+			&& (!bForced || default.RequestFromSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+			&& FromSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		{
+			// control is promised to another player (a plain request), or to the host, whose take goes first
+			AnswerRequest("CoopBatonBusy", FromSlot, default.RequestFromSlot);
+			`log("baton request of player" @ FromSlot @ "waits: control goes to player" @ default.RequestFromSlot @ "first",, 'CoopCampaign');
+		}
+		else if (default.bHasBaton && !bForced && FromSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 		{
 			class'CoopBatonPrompt'.static.Ask(FromSlot);    // the holder decides
 		}
-		else if (default.bHasBaton && class'CoopEditGate'.static.IsEditing())
-		{
-			default.bGrantRequested = true; // granted by CoopEditGate when the last edit screen closes
-			default.RequestFromSlot = FromSlot;
-			AnswerRequest("CoopBatonDeferred", FromSlot);
-			`log("baton request deferred: edit screen open",, 'CoopCampaign');
-		}
 		else if (default.bHasBaton)
 		{
-			GrantBaton(FromSlot);
+			if (default.bGrantRequested && default.RequestFromSlot != FromSlot)
+			{
+				// a forced request goes first: the player it was promised to asks again
+				AnswerRequest("CoopBatonBusy", default.RequestFromSlot, FromSlot);
+				`log("baton request of player" @ default.RequestFromSlot @ "waits no more: player" @ FromSlot $ "'s goes first",, 'CoopCampaign');
+			}
+			if (class'CoopEditGate'.static.IsEditing())
+			{
+				default.bGrantRequested = true; // granted by CoopEditGate when the last edit screen closes
+				default.RequestFromSlot = FromSlot;
+				AnswerRequest("CoopBatonDeferred", FromSlot);
+				`log("baton request deferred: edit screen open",, 'CoopCampaign');
+			}
+			else
+			{
+				GrantBaton(FromSlot);
+			}
 		}
 		else if (bHost && class'CoopRole'.default.ConnectedSlots.Length <= 1 && !default.bGrantPending)
 		{
@@ -906,12 +936,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		else if (Command == "CoopBatonDenied")
 		{
 			default.bRequestSent = false;
+			default.bRequestQueued = false;
 			`log("baton request: the holder said no",, 'CoopCampaign');
 			class'CoopEditGate'.static.RequestDenied(class'CoopBatonPanel'.static.HolderName() @ "kept control");
 		}
 		else if (Command == "CoopBatonBusy")
 		{
 			default.bRequestSent = false;
+			default.bRequestQueued = false;
 			`log("baton request: the holder answers player" @ Other $ "'s request first",, 'CoopCampaign');
 			class'CoopEditGate'.static.RequestDenied(class'CoopBatonPanel'.static.HolderName() @ "is answering"
 				@ class'CoopRoster'.static.DisplayName(Other) $ "'s request. Ask again in a moment.");

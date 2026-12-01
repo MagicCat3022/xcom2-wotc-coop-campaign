@@ -303,6 +303,18 @@ def test_panel_replies(play):
     })
 
 
+# three copies with the guest rules: A hosts for two guests and holds control, B joins as player 2 (slot 1) and C as
+# player 3 (slot 2)
+HOST_OF_TWO = BATON_RULES + ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
+                             "1|@waitguests 2", "5|@screens", "1|@closescreen UIAlert", "2|@screens",
+                             "1|@closescreen UIAlert", "2|@screens", "1|@hud", "1|@sendfp"]
+
+
+def guest(slot: int) -> list[str]:
+    return BATON_RULES + [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+                          "1|@waitfp"]
+
+
 def test_guest_control(play):
     # Three players pass control around (split_parts):
     # 1. B asks the host for control. C asks while the host's prompt is still up: C's toast says to ask again, and C
@@ -310,15 +322,8 @@ def test_guest_control(play):
     # 2. C asks while B holds control: the host passes the request on, B says yes, and the host passes B's grant on
     #    with B's changes, which reached only the host. C gets supplies; the host takes control back, which brings C's
     #    changes to B.
-    def guest(slot: int) -> list[str]:
-        return BATON_RULES + [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}",
-                              "1|@waitstrategy", "1|@waitfp"]
-
     result = play(Scenario({
-        "A": BATON_RULES + ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
-                            "1|@waitguests 2", "5|@screens", "1|@closescreen UIAlert", "2|@screens",
-                            "1|@closescreen UIAlert", "2|@screens", "1|@hud", "1|@sendfp", "1|@waitprompt",
-                            "8|@batonanswer yes", "1|@waitfp 180", "1|@sendfp", NEXT_PART,
+        "A": HOST_OF_TWO + ["1|@waitprompt", "8|@batonanswer yes", "1|@waitfp 180", "1|@sendfp", NEXT_PART,
                             "1|@waitfp 300", "1|@batonreq", "1|@waitbaton", "1|@sendfp", "1|@histinfo"],
         "B": guest(1) + ["2|@ask", "1|@waitbaton", "1|@research AlienBiotech", "1|GiveResource Supplies 7",
                          "3|@sendfp", "1|@waitfp", NEXT_PART,
@@ -350,6 +355,30 @@ def test_guest_control(play):
     relays = second["A"].count("objects of a guest's batches to the guests")
     also += [] if relays == 2 else [f"A: guests' batches relayed {relays} times, not 2"]
     result.check(also=also)
+
+
+def test_guest_control_promised(play):
+    # B holds control with research open (an edit screen) and says yes to C: control is promised to C once B closes
+    # the screen. The host then takes control: its take goes first, C's toast says to ask again and C's Ask button
+    # comes back, and B's closing hands control to the host.
+    result = play(Scenario({
+        "A": HOST_OF_TWO + ["1|@waitprompt", "2|@batonanswer yes", "25|@batonreq", "1|@waitbaton", "2|@sendfp",
+                            "1|@histinfo"],
+        "B": guest(1) + ["2|@ask", "1|@waitbaton", "2|@open research", "5|@screens", "1|@waitprompt",
+                         "2|@batonanswer yes", "1|@waitgrantreq", "20|@closescreen UIChooseResearch", "1|@waitfp",
+                         "1|@histinfo"],
+        "C": guest(2) + ["15|@ask", "1|@waittoast is answering", "0.5|@shot", "2|@panel", "1|@waitfp", "1|@histinfo"],
+    }, timeout=900))
+    also = shot_problems("C", result.logs["C"], [([r"shot: drawn CoopToastText on CoopHUDScreen: .*is answering"], [])])
+    result.check({
+        "A": ["baton request queued by partner", "baton grant received epoch=2"],
+        "B": ["baton prompt: player 2 asks for control", "baton prompt answered: hand it over",
+              "baton request of player 2 waits no more: player 0's goes first", "baton request deferred: edit screen open",
+              "last edit screen closed, handing over the requested baton"],
+        "C": ["baton request queued by partner", "baton request: the holder answers player 0's request first"],
+    }, forbid={"C": ["baton=mine"]},
+       match={"B": [r"baton granted epoch=2 .* to player 0"],
+              "C": [r'panel visible=true label="[^"]*" button=true "Ask for control"']}, also=also)
 
 
 def test_desync_guestdoom(play):

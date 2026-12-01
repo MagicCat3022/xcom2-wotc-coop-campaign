@@ -177,6 +177,7 @@ static function BatonPlayers(int Me, optional array<int> Connected)
 	class'CoopSession'.default.bGrantPending = false;
 	class'CoopSession'.default.bPassOnGrant = false;
 	class'CoopSession'.default.bGrantAfterFlush = false;
+	class'CoopSession'.default.bGrantRequested = false;
 	class'CoopSession'.default.HolderSlot = 0;
 	class'CoopSession'.default.RelayObjects.Length = 0;
 	class'CoopSession'.default.BatchObjects.Length = 0;

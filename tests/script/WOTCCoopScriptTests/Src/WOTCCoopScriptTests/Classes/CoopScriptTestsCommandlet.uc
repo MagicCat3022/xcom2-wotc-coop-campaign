@@ -143,4 +143,10 @@ defaultproperties
 	Tests.Add(class'CoopTest_GrantPassedOn')
 	Tests.Add(class'CoopTest_GuestBatchWaitsForHandOver')
 	Tests.Add(class'CoopTest_BystanderNotMineIgnored')
+	Tests.Add(class'CoopTest_PromisedControlBusy')
+	Tests.Add(class'CoopTest_HostTakeGoesFirst')
+	Tests.Add(class'CoopTest_ForcedRequestTellsWaiting')
+	Tests.Add(class'CoopTest_PromptYesAfterTake')
+	Tests.Add(class'CoopTest_BusyEndsQueuedRequest')
+	Tests.Add(class'CoopTest_PassOnWaitsForHeldBatch')
 }
