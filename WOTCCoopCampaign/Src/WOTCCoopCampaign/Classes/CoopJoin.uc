@@ -287,8 +287,12 @@ static function AdmitGuest(int Slot)
 }
 
 // Host: every open connection is a guest whose mods matched (always true without the check). False while a join's
-// check runs (from its connection to its answer) and while a refused guest is still connected. A connection that
-// never logs in counts until CoopRole.DropStrangers takes it off the list, at most CoopRole.LOGIN_SECONDS.
+// check runs (from its connection to its answer), while a refused guest is still connected, and while a hello waits for
+// a roll call. A connection that never logs in counts until CoopRole.DropStrangers takes it off the list, at most
+// CoopRole.LOGIN_SECONDS.
+// The count of guests counts slots: a guest whose connection closed keeps its slot until the roll call ends, and a
+// waiting hello's connection has none (run 20261130-223642-test_guestrestart_silentholder: the held mission history
+// went to a claimant 2 s before its slot), so each waiting hello takes one off.
 static function bool AllConnectionsApproved()
 {
 	local int Nonce, Approved;
@@ -297,7 +301,7 @@ static function bool AllConnectionsApproved()
 	{
 		return true;
 	}
-	Approved = class'CoopRole'.default.ConnectedSlots.Length;
+	Approved = class'CoopRole'.default.ConnectedSlots.Length - default.WaitNonces.Length;
 	foreach default.ApprovalNonces(Nonce)
 	{
 		if (class'CoopRole'.default.ConnectedSlots.Find(default.HelloSlots[default.HelloNonces.Find(Nonce)]) != INDEX_NONE)
