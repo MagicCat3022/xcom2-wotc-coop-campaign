@@ -3,7 +3,9 @@
 //  PURPOSE: Harness commands for game content that changes who controls a unit (mind control,
 //           enemies of other teams). Run on the machine whose turn it is, like a player's action.
 //           Unit specs: alien | lost | xcom | template:NAME | mc / mcxcom / mcalien (a mind-controlled unit, on any or
-//           that side) | owner:N (a soldier of slot N on the XCom side) | ownerany:N (any side) | unit:ID. Result lines use the 'CoopContent' tag.
+//           that side) | owner:N (a soldier of slot N on the XCom side) | ownerany:N (any side) | unit:ID |
+//           offscreen:SPEC (of the units matching SPEC that this machine's camera does not show, the one farthest from
+//           the camera). Result lines use the 'CoopContent' tag.
 //           Also @growhistory, a campaign history of a given size.
 //---------------------------------------------------------------------------------------
 class CoopContentTests extends Object;
@@ -188,6 +190,11 @@ static function bool Run(string Cmd)
 		`CAMERASTACK.AddCamera(LookAt);
 		`log("lookevac at=" $ TileStr(Zone.CenterLocation),, 'CoopContent');
 	}
+	else if (Left(Cmd, 7) ~= "lookat ")
+	{
+		// "@lookat SPEC": the camera looks at the tile of the first unit matching SPEC for 6 s (for a @shot)
+		LookAtUnit(Mid(Cmd, 7));
+	}
 	else if (Left(Cmd, 7) ~= "pingat ")
 	{
 		// "@pingat SPEC": the ping of Alt + left click (CoopTacticalController.CoopPing) on the tile of the first unit
@@ -349,9 +356,27 @@ static function bool UnitMatches(XComGameState_Unit Unit, string Spec)
 
 static function XComGameState_Unit FindUnit(string Spec)
 {
-	local XComGameState_Unit Unit, Newest;
+	local XComGameState_Unit Unit, Newest, Farthest;
 	local string Inner;
+	local vector Eye, Spot;
+	local rotator EyeRotation;
+	local Vector2D ScreenCoords;
 
+	if (Left(Spec, 10) ~= "offscreen:")
+	{
+		Inner = Mid(Spec, 10);
+		class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().GetPlayerViewPoint(Eye, EyeRotation);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			Spot = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
+			if (UnitMatches(Unit, Inner) && !class'UIUtilities'.static.IsOnScreen(Spot, ScreenCoords) && (Farthest == none
+				|| VSize2D(Spot - Eye) > VSize2D(`XWORLD.GetPositionFromTileCoordinates(Farthest.TileLocation) - Eye)))
+			{
+				Farthest = Unit;
+			}
+		}
+		return Farthest;
+	}
 	// "newest:TEMPLATE": the living unit of that template with the highest ObjectID, i.e. the one dropped last
 	// (the same unit on every machine; "template:" finds the first, which may be a pod's far away). "newest:SPEC" with
 	// a spec that has its own prefix ("newest:owner:1"): the matching unit with the highest ObjectID.
@@ -1344,6 +1369,26 @@ static function PingAt(string Spec)
 	}
 	`log("pingat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
 	class'CoopPing'.static.SendPing(`XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation));
+}
+
+// "@lookat SPEC"
+static function LookAtUnit(string Spec)
+{
+	local XComGameState_Unit Unit;
+	local X2Camera_LookAtLocationTimed LookAt;
+
+	Unit = FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("lookat" @ Spec @ "failed: no unit",, 'CoopContent');
+		return;
+	}
+	LookAt = new class'X2Camera_LookAtLocationTimed';
+	LookAt.LookAtDuration = 6.0f;
+	LookAt.UseTether = false;
+	LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
+	`CAMERASTACK.AddCamera(LookAt);
+	`log("lookat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
 }
 
 // @shot's screenshot and its log lines

@@ -54,8 +54,10 @@ PING_MARKER = "shot: drawn CoopPingMarker on the map: Ping: Bob"
 PING_ARROW = "shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob"
 PING_ON_SCREEN = "shot: ping spot on screen=true: Ping: Bob"
 PING_OFF_SCREEN = "shot: ping spot on screen=false: Ping: Bob"
-# the ping's marker and sound on each machine (CoopPingMark.Show)
+# the ping's marker and sound on each machine (CoopPingMark.Show), and its arrow taken off once the guest's camera
+# shows its tile (CoopPingMark.Tick)
 PING_CUES = r"ping CoopPing1_\d+ marker=GoHere_Destination at .* sound=TacticalUI_Waypoint playing=[1-9]"
+PING_ARROW_REMOVED = r"ping CoopPing1_\d+ on screen: arrow removed"
 
 
 def vischecks(text: str) -> list[dict]:
@@ -114,21 +116,25 @@ def test_mission(play):
     # second turn, its visibility manager holds no frame from before the history it received last (@vischeck).
     # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
     # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
-    # pings and chats with the mission's Chat button; the host sees Bob's ping and line. The guest pings one of its own
-    # soldiers, which the camera shows: a second later its label and marker show and no arrow does. Then it pings the
-    # first alien, off screen: the arrow shows, and the first ping's marker is gone (a player's next ping replaces
-    # their last). 9 s after that ping nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
+    # pings and chats with the mission's Chat button; the host sees Bob's ping and line. Once the guest's map is up,
+    # the host pings with the player's command (CoopPing, Alt + left click) and the guest sees Ann's ping. The guest
+    # pings one of its own soldiers, which the camera shows: a second later its label and marker show and no arrow
+    # does. Then it pings the alien farthest off its screen: the arrow shows, and the first ping's marker is gone (a
+    # player's next ping replaces their last). The guest's camera then moves to that alien, at most 3,000 units a
+    # second (DefaultCamera.ini), and 5 s after the ping the arrow is gone while the label still shows. 9 s after that
+    # ping nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
     # The guest's shot before the pings closes the red screens of the mission's first turn, so its shots after the
     # pings are taken at once.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
-        + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
-           "1|@sendfp", "1|@histinfo"],
+        + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "1|CoopPing", "2|@endturn", "1|@waitmyturn", "1|@groups",
+           "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0", "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
-           "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat alien", "1|@shot",
-           "1|@clickui CoopMissionChat", f"1|@inputaccept {CHAT}", "6|@shot",
+           "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat offscreen:alien",
+           "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@clickui CoopMissionChat",
+           f"1|@inputaccept {CHAT}", "2.5|@shot",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
     result.check({
@@ -141,15 +147,18 @@ def test_mission(play):
               "history received outside a mission: visualization of its frames turned off on this map",
               "loading the host's mission as a watcher:", "entering the mission as a watcher", "watching from frame",
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
+              "ping from player 0 (Ping: Ann)",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
               "turn banner: ANN'S TURN (player 0)"],
-    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]}, match={"A": [PING_CUES], "B": [PING_CUES]},
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+       match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [])])
        + shot_problems("B", result.logs.get("B", ""), [
            ([], []),
            ([re.escape(PING_LABEL), re.escape(PING_MARKER), re.escape(PING_ON_SCREEN)], [PING_ARROW]),
            ([re.escape(PING_ARROW), re.escape(PING_OFF_SCREEN)], [PING_MARKER, PING_ON_SCREEN]),
+           ([re.escape(PING_LABEL), re.escape(PING_ON_SCREEN)], [PING_ARROW, PING_OFF_SCREEN]),
            ([], [PING_LABEL, PING_MARKER, "shot: drawn CoopPingArrow", PING_ON_SCREEN, PING_OFF_SCREEN])]))
 
 
