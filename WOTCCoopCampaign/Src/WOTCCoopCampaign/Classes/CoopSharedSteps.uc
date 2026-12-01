@@ -186,8 +186,7 @@ static function bool SharedFree()
 	}
 	if (class'CoopRole'.static.IsHost())
 	{
-		return R.AtDecisionPoint() && (class'CoopRole'.default.ConnectedSlots.Length == 0
-			|| class'CoopSharedTurn'.static.Frames() <= class'CoopSharedTurn'.default.SyncedFrames);
+		return class'CoopSharedTurn'.static.FreeForHost(R);
 	}
 	return R.IsInState('PerformingReplay') && R.CoopReplay().CurrentHistoryFrame >= class'CoopSharedTurn'.static.Frames() - 1
 		&& !class'XComGameStateVisualizationMgr'.static.VisualizerBusy();

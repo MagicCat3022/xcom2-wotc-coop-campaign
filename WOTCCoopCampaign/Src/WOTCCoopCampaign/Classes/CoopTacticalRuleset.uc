@@ -343,9 +343,14 @@ function string WhereWaiting()
 	return GetStateName() $ ":" @ BeginBlockWaitingLocation;
 }
 
-function OnHistoryAck()
+// "CoopHistoryAck" from Slot (-1: an ack without its sender's slot).
+function OnHistoryAck(int Slot)
 {
 	AcksNeeded = Max(0, AcksNeeded - 1);
+	if (class'CoopTactical'.static.SharedTurns() && class'CoopRole'.static.IsHost())
+	{
+		class'CoopSharedTurn'.static.TakeSyncAck(Slot);
+	}
 }
 
 // Host: a guest's connection closed (CoopRole). If it was that guest's turn, nobody would send the turn back. The guest's

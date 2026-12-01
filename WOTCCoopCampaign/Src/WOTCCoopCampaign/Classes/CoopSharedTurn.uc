@@ -34,6 +34,7 @@ var config int Epoch;               // counts grants; a release names its grant'
 var config array<int> Queue;        // slots waiting for the token, in the order their requests came
 var config array<int> ReadySlots;   // slots whose player pressed End Turn in this turn
 var config array<int> ShownMissing; // guests whose "CoopShown" for ShowEpoch is missing
+var config array<int> SyncAckSlots; // guests whose "CoopHistoryAck" for the last send is missing
 var config int ShowEpoch;
 var config int ShownSince;
 var config int SentFrames;          // the history length of the host's last send to the guests
@@ -85,6 +86,7 @@ static function Reset()
 	default.Queue.Length = 0;
 	default.ReadySlots.Length = 0;
 	default.ShownMissing.Length = 0;
+	default.SyncAckSlots.Length = 0;
 	default.SentFrames = 0;
 	default.SyncedFrames = 0;
 	default.bActed = false;
@@ -211,6 +213,7 @@ static function bool DropSlot(int Slot)
 	default.Queue.RemoveItem(Slot);
 	default.ReadySlots.RemoveItem(Slot);
 	default.ShownMissing.RemoveItem(Slot);
+	default.SyncAckSlots.RemoveItem(Slot);
 	if (default.ReleasedSlot == Slot)
 	{
 		default.ReleasedSlot = NOBODY;
@@ -393,7 +396,7 @@ static function HostStep(CoopTacticalRuleset R)
 	}
 	if (default.Phase == PHASE_SYNC)
 	{
-		if (R.AcksNeeded > 0)
+		if (default.SyncAckSlots.Length > 0)
 		{
 			return;
 		}
@@ -477,10 +480,25 @@ static function StartSync(CoopTacticalRuleset R)
 	default.Phase = PHASE_SYNC;
 	default.bDirty = true;
 	default.SentFrames = Frames();
-	R.AcksNeeded = class'CoopRole'.default.ConnectedSlots.Length;
+	default.SyncAckSlots = class'CoopRole'.default.ConnectedSlots;
 	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
 	class'CoopHistoryPacer'.static.TakeOver();
-	`log("shared turn: frames up to" @ (default.SentFrames - 1) @ "sent to" @ R.AcksNeeded @ "guests",, 'CoopShared');
+	`log("shared turn: frames up to" @ (default.SentFrames - 1) @ "sent to" @ default.SyncAckSlots.Length @ "guests",, 'CoopShared');
+}
+
+// "CoopHistoryAck" from guest Slot (CoopTacticalRuleset.OnHistoryAck), host.
+static function TakeSyncAck(int Slot)
+{
+	default.SyncAckSlots.RemoveItem(Slot);
+}
+
+// The host's player may take the free token with an action: nobody holds it or waits for it, and every guest has and
+// shows every frame.
+static function bool FreeForHost(CoopTacticalRuleset R)
+{
+	return class'CoopRole'.static.IsHost() && default.bTurnActive && default.Holder == NOBODY && default.Phase == PHASE_FREE
+		&& default.Queue.Length == 0 && !default.bShownNeeded && R.AtDecisionPoint()
+		&& (class'CoopRole'.default.ConnectedSlots.Length == 0 || Frames() <= default.SyncedFrames);
 }
 
 static function StartShown()
@@ -586,10 +604,6 @@ static function OnGuestGone(CoopTacticalRuleset R, int Slot)
 	local bool bHeld;
 
 	bHeld = DropSlot(Slot);
-	if (default.Phase == PHASE_SYNC && R.IsInState('TurnPhase_UnitActions'))
-	{
-		R.AcksNeeded = Max(0, R.AcksNeeded - 1);
-	}
 	`log("shared turn: player" @ Slot @ "left" $ (bHeld ? " holding the token" : ""),, 'CoopShared');
 	if (bHeld && R.IsInState('PerformingReplay') && R.WatchingSlot == Slot)
 	{
@@ -746,8 +760,7 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 		`log("commit allowed: player" @ Me @ "holds the token:" @ Context.InputContext.AbilityTemplateName @ "of unit" @ Unit.ObjectID,, 'CoopShared');
 		return true;
 	}
-	if (class'CoopRole'.static.IsHost() && default.bTurnActive && default.Holder == NOBODY && default.Phase == PHASE_FREE
-		&& default.Queue.Length == 0 && R.IsInState('TurnPhase_UnitActions'))
+	if (FreeForHost(R))
 	{
 		GrantLocal();
 		default.bActed = true;
