@@ -157,6 +157,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')
 	Tests.Add(class'CoopTest_ModRefusalToastBuilds')
+	Tests.Add(class'CoopTest_KnownGuestRefusalToastBuilds')
 	Tests.Add(class'CoopTest_ModCheckRefusesOtherBuild')
 	Tests.Add(class'CoopTest_BuildIdStamped')
 	Tests.Add(class'CoopTest_MissionChatKey')
