@@ -172,8 +172,8 @@ function bool AtDecisionPoint()
 
 // Shared turns: a player's action goes through only on the machine that holds the token, for a soldier that machine's
 // player moves (CoopSharedTurn.MayCommit; CONTRIBUTING "Shared turns", 5). What the game starts by itself passes:
-// abilities without a player-input trigger (reaction fire, effects), the AI's choices (a panicked soldier's), and every
-// submission made while another one builds or a latent one runs.
+// abilities without a player-input trigger (reaction fire, effects), the choices of the AI for the unit its behaviour
+// tree runs or queues (a panicked soldier's), and every submission made while another one builds or a latent one runs.
 function bool SharedGate(XComGameStateContext Context, optional bool bLatent)
 {
 	local XComGameStateContext_Ability AbilityContext;
@@ -182,13 +182,14 @@ function bool SharedGate(XComGameStateContext Context, optional bool bLatent)
 
 	AbilityContext = XComGameStateContext_Ability(Context);
 	if (AbilityContext == none || SubmitDepth > 0 || Context.bNetworkAdded || BuildingLatentGameState || IsDoingLatentSubmission()
-		|| !class'CoopTactical'.static.SharedTurns() || !`BEHAVIORTREEMGR.IsReady())
+		|| !class'CoopTactical'.static.SharedTurns())
 	{
 		return true;
 	}
 	Unit = XComGameState_Unit(CachedHistory.GetGameStateForObjectID(AbilityContext.InputContext.SourceObject.ObjectID));
 	Ability = XComGameState_Ability(CachedHistory.GetGameStateForObjectID(AbilityContext.InputContext.AbilityRef.ObjectID));
-	if (Unit == none || Unit.GetTeam() != eTeam_XCom || Ability == none || !IsPlayerInput(Ability.GetMyTemplate()))
+	if (Unit == none || Unit.GetTeam() != eTeam_XCom || Ability == none || !IsPlayerInput(Ability.GetMyTemplate())
+		|| `BEHAVIORTREEMGR.ActiveObjectID == Unit.ObjectID || `BEHAVIORTREEMGR.ActiveBTQueue.Find('ObjectID', Unit.ObjectID) != INDEX_NONE)
 	{
 		return true;
 	}
