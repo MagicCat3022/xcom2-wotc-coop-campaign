@@ -1,11 +1,12 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHostScreen.uc
 //  PURPOSE: The hosting dialog on the Avenger (CoopHostButton). It shows who joined ("Waiting for players" until
-//           somebody does) and one line per kind of address friends enter with Join co-op: same network, Tailscale,
+//           somebody does) and one line per kind of address friends enter with JOIN CO-OP: same network, Tailscale,
 //           internet. Its buttons: the copy button, "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
 //           The copy button names the address it copies, this PC's address: "Copy Tailscale address" for a Tailscale
-//           one, "Copy address" for one that may belong to a virtual adapter friends cannot reach (WSL, Hyper-V),
-//           "Copy same-network address" otherwise. It reads "Copied" for 2 s after a click.
+//           one, "Copy address" for one that may belong to a virtual adapter (CoopMenu.AddressKind), "Copy same-network
+//           address" otherwise. A virtual adapter's address (CoopMenu.OffersAddress), which friends cannot reach, is
+//           not shown and the button is off. It reads "Copied" for 2 s after a click.
 //           While the server runs over Steam sockets, Steam lines replace the address lines, and "Host by address"
 //           replaces the copy button. The buttons follow the server each second (CoopMenu.SteamButtonState). A
 //           button that is off says why. The game reads one address of this PC (CoopMenu.LocalAddress), not its
@@ -132,7 +133,7 @@ static function string WhyOff(name Button)
 
 simulated function ShowLines()
 {
-	local string Here, Kind, Port, OnNetwork, OnTailscale, Why, Html;
+	local string Here, Kind, Port, OnNetwork, OnTailscale, CopyOff, Html;
 
 	if (bShownSteam)
 	{
@@ -151,18 +152,18 @@ simulated function ShowLines()
 	OnNetwork = "this PC's IPv4 address, port " $ Port;
 	OnTailscale = "this PC's 100.x address, port " $ Port;
 	CopyLabel = "Copy same-network address";
-	Why = Here == "" ? "The game found no address of this PC." : "";
+	CopyOff = Here == "" ? "The game found no address of this PC." : "";
 	if (Kind == "tailscale")
 	{
 		OnTailscale = Address;
 		CopyLabel = "Copy Tailscale address";
 	}
-	else if (Kind == "virtual")
+	else if (!class'CoopMenu'.static.OffersAddress(Kind))
 	{
 		// friends cannot reach it: the line and the button do not offer it
 		Address = "";
 		OnNetwork = "your Wi-Fi or Ethernet IPv4 address (ipconfig), port " $ Port;
-		Why = "The game found only " $ Here $ ", the address of a virtual adapter (WSL, Hyper-V).";
+		CopyOff = "The game found only " $ Here $ ", the address of a virtual adapter (WSL, Hyper-V, VirtualBox).";
 		CopyLabel = "Copy address";
 	}
 	else if (Kind == "maybe virtual")
@@ -175,7 +176,7 @@ simulated function ShowLines()
 		OnNetwork = Address;
 	}
 	FirstButton.SetText(CopyLabel);
-	FirstButton.SetDisabled(Address == "", Why);
+	FirstButton.SetDisabled(Address == "", CopyOff);
 	Html = Para("Friends click JOIN CO-OP on the main menu and enter one of these addresses.")
 		$ Para("<b>Same network:</b> " $ OnNetwork)
 		$ Para("<b>Tailscale:</b> " $ OnTailscale)

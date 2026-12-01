@@ -298,16 +298,17 @@ static function string LocalAddress()
 	return (Text == "0.0.0.0" || Left(Text, 4) == "127.") ? "" : Text;
 }
 
-// What an IPv4 address likely is: "tailscale" (Tailscale gives each PC an address in 100.64.0.0/10), "virtual" (a
-// private address ending in .1 is the PC's side of a network it hosts: WSL, Hyper-V and Docker adapters, VirtualBox's
-// 192.168.56.1, VMware's and Windows' shared connection; on a home network .1 is the router), "maybe virtual"
-// (another address in 172.16.0.0/12, where WSL, Hyper-V and Docker put their adapters; a PC without a network address
-// takes one in 169.254.0.0/16), else "network".
+// What an IPv4 address likely is: "tailscale" (Tailscale gives each PC an address in 100.64.0.0/10), "virtual" (the
+// PC's side of a network it hosts, which friends cannot reach: an address in 172.16.0.0/12 ending in .1, where WSL,
+// Hyper-V and Docker put their adapters, or one in 192.168.56.0/24, VirtualBox's host-only network), "maybe virtual"
+// (another address in 172.16.0.0/12; another private address ending in .1, which can be a virtual adapter or a real
+// PC: a Mobile Hotspot's 192.168.137.1, a PC under a .254 router, a VPN server; a PC without a network address takes
+// one in 169.254.0.0/16), else "network".
 static function string AddressKind(string Address)
 {
 	local array<string> Octets;
 	local int First, Second;
-	local bool bPrivate;
+	local bool bDockerRange;
 
 	Octets = SplitString(Address, ".", true);
 	if (Octets.Length != 4)
@@ -320,16 +321,23 @@ static function string AddressKind(string Address)
 	{
 		return "tailscale";
 	}
-	bPrivate = First == 10 || (First == 172 && Second >= 16 && Second < 32) || (First == 192 && Second == 168);
-	if (bPrivate && Octets[3] == "1")
+	bDockerRange = First == 172 && Second >= 16 && Second < 32;
+	if ((bDockerRange && Octets[3] == "1") || (First == 192 && Second == 168 && Octets[2] == "56"))
 	{
 		return "virtual";
 	}
-	if ((First == 172 && Second >= 16 && Second < 32) || (First == 169 && Second == 254))
+	if (bDockerRange || (First == 169 && Second == 254)
+		|| (Octets[3] == "1" && (First == 10 || (First == 192 && Second == 168))))
 	{
 		return "maybe virtual";
 	}
 	return "network";
+}
+
+// Whether the host dialog offers an address of this kind (AddressKind): it shows it and its copy button copies it.
+static function bool OffersAddress(string Kind)
+{
+	return Kind != "virtual";
 }
 
 // One line for the status panel; "" hides it.
