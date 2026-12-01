@@ -122,7 +122,7 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 			// selections (a watched move begins) come while it is busy
 			if (!class'XComGameStateVisualizationMgr'.static.VisualizerBusy() && UnderMouse(SelectedUnit))
 			{
-				NotYourSoldier(UnitOwner != class'CoopOwnership'.const.NO_OWNER ? UnitOwner : Controller, Controller);
+				NotYourSoldier(Controller);
 			}
 			return false;
 		}
@@ -143,14 +143,13 @@ simulated function bool UnderMouse(XComGameState_Unit Unit)
 	return MousePawn != none && MousePawn.GetGameUnit() != none && MousePawn.GetGameUnit().ObjectID == Unit.ObjectID;
 }
 
-// A toast for a click on a soldier of player SoldierOwner that player Mover moves: "Ann's soldier: Bob moves it on
-// their turn". The toast is not queued again while it waits or shows, so repeated clicks show it once.
-static function NotYourSoldier(int SoldierOwner, int Mover)
+// A toast for a click on a soldier that player Mover moves: "Ann moves this soldier on their turn". The toast is not
+// queued again while it waits or shows, so repeated clicks show it once.
+static function NotYourSoldier(int Mover)
 {
 	local string Text;
 
-	Text = class'CoopRoster'.static.ShortName(SoldierOwner) $ "'s soldier:" @ class'CoopRoster'.static.ShortName(Mover)
-		@ "moves it on their turn";
+	Text = class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier on their turn";
 	if (class'CoopRoster'.default.Toasts.Find(Text) == INDEX_NONE
 		&& class'CoopHUDScreen'.static.ToastShown(class'WorldInfo'.static.GetWorldInfo()) != Text)
 	{

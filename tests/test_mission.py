@@ -45,7 +45,7 @@ NAME_STEP = {tag: f"1|@playername {name}" for tag, name in NAMES.items()}
 # bound what each step logged
 CYCLED = "cmd=@cyclesoldier owner:0"
 CLICKED = "cmd=@clicksoldier owner:0"
-CLICK_TOAST = "toast: Ann's soldier: Ann moves it on their turn"
+CLICK_TOAST = "toast: Ann moves this soldier on their turn"
 CHAT = "Squad two moving"
 
 
