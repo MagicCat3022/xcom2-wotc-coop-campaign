@@ -673,6 +673,9 @@ simulated state TurnPhase_UnitActions
 {
 	simulated event BeginState(name PreviousStateName)
 	{
+		local XComGameState_BattleData BattleData;
+		local int ResumeAt;
+
 		if (!bResumeAfterHandoff)
 		{
 			// host: the first unit actions of the mission bring the guests in. The mission was built
@@ -707,7 +710,15 @@ simulated state TurnPhase_UnitActions
 		RefreshInitiativeReferences();
 		if (CachedUnitActionInitiativeRef.ObjectID != ResumeInitiativeID)
 		{
-			`log("WARNING resume: index" @ ResumeIndex @ "gives initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "but the switch named" @ ResumeInitiativeID,, 'CoopHandoff');
+			BattleData = XComGameState_BattleData(CachedHistory.GetGameStateForObjectID(CachedBattleDataRef.ObjectID));
+			ResumeAt = BattleData.PlayerTurnOrder.Find('ObjectID', ResumeInitiativeID);
+			`log("WARNING resume: index" @ ResumeIndex @ "gives initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "but the switch named" @ ResumeInitiativeID
+				$ (ResumeAt == INDEX_NONE ? ", which is not in the turn order" : ", at index" @ ResumeAt),, 'CoopHandoff');
+			if (ResumeAt != INDEX_NONE)
+			{
+				UnitActionInitiativeIndex = ResumeAt;
+				RefreshInitiativeReferences();
+			}
 		}
 		class'CoopListenerRepair'.static.RepairAll(bLeaseResume ? "taking the token" : "taking over");
 		if (bLeaseResume)
