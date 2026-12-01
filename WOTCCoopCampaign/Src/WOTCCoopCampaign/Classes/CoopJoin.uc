@@ -165,10 +165,12 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 			// A guest that gets the counted slot it claims is a returning player. Any other guest is a new player, also
 			// one whose claimed slot a live game keeps (it answered the roll call): its slot counts, and the claim of
 			// it holds at the guest's next hello. The slot's last player's name is not this player's: the roster names
-			// the slot until the new player's own name comes (CoopName).
+			// the slot until the new player's own name comes (CoopName). Nor is the new player the one the host played
+			// the soldiers for (CoopDropWait.NewPlayer).
 			if ((Coop == none || Want != Slot) && Slot > 0)
 			{
 				class'CoopRoster'.default.PlayerNames[Slot] = "";
+				class'CoopDropWait'.static.NewPlayer(Slot);
 				if (default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
 				{
 					default.NewPlayerSlots.AddItem(Slot);

@@ -319,9 +319,9 @@ def test_guide_drops(play):
     shot = Shots()
     take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
-        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts again",
+        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts over",
         shot("A", "drop-wait", 0.5, shows=(
-            TOAST + r"Bob dropped\. Their turn starts again\.",
+            TOAST + r"Bob dropped\. Their turn starts over when they are back\.",
             WAIT + r"Waiting for Bob to reconnect\. You take over in \d+:\d\d\.", take_over)),
         "1|@waitline is loading the mission",
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading the mission\. You take over in \d+:\d\d\.", take_over)),

@@ -273,16 +273,16 @@ def test_dropwait_rejoin(play):
     # The runner kills the guest in its own first turn, after it moved a soldier, and starts it again. While the guest
     # plays, the host sees the soldier it has selected under the turn banner (@shot), and the move stays out of the
     # feed. The guest had loaded the mission, so its soldiers wait for it (ReconnectSeconds, 600 s): the host keeps
-    # watching that turn, says the turn starts again (toast), shows "Waiting for <name> to reconnect" with the Take
-    # over now button, then "<name> is loading the mission" once the guest is back and acknowledged the mission but
-    # still loads it (@shot each). No toast says that the guest is reconnecting or back while that box shows. Only once
-    # the guest has loaded the mission and watches it does the host say that it is back (toast) and hand it the same
-    # turn again: its units stand where they stood at the hand-over, with the same health and action points
-    # (@unitsnow before the move in the first process and at the restarted turn's start), and the move made before
-    # the kill is gone.
+    # watching that turn, says the turn starts over when the guest is back (toast), shows "Waiting for <name> to
+    # reconnect" with the Take over now button, then "<name> is loading the mission" once the guest is back and
+    # acknowledged the mission but still loads it (@shot each). No toast says that the guest is reconnecting or back
+    # while that box shows. Only once the guest has loaded the mission and watches it does the host say that it is back
+    # (toast) and hand it the same turn again: its units stand where they stood at the hand-over, with the same health
+    # and action points (@unitsnow before the move in the first process and at the restarted turn's start), and the
+    # move made before the kill is gone.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitbanner selected",
-                                     "0.5|@shot", "1|@waittoast dropped. Their turn starts again", "1|@shot",
+                                     "0.5|@shot", "1|@waittoast dropped. Their turn starts over", "1|@shot",
                                      "1|@waitline is loading the mission", "1|@shot",
                                      "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@unitsnow", "1|@move owner:1 4", "6|@unitsnow"],
@@ -319,7 +319,7 @@ def test_dropwait_rejoin(play):
     result.check({
         "A": ["guest slot 1 disconnected; its soldiers wait for it in the mission",
               "player 1 left during its turn: the turn waits for it and starts again from the hand-over",
-              "dropped. Their turn starts again.",
+              "dropped. Their turn starts over when they are back.",
               "is loading the mission. You take over in",
               "player 1 is back and has loaded the mission after",
               "player 1 is back: its turn starts again from the hand-over; switch sent again for initiative",
@@ -339,9 +339,10 @@ def test_dropwait_takeover(play):
     # loads the mission ("<name> is loading the mission"), the host presses Take over now (@shot before, right after:
     # the host's YOUR TURN, and of the toast that names the guest once): the host plays the guest's group in round 1 (its
     # @groups: runBy=0), the turn does not go to the loading guest, and the guest, once it watches the mission, gets
-    # its group back in round 2. There the guest opens the chat with its key (H) and sends a line, shown in its colour
-    # (@shot); the host hears it. The restarted guest holds its ack of that hand-over 6 s (@holdack), so the host shows
-    # "Handing the turn to <name>..." (@shot).
+    # its group back in round 2; the host's toast says that the guest is back, with no wait's line on screen. There the
+    # guest opens the chat with its key (H) and sends a line, shown in its colour (@shot); the host hears it. The
+    # restarted guest holds its ack of that hand-over 6 s (@holdack), so the host shows "Handing the turn to
+    # <name>..." (@shot).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
                                      "1|@waitline is loading the mission", "0.5|@shot",
@@ -370,8 +371,9 @@ def test_dropwait_takeover(play):
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
                "B": ["Accessed None 'PRES'", "Your turn starts again"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0),
-                    r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back"],
-              "B": [GUEST_GROUP_ACTIVE.format(1)]})
+                    r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back",
+                    r"toast shown: .+ is back"],
+              "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=wait_toast_problems("A", result.logs["A"]))
 
 
 def test_dropwait_toasts(play):
@@ -381,7 +383,7 @@ def test_dropwait_toasts(play):
     # soldiers takes the drop toast's place within a second, and no toast says that Bob is reconnecting.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
-            "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts again",
+            "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts over",
             "2.5|@clickui CoopTakeOverButton", "12|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1200))
@@ -501,18 +503,19 @@ def test_guestdies_return(play):
 def test_guestdies_launch(play, dies):
     # The guest's game dies during the mission's start, and the player starts it again. load: the guest is back after
     # the launch's close and has the mission; the runner kills it while its mission map loads (its steps end on that
-    # map's first frame), and the host sees it leave. wait: the runner kills the guest on the main menu, where it waits
-    # for the host to reopen after the launch's close. The guest never loaded the mission, so its soldiers wait for it
-    # the launch wait only: WaitForGuestsSeconds (120 s) from the host's reopen, with the line "Waiting for <name> to
-    # load the mission. You take over in m:ss." load: the rest of that time after it left, so a quick restart still
-    # plays its own round 1 turn; the host's group ends its turn and the wait runs out (@shot). wait: the host's YOUR
-    # TURN shows over the wait's box with its Start without them button (@shot); the host presses the button, which
-    # ends the wait as its time limit does (@shot of the toast). Then the host plays the guest's group in round 1 by
-    # itself, with no Take over. wait: the host conceals its squad at its round-2 YOUR TURN, which shows under the SQUAD
-    # CONCEALED label (@shot). The restarted guest starts once the host plays the guest's group (load: its @groups step
-    # there, 2 s before it ends that turn; a guest takes longer to start and join) or once the host has stopped waiting
-    # (wait). It joins the running mission as a watcher and gets its group in round 2: the host waits for its join and
-    # its mission map before it ends its round-2 turn.
+    # map's first frame), and the host sees it leave: its toast says that the guest dropped. wait: the runner kills the
+    # guest on the main menu, where it waits for the host to reopen after the launch's close. The guest never loaded the
+    # mission, so its soldiers wait for it the launch wait only: WaitForGuestsSeconds (120 s) from the host's reopen,
+    # with the line "Waiting for <name> to load the mission. You take over in m:ss." load: the rest of that time after
+    # it left, so a quick restart still plays its own round 1 turn; the host's group ends its turn and the wait runs out
+    # (@shot). wait: the host's YOUR TURN shows over the wait's box with its Start without them button (@shot); the host
+    # presses the button, which ends the wait as its time limit does (@shot of the toast). Then the host plays the
+    # guest's group in round 1 by itself, with no Take over. wait: the host conceals its squad at its round-2 YOUR TURN,
+    # which shows under the SQUAD CONCEALED label (@shot). The restarted guest starts once the host plays the guest's
+    # group (load: its @groups step there, 2 s before it ends that turn; a guest takes longer to start and join) or once
+    # the host has stopped waiting (wait). It joins the running mission as a watcher and gets its group in round 2: the
+    # host waits for its join and its mission map before it ends its round-2 turn. Once the guest watches the mission,
+    # the host's toast says that it is back, with no wait's line on screen.
     load = dies == "load"
     rounds = (["1|@waitmyturn", "1|@waitclosed 2", "4|@endturn", "1|@waitline to load the mission", "1|@shot",
                "1|@waitmyturn", "1|@groups", "2|@endturn"] if load
@@ -561,12 +564,13 @@ def test_guestdies_launch(play, dies):
     }, forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied", "Take over now pressed",
                      "host: stopped waiting for guests after" if load else "host: guests back [1] of [1] : sending the mission"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]},
-       match={"A": [GUEST_GROUP_ACTIVE.format(0)]
-              + ([] if load else [r"host: stopped waiting for guests after \d+ s: the host pressed Start without them",
-                                  r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for .+ to load the mission\. "
-                                  r"You take over in \d+:\d\d\.",
-                                  r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back"]),
-              "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=also)
+       match={"A": [GUEST_GROUP_ACTIVE.format(0), r"toast shown: .+ is back"]
+              + ([r"toast shown: .+ dropped(?!\.)"] if load
+                 else [r"host: stopped waiting for guests after \d+ s: the host pressed Start without them",
+                       r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for .+ to load the mission\. "
+                       r"You take over in \d+:\d\d\.",
+                       r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back"]),
+              "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=also + wait_toast_problems("A", result.logs["A"]))
 
 
 def test_guestrestart(play):
