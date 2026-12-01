@@ -357,7 +357,7 @@ def test_guide_avenger_hud(play):
     you_have_control = TOAST + "You have control"
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1",
-               shot("A", "control-host", 4, shows=(CONTROL + "Control: you", CHAT, ROWS + r"HOST Ann \(you\) .*has control")),
+               shot("A", "control-host", 4, shows=(CONTROL + "Control: you", CHAT, ROWS + r"HOST +Ann \(you\) .*has control")),
                "1|@armory 0", shot("A", "armory-hidden", 3, hides=(ROWS, PLAYERS)), "1|@hud",
                "1|@waitprompt", shot("A", "control-prompt", 1, shows=(DIALOG + r"Hand over control\?",)),
                "1|@batonanswer yes", "1|@waitnobaton",
@@ -369,12 +369,12 @@ def test_guide_avenger_hud(play):
                "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_control,)),
                "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"]] + GUEST + [
-        shot("B", "players-shown", 5, shows=(ROWS + r"HOST Ann .* / P2 Bob \(you\) ", PLAYERS + r"Players \(2\)")),
+        shot("B", "players-shown", 5, shows=(ROWS + r"HOST +Ann .* / P2 +Bob \(you\) ", PLAYERS + r"Players \(2\)")),
         "1|@clickui CoopPlayersButton", shot("B", "players-hidden", 1, shows=(PLAYERS,), hides=(ROWS,)),
         "1|@clickui CoopPlayersButton", shot("B", "players-back", 1, shows=(ROWS,)),
         "8|@ask", "1|@waitbaton",
         shot("B", "control-arrives", 1.5, shows=(
-            you_have_control, CONTROL + "Control: you", ROWS + r".* / P2 Bob \(you\) +connected +has control")),
+            you_have_control, CONTROL + "Control: you", ROWS + r".* / P2 +Bob \(you\) +connected +has control")),
         "1|@open research", "1|@waitgrantreq",
         shot("B", "control-asked", 1, shows=(CONTROL + ".+ takes control when you close this screen",)),
         "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1",

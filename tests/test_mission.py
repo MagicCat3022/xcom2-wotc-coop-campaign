@@ -40,9 +40,10 @@ ENTERED = "entering the mission as a watcher"
 # each copy's player name (@playername): lab copies share one Steam name
 NAMES = {"A": "Ann", "B": "Bob"}
 NAME_STEP = {tag: f"1|@playername {name}" for tag, name in NAMES.items()}
-# B's turn: Tab's cycling while the mouse is on a host soldier, then two clicks on it (CoopTacticalController)
-CYCLED = "CoopContent: cyclesoldier owner:0 "
-CLICKED = "CoopContent: clicksoldier owner:0 "
+# B's turn: Tab's cycling twice while the mouse is on a host soldier (the second one passes the host's soldiers), then
+# two clicks on it (CoopTacticalController); the harness's step lines bound what each step logged
+CYCLED = "cmd=@cyclesoldier owner:0"
+CLICKED = "cmd=@clicksoldier owner:0"
 CLICK_TOAST = "toast: Ann's soldier: Ann moves it on their turn"
 CHAT = "Squad two moving"
 
@@ -83,8 +84,8 @@ def vis_problems(key: str, text: str) -> list[str]:
 
 
 def click_problems(text: str) -> list[str]:
-    """B's Tab cycling over the host's soldier (a "select blocked" line after the @cyclesoldier step) shows no toast;
-    its two clicks on that soldier show one."""
+    """B's Tab cycling over the host's soldiers (a "select blocked" line between the first @cyclesoldier step and the
+    first @clicksoldier step) shows no toast; the two clicks on a host soldier show one."""
     cycled, clicked = text.find(CYCLED), text.find(CLICKED)
     if cycled < 0 or clicked < cycled:
         return [f"B: no {CYCLED!r} line before {CLICKED!r}"]
@@ -109,7 +110,8 @@ def test_mission(play):
         + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
+        + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0", "1|@cyclesoldier owner:0",
+           "1|@clicksoldier owner:0",
            "1|@clicksoldier owner:0", "1|CoopPing", "1|@clickui CoopMissionChat", f"1|@inputaccept {CHAT}",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
