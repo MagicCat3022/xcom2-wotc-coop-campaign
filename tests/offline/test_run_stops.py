@@ -130,7 +130,7 @@ def test_a_copy_past_the_private_bytes_limit_before_ready_is_killed_and_stops_th
     sample = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=646 * 2**20, private=49299 * 2**20),
                              create_time=lambda: time.time() - 59, num_handles=lambda: 1576, kill=kill)
     monkeypatch.setattr(runner, "psutil", SimpleNamespace(Process=lambda pid: sample, Error=psutil.Error))
-    monkeypatch.setattr(runner.game, "start", lambda copy, heap_check, normal_graphics: game_proc)
+    monkeypatch.setattr(runner.game, "start", lambda copy, heap_check, normal_graphics, player_menu: game_proc)
     monkeypatch.setattr(runner, "LAUNCH_TRIES", 1)
     monkeypatch.setattr(runner, "READY_SECONDS", 10)
     copy = copy_with_log(tmp_path, "A", None)
@@ -139,7 +139,7 @@ def test_a_copy_past_the_private_bytes_limit_before_ready_is_killed_and_stops_th
     peaks.start()
     try:
         with pytest.raises(runner.RunStopped, match="A reached 49299 MB of private bytes, past the 16384 MB limit"):
-            runner._launch([copy], procs, tmp_path, lambda c: c.tag, None, False, lambda: peaks.raise_over("t"))
+            runner._launch([copy], procs, tmp_path, lambda c: c.tag, None, False, False, lambda: peaks.raise_over("t"))
     finally:
         peaks.stop()
     assert killed == [game_proc.pid]
@@ -155,9 +155,9 @@ def test_a_start_retry_past_the_run_deadline_stops_the_run(tmp_path, monkeypatch
                                                         sleep=lambda s: clock.__setitem__(0, clock[0] + s)))
     starts = []
     monkeypatch.setattr(runner.game, "start",
-                        lambda copy, heap_check, normal_graphics: starts.append(clock[0]) or Running())
+                        lambda copy, heap_check, normal_graphics, player_menu: starts.append(clock[0]) or Running())
     monkeypatch.setattr(runner.game, "stop", lambda proc: None)
     copy = copy_with_log(tmp_path, "A", None)
     with pytest.raises(runner.RunStopped, match='the run\'s time ran out at start 2 of 3: A logged no "ready"'):
-        runner._launch([copy], {}, tmp_path, lambda c: c.tag, None, False, deadline=100)
+        runner._launch([copy], {}, tmp_path, lambda c: c.tag, None, False, False, deadline=100)
     assert (starts, clock[0]) == ([0, 62], 102)

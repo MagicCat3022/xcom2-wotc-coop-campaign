@@ -62,6 +62,7 @@ class World:
     def popen(self, args, cwd, env=None):
         self.on_popen()
         g = FakeGame(self, 4242 + len(self.games))
+        g.args = args
         self.games.append((self.now, g))
         return g
 
@@ -129,6 +130,14 @@ def test_start_waits_until_no_process_holds_the_mutex(world, copy):
     proc = game.start(copy)
     assert proc.poll() is None
     assert [when for when, _ in world.games] == [30.0]
+
+
+def test_a_player_menu_start_passes_review_as_steam_does(world, copy):
+    # the guide's copies show the players' main menu (UIFinalShell). break: drop PLAYER_MENU_ARGS from the command
+    # line, or pass them on every start
+    game.start(copy, player_menu=True)
+    game.start(copy)
+    assert ["-review" in g.args for _, g in world.games] == [True, False]
 
 
 def test_start_waits_for_a_mod_build_that_holds_the_sdk_lock(world, copy, tmp_path):
