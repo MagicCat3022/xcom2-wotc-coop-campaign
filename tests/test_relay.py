@@ -8,6 +8,7 @@ import re
 
 from coopkit.runner import Scenario
 from tests.test_endgame import PROBE, TIMED_MISSIONS, kismet_counters
+from tests.test_mission import vis_problems
 
 # the host's campaign is grown first, so a relay of the mission's history takes several batches (CoopHistoryPacer)
 RELAY_KB = 3000
@@ -38,8 +39,9 @@ def test_relay(play):
              + ["2|@endturn", "1|@passturns", "1|@waitpostmission", "1|@waitguests 2"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
                 "1|@waitmyturn", "1|@histinfo"],
-        "B": guest(1) + ["1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waittactical",
-                         "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
+        "B": guest(1) + ["1|@waitmyturn", "1|@vischeck", "2|EndBattle true", "1|@waitstrategy", "1|@waittactical",
+                         "1|@waitmyturn", "1|@vischeck", "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600",
+                         "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitstrategy", "1|@waittactical", "1|@waitindata 1000", "0.01|@quit"],
     }, apart=("C",), timeout=2400))
     a = result.logs["A"]
@@ -51,9 +53,9 @@ def test_relay(play):
               "guest slot 2 disconnected; its soldiers wait for it in the mission"],
         "B": ["mission ended on this machine's turn: frames sent to the host",
               "guest: the host dropped the history it was sending: removed"],
-    }, also=[] if counts == {TAKEOVER: 2, HANDOFF: 3}
-       else [f"A: {counts[TAKEOVER]} takeovers of player 2's group (2 expected), {counts[HANDOFF]} handoffs to player 1 "
-             f"(3 expected: mission 1, mission 2 rounds 1 and 2)"])
+    }, also=vis_problems("B", result.logs.get("B", "")) + ([] if counts == {TAKEOVER: 2, HANDOFF: 3} else [
+        f"A: {counts[TAKEOVER]} takeovers of player 2's group (2 expected), {counts[HANDOFF]} handoffs to player 1 "
+        f"(3 expected: mission 1, mission 2 rounds 1 and 2)"]))
 
 
 def test_relay_bystanderdrops(play):
@@ -150,11 +152,11 @@ def test_relay_rejoin(play):
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "1|@endturn", "1|@waitmyturn", "1|@waitfp 600",
-                         "1|@histinfo", "2|@endturn"],
+        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "0.01|@vischeck", "1|@endturn", "1|@waitmyturn",
+                         "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitbanner PLAYER 2'S TURN", "0.01|@quit"],
-    }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
-                      "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]}, timeout=2400))
+    }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@vischeck", "2|@endturn",
+                      "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"]}, timeout=2400))
     result.check({
         "A": ["guest slot 2 disconnected; its soldiers wait for it in the mission",
               "host: player 2 joined the running mission: sending the mission history",
@@ -162,4 +164,5 @@ def test_relay_rejoin(play):
               "player 2 is back: its turn starts again from the hand-over; switch sent again for initiative"],
         "C": ["slot wanted=2", "the host gave us player slot 2", "loading the host's mission as a watcher:",
               "switch turn received: taking over initiative"],
-    }, match={"A": [r"relay acknowledged: player 2 is away: its turn waits for it"]})
+    }, match={"A": [r"relay acknowledged: player 2 is away: its turn waits for it"]},
+       also=vis_problems("B", result.logs.get("B", "")) + vis_problems("C", result.logs.get("C", "")))

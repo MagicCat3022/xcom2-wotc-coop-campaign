@@ -12,7 +12,7 @@ import struct
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_mission import LAUNCH, SQUAD
+from tests.test_mission import LAUNCH, SQUAD, vis_problems
 from tests.test_strategy import GUEST, HOST
 
 # the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
@@ -335,11 +335,12 @@ def test_evac_rejoin(play):
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@placeevac owner:0 4", "8|@endturn", "1|@waitmyturn", "2|@endturn",
            "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@owned 1", "2|@endturn", "1|@sendfp",
            "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac", "3|@shot", "4|@groups"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@vischeck", "1|@evacvis", "1|@lookevac", "3|@shot",
+                      "4|@groups"],
     }, rejoin={
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac",
-              "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitmyturn", "1|@waitfp 600",
-              "1|@histinfo"],
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@vischeck", "1|@evacvis",
+              "1|@lookevac", "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitmyturn",
+              "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {result.shots}")
     result.check({
@@ -348,7 +349,8 @@ def test_evac_rejoin(play):
         "B": ["loading the host's mission as a watcher:", "evacvis zones=1 shown=1"],
     }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"placeevac unit=\d+ owner=0 at=\S+ submitted=true"],
-              "B": [r"evac use unit=\d+ owner=1 submitted=true"]})
+              "B": [r"evac use unit=\d+ owner=1 submitted=true"]},
+       also=vis_problems("B1", result.logs.get("B1", "")) + vis_problems("B", result.logs.get("B", "")))
 
 
 def test_towercopies_solo(play):
@@ -373,11 +375,11 @@ def test_towercopies(play):
         + ["1|@waitmyturn", "1|@towers", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo",
            "1|@towers"],
-        "B": GUEST + ["1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@towers", "5|@groups"],
+        "B": GUEST + ["1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@vischeck", "1|@towers", "5|@groups"],
     }, rejoin={
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@groups",
-              "1|@move owner:1 4", "3|@towers", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo",
-              "1|@towers"],
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@vischeck",
+              "1|@groups", "1|@move owner:1 4", "3|@towers", "2|@endturn", "1|@waitmyturn", "1|@vischeck",
+              "1|@waitfp 600", "1|@histinfo", "1|@towers"],
     }, timeout=1500))
     host = towers(result.logs.get("A", ""))
     also = [] if host and host[-1]["states"] == host[0]["states"] else [f"A: tower states {host}, not as built"]
@@ -390,7 +392,8 @@ def test_towercopies(play):
     }, forbid={"A": ["alien=0 lost="], "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"B": [r"move unit=\d+ owner=1"]},
        also=also + tower_problems("B1", towers(result.logs.get("B1", "")), host)
-       + tower_problems("B", towers(result.logs.get("B", "")), host))
+       + tower_problems("B", towers(result.logs.get("B", "")), host)
+       + vis_problems("B1", result.logs.get("B1", "")) + vis_problems("B", result.logs.get("B", "")))
     skip_without_copies(towers(result.logs.get("B", "")), host)
 
 

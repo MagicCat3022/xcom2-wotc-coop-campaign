@@ -90,6 +90,12 @@ function CoopReplayMgr CoopReplay()
 	return CoopReplayMgr(GRI.ReplayMgr);
 }
 
+// The history index the screen shows while this machine watches another machine's turn (-1: it does not watch)
+function int ShownFrame()
+{
+	return (IsInState('PerformingReplay') && CoopReplay().bInReplay) ? CoopReplay().CurrentHistoryFrame : -1;
+}
+
 simulated event PostBeginPlay()
 {
 	super.PostBeginPlay();

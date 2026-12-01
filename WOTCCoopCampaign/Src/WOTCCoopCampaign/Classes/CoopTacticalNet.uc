@@ -427,7 +427,8 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 		// history asks for it ("OnSendError_RequestNewHistory") and the host's network manager sends the whole
 		// history instead (seen for the second guest of a relay, run mission3-20261112-192009). Acknowledge it
 		// as the partial history it replaces.
-		`log("full history received during the mission (resent instead of a partial one) frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
+		`log("full history received during the mission (resent instead of a partial one) frames=" $ InHistory.GetNumGameStates()
+			@ "shown=" $ CoopTacticalRuleset(`TACTICALRULES).ShownFrame() @ "current=" $ InHistory.GetCurrentHistoryIndex(),, 'CoopHandoff');
 		SendHistoryAck();
 		StreamCinematicMaps();
 		return;
@@ -549,7 +550,9 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 		OnReceiveHistory(InHistory, EventManager);
 		return;
 	}
-	`log("partial history received frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
+	Rules = CoopTacticalRuleset(`TACTICALRULES);
+	`log("partial history received frames=" $ InHistory.GetNumGameStates() @ "shown=" $ ((Rules != none) ? Rules.ShownFrame() : -1)
+		@ "current=" $ InHistory.GetCurrentHistoryIndex(),, 'CoopHandoff');
 	if (default.TestAckHoldSeconds > 0)
 	{
 		default.HeldAckDueAt = Max(1, class'CoopMissionLoading'.static.ClockSeconds() + default.TestAckHoldSeconds);
@@ -565,7 +568,6 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 	{
 		StreamCinematicMaps();
 	}
-	Rules = CoopTacticalRuleset(`TACTICALRULES);
 	if (Rules != none && !class'CoopRole'.static.IsGuest())
 	{
 		Rules.OnPartialHistory();
