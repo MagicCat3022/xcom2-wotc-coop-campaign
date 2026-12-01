@@ -69,7 +69,9 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
-	`log("loading screen up: step" @ class'CoopMissionLoading'.default.Step,, 'CoopLoading');
+	`log("loading screen up: step" @ class'CoopMissionLoading'.default.Step $ ":"
+		@ class'CoopMissionLoading'.static.StepText(class'CoopMissionLoading'.default.Step) @ "/"
+		@ class'CoopMissionLoading'.static.Hint(),, 'CoopLoading');
 }
 
 simulated function UIText AddText(name TextName, float Y)

@@ -8,11 +8,11 @@
 //           menu on the way and the mission map's black screen after its loading movie included. When the host
 //           leaves without such a launch (it quit, lost its game, or loads a save), the same screen tells the guest
 //           so while it reconnects (BeginHostLeft), and says when the host went to the main menu (CoopLeaving). A
-//           guest that joins from the main menu gets the same screen from the
-//           moment it confirms the host (BeginConnect) until the Avenger loads, with how much of the campaign has
-//           arrived. A join, a wait for a host that left, and a launch or a return after STOP_SECONDS have a button
-//           that stops it (CoopLink.GuestStop). The way back names the mission's result (CoopMissionReport). The
-//           state lives in class defaults, which survive the map changes.
+//           guest that joins from the main menu gets the same screen from the moment it confirms the host
+//           (BeginConnect) until the Avenger loads or, in a running mission, until the mission map shows, with how
+//           much of the campaign has arrived. A join, a wait for a host that left, and a launch or a return after
+//           STOP_SECONDS have a button that stops it (CoopLink.GuestStop). The way back names the mission's result
+//           (CoopMissionReport). The state lives in class defaults, which survive the map changes.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
@@ -232,9 +232,10 @@ static function End(string Why)
 // movie without one, as CoopHUDScreen is, not pushed on the screen stack. Pushed on the stack it never showed in
 // the screenshots (loadshow 2026-11-18: neither on the Avenger nor on the main menu, while CoopHUDScreen, loaded
 // this way, did), and a screen of ours on the stack kept a mission map's loading screen up for minutes. It loads
-// while the map's loading movie still plays, so it is up in the movie's last frame. On a mission map only in the
-// launch's last step: once the game's load work is done (IsPresentationLayerReady), the game stops its loading movie
-// and keeps the map black for 4 s (X2TacticalGameRuleset.LoadTacticalGame), which the overlay covers.
+// while the map's loading movie still plays, so it is up in the movie's last frame. On a mission map only in the last
+// step (a launch, a join of a running mission, or a wait for a host that left and loaded a mission): once the game's
+// load work is done (IsPresentationLayerReady), the game stops its loading movie and keeps the map black for 4 s
+// (X2TacticalGameRuleset.LoadTacticalGame), which the overlay covers.
 static function Show()
 {
 	local XComPlayerController PC;
@@ -332,7 +333,8 @@ static function string Hint()
 {
 	if (default.bJoin)
 	{
-		return "You enter the Avenger automatically.";
+		return class'CoopTactical'.default.bEnterMissionWatching
+			? "You join the mission automatically." : "You enter the Avenger automatically.";
 	}
 	if (default.bHostLeft)
 	{
@@ -389,7 +391,7 @@ static function string StepText(int Which)
 		case STEP_JOINING:
 			return "Receiving the campaign";
 		case STEP_LOADING:
-			return "Loading the Avenger";
+			return class'CoopTactical'.default.bEnterMissionWatching ? "Loading the mission map" : "Loading the Avenger";
 		}
 		return "";
 	}
