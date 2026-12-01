@@ -6,7 +6,7 @@ the same Avenger, everyone commands their own soldiers, and each player takes th
 missions.
 </p>
 
-<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the BOB'S TURN banner, a box saying Bob is planning a move with one of his soldiers, Bob's cursor on the map, Ann's ping, and Bob's chat line: Moving up on the left"></p>
+<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the BOB'S TURN banner, a box saying Bob has Rk. Rishi Dutta selected and that Rishi Dutta used Reload, Bob's cursor on the map, and Bob's chat line: Moving up on the left"></p>
 
 Works with XCOM 2: War of the Chosen on Steam for Windows. Early testing: friends have played
 it together, and automated tests play long campaigns, but expect rough edges.
@@ -119,7 +119,7 @@ Friends look around freely and manage their own soldiers without asking.
 **Players** shows who is in the game, what each player is doing, and who has control. To build
 or research yourself, click **Ask for control**:
 
-<img src="docs/media/players.png" width="350" alt="The Control: Ann box with Ask for control and Chat, and the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected">
+<img src="docs/media/players.png" width="350" alt="The Control: Ann box with Ask for control and Chat, and the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected, Looking around the Avenger">
 
 The player with control gets the question and answers it:
 
@@ -131,7 +131,7 @@ control at the moment.
 **Follow** puts you on the same screens as the player with control, so you see the research list
 or the soldier they are looking at:
 
-<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the bar Watching Ann, Stop following, Ask for control and Chat">
+<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the bar Watching and the host's shortened name, Stop following, Ask for control and Chat">
 
 ## When someone drops or leaves
 
@@ -147,7 +147,7 @@ now** to play their soldiers until they are back:
 themselves once the host loads the latest save. If the host quits the game, friends are told the
 session ended.
 
-<img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Waiting for the host to load the latest save, reconnecting, Your game stops trying in 9:49, and a Stop waiting button">
+<img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Waiting for the host to load the latest save, reconnecting, Your game stops trying in 9:50, and a Stop waiting button">
 
 Any screen that waits for the host offers **Stop waiting** after two minutes. A friend whose game
 cannot load the mission map sees the reason and **Stop waiting** within seconds.
