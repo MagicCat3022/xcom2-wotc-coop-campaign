@@ -275,6 +275,13 @@ function bool Run(string Cmd)
 		}
 		`log("hostcopied dialog=" $ class'CoopHarness'.static.BoolStr(HostScreen != none),, 'CoopExp');
 	}
+	else if (Left(Cmd, 13) ~= "localaddress ")
+	{
+		// "@localaddress 192.168.1.20": the address the hosting dialog takes for this PC's (CoopMenu.LocalAddress); the
+		// engine gives the lab PC's first address, which belongs to WSL's virtual adapter
+		class'CoopMenu'.default.TestLocalAddress = Mid(Cmd, 13);
+		`log("localaddress" @ class'CoopMenu'.default.TestLocalAddress,, 'CoopExp');
+	}
 	else if (Left(Cmd, 10) ~= "steamport ")
 	{
 		// "@steamport 7779": the port a later Steam server opens on (a lab pair's own port)
@@ -1003,7 +1010,14 @@ function AfterAction()
 	}
 	else if (UIAfterAction(Screen) != none)
 	{
-		UIAfterAction(Screen).OnContinue();
+		// once a player can press Continue: when the walk-up cinematic shows the squad (PostM_ShowSoldierHUD), or
+		// after the screen's 10 s fallback (ForceNavHelpOn); until then the screen takes no input. Pressed earlier,
+		// the cinematic played on and left the Avenger's cap (the roof the cinematic shows over the rooms,
+		// XGBase.SetAvengerCapVisibility) visible: the Avenger had no room interiors (guide still resync-host.png).
+		if (UIAfterAction(Screen).bRecievedShowHUDRemoteEvent || UIAfterAction(Screen).bForceHelpActivate)
+		{
+			UIAfterAction(Screen).OnContinue();
+		}
 	}
 	else if (UIInventory_LootRecovered(Screen) != none)
 	{

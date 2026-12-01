@@ -1189,12 +1189,15 @@ static function LogDrawnSelection()
 
 // What a screenshot shows of a facility room's own parts, which UIFacility hides when the room loses the focus: the
 // Avenger HUD's room header (FacilityHeader: "shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / LABORATORY"),
-// and the room's staff slots (StaffSlots: their title and count) and Upgrade button (UpgradeButton: its label).
+// and the room's staff slots (StaffSlots: their title and count) and Upgrade button (UpgradeButton: its label). And
+// the Avenger's cap, the roof the post-mission cinematic shows over the rooms (XGBase.SetAvengerCapVisibility): while
+// it is visible the side view has no room interiors (AvengerCap: "shot: drawn AvengerCap on UIAvengerHUD: visible").
 static function LogDrawnRoom()
 {
 	local XComHQPresentationLayer HQPres;
 	local UIX2ScreenHeader Header;
 	local UIFacility Room;
+	local XGBase Base;
 
 	HQPres = XComHQPresentationLayer(XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres);
 	if (HQPres == none)
@@ -1216,6 +1219,11 @@ static function LogDrawnRoom()
 		{
 			LogText('UpgradeButton', Room, PlainText(Room.UpgradeButton.Text));
 		}
+	}
+	Base = (`GAME != none && `GAME.GetGeoscape() != none) ? `GAME.GetGeoscape().m_kBase : none;
+	if (Base != none && Base.AvengerCap_Level != none && Base.AvengerCap_Level.bIsVisible && HQPres.m_kAvengerHUD != none)
+	{
+		LogText('AvengerCap', HQPres.m_kAvengerHUD, "visible");
 	}
 }
 

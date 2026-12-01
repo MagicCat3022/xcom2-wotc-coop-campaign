@@ -1,5 +1,5 @@
-"""The README's moving pictures (docs/media/*.gif): two copies on the game's shipped graphics settings
-(Scenario.normal_graphics, as in tests/test_guide.py), Ann hosting and Bob joining, play the moments the README shows,
+"""The README's moving pictures (docs/media/*.gif): two copies as a player's PC shows the game (tests/test_guide.py's
+PLAYER_VIEW, on the lab's first pair: first_pair), Ann hosting and Bob joining, play the moments the README shows,
 and the copy that shows a moment films it (@film: the game's own screenshot at a fixed rate, taken before Steam's
 overlay draws). Each GIF is cut from the films at lines the filming process logged (Cut). A run writes each GIF as
 <run folder>\\clips\\<label>.gif with ffmpeg, which must be on PATH; look at a retaken GIF before copying it to
@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from coopkit.runner import RunResult, Scenario
-from tests.test_guide import CLOSE_ALERTS
+from tests.test_guide import CLOSE_ALERTS, PLAYER_VIEW, first_pair  # noqa: F401 (first_pair: an autouse fixture)
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
 from tests.test_strategy import GUEST, HOST
 
@@ -194,7 +194,7 @@ def test_clips_control(play):
                "1|@waitprompt", "2|@batonanswer yes", "1|@waitnobaton", "1|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"]] + GUEST + [film("B", "control-guest", 20), "10|@ask", "1|@waitbaton", "1|@waitfp",
                                         "1|@histinfo"]
-    result = play(Scenario({"A": host, "B": guest}, normal_graphics=True, timeout=900))
+    result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     result.check({"A": ["baton prompt: player 1 asks for control", "baton prompt answered: hand it over"],
                   "B": ["toast shown: You have control"]},
                  also=film.save(result, [Gif("ask-control", (
@@ -220,8 +220,8 @@ def test_clips_mission(play):
     guest = [NAME_STEP["B"]] + GUEST + [
         film("B", "launch-guest", 60, fps=4, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
         "2.5|@presskey H", f"0.5|@inputaccept {CHAT}", "4|@groups"]
-    result = play(Scenario({"A": host, "B": guest}, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",),
-                           normal_graphics=True, timeout=1500))
+    result = play(Scenario({"A": host, "B": guest}, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1500,
+                           **PLAYER_VIEW))
     result.check({"A": ["ping from player 1 (Ping: Bob)", f"chat Player 2: {CHAT}", "Take over now pressed"]},
                  also=film.save(result, [
                      Gif("launch-loading", (
