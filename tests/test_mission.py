@@ -231,10 +231,10 @@ def test_mission_map_missing(play):
     # game has). The launch screen says so at once, with its Stop waiting button, instead of keeping the guest
     # waiting for STOP_SECONDS; the button takes the screen down and stops the guest's connection.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH,
+        "A": HOST + SQUAD + LAUNCH + ["1|@histinfo"],
         "B": ["1|@missingmap"] + GUEST
         + ["1|@waitloading did not load", "1|@shot", "1|@clickui CoopLoadingStop", "2|@shot"],
-    }, apart=("A", "B"), timeout=900))
+    }, apart=("B",), timeout=900))
     result.check({
         "B": [MAP_SENT, "loading screen: Stop waiting pressed",
               "guest: stopped (the player stopped waiting for the host): no more connection attempts"],
