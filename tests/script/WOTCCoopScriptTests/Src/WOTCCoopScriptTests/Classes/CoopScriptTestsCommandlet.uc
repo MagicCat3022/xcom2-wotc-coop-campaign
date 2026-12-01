@@ -71,6 +71,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_RollCallAcrossMapChange')
 	Tests.Add(class'CoopTest_ClaimOfLoadingHolder')
 	Tests.Add(class'CoopTest_ClaimOfCrashedLoader')
+	Tests.Add(class'CoopTest_RollCallWaitsForLoader')
+	Tests.Add(class'CoopTest_RollCallCrashedLoader')
 	Tests.Add(class'CoopTest_HeldHistoryNotToClaimant')
 	Tests.Add(class'CoopTest_ResyncAttemptsBounded')
 	Tests.Add(class'CoopTest_ResyncNoResultUncounted')

@@ -237,7 +237,8 @@ port, and only the players on the tailnet can reach the game.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises
   the engine's connection timeout from 60 s (`Config/XComEngine.ini`), because the host's
   game blocks for 98 s while it plays the movie after the first mission. Over direct IP a
-  game that quits is noticed at once.
+  game that quits is noticed at once, but one that quits while it loads a map only about
+  35 s after its load started: the host gives a loading game that long to answer.
 - Mods that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
   `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that replace
   `UIStrategyMapItem_Region`, `UIStrategyMapItem_POI`, `UIStrategyMapItem_BlackMarket`,

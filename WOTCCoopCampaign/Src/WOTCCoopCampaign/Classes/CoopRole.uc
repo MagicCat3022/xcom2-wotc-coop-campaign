@@ -24,7 +24,7 @@ var config int AssignedSlot;        // guest: slot the host gave us (0 = none ye
 var config array<int> ConnectedSlots;    // host: guest slots connected now
 var config array<int> ConnectionSlots;   // host: guest slot per network connection index (-1 = none; unused since the roll call)
 var config float RollCallSeconds;        // host: how long guests have to answer a roll call
-var config float RollCallLoadSeconds;    // host: how long a roll call waits for the holder of a claimed slot that loads a map, from its load's start
+var config float RollCallLoadSeconds;    // host: how long a roll call waits for a guest that loads a map, from its load's start
 var config int RollToken;                // host: the roll call running (0 = none)
 var config array<int> RollReplies;
 var config float RollUntil;              // host: wall clock (CoopMissionLoading.ClockSeconds) at which the roll call's time is up
@@ -276,10 +276,10 @@ static function MarkPresent(int Slot)
 // alone (each map's WorldInfo.RealTimeSeconds starts from 0). The clock counts whole seconds: the roll call never ends
 // sooner than RollCallSeconds after it started.
 // A guest that loads a map handles no command until its load and the first seconds on the new map are over (3.4 s
-// after the Avenger load in run 20261130-233500-test_staleslot_secondguest-ctevoqnz), so the holder of a claimed slot
-// cannot answer while it loads. The roll call does not end while such a holder loads, and it ends RollCallSeconds after
-// the load at the earliest. A game that crashed or hangs in a load keeps its loading flag, so the roll call waits at
-// most RollCallLoadSeconds from the load's start; the holder then counts as silent.
+// after the Avenger load in run 20261130-233500-test_staleslot_secondguest-ctevoqnz), so it cannot answer while it
+// loads. The roll call does not end while a guest that has not answered loads, and it ends RollCallSeconds after the
+// load at the earliest. A game that crashed or hangs in a load keeps its loading flag, so the roll call waits at most
+// RollCallLoadSeconds from the load's start; the guest then counts as silent.
 static function Tick()
 {
 	local int Slot;
@@ -288,9 +288,9 @@ static function Tick()
 	{
 		return;
 	}
-	foreach class'CoopJoin'.default.WaitWants(Slot)
+	foreach default.ConnectedSlots(Slot)
 	{
-		if (default.ConnectedSlots.Find(Slot) != INDEX_NONE && default.RollReplies.Find(Slot) == INDEX_NONE
+		if (default.RollReplies.Find(Slot) == INDEX_NONE
 			&& Slot < class'CoopRoster'.default.LoadingFlags.Length && class'CoopRoster'.default.LoadingFlags[Slot] != 0
 			&& class'CoopDropWait'.static.Since(class'CoopRoster'.default.LoadingSince[Slot]) < default.RollCallLoadSeconds)
 		{
