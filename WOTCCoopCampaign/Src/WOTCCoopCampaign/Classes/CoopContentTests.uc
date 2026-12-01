@@ -188,6 +188,12 @@ static function bool Run(string Cmd)
 		`CAMERASTACK.AddCamera(LookAt);
 		`log("lookevac at=" $ TileStr(Zone.CenterLocation),, 'CoopContent');
 	}
+	else if (Left(Cmd, 7) ~= "pingat ")
+	{
+		// "@pingat SPEC": the ping of Alt + left click (CoopTacticalController.CoopPing) on the tile of the first unit
+		// matching SPEC; the harness cannot move the mouse
+		PingAt(Mid(Cmd, 7));
+	}
 	else if (Cmd ~= "shot")
 	{
 		// "@shot": a screenshot of this copy's screen (console "shot"; tests copy it into the run folder), with the
@@ -1276,6 +1282,21 @@ static function bool CloseRedScreens()
 		Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
 	}
 	return bClosed;
+}
+
+// "@pingat SPEC"
+static function PingAt(string Spec)
+{
+	local XComGameState_Unit Unit;
+
+	Unit = FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("pingat" @ Spec @ "failed: no unit",, 'CoopContent');
+		return;
+	}
+	`log("pingat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+	class'CoopPing'.static.SendPing(`XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation));
 }
 
 // @shot's screenshot and its log lines
