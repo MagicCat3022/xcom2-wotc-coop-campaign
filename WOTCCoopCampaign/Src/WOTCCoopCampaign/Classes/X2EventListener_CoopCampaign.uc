@@ -96,16 +96,19 @@ static protected function EventListenerReturn OnTacticalBeginPlay(Object EventDa
 	local int Mode;
 	local bool bRecord, bSplit;
 
-	// only for a co-op mission: guests were connected when the host launched it (CoopLink closes the connection
-	// while the mission is built, so this is remembered, not checked now)
+	// The history keeps the turn mode of every mission of a co-op campaign, a mission launched without guests too:
+	// a guest may join it while it runs. The XCom group is split only for a co-op mission: guests were connected when
+	// the host launched it (CoopLink closes the connection while the mission is built, so this is remembered, not
+	// checked now).
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	if (Coop == none || (class'CoopLink'.default.MissionSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length == 0))
+	if (Coop == none || class'CoopRole'.static.IsGuest())
 	{
 		return ELR_NoInterrupt;
 	}
 	Mode = class'CoopTactical'.static.ConfiguredTurnMode();
 	bRecord = Coop.TurnMode != Mode;
-	bSplit = Mode == class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER && class'CoopTactical'.default.bSplitXComGroupAtStart;
+	bSplit = Mode == class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER && class'CoopTactical'.default.bSplitXComGroupAtStart
+		&& (class'CoopLink'.default.MissionSlots.Length > 0 || class'CoopRole'.default.ConnectedSlots.Length > 0);
 	if (!bRecord && !bSplit)
 	{
 		return ELR_NoInterrupt;
