@@ -229,13 +229,16 @@ def test_clips_mission(play):
                          Cut("launch-guest", ("mission loading: begin", -0.5), ("watching from frame", 0), speed=3),
                          Cut("launch-guest", ("watching from frame", 0), ("watching from frame", 2.5)))),
                      Gif("turn-handover", (
-                         Cut("mission-host", ("cmd=@endturn", -1.0), ("turn banner: BOB'S TURN", 3.5)),)),
+                         # Bob's turn up to his ping, which the next GIF shows
+                         Cut("mission-host", ("cmd=@endturn", -1.0), ("ping from player 1", -0.3)),)),
                      Gif("ping-chat", (
                          Cut("mission-host", ("ping from player 1", -1.0), (f"chat Player 2: {CHAT}", 3.0)),),
                          # the banner, the soldiers and the chat line at the bottom right
                          crop=(360, 80, 920, 517)),
                      Gif("drop-takeover", (
                          Cut("mission-host", ("toast: Bob dropped", -0.5), ("Take over now pressed", 0.4)),
-                         # the camera moves the whole time: its frames are the GIF's largest
-                         Cut("mission-host", ("Take over now pressed", 0.5), ("cmd=@move owner:1 4", 2.0), fps=5)),
+                         # the camera moves the whole time: its frames are the GIF's largest. The GIF ends on the
+                         # take-over toast (4 s on screen), once Bob's soldier moves.
+                         Cut("mission-host", ("Take over now pressed", 0.5),
+                             ("toast shown: You play Bob's soldiers", 3.6), fps=5)),
                          crop=(240, 60, 800, 450), width=800)]))
