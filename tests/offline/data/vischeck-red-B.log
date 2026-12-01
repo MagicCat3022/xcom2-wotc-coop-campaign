@@ -1,0 +1,10 @@
+# copied from lab run 20261130-195925-test_relay-10enf2l5/Launch-B.log: the lines matching /CoopHandoff: (entering the mission as a watcher|partial history received|full history received during)|CoopTacSteps: vischeck/
+[0069.16] CoopHandoff: entering the mission as a watcher
+[0079.66] CoopHandoff: partial history received frames=976 shown=971 current=975
+[0080.78] CoopTacSteps: vischeck frame=971 oldest=971 latest=976 objects=19 missing=
+[0160.46] CoopHandoff: entering the mission as a watcher
+[0171.25] CoopHandoff: partial history received frames=1185 shown=1180 current=1184
+[0173.02] CoopTacSteps: vischeck frame=1180 oldest=1180 latest=1185 objects=11 missing=
+[0191.79] CoopHandoff: full history received during the mission (resent instead of a partial one) frames=1189 shown=1188 current=1188
+[0210.70] CoopHandoff: partial history received frames=1342 shown=1188 current=1341
+[0222.46] CoopTacSteps: vischeck frame=1270 oldest=1180 latest=1342 objects=11 missing=

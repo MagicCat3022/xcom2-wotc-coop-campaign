@@ -31,19 +31,62 @@ CHAIN = ["T1_M1_AlienBiotech", "T1_M1_AutopsyACaptain", "T1_M2_HackACaptain", "T
          "T1_M3_KillCodex", "T1_M3_S0_RecoverCodexBrain"]
 N, I, C = "not_started", "in_progress", "complete"
 OBJSTATE = re.compile(r"CoopObjective: objstate (\S+)")
+# a copy's @vischeck line, a history it received in the mission (its number of frames, and the frame its screen
+# showed then: -1 when it did not watch a turn), and its entry to a mission
+VISCHECK = re.compile(r"vischeck frame=(-?\d+) oldest=(-?\d+) latest=(-?\d+) objects=(\d+) missing=(\S*)")
+HISTORY_READ = re.compile(
+    r"(?:partial history received|full history received during the mission)\D*frames=(\d+) shown=(-?\d+)")
+ENTERED = "entering the mission as a watcher"
+
+
+def vischecks(text: str) -> list[dict]:
+    """Every "@vischeck" line of a log, in order: the history indexes of the visibility manager's newest and oldest
+    frames, the history's last index, the objects the newest frame names and the ones without a state at its index,
+    and the frame the copy showed when the last history it received in that mission arrived (-1: none arrived since
+    it entered the mission, or it did not watch a turn)."""
+    found, shown = [], -1
+    for line in text.splitlines():
+        if ENTERED in line:
+            shown = -1
+        elif m := HISTORY_READ.search(line):
+            shown = int(m[2])
+        elif m := VISCHECK.search(line):
+            found.append({"frame": int(m[1]), "oldest": int(m[2]), "latest": int(m[3]), "objects": int(m[4]),
+                          "missing": [int(i) for i in m[5].split(",") if i], "shown": shown})
+    return found
+
+
+def vis_problems(key: str, text: str) -> list[str]:
+    """At each @vischeck of a copy, the visibility manager holds no frame from before the last history it received
+    (a received history replaces the frames it shows; its first frame is the one the copy showed then), and its newest
+    frame names no object that lacks a state at the frame's index."""
+    checks = vischecks(text)
+    if not checks:
+        return [f"{key}: no @vischeck line"]
+    problems = []
+    for n, c in enumerate(checks, 1):
+        if c["oldest"] < c["shown"]:
+            problems.append(f"{key}: @vischeck {n}: the oldest visibility frame {c['oldest']} predates the history "
+                            f"received while frame {c['shown']} showed")
+        if c["missing"]:
+            problems.append(f"{key}: @vischeck {n}: visibility frame {c['frame']} names objects {c['missing']} that "
+                            f"have no state there")
+    return problems
 
 
 def test_mission(play):
     # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
     # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn
     # order: 0 XCom player, 1 host group, 2 guest group, 3 alien player. The fingerprint barrier sits in the guest's
-    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn.
-    play(Scenario({
+    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn. At the guest's
+    # second turn, its visibility manager holds no frame from before the history it received last (@vischeck).
+    result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
                                      "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
-                      "1|@histinfo"],
-    }, timeout=1200)).check({
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@vischeck",
+                      "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1200))
+    result.check({
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",
               "guest has the mission history: telling it to load the map", "split moved=2",
               "turn banner: YOUR TURN (player 0)", "handoff: switch sent, watching player 1",
@@ -55,7 +98,8 @@ def test_mission(play):
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
               "turn banner: HOST'S TURN (player 0)"],
-    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]})
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+       also=vis_problems("B", result.logs.get("B", "")))
 
 
 def test_geolaunch(play):
