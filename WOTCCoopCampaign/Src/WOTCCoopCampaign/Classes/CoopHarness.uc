@@ -944,7 +944,12 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "loadscreenpick")
 	{
-		LoadScreenPick();
+		LoadScreenPick("");
+	}
+	else if (Left(Cmd, 15) ~= "loadscreenpick ")
+	{
+		// "@loadscreenpick save_Save 12": a click on that file's entry
+		LoadScreenPick(Mid(Cmd, 15));
 	}
 	else if (Left(Cmd, 5) ~= "load ")
 	{
@@ -1629,12 +1634,13 @@ function LoadEntry(OnlineSaveGame Save)
 }
 
 // "@loadscreen", then "@loadscreenpick": what a player does on the main menu's Load screen. Logs the list in the
-// order the screen shows it and accepts the entry it selects when it opens, the top one.
-function LoadScreenPick()
+// order the screen shows it and accepts the entry it selects when it opens, the top one, or the entry of File. The
+// screen orders by the saves' times, which have minutes only: saves made in the same minute come in any order.
+function LoadScreenPick(string File)
 {
 	local UILoadGame Screen;
 	local SaveGameHeader Header;
-	local int i;
+	local int i, Pick;
 
 	Screen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
 	if (Screen == none || Screen.m_iCurrentSelection < 0)
@@ -1642,12 +1648,23 @@ function LoadScreenPick()
 		`log("loadscreenpick: no Load screen open, or its list is empty" @ (Screen == none ? "" : "(" $ Screen.m_arrSaveGames.Length @ "saves)"),, 'CoopHarness');
 		return;
 	}
+	Pick = (File == "") ? Screen.m_iCurrentSelection : INDEX_NONE;
 	for (i = 0; i < Screen.m_arrSaveGames.Length; i++)
 	{
 		Header = Screen.m_arrSaveGames[i].SaveGames[0].SaveGameHeader;
 		`log("loadscreen entry=" $ i @ "id=" $ Screen.GetSaveID(i) @ "file=" $ Screen.m_arrSaveGames[i].Filename
 			@ "desc=" $ Header.PlayerSaveDesc @ "time=" $ Repl(Header.Time, Chr(10), " "),, 'CoopHarness');
+		if (Pick == INDEX_NONE && Screen.m_arrSaveGames[i].Filename == File)
+		{
+			Pick = i;
+		}
 	}
+	if (Pick == INDEX_NONE)
+	{
+		`log("loadscreenpick: no entry for file" @ File,, 'CoopHarness');
+		return;
+	}
+	Screen.SetSelection(Pick);
 	`log("loadscreen pick entry=" $ Screen.m_iCurrentSelection @ "id=" $ Screen.GetSaveID(Screen.m_iCurrentSelection)
 		@ "file=" $ Screen.m_arrSaveGames[Screen.m_iCurrentSelection].Filename,, 'CoopHarness');
 	ClearShellLiveDelegates();
