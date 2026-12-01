@@ -330,14 +330,21 @@ static function bool UnitMatches(XComGameState_Unit Unit, string Spec)
 static function XComGameState_Unit FindUnit(string Spec)
 {
 	local XComGameState_Unit Unit, Newest;
+	local string Inner;
 
 	// "newest:TEMPLATE": the living unit of that template with the highest ObjectID, i.e. the one dropped last
-	// (the same unit on every machine; "template:" finds the first, which may be a pod's far away)
+	// (the same unit on every machine; "template:" finds the first, which may be a pod's far away). "newest:SPEC" with
+	// a spec that has its own prefix ("newest:owner:1"): the matching unit with the highest ObjectID.
 	if (Left(Spec, 7) ~= "newest:")
 	{
+		Inner = Mid(Spec, 7);
+		if (InStr(Inner, ":") == INDEX_NONE)
+		{
+			Inner = "template:" $ Inner;
+		}
 		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 		{
-			if (UnitMatches(Unit, "template:" $ Mid(Spec, 7)) && (Newest == none || Unit.ObjectID > Newest.ObjectID))
+			if (UnitMatches(Unit, Inner) && (Newest == none || Unit.ObjectID > Newest.ObjectID))
 			{
 				Newest = Unit;
 			}

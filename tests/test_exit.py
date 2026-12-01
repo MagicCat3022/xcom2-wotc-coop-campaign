@@ -131,26 +131,30 @@ def test_return_stop_waiting(play):
 
 
 def test_return_report_failed(play):
-    # The host's mission goes wrong for the guest's soldiers: one is killed, one loses health and has the kills for the
-    # next rank (@damage, @addkills), and the host loses the mission (EndBattle false). The guest shows neither the
-    # mission summary nor the after-action report: its return screen names the result and lists the news on its
-    # soldiers (@shot), and the guest enters the Avenger as after any mission (@screens, @shot).
+    # The host's mission goes wrong for the guest's soldiers: its rookie gets the kills for the next rank and loses
+    # health (@addkills, @damage), its faction soldier (the newest, promoted at the campaign's start and so not again
+    # before a mission's end) takes a lethal hit, and the host loses the mission (EndBattle false). A lethal hit can
+    # leave the soldier bleeding out (1 HP): on a lost mission that soldier dies on the way back, and the report says
+    # "killed" either way. The guest shows neither the mission summary nor the after-action report: its return screen
+    # names the result and lists the news on its soldiers (@shot), and the guest enters the Avenger as after any
+    # mission (@screens, @shot).
     shot = Shots()
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@damage owner:1 99", "2|@damage owner:1 2", "2|@addkills owner:1 10",
-           "2|EndBattle false", "1|@waitpostmission", "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@addkills owner:1 1", "2|@damage owner:1 2",
+           "2|@damage newest:owner:1 99", "2|EndBattle false", "1|@waitpostmission", "1|@waitloaded 3", "1|@sendfp",
+           "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@passturns",
                       shot("B", "return-failed", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",
                                                            MISSION + "Mission failed", REPORT + r".*: killed",
-                                                           REPORT + r".*: promoted to \w+, wounded")),
+                                                           REPORT + r".*: promoted to Squaddie, wounded")),
                       "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo", "2|@screens",
                       shot("B", "avenger-after-failed", 1)],
     }, normal_graphics=True, timeout=1500))
     seen = [screen for screen in ("UIMissionSummary", "UIAfterAction") if screen in result.logs["B"]]
     result.check({
         "A": ["mission report: player 1:"],
-        "B": ["mission report: result Mission failed with"],
-    }, match={"A": [r"damage unit=\d+ owner=1 hp=0 dead=true", r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false",
-                    r"addkills unit=\d+ owner=1 kills=\d+ rankup=true"]},
+        "B": ["mission report: result Mission failed with 2 line(s) on this player's soldiers"],
+    }, match={"A": [r"addkills unit=\d+ owner=1 kills=1 rankup=true", r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false",
+                    r"damage unit=\d+ owner=1 hp=[01] dead=\w+"]},
         also=shot.save(result) + shot.problems(result) + [f"B: the guest's log names {screen}" for screen in seen])

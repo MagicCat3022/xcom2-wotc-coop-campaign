@@ -52,7 +52,7 @@ static function array<byte> Build()
 		{
 			continue;
 		}
-		News = SoldierNews(Unit);
+		News = SoldierNews(Unit, BattleData.AllTacticalObjectivesCompleted());
 		if (News != "")
 		{
 			Owners.AddItem(Owner);
@@ -79,11 +79,13 @@ static function array<byte> Build()
 
 // "killed", "captured", "promoted to Sergeant", "wounded", "promoted to Sergeant, wounded"; "" = no news. Wounded: the
 // soldier lost health in the mission (the strategy layer heals what it lost, XComGameState_Unit.EndTacticalHealthMod).
-static function string SoldierNews(XComGameState_Unit Unit)
+// A soldier still bleeding out dies on the way back (XComGameStateContext_StrategyGameRule.SquadTacticalToStrategyTransfer)
+// unless the squad completed every objective (bSwept: X2TacticalGameRuleset.CleanupTacticalMission recovers it).
+static function string SoldierNews(XComGameState_Unit Unit, bool bSwept)
 {
 	local string News;
 
-	if (Unit.IsDead())
+	if (Unit.IsDead() || (Unit.bBleedingOut && !bSwept))
 	{
 		return "killed";
 	}
