@@ -430,6 +430,7 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 		`log("full history received during the mission (resent instead of a partial one) frames=" $ InHistory.GetNumGameStates()
 			@ "shown=" $ CoopTacticalRuleset(`TACTICALRULES).ShownFrame() @ "current=" $ InHistory.GetCurrentHistoryIndex(),, 'CoopHandoff');
 		SendHistoryAck();
+		CoopTacticalRuleset(`TACTICALRULES).OnHistoryRead("the full history");
 		StreamCinematicMaps();
 		return;
 	}
@@ -562,6 +563,10 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 	else
 	{
 		SendHistoryAck();
+	}
+	if (Rules != none)
+	{
+		Rules.OnHistoryRead("a partial history");
 	}
 	class'CoopListenerRepair'.static.RepairAll("partial history");
 	if (class'CoopSession'.static.InTactical())

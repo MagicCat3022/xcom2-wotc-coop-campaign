@@ -50,6 +50,8 @@ var array<StateObjectReference> RemoteTransferCaptured;   // its kismet's soldie
 var array<StateObjectReference> RemoteTransferEvac;
 var bool bRemoteTransfer;              // host: that turn's frames are in; the replay stops for the transfer
 var int AwaitSlot;                     // host, TurnPhase_CoopAwait: the guest whose group's turn waits for it
+var bool bVisibilityStale;             // a history re-read came after the visibility frames were built (OnHistoryRead)
+var int StaleSinceMs;                  // when that re-read came (CoopFingerprintSteps.NowMs)
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence.
 function bool LocalPlaysXComTurn()
@@ -281,64 +283,178 @@ simulated function name GetNextTurnPhase(name CurrentState, optional name Defaul
 	return super.GetNextTurnPhase(CurrentState, DefaultPhaseName);
 }
 
-// A loaded map gets one copy of a hackable's blueprint (the ADVENT tower) for each replacement marker on the
-// hackable's tile (XComAISpawnManager.CleanupReplacementActorsOnLevelLoad); the mission's creation spawned one
-// (SelectAndSpawnHackables). The load binds one copy to the hackable's state before it creates map actor states, and
-// XComDestructibleActor.FindExistingState passes over a state another actor visualizes, so each other copy makes a
-// state of its own there, in the start state. A single-player load does the same (run
-// 20261130-011451-test_towercopies_solo). On a guest those are states the host does not have: the host ended a
-// mission with a rejoined guest's tower states 2943 and 2944 in its history (run 20261130-011451-test_towercopies),
-// and a guest crashed in the visibility manager as copy 288 submitted a new state
-// from its tick at the guest's take-over (run 20261130-001715-test_evac_rejoin).
-// Each copy binds to the state of the bound actor of the same archetype on its tile; no actor is destroyed, since
-// world data may hold any of them.
-function BindReplacementCopies()
+// A map actor names its state by ObjectID. Two things leave an actor naming no state of its class:
+// - A loaded map gets one copy of a hackable's blueprint (the ADVENT tower) for each replacement marker on the
+//   hackable's tile (XComAISpawnManager.CleanupReplacementActorsOnLevelLoad); the mission's creation spawned one
+//   (SelectAndSpawnHackables). The load binds one copy to the hackable's state before it creates map actor states, and
+//   XComDestructibleActor.FindExistingState passes over a state another actor visualizes, so each other copy makes a
+//   state of its own there, in the start state. A single-player load does the same (run
+//   20261130-011451-test_towercopies_solo). On a guest those are states the host does not have: the host ended a
+//   mission with a rejoined guest's tower states 2943 and 2944 in its history (run 20261130-011451-test_towercopies),
+//   and a guest crashed in the visibility manager as copy 288 submitted a new state from its tick at the guest's
+//   take-over (run 20261130-001715-test_evac_rejoin). Each copy binds to the state of the bound actor of the same
+//   archetype on its tile; no actor is destroyed, since world data may hold any of them.
+// - A history re-read (OnHistoryRead) drops the states this machine created in the start state as it loaded the map
+//   when the sender's history lacks them, and their IDs can name objects the sender created later: in that run, tower
+//   288's state 2925 became the host's evac zone. Such an actor binds to the state of its class that matches it as
+//   XComDestructibleActor.FindExistingState matches an actor to a loaded state (its ActorId, or its name and location)
+//   and that no other actor names. Without one, its next GetState makes a state, as for any actor without one.
+function BindMapActors(string Why)
 {
-	local XComInteractiveLevelActor Actor;
+	local XComDestructibleActor Actor;
+	local XComInteractiveLevelActor Interactive;
+	local array<XComDestructibleActor> Stale;
 	local array<XComInteractiveLevelActor> Bound, Unbound;
-	local XComGameState_InteractiveObject ObjectState;
+	local array<int> Named;
+	local XComGameState_Destructible ObjectState, Match;
+	local XComGameState_BaseObject NamedObject;
+	local ActorIdentifier Id;
 	local XComWorldData World;
 	local TTile Tile;
-	local int i, Copies;
+	local int i, Copies, Rebound;
 
-	foreach AllActors(class'XComInteractiveLevelActor', Actor)
+	foreach AllActors(class'XComDestructibleActor', Actor)
 	{
-		if (Actor.ObjectID > 0)
+		if (StateOfActor(Actor) != none)
 		{
-			Bound.AddItem(Actor);
+			Named.AddItem(Actor.ObjectID);
+		}
+		else if (Actor.ObjectID > 0)
+		{
+			Stale.AddItem(Actor);
+		}
+	}
+	foreach Stale(Actor)
+	{
+		Id = Actor.GetActorId();
+		Match = none;
+		foreach CachedHistory.IterateByClassType(class'XComGameState_Destructible', ObjectState)
+		{
+			if (Named.Find(ObjectState.ObjectID) != INDEX_NONE
+				|| (XComInteractiveLevelActor(Actor) != none && XComGameState_InteractiveObject(ObjectState) == none))
+			{
+				continue;
+			}
+			if (ObjectState.ActorId == Id)
+			{
+				Match = ObjectState;
+				break;
+			}
+			if (Match == none && ObjectState.ActorId.ActorName == Id.ActorName && VSizeSq(ObjectState.ActorId.Location - Id.Location) < 0.0001f)
+			{
+				Match = ObjectState;
+			}
+		}
+		NamedObject = CachedHistory.GetGameStateForObjectID(Actor.ObjectID);
+		`log("map actor" @ PathName(Actor) @ "named object" @ Actor.ObjectID @ "(" $ ((NamedObject != none) ? string(NamedObject.Class.Name) : "none")
+			$ "):" @ ((Match != none) ? "bound to state" @ Match.ObjectID : "no state of its class matches it"),, 'CoopTactical');
+		if (Match != none)
+		{
+			Actor.SetObjectIDFromState(Match);
+			Named.AddItem(Match.ObjectID);
+			Rebound++;
+		}
+	}
+	foreach AllActors(class'XComInteractiveLevelActor', Interactive)
+	{
+		if (StateOfActor(Interactive) != none)
+		{
+			Bound.AddItem(Interactive);
 		}
 		else
 		{
-			Unbound.AddItem(Actor);
+			Unbound.AddItem(Interactive);
 		}
 	}
 	World = `XWORLD;
-	foreach Unbound(Actor)
+	foreach Unbound(Interactive)
 	{
-		Tile = World.GetTileCoordinatesFromPosition(Actor.Location);
+		Tile = World.GetTileCoordinatesFromPosition(Interactive.Location);
 		for (i = 0; i < Bound.Length; i++)
 		{
-			if (Bound[i].ObjectArchetype == Actor.ObjectArchetype && World.GetTileCoordinatesFromPosition(Bound[i].Location) == Tile)
+			if (Bound[i].ObjectArchetype == Interactive.ObjectArchetype && World.GetTileCoordinatesFromPosition(Bound[i].Location) == Tile)
 			{
-				ObjectState = XComGameState_InteractiveObject(CachedHistory.GetGameStateForObjectID(Bound[i].ObjectID));
-				if (ObjectState != none)
-				{
-					Actor.SetObjectIDFromState(ObjectState);
-					Copies++;
-					`log("replacement copy" @ PathName(Actor) @ "bound to state" @ ObjectState.ObjectID @ "of" @ PathName(Bound[i]),, 'CoopTactical');
-				}
+				Interactive.SetObjectIDFromState(StateOfActor(Bound[i]));
+				Copies++;
+				`log("replacement copy" @ PathName(Interactive) @ "bound to state" @ Bound[i].ObjectID @ "of" @ PathName(Bound[i]),, 'CoopTactical');
 				break;
 			}
 		}
 	}
-	`log("replacement copies: bound" @ Copies @ "of" @ Unbound.Length @ "unbound interactive actors; bound before:" @ Bound.Length,, 'CoopTactical');
+	`log("map actors after" @ Why $ ": rebound" @ Rebound @ "of" @ Stale.Length @ "naming no state of their class; replacement copies: bound"
+		@ Copies @ "of" @ Unbound.Length @ "unbound interactive actors; bound before:" @ Bound.Length,, 'CoopTactical');
+}
+
+// The state an actor names, when it is of the actor's class (an interactive actor's is an interactive object)
+function XComGameState_Destructible StateOfActor(XComDestructibleActor Actor)
+{
+	local XComGameState_Destructible ObjectState;
+
+	ObjectState = XComGameState_Destructible(CachedHistory.GetGameStateForObjectID(Actor.ObjectID));
+	return (XComInteractiveLevelActor(Actor) == none || XComGameState_InteractiveObject(ObjectState) != none) ? ObjectState : none;
+}
+
+// The engine re-reads the history it receives (a partial history, or a whole one during the mission) with the
+// history's new-state delegates set aside (XCom2.exe+0xdf7c20), so the visibility manager builds no frame from it and
+// its frames keep naming the objects of the history this machine had. The game reads each object a frame names without
+// a null check: a guest crashed at its take-over on an object its own load had created, which the re-read dropped
+// (runs 20261130-181553-test_relay and 20261130-001715-test_evac_rejoin). After each re-read, map actors bind to the new
+// history's states, and the visibility frames are built again as a load builds them (LoadTacticalGame), before the
+// replay steps through the received frames.
+function OnHistoryRead(string Why)
+{
+	BindMapActors(Why);
+	bVisibilityStale = true;
+	StaleSinceMs = class'CoopFingerprintSteps'.static.NowMs();
+	RebuildVisibilityWhenIdle();
+}
+
+// The rebuild sets every visualizer's visibility, which the game does only while no visualization runs
+// (X2VisibilityObserver.OnVisualizationIdle); it waits for that, and for the end of a map load, whose own sequence
+// builds the frames.
+function RebuildVisibilityWhenIdle()
+{
+	if (!bVisibilityStale)
+	{
+		return;
+	}
+	if (IsInState('LoadTacticalGame') || class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
+	{
+		SetTimer(0.1f, false, nameof(RebuildVisibilityWhenIdle));
+		return;
+	}
+	RebuildVisibility();
+}
+
+// InitialUpdate builds one frame from the history's current state. While this machine watches, that is the frame the
+// replay shows, so the replay steps through the received frames from it and shows no visibility ahead of them; the
+// replay sets the history's current index at each step (XComReplayMgr.StepReplayForward), and a re-read leaves it at
+// the last frame (run 20261130-195925-test_relay: "frames=976 shown=971 current=975"). On the frames it has,
+// InitialUpdate builds on the newest one and keeps its objects: Clear drops them first.
+function RebuildVisibility()
+{
+	local int Started, Frames;
+
+	Started = class'CoopFingerprintSteps'.static.NowMs();
+	Frames = CachedHistory.GetNumGameStates();
+	if (ShownFrame() >= 0)
+	{
+		CachedHistory.SetCurrentHistoryIndex(ShownFrame());
+	}
+	VisibilityMgr.Clear();
+	VisibilityMgr.InitialUpdate();
+	VisibilityMgr.ActorVisibilityMgr.OnVisualizationIdle();
+	bVisibilityStale = false;
+	`log("visibility rebuilt at frame" @ CachedHistory.GetCurrentHistoryIndex() @ "of" @ (Frames - 1) @ "in"
+		@ (class'CoopFingerprintSteps'.static.NowMs() - Started) @ "ms," @ (Started - StaleSinceMs) @ "ms after the history read; frames added:"
+		@ (CachedHistory.GetNumGameStates() - Frames),, 'CoopHandoff');
 }
 
 simulated state LoadTacticalGame
 {
 	simulated function CreateMapActorGameStates()
 	{
-		BindReplacementCopies();
+		BindMapActors("loading the map");
 		super.CreateMapActorGameStates();
 	}
 }
@@ -717,6 +833,11 @@ simulated state PerformingReplay
 			VisualizationMgr.SetCurrentHistoryFrame(CachedHistory.GetNumGameStates() - 1);
 			VisualizationMgr.EnableBuildVisualization();
 			`log("taking over: visualization of new states enabled at frame" @ (CachedHistory.GetNumGameStates() - 1),, 'CoopHandoff');
+			// the replay stops once the visualizer is idle: a rebuild still waiting for that runs before the turn's states
+			if (bVisibilityStale)
+			{
+				RebuildVisibility();
+			}
 			if (bRemoteEnded)
 			{
 				bRemoteEnded = false;

@@ -78,7 +78,8 @@ def test_mission(play):
     # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
     # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn
     # order: 0 XCom player, 1 host group, 2 guest group, 3 alien player. The fingerprint barrier sits in the guest's
-    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn.
+    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn. At each of the
+    # guest's turns, its visibility manager holds no frame from before the history it received last (@vischeck).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
                                      "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],

@@ -11,6 +11,7 @@ from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
+from tests.test_mission import vis_problems
 from tests.test_restart import tower_problems, towers
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import fp_parts, screen_lookup_warnings, split_parts
@@ -274,6 +275,23 @@ def test_tower_copies_bound_to_the_hosts_state_pass():
     # run 20261130-011942-test_towercopies: the rejoined guest's three towers on tile 31,27,5 all name the host's tower
     # 2926. break: require one tower actor per state, or compare the ID lists as lists
     assert tower_problems("B", towers(excerpt("towercopies-green-B.log")), towers(excerpt("towercopies-green-A.log"))) == []
+
+
+def test_visibility_frames_from_before_the_last_history_read_are_reported():
+    # run 20261130-195925-test_relay (no rebuild): at B's second turn of mission 2 the visibility manager still held
+    # frame 1180, from B's load, though the history B received last came while it showed frame 1188; the first turns'
+    # oldest frames are the frames shown when their histories came. break: take the frame shown at the first history
+    # read of a mission
+    assert vis_problems("B", excerpt("vischeck-red-B.log")) == [
+        "B: @vischeck 3: the oldest visibility frame 1180 predates the history received while frame 1188 showed"]
+
+
+def test_visibility_frame_naming_objects_without_a_state_is_reported():
+    # the same run, with object 12724 (the object run 20261130-181553-test_relay crashed on) listed as missing at B's
+    # first turn. break: drop the check of missing objects
+    log = excerpt("vischeck-red-B.log").replace("objects=19 missing=", "objects=19 missing=12724,12725")
+    assert vis_problems("B", log)[0] == (
+        "B: @vischeck 1: visibility frame 971 names objects [12724, 12725] that have no state there")
 
 
 # follow_problems (test_follow): follow-A.log and follow-B.log hold the lines the checks read from a run that kept

@@ -329,7 +329,8 @@ def test_evac_rejoin(play):
     # at mission start does the same with a zone the mission's kismet places before the first turn, as the Chosen
     # ambush does). In round 2 the guest has its group back: it is shown the zone, walks a soldier into it and evacuates
     # it through the HUD's call. At the host's next turn one soldier of the guest's is left in play. @shot keeps each
-    # guest process's view of the zone in the run folder.
+    # guest process's view of the zone in the run folder. At each of the guest's turns, its visibility manager holds
+    # no frame from before the history it received last (@vischeck).
     result = play(Scenario({
         "A": ["1|@reconnectseconds 5"] + HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@placeevac owner:0 4", "8|@endturn", "1|@waitmyturn", "2|@endturn",
@@ -369,7 +370,9 @@ def test_towercopies(play):
     # (@reconnectseconds), the host plays the guest's group, and the restarted guest joins the running mission and
     # gets its group back in round 2: it moves a soldier and ends its turn, and the fingerprint barrier follows at its
     # next turn. On each of the guest's loads of the mission map, each tower copy names a tower state of the host's,
-    # and the guest holds no state of its own on the towers' tiles; the host ends with the tower states it built.
+    # and the guest holds no state of its own on the towers' tiles; the host ends with the tower states it built. At
+    # each of the guest's turns, its visibility manager holds no frame from before the history it received last
+    # (@vischeck).
     result = play(Scenario({
         "A": ["1|@reconnectseconds 5"] + HOST + ["1|@squad 4", "1|@tagsquad"] + WASH + LAUNCH
         + ["1|@waitmyturn", "1|@towers", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
