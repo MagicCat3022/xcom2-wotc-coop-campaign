@@ -10,13 +10,14 @@ from tests.test_strategy import GUEST, HOST, shot_problems
 
 
 def test_join(play):
-    # the guest gets slot 1; the host compares mod lists (on by default) before it sends the campaign; the guest
-    # enters the Avenger as mirror; chat goes both ways
+    # the guest, which remembers no host (a run starts with none: game.prepare), asks for no slot and gets slot 1; the
+    # host compares mod lists (on by default) before it sends the campaign; the guest enters the Avenger as mirror; chat
+    # goes both ways
     play(Scenario({
         "A": HOST + ["1|@say hello from the host", "3|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@say hello from player 2", "1|@waitfp", "1|@histinfo"],
     })).check({
-        "A": ["partner joined: player slot 1 (wanted 1)", "checking mods before sending the campaign",
+        "A": ["partner joined: player slot 1 (wanted 0)", "checking mods before sending the campaign",
               "peer says lists match=true", "mods match: sending the campaign history",
               "chat Player 2: hello from player 2"],
         "B": ["the host gave us player slot 1", "compare received=", "match=true", "entering Avenger as mirror",
@@ -163,8 +164,7 @@ def test_joinmismatch_mixed(play):
     # Two guests join together: B with the host's mods, C with an extra mod. C answers the host's mod list 60 s late
     # (@answerdelay), and B starts once C has its slot, so C's check still runs when B's campaign is due. Every
     # history reaches every connection: the host sends the campaign once C is refused and gone. C gets no history;
-    # B gets the campaign once. Each guest asks for its own slot (@remember, three players): B's copy keeps slot 1
-    # for test_join.
+    # B gets the campaign once. Each guest asks for its own slot (@remember, three players).
     result = play(Scenario({
         "A": HOST[:3] + ["0.01|@players 3", "1|@waitrefused", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@remember 127.0.0.1 {port} 1"] + GUEST + ["1|@waitfp", "1|@histinfo"],

@@ -224,16 +224,22 @@ port, and only the players on the tailnet can reach the game.
   campaign again on the Avenger (Host co-op, or a loaded save), a new player who joins before a
   returning player takes the lowest free slot, and with it the soldiers of the player who had
   that slot. The returning player then gets another slot. Let the returning players join first.
-- A player whose game restarts and joins again before the host has noticed the old game
-  gets a free slot and none of its soldiers. It gets its own slot back the next time it
-  joins. When that is at the next mission's start, the host waits up to 2 minutes for the
-  slot the player had; Start without them ends the wait.
+- A guest that asks for a slot another game still plays joins as a new player: that game
+  answers the host's roll call (5 s), so the guest gets a free slot and counts, with no
+  soldiers until the host gives it some. This also happens to a player whose old game
+  still answers after a restart. An old game that hangs or crashed misses the roll call:
+  the host closes its connection, and the restarted game gets its slot back. If the old
+  game was loading a map, the host waits for its load and 5 s more, but stops waiting for
+  the load 30 s after it started: the restarted game can wait up to about 35 s for its
+  slot.
 - A resync reloads the Avenger on every guest, also on guests still in sync: the engine
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises
   the engine's connection timeout from 60 s (`Config/XComEngine.ini`), because the host's
   game blocks for 98 s while it plays the movie after the first mission. Over direct IP a
-  game that quits is noticed at once.
+  game that quits is noticed within about 7 s, after the host's roll call. While another
+  player loads a map, the roll call waits for that player's answer, at most about 35 s from
+  the start of its load.
 - Mods that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
   `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that replace
   `UIStrategyMapItem_Region`, `UIStrategyMapItem_POI`, `UIStrategyMapItem_BlackMarket`,
