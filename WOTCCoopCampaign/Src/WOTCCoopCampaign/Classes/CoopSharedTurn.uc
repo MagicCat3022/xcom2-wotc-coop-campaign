@@ -49,6 +49,7 @@ var config int LeaseEpoch;          // guest: the grant it holds
 var config string LeaseEnd;         // guest: why it returns the token
 // this machine
 var config bool bRequested;         // a request is on its way or queued
+var config bool bSeenQueued;        // guest: a "CoopTokenState" named this guest in the queue since its request
 var config int AskedShow;           // guest: the last "CoopShowQuery"
 var config int AnsweredShow;
 var config bool bLookOnly;          // watcher: the active-unit input is on for looking
@@ -89,6 +90,7 @@ static function Reset()
 	default.bEnding = false;
 	default.bLease = false;
 	default.bRequested = false;
+	default.bSeenQueued = false;
 	default.AskedShow = 0;
 	default.AnsweredShow = 0;
 	default.bLookOnly = false;
@@ -256,6 +258,7 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.Holder = NOBODY;
 		default.Phase = PHASE_START;
 		default.Queue.Length = 0;
+		EndLocalRequest("the turn began again");
 		default.ReadySlots.Length = 0;
 		default.ShownMissing.Length = 0;
 		default.ReleasedSlot = NOBODY;
@@ -268,6 +271,7 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.bTurnActive = false;
 		default.Holder = NOBODY;
 		default.Queue.Length = 0;
+		EndLocalRequest("the shared turn ended");
 		`log("shared turn ends",, 'CoopShared');
 		Broadcast();
 	}
@@ -855,11 +859,12 @@ static function RequestToken()
 		return;
 	}
 	default.bRequested = true;
+	default.bSeenQueued = false;
 	if (class'CoopRole'.static.IsHost())
 	{
 		if (!TakeRequest(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
 		{
-			Refused();
+			Refused("the host refused it");
 		}
 		Broadcast();
 		return;
@@ -868,20 +873,35 @@ static function RequestToken()
 	`log("token requested by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
 }
 
-static function Refused()
+// This machine's request ends without a grant: nothing is asked or kept any more.
+static function Refused(string Why)
 {
 	default.bRequested = false;
+	default.bSeenQueued = false;
+	`log("token request ended (" $ Why $ ")" $ (default.bPending ? ": the kept action is dropped" : ""),, 'CoopShared');
 	default.bPending = false;
-	`log("token request refused: the kept action is dropped",, 'CoopShared');
 }
 
-// The End Turn button (CoopTacticalController.PerformEndTurn) in a shared turn.
+// Host: the queue was emptied; the host's own request, if any, went with it.
+static function EndLocalRequest(string Why)
+{
+	if (default.bRequested || default.bPending)
+	{
+		Refused(Why);
+	}
+}
+
+// The End Turn button (CoopTacticalController.PerformEndTurn) in a shared turn: the player is ready, and asks for
+// nothing.
 static function PressReady()
 {
 	local CoopTacticalRuleset R;
 
 	R = Rules();
-	default.bPending = false;
+	if (default.bRequested || default.bPending)
+	{
+		Refused("this player is ready");
+	}
 	if (class'CoopRole'.static.IsHost())
 	{
 		MarkReady(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
@@ -970,7 +990,7 @@ static function string Describe()
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local CoopTacticalRuleset R;
-	local int Slot, Value, InitiativeID, Index, Count, i;
+	local int Slot, Value, InitiativeID, Index;
 
 	if (Left(Command, 9) != "CoopToken" && Command != "CoopShowQuery" && Command != "CoopShown" && Command != "CoopReady")
 	{
@@ -1021,25 +1041,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	if (Command == "CoopTokenState")
 	{
-		default.bTurnActive = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
-		default.Holder = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		default.Phase = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		default.Queue.Length = 0;
-		Count = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		for (i = 0; i < Count; i++)
-		{
-			default.Queue.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
-		}
-		default.ReadySlots.Length = 0;
-		Count = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		for (i = 0; i < Count; i++)
-		{
-			default.ReadySlots.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
-		}
-		if (!default.bTurnActive && (default.bRequested || default.bPending))
-		{
-			Refused();
-		}
+		TakeState(RawParams);
 		return;
 	}
 	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
@@ -1049,7 +1051,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopTokenRefused" && Slot == class'CoopRole'.static.LocalSlot())
 	{
-		Refused();
+		Refused("the host refused it");
 	}
 	else if (Command == "CoopTokenGrant")
 	{
@@ -1062,11 +1064,49 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			return;
 		}
 		default.bRequested = false;
+		default.bSeenQueued = false;
 		default.bLease = true;
 		default.LeaseEpoch = Value;
 		default.LeaseEnd = "";
 		`log("token granted (grant" @ Value $ "): taking the turn at initiative" @ InitiativeID @ "index" @ Index,, 'CoopShared');
 		R.TakeLease(InitiativeID, Index);
+	}
+}
+
+// Guest, "CoopTokenState"(active, holder, phase, queue..., ready...). A request that the host's queue named once and
+// no longer names, while this guest does not hold the token, is over: the guest pressed End Turn, or the host emptied
+// the queue as a new initiative began. A state the host sent before the request reached it does not name it yet.
+static function TakeState(out array<byte> RawParams)
+{
+	local int Count, i, Me;
+
+	default.bTurnActive = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
+	default.Holder = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	default.Phase = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	default.Queue.Length = 0;
+	Count = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	for (i = 0; i < Count; i++)
+	{
+		default.Queue.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+	}
+	default.ReadySlots.Length = 0;
+	Count = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	for (i = 0; i < Count; i++)
+	{
+		default.ReadySlots.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+	}
+	Me = class'CoopRole'.static.LocalSlot();
+	if (!default.bTurnActive && (default.bRequested || default.bPending))
+	{
+		Refused("the shared turn ended");
+	}
+	else if (default.Queue.Find(Me) != INDEX_NONE)
+	{
+		default.bSeenQueued = default.bRequested;
+	}
+	else if (default.bRequested && default.bSeenQueued && default.Holder != Me)
+	{
+		Refused("the host's queue no longer holds it");
 	}
 }
 
