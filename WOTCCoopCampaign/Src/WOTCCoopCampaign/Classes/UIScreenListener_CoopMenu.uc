@@ -13,8 +13,10 @@
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopMenu extends UIScreenListener;
 
-const CHAT_X = 20;      // above the selected soldier's name (UITacticalHUD_SoldierInfo, UI y 1020-1065 at 1080 high)
-const CHAT_Y = -100;
+// above the selected soldier's perk row, name and nickname (UITacticalHUD_PerkContainer, UITacticalHUD_SoldierInfo:
+// from UI y 930 at 1080 high for a hero with a nickname)
+const CHAT_X = 20;
+const CHAT_Y = -240;
 
 event OnInit(UIScreen Screen)
 {
