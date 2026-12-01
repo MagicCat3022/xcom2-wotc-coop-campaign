@@ -26,7 +26,7 @@ var config array<int> ConnectionSlots;   // host: guest slot per network connect
 var config float RollCallSeconds;        // host: how long guests have to answer a roll call
 var config int RollToken;                // host: the roll call running (0 = none)
 var config array<int> RollReplies;
-var config float RollUntil;
+var config float RollUntil;              // host: wall clock (CoopMissionLoading.ClockSeconds) at which the roll call's time is up
 var config bool bIgnoreRollCalls;       // guest, tests (@ignorerollcalls): no answer to roll calls and no connection attempt, as a game that hangs
 var config array<int> LoginTicks;        // host: by engine connection index, host ticks since the engine accepted it
 
@@ -210,7 +210,7 @@ static function ConnectionClosed(int ConnectionIdx)
 }
 
 // Host: "CoopRollCall"(token); each guest answers "CoopHere"(token, slot); a slot that did not answer within
-// RollCallSeconds is gone (CoopLink.Tick -> RollCallDone). Callers: a closed connection, a guest's closed Steam
+// RollCallSeconds is gone (Tick -> RollCallDone). Callers: a closed connection, a guest's closed Steam
 // session (CoopSteamJoin.HostTick), a hello that claims a slot a connected guest holds (CoopJoin.WaitForRollCall).
 // False when no guest is connected.
 static function bool RollCall()
@@ -223,7 +223,7 @@ static function bool RollCall()
 	}
 	default.RollToken = 1 + Rand(1000000);
 	default.RollReplies.Length = 0;
-	default.RollUntil = class'CoopLink'.static.Now() + default.RollCallSeconds;
+	default.RollUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.RollCallSeconds;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.RollToken, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopRollCall", Params);
 	class'CoopLinkTimer'.static.Ensure();
@@ -271,7 +271,18 @@ static function MarkPresent(int Slot)
 	}
 }
 
-// CoopLink.Tick, host: the roll call's time is up. Hellos that waited for it get their slots after the gone guests left.
+// CoopLink.Tick, host: ends the roll call once RollCallSeconds have passed on the wall clock, which a map change leaves
+// alone (each map's WorldInfo.RealTimeSeconds starts from 0). The clock counts whole seconds: the roll call never ends
+// sooner than RollCallSeconds after it started.
+static function Tick()
+{
+	if (default.RollToken > 0 && class'CoopDropWait'.static.Since(int(default.RollUntil)) > 0)
+	{
+		RollCallDone();
+	}
+}
+
+// The roll call's time is up. Hellos that waited for it get their slots after the gone guests left.
 static function RollCallDone()
 {
 	local array<int> Gone;
