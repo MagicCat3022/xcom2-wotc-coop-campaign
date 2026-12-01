@@ -11,8 +11,9 @@
 //           guest that joins from the main menu gets the same screen from the moment it confirms the host
 //           (BeginConnect) until the Avenger loads or, in a running mission, until the mission map shows, with how
 //           much of the campaign has arrived. A join, a wait for a host that left, and a launch or a return after
-//           STOP_SECONDS have a button that stops it (CoopLink.GuestStop). The way back names the mission's result
-//           (CoopMissionReport). The state lives in class defaults, which survive the map changes.
+//           STOP_SECONDS have a button that stops it (CoopLink.GuestStop), as has a trip to the mission map that
+//           failed (TripFailed), from that moment. The way back names the mission's result (CoopMissionReport). The
+//           state lives in class defaults, which survive the map changes.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
@@ -23,6 +24,7 @@ const STEP_LOADING = 3;    // the guest loads the mission map
 const GIVE_UP_SECONDS = 1200;
 const NO_ANSWER_SECONDS = 20;    // a join's connection attempt this long without an answer: the screen says what to check
 const STOP_SECONDS = 120;        // a launch or a return this long: the screen offers Stop waiting (a host that crashed)
+const TRIP_SECONDS = 3;          // the map a trip to the mission map left from still ticks this long: the trip failed
 
 var config bool bActive;
 var config bool bReturn;    // the way back to the Avenger after a mission ("CoopMissionReturning"), not a launch
@@ -35,6 +37,9 @@ var config int Step;
 var config int StartedAt;   // seconds of the day (wall clock: map changes reset the game's own clocks)
 var config int Attempts;    // connection attempts while the host builds
 var config int AckedAt;     // the guest acknowledged the mission history (clock seconds; 0 = not yet)
+var config string TripMap;  // the mission map this guest travels to (TripStarted); "" = no trip under way
+var config float TripAt;    // WorldInfo.RealTimeSeconds of the map the trip left from, when it left
+var config string TripFailure;  // why the trip to the mission map failed (TripFailed); "" = it did not
 var config bool bLoadingTestShots;
 var config bool bPushing;          // runtime: Show is pushing the overlay   // test hook: CoopLoadingScreen takes a screenshot on each step and map
 
@@ -220,8 +225,60 @@ static function End(string Why)
 	default.bActive = false;
 	default.bHostLeft = false;
 	default.bJoin = false;
+	default.TripMap = "";
+	default.TripFailure = "";
 	`log("mission loading: end (" $ Why $ ") after" @ ElapsedSeconds() @ "s",, 'CoopLoading');
 	// now, not at the overlay's next refresh: a dialog can open in the same moment (a refused join, no answer)
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopLoadingScreen', Overlay)
+	{
+		Overlay.Refresh();
+	}
+}
+
+// CoopTacticalNet.LoadMissionAsWatcher: the command that loads the mission map Map went out. A map this game does not
+// have fails with the main menu still up ("ERROR: The map 'Plot_X' does not exist." goes to the log, not to the
+// command's answer: run 20261201-151703-test_mission_map_missing); a load the engine gives up on later falls back to
+// another map. CheckTrip catches both.
+static function TripStarted(string Map)
+{
+	default.TripMap = Map;
+	default.TripAt = class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
+	default.TripFailure = "";
+}
+
+// Show, every frame: the trip failed when this machine is on another map than the trip's, either the one it left from
+// TRIP_SECONDS after the load command (the engine travels at its next tick) or a newer one (its clock started again).
+static function CheckTrip()
+{
+	local WorldInfo World;
+
+	World = class'WorldInfo'.static.GetWorldInfo();
+	if (!default.bActive || default.TripMap == "" || default.TripFailure != "" || World.GetMapName() ~= default.TripMap
+		|| class'CoopSession'.static.InTactical())
+	{
+		return;
+	}
+	if (World.RealTimeSeconds < default.TripAt)
+	{
+		TripFailed("the game loaded" @ World.GetMapName() @ "instead.");
+	}
+	else if (World.RealTimeSeconds - default.TripAt > TRIP_SECONDS)
+	{
+		TripFailed("the game stayed on" @ World.GetMapName() $ ".");
+	}
+}
+
+// The trip to the mission map failed: the screen says why and offers its button at once.
+static function TripFailed(string Why)
+{
+	local CoopLoadingScreen Overlay;
+
+	default.TripMap = "";
+	default.TripFailure = Why;
+	// no mission map comes: the next tactical map this game loads (a retry, CheckLoadOverdue, or a mission of its
+	// own) is no watcher's entry unless a load command says so again
+	class'CoopTactical'.default.bEnterMissionWatching = false;
+	`log("mission loading: the mission map did not load:" @ Why,, 'CoopLoading');
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopLoadingScreen', Overlay)
 	{
 		Overlay.Refresh();
@@ -243,6 +300,7 @@ static function Show()
 	local CoopLoadingScreen Overlay;
 	local UIMovie Movie;
 
+	CheckTrip();
 	if (!default.bActive || (class'CoopSession'.static.InTactical() && default.Step != STEP_LOADING))
 	{
 		return;
@@ -328,9 +386,14 @@ static function string Subtitle()
 	return default.bReturn ? class'CoopMissionReport'.static.ResultText() : "Mission";
 }
 
-// The line at the bottom: what happens next without the player.
+// The line at the bottom: what happens next without the player, or after a failed trip to the mission map what the
+// player can do.
 static function string Hint()
 {
+	if (default.TripFailure != "")
+	{
+		return "Check that this game has the host's DLC and mods, then join again.";
+	}
 	if (default.bJoin)
 	{
 		return class'CoopTactical'.default.bEnterMissionWatching
@@ -343,8 +406,9 @@ static function string Hint()
 	return default.bReturn ? "You rejoin the Avenger automatically." : "You join the mission automatically.";
 }
 
-// A join's connection attempt that has had no answer for NO_ANSWER_SECONDS: what the player can check, for a join over
-// Steam or at an address (CoopLink.bGuestSteam); "" otherwise.
+// What the player can check while the wait is stuck: why the trip to the mission map failed (TripFailed), or for a
+// join's connection attempt that has had no answer for NO_ANSWER_SECONDS, what to check for a join over Steam or at an
+// address (CoopLink.bGuestSteam); "" otherwise.
 static function string NoAnswerLine()
 {
 	return NoAnswerLineAt(ElapsedSeconds());
@@ -352,6 +416,10 @@ static function string NoAnswerLine()
 
 static function string NoAnswerLineAt(int Seconds)
 {
+	if (default.bActive && default.TripFailure != "")
+	{
+		return "The mission map did not load:" @ default.TripFailure;
+	}
 	if (!default.bActive || !default.bJoin || default.Step != STEP_BUILDING || Seconds < NO_ANSWER_SECONDS)
 	{
 		return "";
@@ -363,9 +431,10 @@ static function string NoAnswerLineAt(int Seconds)
 	return "No answer yet. Check the address, the port forward, or Tailscale.";
 }
 
-// The screen's button: it stops a join, the wait for a host that left, or a launch or a return that has taken
-// STOP_SECONDS (CoopLink.GuestStop); "" = no button. None on a mission map: the overlay is up there for the last
-// seconds of the load, and a stop there leaves the guest in the mission without a connection.
+// The screen's button: it stops a join, the wait for a host that left, a launch or a return that has taken
+// STOP_SECONDS, or one whose trip to the mission map failed (CoopLink.GuestStop); "" = no button. None on a mission
+// map: the overlay is up there for the last seconds of the load, and a stop there leaves the guest in the mission
+// without a connection.
 static function string StopLabel()
 {
 	return class'CoopSession'.static.InTactical() ? "" : StopLabelAt(ElapsedSeconds());
@@ -377,7 +446,7 @@ static function string StopLabelAt(int Seconds)
 	{
 		return "Cancel";
 	}
-	return (default.bHostLeft || Seconds >= STOP_SECONDS) ? "Stop waiting" : "";
+	return (default.bHostLeft || default.TripFailure != "" || Seconds >= STOP_SECONDS) ? "Stop waiting" : "";
 }
 
 static function string StepText(int Which)
@@ -391,7 +460,8 @@ static function string StepText(int Which)
 		case STEP_JOINING:
 			return "Receiving the campaign";
 		case STEP_LOADING:
-			return class'CoopTactical'.default.bEnterMissionWatching ? "Loading the mission map" : "Loading the Avenger";
+			return (class'CoopTactical'.default.bEnterMissionWatching || default.TripFailure != "")
+				? "Loading the mission map" : "Loading the Avenger";
 		}
 		return "";
 	}
