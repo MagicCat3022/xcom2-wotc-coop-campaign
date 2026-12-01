@@ -424,3 +424,24 @@ def test_guide_follow(play):
         "B": ["follow: started following player 0", "baton request: the holder said no",
               "follow: stopped: you have control"],
     }, also=shot.save(result) + shot.problems(result))
+
+
+# a line of Central's that the game plays over the Avenger with his portrait (UINarrativeCommLink, top right)
+CENTRAL_LINE = "X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income"
+COMMLINK = r"shot: shown UINarrativeCommLink in the 2D movie"
+
+
+def test_guide_layout(play):
+    # The co-op controls at the top right next to the game's own UI: the Avenger while Central talks (his portrait
+    # under the resource bar), on the host and on the guest, and the host's Armory soldier screen (the soldier header).
+    # COOP_NORMAL_SIZE=1920x1080 takes the same shots at 1080p.
+    shot = Shots()
+    host = (["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
+            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", "3|@hud", f"1|@narrative {CENTRAL_LINE}",
+               shot("A", "layout-central-host", 2.5, shows=(COMMLINK, CONTROL)), "12|@armory 0",
+               shot("A", "layout-armory-host", 3, shows=(CONTROL,)), "1|@hud", "1|@sendfp", "1|@histinfo"])
+    guest = GUEST + ["3|@hud", f"1|@narrative {CENTRAL_LINE}",
+                     shot("B", "layout-central-guest", 2.5, shows=(COMMLINK, CONTROL)), "1|@waitfp", "1|@histinfo"]
+    result = play(Scenario({"A": host, "B": guest}, normal_graphics=True, timeout=900))
+    result.check({"A": [f"narrative {CENTRAL_LINE} queued=true"], "B": [f"narrative {CENTRAL_LINE} queued=true"]},
+                 also=shot.save(result) + shot.problems(result))

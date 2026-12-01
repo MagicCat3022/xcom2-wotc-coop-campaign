@@ -28,8 +28,9 @@ from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 # X2Action_PlayNarrative stalls the visualizer (the host's turn never comes). The desktop helper mutes each copy.
 ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
 # the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
+# (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
 LAB_SIZE = (960, 540)
-NORMAL_SIZE = (1280, 720)
+NORMAL_SIZE = tuple(int(n) for n in os.environ.get("COOP_NORMAL_SIZE", "1280x720").split("x"))
 MUTEX_NAME = "UnrealEngine3_8"
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)

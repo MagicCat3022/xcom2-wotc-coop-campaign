@@ -411,6 +411,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   sends a key code no keyboard has, which Windows requires; it lands in the copy.
   `COOP_FOCUS_HANDBACK=0` turns the hand-back off: copies keep the focus they take, and the
   runner sends no key.
+- A run with `normal_graphics` (the guide's screenshots) plays in a 1280x720 window;
+  `COOP_NORMAL_SIZE=1920x1080` sets another size.
 - A locked session stops the copies. While a run holds the lab, the runner keeps the PC
   awake: it asks Windows to keep the system and the display on, and taps F15 (a key no
   keyboard has) once you have been idle for `COOP_KEEP_AWAKE_SECONDS` (default 60), so the

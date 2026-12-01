@@ -211,6 +211,12 @@ static function bool Run(string Cmd)
 			class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Shot', 0);
 		}
 	}
+	else if (Left(Cmd, 10) ~= "narrative ")
+	{
+		// "@narrative X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income": the game plays that narrative
+		// moment as an objective's narrative trigger does; a voice line shows the speaker's portrait (UINarrativeCommLink)
+		PlayNarrative(Mid(Cmd, 10));
+	}
 	else if (Cmd ~= "objectives")
 	{
 		// "@objectives": every objective of the active mission and whether it is complete, on this machine
@@ -369,6 +375,19 @@ static function TrySelect(string Spec)
 	}
 	`log("trysel" @ Spec @ "unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 		@ "selected=" $ class'CoopHarness'.static.BoolStr(TC.Visualizer_SelectUnit(Unit)),, 'CoopContent');
+}
+
+static function PlayNarrative(string MomentPath)
+{
+	local XComNarrativeMoment Moment;
+
+	Moment = XComNarrativeMoment(`CONTENT.RequestGameArchetype(MomentPath));
+	if (Moment == none || `PRESBASE == none)
+	{
+		`log("narrative" @ MomentPath @ "failed: moment=" $ (Moment != none),, 'CoopContent');
+		return;
+	}
+	`log("narrative" @ MomentPath @ "queued=" $ class'CoopHarness'.static.BoolStr(`PRESBASE.UINarrative(Moment)),, 'CoopContent');
 }
 
 static function UseAbility(string SourceSpec, name AbilityName, string TargetSpec, optional int Contest = -1)
