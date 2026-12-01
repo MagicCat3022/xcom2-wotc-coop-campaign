@@ -11,6 +11,9 @@ missions.
 Works with XCOM 2: War of the Chosen on Steam for Windows. Early testing: friends have played
 it together, and automated tests play long campaigns, but expect rough edges.
 
+The [player's guide](https://magiccat3022.github.io/xcom2-wotc-coop-campaign/guide/) walks through
+every co-op screen in the order you meet it, with a screenshot of each.
+
 **Contents:** [Install](#install) · [Start a co-op campaign](#start-a-co-op-campaign) ·
 [Share the soldiers](#share-the-soldiers) · [Missions](#missions) ·
 [On the Avenger](#on-the-avenger) · [When someone drops or leaves](#when-someone-drops-or-leaves) ·
@@ -211,15 +214,6 @@ or after `install.cmd` in a command prompt.
 
 The installer needs no administrator rights. It refuses to run while XCOM 2 or its launcher is
 open.
-
-</details>
-
-<details>
-<summary><strong>Player's guide</strong></summary>
-
-[docs/guide/index.html](docs/guide/index.html) walks through every co-op screen in the order you
-meet it, with a screenshot of each. Open it in a browser from a downloaded copy of this
-repository.
 
 </details>
 
