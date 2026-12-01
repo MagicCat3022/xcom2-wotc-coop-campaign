@@ -351,8 +351,8 @@ static function CloseWaitDialog()
 	}
 }
 
-// CoopSession: the holder said no, or answers another player's request first. Close the waiting dialog and the screen
-// that asked, and say why.
+// CoopSession: the holder said no or answers another player's request first, or the host took control. Close the waiting
+// dialog and the screen that asked, and say why.
 static function RequestDenied(string Why)
 {
 	local UIScreen Screen;

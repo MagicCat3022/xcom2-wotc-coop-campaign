@@ -118,17 +118,27 @@ static function Init()
 // (supplies 4005 on the host, 4000 on the rejoined client). The client rejoins by
 // receiving the whole history again. A connection that never logged in was no partner's
 // (CoopRole.IsStranger): its close changes nothing.
+// 3-4 players: while a guest other than the closed connection's stays connected, the host changes nothing here; the roll
+// call names who left, and the host takes control back only when that guest held it (GuestsGone). A guest's connection
+// can close after the roll call took that guest off ConnectedSlots (a closed Steam session: CoopSteamJoin.HostGuestGone;
+// a claimed slot: CoopJoin.RollCallEnded), so the closed connection's own slot does not count as a guest that stays.
 function OnConnectionClosed(int ConnectionIdx)
 {
+	local array<int> Staying;
+
 	if (class'CoopRole'.static.IsStranger(ConnectionIdx))
 	{
 		return;
 	}
-	if (!default.bMirrorClient && class'CoopRole'.default.ConnectedSlots.Length > 1)
+	if (!default.bMirrorClient)
 	{
-		// 3-4 players: the other guests stay, with the batch for them; the roll call names who left (GuestsGone)
-		`log("connection closed: control waits for the roll call",, 'CoopCampaign');
-		return;
+		Staying = class'CoopRole'.default.ConnectedSlots;
+		Staying.RemoveItem(class'CoopJoin'.static.ConnectionSlot(ConnectionIdx));
+		if (Staying.Length > 0)
+		{
+			`log("connection closed: another guest stays; the roll call decides who has control",, 'CoopCampaign');
+			return;
+		}
 	}
 	default.bGrantPending = false;
 	default.bGrantRequested = false;
@@ -330,9 +340,18 @@ static function GrantBaton(int ToSlot)
 }
 
 // Guest: the host holds the baton ("CoopBatonTaken", or a resync's "CoopResyncFp"). A grant still pending here is void,
-// and a baton taken here in the meantime goes back: one copy holds it.
+// and a baton taken here in the meantime goes back: one copy holds it. A request still waiting here is void too: the
+// player it went to does not hold control (a holder that left, GuestsGone), and the guest may ask again.
 static function HostTookBaton(string Why)
 {
+	if (default.bRequestSent || default.bRequestQueued)
+	{
+		default.bRequestSent = false;
+		default.bRequestQueued = false;
+		`log("baton request void:" @ Why,, 'CoopCampaign');
+		class'CoopEditGate'.static.RequestDenied(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+			@ "took control");
+	}
 	if (default.bGrantPending)
 	{
 		default.bGrantPending = false;
@@ -377,7 +396,8 @@ static function float Now()
 
 // Takes a received grant once the holder's frames sent before it have been applied. The host passes a guest's grant to
 // another guest on at that point, with the giver's batches it relays (RelayGuestBatches); while FlushBatch holds those
-// (a save, a guest's load), the grant waits too, so the receiver's wait (GrantResyncSeconds) never counts the hold.
+// (a save, a guest's load), the grant waits too, so the receiver's wait (GrantResyncSeconds) never counts the hold. A
+// grant to a player who already left (it was promised control and quit) does not go on: the host takes control.
 // Retried on every merge state and by a timer while waiting for the frames, the quiet period or the held batch.
 function TryAcceptGrant()
 {
@@ -417,6 +437,13 @@ function TryAcceptGrant()
 	}
 	if (default.bPassOnGrant)
 	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(default.GrantTo) == INDEX_NONE)
+		{
+			`log("baton grant epoch=" $ default.BatonEpoch @ "to player" @ default.GrantTo @ "who left: the host takes control",, 'CoopCampaign');
+			SetBaton(true);
+			`XCOMNETMANAGER.SendRemoteCommand("CoopBatonTaken", Params);
+			return;
+		}
 		if (default.RelayObjects.Length > 0)
 		{
 			RelayGuestBatches();

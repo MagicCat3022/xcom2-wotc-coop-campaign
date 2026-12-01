@@ -167,4 +167,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_BusyEndsQueuedRequest')
 	Tests.Add(class'CoopTest_PassOnWaitsForHeldBatch')
 	Tests.Add(class'CoopTest_HolderStaysWhenGuestLeaves')
+	Tests.Add(class'CoopTest_LateCloseKeepsGuestHolder')
+	Tests.Add(class'CoopTest_TakenEndsQueuedRequest')
+	Tests.Add(class'CoopTest_GrantToLeftPlayer')
 }
