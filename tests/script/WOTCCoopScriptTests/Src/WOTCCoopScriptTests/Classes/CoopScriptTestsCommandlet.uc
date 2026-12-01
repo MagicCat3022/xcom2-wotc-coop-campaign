@@ -69,6 +69,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_HolderAnsweredThenLeft')
 	Tests.Add(class'CoopTest_PacerSlotHandedOver')
 	Tests.Add(class'CoopTest_RollCallAcrossMapChange')
+	Tests.Add(class'CoopTest_ClaimOfLoadingHolder')
+	Tests.Add(class'CoopTest_ClaimOfCrashedLoader')
 	Tests.Add(class'CoopTest_ResyncAttemptsBounded')
 	Tests.Add(class'CoopTest_ResyncNoResultUncounted')
 	Tests.Add(class'CoopTest_BatonTakenVoidsGrant')
