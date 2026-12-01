@@ -15,12 +15,13 @@ function Run()
 	Coop = XComGameState_CoopCampaign(Frame.CreateNewStateObject(class'XComGameState_CoopCampaign'));
 	Coop.PlayerCount = 2;
 	Submit(Frame);
-	// in the mission the host gave slot 1 to the game of nonce 11 and slot 2 to the game of nonce 12; the server
-	// reopened on the Avenger and waits for both
+	// in the mission the host gave slot 1 to the game of nonce 11 and slot 2 to the game of nonce 12, both new players;
+	// the server reopened on the Avenger and waits for both
 	class'CoopJoin'.default.HelloNonces = Ints(11, 12);
 	class'CoopJoin'.default.HelloSlots = Ints(1, 2);
 	class'CoopJoin'.default.HelloClosed = Ints(0, 0);
 	class'CoopJoin'.default.ClosedCount = 2;
+	class'CoopJoin'.default.NewPlayerSlots = Ints(1, 2);
 	class'CoopLink'.default.MissionSlots = Ints(1, 2);
 	class'CoopLink'.default.bCampaignWait = true;
 

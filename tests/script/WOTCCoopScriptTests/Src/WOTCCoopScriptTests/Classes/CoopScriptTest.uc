@@ -58,12 +58,28 @@ static function int RunTests(array< class<CoopScriptTest> > Tests, array<string>
 static function NewEngineState()
 {
 	local XComEditorEngine Engine;
+	local WorldInfo WI;
 
 	Engine = XComEditorEngine(class'Engine'.static.GetEngine());
 	Engine.CreateGameStateHistory();
 	Engine.EventManager = new class'X2EventManager';
 	Engine.CardManager = new class'X2CardManager';
 	Engine.GameStateNetworkManager = new class'XComGameStateNetworkManager';
+	WI = class'WorldInfo'.static.GetWorldInfo();
+	if (WI != none)
+	{
+		WI.Game = none;    // a test's ruleset (HostRuleset) ends with the test
+	}
+}
+
+// A ruleset that adds each frame the mod submits to the history, as the host's game on the Avenger does: a commandlet
+// has none, and a frame submitted without one is lost.
+static function HostRuleset()
+{
+	local WorldInfo WI;
+
+	WI = class'WorldInfo'.static.GetWorldInfo();
+	WI.Game = WI.Spawn(class'CoopTestGame');
 }
 
 function Expect(bool bHolds, string What)
@@ -214,7 +230,7 @@ static function HostBeforeHellos()
 	class'CoopJoin'.default.HelloSlots.Length = 0;
 	class'CoopJoin'.default.HelloClosed.Length = 0;
 	class'CoopJoin'.default.ClosedCount = 0;
-	class'CoopJoin'.default.ApprovalNonces.Length = 0;
+	class'CoopJoin'.default.NewPlayerSlots.Length = 0;
 	class'CoopLink'.default.MissionSlots.Length = 0;
 	class'CoopLink'.default.bMissionRunning = false;
 	class'CoopLink'.default.bMissionHistorySent = false;
