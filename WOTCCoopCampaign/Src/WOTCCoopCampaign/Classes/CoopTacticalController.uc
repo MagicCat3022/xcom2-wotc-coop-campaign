@@ -144,23 +144,23 @@ simulated function bool Visualizer_CycleToNextAvailableUnit(int Direction)
 // The unit is the one the mouse points at (the HUD's pick, which a click on a soldier selects).
 simulated function bool UnderMouse(XComGameState_Unit Unit)
 {
-	local XComUnitPawnNativeBase Pawn;
+	local XComUnitPawnNativeBase MousePawn;
 
 	if (HarnessMouseUnit != 0)
 	{
 		return HarnessMouseUnit == Unit.ObjectID;
 	}
-	Pawn = XComHUD(myHUD) != none ? XComUnitPawnNativeBase(XComHUD(myHUD).CachedMouseInteractionInterface) : none;
-	return Pawn != none && Pawn.GetGameUnit() != none && Pawn.GetGameUnit().ObjectID == Unit.ObjectID;
+	MousePawn = XComHUD(myHUD) != none ? XComUnitPawnNativeBase(XComHUD(myHUD).CachedMouseInteractionInterface) : none;
+	return MousePawn != none && MousePawn.GetGameUnit() != none && MousePawn.GetGameUnit().ObjectID == Unit.ObjectID;
 }
 
-// A toast for a click on a soldier of player Owner that player Mover moves: "Ann's soldier: Bob moves it on their
-// turn". The toast is not queued again while it waits or shows, so repeated clicks show it once.
-static function NotYourSoldier(int Owner, int Mover)
+// A toast for a click on a soldier of player SoldierOwner that player Mover moves: "Ann's soldier: Bob moves it on
+// their turn". The toast is not queued again while it waits or shows, so repeated clicks show it once.
+static function NotYourSoldier(int SoldierOwner, int Mover)
 {
 	local string Text;
 
-	Text = class'CoopRoster'.static.ShortName(Owner) $ "'s soldier:" @ class'CoopRoster'.static.ShortName(Mover)
+	Text = class'CoopRoster'.static.ShortName(SoldierOwner) $ "'s soldier:" @ class'CoopRoster'.static.ShortName(Mover)
 		@ "moves it on their turn";
 	if (class'CoopRoster'.default.Toasts.Find(Text) == INDEX_NONE
 		&& class'CoopHUDScreen'.static.ToastShown(class'WorldInfo'.static.GetWorldInfo()) != Text)
