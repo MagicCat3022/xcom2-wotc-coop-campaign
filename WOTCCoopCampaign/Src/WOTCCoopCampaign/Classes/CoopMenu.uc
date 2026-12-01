@@ -346,20 +346,11 @@ static function string StatusText()
 	local int Slot;
 	local string S;
 
-	// before IsGuest: each reconnect attempt opens a client connection for a moment. No countdown here: the panel logs
-	// each new text, and the loading overlay (CoopLoadingScreen) shows the time left.
+	// before IsGuest: each reconnect attempt opens a client connection for a moment. The loading overlay
+	// (CoopLoadingScreen) covers a reconnecting guest's main menu and names what it waits for.
 	if (class'CoopLink'.default.bReconnecting)
 	{
-		if (class'CoopMissionLoading'.default.bJoin)
-		{
-			return "Co-op: joining the host...";
-		}
-		if (class'CoopMissionLoading'.default.bHostLeft)
-		{
-			return "Co-op: the host left. Reconnecting...";
-		}
-		return "Co-op:" @ (class'CoopMissionLoading'.default.bReturn ? "the host is returning to the Avenger"
-			: "the host is launching a mission") $ ". Reconnecting...";
+		return "";
 	}
 	if (class'CoopRole'.static.IsGuest())
 	{
