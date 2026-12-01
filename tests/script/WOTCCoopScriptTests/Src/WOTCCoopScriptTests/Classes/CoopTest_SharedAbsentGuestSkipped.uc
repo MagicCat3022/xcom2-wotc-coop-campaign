@@ -13,5 +13,5 @@ function Run()
 	Roster = new class'CoopRoster';
 	Roster.OnRemoteCommand("CoopLoading", IntParam(1));
 	ExpectInt("the player who gets the token while player 1 loads the mission", class'CoopSharedTurn'.static.PopNext(), 2);
-	ExpectInt("requests left", class'CoopSharedTurn'.default.Queue.Length, 0);
+	ExpectInt("the next player once player 2 had the token", class'CoopSharedTurn'.static.PopNext(), class'CoopSharedTurn'.const.NOBODY);
 }
