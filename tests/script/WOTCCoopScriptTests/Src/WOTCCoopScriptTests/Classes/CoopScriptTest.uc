@@ -277,6 +277,24 @@ static function DropGuestInMission(int Slot)
 	RollCallUnanswered();
 }
 
+// The host in a shared XCom turn with the guests Watching connected and watching the mission; nobody holds the token,
+// waits for it or is ready.
+static function SharedTurnHost(array<int> Watching)
+{
+	local CoopDropWait Listener;
+	local int Slot;
+
+	HostInMission();
+	class'CoopRole'.default.ConnectedSlots = Watching;
+	Listener = new class'CoopDropWait';
+	foreach Watching(Slot)
+	{
+		Listener.OnRemoteCommand("CoopWatching", IntParam(Slot));
+	}
+	class'CoopSharedTurn'.static.Reset();
+	class'CoopSharedTurn'.default.bTurnActive = true;
+}
+
 // The host before any guest's hello in this process: no guest connected, no connection closed, no roll call, no mission
 // running and no server closed for a mission's build or its return, the mod check off. WaitForGuestsSeconds 120.
 static function HostBeforeHellos()
