@@ -40,8 +40,9 @@ ENTERED = "entering the mission as a watcher"
 # each copy's player name (@playername): lab copies share one Steam name
 NAMES = {"A": "Ann", "B": "Bob"}
 NAME_STEP = {tag: f"1|@playername {name}" for tag, name in NAMES.items()}
-# B's turn: Tab's cycling twice while the mouse is on a host soldier (the second one passes the host's soldiers), then
-# two clicks on it (CoopTacticalController); the harness's step lines bound what each step logged
+# B's turn: Tab's cycling twice while the mouse is on a host soldier (the cycling offers only units with actions, so
+# never the host's soldiers on B's turn), then two clicks on it (CoopTacticalController); the harness's step lines
+# bound what each step logged
 CYCLED = "cmd=@cyclesoldier owner:0"
 CLICKED = "cmd=@clicksoldier owner:0"
 CLICK_TOAST = "toast: Ann's soldier: Ann moves it on their turn"
@@ -84,13 +85,13 @@ def vis_problems(key: str, text: str) -> list[str]:
 
 
 def click_problems(text: str) -> list[str]:
-    """B's Tab cycling over the host's soldiers (a "select blocked" line between the first @cyclesoldier step and the
-    first @clicksoldier step) shows no toast; the two clicks on a host soldier show one."""
+    """B's Tab cycling (from the first @cyclesoldier step to the first @clicksoldier step) selects none of the host's
+    soldiers and shows no toast; the two clicks on a host soldier show one."""
     cycled, clicked = text.find(CYCLED), text.find(CLICKED)
     if cycled < 0 or clicked < cycled:
         return [f"B: no {CYCLED!r} line before {CLICKED!r}"]
     between = text[cycled:clicked]
-    found = [] if "select blocked unit=" in between else ["B: the cycling selected no blocked unit"]
+    found = [] if "select blocked unit=" not in between else ["B: the cycling tried a host soldier"]
     found += [] if CLICK_TOAST not in between else ["B: the cycling showed the click's toast"]
     count = text.count(CLICK_TOAST)
     return found + ([] if count == 1 else [f"B: {count} click toasts, not 1"])
@@ -103,7 +104,7 @@ def test_mission(play):
     # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn. At the guest's
     # second turn, its visibility manager holds no frame from before the history it received last (@vischeck).
     # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
-    # each banner names the other player, and in its first turn the guest cycles over and clicks a host soldier,
+    # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
     # pings and chats with the mission's Chat button; the host sees Bob's ping and line.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH

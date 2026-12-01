@@ -208,7 +208,7 @@ def test_guide_campaign(play):
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
     # under it shows the guest's selected soldier, then its Reload. In its turn the guest's HUD shows Chat (H); the
-    # guest cycles over a host soldier with Tab (no toast) and clicks it (the toast names the host), and sends a chat
+    # guest presses Tab with the mouse on a host soldier (no toast) and clicks it (the toast names the host), and sends a chat
     # line with its key (H).
     # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
     # Back on the Avenger the guest's copy goes out of sync (@breaksync, as in test_resync): the host's next batch

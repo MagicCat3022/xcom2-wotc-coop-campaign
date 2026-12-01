@@ -11,7 +11,6 @@ class CoopTacticalController extends XComTacticalController config(CoopCampaign)
 
 var config bool bGateSelection;
 
-var bool bCycling;            // Tab's cycling tries Visualizer_SelectUnit on each unit (not a click)
 var int HarnessMouseUnit;     // test harness (@clicksoldier): the unit taken as the one under the mouse; 0 = none
 
 const LOAD_MOVIE = "CIN_XP_UI_LogoSpin.bk2";
@@ -121,7 +120,7 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 			`log("select blocked unit=" $ SelectedUnit.ObjectID @ "owner=" $ UnitOwner @ "controller=" $ Controller,, 'CoopTactical');
 			// a click (XComTacticalInput.ClickSoldier) selects the unit under the mouse; the visualizer's own
 			// selections (a watched move begins) come while it is busy
-			if (!bCycling && !class'XComGameStateVisualizationMgr'.static.VisualizerBusy() && UnderMouse(SelectedUnit))
+			if (!class'XComGameStateVisualizationMgr'.static.VisualizerBusy() && UnderMouse(SelectedUnit))
 			{
 				NotYourSoldier(UnitOwner != class'CoopOwnership'.const.NO_OWNER ? UnitOwner : Controller, Controller);
 			}
@@ -129,16 +128,6 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 		}
 	}
 	return super.Visualizer_SelectUnit(SelectedUnit);
-}
-
-simulated function bool Visualizer_CycleToNextAvailableUnit(int Direction)
-{
-	local bool bSelected;
-
-	bCycling = true;
-	bSelected = super.Visualizer_CycleToNextAvailableUnit(Direction);
-	bCycling = false;
-	return bSelected;
 }
 
 // The unit is the one the mouse points at (the HUD's pick, which a click on a soldier selects).
