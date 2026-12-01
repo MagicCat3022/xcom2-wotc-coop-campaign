@@ -8,6 +8,8 @@
 //           a guest's announcement on to the other guests (guests connect only to the host).
 //           Enemy turns keep the game's own banners. A banner that comes before CoopHUDScreen loads on this map
 //           shows once it loads.
+//           Shared turns (CoopTactical.SharedTurns): every machine shows "SHARED TURN" in its own player's color,
+//           with the sound, when XCOM's turn begins.
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopTurnBanner extends Object config(CoopCampaign);
@@ -92,11 +94,22 @@ static function Send(int Slot)
 
 static function string TurnText(int Slot)
 {
+	if (class'CoopTactical'.static.SharedTurns())
+	{
+		return "SHARED TURN";
+	}
 	if (Slot == class'CoopRole'.static.LocalSlot())
 	{
 		return "YOUR TURN";
 	}
 	return Caps(class'CoopRoster'.static.ShortName(Slot)) $ "'S TURN";
+}
+
+// The banner's player is this machine's, or it is a shared turn: the XCOM turn sound plays, and the banner goes after a
+// few seconds.
+static function bool OwnTurn(int Slot)
+{
+	return Slot == class'CoopRole'.static.LocalSlot() || class'CoopTactical'.static.SharedTurns();
 }
 
 static function Show(int Slot)
@@ -106,7 +119,7 @@ static function Show(int Slot)
 
 	World = class'WorldInfo'.static.GetWorldInfo();
 	`log("turn banner:" @ (Slot < 0 ? "(hidden: enemy turn)" : TurnText(Slot)) @ "(player" @ Slot $ ")",, 'CoopBanner');
-	if (Slot >= 0 && Slot == class'CoopRole'.static.LocalSlot())
+	if (Slot >= 0 && OwnTurn(Slot))
 	{
 		World.PlayAkEvent(AkEvent(DynamicLoadObject(TURN_SOUND, class'AkEvent')));
 		`log("turn banner sound:" @ TURN_SOUND,, 'CoopBanner');
@@ -143,9 +156,9 @@ static function Draw(CoopTurnBannerPanel Panel, int Slot)
 		return;
 	}
 	Panel.BannerSlot = Slot;
-	// another player's turn stays up while they play; "YOUR TURN" goes after a few seconds
-	Panel.ShowText(TurnText(Slot), class'CoopUnitFlag'.static.OwnerColor(Slot), Slot != class'CoopRole'.static.LocalSlot());
-	`log("turn banner shown: stays=" $ (Slot != class'CoopRole'.static.LocalSlot()),, 'CoopBanner');
+	// another player's turn stays up while they play; "YOUR TURN" and "SHARED TURN" go after a few seconds
+	Panel.ShowText(TurnText(Slot), class'CoopUnitFlag'.static.OwnerColor(OwnTurn(Slot) ? class'CoopRole'.static.LocalSlot() : Slot), !OwnTurn(Slot));
+	`log("turn banner shown: stays=" $ !OwnTurn(Slot),, 'CoopBanner');
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)

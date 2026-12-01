@@ -266,6 +266,9 @@ player mind-controls) is the host's. A mind-controlled soldier is on the alien t
 | `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |
 | `CoopLink.bAutoHostOnLoad` | true | Loading a co-op save opens the server |
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
+| `CoopTactical.TurnMode` | PerPlayer | `Shared`: one XCOM turn for all players, one action at a time (host; "Shared turns") |
+| `CoopSharedTurn.TokenIdleSeconds` | 15 | A player who holds the token and starts no action in this time gives it back |
+| `CoopSharedTurn.ShownWaitSeconds` | 30 | The longest the host waits for a guest to show an action before the next one starts |
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |
 | `CoopGuestRights.bHostDecidesCampaign` | true | Guests manage only their soldiers |
 | `CoopJoin.bGateJoinOnMods` | true | The host refuses a guest whose mod list differs |

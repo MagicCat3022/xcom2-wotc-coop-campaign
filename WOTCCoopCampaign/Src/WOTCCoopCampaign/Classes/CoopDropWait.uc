@@ -389,10 +389,12 @@ static function Back(int Slot)
 }
 
 // CoopLink.HostLoadedGame, host: a save made inside a mission was loaded. Its guests reconnect and load the mission;
-// the guests whose groups are in the turn order are awaited.
+// the guests whose groups are in the turn order are awaited, and with shared turns (one XCom group) the guests who
+// own a living XCom soldier.
 static function AwaitSoldierOwners(int Seconds)
 {
 	local XComGameState_BattleData BattleData;
+	local XComGameState_Unit Unit;
 	local StateObjectReference Ref;
 	local array<int> Slots;
 	local int Slot;
@@ -408,6 +410,17 @@ static function AwaitSoldierOwners(int Seconds)
 		if (ValidSlot(Slot) && Slots.Find(Slot) == INDEX_NONE)
 		{
 			Slots.AddItem(Slot);
+		}
+	}
+	if (class'CoopTactical'.static.SharedTurns())
+	{
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			Slot = class'CoopOwnership'.static.OwnerOf(Unit);
+			if (Unit.GetTeam() == eTeam_XCom && Unit.IsAlive() && !Unit.bRemovedFromPlay && ValidSlot(Slot) && Slots.Find(Slot) == INDEX_NONE)
+			{
+				Slots.AddItem(Slot);
+			}
 		}
 	}
 	AwaitMissionGuests(Slots, Seconds);

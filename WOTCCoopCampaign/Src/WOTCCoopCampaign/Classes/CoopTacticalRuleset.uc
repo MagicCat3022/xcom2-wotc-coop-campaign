@@ -27,6 +27,11 @@
 //           3-4 players: the switch names the target slot and the host counts one ack per guest. Guests
 //           connect only to the host, so the host forwards a guest's frames and switch to the other guests
 //           (CoopTacticalNet).
+//           Shared turns (CoopTactical.SharedTurns; CONTRIBUTING "Shared turns"): the host runs every initiative
+//           and lends the turn to a guest for one action at a time. TurnPhase_CoopLeaseOut hands it over without
+//           the initiative's begin, TurnPhase_CoopLeaseReturn hands it back after the action; the submission gate
+//           (SubmitGameStateContext and its two siblings) lets a player's action through only on the machine
+//           that holds the token (CoopSharedTurn). SharedTick drives the token from a timer.
 //---------------------------------------------------------------------------------------
 class CoopTacticalRuleset extends X2TacticalGameRuleset;
 
@@ -51,8 +56,12 @@ var bool bRemoteTransfer;              // host: that turn's frames are in; the r
 var int AwaitSlot;                     // host, TurnPhase_CoopAwait: the guest whose group's turn waits for it
 var bool bVisibilityStale;             // a history re-read came after the visibility frames were built (OnHistoryRead)
 var int StaleSinceMs;                  // when that re-read came (CoopFingerprintSteps.NowMs)
+var bool bLeaseResume;                 // shared turns: the next resume continues the initiative without beginning it
+var int LeaseSlot, LeaseEpoch;         // host, TurnPhase_CoopLeaseOut: the guest the token goes to, and its grant
+var int SubmitDepth;                   // submissions running inside one another (the gate looks only at the outermost)
 
-// This machine plays an XCom initiative right now (its player's turn): for CoopPresence.
+// This machine plays an XCom initiative right now (its player's turn): for CoopPresence. With shared turns: this
+// machine holds the token.
 function bool LocalPlaysXComTurn()
 {
 	local XComGameState_BaseObject Entry;
@@ -62,6 +71,10 @@ function bool LocalPlaysXComTurn()
 	if (!IsInState('TurnPhase_UnitActions') || CachedUnitActionInitiativeRef.ObjectID <= 0)
 	{
 		return false;
+	}
+	if (class'CoopTactical'.static.SharedTurns())
+	{
+		return class'CoopSharedTurn'.static.LocalHolds(self);
 	}
 	Entry = CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID);
 	Group = XComGameState_AIGroup(Entry);
@@ -111,6 +124,176 @@ simulated event PostBeginPlay()
 		CoopReplay().SetInReplay(true);
 		`log("entering the mission as a watcher",, 'CoopHandoff');
 	}
+	if (class'CoopRole'.static.CoopActive())
+	{
+		class'CoopSharedTurn'.static.Init();
+		class'CoopSharedTurn'.static.Reset();
+		SetTimer(0.1f, true, nameof(SharedTick));
+	}
+}
+
+// Shared turns: the token's host side (queue, sync, grants, the turn's end), the holder's return of the token, and a
+// watcher's look-only input and "CoopShown" answers (CoopSharedTurn).
+function SharedTick()
+{
+	if (!class'CoopTactical'.static.SharedTurns())
+	{
+		return;
+	}
+	if (class'CoopRole'.static.IsHost())
+	{
+		if (IsInState('TurnPhase_UnitActions'))
+		{
+			class'CoopSharedTurn'.static.HostTick(self);
+		}
+		else if (IsInState('PerformingReplay'))
+		{
+			class'CoopSharedTurn'.static.HostWatchTick(self);
+		}
+	}
+	else if (IsInState('TurnPhase_UnitActions'))
+	{
+		class'CoopSharedTurn'.static.HolderTick(self);
+	}
+	class'CoopSharedTurn'.static.WatcherTick(self);
+}
+
+// The unit-actions loop waits for the next decision: the last action and everything it set off (reaction fire, reveals,
+// the AI's scamper) are submitted and shown.
+function bool AtDecisionPoint()
+{
+	return IsInState('TurnPhase_UnitActions') && bWaitingForNewStates && !BuildingLatentGameState && !IsDoingLatentSubmission()
+		&& BeginBlockWaitingLocation == "TurnPhase_UnitActions: Available Actions" && !WaitingForVisualizer()
+		&& `BEHAVIORTREEMGR.IsReady() && `BEHAVIORTREEMGR.ActiveBTQueue.Length == 0;
+}
+
+// Shared turns: a player's action goes through only on the machine that holds the token, for a soldier that machine's
+// player moves (CoopSharedTurn.MayCommit; CONTRIBUTING "Shared turns", 5). What the game starts by itself passes:
+// abilities without a player-input trigger (reaction fire, effects), the AI's choices (a panicked soldier's), and every
+// submission made while another one builds or a latent one runs.
+function bool SharedGate(XComGameStateContext Context)
+{
+	local XComGameStateContext_Ability AbilityContext;
+	local XComGameState_Unit Unit;
+	local XComGameState_Ability Ability;
+
+	AbilityContext = XComGameStateContext_Ability(Context);
+	if (AbilityContext == none || SubmitDepth > 0 || Context.bNetworkAdded || BuildingLatentGameState || IsDoingLatentSubmission()
+		|| !class'CoopTactical'.static.SharedTurns() || !`BEHAVIORTREEMGR.IsReady())
+	{
+		return true;
+	}
+	Unit = XComGameState_Unit(CachedHistory.GetGameStateForObjectID(AbilityContext.InputContext.SourceObject.ObjectID));
+	Ability = XComGameState_Ability(CachedHistory.GetGameStateForObjectID(AbilityContext.InputContext.AbilityRef.ObjectID));
+	if (Unit == none || Unit.GetTeam() != eTeam_XCom || Ability == none || !IsPlayerInput(Ability.GetMyTemplate()))
+	{
+		return true;
+	}
+	return class'CoopSharedTurn'.static.MayCommit(AbilityContext, Unit, self);
+}
+
+static function bool IsPlayerInput(X2AbilityTemplate Template)
+{
+	local X2AbilityTrigger Trigger;
+
+	if (Template == none)
+	{
+		return false;
+	}
+	foreach Template.AbilityTriggers(Trigger)
+	{
+		if (X2AbilityTrigger_PlayerInput(Trigger) != none)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+simulated event bool SubmitGameStateContext(XComGameStateContext Context, bool bAISpawningCode = false)
+{
+	local bool bResult;
+
+	if (!SharedGate(Context))
+	{
+		return false;
+	}
+	SubmitDepth++;
+	bResult = super.SubmitGameStateContext(Context, bAISpawningCode);
+	SubmitDepth--;
+	return bResult;
+}
+
+simulated event bool SubmitGameStateContexts(array<XComGameStateContext> Contexts, bool bAISpawningCode = false, bool bGroupVisualizations = false)
+{
+	local XComGameStateContext Context;
+	local bool bResult;
+
+	foreach Contexts(Context)
+	{
+		if (!SharedGate(Context))
+		{
+			return false;
+		}
+	}
+	SubmitDepth++;
+	bResult = super.SubmitGameStateContexts(Contexts, bAISpawningCode, bGroupVisualizations);
+	SubmitDepth--;
+	return bResult;
+}
+
+// The HUD's confirm submits latently; a refused one calls back with no state, as a failed submission does.
+function LatentSubmitGameStateContext(XComGameStateContext_Ability NewContext, optional delegate<LatentSubmitGameStateContextCallbackFn> CompletionCallback)
+{
+	if (!SharedGate(NewContext))
+	{
+		if (CompletionCallback != none)
+		{
+			CompletionCallback(none);
+		}
+		return;
+	}
+	super.LatentSubmitGameStateContext(NewContext, CompletionCallback);
+}
+
+// Host, CoopSharedTurn: the token goes to guest Slot, and the turn with it (TurnPhase_CoopLeaseOut).
+function LeaseOut(int Slot, int Epoch)
+{
+	LeaseSlot = Slot;
+	LeaseEpoch = Epoch;
+	GotoState('TurnPhase_CoopLeaseOut');
+}
+
+// Host, CoopSharedTurn: the turn comes back from the guest that held the token; the initiative goes on here.
+function TakeLeaseBack(string Why)
+{
+	`log(Why $ ": the host runs initiative" @ HandedInitiativeID @ "again",, 'CoopHandoff');
+	WatchingSlot = -1;
+	ResumeInitiativeID = HandedInitiativeID;
+	ResumeIndex = HandoverIndex;
+	ResumeFlags = 0;
+	bLeaseResume = true;
+	CoopReplay().RequestPauseReplay();    // -> EndReplay -> TurnPhase_UnitActions (resume)
+	WatchTakeover();
+}
+
+// Guest, "CoopTokenGrant": this machine runs the initiative for one action.
+function TakeLease(int InitiativeID, int Index)
+{
+	ResumeInitiativeID = InitiativeID;
+	ResumeIndex = Index;
+	ResumeFlags = 0;
+	bLeaseResume = true;
+	WatchingSlot = -1;
+	CoopReplay().RequestPauseReplay();    // -> EndReplay -> TurnPhase_UnitActions (resume)
+	WatchTakeover();
+}
+
+// Guest, CoopSharedTurn: the token goes back to the host (TurnPhase_CoopLeaseReturn).
+function ReturnLease(string Why)
+{
+	class'CoopSharedTurn'.default.LeaseEnd = Why;
+	GotoState('TurnPhase_CoopLeaseReturn');
 }
 
 // With a co-op connection open the engine counts as multiplayer, and the base skips every ability not
@@ -162,6 +345,11 @@ function OnHistoryAck()
 // on that guest's machine once it is back (CoopDropWait waits for it), or here when the host takes its soldiers over.
 function OnGuestDisconnected(int Slot)
 {
+	if (class'CoopTactical'.static.SharedTurns() && class'CoopRole'.static.IsHost())
+	{
+		class'CoopSharedTurn'.static.OnGuestGone(self, Slot);
+		return;
+	}
 	if (IsInState('TurnPhase_CoopHandoff'))
 	{
 		AcksNeeded = Max(0, AcksNeeded - 1);    // its acknowledgement will not come; the target is re-checked
@@ -275,7 +463,7 @@ function CheckTakeoverStall()
 
 simulated function name GetNextTurnPhase(name CurrentState, optional name DefaultPhaseName='TurnPhase_End')
 {
-	if (CurrentState == 'TurnPhase_CoopHandoff')
+	if (CurrentState == 'TurnPhase_CoopHandoff' || CurrentState == 'TurnPhase_CoopLeaseOut' || CurrentState == 'TurnPhase_CoopLeaseReturn')
 	{
 		return 'TurnPhase_UnitActions';
 	}
@@ -507,7 +695,19 @@ simulated state TurnPhase_UnitActions
 		{
 			`log("WARNING resume: index" @ ResumeIndex @ "gives initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "but the switch named" @ ResumeInitiativeID,, 'CoopHandoff');
 		}
-		class'CoopListenerRepair'.static.RepairAll("taking over");
+		class'CoopListenerRepair'.static.RepairAll(bLeaseResume ? "taking the token" : "taking over");
+		if (bLeaseResume)
+		{
+			// shared turns: the initiative began on the host; the turn goes on from the last action
+			bLeaseResume = false;
+			bSkipRemainingTurnActivty = false;
+			if (class'CoopRole'.static.IsGuest())
+			{
+				class'CoopSharedTurn'.static.OnLeaseBegun();
+			}
+			`log("resumed the shared turn at initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "index" @ UnitActionInitiativeIndex,, 'CoopHandoff');
+			return;
+		}
 		BeginInitiativeTurn((ResumeFlags & 1) != 0, (ResumeFlags & 2) != 0);
 		bSkipRemainingTurnActivty = false;
 		`log("resumed unit actions at initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "index" @ UnitActionInitiativeIndex,, 'CoopHandoff');
@@ -526,7 +726,8 @@ simulated state TurnPhase_UnitActions
 			return true;    // NextInitiativeGroup below hands over
 		}
 		// the host begins a guest's group itself (that guest does not play): the turn stays the host's to the end
-		if (!bLoadingSavedGame && HandoffActive() && class'CoopRole'.static.IsHost() && CachedUnitActionInitiativeRef.ObjectID > 0)
+		if (!bLoadingSavedGame && HandoffActive() && class'CoopRole'.static.IsHost() && CachedUnitActionInitiativeRef.ObjectID > 0
+			&& !class'CoopTactical'.static.SharedTurns())
 		{
 			class'CoopDropWait'.default.HostTurnSlot = class'CoopTactical'.static.GuestOfInitiative(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID));
 			if (class'CoopDropWait'.default.HostTurnSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
@@ -535,6 +736,11 @@ simulated state TurnPhase_UnitActions
 			}
 		}
 		bBegun = super.BeginInitiativeTurn(bBeginInterruptedInitiative, bResumeFromInterruptedInitiative);
+		// shared turns: the host's token follows the initiative (a loaded mid-mission save begins one too)
+		if (class'CoopTactical'.static.SharedTurns() && class'CoopRole'.static.IsHost() && CachedUnitActionInitiativeRef.ObjectID > 0)
+		{
+			class'CoopSharedTurn'.static.OnInitiativeBegun(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID));
+		}
 		// whose turn it is, for every player (not while a loaded game replays its first begin)
 		if (!bLoadingSavedGame && CachedUnitActionInitiativeRef.ObjectID > 0)
 		{
@@ -544,11 +750,17 @@ simulated state TurnPhase_UnitActions
 	}
 
 	// After the base advances initiative: if the new entry runs on another machine, hand over. The host waits first for
-	// a guest who is away (CoopDropWait).
+	// a guest who is away (CoopDropWait). With shared turns a guest runs the initiative only for one action: when its
+	// loop ends (no soldier can act), the token goes back and the host advances the initiative.
 	simulated function bool NextInitiativeGroup()
 	{
 		local bool bMore;
 
+		if (class'CoopTactical'.static.SharedTurns() && class'CoopRole'.static.IsGuest() && !HasTacticalGameEnded())
+		{
+			ReturnLease("the turn's loop ended here");
+			return true;
+		}
 		bMore = super.NextInitiativeGroup();
 		if (bMore && HandoffActive() && class'CoopTactical'.static.IsInitiativeRemote(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID)))
 		{
@@ -791,6 +1003,71 @@ Begin:
 		CoopReplay().ResumeReplay();    // -> ResumeReplay() -> PerformingReplay, then playback
 		bHandingOver = false;
 	}
+}
+
+// Host, shared turns: the token goes to guest LeaseSlot. The guest holds every frame (CoopSharedTurn grants only
+// after the sync), so the hand-over is the kismet state and "CoopTokenGrant"; the host then watches that guest. The
+// guest continues the initiative without beginning it.
+simulated state TurnPhase_CoopLeaseOut
+{
+Begin:
+	while (WaitingForVisualizer())
+	{
+		sleep(0.0);
+	}
+	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+	HandedInitiativeID = CachedUnitActionInitiativeRef.ObjectID;
+	HandoverIndex = UnitActionInitiativeIndex;
+	HandoverFlags = 0;
+	if (class'CoopRole'.default.ConnectedSlots.Find(LeaseSlot) == INDEX_NONE)
+	{
+		class'CoopSharedTurn'.static.GrantFailed(LeaseSlot);
+		ResumeInitiativeID = HandedInitiativeID;
+		ResumeIndex = HandoverIndex;
+		ResumeFlags = 0;
+		bLeaseResume = true;
+		bResumeAfterHandoff = true;
+		GotoState('TurnPhase_UnitActions');
+	}
+	else
+	{
+		class'CoopTacticalKismet'.static.Send();    // ahead of the grant: the guest acts with it
+		class'CoopSharedTurn'.static.SendGrant(LeaseSlot, HandedInitiativeID, HandoverIndex, LeaseEpoch);
+		`log("shared turn: grant" @ LeaseEpoch @ "sent, watching player" @ LeaseSlot,, 'CoopHandoff');
+		WatchingSlot = LeaseSlot;
+		bHandingOver = true;            // ResumeReplay enters PerformingReplay before it starts playback itself
+		CoopReplay().ResumeReplay();
+		bHandingOver = false;
+	}
+}
+
+// Guest, shared turns: the action is done. Its frames go to the host (as at a hand-over: partial history, ack), then the
+// kismet state and "CoopTokenRelease"; this machine watches again.
+simulated state TurnPhase_CoopLeaseReturn
+{
+Begin:
+	while (WaitingForVisualizer())
+	{
+		sleep(0.0);
+	}
+	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+	if (CachedHistory.GetNumGameStates() != class'CoopSharedTurn'.default.FramesAtGrant)
+	{
+		AcksNeeded = 1;
+		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+		`log("token return: frames up to" @ (CachedHistory.GetNumGameStates() - 1) @ "sent to the host, waiting for its ack",, 'CoopHandoff');
+		class'CoopHistoryPacer'.static.TakeOver();
+		while (AcksNeeded > 0)
+		{
+			sleep(0.0);
+		}
+	}
+	class'CoopTacticalKismet'.static.Send();    // ahead of the release: the host goes on with it
+	class'CoopSharedTurn'.static.SendRelease();
+	WatchingSlot = class'XComGameState_CoopCampaign'.const.SLOT_HOST;
+	bHandingOver = true;
+	CoopReplay().ResumeReplay();
+	bHandingOver = false;
 }
 
 simulated state PerformingReplay

@@ -1,24 +1,51 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTactical.uc
-//  PURPOSE: Per-player turns in missions with WOTC's own initiative code: all XCom units
-//           start in one XComGameState_AIGroup. Each guest's soldiers move into a group of
+//  PURPOSE: Turns in missions with WOTC's own initiative code. All XCom units start in one
+//           XComGameState_AIGroup.
+//           Per-player turns (TurnMode=PerPlayer): each guest's soldiers move into a group of
 //           their own with InitiativePriority = host group + guest slot, so the game runs
 //           host -> guest 1 -> guest 2 -> guest 3 -> aliens (only the group with initiative
-//           may act). Unowned soldiers stay with the host.
-//           On by default (XComCoopCampaign.ini, bSplitXComGroupAtStart=true): the host splits the
-//           group only when guests were connected at launch.
+//           may act). Unowned soldiers stay with the host. The host splits the group only when
+//           guests were connected at launch (bSplitXComGroupAtStart).
+//           Shared turns (TurnMode=Shared): the XCom group stays whole and the host runs every
+//           initiative; the players act in it one action at a time (CoopSharedTurn,
+//           CONTRIBUTING "Shared turns").
 //---------------------------------------------------------------------------------------
 class CoopTactical extends Object config(CoopCampaign);
 
 var config bool bSplitXComGroupAtStart;
-var config bool bHandoff;
-var config bool bEnterMissionWatching;   // guest: the next mission map loads in replay (set by CoopTacticalNet, cleared on entry)      // CoopTacticalRuleset hands missions between machines (draft, needs the ruleset registered)
+var config bool bHandoff;                // CoopTacticalRuleset hands turns between machines
+var config bool bEnterMissionWatching;   // guest: the next mission map loads in replay (set by CoopTacticalNet, cleared on entry)
+var config string TurnMode;              // host: "PerPlayer" or "Shared", written into each new mission's history
+
+// The turn mode the host writes into a new mission's history (X2EventListener_CoopCampaign.OnTacticalBeginPlay).
+static function int ConfiguredTurnMode()
+{
+	return (default.TurnMode ~= "Shared") ? class'XComGameState_CoopCampaign'.const.TURNS_SHARED : class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER;
+}
+
+// The mission in play runs shared turns: the mode in the mission's history, so every machine reads the host's choice.
+static function bool SharedTurns()
+{
+	local XComGameState_CoopCampaign Coop;
+
+	if (!class'CoopSession'.static.InTactical())
+	{
+		return false;
+	}
+	Coop = class'XComGameState_CoopCampaign'.static.Get();
+	return Coop != none && Coop.TurnMode == class'XComGameState_CoopCampaign'.const.TURNS_SHARED;
+}
 
 // The player slot whose machine runs an initiative entry: an XCom group belongs to the owner of
 // its members, or to the host while that guest does not play (CoopRole.ControllerOf); players, alien and
-// other groups to the host.
+// other groups to the host. With shared turns the host runs every entry.
 static function int ControllerOfInitiative(XComGameState_BaseObject Entry)
 {
+	if (SharedTurns())
+	{
+		return class'XComGameState_CoopCampaign'.const.SLOT_HOST;
+	}
 	return class'CoopRole'.static.ControllerOf(GuestOfInitiative(Entry));
 }
 
@@ -213,6 +240,57 @@ static function bool HoldsUnitForEffect(XComGameState_AIGroup Group)
 		}
 	}
 	return false;
+}
+
+// Shared turns, each XCom player turn begin (host): every XCom unit acts in one group, so a soldier that joined
+// in another XCom group (a reinforcement, a rescued soldier, a unit the DropUnit cheat makes) moves into the
+// main one, the XCom group with the most members. A group that holds a unit for an interrupt step is left alone
+// (HeldByEffect). Returns the number moved.
+static function int MergeXComGroups(XComGameState NewGameState)
+{
+	local XComGameState_AIGroup Group, Main;
+	local array<XComGameState_AIGroup> Others;
+	local StateObjectReference Ref;
+	local array<StateObjectReference> Members;
+	local int Moved;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_AIGroup', Group)
+	{
+		if (Group.TeamName != eTeam_XCom || Group.bRemoved || HoldsUnitForEffect(Group))
+		{
+			continue;
+		}
+		if (Main == none || Group.m_arrMembers.Length > Main.m_arrMembers.Length)
+		{
+			if (Main != none)
+			{
+				Others.AddItem(Main);
+			}
+			Main = Group;
+		}
+		else
+		{
+			Others.AddItem(Group);
+		}
+	}
+	foreach Others(Group)
+	{
+		if (Group.m_arrMembers.Length == 0)
+		{
+			continue;
+		}
+		Main = XComGameState_AIGroup(NewGameState.ModifyStateObject(class'XComGameState_AIGroup', Main.ObjectID));
+		Group = XComGameState_AIGroup(NewGameState.ModifyStateObject(class'XComGameState_AIGroup', Group.ObjectID));
+		Members = Group.m_arrMembers;
+		foreach Members(Ref)
+		{
+			Group.RemoveUnitFromGroup(Ref.ObjectID, NewGameState);
+			Main.AddUnitToGroup(Ref.ObjectID, NewGameState);
+			Moved++;
+			`log("shared turns: unit=" $ Ref.ObjectID @ "into the XCom group: from=" $ Group.ObjectID @ "to=" $ Main.ObjectID,, 'CoopTactical');
+		}
+	}
+	return Moved;
 }
 
 // A unit with no owner (or the host's) that joins XCOM mid-mission can come in its own XCom group with the host's

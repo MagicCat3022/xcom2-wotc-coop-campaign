@@ -6,10 +6,14 @@
 //           and cycling. Unowned soldiers and non-XCom units are never blocked. A click on a soldier that another
 //           player moves shows a toast that names the soldier's player and the player who moves it.
 //           Off unless bGateSelection (XComCoopCampaign.ini) and the campaign has a co-op object.
+//           Shared turns (CoopSharedTurn): any player selects any soldier, to look; the ruleset's submission gate
+//           refuses an action of another player's soldier. End Turn marks the player ready, and a watching machine
+//           gets the active-unit input to look (LookOnly).
 //---------------------------------------------------------------------------------------
 class CoopTacticalController extends XComTacticalController config(CoopCampaign);
 
 var config bool bGateSelection;
+var bool bEndingShared;       // EndSharedTurn: the End Turn below is the host's end of a shared XCOM turn
 
 var int HarnessMouseUnit;     // test harness (@clicksoldier): the unit taken as the one under the mouse; 0 = none
 
@@ -99,7 +103,8 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 	local int UnitOwner, Controller;
 	local XComGameState_AIGroup Group;
 
-	if (default.bGateSelection && SelectedUnit != none && SelectedUnit.GetTeam() == eTeam_XCom && class'CoopRole'.static.CoopActive())
+	if (default.bGateSelection && SelectedUnit != none && SelectedUnit.GetTeam() == eTeam_XCom && class'CoopRole'.static.CoopActive()
+		&& !class'CoopTactical'.static.SharedTurns())
 	{
 		UnitOwner = class'CoopOwnership'.static.OwnerOf(SelectedUnit);
 		if (UnitOwner != class'CoopOwnership'.const.NO_OWNER)
@@ -127,7 +132,76 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 			return false;
 		}
 	}
-	return super.Visualizer_SelectUnit(SelectedUnit);
+	if (!super.Visualizer_SelectUnit(SelectedUnit))
+	{
+		return false;
+	}
+	// a watching machine looks: the game's selection left its input off (SetInputState refuses during a replay)
+	if (class'CoopSharedTurn'.default.bLookOnly && class'CoopTactical'.static.SharedTurns())
+	{
+		SetInputState('ActiveUnit_Moving', true);
+	}
+	return true;
+}
+
+// Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick): with On, the player selects soldiers and opens
+// abilities and targeting as on their own turn; without, the input goes back to watching and targeting closes.
+function LookOnly(bool On)
+{
+	local XComGameState_Unit Unit, Pick;
+	local UITacticalHUD HUD;
+
+	if (!On)
+	{
+		HUD = (XComPresentationLayer(Pres) != none) ? XComPresentationLayer(Pres).GetTacticalHUD() : none;
+		if (HUD != none && HUD.IsMenuRaised())
+		{
+			HUD.CancelTargetingAction();
+		}
+		SetInputState('Multiplayer_Inactive', true);
+		return;
+	}
+	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ControllingUnit.ObjectID));
+	if (Unit == none || !Unit.IsAlive() || Unit.GetTeam() != eTeam_XCom)
+	{
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (Unit.GetTeam() == eTeam_XCom && Unit.IsAlive() && !Unit.bRemovedFromPlay && Unit.IsSoldier()
+				&& (Pick == none || class'CoopSharedTurn'.static.ControllerOfUnit(Unit) == class'CoopRole'.static.LocalSlot()))
+			{
+				Pick = Unit;
+				if (class'CoopSharedTurn'.static.ControllerOfUnit(Unit) == class'CoopRole'.static.LocalSlot())
+				{
+					break;
+				}
+			}
+		}
+		if (Pick != none)
+		{
+			Visualizer_SelectUnit(Pick);
+		}
+	}
+	SetInputState('ActiveUnit_Moving', true);
+}
+
+// Shared turns: End Turn marks this player ready; the host ends the XCOM turn once every player is (EndSharedTurn).
+simulated function bool PerformEndTurn(EPlayerEndTurnType eEndTurnType)
+{
+	if (eEndTurnType == ePlayerEndTurnType_PlayerInput && !bEndingShared && class'CoopTactical'.static.SharedTurns())
+	{
+		PlaySound(SoundCue'SoundUI.PositiveUISelctionCue', true, true);
+		class'CoopSharedTurn'.static.PressReady();
+		return true;
+	}
+	return super.PerformEndTurn(eEndTurnType);
+}
+
+// Host, CoopSharedTurn: every player is ready; the XCOM turn ends as the End Turn button ends a single-player turn.
+function EndSharedTurn()
+{
+	bEndingShared = true;
+	PerformEndTurn(ePlayerEndTurnType_PlayerInput);
+	bEndingShared = false;
 }
 
 // The unit is the one the mouse points at (the HUD's pick, which a click on a soldier selects).
