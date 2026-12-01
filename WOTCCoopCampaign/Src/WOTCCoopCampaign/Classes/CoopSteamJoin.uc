@@ -342,13 +342,11 @@ static function HostTick()
 // CoopRole.RollCallDone, host: guest Slot did not answer the roll call. A guest killed over Steam sockets keeps its
 // engine connection until InitialConnectTimeout, and while that connection is in the network manager's list the
 // host holds its histories and merges for it (CoopJoin.AllConnectionsApproved, CoopRoster.HoldMerges). When the
-// guest's P2P session is closed, the host closes that connection as the engine does: the connection delegates for
-// its entry, then the entry leaves the list. At the time-out the engine finds no entry and calls no delegate
-// (CoopRole.DropStrangers). Commands carry no connection, so the entry is the one with the guest's login name.
+// guest's P2P session is closed, the host closes that connection (CoopRole.CloseConnection). Commands carry no
+// connection, so the entry is the one with the guest's login name.
 static function HostGuestGone(int Slot)
 {
 	local XComGameStateNetworkManager NetMgr;
-	local CoopSteamJoin Join;
 	local string LoginName;
 	local int Idx, i, Other;
 
@@ -386,24 +384,7 @@ static function HostGuestGone(int Slot)
 		return;
 	}
 	`log("host: player" @ Slot $ "'s Steam session is closed: closing its connection" @ Idx,, 'CoopSteam');
-	Join = new class'CoopSteamJoin';
-	Join.NotifyClosed(NetMgr, Idx);
-	NetMgr.Connections.Remove(Idx, 1);
-}
-
-// The network manager's connection delegates for entry Idx (a static function cannot call a delegate).
-function NotifyClosed(XComGameStateNetworkManager NetMgr, int Idx)
-{
-	local delegate<XComGameStateNetworkManager.OnNotifyConnectionClosed> Closed;
-	local array<delegate<XComGameStateNetworkManager.OnNotifyConnectionClosed> > Delegates;
-	local int i;
-
-	Delegates = NetMgr.NotifyConnectionClosedDelegates;
-	for (i = 0; i < Delegates.Length; i++)
-	{
-		Closed = Delegates[i];
-		Closed(Idx);
-	}
+	class'CoopRole'.static.CloseConnection(Idx);
 }
 
 //---------------------------------------------------------------------------------------

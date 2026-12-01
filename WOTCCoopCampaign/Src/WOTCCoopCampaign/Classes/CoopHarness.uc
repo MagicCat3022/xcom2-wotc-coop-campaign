@@ -786,6 +786,12 @@ function RunHarnessCommand(string Cmd)
 		// the XCOM squad enters concealment, as at a mission start that has it (XComTacticalCheatManager.ToggleSquadConcealment)
 		ConcealSquad();
 	}
+	else if (Cmd ~= "ignorerollcalls")
+	{
+		// this guest no longer answers the host's roll calls (CoopRole.OnRollCall) and makes no connection attempt
+		// (CoopLink.TryConnect): a game that hangs while the host still lists its connection
+		class'CoopRole'.default.bIgnoreRollCalls = true;
+	}
 	else if (Left(Cmd, 9) ~= "remember ")
 	{
 		// "@remember 127.0.0.1 7778 2": the slot this guest asks that host for, as a guest that played there
