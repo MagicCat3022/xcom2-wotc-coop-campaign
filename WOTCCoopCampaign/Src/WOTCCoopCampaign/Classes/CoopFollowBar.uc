@@ -3,7 +3,7 @@
 //  PURPOSE: While this player follows another one (CoopFollow), the bar at the top of the Avenger: "Watching <name>",
 //           what that player has open when no screen here mirrors it, the "Stop following" button, the control
 //           button (CoopBatonPanel's ask button, which hides while following) and the Chat button. The box is as
-//           wide as its text and buttons; a name longer than MAX_NAME_CHARS ends in "...". Hidden otherwise. Its
+//           wide as its text and buttons; the name is the short one (CoopRoster.ShortName). Hidden otherwise. Its
 //           timer drives both sides of follow mode (CoopFollow.HolderTick, FollowerTick).
 //           A child of CoopHUDScreen on the Avenger's map (CoopAvengerFeedPanel spawns it). That screen is not on
 //           the screen stack, so the follower's input lock leaves the bar alone; while following, the screen also
@@ -17,7 +17,6 @@ const PAD = 12;
 const GAP = 8;
 const TEXT_Y = 10;
 const BUTTON_Y = 7;
-const MAX_NAME_CHARS = 24;
 const TICK_SECONDS = 0.1;
 
 var UIBGBox BG;
@@ -95,7 +94,7 @@ simulated function Refresh()
 		bOnTop = true;
 		Movie.InsertHighestDepthScreen(Screen);
 	}
-	Text = "Watching" @ ShortName(class'CoopRoster'.static.DisplayName(class'CoopFollow'.default.FollowSlot));
+	Text = "Watching" @ class'CoopRoster'.static.ShortName(class'CoopFollow'.default.FollowSlot);
 	if (class'CoopFollow'.default.LatestUnmirrored != "")
 	{
 		Text $= " - " $ class'CoopFollow'.default.LatestUnmirrored;
@@ -121,11 +120,6 @@ simulated function Refresh()
 	{
 		Show();
 	}
-}
-
-static function string ShortName(string PlayerName)
-{
-	return Len(PlayerName) > MAX_NAME_CHARS ? Left(PlayerName, MAX_NAME_CHARS - 3) $ "..." : PlayerName;
 }
 
 // The text, then Stop following, the control button when it shows and Chat; the box ends after the last one and

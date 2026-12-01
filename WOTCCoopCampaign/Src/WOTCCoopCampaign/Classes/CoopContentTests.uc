@@ -261,6 +261,14 @@ static function bool Run(string Cmd)
 	{
 		TrySelect(Mid(Cmd, 7));
 	}
+	else if (Left(Cmd, 13) ~= "clicksoldier ")
+	{
+		MouseOnUnit(Mid(Cmd, 13), true);
+	}
+	else if (Left(Cmd, 13) ~= "cyclesoldier ")
+	{
+		MouseOnUnit(Mid(Cmd, 13), false);
+	}
 	else if (Left(Cmd, 12) ~= "growhistory ")
 	{
 		// "@growhistory KB": host on the Avenger with no connection open. Adds frames of new ADVENT troopers with
@@ -375,6 +383,32 @@ static function TrySelect(string Spec)
 	}
 	`log("trysel" @ Spec @ "unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 		@ "selected=" $ class'CoopHarness'.static.BoolStr(TC.Visualizer_SelectUnit(Unit)),, 'CoopContent');
+}
+
+// "@clicksoldier SPEC": a click on that unit (XComTacticalInput.ClickSoldier). "@cyclesoldier SPEC": Tab's cycling
+// to the next unit (Visualizer_SelectNextUnit) while the mouse is on that unit. The harness cannot move the mouse, so
+// the controller takes the unit as the one under it (CoopTacticalController.HarnessMouseUnit).
+static function MouseOnUnit(string Spec, bool bClick)
+{
+	local XComGameState_Unit Unit;
+	local CoopTacticalController TC;
+	local XGUnit Visualizer;
+	local bool bSelected;
+
+	Unit = FindUnit(Spec);
+	TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	Visualizer = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
+	if (Visualizer == none || TC == none)
+	{
+		`log((bClick ? "clicksoldier" : "cyclesoldier") @ Spec @ "failed: unit=" $ (Visualizer != none) @ "controller=" $ (TC != none),, 'CoopContent');
+		return;
+	}
+	TC.HarnessMouseUnit = Unit.ObjectID;
+	bSelected = bClick ? XComTacticalInput(TC.PlayerInput).ClickSoldier(IMouseInteractionInterface(Visualizer.GetPawn()))
+		: TC.Visualizer_SelectNextUnit();
+	TC.HarnessMouseUnit = 0;
+	`log((bClick ? "clicksoldier" : "cyclesoldier") @ Spec @ "unit=" $ Unit.ObjectID @ "input=" $ TC.PlayerInput.GetStateName()
+		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected),, 'CoopContent');
 }
 
 static function PlayNarrative(string MomentPath)

@@ -3,12 +3,16 @@
 //  PURPOSE: A player can select only their own soldiers (ModClassOverrides on
 //           XComTacticalController). Tab cycling (Visualizer_CycleToNextAvailableUnit) tries
 //           Visualizer_SelectUnit on each candidate, so gating that one function covers clicks
-//           and cycling. Unowned soldiers and non-XCom units are never blocked.
+//           and cycling. Unowned soldiers and non-XCom units are never blocked. A click on a soldier that another
+//           player moves shows a toast that names the soldier's player and the player who moves it.
 //           Off unless bGateSelection (XComCoopCampaign.ini) and the campaign has a co-op object.
 //---------------------------------------------------------------------------------------
 class CoopTacticalController extends XComTacticalController config(CoopCampaign);
 
 var config bool bGateSelection;
+
+var bool bCycling;            // Tab's cycling tries Visualizer_SelectUnit on each unit (not a click)
+var int HarnessMouseUnit;     // test harness (@clicksoldier): the unit taken as the one under the mouse; 0 = none
 
 const LOAD_MOVIE = "CIN_XP_UI_LogoSpin.bk2";
 
@@ -115,10 +119,54 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 		if (Controller != class'CoopRole'.static.LocalSlot())
 		{
 			`log("select blocked unit=" $ SelectedUnit.ObjectID @ "owner=" $ UnitOwner @ "controller=" $ Controller,, 'CoopTactical');
+			// a click (XComTacticalInput.ClickSoldier) selects the unit under the mouse; the visualizer's own
+			// selections (a watched move begins) come while it is busy
+			if (!bCycling && !class'XComGameStateVisualizationMgr'.static.VisualizerBusy() && UnderMouse(SelectedUnit))
+			{
+				NotYourSoldier(UnitOwner != class'CoopOwnership'.const.NO_OWNER ? UnitOwner : Controller, Controller);
+			}
 			return false;
 		}
 	}
 	return super.Visualizer_SelectUnit(SelectedUnit);
+}
+
+simulated function bool Visualizer_CycleToNextAvailableUnit(int Direction)
+{
+	local bool bSelected;
+
+	bCycling = true;
+	bSelected = super.Visualizer_CycleToNextAvailableUnit(Direction);
+	bCycling = false;
+	return bSelected;
+}
+
+// The unit is the one the mouse points at (the HUD's pick, which a click on a soldier selects).
+simulated function bool UnderMouse(XComGameState_Unit Unit)
+{
+	local XComUnitPawnNativeBase Pawn;
+
+	if (HarnessMouseUnit != 0)
+	{
+		return HarnessMouseUnit == Unit.ObjectID;
+	}
+	Pawn = XComHUD(myHUD) != none ? XComUnitPawnNativeBase(XComHUD(myHUD).CachedMouseInteractionInterface) : none;
+	return Pawn != none && Pawn.GetGameUnit() != none && Pawn.GetGameUnit().ObjectID == Unit.ObjectID;
+}
+
+// A toast for a click on a soldier of player Owner that player Mover moves: "Ann's soldier: Bob moves it on their
+// turn". The toast is not queued again while it waits or shows, so repeated clicks show it once.
+static function NotYourSoldier(int Owner, int Mover)
+{
+	local string Text;
+
+	Text = class'CoopRoster'.static.ShortName(Owner) $ "'s soldier:" @ class'CoopRoster'.static.ShortName(Mover)
+		@ "moves it on their turn";
+	if (class'CoopRoster'.default.Toasts.Find(Text) == INDEX_NONE
+		&& class'CoopHUDScreen'.static.ToastShown(class'WorldInfo'.static.GetWorldInfo()) != Text)
+	{
+		class'CoopRoster'.static.Toast(Text);
+	}
 }
 
 // A dropped connection in a co-op mission is planned (the host builds missions and loads saves without one) and

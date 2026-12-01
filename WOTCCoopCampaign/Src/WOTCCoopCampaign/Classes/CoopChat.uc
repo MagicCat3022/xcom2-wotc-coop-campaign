@@ -90,7 +90,7 @@ static function Show(int Slot, string Text)
 	local XComPresentationLayerBase Pres;
 	local string Line;
 
-	Line = class'UIScreenListener_CoopOwnerButton'.static.SlotName(Slot) $ ":" @ Text;
+	Line = class'CoopRoster'.static.SlotLabel(Slot) $ ":" @ Text;
 	`log("chat" @ Line,, 'CoopChat');
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
 	if (Pres != none)

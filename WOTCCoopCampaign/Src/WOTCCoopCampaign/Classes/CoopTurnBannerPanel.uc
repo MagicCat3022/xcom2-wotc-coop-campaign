@@ -1,6 +1,6 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTurnBannerPanel.uc
-//  PURPOSE: The top-centre column of a mission, on CoopHUDScreen: the turn banner ("YOUR TURN" / "PLAYER 2'S TURN",
+//  PURPOSE: The top-centre column of a mission, on CoopHUDScreen: the turn banner ("YOUR TURN" / "ANN'S TURN",
 //           CoopTurnBanner) and under it what the player whose turn it is does (CoopPresence's line and feed,
 //           CoopHUDScreen.SetLine), in a box sized to its text. The column starts below the base game's SQUAD
 //           CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after the tactical screens, so the
@@ -26,6 +26,7 @@ var UIPanel Banner, Presence;
 var UIBGBox BannerBox, PresenceBox;
 var UIText BannerText, PresenceText;
 var string BannerShown, PresenceShown;
+var int BannerSlot;          // the player whose turn the banner shows
 var int PresenceHeight;
 
 simulated function CoopTurnBannerPanel InitBanner()
@@ -116,14 +117,15 @@ simulated function int BottomY()
 	return BANNER_Y + BANNER_HEIGHT + GAP;
 }
 
-// What the column shows now, "<banner> | <presence line>" ("" for a hidden part), for the test harness (@waitbanner).
+// What the column shows now, "<banner> (player <slot>) | <presence line>" ("" for a hidden part), for the test harness
+// (@waitbanner).
 static function string Shown(Actor AnyActor)
 {
 	local CoopTurnBannerPanel Panel;
 
 	foreach AnyActor.AllActors(class'CoopTurnBannerPanel', Panel)
 	{
-		return Panel.BannerShown @ "|" @ Panel.PresenceShown;
+		return Panel.BannerShown $ (Panel.BannerShown != "" ? " (player " $ Panel.BannerSlot $ ")" : "") @ "|" @ Panel.PresenceShown;
 	}
 	return "";
 }

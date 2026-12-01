@@ -90,14 +90,14 @@ def test_mission(play):
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",
               "guest has the mission history: telling it to load the map", "split moved=2",
               "turn banner: YOUR TURN (player 0)", "handoff: switch sent, watching player 1",
-              "turn banner: PLAYER 2'S TURN (player 1)", "index 3 flags 0", "player team=eTeam_Alien turns=1",
+              "'S TURN (player 1)", "index 3 flags 0", "player team=eTeam_Alien turns=1",
               "player team=eTeam_XCom turns=2"],
         "B": ["guest: leaving the Avenger now", "guest: reconnected, given player 1",
               "history received outside a mission: visualization of its frames turned off on this map",
               "loading the host's mission as a watcher:", "entering the mission as a watcher", "watching from frame",
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
-              "turn banner: HOST'S TURN (player 0)"],
+              "'S TURN (player 0)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        also=vis_problems("B", result.logs.get("B", "")))
 
@@ -145,7 +145,7 @@ def test_geolaunch(play):
               "edit screen UIMission_GOps opened without baton", "squadlaunch canLaunch=true",
               "waitscreen found=UISkyrangerArrives", "guests at launch: [1] single=true",
               "host: mission built, server reopened; waiting for guests [1]", "split moved=2",
-              "turn banner: PLAYER 2'S TURN (player 1)", "host: back on the Avenger: server reopened; waiting for guests [1]"],
+              "'S TURN (player 1)", "host: back on the Avenger: server reopened; waiting for guests [1]"],
         "B": ["baton request queued by partner", "last edit screen closed, handing over the requested baton",
               "loading the host's mission as a watcher:", "turn banner: YOUR TURN (player 1)"],
     }, forbid={"A": ["alien=0 lost="] + [f"local frame without baton: CC {frame}" for frame in LAUNCH_FRAMES],
@@ -165,9 +165,9 @@ def test_geolaunch(play):
 def test_squadselect(play):
     # The host's Squad Select: the Slot and Player buttons sit below the mission's REWARDS, and one line names the
     # player of each of the four squad slots (hosting split them 1-2 host, 3-4 player 2). Two clicks on Slot pick
-    # slot 3; Player gives it to the next player, the host (@shot before and after).
+    # slot 3; Player gives it to the next player, the host, by name (@shot before and after).
     result = play(Scenario({
-        "A": HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        "A": HOST + ["1|@playername Ann"] + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
         + ["2|@shot", "1|@clickui CoopAssignSlot", "1|@clickui CoopAssignSlot", "1|@clickui CoopAssignOwner", "2|@shot",
            "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
@@ -177,9 +177,9 @@ def test_squadselect(play):
     result.check(match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
                  also=shot_problems("A", result.logs.get("A", ""), [
                      ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 1",
-                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Host", line], []),
+                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Ann", line], []),
                      ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 3",
-                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Host", line], []),
+                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Ann", line], []),
                  ]))
 
 

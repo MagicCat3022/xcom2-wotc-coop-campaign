@@ -2,8 +2,8 @@
 //  FILE:    CoopTurnBanner.uc
 //  PURPOSE: In co-op missions every player sees whose turn it is: a box at the top of the screen
 //           (CoopTurnBannerPanel, on CoopHUDScreen) shows "YOUR TURN" on the machine whose player's soldiers now
-//           act, with the game's XCOM turn sound, and "PLAYER 2'S TURN" (or "HOST'S TURN") on the others, in that
-//           player's flag color. The machine that begins an XCom
+//           act, with the game's XCOM turn sound, and "ANN'S TURN" (that player's short name, CoopRoster.ShortName)
+//           on the others, in that player's flag color. The machine that begins an XCom
 //           initiative announces it (CoopTacticalRuleset) with "CoopTurnOf"(slot); the host passes
 //           a guest's announcement on to the other guests (guests connect only to the host).
 //           Enemy turns keep the game's own banners. A banner that comes before CoopHUDScreen loads on this map
@@ -96,7 +96,7 @@ static function string TurnText(int Slot)
 	{
 		return "YOUR TURN";
 	}
-	return (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST) ? "HOST'S TURN" : ("PLAYER" @ (Slot + 1) $ "'S TURN");
+	return Caps(class'CoopRoster'.static.ShortName(Slot)) $ "'S TURN";
 }
 
 static function Show(int Slot)
@@ -142,6 +142,7 @@ static function Draw(CoopTurnBannerPanel Panel, int Slot)
 		Panel.HideBanner();
 		return;
 	}
+	Panel.BannerSlot = Slot;
 	// another player's turn stays up while they play; "YOUR TURN" goes after a few seconds
 	Panel.ShowText(TurnText(Slot), class'CoopUnitFlag'.static.OwnerColor(Slot), Slot != class'CoopRole'.static.LocalSlot());
 	`log("turn banner shown: stays=" $ (Slot != class'CoopRole'.static.LocalSlot()),, 'CoopBanner');

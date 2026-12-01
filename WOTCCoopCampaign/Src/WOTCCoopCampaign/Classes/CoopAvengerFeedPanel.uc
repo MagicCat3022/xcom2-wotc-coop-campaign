@@ -222,7 +222,7 @@ static function LookAtRoom(int MapIndex, int Holder)
 
 simulated function LabelButton()
 {
-	FollowButton.SetText("Follow" @ class'CoopRoster'.static.DisplayName(ButtonSlot));
+	FollowButton.SetText("Follow" @ class'CoopRoster'.static.ShortName(ButtonSlot));
 }
 
 simulated function OnFollowClicked(UIButton Button)

@@ -1,8 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopBarracksTags.uc
 //  PURPOSE: Who owns each soldier, in the soldier lists (Barracks, squad picking...): a tag at the right end of the
-//           row ("HOST" / "P2 <name>") in the owner's colour, and the rows of other players' soldiers tinted in
-//           their colour (the host's rows stay as the game draws them).
+//           row ("HOST Ann", "P2 Bob": the owner's tag and short name) in the owner's colour, and the rows of other
+//           players' soldiers tinted in their colour (the host's rows stay as the game draws them).
 //           CoopHUDScreen calls Decorate twice a second; rows the list rebuilds are decorated again.
 //---------------------------------------------------------------------------------------
 class CoopBarracksTags extends Object config(CoopCampaign);
@@ -68,11 +68,7 @@ static function bool DecorateRow(UIPersonnel_ListItem Row)
 		return false;    // unassigned: no tag (only soldiers given to the host say HOST)
 	}
 	HexColor = class'CoopUnitFlag'.static.OwnerColor(Owner);
-	Label = Caps(class'CoopRoster'.static.SlotLabel(Owner));
-	if (Owner != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-	{
-		Label = "P" $ (Owner + 1) @ class'CoopRoster'.static.DisplayName(Owner);
-	}
+	Label = class'CoopUnitFlag'.static.OwnerLabel(Owner) @ class'CoopRoster'.static.ShortName(Owner);
 	RowW = 1000;
 	if (Row.Width > 0)
 	{

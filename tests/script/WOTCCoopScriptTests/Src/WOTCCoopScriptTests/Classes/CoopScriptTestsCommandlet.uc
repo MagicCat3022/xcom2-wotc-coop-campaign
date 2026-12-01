@@ -133,4 +133,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_FollowBatonStops')
 	Tests.Add(class'CoopTest_FollowMirroredByInstance')
 	Tests.Add(class'CoopTest_SquadControlsBelowSitreps')
+	Tests.Add(class'CoopTest_ShortNameLimit')
+	Tests.Add(class'CoopTest_TurnBannerName')
+	Tests.Add(class'CoopTest_SoldierClickToastOnce')
+	Tests.Add(class'CoopTest_ModListCapped')
+	Tests.Add(class'CoopTest_ModRefusalToastNamed')
 }

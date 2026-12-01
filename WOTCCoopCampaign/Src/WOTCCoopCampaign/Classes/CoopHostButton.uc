@@ -7,13 +7,22 @@
 //---------------------------------------------------------------------------------------
 class CoopHostButton extends UIButton;
 
+const BUTTON_Y = 110;    // under the Control box (CoopBatonPanel, UI y 62-102)
+
 simulated function CoopHostButton InitHostButton()
 {
 	InitButton('CoopHostButton', Label(), OnHostClicked);
 	AnchorTopRight();
-	SetPosition(-180, 170);
+	OnSizeRealized = PlaceButton;
+	SetY(BUTTON_Y);
 	SetTimer(1.0, true, nameof(Refresh));
 	return self;
+}
+
+// The button's right end lines up with the Control box's, left of the comm link's portrait.
+simulated function PlaceButton()
+{
+	SetX(-Width - class'CoopBatonPanel'.const.EdgeGap);
 }
 
 // A server is open, starting, or reopening after a mission.

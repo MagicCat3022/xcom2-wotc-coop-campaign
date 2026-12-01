@@ -156,7 +156,7 @@ def test_relay_rejoin(play):
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "1|@endturn", "1|@waitmyturn", "1|@vischeck",
                          "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
-        "C": guest(2) + ["1|@waitbanner PLAYER 2'S TURN", "0.01|@quit"],
+        "C": guest(2) + ["1|@waitbanner 'S TURN (player 1)", "0.01|@quit"],
     }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
                       "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"]}, timeout=2400))
     result.check({
