@@ -1066,7 +1066,10 @@ static function GoToObjective(string Spec)
 // for each shown one ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
 // ("shot: drawn CoopStatusText on UIFinalShell: ..."), the dialog a dialog box shows (DialogTitle, DialogText) and each
 // map ping's label on screen ("shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob": a world message the manager
-// keeps active and shown).
+// keeps active and shown) and the rest of each ping's mark (CoopPingMark): whether its tile is on screen ("shot: ping
+// spot on screen=true: Ping: Bob"), its marker if the renderer drew it in the last 0.3 s ("shot: drawn
+// CoopPingMarker on the map: Ping: Bob") and each arrow of the mission HUD's shown arrows that points at a mark
+// ("shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob") or at an actor gone since ("...: (no target)").
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
@@ -1075,6 +1078,10 @@ static function LogDrawn()
 	local UIButton B;
 	local TDialogueBoxData Dialog;
 	local UIWorldMessageMgr Mgr;
+	local CoopPingMark Mark;
+	local UISpecialMissionHUD_Arrows Arrows;
+	local UISpecialMissionHUD_Arrows.T3DArrow Arrow;
+	local Vector2D ScreenCoords;
 	local string Line, Text;
 	local int i;
 
@@ -1124,6 +1131,31 @@ static function LogDrawn()
 			if (Left(Mgr.m_arrMsgs[i].m_sId, 8) == "CoopPing" && Mgr.m_arrMsgs[i].m_bVisible)
 			{
 				LogText('CoopPing', Mgr, Mgr.m_arrMsgs[i].m_txtMsg);
+			}
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().DynamicActors(class'CoopPingMark', Mark)
+	{
+		`log("shot: ping spot on screen=" $ class'CoopHarness'.static.BoolStr(class'UIUtilities'.static.IsOnScreen(Mark.Location,
+			ScreenCoords)) $ ":" @ Mark.Text,, 'CoopContent');
+		if (Mark.Marker.StaticMesh != none && Mark.WorldInfo.TimeSeconds - Mark.Marker.LastRenderTime < 0.3f)
+		{
+			`log("shot: drawn CoopPingMarker on the map:" @ Mark.Text,, 'CoopContent');
+		}
+	}
+	Arrows = class'CoopPingMark'.static.HUDArrows();
+	if (Arrows != none && Drawn(Arrows))
+	{
+		foreach Arrows.arr3DArrows(Arrow)
+		{
+			Mark = CoopPingMark(Arrow.kActor);
+			if (Mark != none)
+			{
+				LogText('CoopPingArrow', Arrows.Screen, Mark.Text);
+			}
+			else if (Arrow.kActor == none && IsZero(Arrow.loc))
+			{
+				LogText('CoopPingArrow', Arrows.Screen, "(no target)");
 			}
 		}
 	}
