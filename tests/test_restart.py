@@ -99,8 +99,10 @@ def test_saveload(play):
 def test_loadscreen(play):
     # A player's way back into a campaign: the main menu's Load screen and its top entry, the newest save. A save's ID
     # is its file's position in SaveData's name order, so with "save_Save 1xx" beside "save_Save 9x" the highest ID
-    # names an older save; the screen sorts by time and loads the entry by its file name.
-    result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@quit"]},
+    # names an older save; the screen sorts by time and loads the entry by its file name. The screen's times have
+    # minutes only and it lists same-minute saves in any order: the save comes over 60 s after the game started, so no
+    # other save in the copy's SaveData shares its minute.
+    result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "61|@save", "1|@quit"]},
                            restart={"A": ["3|@loadscreen", "5|@loadscreenpick", "1|@waitstrategy", "1|@histinfo"]},
                            timeout=600))
     result.check({"A": ["loadscreen pick entry=0"]}, match={"A1": [r"save done slot=\d+ ok=true"]},
