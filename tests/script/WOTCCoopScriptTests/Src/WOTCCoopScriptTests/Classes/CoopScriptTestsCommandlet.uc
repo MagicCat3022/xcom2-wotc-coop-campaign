@@ -170,4 +170,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_LateCloseKeepsGuestHolder')
 	Tests.Add(class'CoopTest_TakenEndsQueuedRequest')
 	Tests.Add(class'CoopTest_GrantToLeftPlayer')
+	Tests.Add(class'CoopTest_HolderReconnectsDuringRollCall')
 }

@@ -118,13 +118,17 @@ static function Init()
 // (supplies 4005 on the host, 4000 on the rejoined client). The client rejoins by
 // receiving the whole history again. A connection that never logged in was no partner's
 // (CoopRole.IsStranger): its close changes nothing.
-// 3-4 players: while a guest other than the closed connection's stays connected, the host changes nothing here; the roll
-// call names who left, and the host takes control back only when that guest held it (GuestsGone). A guest's connection
-// can close after the roll call took that guest off ConnectedSlots (a closed Steam session: CoopSteamJoin.HostGuestGone;
-// a claimed slot: CoopJoin.RollCallEnded), so the closed connection's own slot does not count as a guest that stays.
+// 3-4 players: while a guest other than the closed connection's stays connected, the roll call names who left, and the
+// host takes control back only when that guest held it (GuestsGone). A guest's connection can close after the roll call
+// took that guest off ConnectedSlots (a closed Steam session: CoopSteamJoin.HostGuestGone; a claimed slot:
+// CoopJoin.RollCallEnded), so the closed connection's own slot does not count as a guest that stays. When the closed
+// connection's guest held control or was getting it, the host takes control at once: that guest dropped it at its own
+// close, and may reconnect before the roll call ends, which then finds nobody gone.
 function OnConnectionClosed(int ConnectionIdx)
 {
 	local array<int> Staying;
+	local array<byte> Params;
+	local int Slot;
 
 	if (class'CoopRole'.static.IsStranger(ConnectionIdx))
 	{
@@ -132,10 +136,19 @@ function OnConnectionClosed(int ConnectionIdx)
 	}
 	if (!default.bMirrorClient)
 	{
+		Slot = class'CoopJoin'.static.ConnectionSlot(ConnectionIdx);
 		Staying = class'CoopRole'.default.ConnectedSlots;
-		Staying.RemoveItem(class'CoopJoin'.static.ConnectionSlot(ConnectionIdx));
+		Staying.RemoveItem(Slot);
 		if (Staying.Length > 0)
 		{
+			if (!default.bHasBaton && (Slot == default.HolderSlot || (default.bPassOnGrant && Slot == default.GrantTo)))
+			{
+				`log("connection closed: player" @ Slot @ "had control; another guest stays, and the host takes it back",, 'CoopCampaign');
+				default.bGrantPending = false;
+				SetBaton(true);
+				`XCOMNETMANAGER.SendRemoteCommand("CoopBatonTaken", Params);
+				return;
+			}
 			`log("connection closed: another guest stays; the roll call decides who has control",, 'CoopCampaign');
 			return;
 		}
