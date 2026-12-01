@@ -581,8 +581,8 @@ def test_guestrestart_silentholder(play):
                 "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",
                 "1|@waitloadedsince 1", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@ignorerollcalls", "45|@quit"],
-        "C": ["1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
-              "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@ownerof 0", "1|@histinfo"],
+        "C": ["1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@ownerof 0",
+              "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
     }, start_after={"C": ("B", "the host gave us player slot 1")}, apart=("B",), timeout=1200))
     given = re.findall(r"the host gave us player slot (\d)", result.logs["C"])
     back = result.logs["C"].count("guest: reconnected, given player 1")
