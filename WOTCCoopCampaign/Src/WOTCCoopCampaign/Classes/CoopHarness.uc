@@ -384,7 +384,8 @@ function PollWait()
 	}
 	else if (WaitKind == 'Shot')
 	{
-		bMet = !class'CoopContentTests'.static.CloseRedScreens();
+		// a red screen at each poll: at the wait's end the shot shows the screen as it is (its LogDrawn lines say what)
+		bMet = !class'CoopContentTests'.static.CloseRedScreens() || WaitLeft <= 1.0f;
 		if (bMet)
 		{
 			class'CoopContentTests'.static.TakeShot();

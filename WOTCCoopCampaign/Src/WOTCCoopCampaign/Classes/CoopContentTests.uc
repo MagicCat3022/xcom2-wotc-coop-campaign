@@ -14,7 +14,7 @@ static function bool Run(string Cmd)
 	local array<string> Args;
 	local XComGameState_EvacZone Zone;
 	local X2Camera_LookAtLocationTimed LookAt;
-	local UIScreen Screen;
+	local CoopHarness Harness;
 
 	if (class'CoopSoakSteps'.static.Run(Cmd)) return true;
 	if (class'CoopEndgameSteps'.static.Run(Cmd)) return true;
@@ -198,14 +198,16 @@ static function bool Run(string Cmd)
 		// its next update, and fades the main menu in (UIShell.OnReceiveFocus), so the shot waits a second for them
 		// ('Shot' in CoopHarness.PollWait): read in this frame, the clips are still the hidden ones the red screen
 		// covered. A red screen the game posts in that second (a mission's first turn posts several) is closed too,
-		// and the shot waits again, up to 5 s.
+		// and the shot waits again; after 5 s it takes the shot as the screen is.
 		if (!CloseRedScreens())
 		{
 			TakeShot();
 		}
 		else
 		{
-			class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Shot', 5);
+			Harness = class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
+			Harness.StartWait('Shot', 0);
+			Harness.WaitLeft = 5.0f;
 		}
 	}
 	else if (Left(Cmd, 10) ~= "narrative ")
