@@ -38,6 +38,7 @@ var config int PendingSwitchSlot;      // host: a guest's "CoopSwitchTurn" waiti
 var config int PendingSwitchInitiative, PendingSwitchIndex, PendingSwitchFlags;   // the rest of that switch
 var config string HeldSend;            // host: "campaign" or "mission" waiting for CoopJoin.AllConnectionsApproved ("" = none)
 var config int TestAckHoldSeconds;    // test hook (@holdack): the next partial history's ack waits this long
+var config bool bTestMissingMap;     // test hook (@missingmap): the next mission loaded as a watcher names a map no game has
 var config int HeldAckDueAt;          // wall clock that held ack goes out (CoopMissionLoading.ClockSeconds; 0 = none)
 
 static function Init()
@@ -845,9 +846,12 @@ static function EnterAvengerAsGuest()
 	class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand("open Avenger_Root?game=XComGame.XComHeadQuartersGame");
 }
 
+// Guest: open the received history's mission map as a watcher; the loading screen shows a trip that fails
+// (CoopMissionLoading.TripStarted).
 static function LoadMissionAsWatcher()
 {
 	local XComGameState_BattleData BattleData;
+	local string MapCommand, Map;
 
 	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
 	if (BattleData == none || BattleData.m_strMapCommand == "")
@@ -855,13 +859,23 @@ static function LoadMissionAsWatcher()
 		`log("load mission: no battle data in the received history",, 'CoopHandoff');
 		return;
 	}
+	MapCommand = BattleData.m_strMapCommand;
+	if (default.bTestMissingMap)
+	{
+		default.bTestMissingMap = false;
+		MapCommand = "open Plot_CoopMissingMap" $ Mid(MapCommand, InStr(MapCommand, "?"));
+	}
 	class'CoopTactical'.default.bEnterMissionWatching = true;
 	// the loading screen stays up until the mission map shows (CoopTacticalRuleset)
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_LOADING, "loading the map");
 	class'CoopRoster'.static.GuestLoading(true);
 	ClearShellLiveDelegates();    // a guest that started the game and joined from the main menu travels from the shell
-	`log("loading the host's mission as a watcher:" @ BattleData.m_strMapCommand,, 'CoopHandoff');
-	class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand(BattleData.m_strMapCommand);
+	`log("loading the host's mission as a watcher:" @ MapCommand,, 'CoopHandoff');
+	Map = Mid(MapCommand, InStr(MapCommand, " ") + 1);
+	Map = InStr(Map, "?") != INDEX_NONE ? Left(Map, InStr(Map, "?")) : Map;
+	class'CoopMissionLoading'.default.AckedAt = 0;    // the load command came: CheckLoadOverdue has nothing to retry
+	class'CoopMissionLoading'.static.TripStarted(Map);
+	class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand(MapCommand);
 }
 
 // Moved here from the test harness (first found there, 2026-11-12):

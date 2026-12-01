@@ -1,0 +1,3 @@
+# copied from lab run 20261201-153237-test_mission_map_missing-dl7_w5f0/Launch-B.log: the lines matching /loading the host's mission as a watcher|mission loading: the mission map did not load/
+[0057.18] CoopHandoff: loading the host's mission as a watcher: open Plot_CoopMissingMap?game=XComGame.XComTacticalGame
+[0060.07] CoopLoading: mission loading: the mission map did not load: the game stayed on XPACK_Shell_Intro.

@@ -653,7 +653,8 @@ static function ShowNote(int Kind, int Slot)
 	}
 }
 
-// Guest: its ruleset watches the mission it loaded (CoopTacticalRuleset.PerformingReplay).
+// Guest: its ruleset watches the mission it loaded (CoopTacticalRuleset.PerformingReplay). The host answers with the
+// turn in progress (CoopTurnBanner.SendRunningTurn).
 static function SendWatching()
 {
 	local array<byte> Params;
@@ -678,6 +679,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			Arrays();
 			default.Watching[Slot] = 1;
 			`log("player" @ Slot @ "watches the mission",, 'CoopDropWait');
+			class'CoopTurnBanner'.static.SendRunningTurn(Slot);
 		}
 	}
 	else if (Command == "CoopDropNote")

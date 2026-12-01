@@ -284,6 +284,11 @@ function PollWait()
 		CloseChosenReveal();
 		bMet = IsMyXComTurn();
 	}
+	else if (WaitKind == 'Watching')
+	{
+		bMet = class'CoopSession'.static.InTactical() && `TACTICALRULES.IsInState('PerformingReplay')
+			&& XComTacticalGRI(WorldInfo.GRI).ReplayMgr.IsInState('PlayingReplay');
+	}
 	else if (WaitKind == 'Turn')
 	{
 		CloseChosenReveal();
@@ -370,6 +375,13 @@ function PollWait()
 	else if (WaitKind == 'Line')
 	{
 		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) != INDEX_NONE;
+	}
+	else if (WaitKind == 'Loading')
+	{
+		bMet = class'CoopMissionLoading'.default.bActive && InStr(Locs(class'CoopMissionLoading'.static.Title()
+			@ "/" @ class'CoopMissionLoading'.static.StepText(class'CoopMissionLoading'.default.Step)
+			@ "/" @ class'CoopMissionLoading'.static.NoAnswerLine() @ "/" @ class'CoopMissionLoading'.static.Hint()
+			@ "/" @ class'CoopMissionLoading'.static.StopLabel()), Locs(WaitText)) != INDEX_NONE;
 	}
 	else if (WaitKind == 'Toast')
 	{
@@ -573,6 +585,12 @@ function RunHarnessCommand(string Cmd)
 		StartWait('MyTurn', 0);
 		WaitLeft = 600.0f;
 	}
+	else if (Cmd ~= "waitwatching")
+	{
+		// this copy watches another machine's turn on a mission map (CoopTacticalRuleset: "watching from frame")
+		StartWait('Watching', 0);
+		WaitLeft = 600.0f;
+	}
 	else if (Left(Cmd, 9) ~= "waitturn ")
 	{
 		// "@waitturn 3": one of this copy's XCom groups has begun its turn in XCom turn 3 or later. The game passes
@@ -736,11 +754,25 @@ function RunHarnessCommand(string Cmd)
 		class'CoopTacticalNet'.default.TestAckHoldSeconds = int(Mid(Cmd, 8));
 		`log("holdack" @ class'CoopTacticalNet'.default.TestAckHoldSeconds,, 'CoopHarness');
 	}
+	else if (Cmd ~= "missingmap")
+	{
+		// the next mission this guest loads as a watcher names a map the game does not have
+		// (CoopTacticalNet.bTestMissingMap): a trip to the mission map that fails
+		class'CoopTacticalNet'.default.bTestMissingMap = true;
+		`log("missingmap: the next mission map is one the game does not have",, 'CoopHarness');
+	}
 	else if (Left(Cmd, 9) ~= "waitline ")
 	{
 		// the status line (CoopStatusLine) contains this text (any case)
 		WaitText = Mid(Cmd, 9);
 		StartWait('Line', 0);
+	}
+	else if (Left(Cmd, 12) ~= "waitloading ")
+	{
+		// the loading screen (CoopMissionLoading: its title, step, problem line, hint or button) contains this text
+		// (any case)
+		WaitText = Mid(Cmd, 12);
+		StartWait('Loading', 0);
 	}
 	else if (Left(Cmd, 10) ~= "waittoast ")
 	{
