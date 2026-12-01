@@ -540,7 +540,7 @@ def test_guestrestart_displaced(play):
     # main menu and joins again, asks for slot 2 (the slot it got) and gets slot 1 back, and keeps it for a mission (the
     # host wins it on its first turn) and the return to the Avenger.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@waitguests 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@waitloaded 2",
               "1|@waitguests 0", "1|@waitguests 1"] + SQUAD
              + ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
                 "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",
