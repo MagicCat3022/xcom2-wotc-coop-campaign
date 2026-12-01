@@ -108,7 +108,7 @@ def test_loadscreen(play):
 
 
 TAGGED = re.compile(r"load screen: tagged (save_[^:\r\n]+): [^\r\n]*\| CO-OP . with ([^\r\n]+?) . Geoscape \|")
-PICKED = re.compile(r"loadscreen pick entry=0 id=\d+ file=([^\r\n]+)")
+PICKED = re.compile(r"loadscreen pick entry=\d+ id=\d+ file=([^\r\n]+)")
 GUEST_NAME = re.compile(r"CoopRoster: name of player 1: ([^\r\n]+)")
 SAVED = re.compile(r"save done slot=\d+ ok=true file=([^\r\n]+)")
 
@@ -118,8 +118,9 @@ def test_coopsave_tag(play):
     # co-op), clicks Host co-op (a dialog shows the address guests join at, @shot, and the host closes it), B joins,
     # and the host saves (2). It loads save 1 again (no co-op) and saves (3), loads save 2 (co-op; its server stays
     # open through the loads) and saves (4), then quits. Started again, the host opens the Load screen from the main
-    # menu: saves 2 and 4 carry the tag with B's player name, 1 and 3 none (@shot). The host loads save 4 from there
-    # and hosts again on the port set by @port; B rejoins.
+    # menu: saves 2 and 4 carry the tag with B's player name, 1 and 3 none (@shot). The host clicks save 4 there (the
+    # four saves share a minute, and the screen lists same-minute saves in any order) and hosts again on the port set
+    # by @port; B rejoins.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
               "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@loadsaved 1",
@@ -127,8 +128,8 @@ def test_coopsave_tag(play):
               "1|@quit"],
         "B": GUEST + ["1|@waitfp 900", "1|@histinfo"],
     }, restart={
-        "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick", "1|@waitstrategy", "1|@histinfo",
-              "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
+        "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick {saved}", "1|@waitstrategy",
+              "1|@histinfo", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {result.shots}")
     saves = [f.strip() for f in SAVED.findall(result.logs.get("A1", ""))]
