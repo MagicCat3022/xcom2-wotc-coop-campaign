@@ -19,7 +19,7 @@ pythonpath = ["."]
 markers = [
     "long: runs for hours; deselected by default, selected with -m long",
     "reference: a single-player run of what a co-op test compares against; deselected by default, selected with -m reference",
-    "guide: takes the screenshots of the player's guide (docs/guide); deselected by default, selected with -m guide",
+    "guide: takes the screenshots of the player's guide (docs/guide) and the README's GIFs (docs/media); deselected by default, selected with -m guide",
 ]
 # two workers, one per pair of copies; worksteal hands a free worker the waiting tests of the busy one, so tests of very
 # different lengths keep both busy. The lab's first-come queue orders the leases across the workers.

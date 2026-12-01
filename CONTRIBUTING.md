@@ -239,13 +239,15 @@ uv run pytest -k facility           # one scenario
 uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
 uv run pytest -m guide -n 0         # the screenshots of the player's guide (docs/guide), two copies on normal graphics
+uv run pytest -m guide -n 0 tests/test_clips.py  # the README's GIFs (docs/media/*.gif); needs ffmpeg on PATH
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
 - The default suite leaves out three marks: `long` (`test_soak40`, the late-game runs), `reference` (a single-player
   run of what a co-op test compares against, such as `test_interrupt[solo]`) and `guide` (`tests/test_guide.py`, the
   runs that take the player's guide's screenshots on the game's Medium graphics preset; each run writes its
-  labelled shots to `<run>\guide\<label>.png`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
+  labelled shots to `<run>\guide\<label>.png`; `tests/test_clips.py` films the README's GIFs with `@film` and writes
+  each to `<run>\clips\<label>.gif`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
   scenarios; a worker with no tests left takes the waiting tests of a busy one (`--dist worksteal`), so a long run
   holds up no queue of short ones.
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
