@@ -845,10 +845,8 @@ static function MoveUnit(string Spec, int Tiles)
 {
 	local XComGameState_Unit Unit;
 	local XGUnit Vis;
-	local array<TTile> All, Path;
-	local TTile From, Best, T;
-	local int Score, BestScore;
-	local bool bFound;
+	local array<TTile> Path;
+	local int Pathable;
 
 	Unit = FindUnit(Spec);
 	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
@@ -857,6 +855,19 @@ static function MoveUnit(string Spec, int Tiles)
 		`log("move failed: unit=" $ Spec $ "/" $ (Unit != none) @ "visualizer=" $ (Vis != none),, 'CoopContent');
 		return;
 	}
+	Pathable = PathOfLength(Unit, Vis, Tiles, Path);
+	SubmitMove(Unit, Vis, Path, Pathable);
+}
+
+// Path: a path of the unit to a reachable tile about Tiles tiles away (empty when it can reach none). Returns the count of
+// reachable tiles.
+static function int PathOfLength(XComGameState_Unit Unit, XGUnit Vis, int Tiles, out array<TTile> Path)
+{
+	local array<TTile> All;
+	local TTile From, Best, T;
+	local int Score, BestScore;
+	local bool bFound;
+
 	From = Unit.TileLocation;
 	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
 	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
@@ -875,7 +886,7 @@ static function MoveUnit(string Spec, int Tiles)
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
 	}
-	SubmitMove(Unit, Vis, Path, All.Length);
+	return All.Length;
 }
 
 static function Shoot(string Spec)

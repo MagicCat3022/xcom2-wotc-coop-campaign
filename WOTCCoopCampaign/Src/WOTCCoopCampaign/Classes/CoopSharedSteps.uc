@@ -1,9 +1,10 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSharedSteps.uc
 //  PURPOSE: Harness commands for shared turns (tests/test_shared.py, CoopSharedTurn): the turn mode a host launches
-//           with, the token's request, the End Turn of a shared turn, and a look at another player's soldier through
-//           the HUD's targeting. The waits @waitshared and @waittoken hold the harness's step list
-//           (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines use the 'CoopShared' tag.
+//           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, and a look
+//           at another player's soldier through the HUD's targeting. The waits @waitshared and @waittoken hold the
+//           harness's step list (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines use the
+//           'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -69,6 +70,12 @@ static function bool Run(string Cmd)
 		// then confirms the shot as the HUD's fire button does
 		EnsureSpawned().StartLook(Parts[1], Parts.Length > 2 && Parts[2] ~= "confirm");
 	}
+	else if (Parts[0] ~= "clickmove" && Parts.Length > 2)
+	{
+		// "@clickmove SPEC N": move that soldier about N tiles as a click on a tile does in a shared turn
+		// (CoopTacticalController.PerformPath), then tell whether the gate kept the move and the soldier counts as moving
+		ClickMove(Parts[1], int(Parts[2]));
+	}
 	else
 	{
 		return false;
@@ -97,6 +104,32 @@ static function CoopTacticalRuleset Rules()
 static function string WhereRules()
 {
 	return (Rules() != none) ? Rules().WhereWaiting() : "none";
+}
+
+static function ClickMove(string Spec, int Tiles)
+{
+	local XComGameState_Unit Unit;
+	local XGUnit Vis;
+	local CoopTacticalController TC;
+	local array<TTile> Path;
+	local bool bResult;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
+	TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	if (Vis != none)
+	{
+		class'CoopContentTests'.static.PathOfLength(Unit, Vis, Tiles, Path);
+	}
+	if (TC == none || Rules() == none || Path.Length < 2)
+	{
+		`log("clickmove failed: unit=" $ Spec $ "/" $ (Vis != none) @ "path=" $ Path.Length,, 'CoopShared');
+		return;
+	}
+	bResult = TC.SharedMove(Vis, Path, true);
+	`log("clickmove unit=" $ Unit.ObjectID @ "returned=" $ class'CoopHarness'.static.BoolStr(bResult)
+		@ "kept=" $ class'CoopHarness'.static.BoolStr(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == Unit.ObjectID)
+		@ "moving=" $ class'CoopHarness'.static.BoolStr(Vis.m_bIsMoving),, 'CoopShared');
 }
 
 function StartWait(name Kind, float Seconds)

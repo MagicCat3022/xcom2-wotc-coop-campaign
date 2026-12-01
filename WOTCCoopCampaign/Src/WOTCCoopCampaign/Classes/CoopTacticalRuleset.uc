@@ -61,6 +61,7 @@ var int LeaseSlot, LeaseEpoch;         // host, TurnPhase_CoopLeaseOut: the gues
 var int SubmitDepth;                   // submissions running inside one another (the gate looks only at the outermost)
 var XComGameStateContext_Ability PendingContext;   // shared turns: the action this machine's player confirmed without the token
 var bool bPendingLatent;               // it came through LatentSubmitGameStateContext
+var int GateStops;                     // shared turns: submissions the gate kept or refused (CoopTacticalController.SharedMove)
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence. With shared turns: this
 // machine holds the token.
@@ -191,7 +192,12 @@ function bool SharedGate(XComGameStateContext Context, optional bool bLatent)
 	{
 		return true;
 	}
-	return class'CoopSharedTurn'.static.MayCommit(AbilityContext, Unit, self, bLatent);
+	if (class'CoopSharedTurn'.static.MayCommit(AbilityContext, Unit, self, bLatent))
+	{
+		return true;
+	}
+	GateStops++;
+	return false;
 }
 
 static function bool IsPlayerInput(X2AbilityTemplate Template)

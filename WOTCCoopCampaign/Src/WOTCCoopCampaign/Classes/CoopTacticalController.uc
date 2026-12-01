@@ -204,6 +204,45 @@ function EndSharedTurn()
 	bEndingShared = false;
 }
 
+// Shared turns: the gate may keep a move for later or refuse it (CoopSharedTurn.MayCommit). Only a move that runs marks
+// its soldier as moving, because only the move's visualization (X2Action_MoveEnd) clears the mark: a kept or refused
+// move that set it would lock the soldier. Same as the base otherwise.
+simulated function bool PerformPath(XGUnit kUnit, optional bool bUserCreated = false)
+{
+	if (!class'CoopTactical'.static.SharedTurns() || CoopTacticalRuleset(`TACTICALRULES) == none)
+	{
+		return super.PerformPath(kUnit, bUserCreated);
+	}
+	if (kUnit.m_bIsMoving || (`TUTORIAL != none && !`TUTORIAL.IsInState('WaitForPlayerInput')) || m_kPathingPawn.PathTiles.Length <= 1)
+	{
+		return false;
+	}
+	return SharedMove(kUnit, m_kPathingPawn.PathTiles, bUserCreated);
+}
+
+// A shared turn's move of kUnit along Path (PerformPath; the harness's @clickmove). False when the gate refused it; a
+// kept move counts as confirmed.
+function bool SharedMove(XGUnit kUnit, array<TTile> Path, bool bUserCreated)
+{
+	local CoopTacticalRuleset R;
+	local int Stops;
+
+	R = CoopTacticalRuleset(`TACTICALRULES);
+	Stops = R.GateStops;
+	GameStateMoveUnitSingle(kUnit, Path, bUserCreated, LatentSubmitGameStateContextCallback);
+	if (R.GateStops != Stops && !(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == kUnit.ObjectID))
+	{
+		return false;
+	}
+	m_kPathingPawn.ClearAllWaypoints();
+	m_kPathingPawn.ShowConfirmPuckAndHide();
+	if (R.GateStops == Stops)
+	{
+		kUnit.m_bIsMoving = true;
+	}
+	return true;
+}
+
 // The unit is the one the mouse points at (the HUD's pick, which a click on a soldier selects).
 simulated function bool UnderMouse(XComGameState_Unit Unit)
 {
