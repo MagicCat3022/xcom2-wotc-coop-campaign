@@ -7,6 +7,8 @@ watcher. At mission start the XCom group splits by owner, so a round runs host g
 """
 import re
 
+import pytest
+
 from coopkit.runner import Scenario
 from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST, shot_problems
 
@@ -283,6 +285,40 @@ def test_mission_map_missing(play):
            ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission map did not load: the game stayed on",
              r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting"], []),
            ([], ["shot: shown CoopLoadingScreen"])]))
+
+
+# the guest's lines when its trip to the mission map arrived (CoopTacticalRuleset) and when its load ended there
+ARRIVED = "entering the mission as a watcher"
+LOAD_ENDED = "mission loading: end (the mission map shows)"
+# the guest's line when the host left, by how it left
+CUT = {"quit": "guest: lost the host", "return": "the host is going back to the Avenger"}
+
+
+@pytest.mark.parametrize("how", ["quit", "return"])
+def test_mission_load_cut(play, how):
+    # The guest's trip to the mission map arrives, and the guest leaves that map before its load ends: 2-3 s after
+    # the guest rejoined the host for the mission, quit: the host's game closes (@quit), and the guest goes to the
+    # main menu to wait for the host ("the host left"); return: the host ends the mission (EndBattle), and the guest
+    # goes back to the Avenger through the main menu. On the main menu the guest's loading screen does not say that
+    # the mission map did not load (CoopMissionLoading.CheckTrip): the trip ended on the mission map.
+    quits = how == "quit"
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH
+        + (["1|@waitjoins 2", "1|@histinfo", "1|@quit"] if quits
+           else ["1|@waitjoins 2", "3|EndBattle true", "1|@waitpostmission", "1|@waitguests 1", "1|@sendfp",
+                 "1|@histinfo"]),
+        "B": GUEST + (["1|@waitloading the host left", "15|@netinfo"] if quits
+                      else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
+                            "1|@histinfo"]),
+    }, apart=("B",) if quits else (), timeout=900 if quits else 1200))
+    b = result.logs.get("B", "")
+    arrived = b.find(ARRIVED)
+    cut = b.find(CUT[how], arrived) if arrived >= 0 else -1
+    result.check({
+        "B": ["mission loading: begin (the host left)" if quits else "mission loading: begin (back to the Avenger)"],
+    }, forbid={"B": [MAP_FAILED]},
+       also=[] if cut >= 0 and LOAD_ENDED not in b[arrived:cut] else
+       [f"B: no {CUT[how]!r} between {ARRIVED!r} and {LOAD_ENDED!r}: the host did not leave during the guest's load"])
 
 
 def test_geolaunch(play):

@@ -248,13 +248,19 @@ static function TripStarted(string Map)
 
 // Show, every frame: the trip failed when this machine is on another map than the trip's, either the one it left from
 // TRIP_SECONDS after the load command (the engine travels at its next tick) or a newer one (its clock started again).
+// The trip ends on the first frame on its map: the guest can leave that map before its load ends (the host left, or
+// went back to the Avenger), and the main menu it goes to then is no failed trip.
 static function CheckTrip()
 {
 	local WorldInfo World;
 
 	World = class'WorldInfo'.static.GetWorldInfo();
-	if (!default.bActive || default.TripMap == "" || default.TripFailure != "" || World.GetMapName() ~= default.TripMap
-		|| class'CoopSession'.static.InTactical())
+	if (default.TripMap != "" && World.GetMapName() ~= default.TripMap)
+	{
+		default.TripMap = "";
+		return;
+	}
+	if (!default.bActive || default.TripMap == "" || default.TripFailure != "" || class'CoopSession'.static.InTactical())
 	{
 		return;
 	}
