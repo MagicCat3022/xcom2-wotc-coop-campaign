@@ -14,40 +14,6 @@ function OnClosed(int ConnectionIdx)
 	ClosedIdx.AddItem(ConnectionIdx);
 }
 
-// The engine accepts a connection; a game with join nonce Nonce logs in on it and sends its nonce as a sync point
-// (Nonce 0: nothing comes in on it).
-function Connect(CoopJoin Join, int Nonce)
-{
-	local XComGameStateNetworkManager NetMgr;
-	local int Idx;
-
-	NetMgr = `XCOMNETMANAGER;
-	Idx = NetMgr.Connections.Length;
-	NetMgr.Connections.Add(1);
-	Join.OnAcceptedConnection(Idx);
-	if (Nonce != 0)
-	{
-		NetMgr.Connections[Idx].ConnectedPlayerName = "Meowster's Kitten :3";
-		NetMgr.ReceiveSyncPoint(Idx, IntParam(Nonce));
-	}
-}
-
-// The engine closes connection Idx: the connection delegates, then its entry leaves the list.
-function EngineCloses(int Idx)
-{
-	local XComGameStateNetworkManager NetMgr;
-	local delegate<XComGameStateNetworkManager.OnNotifyConnectionClosed> Closed;
-	local int i;
-
-	NetMgr = `XCOMNETMANAGER;
-	for (i = 0; i < NetMgr.NotifyConnectionClosedDelegates.Length; i++)
-	{
-		Closed = NetMgr.NotifyConnectionClosedDelegates[i];
-		Closed(Idx);
-	}
-	NetMgr.Connections.Remove(Idx, 1);
-}
-
 function Run()
 {
 	local XComGameStateNetworkManager NetMgr;

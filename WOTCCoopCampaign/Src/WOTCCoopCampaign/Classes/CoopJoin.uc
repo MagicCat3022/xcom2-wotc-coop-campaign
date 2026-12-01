@@ -216,7 +216,8 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 
 // Host: a hello that claims a slot a connected guest holds. That guest may be the claimant's old game, which hangs or
 // died before the host noticed: a game that restarts and joins again. The claimant gets no slot and no history until
-// the roll call ends (RollCallEnded). A roll call already running decides too.
+// the roll call ends (RollCallEnded), and none when its connection closes first (OnConnectionClosed). A roll call
+// already running decides too.
 static function WaitForRollCall(int Nonce, int Want)
 {
 	default.WaitNonces.AddItem(Nonce);
@@ -332,7 +333,7 @@ static function int MyNonce()
 
 function OnConnectionClosed(int ConnectionIdx)
 {
-	local int OldSlot;
+	local int OldSlot, Wait;
 
 	if (class'CoopRole'.static.IsGuest() || class'CoopRole'.default.AssignedSlot > 0)
 	{
@@ -347,6 +348,18 @@ function OnConnectionClosed(int ConnectionIdx)
 	if (class'CoopRole'.static.IsStranger(ConnectionIdx))
 	{
 		`log("a connection that never logged in closed (connection" @ ConnectionIdx $ "): no player left",, 'CoopJoin');
+		return;
+	}
+	// a guest whose hello waits for a roll call has no slot, so no player left, and its hello gets no answer; the entry
+	// holds the nonce it sent as a sync point with that hello
+	Wait = default.WaitNonces.Find(`XCOMNETMANAGER.Connections[ConnectionIdx].CurrentSyncPoint);
+	if (Wait != INDEX_NONE)
+	{
+		`log("a guest that waited for roll call" @ class'CoopRole'.default.RollToken @ "left (connection" @ ConnectionIdx $ "): no slot for it",, 'CoopJoin');
+		default.WaitNonces.Remove(Wait, 1);
+		default.WaitWants.Remove(Wait, 1);
+		default.WaitMods.Remove(Wait, 1);
+		default.WaitDiffs.Remove(Wait, 1);
 		return;
 	}
 	default.ClosedCount++;
