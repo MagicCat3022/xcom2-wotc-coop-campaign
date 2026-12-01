@@ -205,11 +205,12 @@ function ExpectText(string What, string Actual, string Part)
 // The toasts queued since the test cleared CoopRoster.Toasts, joined with " | "
 static function string Toasts()
 {
-	local string Out, Text;
+	local string Out;
+	local int i;
 
-	foreach class'CoopRoster'.default.Toasts(Text)
+	for (i = 0; i < class'CoopRoster'.default.Toasts.Length; i++)
 	{
-		Out $= (Out == "" ? "" : " | ") $ Text;
+		Out $= (Out == "" ? "" : " | ") $ class'CoopRoster'.default.Toasts[i].Text;
 	}
 	return Out;
 }
@@ -219,7 +220,7 @@ function ExpectStr(string What, string Actual, string Expected)
 	Expect(Actual == Expected, What $ ": \"" $ Actual $ "\", expected \"" $ Expected $ "\"");
 }
 
-// The labels of the Join co-op screen's host buttons, in order, joined with " / "
+// The labels of the JOIN CO-OP screen's host buttons, in order, joined with " / "
 static function string HostLabels(array<CoopGuestMemory.RecentHost> Hosts)
 {
 	local string Out;

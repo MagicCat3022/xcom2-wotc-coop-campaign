@@ -3,7 +3,9 @@
 //  PURPOSE: Harness commands for game content that changes who controls a unit (mind control,
 //           enemies of other teams). Run on the machine whose turn it is, like a player's action.
 //           Unit specs: alien | lost | xcom | template:NAME | mc / mcxcom / mcalien (a mind-controlled unit, on any or
-//           that side) | owner:N (a soldier of slot N on the XCom side) | ownerany:N (any side) | unit:ID. Result lines use the 'CoopContent' tag.
+//           that side) | owner:N (a soldier of slot N on the XCom side) | ownerany:N (any side) | unit:ID |
+//           offscreen:SPEC (of the units matching SPEC that this machine's camera does not show, the one farthest from
+//           the camera). Result lines use the 'CoopContent' tag.
 //           Also @growhistory, a campaign history of a given size.
 //---------------------------------------------------------------------------------------
 class CoopContentTests extends Object;
@@ -190,6 +192,11 @@ static function bool Run(string Cmd)
 		`CAMERASTACK.AddCamera(LookAt);
 		`log("lookevac at=" $ TileStr(Zone.CenterLocation),, 'CoopContent');
 	}
+	else if (Left(Cmd, 7) ~= "lookat ")
+	{
+		// "@lookat SPEC": the camera looks at the tile of the first unit matching SPEC for 6 s (for a @shot)
+		LookAtUnit(Mid(Cmd, 7));
+	}
 	else if (Left(Cmd, 7) ~= "pingat ")
 	{
 		// "@pingat SPEC": the ping of Alt + left click (CoopTacticalController.CoopPing) on the tile of the first unit
@@ -351,9 +358,27 @@ static function bool UnitMatches(XComGameState_Unit Unit, string Spec)
 
 static function XComGameState_Unit FindUnit(string Spec)
 {
-	local XComGameState_Unit Unit, Newest;
+	local XComGameState_Unit Unit, Newest, Farthest;
 	local string Inner;
+	local vector Eye, Spot;
+	local rotator EyeRotation;
+	local Vector2D ScreenCoords;
 
+	if (Left(Spec, 10) ~= "offscreen:")
+	{
+		Inner = Mid(Spec, 10);
+		class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().GetPlayerViewPoint(Eye, EyeRotation);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			Spot = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
+			if (UnitMatches(Unit, Inner) && !class'UIUtilities'.static.IsOnScreen(Spot, ScreenCoords) && (Farthest == none
+				|| VSize2D(Spot - Eye) > VSize2D(`XWORLD.GetPositionFromTileCoordinates(Farthest.TileLocation) - Eye)))
+			{
+				Farthest = Unit;
+			}
+		}
+		return Farthest;
+	}
 	// "newest:TEMPLATE": the living unit of that template with the highest ObjectID, i.e. the one dropped last
 	// (the same unit on every machine; "template:" finds the first, which may be a pod's far away). "newest:SPEC" with
 	// a spec that has its own prefix ("newest:owner:1"): the matching unit with the highest ObjectID.
@@ -1068,7 +1093,11 @@ static function GoToObjective(string Spec)
 // for each shown one ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
 // ("shot: drawn CoopStatusText on UIFinalShell: ..."), the dialog a dialog box shows (DialogTitle, DialogText), each
 // map ping's label on screen ("shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob": a world message the manager
-// keeps active and shown) and the mission HUD's own parts drawn (LogDrawnTacticalHUD).
+// keeps active and shown), the rest of each ping's mark (CoopPingMark): whether its tile is on screen ("shot: ping
+// spot on screen=true: Ping: Bob"), its marker if the renderer drew it in the last 0.3 s ("shot: drawn
+// CoopPingMarker on the map: Ping: Bob") and each arrow of the mission HUD's shown arrows that points at a mark
+// ("shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob") or at an actor gone since ("...: (no target)"), and
+// the mission HUD's own parts drawn (LogDrawnTacticalHUD).
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
@@ -1077,6 +1106,10 @@ static function LogDrawn()
 	local UIButton B;
 	local TDialogueBoxData Dialog;
 	local UIWorldMessageMgr Mgr;
+	local CoopPingMark Mark;
+	local UISpecialMissionHUD_Arrows Arrows;
+	local UISpecialMissionHUD_Arrows.T3DArrow Arrow;
+	local Vector2D ScreenCoords;
 	local string Line, Text;
 	local int i;
 
@@ -1126,6 +1159,31 @@ static function LogDrawn()
 			if (Left(Mgr.m_arrMsgs[i].m_sId, 8) == "CoopPing" && Mgr.m_arrMsgs[i].m_bVisible)
 			{
 				LogText('CoopPing', Mgr, Mgr.m_arrMsgs[i].m_txtMsg);
+			}
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().DynamicActors(class'CoopPingMark', Mark)
+	{
+		`log("shot: ping spot on screen=" $ class'CoopHarness'.static.BoolStr(class'UIUtilities'.static.IsOnScreen(Mark.Location,
+			ScreenCoords)) $ ":" @ Mark.Text,, 'CoopContent');
+		if (Mark.Marker.StaticMesh != none && Mark.WorldInfo.TimeSeconds - Mark.Marker.LastRenderTime < 0.3f)
+		{
+			`log("shot: drawn CoopPingMarker on the map:" @ Mark.Text,, 'CoopContent');
+		}
+	}
+	Arrows = class'CoopPingMark'.static.HUDArrows();
+	if (Arrows != none && Drawn(Arrows))
+	{
+		foreach Arrows.arr3DArrows(Arrow)
+		{
+			Mark = CoopPingMark(Arrow.kActor);
+			if (Mark != none)
+			{
+				LogText('CoopPingArrow', Arrows.Screen, Mark.Text);
+			}
+			else if (Arrow.kActor == none && IsZero(Arrow.loc))
+			{
+				LogText('CoopPingArrow', Arrows.Screen, "(no target)");
 			}
 		}
 	}
@@ -1252,12 +1310,15 @@ static function LogDrawnSelection()
 
 // What a screenshot shows of a facility room's own parts, which UIFacility hides when the room loses the focus: the
 // Avenger HUD's room header (FacilityHeader: "shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / LABORATORY"),
-// and the room's staff slots (StaffSlots: their title and count) and Upgrade button (UpgradeButton: its label).
+// and the room's staff slots (StaffSlots: their title and count) and Upgrade button (UpgradeButton: its label). And
+// the Avenger's cap, the roof the post-mission cinematic shows over the rooms (XGBase.SetAvengerCapVisibility): while
+// it is visible the side view has no room interiors (AvengerCap: "shot: drawn AvengerCap on UIAvengerHUD: visible").
 static function LogDrawnRoom()
 {
 	local XComHQPresentationLayer HQPres;
 	local UIX2ScreenHeader Header;
 	local UIFacility Room;
+	local XGBase Base;
 
 	HQPres = XComHQPresentationLayer(XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres);
 	if (HQPres == none)
@@ -1279,6 +1340,11 @@ static function LogDrawnRoom()
 		{
 			LogText('UpgradeButton', Room, PlainText(Room.UpgradeButton.Text));
 		}
+	}
+	Base = (`GAME != none && `GAME.GetGeoscape() != none) ? `GAME.GetGeoscape().m_kBase : none;
+	if (Base != none && Base.AvengerCap_Level != none && Base.AvengerCap_Level.bIsVisible && HQPres.m_kAvengerHUD != none)
+	{
+		LogText('AvengerCap', HQPres.m_kAvengerHUD, "visible");
 	}
 }
 
@@ -1360,6 +1426,26 @@ static function PingAt(string Spec)
 	}
 	`log("pingat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
 	class'CoopPing'.static.SendPing(`XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation));
+}
+
+// "@lookat SPEC"
+static function LookAtUnit(string Spec)
+{
+	local XComGameState_Unit Unit;
+	local X2Camera_LookAtLocationTimed LookAt;
+
+	Unit = FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("lookat" @ Spec @ "failed: no unit",, 'CoopContent');
+		return;
+	}
+	LookAt = new class'X2Camera_LookAtLocationTimed';
+	LookAt.LookAtDuration = 6.0f;
+	LookAt.UseTether = false;
+	LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
+	`CAMERASTACK.AddCamera(LookAt);
+	`log("lookat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
 }
 
 // @shot's screenshot and its log lines

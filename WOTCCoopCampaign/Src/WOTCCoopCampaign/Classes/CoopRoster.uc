@@ -8,7 +8,9 @@
 //           reconnecting (not connected, but expected back: the connection is closed while a mission is built or
 //           on the way back to the Avenger), left (known, not connected, not expected). It sends the roster
 //           ("CoopRoster") when it changes and every 10 s. Every machine compares each roster with the last one
-//           and shows a toast for what changed.
+//           and shows a toast for what changed. While the mission waits for a player (the connection closed for the
+//           mission's build, or CoopDropWait), CoopDropWait's box and news tell where that player is: the roster gives
+//           no "is reconnecting" or "is back" toast for it.
 //           A plain Object; the state lives in class defaults (they survive map changes).
 //---------------------------------------------------------------------------------------
 class CoopRoster extends Object config(CoopCampaign);
@@ -25,12 +27,22 @@ const PS_RECONNECTING = 2;
 const PS_LEFT = 3;
 const PS_LOADING = 4;      // connected, loading a map (a mission, the Avenger): "CoopLoading" .. "CoopLoaded"
 
+// A toast waiting to be shown. Slot: the player whose state it tells (the connection toasts here, CoopDropWait's news of
+// a player's soldiers), -1 for the others.
+struct CoopToast
+{
+	var string Text;
+	var int Slot;
+	var bool bNews;    // CoopDropWait's news (PlayerNews)
+};
+
 var config bool bInited;
 var config array<string> PlayerNames;      // by slot
 var config array<int> PlayerStates;        // by slot (host: worked out; guest: from the host's roster)
+var config array<int> WaitedFor;           // by slot: 1 while the mission waits for that player (host: MissionWaitsFor; guest: from the host's roster)
 var config int SentAt;               // clock seconds of the last roster or name send
 var config string LastSent;          // the roster as last sent (host)
-var config array<string> Toasts;     // waiting to be shown (CoopHUDScreen takes them)
+var config array<CoopToast> Toasts;  // waiting to be shown (CoopHUDScreen takes them)
 var config array<int> JoinSeenAt;
 var config array<int> LoadingFlags;  // host, by slot: 1 while that guest loads a map
 var config array<int> LoadingSince;  // host, by slot: wall clock (CoopMissionLoading.ClockSeconds) at which that load started
@@ -39,6 +51,7 @@ var config int JoiningConnections;   // host: of those, how many have no guest t
 var config int HoldSince;            // host: clock seconds since merges are held for a loading guest (0 = not holding)    // host, by slot: when a new player first showed as connected (its toast waits for the name)
 var config int RefusedSlot;          // host: a guest refused for its mods whose name has not come yet (0 = none)
 var config int RefusedAt;            // clock seconds of that refusal
+var config string RefusedDiff;       // the guest's comparison in that refusal (CoopModCheck.Compare)
 var config string TestName;         // test harness (@playername): this copy's name in place of the game's; it outlives
                                      // map changes, which give the player's PlayerReplicationInfo the Steam name again
 
@@ -151,30 +164,80 @@ static function int StateOf(int Slot)
 	return PS_NONE;
 }
 
-static function Toast(string Text)
+static function Toast(string Text, optional int Slot = -1)
 {
-	default.Toasts.AddItem(Text);
+	local CoopToast Entry;
+
+	Entry.Text = Text;
+	Entry.Slot = Slot;
+	default.Toasts.AddItem(Entry);
 	`log("toast:" @ Text,, 'CoopRoster');
 }
 
-// Host: CoopJoin refused the guest in Slot because its mods differ. The toast names the guest. A new guest sends its
-// name once it has a slot, about a second after the refusal (lab run 2026-11-30), so the toast then waits for it.
-static function JoinRefused(int Slot)
+// CoopDropWait: news of the player in Slot and its soldiers (a drop, its return, a lost turn, the host plays them). It
+// is the latest word on that player: the player's toasts still waiting go, and it shows before every toast that is not
+// news, in place of the one on screen unless that one is another player's news (CoopHUDScreen.ShowNextToast).
+static function PlayerNews(int Slot, string Text)
+{
+	local CoopToast Entry;
+	local int i, At;
+
+	for (i = default.Toasts.Length - 1; i >= 0; i--)
+	{
+		if (default.Toasts[i].Slot == Slot)
+		{
+			default.Toasts.Remove(i, 1);
+		}
+	}
+	while (At < default.Toasts.Length && default.Toasts[At].bNews)
+	{
+		At++;
+	}
+	Entry.Text = Text;
+	Entry.Slot = Slot;
+	Entry.bNews = true;
+	default.Toasts.InsertItem(At, Entry);
+	`log("toast:" @ Text,, 'CoopRoster');
+}
+
+// Host: CoopJoin refused the guest in Slot because its mods differ (Diff: the guest's comparison). The toast names the
+// guest. A new guest sends its name once it has a slot, about a second after the refusal (lab run 2026-11-30), so the
+// toast then waits for it.
+static function JoinRefused(int Slot, string Diff)
 {
 	if (Slot < default.PlayerNames.Length && default.PlayerNames[Slot] != "")
 	{
-		Toast(DisplayName(Slot) $ "'s mods differ: join refused");
+		Toast(RefusalText(Slot, Diff));
 		return;
 	}
 	default.RefusedSlot = Slot;
 	default.RefusedAt = class'CoopMissionLoading'.static.ClockSeconds();
+	default.RefusedDiff = Diff;
+}
+
+// The host's refusal toast: "Ann's mods differ: join refused", and when Ann runs another build of this mod, both builds,
+// Ann's first: "... (co-op mod version 1a2b3c4d, yours 5e6f7a8b)".
+static function string RefusalText(int Slot, string Diff)
+{
+	local array<string> HostHas, GuestHas;
+	local string Text, HostBuild, GuestBuild;
+
+	Text = DisplayName(Slot) $ "'s mods differ: join refused";
+	class'CoopJoin'.static.SplitDiff(Diff, HostHas, GuestHas);
+	HostBuild = class'CoopJoin'.static.TakeBuild(HostHas);
+	GuestBuild = class'CoopJoin'.static.TakeBuild(GuestHas);
+	if (HostBuild != "" || GuestBuild != "")
+	{
+		Text @= "(co-op mod version" @ GuestBuild $ ", yours" @ HostBuild $ ")";
+	}
+	return Text;
 }
 
 // CoopLink.Tick, every second, on every machine once a session is on.
 static function Tick()
 {
 	local int Slot, Now;
-	local array<int> NewStates;
+	local array<int> NewStates, NewWaitedFor;
 
 	// a guest sends its name as soon as it has a slot, also on the main menu before the campaign arrives (it is not
 	// "co-op active" there): the host's join toast waits for it (avengerfeed 2026-11-19: "Player 2 joined as Player 2")
@@ -197,6 +260,7 @@ static function Tick()
 	}
 	// host
 	NewStates.Length = MAX_PLAYERS;
+	NewWaitedFor.Length = MAX_PLAYERS;
 	NewStates[0] = PS_CONNECTED;
 	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
 	{
@@ -216,8 +280,9 @@ static function Tick()
 		{
 			NewStates[Slot] = PS_LEFT;
 		}
+		NewWaitedFor[Slot] = MissionWaitsFor(Slot) ? 1 : 0;
 	}
-	Apply(NewStates);
+	Apply(NewStates, NewWaitedFor);
 	if (class'CoopSession'.static.IsConnected() && (Encode() != default.LastSent || Now - default.SentAt >= RESEND_SECONDS || Now < default.SentAt))
 	{
 		default.SentAt = Now;
@@ -243,20 +308,31 @@ static function bool ExpectedBack(int Slot)
 		|| (class'CoopLink'.default.bMissionRunning && !class'CoopLink'.default.bMissionHistorySent);
 }
 
-// New states for every slot: toasts for the changes, then keep them.
-static function Apply(array<int> NewStates)
+// Host: the mission waits for this guest: the connection is closed while the mission is built, or its soldiers wait for
+// it (CoopDropWait).
+static function bool MissionWaitsFor(int Slot)
+{
+	return class'CoopDropWait'.static.IsAwaited(Slot)
+		|| (class'CoopLink'.default.bReopenPending && class'CoopLink'.default.MissionSlots.Find(Slot) != INDEX_NONE);
+}
+
+// New states for every slot, and whether the mission waits for each player: toasts for the changes, then keep them.
+static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 {
 	local int Slot, OldState, NewState, Now;
+	local bool bWaitedFor;
 
 	Now = class'CoopMissionLoading'.static.ClockSeconds();
 	if (default.JoinSeenAt.Length < MAX_PLAYERS)
 	{
 		default.JoinSeenAt.Length = MAX_PLAYERS;
 	}
+	default.WaitedFor = NewWaitedFor;
 	for (Slot = 0; Slot < MAX_PLAYERS; Slot++)
 	{
 		OldState = StateOf(Slot);
 		NewState = NewStates[Slot];
+		bWaitedFor = Slot < NewWaitedFor.Length && NewWaitedFor[Slot] != 0;
 		if (OldState == NewState || Slot == MySlot())
 		{
 			continue;
@@ -283,28 +359,34 @@ static function Apply(array<int> NewStates)
 		{
 			if (OldState == PS_RECONNECTING || OldState == PS_LEFT)
 			{
-				Toast(DisplayName(Slot) @ "is back");
+				if (!bWaitedFor)
+				{
+					Toast(DisplayName(Slot) @ "is back", Slot);
+				}
 			}
 			else if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 			{
-				Toast("Connected to" @ DisplayName(Slot) $ "'s game");
+				Toast("Connected to" @ DisplayName(Slot) $ "'s game", Slot);
 			}
 			else if (default.PlayerNames[Slot] == "")
 			{
-				Toast("A player joined as" @ SlotLabel(Slot));
+				Toast("A player joined as" @ SlotLabel(Slot), Slot);
 			}
 			else
 			{
-				Toast(DisplayName(Slot) @ "joined as" @ SlotLabel(Slot));
+				Toast(DisplayName(Slot) @ "joined as" @ SlotLabel(Slot), Slot);
 			}
 		}
 		else if (NewState == PS_RECONNECTING)
 		{
-			Toast(DisplayName(Slot) @ "is reconnecting...");
+			if (!bWaitedFor)
+			{
+				Toast(DisplayName(Slot) @ "is reconnecting...", Slot);
+			}
 		}
 		else if (NewState == PS_LEFT && OldState != PS_NONE)
 		{
-			Toast(DisplayName(Slot) @ "left the game");
+			Toast(DisplayName(Slot) @ "left the game", Slot);
 		}
 		default.PlayerStates[Slot] = NewState;
 	}
@@ -346,7 +428,8 @@ static function SendName(int Slot, string PlayerText)
 	`XCOMNETMANAGER.SendRemoteCommand("CoopName", Params);
 }
 
-// "state:name" per slot, joined with '|' (names cannot hold '|': it is replaced).
+// "state:waited:name" per slot (waited: 1 while the mission waits for that player), joined with '|' (names cannot hold
+// '|': it is replaced).
 static function string Encode()
 {
 	local string S;
@@ -354,7 +437,8 @@ static function string Encode()
 
 	for (Slot = 0; Slot < MAX_PLAYERS; Slot++)
 	{
-		S $= (Slot == 0 ? "" : "|") $ StateOf(Slot) $ ":" $ Repl(default.PlayerNames[Slot], "|", "/");
+		S $= (Slot == 0 ? "" : "|") $ StateOf(Slot) $ ":" $ (Slot < default.WaitedFor.Length ? default.WaitedFor[Slot] : 0)
+			$ ":" $ Repl(default.PlayerNames[Slot], "|", "/");
 	}
 	return S;
 }
@@ -370,9 +454,9 @@ static function SendRoster()
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<string> Entries;
-	local array<int> NewStates;
+	local array<int> NewStates, NewWaitedFor;
 	local int Slot, Colon, Now;
-	local string PlayerText;
+	local string PlayerText, Rest;
 
 	// Guest: a batch of a history arrived (CoopHistoryPacer marks every batch), so the host is sending: the join
 	// watchdog (CoopLink.JoinNoHistorySeconds) counts from the newest batch, not from the slot. A transfer can take
@@ -422,7 +506,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			Now = class'CoopMissionLoading'.static.ClockSeconds();
 			if (Now - default.RefusedAt <= RESEND_SECONDS && Now >= default.RefusedAt)
 			{
-				Toast(DisplayName(Slot) $ "'s mods differ: join refused");
+				Toast(RefusalText(Slot, default.RefusedDiff));
 			}
 		}
 		return;
@@ -433,6 +517,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	ParseStringIntoArray(class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams), Entries, "|", false);
 	NewStates.Length = MAX_PLAYERS;
+	NewWaitedFor.Length = MAX_PLAYERS;
 	for (Slot = 0; Slot < MAX_PLAYERS && Slot < Entries.Length; Slot++)
 	{
 		Colon = InStr(Entries[Slot], ":");
@@ -441,9 +526,16 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			continue;
 		}
 		NewStates[Slot] = int(Left(Entries[Slot], Colon));
-		SetName(Slot, Mid(Entries[Slot], Colon + 1), true);
+		Rest = Mid(Entries[Slot], Colon + 1);
+		Colon = InStr(Rest, ":");
+		if (Colon < 0)
+		{
+			continue;
+		}
+		NewWaitedFor[Slot] = int(Left(Rest, Colon));
+		SetName(Slot, Mid(Rest, Colon + 1), true);
 	}
-	Apply(NewStates);
+	Apply(NewStates, NewWaitedFor);
 }
 
 // Host: a guest is about to load the Avenger with the campaign just sent (CoopTacticalNet, "CoopEnterAvenger"), or it

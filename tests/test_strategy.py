@@ -36,6 +36,8 @@ SCREEN_LOOKUP = re.compile(r"(?:^\[([\d.]+)\] ([^\r\n]*)\s+)?^\[([\d.]+)\] Scrip
 # the Avenger flies on the running clock of the player who started the flight
 FLYING = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"
 AVENGER_AUTOSAVE = "Avenger autosave: a guest's changes merged since the last autosave"
+# the guest's baton and its Control box: the box's lines in order with the baton's
+BOX_LINE = re.compile(r"^\[([\d.]+)\] CoopCampaign: (baton=mine|control box: )", re.M)
 
 
 def fp_parts(fp: str) -> tuple[str, dict[str, str]]:
@@ -60,6 +62,20 @@ def shot_problems(tag: str, log: str, want: list[tuple[list[str], list[str]]]) -
         found += [f"{tag}: shot {n}: no line matches: {line}" for line in lines if not re.search(line, shot)]
         found += [f"{tag}: shot {n} shows: {line}" for line in forbidden if line in shot]
     return found
+
+
+def box_problems(tag: str, text: str) -> list[str]:
+    """Each "baton=mine" line of a copy is followed by its Control box's next "control box:" line at the same log time:
+    the box changes with the baton (CoopBatonPanel.RefreshAll), not at its next poll half a second later."""
+    found, mine = [], None
+    for m in BOX_LINE.finditer(text):
+        if m[2] == "baton=mine":
+            mine = m[1]
+        elif mine is not None:
+            found += [] if m[1] == mine else [f"{tag}: baton=mine at {mine}, the Control box changed at {m[1]}"]
+            mine = None
+    found += [] if mine is None else [f"{tag}: baton=mine at {mine}, the Control box did not change"]
+    return found + ([] if "baton=mine" in text else [f"{tag}: no baton=mine line"])
 
 
 def test_baton_objects(play):
@@ -290,17 +306,19 @@ def test_client_save_menu(play):
 def test_panel_replies(play):
     # HUD panel button, the holder's prompt, Cancel in the wait dialog. A keeps research (an edit screen) open
     # from B's first request until well after B's Cancel and second ask, and says Yes meanwhile. Later B drops
-    # the baton locally and asks again: with two players nobody holds it, so the host takes it and grants it.
-    play(Scenario({
+    # the baton locally and asks again: with two players nobody holds it, so the host takes it and grants it. Each time
+    # B gets the baton, its Control box says so at once (box_problems).
+    result = play(Scenario({
         "A": BATON_RULES + HOST + ["2|@open research", "1|@waitprompt", "10|@batonanswer yes", "25|@hud",
                                    "40|@histinfo"],
         "B": BATON_RULES + GUEST + ["8|@open research", "3|@cancelwait", "3|@ask", "15|@panel", "30|@nobaton",
                                     "1|@ask", "3|@panel", "5|@histinfo"],
-    })).check({
+    }))
+    result.check({
         "A": ["baton prompt answered: hand it over", "baton request: nobody held it; the host takes it and grants it"],
         "B": ["waiting for baton cancelled, closing UIChooseResearch", "baton request: already sent",
               "baton request queued by partner", "baton=mine", "baton grant received epoch=2"],
-    })
+    }, also=box_problems("B", result.logs.get("B", "")))
 
 
 # three copies with the guest rules: A hosts for two guests and holds control, B joins as player 2 (slot 1) and C as

@@ -9,6 +9,6 @@ function Run()
 
 	JoinHost(List, "10.0.0.1", 1, "Ann", "2026-11-28");
 	class'CoopGuestMemory'.static.NoteSlot(List, "10.0.0.2", 7778, false, 1);
-	ExpectStr("the Join co-op screen's hosts", HostLabels(class'CoopGuestMemory'.static.Joined(List)),
+	ExpectStr("the JOIN CO-OP screen's hosts", HostLabels(class'CoopGuestMemory'.static.Joined(List)),
 		"Ann - 10.0.0.1:7778 - last joined 2026-11-28");
 }

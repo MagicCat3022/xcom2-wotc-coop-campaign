@@ -472,9 +472,9 @@ static function string StepText(int Which)
 		case STEP_BUILDING:
 			return "Reconnecting to the host";
 		case STEP_JOINING:
-			return "Rejoining the host and receiving the game";
+			return "Rejoining the host and receiving the campaign";
 		case STEP_LOADING:
-			return "Loading the game";
+			return "Loading the campaign";
 		}
 		return "";
 	}

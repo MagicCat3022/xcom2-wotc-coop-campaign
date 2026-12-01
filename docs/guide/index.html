@@ -119,14 +119,14 @@ at the top right of the Avenger. The campaign becomes a co-op campaign, and the 
 <p>The hosting dialog shows "Waiting for players" until somebody joins, then who joined. It has one line for each
 kind of address your friends can enter. <span class="ui">Copy same-network address</span> puts this PC's address on
 the clipboard and reads <span class="ui">Copied</span> for 2 seconds. When this PC's address is a Tailscale address,
-the button reads <span class="ui">Copy Tailscale address</span>. When the address may belong to a virtual adapter
-(WSL, Hyper-V), which friends cannot reach, the button reads <span class="ui">Copy address</span>.
+the button reads <span class="ui">Copy Tailscale address</span>. When the address belongs to a virtual adapter
+(WSL, Hyper-V), which friends cannot reach, the dialog does not show it: the <span class="ui">Same network</span>
+line asks for your Wi-Fi or Ethernet address, and <span class="ui">Copy address</span> is off.
 <span class="ui">Close</span> closes the dialog; the game keeps hosting. For one friend on Steam, see
 <a href="#steam">Steam invites</a>.</p>
 <figure>
   <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the buttons Copy address, Invite a Steam friend and Close">
-  <figcaption>The <span class="ui">Hosting co-op</span> dialog. On the test PC the same-network address belongs to
-  a virtual adapter, so its line also points to the Wi-Fi or Ethernet address.</figcaption>
+  <figcaption>The <span class="ui">Hosting co-op</span> dialog with the example address 192.168.1.20.</figcaption>
 </figure>
 <p>After <span class="ui">Close</span>, the button at the top right reads <span class="ui">Host address</span> and
 opens the dialog again. The <span class="ui">Players</span> button and the Control box show below it.</p>
@@ -179,8 +179,7 @@ through it, so the router needs no open port, and only your friends reach the ga
 <p>Each guest clicks <span class="ui">JOIN CO-OP</span> in the main menu, after <span class="ui">LOAD GAME</span>.</p>
 <figure>
   <img src="img/main-menu.png" width="1280" height="720" alt="The main menu with the JOIN CO-OP item after LOAD GAME">
-  <figcaption>The <span class="ui">JOIN CO-OP</span> item. The test PC shows the game's developer main menu, so its
-  menu has other items than yours.</figcaption>
+  <figcaption>The <span class="ui">JOIN CO-OP</span> item.</figcaption>
 </figure>
 
 <h3>Recent hosts</h3>
@@ -229,7 +228,7 @@ forward, or Tailscale. For a join over Steam, the line says that the host may ne
 <span class="ui">Co-op: no answer from the host</span> says what to check.</p>
 <figure>
   <img src="img/join-gaveup.png" width="1280" height="720" alt="The dialog Co-op: no answer from the host over the main menu">
-  <figcaption>The dialog after your game stops trying.</figcaption>
+  <figcaption>The dialog after your game stops trying. The test run stopped after 30 seconds.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> wait. Your game opens the Avenger by itself. A long campaign takes longer to arrive.
@@ -311,20 +310,20 @@ screen until the answer comes. <span class="ui">Cancel</span> closes the dialog 
 </figure>
 <p>The player with control sees <span class="ui">Hand over control?</span>.</p>
 <figure>
-  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control? with the buttons Keep it and Hand it over">
+  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control? with the buttons Keep control and Hand over control">
   <figcaption>The host's prompt.</figcaption>
 </figure>
 <div class="do">
-<p><b>What you do:</b> click <span class="ui">Hand it over</span> to give control, or <span class="ui">Keep it</span>
+<p><b>What you do:</b> click <span class="ui">Hand over control</span> to give control, or <span class="ui">Keep control</span>
 to keep it. While you have a screen open that changes the campaign, the hand-over waits until you close it.</p>
 </div>
-<p>The player who asked sees the answer. After <span class="ui">Keep it</span>, a toast says that the host kept
+<p>The player who asked sees the answer. After <span class="ui">Keep control</span>, a toast says that the host kept
 control, and the screen that asked closes.</p>
 <figure>
   <img src="img/baton-kept.png" width="1280" height="720" alt="The guest's Avenger with the toast: the host kept control">
   <figcaption>The host kept control.</figcaption>
 </figure>
-<p>After <span class="ui">Hand it over</span>, the asker's Control box reads, for example,
+<p>After <span class="ui">Hand over control</span>, the asker's Control box reads, for example,
 <span class="ui">Ann hands you control...</span> until control arrives. Then the toast
 <span class="ui">You have control</span> shows, and the box reads <span class="ui">Control: you</span>.</p>
 <figure>
@@ -524,7 +523,9 @@ stay hidden while you watch, and show your soldier again when your turn starts.<
 </figure>
 
 <h3>Pings</h3>
-<p>Alt + left click on a tile pings it. Every player sees the ping and its player for six seconds.</p>
+<p>Alt + left click on a tile pings it. For six seconds, every player sees a marker on the tile with a label that
+names the player, and an arrow at the edge of the screen points to the tile while it is off screen. Every player
+hears the game's waypoint sound when the ping shows. A player's next ping replaces their last one.</p>
 <figure>
   <img src="img/ping.png" width="1280" height="720" alt="A ping on the map labelled Ping: Ann">
   <figcaption>The host's ping.</figcaption>

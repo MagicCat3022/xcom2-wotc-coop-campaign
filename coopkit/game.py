@@ -27,6 +27,11 @@ from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 # UINarrativeMgr.FinishConversation0 hits a None AudioComponent, the conversation never ends, and the next
 # X2Action_PlayNarrative stalls the visualizer (the host's turn never comes). The desktop helper mutes each copy.
 ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
+# with Scenario.player_menu: the main menu players see. Steam starts the game with "-review -noRedScreens" (its launch
+# options for app 268500, Steam\appcache\appinfo.vdf); -review makes the main menu UIFinalShell, not the developer menu
+# (UIShell with its debug buttons: XComShellPresentationLayer.EnterMainMenu, XComEngine.bReviewFlagged). The lab keeps
+# the red screens: the harness closes them, and the runner reads their lines (runner.HANG).
+PLAYER_MENU_ARGS = ["-review"]
 # the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
 LAB_SIZE = (960, 540)
@@ -279,9 +284,10 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool) -> None:
     copy.log.unlink(missing_ok=True)
 
 
-def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphics: bool = False) -> subprocess.Popen:
+def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphics: bool = False,
+          player_menu: bool = False) -> subprocess.Popen:
     """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs.
-    normal_graphics: a NORMAL_SIZE window, else LAB_SIZE."""
+    normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well."""
     width, height = NORMAL_SIZE if normal_graphics else LAB_SIZE
     env = None
     if heap_check:
@@ -292,8 +298,8 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
     # the SDK lock: no mod build starts its compiler, which creates the same mutex, between the check and the close
     with lock("launch"), lock("sdk"):
         _wait_for_mutex()
-        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, f"ResX={width}", f"ResY={height}",
-                                 f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
+        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, *(PLAYER_MENU_ARGS if player_menu else []),
+                                 f"ResX={width}", f"ResY={height}", f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
         desktop.tame(proc.pid, copy.slot)
         try:
             deadline = time.monotonic() + 60

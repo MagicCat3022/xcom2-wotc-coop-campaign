@@ -52,8 +52,17 @@ CYCLED = "cmd=@cyclesoldier owner:0"
 CLICKED = "cmd=@clicksoldier owner:0"
 CLICK_TOAST = "toast: Ann moves this soldier on their turn"
 CHAT = "Squad two moving"
-# the guest's ping label in a shot's lines (CoopContentTests.LogDrawn)
+# the guest's ping in a shot's lines (CoopContentTests.LogDrawn): its label, marker, arrow and whether its tile is on
+# screen
 PING_LABEL = "shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob"
+PING_MARKER = "shot: drawn CoopPingMarker on the map: Ping: Bob"
+PING_ARROW = "shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob"
+PING_ON_SCREEN = "shot: ping spot on screen=true: Ping: Bob"
+PING_OFF_SCREEN = "shot: ping spot on screen=false: Ping: Bob"
+# the ping's marker and sound on each machine (CoopPingMark.Show), and its arrow taken off once the guest's camera
+# shows its tile (CoopPingMark.Tick)
+PING_CUES = r"ping CoopPing1_\d+ marker=GoHere_Destination at .* sound=TacticalUI_Waypoint playing=[1-9]"
+PING_ARROW_REMOVED = r"ping CoopPing1_\d+ on screen: arrow removed"
 # the soldier panel of a shot in the copy's own turn, with the soldier it selected
 OWN_SOLDIER = r"shot: drawn SoldierInfo on UITacticalHUD: (?!\(no soldier\))\S"
 # what a copy's shot shows while it watches the other player's turn: that turn's banner, the mission's Chat button and
@@ -162,17 +171,23 @@ def test_mission(play):
     # history it received last (@vischeck).
     # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
     # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
-    # pings and chats with the mission's Chat button; the host sees Bob's ping and line. The guest's ping label shows
-    # a second after the ping and is gone 9 s after it: a ping lasts 6 s. The guest's shot before the ping closes the
-    # red screens of the mission's first turn, so its shots after the ping are taken at once. From the launch screen
-    # to the mission map, the guest's screen shows only that screen or the game's loading movies (@coverwatch).
+    # pings and chats with the mission's Chat button; the host sees Bob's ping and line. Once the guest's map is up,
+    # the host pings with the player's command (CoopPing, Alt + left click) and the guest sees Ann's ping. The guest
+    # pings one of its own soldiers, which the camera shows: a second later its label and marker show and no arrow
+    # does. Then it pings the alien farthest off its screen: the arrow shows, and the first ping's marker is gone (a
+    # player's next ping replaces their last). The guest's camera then moves to that alien, at most 3,000 units a
+    # second (DefaultCamera.ini), and 5 s after the ping the arrow is gone while the label still shows. 9 s after that
+    # ping nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
+    # The guest's shot before the pings closes the red screens of the mission's first turn, so its shots after the
+    # pings are taken at once. From the launch screen to the mission map, the guest's screen shows only that screen
+    # or the game's loading movies (@coverwatch).
     # A player who watches the other's turn sees that turn's banner, the Chat button and the objectives, the guest
     # from the first frame it watches (a shot as it begins) as the host does (a shot in Bob's turn), and in no frame
     # the soldier panel, its weapon or its perks, which show again in the player's own turn (@panelwatch, and the
-    # guest's shot before its ping).
+    # guest's shot before its pings).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
-        + ["0|@panelwatch 900", "1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "8|@endturn",
+        + ["0|@panelwatch 900", "1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "1|CoopPing", "7|@endturn",
            "1|@waitbanner BOB'S TURN", "1|@shot", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
@@ -180,8 +195,9 @@ def test_mission(play):
            "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0",
            "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
-           "1|@clicksoldier owner:0", "1|@shot", "1|CoopPing", "1|@shot", "1|@clickui CoopMissionChat",
-           f"1|@inputaccept {CHAT}", "6|@shot",
+           "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat offscreen:alien",
+           "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@clickui CoopMissionChat",
+           f"1|@inputaccept {CHAT}", "2.5|@shot",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
     result.check({
@@ -194,19 +210,24 @@ def test_mission(play):
               "history received outside a mission: visualization of its frames turned off on this map",
               "loading the host's mission as a watcher:", "entering the mission as a watcher", "watching from frame",
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
+              "ping from player 0 (Ping: Ann)",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
               "turn banner: ANN'S TURN (player 0)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+       match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + cover_problems("B", result.logs.get("B", ""))
        + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
        + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], []),
                                                        ([r"shot: drawn CoopTurnBannerText on \w+: BOB'S TURN"]
                                                         + WATCH_HUD, NO_SOLDIER)])
-       + shot_problems("B", result.logs.get("B", ""), [([r"shot: drawn CoopTurnBannerText on \w+: ANN'S TURN"]
-                                                        + WATCH_HUD, NO_SOLDIER),
-                                                       ([OWN_SOLDIER], []), ([re.escape(PING_LABEL)], []),
-                                                       ([], [PING_LABEL])]))
+       + shot_problems("B", result.logs.get("B", ""), [
+           ([r"shot: drawn CoopTurnBannerText on \w+: ANN'S TURN"] + WATCH_HUD, NO_SOLDIER),
+           ([OWN_SOLDIER], []),
+           ([re.escape(PING_LABEL), re.escape(PING_MARKER), re.escape(PING_ON_SCREEN)], [PING_ARROW]),
+           ([re.escape(PING_ARROW), re.escape(PING_OFF_SCREEN)], [PING_MARKER, PING_ON_SCREEN]),
+           ([re.escape(PING_LABEL), re.escape(PING_ON_SCREEN)], [PING_ARROW, PING_OFF_SCREEN]),
+           ([], [PING_LABEL, PING_MARKER, "shot: drawn CoopPingArrow", PING_ON_SCREEN, PING_OFF_SCREEN])]))
 
 
 STAMP = re.compile(r"^\[(\d+\.\d+)\]", re.M)
@@ -360,20 +381,25 @@ def test_mission_guestends(play):
     # the mission ends on the guest's turn (@winmission on the guest: what the map's scripts do when the guest's
     # soldiers complete the objective or kill the last enemy). The guest hands its frames, the end among them,
     # to the host; the host runs the mission end as if it had ended there, and both go back to the Avenger as
-    # in test_missionend.
-    play(Scenario({
+    # in test_missionend. Back on the Avenger the host's side view shows the rooms, not the Avenger's cap, the roof the
+    # after-action cinematic shows (@shot).
+    result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@passturns",
-                                     "1|@waitpostmission", "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
+                                     "1|@waitpostmission", "1|@waitloaded 3", "2|@dismiss", "2|@shot", "1|@sendfp",
+                                     "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@winmission", "1|@waitstrategy", "1|@waitfp 600",
                       "1|@histinfo"],
-    }, timeout=1200)).check({
+    }, timeout=1200))
+    print(f"screenshots: {result.shots}")
+    result.check({
         "A": ["mission ended on player 1's turn: running its end here",
               "host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
               "afteraction: continue from the mission-end drop-ship",
-              "guests have the campaign: telling them to enter the Avenger"],
+              "guests have the campaign: telling them to enter the Avenger", "shot taken"],
         "B": ["mission ended on this machine's turn: frames sent to the host",
               "guest: leaving the mission map now", "guest: reconnected, given player 1"],
-    }, forbid={"B": ["Accessed None 'PRES'", "UICombatLose_0", "EndTacticalGame: Start of Begin Block"]})
+    }, forbid={"A": ["shot: drawn AvengerCap"],
+               "B": ["Accessed None 'PRES'", "UICombatLose_0", "EndTacticalGame: Start of Begin Block"]})
 
 
 def test_story_objectives(play):

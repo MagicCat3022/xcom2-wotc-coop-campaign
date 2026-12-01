@@ -1,0 +1,13 @@
+# copied from lab run 20261201-112543-test_clips_mission-zl2w1mit/Launch-A.log: the lines matching /CoopHUD: (Take over now pressed|toast shown: |status line: )/
+[0026.66] CoopHUD: toast shown: Bob joined as Player 2
+[0052.08] CoopHUD: toast shown: Bob is reconnecting...
+[0053.75] CoopHUD: status line: Waiting for Bob to load the mission. You take over in 2:00.
+[0056.75] CoopHUD: toast shown: Bob is back
+[0063.75] CoopHUD: status line: (none)
+[0087.75] CoopHUD: toast shown: Bob dropped. Their turn starts again.
+[0087.75] CoopHUD: status line: Waiting for Bob to reconnect. You take over in 10:00.
+[0088.25] CoopHUD: status line: Waiting for Bob to reconnect. You take over in 9:59.
+[0090.53] CoopHUD: Take over now pressed
+[0090.75] CoopHUD: status line: (none)
+[0092.25] CoopHUD: toast shown: Bob is reconnecting...
+[0097.25] CoopHUD: toast shown: You play Bob's soldiers until they are back

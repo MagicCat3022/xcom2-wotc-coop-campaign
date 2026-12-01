@@ -104,6 +104,8 @@ SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@clickui CoopAssignOwner", "1|@clickui
                      "1|@clickui CoopAssignOwner", "1|@closescreen UISquadSelect", "1|@hud"]
 JOINED = re.compile(r"partner joined: player slot (\d) \(wanted (\d)\)")
 REOPENED = ("host: mission built, server reopened", "host: back on the Avenger: server reopened")
+# a ping's sound on one machine (CoopPingMark.Show)
+PING_SOUND = "sound=TacticalUI_Waypoint playing="
 
 
 def test_threeplayers(play):
@@ -112,7 +114,8 @@ def test_threeplayers(play):
     # player 3 on Squad Select's Player button. One mission: the host's group, player 2's, then player 3's, who ends
     # the mission in its turn; everyone goes back to the Avenger. The host closes its server for the mission build and
     # the return, and each guest asks for its own slot when it comes back. B tries to reconnect every 45 s and C every
-    # 3 s, so C says hello first after a reopen.
+    # 3 s, so C says hello first after a reopen. Player 2 pings one of its soldiers in its turn: the host forwards the
+    # ping to both guests, and each guest plays the ping's sound once (the sender ignores its own ping coming back).
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
               "1|@hud"] + OWNER_CLICKS
@@ -121,7 +124,8 @@ def test_threeplayers(play):
                 "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 2", "2|@endturn",
                 "1|@passturns", "1|@waitpostmission", "1|@waitguests 2", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@reconnectinterval 45", "1|@waittactical",
-              "1|@waitmyturn", "2|@endturn", "1|@passturns", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+              "1|@waitmyturn", "1|@pingat owner:1", "2|@endturn", "1|@passturns", "1|@waitstrategy", "1|@waitfp 600",
+              "1|@histinfo"],
         "C": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waittactical", "1|@waitmyturn",
               "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600", "1|@ownerof 4", "1|@histinfo"],
     }, start_after={"C": ("B", "the host gave us player slot 1")}, timeout=2400))
@@ -138,6 +142,8 @@ def test_threeplayers(play):
        also=[f"{key}: {line!r} {count} times, not 2 (the mission build and the return)"
              for key, line in (("B", "guest: reconnected, given player 1"), ("C", "guest: reconnected, given player 2"))
              if (count := result.logs[key].count(line)) != 2]
+       + [f"{key}: the ping's sound {count} times, not once" for key in ("B", "C")
+          if (count := result.logs[key].count(PING_SOUND)) != 1]
        + ([] if "2" in first else [f"A: the first hellos after the reopens came from slots {first}: C never said "
                                    "hello first, so the run did not test a claim of slot 2 with slot 1 free"]))
 
@@ -174,17 +180,17 @@ def test_staleslot_secondguest(play):
 def test_relay_rejoin(play):
     # Player 3 (C) quits in player 2's turn and starts again. When C has its slot back, the host sends the mission
     # history again and waits only for C's ack: player 2 (B) plays the mission and acknowledges that send with
-    # "CoopHistoryAck". Then the host tells C to load the map. B ends its turn 1 s after C has its slot back, so the
-    # host relays B's frames while C loads the map, and C acknowledges them. The host forwards B's switch to C once C
-    # has the frames; C's turn waits until C watches the mission and then starts. Round 2 runs host, B, C; the
-    # fingerprints are compared in it. At the second turns of B and of C's second process, the copy's visibility
-    # manager holds no frame from before the history it received last (@vischeck).
+    # "CoopHistoryAck". Then the host tells C to load the map. B ends its turn 1 s after C has its slot back (B's box:
+    # "<name> is loading the mission"), so the host relays B's frames while C loads the map, and C acknowledges them.
+    # The host forwards B's switch to C once C has the frames; C's turn waits until C watches the mission and then
+    # starts. Round 2 runs host, B, C; the fingerprints are compared in it. At the second turns of B and of C's second
+    # process, the copy's visibility manager holds no frame from before the history it received last (@vischeck).
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "1|@endturn", "1|@waitmyturn", "1|@vischeck",
-                         "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
+        "B": guest(1) + ["1|@waitmyturn", "1|@waitline is loading the mission", "1|@endturn", "1|@waitmyturn",
+                         "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitbanner 'S TURN (player 1)", "0.01|@quit"],
     }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
                       "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"]}, timeout=2400))

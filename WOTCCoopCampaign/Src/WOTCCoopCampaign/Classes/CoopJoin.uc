@@ -165,10 +165,12 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 			// A guest that gets the counted slot it claims is a returning player. Any other guest is a new player, also
 			// one whose claimed slot a live game keeps (it answered the roll call): its slot counts, and the claim of
 			// it holds at the guest's next hello. The slot's last player's name is not this player's: the roster names
-			// the slot until the new player's own name comes (CoopName).
+			// the slot until the new player's own name comes (CoopName). Nor is the new player the one the host played
+			// the soldiers for (CoopDropWait.NewPlayer).
 			if ((Coop == none || Want != Slot) && Slot > 0)
 			{
 				class'CoopRoster'.default.PlayerNames[Slot] = "";
+				class'CoopDropWait'.static.NewPlayer(Slot);
 				if (default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
 				{
 					default.NewPlayerSlots.AddItem(Slot);
@@ -513,7 +515,7 @@ static function OnModsResult(bool bMatch, string Diff, int Nonce)
 		class'CoopRole'.default.ConnectedSlots.RemoveItem(Slot);
 		`log("join refused, partner's mods differ (from the partner's side: - = they lack it, + = only they have it):" @ Diff,, 'CoopJoin');
 		`log("player" @ Slot @ "refused: its slot is free again",, 'CoopJoin');
-		class'CoopRoster'.static.JoinRefused(Slot);
+		class'CoopRoster'.static.JoinRefused(Slot, Diff);
 		class'CoopSyncData'.static.SendHostList();    // the guest saves it for CoopSync, before the refusal arrives
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
@@ -541,12 +543,32 @@ static function ShowRefusal(string Diff)
 }
 
 // The guest's comparison (CoopModCheck.Compare: " -ModA +ModB", "-" the host has it, "+" only the guest has it) as
-// text: a line for a different build of this mod ("WOTCCoopCampaign build X", a name with spaces), then two lists,
-// one name per line.
+// text: a line for a different build of this mod, then two lists, one name per line.
 static function string DiffLists(string Diff)
 {
-	local array<string> Words, HostHas, YouHave, Parts;
-	local string Word, HostBuild, YourBuild, Out;
+	local array<string> HostHas, YouHave, Parts;
+	local string HostBuild, YourBuild, Out;
+
+	SplitDiff(Diff, HostHas, YouHave);
+	HostBuild = TakeBuild(HostHas);
+	YourBuild = TakeBuild(YouHave);
+	if (HostBuild != "" || YourBuild != "")
+	{
+		Parts.AddItem("Co-op mod versions differ. Yours:" @ YourBuild $ ". Host's:" @ HostBuild
+			$ ". Install the host's version.");
+	}
+	Parts.AddItem(ListText("The host has, you lack:", HostHas));
+	Parts.AddItem(ListText("You have, the host lacks:", YouHave));
+	JoinArray(Parts, Out, "\n\n", true);
+	return Out;
+}
+
+// The guest's comparison (CoopModCheck.Compare) as two lists of names: the host's mods the guest lacks ("-") and the
+// guest's mods the host lacks ("+"). A name can hold spaces: this mod's build entry, "WOTCCoopCampaign build X".
+static function SplitDiff(string Diff, out array<string> HostHas, out array<string> GuestHas)
+{
+	local array<string> Words;
+	local string Word;
 	local bool bHostHas;
 
 	Words = SplitString(Diff, " ", true);
@@ -561,29 +583,18 @@ static function string DiffLists(string Diff)
 			}
 			else
 			{
-				YouHave.AddItem(Mid(Word, 1));
+				GuestHas.AddItem(Mid(Word, 1));
 			}
 		}
 		else if (bHostHas && HostHas.Length > 0)
 		{
 			HostHas[HostHas.Length - 1] = HostHas[HostHas.Length - 1] @ Word;
 		}
-		else if (!bHostHas && YouHave.Length > 0)
+		else if (!bHostHas && GuestHas.Length > 0)
 		{
-			YouHave[YouHave.Length - 1] = YouHave[YouHave.Length - 1] @ Word;
+			GuestHas[GuestHas.Length - 1] = GuestHas[GuestHas.Length - 1] @ Word;
 		}
 	}
-	HostBuild = TakeBuild(HostHas);
-	YourBuild = TakeBuild(YouHave);
-	if (HostBuild != "" || YourBuild != "")
-	{
-		Parts.AddItem("Co-op mod versions differ. Yours:" @ YourBuild $ ". Host's:" @ HostBuild
-			$ ". Install the host's version.");
-	}
-	Parts.AddItem(ListText("The host has, you lack:", HostHas));
-	Parts.AddItem(ListText("You have, the host lacks:", YouHave));
-	JoinArray(Parts, Out, "\n\n", true);
-	return Out;
 }
 
 // Removes this mod's build entry from Names and returns its build ("" when Names has none).

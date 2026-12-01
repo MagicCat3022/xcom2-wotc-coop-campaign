@@ -69,16 +69,17 @@ Windows x64.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
   host is launching <mission>" with the steps, from the launch until the guest is in the
   mission, and the same on the way back to the Avenger.
-- **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopWatchHUD`): a turn
-  banner, the active player's cursor marker and selected soldier, a short feed of their
-  actions, and map pings (Alt + left click) on every machine. A player who watches another
-  player's turn keeps the banner, the Chat button and the objectives; the soldier panel, its
-  weapon and its perks stay hidden until the player's own turn. A guest that joins a running
-  mission gets the banner of the turn in progress and its HUD without the intro fades.
+- **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopPing`, `CoopPingMark`,
+  `CoopWatchHUD`): a turn banner, the active player's cursor marker and selected soldier, a short
+  feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
+  marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
+  watches another player's turn keeps the banner, the Chat button and the objectives; the soldier
+  panel, its weapon and its perks stay hidden until the player's own turn. A guest that joins a
+  running mission gets the banner of the turn in progress and its HUD without the intro fades.
 
 **Connections and saves**
 
-- **Joining** (`CoopJoinScreen`, `CoopGuestMemory`): Join co-op lists the last five hosts
+- **Joining** (`CoopJoinScreen`, `CoopGuestMemory`): JOIN CO-OP lists the last five hosts
   the player reached, newest first, with the host's name, address and date; a click joins.
   A join that never reached the host's campaign is not listed. A guest asks each host for
   the slot it had there, also after a restart of its game.
@@ -86,18 +87,25 @@ Windows x64.
   what guests enter on the same network, on Tailscale and over the internet, and "Waiting
   for players" until somebody joins; the button then reads **Host address** and opens it
   again. The game reads one address of the PC. A `100.64.0.0/10` address goes on the
-  Tailscale line. A `172.16.0.0/12` or `169.254.0.0/16` address can belong to a WSL,
-  Hyper-V or Docker adapter, so its line also points to the Wi-Fi or Ethernet address
-  from `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
+  Tailscale line. A private address ending in `.1` is the PC's side of a WSL, Hyper-V
+  or VirtualBox network: the dialog does not offer it and asks for the Wi-Fi or Ethernet
+  address from `ipconfig`. Another `172.16.0.0/12` or `169.254.0.0/16` address can
+  belong to such an adapter, so its line also points to `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
   connected: one server runs at a time.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again
   from the hand-over; moves made before the drop are lost, and a toast says so. The host
   can press **Take over now**; after `ReconnectSeconds` the host takes over by itself. A
-  guest that never loaded the mission has the launch wait only (`WaitForGuestsSeconds`),
-  and then the host plays its soldiers until it is back. A guest that drops again while
-  it loads keeps the rest of its wait: the deadline does not start again.
+  toast about the guest's soldiers (the drop, Take over now, the end of a wait, the guest
+  back in the mission) shows at once in place of the older toasts about that guest. While
+  the mission waits for a guest, also at the mission's start, the wait's box says where it
+  is, a toast says each time its connection closes ("<name> dropped"), and no toast says
+  that it is reconnecting. "<name> is back" shows once it watches the mission after a drop
+  wait or after the host played its soldiers. A guest that never loaded the mission has the
+  launch wait only (`WaitForGuestsSeconds`), and then the host plays its soldiers until it
+  is back. A guest that drops again while it loads keeps the rest of its wait: the deadline
+  does not start again.
 - **The host leaves:** when the host picks **Exit to Main Menu**, the guest sees "<host> went
   to the main menu" with a countdown and rejoins by itself once the host loads a save. When
   the host picks **Quit to Desktop**, the guest goes to the main menu with "<host> ended the
@@ -220,6 +228,17 @@ The build compiles inside the SDK, so `build_mod.ps1` holds `<workspace>\locks\s
 and builds run one at a time. Script test runs and game starts hold the same lock (see the
 mutex note under [Tests](#tests-several-game-copies-on-one-pc)).
 
+Each build writes a build id into the package. `tools/build_id.ps1` prints it: 8 hex digits of a
+SHA-256 over the files in `WOTCCoopCampaign`, by path and content. The `.x2proj` stays out, because the
+package does not ship it. Line endings do not count: a checkout with CRLF and one with LF give the same
+id. Two builds of the same source get the same id; a change to any other file there gives a new one.
+`.scripts/build.ps1` writes the id into the SDK's copies of `CoopBuildInfo.uc`, the one it compiles and
+the one the package ships, for `build_mod.ps1` and ModBuddy alike. The repo's copy keeps `unstamped`, so
+a build changes no tracked file. The game logs the id at start (`CoopModCheck: build <id>`). The mod
+check refuses a partner whose id differs: the guest's dialog and the host's toast show both ids. Lab
+runs build through `build_mod.ps1` too; `coopkit` builds again when the mod's source or a build script
+changes.
+
 Build scripts: [X2ModBuildCommon](https://github.com/X2CommunityCore/X2ModBuildCommon)
 (MIT, in `.scripts/`). They need Windows PowerShell 5.1; `build_mod.ps1` starts them there.
 
@@ -233,6 +252,10 @@ gh release create v0.2.0 .build\release\WOTCCoopCampaign-v0.2.0.zip --prerelease
 `install.ps1` installs the newest release, pre-releases included, from the zip asset whose name starts with
 `WOTCCoopCampaign-`. The README's install command fetches `install.ps1` from `master`.
 `tests/offline/test_installer.py` runs it in Windows PowerShell 5.1 on a fake Steam library.
+
+A release carries the build id of the source it was built from (see [Build](#build)). Two releases
+built from different mod source get different ids, so their players cannot join each other; the mod
+check shows both ids.
 
 ## Tests: several game copies on one PC
 

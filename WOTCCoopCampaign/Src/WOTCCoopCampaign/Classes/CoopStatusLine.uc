@@ -94,7 +94,7 @@ static function string ProgressLine()
 	{
 		return "";
 	}
-	return "Receiving the host's game:" @ P;
+	return "Receiving the host's campaign:" @ P;
 }
 
 // Host on the Avenger after a mission: the guests of that mission come back before the campaign goes out.

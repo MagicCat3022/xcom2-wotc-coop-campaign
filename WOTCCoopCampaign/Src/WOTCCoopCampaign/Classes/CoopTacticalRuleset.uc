@@ -15,18 +15,18 @@
 //           BeginInitiativeTurn); a guest that joined runs the base load path once first, which
 //           clears bLoadingSavedGame (privatewrite).
 //
-//           Registered in XComEngine.ini (ModClassOverrides) and on with CoopTactical.bHandoff
-//           (XComCoopCampaign.ini). Without bHandoff (or without a connection) it behaves like the
-//           base ruleset. A watching machine's HUD hides the soldier panel (CoopWatchHUD).
+//           XComEngine.ini registers it (ModClassOverrides on X2TacticalGameRuleset), and
+//           XComCoopCampaign.ini sets CoopTactical.bHandoff=true. Without bHandoff (or without a connection) it
+//           behaves like the base ruleset. A watching machine's HUD hides the soldier panel (CoopWatchHUD).
 //           Mission entry: the host sends the mission history at its first unit actions; the
 //           guest loads the map with its replay manager in replay (CoopTacticalNet), so
 //           LoadTacticalGame goes to PerformingReplay and it watches from the start.
 //           Interrupt at the handoff moment: the resume picks the interrupted group's index as the base
 //           load path does, and notifies the player when the interrupted group resumes. Other gaps:
 //           remote commands may overtake history (the switch is sent only after the ack).
-//           3-4 players: the switch names the target slot and the host counts one ack per guest;
-//           guests connect only to the host, which relays a guest's history to the other guests
-//           (CoopTacticalNet.SendRelay).
+//           3-4 players: the switch names the target slot and the host counts one ack per guest. Guests
+//           connect only to the host, so the host forwards a guest's frames and switch to the other guests
+//           (CoopTacticalNet).
 //---------------------------------------------------------------------------------------
 class CoopTacticalRuleset extends X2TacticalGameRuleset;
 

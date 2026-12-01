@@ -1,4 +1,4 @@
-"""Joining a co-op campaign with two copies: A hosts, B joins as guest 1."""
+"""Joining a co-op campaign with two copies: A hosts, B joins as guest 1. And the main menu a player sees."""
 import re
 
 import pytest
@@ -114,17 +114,22 @@ OPEN_ADDRESS_BOX = ["1|@clickui CoopJoinButton", "2|@clickui CoopJoinAddress"]
 def test_join_noanswer(play):
     # A guest joins from the main menu's JOIN CO-OP item, which stays in the menu's bar when the menu builds its bar
     # again (@menurebuild). A host name in the address box opens a warning with an example, and the box opens again
-    # with that text. An address nobody answers at shows the joining screen, after 20 s with a hint, and its Cancel
-    # ends the attempts. With a give-up of 15 s, the next such join ends by itself with a dialog. Then the guest joins
-    # the host through the same box.
+    # with that text. The box's buttons read Cancel and Join (@shot) and take mouse clicks (@inputclick): Join with
+    # that text opens the warning again, Cancel closes the box. An address nobody answers at shows the joining screen,
+    # after 20 s with a hint, and its Cancel ends the attempts. With a give-up of 15 s, the next such join ends by
+    # itself with a dialog. Then the guest joins the host through the same box. On the Avenger its chat box reads
+    # Cancel and Send (@shot), and a click on Cancel closes it.
     result = play(Scenario({
         "A": HOST + ["3|@sendfp", "1|@histinfo"],
         "B": ["30|@menurebuild", "8|@shot"] + OPEN_ADDRESS_BOX
-        + ["2|@inputaccept host.example.com", "2|@shot", "1|@dialogcancel", "2|@shot", f"1|@inputaccept {NO_ANSWER}",
-           "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot", "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
+        + ["2|@inputaccept host.example.com", "2|@shot", "1|@dialogcancel", "2|@shot", "1|@inputclick 1",
+           "2|@dialogcancel", "2|@inputclick 0"] + OPEN_ADDRESS_BOX
+        + [f"1|@inputaccept {NO_ANSWER}", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot",
+           "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
         + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host", "1|@shot", "1|@dialogcancel",
            "1|@joinretryseconds 300"] + OPEN_ADDRESS_BOX
-        + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
+        + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitstrategy", "3|@clickui CoopChatButton", "2|@shot",
+           "1|@inputclick 0", "1|@waitfp", "1|@histinfo"],
     }, timeout=900))
     print(f"screenshots: {result.shots}")
     b = result.logs.get("B", "")
@@ -141,7 +146,11 @@ def test_join_noanswer(play):
           r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"], []),
         ([], [loading]),
         ([r"shot: drawn DialogTitle on UIDialogueBox: Co-op: no answer from the host"], [loading]),
+        ([r"shot: drawn InputTitle on UIInputDialogue: Co-op chat"], []),
     ])
+    bad = "join: not an IPv4 address: host.example.com"
+    if b.count(bad) != 2:
+        also.append(f"B: {b.count(bad)} lines {bad!r}, not 2 (the box's Join button with its text)")
     # Cancel and the give-up each end the attempts: no attempt until the player joins again
     for stop in ("guest: stopped (the player cancelled the join)", "guest: stopped (no answer from the host)"):
         at = b.find(stop)
@@ -150,14 +159,36 @@ def test_join_noanswer(play):
             also.append(f"B: a connection attempt after {stop!r}, before the next join")
     result.check({
         "A": ["mods match: sending the campaign history"],
-        "B": ["main menu: JOIN CO-OP item added", "join: not an IPv4 address: host.example.com",
+        "B": ["main menu: JOIN CO-OP item added", bad, "inputclick 1 open=false title=Host address (IP or IP:port)",
+              "inputclick 0 open=false title=Host address (IP or IP:port)",
               f"mission loading: begin (connecting to {NO_ANSWER})", "loading screen: Cancel pressed",
               "guest: stopped (the player cancelled the join): no more connection attempts",
               f"guest: gave up joining {NO_ANSWER} after 15 s",
               f"join: no answer dialog: The host at {NO_ANSWER} did not answer in 0:15. Check the address, the port "
               "forward, or Tailscale, then join again.",
-              "guest: stopped (no answer from the host): no more connection attempts", "entering Avenger as mirror"],
+              "guest: stopped (no answer from the host): no more connection attempts", "entering Avenger as mirror",
+              "inputclick 0 open=false title=Co-op chat"],
     }, also=also)
+
+
+def test_player_menu(play):
+    # A copy started as Steam starts the game (Scenario.player_menu) shows the main menu players see, UIFinalShell, with
+    # JOIN CO-OP in its bar, also after the menu builds its bar again (@menurebuild). With a server open (@host), the
+    # menu's status line names it (@shot: the line sits above the menu's buttons). A new campaign starts from the menu,
+    # and @shot closes the red screens over the Avenger. The copy stays in the campaign: an exit to the main menu loads
+    # a random shell map, and run 20261201-152400 crashed (0xC0000005) while it loaded XPACK_Shell_AC_Lost.
+    result = play(Scenario({"A": ["30|@menurebuild", "1|@host {port}", "8|@shot", "2|@newcampaign", "1|@waitstrategy",
+                                  "15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
+                                  "2|@shot", "1|@histinfo"]},
+                           player_menu=True, timeout=600))
+    print(f"screenshots: {result.shots}")
+    result.check({"A": ["menurebuild: the main menu's bar is built again", "campaign created frames="]},
+                 also=shot_problems("A", result.logs.get("A", ""), [
+                     ([r"shot: drawn CoopJoinButton on UIFinalShell: JOIN CO-OP",
+                       r"shot: drawn CoopStatusText on UIFinalShell: Co-op: hosting on port \d+ - waiting for players"],
+                      []),
+                     ([r"shot: screens .*UIAvengerHUD\(shown\)"], ["UIRedScreen(shown)"]),
+                 ]))
 
 
 def test_joinmismatch_mixed(play):

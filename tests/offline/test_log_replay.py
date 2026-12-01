@@ -12,9 +12,9 @@ from tests.test_endgame import counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
-from tests.test_restart import tower_problems, towers
+from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_soak import completed_sends, mission_turns
-from tests.test_strategy import fp_parts, screen_lookup_warnings, split_parts
+from tests.test_strategy import box_problems, fp_parts, screen_lookup_warnings, split_parts
 
 DATA = Path(__file__).parent / "data"
 # run 20261129-110046-test_desync_guestdoom, Launch-B.log line 1252
@@ -94,6 +94,23 @@ def test_fingerprint_splits_into_hq_summary_and_sections():
         "t2035-3-1h0.sup4010.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#301.squad4",
         {"ahq": "580E3044", "ch": "FB1EBBF3", "res": "AB5AB823", "ca": "E4AFFDE3", "ms": "22194830",
          "obj": "1E2E21B3", "bm": "7AF893A5", "sol": "6E847B20"})
+
+
+# box_problems (test_strategy): panel-box-B.log holds the guest's baton and Control box lines of a passing
+# test_panel_replies run; panel-box-late-B.log those of a run whose CoopSession called no CoopBatonPanel.RefreshAll,
+# so the box changed at its next poll, 0.12 s and 0.17 s after the baton
+
+
+def test_box_that_changes_with_the_baton_has_no_problems():
+    # break: keep the baton's time after its box line (no "mine = None"), so the next box line is compared with it
+    assert box_problems("B", excerpt("panel-box-B.log")) == []
+
+
+def test_box_that_changes_at_its_next_poll_is_reported():
+    # break: accept a box line within half a second of the baton
+    assert box_problems("B", excerpt("panel-box-late-B.log")) == [
+        "B: baton=mine at 0080.78, the Control box changed at 0080.90",
+        "B: baton=mine at 0096.74, the Control box changed at 0096.91"]
 
 
 # RunResult.problems / check
@@ -275,6 +292,58 @@ def test_tower_copies_bound_to_the_hosts_state_pass():
     # run 20261130-011942-test_towercopies: the rejoined guest's three towers on tile 31,27,5 all name the host's tower
     # 2926. break: require one tower actor per state, or compare the ID lists as lists
     assert tower_problems("B", towers(excerpt("towercopies-green-B.log")), towers(excerpt("towercopies-green-A.log"))) == []
+
+
+def test_takeover_toasts_behind_a_reconnecting_toast_are_reported():
+    # run 20261201-112543-test_clips_mission: Ann pressed Take over now while Bob's "is reconnecting" toast waited
+    # behind his drop toast; it showed 1.72 s after the press, before the toast that she plays his soldiers. Its first
+    # showing, at 52.08, came before the press. break: read the toasts from before the press too, or accept the
+    # take-over toast as any toast after the press
+    assert takeover_toast_problems("A", excerpt("takeover-red-A.log"), "Bob") == [
+        "A: the first toast after Take over now: 'Bob is reconnecting...' after 1.72 s; expected \"You play Bob's"
+        " soldiers until they are back\" within 1 s",
+        "A: 'Bob is reconnecting...' shown 1.72 s after Take over now"]
+
+
+def test_takeover_toast_that_comes_late_is_reported():
+    # run 20261130-094058-test_dropwait_takeover: the toast that the host plays the guest's soldiers showed 3.39 s after
+    # Take over now, behind the toast that the guest was back. break: accept the take-over toast at any delay
+    assert takeover_toast_problems("A", excerpt("droploading-red-A.log"), "Meowster's Kitten :3") == [
+        "A: the first toast after Take over now: \"You play Meowster's Kitten :3's soldiers until they are back\" after"
+        " 3.39 s; expected \"You play Meowster's Kitten :3's soldiers until they are back\" within 1 s"]
+
+
+def test_takeover_toast_shown_at_once_passes():
+    # run 20261201-133812-test_dropwait_toasts: the take-over toast took the drop toast's place 0.13 s after the press,
+    # and "Bob left the game" followed it. break: report any toast after the take-over toast
+    assert takeover_toast_problems("A", excerpt("takeover-green-A.log"), "Bob") == []
+
+
+def test_connection_toasts_shown_with_a_wait_line_are_reported():
+    # run 20261130-094058-test_dropwait_takeover: at the mission's start "is reconnecting" showed 1.08 s before the line
+    # that the host waits for the guest to load the mission, and "is back" with that line; after the drop "is
+    # reconnecting" with the line that the host waits for it to reconnect, and "is back" in the refresh that wrote "is
+    # loading the mission". break: read only the status line from before a toast, or only the line at its start
+    assert wait_toast_problems("A", excerpt("droploading-red-A.log")) == [
+        "A: \"Meowster's Kitten :3 is reconnecting...\" shown at 42.81 with the status line \"Waiting for Meowster's"
+        " Kitten :3 to load the mission. You take over in 2:00.\"",
+        "A: \"Meowster's Kitten :3 is back\" shown at 47.39 with the status line \"Waiting for Meowster's Kitten :3 to"
+        " load the mission. You take over in 2:00.\"",
+        "A: \"Meowster's Kitten :3 is reconnecting...\" shown at 74.89 with the status line \"Waiting for Meowster's"
+        " Kitten :3 to reconnect. You take over in 9:59.\"",
+        "A: \"Meowster's Kitten :3 is back\" shown at 108.89 with the status line \"Meowster's Kitten :3 is loading the"
+        " mission. You take over in 9:20.\""]
+
+
+def test_connection_toast_after_the_wait_line_ended_is_not_reported():
+    # run 20261201-112543-test_clips_mission: "Bob is reconnecting..." at 92.25 showed after Take over now had ended the
+    # wait and its line; the two toasts at the mission's start showed with the launch wait's line. break: report every
+    # "is back" or "is reconnecting" toast
+    assert wait_toast_problems("A", excerpt("takeover-red-A.log")) == [
+        "A: 'Bob is reconnecting...' shown at 52.08 with the status line 'Waiting for Bob to load the mission. You take"
+        " over in 2:00.'",
+        "A: 'Bob is back' shown at 56.75 with the status line 'Waiting for Bob to load the mission. You take over in"
+        " 2:00.'"]
 
 
 def test_visibility_frames_from_before_the_last_history_read_are_reported():

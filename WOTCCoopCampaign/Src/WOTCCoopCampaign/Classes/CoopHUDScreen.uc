@@ -42,6 +42,7 @@ var UIButton PlayersButton;
 var string PanelState;
 var string Shown, LineShown, MarkerShown;
 var float ToastUntil, FeedUntil;
+var int NewsSlot;                      // the player whose news (CoopRoster.PlayerNews) the toast on screen is (-1: not news)
 var string FeedShown;
 var int FeedShownSlot;
 var int PresenceTicks;
@@ -563,7 +564,9 @@ static function string ToastHtml(string Text, bool bLong)
 	return "<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ class'CoopChat'.static.Escape(Text) $ "</b></font></p>";
 }
 
-// One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh.
+// One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh. A player's
+// news (CoopRoster.PlayerNews) replaces the toast on screen at once, and its text changes in place. Another player's news
+// on screen keeps its time.
 simulated function ShowNextToast()
 {
 	local string Text;
@@ -572,9 +575,13 @@ simulated function ShowNextToast()
 
 	if (ToastUntil > 0 && WorldInfo.RealTimeSeconds < ToastUntil)
 	{
-		return;
+		if (class'CoopRoster'.default.Toasts.Length == 0 || !class'CoopRoster'.default.Toasts[0].bNews
+			|| (NewsSlot != -1 && NewsSlot != class'CoopRoster'.default.Toasts[0].Slot))
+		{
+			return;
+		}
 	}
-	if (ToastUntil > 0)
+	else if (ToastUntil > 0)
 	{
 		ToastUntil = 0;
 		class'CoopMotion'.static.SlideOut(ToastPanel);
@@ -584,7 +591,8 @@ simulated function ShowNextToast()
 	{
 		return;
 	}
-	Text = class'CoopRoster'.default.Toasts[0];
+	Text = class'CoopRoster'.default.Toasts[0].Text;
+	NewsSlot = class'CoopRoster'.default.Toasts[0].bNews ? class'CoopRoster'.default.Toasts[0].Slot : -1;
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
 	bLong = Len(Text) > TOAST_LONG_CHARS;
 	W = bLong ? TOAST_W_LONG : TOAST_W;

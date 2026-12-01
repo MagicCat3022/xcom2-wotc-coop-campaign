@@ -23,4 +23,23 @@ switch ($config)
     default { ThrowFailure "Unknown build configuration $config" }
 }
 
+# After X2ModBuildCommon copied the source, before it compiles: the build id of the repo's WOTCCoopCampaign
+# (tools/build_id.ps1) goes into the copy of CoopBuildInfo.uc that the SDK compiles (Development\Src) and, in a build of
+# the mod, into the copy the package ships (its Src). Every caller gets it: tools/build_mod.ps1 and ModBuddy
+# (X2ModBuildCommon's XCOM2.targets).
+$idScript = Join-Path (Split-Path $ScriptDirectory -Parent) "tools\build_id.ps1"
+$builder.AddPreMakeHook({
+    $buildId = & $idScript
+    $files = @("$sdkPath\Development\Src\WOTCCoopCampaign\Classes\CoopBuildInfo.uc")
+    $shipped = "$sdkPath\XComGame\Mods\$mod\Src\WOTCCoopCampaign\Classes\CoopBuildInfo.uc"
+    if (Test-Path $shipped) { $files += $shipped }
+    $pattern = 'const BUILD_ID = "[^"]*";'
+    foreach ($file in $files) {
+        $text = [IO.File]::ReadAllText($file)
+        if ([regex]::Matches($text, $pattern).Count -ne 1) { throw "no single BUILD_ID constant in $file" }
+        [IO.File]::WriteAllText($file, [regex]::Replace($text, $pattern, "const BUILD_ID = `"$buildId`";"))
+        Write-Host "Wrote build id $buildId into $file"
+    }
+}.GetNewClosure())
+
 $builder.InvokeBuild()
