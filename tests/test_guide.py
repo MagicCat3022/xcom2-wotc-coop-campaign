@@ -216,9 +216,9 @@ def test_guide_campaign(play):
     # the guest's soldiers; then the guest starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
-    # under it shows the guest's selected soldier, then its Reload. In its turn the guest's HUD shows Chat (H); the
-    # guest presses Tab with the mouse on a host soldier (no toast) and clicks it (the toast names the host), and sends a chat
-    # line with its key (H).
+    # under it shows the guest's selected soldier, then the guest selects the soldier it reloads with, and the box names
+    # that soldier with its Reload. In its turn the guest's HUD shows Chat (H); the guest presses Tab with the mouse on
+    # a host soldier (no toast) and clicks it (the toast names the host), and sends a chat line with its key (H).
     # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
     # Back on the Avenger the guest's copy goes out of sync (@breaksync, as in test_resync): the host's next batch
     # shows it, and the host sends its campaign again. The host's Avenger shows its rooms, not the cap the after-action
@@ -264,7 +264,8 @@ def test_guide_campaign(play):
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitbanner selected",
                shot("A", "watch", 0.5, shows=(BANNER + "BOB'S TURN", PRESENCE + r"Bob has .+ selected")),
-               "1|@waitbanner Reload", shot("A", "watch-feed", 0.3, shows=(PRESENCE + r".+ - Reload",)),
+               "1|@waitbanner Reload", shot("A", "watch-feed", 0.3, shows=(
+                   PRESENCE + r"Bob (?:has|is planning a move with) (.+?)(?: selected)? / Bob: \1 - Reload",)),
                "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
                "2|@dismiss", "1|@syncfp", "20|GiveResource Supplies 10", "1|@waittoast the campaign again",
                shot("A", "resync-host", 0.3, shows=(TOAST + r"Your game sends .+ the campaign again",),
@@ -300,7 +301,7 @@ def test_guide_campaign(play):
                shot("B", "soldier-click", 0.5, shows=(TOAST + "Ann moves this soldier on their turn",)),
                "2|@move owner:1 4", "1|@presskey H",
                f"1|@inputaccept {chat}", shot("B", "chat-mission", 0.5, shows=(r"shot: shown UIEventNotices in the 2D movie",)),
-               "3|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
+               "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
                shot("B", "return-loading", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",)),
                "1|@waitstrategy", "1|@waitsynced", "1|@breaksync", "1|@waittoast Out of sync with the host",
                shot("B", "resync-guest", 0.3, shows=(TOAST + "Out of sync with the host: loading its campaign",)),
