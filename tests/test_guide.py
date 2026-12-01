@@ -152,7 +152,9 @@ def test_guide_hosting(play):
            shot("A", "host-dialog", 3, shows=(
                drawn("CoopHostTitle", host_screen, "Hosting co-op"),
                drawn("CoopHostJoined", host_screen, "Waiting for players"),
-               drawn("CoopHostLines", host_screen, r".*Same network: 192\.168\.1\.20:7778 .*Tailscale: .*Internet: "),
+               # LogDrawn joins the paragraphs without a break: the address ends its line, with no ", or your Wi-Fi"
+               drawn("CoopHostLines", host_screen, r"Friends click JOIN CO-OP on the main menu .*Same network: "
+                     r"192\.168\.1\.20:7778Tailscale: .*Internet: "),
                copy_button + "Copy same-network address",
                drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
                drawn("CoopHostClose", host_screen, "Close"))),
