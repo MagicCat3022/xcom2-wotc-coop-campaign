@@ -1157,20 +1157,27 @@ static function LogDrawnTacticalHUD()
 	}
 	if (Drawn(HUD.m_kObjectivesControl))
 	{
-		LogText('Objectives', HUD, HUD.m_kObjectivesControl.Items.Length @ "lines");
+		LogHUDPart("Objectives", HUD, HUD.m_kObjectivesControl.Items.Length @ "lines");
 	}
 	if (Drawn(HUD.m_kStatsContainer))
 	{
-		LogText('SoldierInfo', HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
+		LogHUDPart("SoldierInfo", HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
 	}
 	if (Drawn(HUD.m_kInventory))
 	{
-		LogText('Weapon', HUD, Weapon != none ? Weapon.GetMyTemplate().GetItemFriendlyName(Weapon.ObjectID) : "(no weapon)");
+		LogHUDPart("Weapon", HUD, Weapon != none ? Weapon.GetMyTemplate().GetItemFriendlyName(Weapon.ObjectID) : "(no weapon)");
 	}
 	if (Drawn(HUD.m_kPerks))
 	{
-		LogText('Perks', HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
+		LogHUDPart("Perks", HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
 	}
+}
+
+// LogText's line, with the part's name as a string: a name logs in the case the name table first saw it, and the
+// soldier panel's clip name 'soldierInfo' makes 'SoldierInfo' log as "soldierInfo".
+static function LogHUDPart(string Part, UIScreen Screen, string Text)
+{
+	`log("shot: drawn" @ Part @ "on" @ Screen.Class.Name $ ":" @ Text,, 'CoopContent');
 }
 
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
