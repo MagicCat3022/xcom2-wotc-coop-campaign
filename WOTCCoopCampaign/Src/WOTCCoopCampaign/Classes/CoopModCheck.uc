@@ -44,6 +44,7 @@ static function Init()
 	Check = new class'CoopModCheck';
 	default.bInited = true;
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Check.OnRemoteCommand);
+	`log("build" @ class'CoopBuildInfo'.const.BUILD_ID,, 'CoopModCheck');
 	class'CoopSyncData'.static.LogState();
 }
 

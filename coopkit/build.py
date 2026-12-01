@@ -7,12 +7,16 @@ from coopkit.lab import MOD, FileLock
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT_TESTS = "WOTCCoopScriptTests"
+# The build's own scripts: they compile the package and write the build id of the mod's source into it.
+BUILD_SCRIPTS = (".scripts", "tools/build_mod.ps1", "tools/build_id.ps1")
 
 
-def source_hash(roots: tuple[str, ...] = (MOD, ".scripts")) -> str:
+def source_hash(roots: tuple[str, ...]) -> str:
+    """SHA-256 of the repo files under each root (a folder or a file), by path and content."""
     h = hashlib.sha256()
     for root in roots:
-        for p in sorted((REPO / root).rglob("*")):
+        base = REPO / root
+        for p in sorted(base.rglob("*")) if base.is_dir() else [base]:
             if p.is_file():
                 h.update(p.relative_to(REPO).as_posix().encode())
                 h.update(p.read_bytes())
@@ -42,7 +46,7 @@ def _build(package: Path, stamp: Path, log: Path, roots: tuple[str, ...], args: 
 def build_mod() -> Path:
     """Returns the built package folder (<repo>\\.build\\Mods\\WOTCCoopCampaign)."""
     out = REPO / ".build"
-    return _build(out / "Mods" / MOD, out / "source.sha256", out / "build.log", (MOD, ".scripts"),
+    return _build(out / "Mods" / MOD, out / "source.sha256", out / "build.log", (MOD, *BUILD_SCRIPTS),
                   ["-OutDir", str(out / "Mods")])
 
 
@@ -51,7 +55,7 @@ def build_script_tests() -> Path:
     Script folder holds every script package the test commandlet loads, copied from the SDK in the same build."""
     out = REPO / ".build"
     return _build(out / "ScriptMods" / SCRIPT_TESTS, out / "scripttests.sha256", out / "scripttests.log",
-                  (MOD, ".scripts", "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
+                  (MOD, *BUILD_SCRIPTS, "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
 
 
 def build_heap_hook() -> Path:
