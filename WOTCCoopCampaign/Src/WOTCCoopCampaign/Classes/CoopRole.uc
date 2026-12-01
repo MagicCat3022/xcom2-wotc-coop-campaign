@@ -27,7 +27,7 @@ var config float RollCallSeconds;        // host: how long guests have to answer
 var config int RollToken;                // host: the roll call running (0 = none)
 var config array<int> RollReplies;
 var config float RollUntil;
-var config bool bIgnoreRollCalls;       // guest, tests (@ignorerollcalls): no answer to roll calls, as a game that hangs
+var config bool bIgnoreRollCalls;       // guest, tests (@ignorerollcalls): no answer to roll calls and no connection attempt, as a game that hangs
 var config array<int> LoginTicks;        // host: by engine connection index, host ticks since the engine accepted it
 
 static function int LocalSlot()

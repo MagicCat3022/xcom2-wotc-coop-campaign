@@ -785,8 +785,8 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "ignorerollcalls")
 	{
-		// this guest no longer answers the host's roll calls (CoopRole.OnRollCall): a game that hangs while the host
-		// still lists its connection
+		// this guest no longer answers the host's roll calls (CoopRole.OnRollCall) and makes no connection attempt
+		// (CoopLink.TryConnect): a game that hangs while the host still lists its connection
 		class'CoopRole'.default.bIgnoreRollCalls = true;
 	}
 	else if (Left(Cmd, 9) ~= "remember ")

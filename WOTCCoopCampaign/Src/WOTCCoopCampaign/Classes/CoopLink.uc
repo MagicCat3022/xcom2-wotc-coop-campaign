@@ -461,6 +461,11 @@ static function bool TryConnect()
 	local URL ClientURL;
 	local string Error;
 
+	if (class'CoopRole'.default.bIgnoreRollCalls)
+	{
+		`log("guest: no connection attempt: this game hangs (@ignorerollcalls)",, 'CoopLink');
+		return false;
+	}
 	if (default.bGuestSteam)
 	{
 		ClientURL.Host = default.GuestHost;

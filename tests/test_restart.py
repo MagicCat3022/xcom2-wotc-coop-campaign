@@ -574,8 +574,9 @@ def test_guestrestart_displaced(play):
 
 def test_guestrestart_silentholder(play):
     # Two players. Player 1's game hangs, the player starts the game again and it joins while the host still lists the
-    # old game's connection. B plays the old game, which stops answering the host's roll calls (@ignorerollcalls) and
-    # quits 45 s later. C plays the game started again and asks for slot 1 (@remember). The host's roll call finds no
+    # old game's connection. B plays the old game: a hung game runs no script, so B answers no roll call and makes no
+    # connection attempt (@ignorerollcalls), also when the host closes its server for the mission, and quits 45 s
+    # later. C plays the game started again and asks for slot 1 (@remember). The host's roll call finds no
     # answer for slot 1, so the host closes B's connection (found by the join nonce B sent with its hello) and C gets
     # slot 1 at its first join, with the soldier of player 1, and keeps it for a mission (the host wins it on its first
     # turn) and the return to the Avenger. The campaign keeps two players. That soldier is soldier 2: @tagsquad gives
