@@ -49,7 +49,7 @@ join, and tells both of you which mods differ:
 The hosting window shows the address your friends join at, and its **Copy** button puts it on
 the clipboard.
 
-**Each friend** clicks **Join co-op** on the main menu and enters the host's address. Hosts you
+**Each friend** clicks **JOIN CO-OP** on the main menu and enters the host's address. Hosts you
 joined before are listed, so next time it is one click:
 
 <img src="docs/media/join-recent.png" width="612" alt="The JOIN CO-OP box with a host joined before, its address and the date, then Enter an address and Cancel">
@@ -123,7 +123,7 @@ or research yourself, click **Ask for control**:
 
 The player with control gets the question and answers it:
 
-<img src="docs/media/ask-control.gif" width="880" alt="Bob asks for control. Ann gets the dialog Hand over control? and clicks Hand it over. Bob's screen shows You have control">
+<img src="docs/media/ask-control.gif" width="880" alt="Bob asks for control. Ann gets the dialog Hand over control? and clicks Hand over control. Bob's screen shows You have control">
 
 The host can always take control back. With three or four players, a friend asks whoever has
 control at the moment.

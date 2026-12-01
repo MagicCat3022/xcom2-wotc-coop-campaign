@@ -189,4 +189,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_LeavingGuestTakenOver')
 	Tests.Add(class'CoopTest_HostMenuKeepsReconnect')
 	Tests.Add(class'CoopTest_HostQuitEndsSession')
+	Tests.Add(class'CoopTest_MenuStatusReconnect')
 }

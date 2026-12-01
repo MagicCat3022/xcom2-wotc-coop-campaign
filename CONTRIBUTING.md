@@ -76,7 +76,7 @@ Windows x64.
 
 **Connections and saves**
 
-- **Joining** (`CoopJoinScreen`, `CoopGuestMemory`): Join co-op lists the last five hosts
+- **Joining** (`CoopJoinScreen`, `CoopGuestMemory`): JOIN CO-OP lists the last five hosts
   the player reached, newest first, with the host's name, address and date; a click joins.
   A join that never reached the host's campaign is not listed. A guest asks each host for
   the slot it had there, also after a restart of its game.
@@ -84,9 +84,10 @@ Windows x64.
   what guests enter on the same network, on Tailscale and over the internet, and "Waiting
   for players" until somebody joins; the button then reads **Host address** and opens it
   again. The game reads one address of the PC. A `100.64.0.0/10` address goes on the
-  Tailscale line. A `172.16.0.0/12` or `169.254.0.0/16` address can belong to a WSL,
-  Hyper-V or Docker adapter, so its line also points to the Wi-Fi or Ethernet address
-  from `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
+  Tailscale line. A private address ending in `.1` is the PC's side of a WSL, Hyper-V
+  or VirtualBox network: the dialog does not offer it and asks for the Wi-Fi or Ethernet
+  address from `ipconfig`. Another `172.16.0.0/12` or `169.254.0.0/16` address can
+  belong to such an adapter, so its line also points to `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
   connected: one server runs at a time.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how

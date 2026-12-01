@@ -1,0 +1,8 @@
+# copied from lab run 20261201-153744-test_panel_replies-jnnhro2q/Launch-B.log: the lines matching /CoopCampaign: (baton=mine|control box: )/
+[0037.54] CoopCampaign: control box: Control: Meowster's Kitten :3 [Ask for control]
+[0055.91] CoopCampaign: control box: Meowster's Kitten :3 hands over control after closing their screen
+[0080.78] CoopCampaign: baton=mine
+[0080.90] CoopCampaign: control box: Control: you
+[0095.90] CoopCampaign: control box: Control: Meowster's Kitten :3 [Ask for control]
+[0096.74] CoopCampaign: baton=mine
+[0096.91] CoopCampaign: control box: Control: you

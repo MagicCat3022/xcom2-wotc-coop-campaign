@@ -17,7 +17,7 @@ def test_bighistory_join(play):
     # and button drawn, and its screen).
     result = play(Scenario({
         "A": GROWN_HOST + ["3|@sendfp", "1|@histinfo"],
-        "B": GUEST[:1] + ["1|@waitline Receiving the host's game", "1|@shot", "1|@waitstrategy", "1|@waitfp 600",
+        "B": GUEST[:1] + ["1|@waitline Receiving the host's campaign", "1|@shot", "1|@waitstrategy", "1|@waitfp 600",
                           "1|@histinfo"],
     }, timeout=600))
     grown = re.findall(r"growhistory: history (\d+) KB", result.logs["A"])

@@ -14,7 +14,7 @@ from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_soak import completed_sends, mission_turns
-from tests.test_strategy import fp_parts, screen_lookup_warnings, split_parts
+from tests.test_strategy import box_problems, fp_parts, screen_lookup_warnings, split_parts
 
 DATA = Path(__file__).parent / "data"
 # run 20261129-110046-test_desync_guestdoom, Launch-B.log line 1252
@@ -94,6 +94,23 @@ def test_fingerprint_splits_into_hq_summary_and_sections():
         "t2035-3-1h0.sup4010.int1000.all1000.ele1000.crew25#2134.fac19#2171.tech20#301.squad4",
         {"ahq": "580E3044", "ch": "FB1EBBF3", "res": "AB5AB823", "ca": "E4AFFDE3", "ms": "22194830",
          "obj": "1E2E21B3", "bm": "7AF893A5", "sol": "6E847B20"})
+
+
+# box_problems (test_strategy): panel-box-B.log holds the guest's baton and Control box lines of a passing
+# test_panel_replies run; panel-box-late-B.log those of a run whose CoopSession called no CoopBatonPanel.RefreshAll,
+# so the box changed at its next poll, 0.12 s and 0.17 s after the baton
+
+
+def test_box_that_changes_with_the_baton_has_no_problems():
+    # break: keep the baton's time after its box line (no "mine = None"), so the next box line is compared with it
+    assert box_problems("B", excerpt("panel-box-B.log")) == []
+
+
+def test_box_that_changes_at_its_next_poll_is_reported():
+    # break: accept a box line within half a second of the baton
+    assert box_problems("B", excerpt("panel-box-late-B.log")) == [
+        "B: baton=mine at 0080.78, the Control box changed at 0080.90",
+        "B: baton=mine at 0096.74, the Control box changed at 0096.91"]
 
 
 # RunResult.problems / check

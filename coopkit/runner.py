@@ -92,6 +92,8 @@ class Scenario:
     normal_graphics: every copy runs the game's Medium graphics preset (game.MEDIUM_BUCKET) in a game.NORMAL_SIZE
     window, for screenshots a person reads (tests/test_guide.py); by default it runs game.LOW_GRAPHICS in a
     game.LAB_SIZE window. Run at most two such copies at once: they take more memory than the lab's copies.
+    player_menu: every copy starts with the main menu players see (game.PLAYER_MENU_ARGS), for the guide's screenshots;
+    by default a copy shows the game's developer main menu.
     whole_lab: the run leases both pairs (coopkit.lab.lease), so no other run plays meanwhile. A run that may open
     Steam's overlay needs it: every game of the Steam account pauses while the overlay is open (run
     20261130-092714-steamprobe_invite paused the other pair's two copies for 51 s). Its timeout counts from the lease,
@@ -112,6 +114,7 @@ class Scenario:
     heap_check: bool = True
     strangers: list[tuple[str, str, str]] = field(default_factory=list)
     normal_graphics: bool = False
+    player_menu: bool = False
     whole_lab: bool = False
 
 
@@ -271,7 +274,7 @@ def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lamb
         time.sleep(2)
 
 
-def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool,
+def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool, player_menu: bool,
             check=lambda: None, deadline: float = math.inf) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. hook: the heap
@@ -279,7 +282,8 @@ def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_gr
     goes past deadline (time.monotonic()), and no start comes after it."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
-            procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None, normal_graphics)
+            procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None, normal_graphics,
+                                      player_menu)
         ready = _wait_for(copies, "ready", min(time.monotonic() + READY_SECONDS, deadline), check)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return
@@ -465,7 +469,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
-                    lambda c: c.tag, hook, scenario.normal_graphics, lambda: peaks.raise_over(name), cap)
+                    lambda c: c.tag, hook, scenario.normal_graphics, scenario.player_menu,
+                    lambda: peaks.raise_over(name), cap)
             deadline = min(cap, time.monotonic() + scenario.timeout)
             while second and time.monotonic() < deadline:
                 stop_on_failure()
@@ -488,7 +493,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                     del second[tag]
                     if how == "first":
                         _launch([c], procs, outdir, lambda c: c.tag, hook, scenario.normal_graphics,
-                                lambda: peaks.raise_over(name), deadline)
+                                scenario.player_menu, lambda: peaks.raise_over(name), deadline)
                         continue
                     game.stop(procs[tag])
                     logs[f"{tag}1"] = game.read_log(c)
@@ -498,7 +503,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
                         saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
-                            lambda: peaks.raise_over(name), deadline)
+                            scenario.player_menu, lambda: peaks.raise_over(name), deadline)
                 if second:
                     time.sleep(2)
             end_tag, end_line = scenario.end_on or (None, "")
