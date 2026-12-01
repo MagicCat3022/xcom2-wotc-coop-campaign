@@ -156,4 +156,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')
 	Tests.Add(class'CoopTest_MissionChatKey')
+	Tests.Add(class'CoopTest_LeavingGuestTakenOver')
+	Tests.Add(class'CoopTest_HostMenuKeepsReconnect')
+	Tests.Add(class'CoopTest_HostQuitEndsSession')
 }

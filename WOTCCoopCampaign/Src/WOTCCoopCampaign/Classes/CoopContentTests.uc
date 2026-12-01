@@ -191,12 +191,14 @@ static function bool Run(string Cmd)
 	{
 		// "@shot": a screenshot of this copy's screen (console "shot"; tests copy it into the run folder), with the
 		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first. Logs what
-		// the shot shows (LogDrawn), so a test checks it from the log. The game moves a red screen back on top of each
-		// screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus). Closing
-		// the red screen shows it again through Flash commands the movie runs at its next update, and fades the main
-		// menu in (UIShell.OnReceiveFocus), so the shot waits a second for them ('Shot' in CoopHarness.PollWait):
-		// read in this frame, the clips are still the hidden ones the red screen covered. A red screen the game posts
-		// in that second (a mission's first turn posts several) is closed too, and the shot waits again, up to 5 s.
+		// the shot shows (LogDrawn), so a test checks it from the log. The game moves the first red screen back on top
+		// of each screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus); a
+		// second red screen stays where it was pushed, and the first one's hidden 2D movie and red overlay stay until
+		// every red screen is closed. Closing them shows the screens again through Flash commands the movie runs at
+		// its next update, and fades the main menu in (UIShell.OnReceiveFocus), so the shot waits a second for them
+		// ('Shot' in CoopHarness.PollWait): read in this frame, the clips are still the hidden ones the red screen
+		// covered. A red screen the game posts in that second (a mission's first turn posts several) is closed too,
+		// and the shot waits again, up to 5 s.
 		if (!CloseRedScreens())
 		{
 			TakeShot();
@@ -339,14 +341,21 @@ static function bool UnitMatches(XComGameState_Unit Unit, string Spec)
 static function XComGameState_Unit FindUnit(string Spec)
 {
 	local XComGameState_Unit Unit, Newest;
+	local string Inner;
 
 	// "newest:TEMPLATE": the living unit of that template with the highest ObjectID, i.e. the one dropped last
-	// (the same unit on every machine; "template:" finds the first, which may be a pod's far away)
+	// (the same unit on every machine; "template:" finds the first, which may be a pod's far away). "newest:SPEC" with
+	// a spec that has its own prefix ("newest:owner:1"): the matching unit with the highest ObjectID.
 	if (Left(Spec, 7) ~= "newest:")
 	{
+		Inner = Mid(Spec, 7);
+		if (InStr(Inner, ":") == INDEX_NONE)
+		{
+			Inner = "template:" $ Inner;
+		}
 		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 		{
-			if (UnitMatches(Unit, "template:" $ Mid(Spec, 7)) && (Newest == none || Unit.ObjectID > Newest.ObjectID))
+			if (UnitMatches(Unit, Inner) && (Newest == none || Unit.ObjectID > Newest.ObjectID))
 			{
 				Newest = Unit;
 			}
@@ -1250,18 +1259,18 @@ static function string ScreensOf(UIMovie Movie, string Kind)
 	return Line;
 }
 
-// Closes the script-warning screens (UIRedScreen) on top of the screen stack; true if it closed one.
+// Closes the script-warning screens (UIRedScreen) anywhere in the screen stack; true if it closed one.
 static function bool CloseRedScreens()
 {
 	local UIScreen Screen;
 	local bool bClosed;
 
-	Screen = `SCREENSTACK.GetCurrentScreen();
-	while (UIRedScreen(Screen) != none)
+	Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
+	while (Screen != none)
 	{
 		Screen.CloseScreen();
 		bClosed = true;
-		Screen = `SCREENSTACK.GetCurrentScreen();
+		Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
 	}
 	return bClosed;
 }

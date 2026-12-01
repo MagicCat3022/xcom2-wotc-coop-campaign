@@ -1,8 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTacticalSteps.uc
 //  PURPOSE: Harness commands for mission turns that leave a unit's usual group (tests/test_tactical.py): the
-//           Skirmisher's interrupt step, and what a unit carries (effects, group). Unit specs as in
-//           CoopContentTests. Result lines use the 'CoopTacSteps' tag.
+//           Skirmisher's interrupt step, and what a unit carries (effects, group). Harm and kills for the mission's
+//           report (tests/test_exit.py). Unit specs as in CoopContentTests. Result lines use the 'CoopTacSteps' tag.
 //---------------------------------------------------------------------------------------
 class CoopTacticalSteps extends Actor;
 
@@ -82,11 +82,75 @@ static function bool Run(string Cmd)
 		// "@unitsnow": every XCom unit on the map as this machine has it now: owner, tile, health, action points
 		LogUnitsNow();
 	}
+	else if (Left(Cmd, 7) ~= "damage " || Left(Cmd, 9) ~= "addkills ")
+	{
+		// "@damage SPEC N": N damage to that unit, as the DamageUnit cheat does. "@addkills SPEC N": N more kills on
+		// that soldier's record; "rankup=true": it has the kills for the next rank (CoopMissionReport.EarnsPromotion)
+		Args = SplitString(Mid(Cmd, InStr(Cmd, " ") + 1), " ", true);
+		if (Args.Length < 2)
+		{
+			`log("damage, addkills: need SPEC N",, 'CoopTacSteps');
+		}
+		else if (Left(Cmd, 7) ~= "damage ")
+		{
+			Damage(Args[0], int(Args[1]));
+		}
+		else
+		{
+			AddKills(Args[0], int(Args[1]));
+		}
+	}
 	else
 	{
 		return false;
 	}
 	return true;
+}
+
+static function Damage(string Spec, int Amount)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+	local X2Effect_ApplyWeaponDamage DamageEffect;
+	local EffectAppliedData ApplyData;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("damage: no unit" @ Spec,, 'CoopTacSteps');
+		return;
+	}
+	// an area-damage frame: it asks no questions of a shooter (XComTacticalCheatManager.DamageUnit)
+	NewGameState = `XCOMHISTORY.CreateNewGameState(true, class'XComGameStateContext_AreaDamage'.static.CreateXComGameStateContext());
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	DamageEffect = new class'X2Effect_ApplyWeaponDamage';
+	DamageEffect.EffectDamageValue.Damage = Amount;
+	ApplyData.AbilityResultContext.HitResult = eHit_Success;
+	ApplyData.TargetStateObjectRef = Unit.GetReference();
+	DamageEffect.ApplyEffect(ApplyData, Unit, NewGameState);
+	`TACTICALRULES.SubmitGameState(NewGameState);
+	`log("damage unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP))
+		@ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead()),, 'CoopTacSteps');
+}
+
+static function AddKills(string Spec, int Kills)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("addkills: no unit" @ Spec,, 'CoopTacSteps');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: add kills");
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	Unit.KillCount += Kills;
+	`TACTICALRULES.SubmitGameState(NewGameState);
+	`log("addkills unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "kills=" $ int(Unit.KillCount)
+		@ "rankedup=" $ class'CoopHarness'.static.BoolStr(Unit.bRankedUp)
+		@ "rankup=" $ class'CoopHarness'.static.BoolStr(class'CoopMissionReport'.static.EarnsPromotion(Unit)),, 'CoopTacSteps');
 }
 
 static function LogUnitsNow()

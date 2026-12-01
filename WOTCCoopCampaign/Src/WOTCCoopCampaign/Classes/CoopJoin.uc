@@ -66,6 +66,7 @@ static function Init()
 	class'CoopChat'.static.Init();
 	class'CoopTurnBanner'.static.Init();
 	class'CoopDropWait'.static.Init();
+	class'CoopLeaving'.static.Init();
 	class'CoopSteamJoin'.static.Init();    // only when bSteamInvites
 	class'CoopMirrorKeeper'.static.Init();    // before the first connection builds its mirrors
 	Join = new class'CoopJoin';
