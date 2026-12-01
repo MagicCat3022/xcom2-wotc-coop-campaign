@@ -30,6 +30,7 @@ static function bool Run(string Cmd)
 	if (class'CoopFollowSteps'.static.Run(Cmd)) return true;
 	if (class'CoopFilm'.static.Run(Cmd)) return true;
 	if (class'CoopCoverWatch'.static.Run(Cmd)) return true;
+	if (class'CoopSharedSteps'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
