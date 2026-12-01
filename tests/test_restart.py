@@ -12,11 +12,59 @@ import struct
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_mission import LAUNCH, SQUAD, vis_problems
+from tests.test_mission import LAUNCH, NAME_STEP, SQUAD, vis_problems
 from tests.test_strategy import GUEST, HOST
 
 # the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
 GUEST_GROUP_ACTIVE = r"members=( \d+/1)+ runBy={} remote=false <- ACTIVE"
+# the host's press of Take over now and the toasts it shows, with the log's seconds
+TAKEOVER_TOASTS = re.compile(r"^\[(\d+\.\d+)\] CoopHUD: (Take over now pressed|toast shown: .*?)\r?$", re.M)
+
+
+def takeover_toast_problems(key: str, text: str, guest: str) -> list[str]:
+    """After the host's first Take over now, the first toast shown says within a second that the host plays the guest's
+    soldiers, and no toast says that the guest is reconnecting."""
+    events = [(float(at), line) for at, line in TAKEOVER_TOASTS.findall(text)]
+    pressed = next((at for at, line in events if line == "Take over now pressed"), None)
+    if pressed is None:
+        return [f"{key}: no Take over now pressed"]
+    shown = [(round(at - pressed, 2), line.removeprefix("toast shown: "))
+             for at, line in events if at >= pressed and line.startswith("toast shown: ")]
+    expected = f"You play {guest}'s soldiers until they are back"
+    problems = []
+    if not shown:
+        problems.append(f"{key}: no toast after Take over now; expected {expected!r} within 1 s")
+    elif shown[0][1] != expected or shown[0][0] > 1:
+        problems.append(f"{key}: the first toast after Take over now: {shown[0][1]!r} after {shown[0][0]} s; expected"
+                        f" {expected!r} within 1 s")
+    problems += [f"{key}: {toast!r} shown {seconds} s after Take over now"
+                 for seconds, toast in shown if toast == f"{guest} is reconnecting..."]
+    return problems
+
+
+# the host's status line and the toasts it shows, with the log's seconds
+HUD_LINES = re.compile(r"^\[(\d+\.\d+)\] CoopHUD: (status line|toast shown): (.*?)\r?$", re.M)
+CONNECTION_TOAST = re.compile(r"(.+) is (?:back|reconnecting\.\.\.)$")
+TOAST_SECONDS = 4    # CoopHUDScreen.TOAST_SECONDS
+
+
+def wait_toast_problems(key: str, text: str) -> list[str]:
+    """No toast says that a player is back or reconnecting while the status line shows a wait for that player: the
+    wait's line says whether the player reconnects or loads the mission. A status line logged at a toast's time stamp
+    came from the same refresh, after the toast."""
+    events = [(float(at), kind, line) for at, kind, line in HUD_LINES.findall(text)]
+    problems = []
+    for i, (at, kind, line) in enumerate(events):
+        toast = CONNECTION_TOAST.match(line) if kind == "toast shown" else None
+        if not toast:
+            continue
+        until = min([at + TOAST_SECONDS] + [t for t, k, _ in events[i + 1:] if k == "toast shown"])
+        shown_with = [next((s for t, k, s in reversed(events) if k == "status line" and t <= at), "(none)")]
+        shown_with += [s for t, k, s in events[i + 1:] if k == "status line" and at < t < until]
+        waits = [s for s in shown_with if f"Waiting for {toast[1]} to" in s or f"{toast[1]} is loading the mission" in s]
+        if waits:
+            problems.append(f"{key}: {line!r} shown at {at:.2f} with the status line {waits[0]!r}")
+    return problems
 
 
 def _tags(text: str) -> list[str]:
@@ -227,8 +275,9 @@ def test_dropwait_rejoin(play):
     # feed. The guest had loaded the mission, so its soldiers wait for it (ReconnectSeconds, 600 s): the host keeps
     # watching that turn, says the turn starts again (toast), shows "Waiting for <name> to reconnect" with the Take
     # over now button, then "<name> is loading the mission" once the guest is back and acknowledged the mission but
-    # still loads it (@shot each). Only once the guest has loaded the mission and watches it does the host hand it the
-    # same turn again: its units stand where they stood at the hand-over, with the same health and action points
+    # still loads it (@shot each). No toast says that the guest is reconnecting or back while that box shows. Only once
+    # the guest has loaded the mission and watches it does the host say that it is back (toast) and hand it the same
+    # turn again: its units stand where they stood at the hand-over, with the same health and action points
     # (@unitsnow before the move in the first process and at the restarted turn's start), and the move made before
     # the kill is gone.
     result = play(Scenario({
@@ -266,6 +315,7 @@ def test_dropwait_rejoin(play):
         shown = a[a.rfind("status line: ", 0, at[3]):].split("\n", 1)[0]
         if "is loading the mission" not in shown:
             also.append(f"A: status line while the guest loads the mission: {shown!r}")
+    also += wait_toast_problems("A", a)
     result.check({
         "A": ["guest slot 1 disconnected; its soldiers wait for it in the mission",
               "player 1 left during its turn: the turn waits for it and starts again from the hand-over",
@@ -278,7 +328,7 @@ def test_dropwait_rejoin(play):
               "toast shown: You dropped. Your turn starts again."],
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
-       match={"A": [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: .+'S TURN",
+       match={"A": [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: .+'S TURN", r"toast shown: .+ is back",
                     r"shot: drawn CoopLineText on CoopHUDScreen: .+ has .+ selected",
                     r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for .+ to reconnect\. You take over in \d+:\d\d\."]},
        also=also)
@@ -322,6 +372,22 @@ def test_dropwait_takeover(play):
        match={"A": [GUEST_GROUP_ACTIVE.format(0),
                     r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back"],
               "B": [GUEST_GROUP_ACTIVE.format(1)]})
+
+
+def test_dropwait_toasts(play):
+    # Ann hosts, Bob joins. At the mission's start the box says that Ann's game waits for Bob to load the mission, and
+    # no toast says that Bob is reconnecting or back. Bob's game dies in his own first turn; started again, it stays on
+    # the main menu. 2.5 s after the toast that Bob dropped, Ann presses Take over now: the toast that she plays Bob's
+    # soldiers takes the drop toast's place within a second, and no toast says that Bob is reconnecting.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
+            "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts again",
+            "2.5|@clickui CoopTakeOverButton", "12|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
+    }, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1200))
+    a = result.logs["A"]
+    result.check({"A": ["Take over now pressed", "status line: Waiting for Bob to load the mission."]},
+                 also=wait_toast_problems("A", a) + takeover_toast_problems("A", a, "Bob"))
 
 
 def test_evac_rejoin(play):

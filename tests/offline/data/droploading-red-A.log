@@ -1,0 +1,16 @@
+# copied from lab run 20261130-094058-test_dropwait_takeover-4_5q6n45/Launch-A.log: the lines matching /CoopHUD: (Take over now pressed|toast shown: |status line: )/
+[0019.33] CoopHUD: toast shown: Meowster's Kitten :3 joined as Player 2
+[0042.81] CoopHUD: toast shown: Meowster's Kitten :3 is reconnecting...
+[0043.89] CoopHUD: status line: Waiting for Meowster's Kitten :3 to load the mission. You take over in 2:00.
+[0047.39] CoopHUD: toast shown: Meowster's Kitten :3 is back
+[0054.89] CoopHUD: status line: (none)
+[0069.89] CoopHUD: toast shown: Meowster's Kitten :3 dropped. Their turn starts again.
+[0069.89] CoopHUD: status line: Waiting for Meowster's Kitten :3 to reconnect. You take over in 9:59.
+[0074.89] CoopHUD: toast shown: Meowster's Kitten :3 is reconnecting...
+[0108.89] CoopHUD: toast shown: Meowster's Kitten :3 is back
+[0108.89] CoopHUD: status line: Meowster's Kitten :3 is loading the mission. You take over in 9:20.
+[0110.00] CoopHUD: Take over now pressed
+[0110.39] CoopHUD: status line: (none)
+[0113.39] CoopHUD: toast shown: You play Meowster's Kitten :3's soldiers until they are back
+[0128.89] CoopHUD: status line: Handing the turn to Meowster's Kitten :3...
+[0134.39] CoopHUD: status line: (none)

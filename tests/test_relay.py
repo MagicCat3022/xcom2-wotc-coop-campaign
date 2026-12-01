@@ -174,17 +174,17 @@ def test_staleslot_secondguest(play):
 def test_relay_rejoin(play):
     # Player 3 (C) quits in player 2's turn and starts again. When C has its slot back, the host sends the mission
     # history again and waits only for C's ack: player 2 (B) plays the mission and acknowledges that send with
-    # "CoopHistoryAck". Then the host tells C to load the map. B ends its turn 1 s after C has its slot back, so the
-    # host relays B's frames while C loads the map, and C acknowledges them. The host forwards B's switch to C once C
-    # has the frames; C's turn waits until C watches the mission and then starts. Round 2 runs host, B, C; the
-    # fingerprints are compared in it. At the second turns of B and of C's second process, the copy's visibility
-    # manager holds no frame from before the history it received last (@vischeck).
+    # "CoopHistoryAck". Then the host tells C to load the map. B ends its turn 1 s after C has its slot back (B's box:
+    # "<name> is loading the mission"), so the host relays B's frames while C loads the map, and C acknowledges them.
+    # The host forwards B's switch to C once C has the frames; C's turn waits until C watches the mission and then
+    # starts. Round 2 runs host, B, C; the fingerprints are compared in it. At the second turns of B and of C's second
+    # process, the copy's visibility manager holds no frame from before the history it received last (@vischeck).
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "1|@endturn", "1|@waitmyturn", "1|@vischeck",
-                         "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
+        "B": guest(1) + ["1|@waitmyturn", "1|@waitline is loading the mission", "1|@endturn", "1|@waitmyturn",
+                         "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitbanner 'S TURN (player 1)", "0.01|@quit"],
     }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
                       "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"]}, timeout=2400))
