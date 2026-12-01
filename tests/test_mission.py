@@ -251,40 +251,46 @@ def test_turn_out_of_actions(play):
 
 
 STAMP = re.compile(r"^\[(\d+\.\d+)\]", re.M)
-MAP_SENT = "loading the host's mission as a watcher: open Plot_CoopMissingMap"
+# the guest's command that loads the host's mission map (CoopTacticalNet.LoadMissionAsWatcher), and that command for
+# the map no game has (@missingmap)
+MAP_LOAD = "loading the host's mission as a watcher:"
+MAP_SENT = MAP_LOAD + " open Plot_CoopMissingMap"
 MAP_FAILED = "mission loading: the mission map did not load:"
 
 
 def trip_problems(text: str) -> list[str]:
     """The guest's loading screen says its trip to the mission map failed within four seconds of the map command
-    (CoopMissionLoading.TRIP_SECONDS and a frame)."""
+    (CoopMissionLoading.TRIP_SECONDS and a frame), and the guest loads no map again: one map command and one failure
+    line (CoopMissionLoading.CheckLoadOverdue loads the mission map only when no load command came)."""
     sent, failed = text.find(MAP_SENT), text.find(MAP_FAILED)
     if sent < 0 or failed < sent:
         return [f"B: no {MAP_FAILED!r} after {MAP_SENT!r}"]
     failed_at = [float(m[1]) for m in STAMP.finditer(text, 0, failed + 1)][-1]
     sent_at = [float(m[1]) for m in STAMP.finditer(text, 0, sent + 1)][-1]
     late = failed_at - sent_at
-    return [] if late <= 4 else [f"B: the failure showed {late:.2f} s after the map command"]
+    found = [] if late <= 4 else [f"B: the failure showed {late:.2f} s after the map command"]
+    return found + [f"B: {line!r} {count} times, not once" for line in (MAP_LOAD, MAP_FAILED)
+                    if (count := text.count(line)) != 1]
 
 
 def test_mission_map_missing(play):
     # The guest's trip from the main menu to the mission map fails: its game has no such map (@missingmap names one no
     # game has). The launch screen says so at once, with its Stop waiting button, instead of keeping the guest
-    # waiting for STOP_SECONDS; the button takes the screen down and stops the guest's connection.
+    # waiting for STOP_SECONDS, and still says so 25 s later: the guest does not load the map again 20 s after it
+    # acknowledged the mission (CheckLoadOverdue). The button takes the screen down and stops the guest's connection.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@histinfo"],
         "B": ["1|@missingmap"] + GUEST
-        + ["1|@waitloading did not load", "1|@shot", "1|@clickui CoopLoadingStop", "2|@shot"],
+        + ["1|@waitloading did not load", "1|@shot", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot"],
     }, apart=("B",), timeout=900))
+    failed = ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission map did not load: the game stayed on",
+               r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting"], [])
     result.check({
         "B": [MAP_SENT, "loading screen: Stop waiting pressed",
               "guest: stopped (the player stopped waiting for the host): no more connection attempts"],
-    }, forbid={"B": ["Accessed None 'PRES'"]},
+    }, forbid={"B": ["Accessed None 'PRES'", "mission loading: no load command"]},
        also=trip_problems(result.logs.get("B", ""))
-       + shot_problems("B", result.logs.get("B", ""), [
-           ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission map did not load: the game stayed on",
-             r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting"], []),
-           ([], ["shot: shown CoopLoadingScreen"])]))
+       + shot_problems("B", result.logs.get("B", ""), [failed, failed, ([], ["shot: shown CoopLoadingScreen"])]))
 
 
 # the guest's lines when its trip to the mission map arrived (CoopTacticalRuleset) and when its load ended there

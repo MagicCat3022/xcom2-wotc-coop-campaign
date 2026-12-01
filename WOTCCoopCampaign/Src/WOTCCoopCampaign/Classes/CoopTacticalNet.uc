@@ -873,6 +873,7 @@ static function LoadMissionAsWatcher()
 	`log("loading the host's mission as a watcher:" @ MapCommand,, 'CoopHandoff');
 	Map = Mid(MapCommand, InStr(MapCommand, " ") + 1);
 	Map = InStr(Map, "?") != INDEX_NONE ? Left(Map, InStr(Map, "?")) : Map;
+	class'CoopMissionLoading'.default.AckedAt = 0;    // the load command came: CheckLoadOverdue has nothing to retry
 	class'CoopMissionLoading'.static.TripStarted(Map);
 	class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand(MapCommand);
 }
