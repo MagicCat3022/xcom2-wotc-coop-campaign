@@ -138,7 +138,7 @@ function GuestHandOver()
 	}
 	if (class'CoopSession'.default.bHasBaton)
 	{
-		class'CoopSession'.static.GrantBaton();
+		class'CoopSession'.static.GrantBaton(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	}
 }
 

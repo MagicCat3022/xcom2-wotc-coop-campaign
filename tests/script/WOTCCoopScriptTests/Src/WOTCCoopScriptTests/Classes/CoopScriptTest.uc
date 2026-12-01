@@ -137,6 +137,66 @@ static function array<byte> IntParam(int Value)
 	return Params;
 }
 
+// A remote command's parameters: ints, as the sender's AddCommandParam_Int writes them
+static function array<byte> IntParams(array<int> Values)
+{
+	local array<byte> Params;
+	local int Value;
+
+	foreach Values(Value)
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Value, Params);
+	}
+	return Params;
+}
+
+// A network that keeps the remote commands the mod sends, for the rest of the test
+static function CoopTestNet TestNet()
+{
+	local CoopTestNet Net;
+
+	Net = new class'CoopTestNet';
+	XComEditorEngine(class'Engine'.static.GetEngine()).GameStateNetworkManager = Net;
+	return Net;
+}
+
+// A baton test on player Me's machine; Connected: the host's guests. Nobody holds control here, and nothing is asked,
+// granted, held or waiting to be sent. A commandlet has no world to run the flush timer (bFlushScheduled).
+static function BatonPlayers(int Me, optional array<int> Connected)
+{
+	class'CoopLink'.default.GuestHost = "";
+	class'CoopRole'.default.LocalSlotOverride = Me;
+	class'CoopRole'.default.ConnectedSlots = Connected;
+	class'CoopRoster'.default.HoldSince = 0;
+	class'CoopRoster'.default.Toasts.Length = 0;
+	class'CoopTacticalNet'.default.CampaignAckSlots.Length = 0;
+	class'CoopBatonPrompt'.default.bOpen = false;
+	class'CoopSession'.default.bHasBaton = false;
+	class'CoopSession'.default.bRequestSent = false;
+	class'CoopSession'.default.bRequestQueued = false;
+	class'CoopSession'.default.bGrantPending = false;
+	class'CoopSession'.default.bPassOnGrant = false;
+	class'CoopSession'.default.bGrantAfterFlush = false;
+	class'CoopSession'.default.bGrantRequested = false;
+	class'CoopSession'.default.HolderSlot = 0;
+	class'CoopSession'.default.RelayObjects.Length = 0;
+	class'CoopSession'.default.BatchObjects.Length = 0;
+	class'CoopSession'.default.bFlushScheduled = true;
+	class'CoopSession'.default.LastRemoteFrameTime = -100;    // no remote frame lately: a grant that caught up is taken
+}
+
+// "CoopBatonGrant" number Epoch to player ToSlot, from a holder whose campaign is this history
+static function array<byte> GrantParams(int Epoch, int ToSlot)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Epoch, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopSession'.static.Fingerprint(), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopSession'.static.MaxObjectID(), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
+	return Params;
+}
+
 function ExpectText(string What, string Actual, string Part)
 {
 	Expect(InStr(Actual, Part) != INDEX_NONE, What $ ": \"" $ Actual $ "\", expected it to contain \"" $ Part $ "\"");

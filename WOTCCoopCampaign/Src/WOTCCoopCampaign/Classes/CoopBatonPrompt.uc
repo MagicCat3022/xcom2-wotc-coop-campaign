@@ -3,6 +3,7 @@
 //  PURPOSE: The holder of the baton (control on the Avenger) is asked before a guest gets it: "Ann asks for
 //           control. Hand it over?" Yes hands it over (once the holder's own edit screens are closed), No tells the
 //           asker. Forced requests (the host; a guest for its own soldiers) never come here (CoopSession).
+//           A request from another player while the prompt is up gets "CoopBatonBusy": that player asks again later.
 //---------------------------------------------------------------------------------------
 class CoopBatonPrompt extends Object config(CoopCampaign);
 
@@ -16,7 +17,11 @@ static function Ask(int FromSlot)
 
 	if (default.bOpen)
 	{
-		`log("baton prompt: already asking; this request waits",, 'CoopCampaign');
+		if (FromSlot != default.AskingSlot)
+		{
+			class'CoopSession'.static.AnswerRequest("CoopBatonBusy", FromSlot, default.AskingSlot);
+			`log("baton prompt: already asking player" @ default.AskingSlot $ "; player" @ FromSlot @ "is told to ask again",, 'CoopCampaign');
+		}
 		return;
 	}
 	default.bOpen = true;
@@ -46,8 +51,6 @@ function OnAnswer(Name eAction)
 // Also the test harness ("@batonanswer yes|no").
 static function Answer(bool bYes)
 {
-	local array<byte> Params;
-
 	if (!default.bOpen)
 	{
 		return;
@@ -60,17 +63,23 @@ static function Answer(bool bYes)
 	}
 	if (!bYes)
 	{
-		`XCOMNETMANAGER.SendRemoteCommand("CoopBatonDenied", Params);
+		class'CoopSession'.static.AnswerRequest("CoopBatonDenied", default.AskingSlot);
+		return;
+	}
+	if (class'CoopSession'.default.bGrantRequested && class'CoopSession'.default.RequestFromSlot != default.AskingSlot)
+	{
+		// a forced request came while the prompt was up and goes first
+		class'CoopSession'.static.AnswerRequest("CoopBatonBusy", default.AskingSlot, class'CoopSession'.default.RequestFromSlot);
 		return;
 	}
 	if (class'CoopEditGate'.static.IsEditing())
 	{
 		class'CoopSession'.default.bGrantRequested = true;    // granted when the last edit screen closes
 		class'CoopSession'.default.RequestFromSlot = default.AskingSlot;
-		`XCOMNETMANAGER.SendRemoteCommand("CoopBatonDeferred", Params);
+		class'CoopSession'.static.AnswerRequest("CoopBatonDeferred", default.AskingSlot);
 		return;
 	}
-	class'CoopSession'.static.GrantBaton();
+	class'CoopSession'.static.GrantBaton(default.AskingSlot);
 }
 
 // The harness closes the dialog itself before answering.
