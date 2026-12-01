@@ -69,9 +69,12 @@ Windows x64.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
   host is launching <mission>" with the steps, from the launch until the guest is in the
   mission, and the same on the way back to the Avenger.
-- **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`): a turn banner,
-  the active player's cursor marker and selected soldier, a short feed of their actions,
-  and map pings (Alt + left click) on every machine.
+- **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopWatchHUD`): a turn
+  banner, the active player's cursor marker and selected soldier, a short feed of their
+  actions, and map pings (Alt + left click) on every machine. A player who watches another
+  player's turn keeps the banner, the Chat button and the objectives; the soldier panel, its
+  weapon and its perks stay hidden until the player's own turn. A guest that joins a running
+  mission gets the banner of the turn in progress and its HUD without the intro fades.
 
 **Connections and saves**
 
@@ -103,7 +106,8 @@ Windows x64.
 - **A guest leaves a mission** from the pause menu: the host plays its soldiers at once,
   with no wait, until it is back.
 - **Stuck loading screens:** the launch and return screens show **Stop waiting** after 2
-  minutes.
+  minutes. A guest whose game lacks the mission map (a DLC or mod map) sees why, with **Stop
+  waiting**, about 3 s after its load starts (`CoopMissionLoading.CheckTrip`).
 - **Mission report for guests** (`CoopMissionReport`): the guest's return screen shows the
   result (successful, failed, aborted) and one line per soldier of that guest with news:
   promoted, wounded, killed or captured. A guest never sees the game's after-action screen.
