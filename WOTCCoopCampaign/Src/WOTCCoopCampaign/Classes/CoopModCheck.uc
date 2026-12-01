@@ -11,6 +11,8 @@
 //---------------------------------------------------------------------------------------
 class CoopModCheck extends Object config(CoopHarness);
 
+const BUILD_PREFIX = "WOTCCoopCampaign build ";    // CheckedList's entry for this mod's build
+
 var int ChunkSize;  // mod names per remote command (defaultproperties)
 
 var config bool bInited;
@@ -94,7 +96,7 @@ static function array<string> CheckedList()
 	local array<string> Mods;
 
 	Mods = LocalMods();
-	Mods.AddItem("WOTCCoopCampaign build " $ class'CoopBuildInfo'.const.BUILD_ID);
+	Mods.AddItem(BUILD_PREFIX $ class'CoopBuildInfo'.const.BUILD_ID);
 	return Mods;
 }
 

@@ -11,7 +11,8 @@
 //           @followinput        the chat's text input: whether it has the focus and the mouse, and the stack's gate
 //           @roomclick R        a left click on the room of facility template R in the Avenger view, as the mouse
 //                               sends it; logs the top screen after it
-//           @playername N       this copy's player name (as Steam gives it) becomes N; the roster sends it on
+//           @playername N       this copy's player name becomes N, from the main menu on and after map changes
+//                               (CoopRoster.TestName); the roster sends it on
 //           @fopen, @fselect, @ftab, @fequip  the holder's screen changes (CoopFollowScreens.Drive)
 //           The waits and the input tests hold the harness's step list (CoopHarness.WaitKind). Result lines use the
 //           'CoopFollow' tag.
@@ -106,16 +107,7 @@ static function bool Run(string Cmd)
 // The name CoopRoster.LocalName reads; the roster's tick takes it as this player's name and sends it to the others.
 static function SetPlayerName(string PlayerName)
 {
-	local PlayerController PC;
-
-	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
-	if (PC == none || PC.PlayerReplicationInfo == none)
-	{
-		`log("playername failed: no player",, 'CoopFollow');
-		return;
-	}
-	// PlayerReplicationInfo.SetPlayerName leaves the name as it was in this game
-	PC.PlayerReplicationInfo.PlayerName = PlayerName;
+	class'CoopRoster'.default.TestName = PlayerName;
 	`log("playername" @ class'CoopRoster'.static.LocalName(),, 'CoopFollow');
 }
 

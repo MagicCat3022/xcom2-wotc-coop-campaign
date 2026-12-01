@@ -14,7 +14,7 @@ static function bool Run(string Cmd)
 	local array<string> Args;
 	local XComGameState_EvacZone Zone;
 	local X2Camera_LookAtLocationTimed LookAt;
-	local UIScreen Screen;
+	local CoopHarness Harness;
 
 	if (class'CoopSoakSteps'.static.Run(Cmd)) return true;
 	if (class'CoopEndgameSteps'.static.Run(Cmd)) return true;
@@ -197,21 +197,24 @@ static function bool Run(string Cmd)
 		// every red screen is closed. Closing them shows the screens again through Flash commands the movie runs at
 		// its next update, and fades the main menu in (UIShell.OnReceiveFocus), so the shot waits a second for them
 		// ('Shot' in CoopHarness.PollWait): read in this frame, the clips are still the hidden ones the red screen
-		// covered.
-		Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
-		if (Screen == none)
+		// covered. A red screen the game posts in that second (a mission's first turn posts several) is closed too,
+		// and the shot waits again; after 5 s it takes the shot as the screen is.
+		if (!CloseRedScreens())
 		{
 			TakeShot();
 		}
 		else
 		{
-			while (Screen != none)
-			{
-				Screen.CloseScreen();
-				Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
-			}
-			class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Shot', 0);
+			Harness = class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
+			Harness.StartWait('Shot', 0);
+			Harness.WaitLeft = 5.0f;
 		}
+	}
+	else if (Left(Cmd, 10) ~= "narrative ")
+	{
+		// "@narrative X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income": the game plays that narrative
+		// moment as an objective's narrative trigger does; a voice line shows the speaker's portrait (UINarrativeCommLink)
+		PlayNarrative(Mid(Cmd, 10));
 	}
 	else if (Cmd ~= "objectives")
 	{
@@ -256,6 +259,14 @@ static function bool Run(string Cmd)
 	else if (Left(Cmd, 7) ~= "trysel ")
 	{
 		TrySelect(Mid(Cmd, 7));
+	}
+	else if (Left(Cmd, 13) ~= "clicksoldier ")
+	{
+		MouseOnUnit(Mid(Cmd, 13), true);
+	}
+	else if (Left(Cmd, 13) ~= "cyclesoldier ")
+	{
+		MouseOnUnit(Mid(Cmd, 13), false);
 	}
 	else if (Left(Cmd, 12) ~= "growhistory ")
 	{
@@ -378,6 +389,45 @@ static function TrySelect(string Spec)
 	}
 	`log("trysel" @ Spec @ "unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 		@ "selected=" $ class'CoopHarness'.static.BoolStr(TC.Visualizer_SelectUnit(Unit)),, 'CoopContent');
+}
+
+// "@clicksoldier SPEC": a click on that unit (XComTacticalInput.ClickSoldier). "@cyclesoldier SPEC": Tab's cycling
+// to the next unit (Visualizer_SelectNextUnit) while the mouse is on that unit. The harness cannot move the mouse, so
+// the controller takes the unit as the one under it (CoopTacticalController.HarnessMouseUnit).
+static function MouseOnUnit(string Spec, bool bClick)
+{
+	local XComGameState_Unit Unit;
+	local CoopTacticalController TC;
+	local XGUnit Visualizer;
+	local bool bSelected;
+
+	Unit = FindUnit(Spec);
+	TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	Visualizer = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
+	if (Visualizer == none || TC == none)
+	{
+		`log((bClick ? "clicksoldier" : "cyclesoldier") @ Spec @ "failed: unit=" $ (Visualizer != none) @ "controller=" $ (TC != none),, 'CoopContent');
+		return;
+	}
+	TC.HarnessMouseUnit = Unit.ObjectID;
+	bSelected = bClick ? XComTacticalInput(TC.PlayerInput).ClickSoldier(IMouseInteractionInterface(Visualizer.GetPawn()))
+		: TC.Visualizer_SelectNextUnit();
+	TC.HarnessMouseUnit = 0;
+	`log((bClick ? "clicksoldier" : "cyclesoldier") @ Spec @ "unit=" $ Unit.ObjectID @ "input=" $ TC.PlayerInput.GetStateName()
+		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected),, 'CoopContent');
+}
+
+static function PlayNarrative(string MomentPath)
+{
+	local XComNarrativeMoment Moment;
+
+	Moment = XComNarrativeMoment(`CONTENT.RequestGameArchetype(MomentPath));
+	if (Moment == none || `PRESBASE == none)
+	{
+		`log("narrative" @ MomentPath @ "failed: moment=" $ (Moment != none),, 'CoopContent');
+		return;
+	}
+	`log("narrative" @ MomentPath @ "queued=" $ class'CoopHarness'.static.BoolStr(`PRESBASE.UINarrative(Moment)),, 'CoopContent');
 }
 
 static function UseAbility(string SourceSpec, name AbilityName, string TargetSpec, optional int Contest = -1)
@@ -1209,6 +1259,22 @@ static function string ScreensOf(UIMovie Movie, string Kind)
 		}
 	}
 	return Line;
+}
+
+// Closes the script-warning screens (UIRedScreen) anywhere in the screen stack; true if it closed one.
+static function bool CloseRedScreens()
+{
+	local UIScreen Screen;
+	local bool bClosed;
+
+	Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
+	while (Screen != none)
+	{
+		Screen.CloseScreen();
+		bClosed = true;
+		Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
+	}
+	return bClosed;
 }
 
 // @shot's screenshot and its log lines

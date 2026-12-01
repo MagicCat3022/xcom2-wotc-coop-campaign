@@ -1,13 +1,13 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHUDScreen.uc
 //  PURPOSE: The mod's always-on layer for co-op information, one per map:
-//             - the player panel (main menu, Avenger, Geoscape): every player by name in their colour, their slot,
-//               their connection state (CoopRoster) and, on the Avenger, what they are doing (CoopActivity) and who
-//               has control. It hides over the other screens, whose space it takes, and its Players button hides
-//               and shows it (the choice is saved);
+//             - the player panel (main menu, Avenger, Geoscape): every player by name, after their tag (HOST, P2...)
+//               in their colour, their connection state (CoopRoster) and, on the Avenger, what they are doing
+//               (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and its
+//               Players button hides and shows it (the choice is saved);
 //             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back;
 //             - in a mission, the turn banner and under it what the player whose turn it is does (CoopPresence):
-//               a line ("Player 2 is aiming at ... with ...") and their units' abilities as they use them
+//               a line ("Ann is aiming at ... with ...") and their units' abilities as they use them
 //               (CoopTurnBannerPanel), a marker in their colour on the tile under their cursor and a tag over the
 //               soldier they selected;
 //             - what this machine waits for (CoopStatusLine, CoopWaitPanel), every map but under the loading overlay;
@@ -23,7 +23,6 @@ class CoopHUDScreen extends UIScreen config(CoopCampaign);
 var config bool bHideDebugRedScreens;   // the game's debug red screens off (test copies a person plays)
 
 const PANEL_W = 500;
-const PANEL_X = -520;     // from the right edge
 const PANEL_Y = 250;
 const ROW_H = 27;
 const TOAST_W = 640;
@@ -86,7 +85,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	// the panel and the toast slide (CoopMotion) inside anchored holders
 	PanelHolder = Spawn(class'UIPanel', self).InitPanel('CoopHUDPanelHolder');
 	PanelHolder.AnchorTopRight();
-	PanelHolder.SetPosition(PANEL_X, PANEL_Y);
+	PanelHolder.SetPosition(-PANEL_W - class'CoopBatonPanel'.const.EdgeGap, PANEL_Y);    // right end under the Control box's
 	PlayerPanel = Spawn(class'UIPanel', PanelHolder).InitPanel('CoopHUDPanel');
 	BG = Spawn(class'UIBGBox', PlayerPanel);
 	BG.InitBG('CoopHUDBox', 0, 0, PANEL_W, 80, eUIState_Normal);
@@ -224,9 +223,9 @@ simulated function PresenceTick()
 		MarkerDot.SetColor("0x" $ HexColor);
 		MarkerDot.SetPosition(UIPos.X - 8, UIPos.Y - 8);
 		MarkerText.SetPosition(UIPos.X - 150, UIPos.Y - 40);
-		if (MarkerShown != class'CoopRoster'.static.DisplayName(Slot))
+		if (MarkerShown != class'CoopRoster'.static.ShortName(Slot))
 		{
-			MarkerShown = class'CoopRoster'.static.DisplayName(Slot);
+			MarkerShown = class'CoopRoster'.static.ShortName(Slot);
 			MarkerText.SetHTMLText("<p align='CENTER'><font size='18' color='#" $ HexColor $ "'><b>" $ MarkerShown $ "</b></font></p>");
 			`log("presence marker of player" @ Slot @ "on screen at" @ int(UIPos.X) $ "," $ int(UIPos.Y),, 'CoopHUD');
 		}
@@ -249,7 +248,8 @@ simulated function PresenceTick()
 		{
 			UIPos = Movie.ConvertNormalizedScreenCoordsToUICoords(Screen2D.X, Screen2D.Y, false);
 			UnitTag.SetPosition(UIPos.X - 150, UIPos.Y - 20);
-			UnitTag.SetHTMLText("<p align='CENTER'><font size='16' color='#" $ HexColor $ "'><b>SELECTED BY " $ Caps(class'CoopRoster'.static.SlotLabel(Slot)) $ "</b></font></p>");
+			UnitTag.SetHTMLText("<p align='CENTER'><font size='16' color='#" $ HexColor $ "'><b>SELECTED BY "
+				$ class'CoopChat'.static.Escape(Caps(class'CoopRoster'.static.ShortName(Slot))) $ "</b></font></p>");
 			UnitTag.Show();
 			return;
 		}
@@ -355,12 +355,12 @@ simulated function Refresh()
 					Activity = class'CoopActivity'.static.TextOf(Slot);
 				}
 			}
-			NameText = class'CoopRoster'.static.DisplayName(Slot);
+			NameText = class'CoopRoster'.static.ShortName(Slot);
 			if (Slot == MySlot)
 			{
 				NameText = NameText $ " (you)";
 			}
-			Line = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ Caps(class'CoopRoster'.static.SlotLabel(Slot))
+			Line = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopUnitFlag'.static.OwnerLabel(Slot)
 				$ "</b></font>  <font color='#FFFFFF'>" $ NameText $ "</font>  <font size='16' color='#" $ StateColor(PState) $ "'>"
 				$ StateText $ "</font>";
 			if (Slot == ControlSlot)
@@ -378,7 +378,7 @@ simulated function Refresh()
 				Plain = Plain $ " | ";
 			}
 			S = S $ Line;
-			Plain = Plain $ class'CoopRoster'.static.SlotLabel(Slot) $ " " $ NameText $ " " $ StateText;
+			Plain = Plain $ class'CoopUnitFlag'.static.OwnerLabel(Slot) $ " " $ NameText $ " " $ StateText;
 			if (Slot == ControlSlot)
 			{
 				Plain = Plain $ " has control";
@@ -557,6 +557,12 @@ simulated function ShowStatus()
 	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
 }
 
+// A toast's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.
+static function string ToastHtml(string Text, bool bLong)
+{
+	return "<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ class'CoopChat'.static.Escape(Text) $ "</b></font></p>";
+}
+
 // One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh.
 simulated function ShowNextToast()
 {
@@ -586,7 +592,7 @@ simulated function ShowNextToast()
 	ToastBG.SetX(-W / 2);
 	ToastText.SetWidth(W);
 	ToastText.SetPosition(-W / 2, bLong ? 12 : 9);
-	ToastText.SetHTMLText("<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ Text $ "</b></font></p>");
+	ToastText.SetHTMLText(ToastHtml(Text, bLong));
 	class'CoopMotion'.static.SlideIn(ToastPanel);
 	ToastUntil = WorldInfo.RealTimeSeconds + TOAST_SECONDS;
 	ToastNow = Text;

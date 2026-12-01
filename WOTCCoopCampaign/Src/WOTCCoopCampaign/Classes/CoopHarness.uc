@@ -384,8 +384,12 @@ function PollWait()
 	}
 	else if (WaitKind == 'Shot')
 	{
-		class'CoopContentTests'.static.TakeShot();
-		bMet = true;
+		// a red screen at each poll: at the wait's end the shot shows the screen as it is (its LogDrawn lines say what)
+		bMet = !class'CoopContentTests'.static.CloseRedScreens() || WaitLeft <= 1.0f;
+		if (bMet)
+		{
+			class'CoopContentTests'.static.TakeShot();
+		}
 	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
@@ -750,7 +754,8 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 11) ~= "waitbanner ")
 	{
-		// the turn banner or the presence line under it (CoopTurnBannerPanel) shows this text (any case)
+		// the turn banner ("ANN'S TURN (player 1)": with its player's slot) or the presence line under it
+		// (CoopTurnBannerPanel.Shown) shows this text (any case)
 		WaitText = Mid(Cmd, 11);
 		StartWait('Banner', 0);
 	}

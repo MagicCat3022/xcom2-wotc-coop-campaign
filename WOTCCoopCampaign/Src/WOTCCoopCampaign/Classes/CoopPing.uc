@@ -61,10 +61,10 @@ static function Show(int Slot, vector Location)
 	Mgr = (Pres != none) ? Pres.GetWorldMessenger() : none;
 	default.PingCount++;
 	Id = "CoopPing" $ Slot $ "_" $ default.PingCount;
-	Text = "Ping: " $ PlayerName(Slot);
+	Text = "Ping: " $ class'CoopRoster'.static.ShortName(Slot);
 	if (Mgr == none)
 	{
-		`log("ping from player" @ Slot @ "at" @ Location @ "(no world message manager: queued)",, 'CoopPing');
+		`log("ping from player" @ Slot @ "(" $ Text $ ") at" @ Location @ "(no world message manager: queued)",, 'CoopPing');
 		class'XComPresentationLayerBase'.static.QueueWorldMessage(Text, Location, , eColor_Attention,
 			class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY, Id, , , , PING_SECONDS);
 		return;
@@ -84,18 +84,8 @@ static function Show(int Slot, vector Location)
 	Mgr.Message(Text, Location, , eColor_Attention, class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY,
 		Id, , , , PING_SECONDS);
 	i = Mgr.m_arrMsgs.Find('m_sId', Id);
-	`log("ping from player" @ Slot @ "at" @ Location @ "shown=" $ (i != INDEX_NONE) @ "managerVisible=" $ Mgr.bIsVisible
+	`log("ping from player" @ Slot @ "(" $ Text $ ") at" @ Location @ "shown=" $ (i != INDEX_NONE) @ "managerVisible=" $ Mgr.bIsVisible
 		@ "active=" $ (i != INDEX_NONE && Mgr.m_arrActiveMessages.Find(i) != INDEX_NONE),, 'CoopPing');
-}
-
-// The names the turn banner uses: "Host", "Player 2"...
-static function string PlayerName(int Slot)
-{
-	if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-	{
-		return "Host";
-	}
-	return "Player" @ (Slot + 1);
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)

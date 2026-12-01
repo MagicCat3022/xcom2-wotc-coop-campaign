@@ -49,7 +49,7 @@ CUSTOMIZE_OPENED = f"CoopFollow: fdrive: fopen customize top={CUSTOMIZE}"
 STOP_STEP = re.compile(r"CoopHarness: step \d+ cmd=@(followbar stop|followbar take|follow off)\s*$")
 SHOT_LINE = re.compile(r"CoopContent: shot: (.*?)\r?$")
 # the longest name Steam allows (32 characters): the host plays with it, and the guest's follow bar shortens it to
-# CoopFollowBar.MAX_NAME_CHARS
+# CoopRoster.MAX_NAME_CHARS
 LONG_NAME = "Meowster's Kitten Extraordinaire"
 SHORT_NAME = "Meowster's Kitten Ext..."
 # the follow bar as a follower's shot draws it (CoopFollowBar): its text, its buttons (a guest's control button asks)

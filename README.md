@@ -23,12 +23,15 @@ The [player's guide](docs/guide/index.html) walks through every co-op screen in 
 screenshot of each.
 
 1. Every player installs the same mods. When a guest joins, the host's game compares both
-   mod lists and refuses the join on a mismatch, naming the mods that differ.
+   mod lists and refuses the join on a mismatch: the guest's dialog names the mods that
+   differ, and the host's toast names the guest.
 2. The host starts or loads a campaign and clicks **Host co-op** on the Avenger. That
    turns a single-player campaign into a co-op one, and the game hosts for direct IP. The
    hosting dialog shows the address guests join at and "Waiting for players" until
-   somebody joins; **Copy address** puts the address on the clipboard. The button then
-   reads **Host address** and opens the dialog again.
+   somebody joins; **Copy same-network address** (**Copy Tailscale address** when the PC's
+   address is a Tailscale one, **Copy address** when it may belong to a virtual adapter)
+   puts the address on the clipboard. After the dialog closes,
+   the **Host co-op** button reads **Host address** and opens the dialog again.
 3. Each guest clicks **Join co-op** on the main menu and enters the host's address: its
    public IP address over the internet, its local address on the same network, its
    Tailscale address on a tailnet. The port is 7778 (UDP). For players over the internet,
@@ -417,6 +420,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   sends a key code no keyboard has, which Windows requires; it lands in the copy.
   `COOP_FOCUS_HANDBACK=0` turns the hand-back off: copies keep the focus they take, and the
   runner sends no key.
+- A run with `normal_graphics` (the guide's screenshots) plays in a 1280x720 window;
+  `COOP_NORMAL_SIZE=1920x1080` sets another size.
 - A locked session stops the copies. While a run holds the lab, the runner keeps the PC
   awake: it asks Windows to keep the system and the display on, and taps F15 (a key no
   keyboard has) once you have been idle for `COOP_KEEP_AWAKE_SECONDS` (default 60), so the

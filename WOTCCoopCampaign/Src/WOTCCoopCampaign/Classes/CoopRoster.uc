@@ -15,6 +15,7 @@ class CoopRoster extends Object config(CoopCampaign);
 
 const MAX_PLAYERS = 4;
 const RESEND_SECONDS = 10;
+const MAX_NAME_CHARS = 24;   // ShortName: a longer name ends in "..."
 
 // PS_, not STATE_: inside this class the bare names STATE_CONNECTED... meant another value (connected rows were
 // stored as 4 while CoopHUDScreen compared with class'CoopRoster'.const.STATE_CONNECTED, 1: avengerfeed 2026-11-18)
@@ -36,6 +37,10 @@ var config array<int> LoadingSince;  // host, by slot: wall clock (CoopMissionLo
 var config int LiveConnections;      // host: connections logged in and not closed
 var config int JoiningConnections;   // host: of those, how many have no guest that loaded a map with our history yet
 var config int HoldSince;            // host: clock seconds since merges are held for a loading guest (0 = not holding)    // host, by slot: when a new player first showed as connected (its toast waits for the name)
+var config int RefusedSlot;          // host: a guest refused for its mods whose name has not come yet (0 = none)
+var config int RefusedAt;            // clock seconds of that refusal
+var config string TestName;         // test harness (@playername): this copy's name in place of the game's; it outlives
+                                     // map changes, which give the player's PlayerReplicationInfo the Steam name again
 
 static function Init()
 {
@@ -83,6 +88,10 @@ static function string LocalName()
 {
 	local PlayerController PC;
 
+	if (default.TestName != "")
+	{
+		return default.TestName;
+	}
 	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
 	if (PC != none && PC.PlayerReplicationInfo != none && PC.PlayerReplicationInfo.PlayerName != "")
 	{
@@ -91,7 +100,7 @@ static function string LocalName()
 	return "";
 }
 
-// "Host" / "Player 2" (the turn banner's words).
+// "Host" / "Player 2": the slot itself (the join toasts, the chat log), and the name of a player whose name is not known.
 static function string SlotLabel(int Slot)
 {
 	if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
@@ -109,6 +118,16 @@ static function string DisplayName(int Slot)
 		return default.PlayerNames[Slot];
 	}
 	return SlotLabel(Slot);
+}
+
+// The player's name for a label (the turn banner, a ping, the owner buttons, the player panel): at most MAX_NAME_CHARS
+// characters, a longer name cut to end in "...".
+static function string ShortName(int Slot)
+{
+	local string PlayerText;
+
+	PlayerText = DisplayName(Slot);
+	return Len(PlayerText) > MAX_NAME_CHARS ? Left(PlayerText, MAX_NAME_CHARS - 3) $ "..." : PlayerText;
 }
 
 static function string StateText(int PState)
@@ -136,6 +155,19 @@ static function Toast(string Text)
 {
 	default.Toasts.AddItem(Text);
 	`log("toast:" @ Text,, 'CoopRoster');
+}
+
+// Host: CoopJoin refused the guest in Slot because its mods differ. The toast names the guest. A new guest sends its
+// name once it has a slot, about a second after the refusal (lab run 2026-11-30), so the toast then waits for it.
+static function JoinRefused(int Slot)
+{
+	if (Slot < default.PlayerNames.Length && default.PlayerNames[Slot] != "")
+	{
+		Toast(DisplayName(Slot) $ "'s mods differ: join refused");
+		return;
+	}
+	default.RefusedSlot = Slot;
+	default.RefusedAt = class'CoopMissionLoading'.static.ClockSeconds();
 }
 
 // CoopLink.Tick, every second, on every machine once a session is on.
@@ -339,7 +371,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<string> Entries;
 	local array<int> NewStates;
-	local int Slot, Colon;
+	local int Slot, Colon, Now;
 	local string PlayerText;
 
 	// Guest: a batch of a history arrived (CoopHistoryPacer marks every batch), so the host is sending: the join
@@ -384,6 +416,15 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		PlayerText = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 		SetName(Slot, PlayerText, true);
+		if (!GuestSide() && default.RefusedSlot > 0 && Slot == default.RefusedSlot)
+		{
+			default.RefusedSlot = 0;
+			Now = class'CoopMissionLoading'.static.ClockSeconds();
+			if (Now - default.RefusedAt <= RESEND_SECONDS && Now >= default.RefusedAt)
+			{
+				Toast(DisplayName(Slot) $ "'s mods differ: join refused");
+			}
+		}
 		return;
 	}
 	if (Command != "CoopRoster" || !GuestSide())

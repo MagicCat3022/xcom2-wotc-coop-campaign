@@ -31,6 +31,8 @@
 //---------------------------------------------------------------------------------------
 class CoopJoin extends Object config(CoopCampaign);
 
+const MAX_LISTED_MODS = 10;    // per list of the refusal dialog; more show as "and N more"
+
 var config bool bGateJoinOnMods;
 var config bool bInited;            // config only so the default may be written
 var config array<int> ApprovalNonces;    // host: joins (hello nonces) whose answer to our mod list has not come yet
@@ -162,10 +164,15 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 				? Want : class'CoopRole'.static.FreeGuestSlot();
 			// A guest that gets the counted slot it claims is a returning player. Any other guest is a new player, also
 			// one whose claimed slot a live game keeps (it answered the roll call): its slot counts, and the claim of
-			// it holds at the guest's next hello.
-			if ((Coop == none || Want != Slot) && Slot > 0 && default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
+			// it holds at the guest's next hello. The slot's last player's name is not this player's: the roster names
+			// the slot until the new player's own name comes (CoopName).
+			if ((Coop == none || Want != Slot) && Slot > 0)
 			{
-				default.NewPlayerSlots.AddItem(Slot);
+				class'CoopRoster'.default.PlayerNames[Slot] = "";
+				if (default.NewPlayerSlots.Find(Slot) == INDEX_NONE)
+				{
+					default.NewPlayerSlots.AddItem(Slot);
+				}
 			}
 		}
 		if (Slot < 0)
@@ -506,6 +513,7 @@ static function OnModsResult(bool bMatch, string Diff, int Nonce)
 		class'CoopRole'.default.ConnectedSlots.RemoveItem(Slot);
 		`log("join refused, partner's mods differ (from the partner's side: - = they lack it, + = only they have it):" @ Diff,, 'CoopJoin');
 		`log("player" @ Slot @ "refused: its slot is free again",, 'CoopJoin');
+		class'CoopRoster'.static.JoinRefused(Slot);
 		class'CoopSyncData'.static.SendHostList();    // the guest saves it for CoopSync, before the refusal arrives
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
@@ -525,18 +533,20 @@ static function ShowRefusal(string Diff)
 	}
 	Dialog.eType = eDialog_Warning;
 	Dialog.strTitle = "Co-op: mods do not match";
-	Dialog.strText = "Install and enable the same mods as the host, then restart the game and join again. "
-		$ "CoopSync can do it for you: close the game and run it; it has the host's list now.\n\n" $ DiffLists(Diff);
+	Dialog.strText = "Install and enable the same mods as the host, then restart the game and join again. CoopSync "
+		$ "(tools/coopsync in the mod's repository) has the host's list now and can set your mods to it: close the game "
+		$ "and run it.\n\n" $ DiffLists(Diff);
 	Dialog.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
 	Pres.UIRaiseDialog(Dialog);
 }
 
-// The guest's comparison (CoopModCheck.Compare: " -ModA +ModB", "-" the host has it, "+" only the guest has it) as two
-// lists, one name per line. A name can hold spaces ("WOTCCoopCampaign build 2026-11-30").
+// The guest's comparison (CoopModCheck.Compare: " -ModA +ModB", "-" the host has it, "+" only the guest has it) as
+// text: a line for a different build of this mod ("WOTCCoopCampaign build X", a name with spaces), then two lists,
+// one name per line.
 static function string DiffLists(string Diff)
 {
-	local array<string> Words, HostHas, YouHave;
-	local string Word, Out;
+	local array<string> Words, HostHas, YouHave, Parts;
+	local string Word, HostBuild, YourBuild, Out;
 	local bool bHostHas;
 
 	Words = SplitString(Diff, " ", true);
@@ -563,21 +573,56 @@ static function string DiffLists(string Diff)
 			YouHave[YouHave.Length - 1] = YouHave[YouHave.Length - 1] @ Word;
 		}
 	}
-	if (HostHas.Length > 0)
+	HostBuild = TakeBuild(HostHas);
+	YourBuild = TakeBuild(YouHave);
+	if (HostBuild != "" || YourBuild != "")
 	{
-		Out = "The host has, you lack:";
-		foreach HostHas(Word)
+		Parts.AddItem("Co-op mod versions differ. Yours:" @ YourBuild $ ". Host's:" @ HostBuild
+			$ ". Install the host's version.");
+	}
+	Parts.AddItem(ListText("The host has, you lack:", HostHas));
+	Parts.AddItem(ListText("You have, the host lacks:", YouHave));
+	JoinArray(Parts, Out, "\n\n", true);
+	return Out;
+}
+
+// Removes this mod's build entry from Names and returns its build ("" when Names has none).
+static function string TakeBuild(out array<string> Names)
+{
+	local string Prefix, Build;
+	local int i;
+
+	Prefix = class'CoopModCheck'.const.BUILD_PREFIX;
+	for (i = 0; i < Names.Length; i++)
+	{
+		if (Left(Names[i], Len(Prefix)) == Prefix)
 		{
-			Out $= "\n" $ Word;
+			Build = Mid(Names[i], Len(Prefix));
+			Names.Remove(i, 1);
+			return Build;
 		}
 	}
-	if (YouHave.Length > 0)
+	return "";
+}
+
+// Heading, then the names one per line: at most MAX_LISTED_MODS, then "and N more". "" for no names.
+static function string ListText(string Heading, array<string> Names)
+{
+	local string Out;
+	local int i;
+
+	if (Names.Length == 0)
 	{
-		Out $= (Out == "" ? "" : "\n\n") $ "You have, the host lacks:";
-		foreach YouHave(Word)
-		{
-			Out $= "\n" $ Word;
-		}
+		return "";
+	}
+	Out = Heading;
+	for (i = 0; i < Min(Names.Length, MAX_LISTED_MODS); i++)
+	{
+		Out $= "\n" $ Names[i];
+	}
+	if (Names.Length > MAX_LISTED_MODS)
+	{
+		Out $= "\nand" @ (Names.Length - MAX_LISTED_MODS) @ "more";
 	}
 	return Out;
 }

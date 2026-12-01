@@ -2,9 +2,12 @@
 //  FILE:    CoopHostScreen.uc
 //  PURPOSE: The hosting dialog on the Avenger (CoopHostButton). It shows who joined ("Waiting for players" until
 //           somebody does) and one line per kind of address friends enter with Join co-op: same network, Tailscale,
-//           internet. Its buttons: "Copy address", "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
+//           internet. Its buttons: the copy button, "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
+//           The copy button names the address it copies, this PC's address: "Copy Tailscale address" for a Tailscale
+//           one, "Copy address" for one that may belong to a virtual adapter friends cannot reach (WSL, Hyper-V),
+//           "Copy same-network address" otherwise. It reads "Copied" for 2 s after a click.
 //           While the server runs over Steam sockets, Steam lines replace the address lines, and "Host by address"
-//           replaces "Copy address". The buttons follow the server each second (CoopMenu.SteamButtonState). A
+//           replaces the copy button. The buttons follow the server each second (CoopMenu.SteamButtonState). A
 //           button that is off says why. The game reads one address of this PC (CoopMenu.LocalAddress), not its
 //           public one (that needs a web request).
 //---------------------------------------------------------------------------------------
@@ -14,10 +17,12 @@ const BOX_X = 460;
 const BOX_Y = 230;
 const BOX_W = 1000;
 const BOX_H = 520;
+const COPIED_SECONDS = 2.0;
 
 var UIText Joined, Lines, Why;
 var UIButton FirstButton, SteamButton;
-var string Address;        // what "Copy address" copies; "" when this PC has no address but the loopback one
+var string Address;        // what the copy button copies; "" when this PC has no address but the loopback one
+var string CopyLabel;      // the copy button's label
 var name ShownState;       // the Steam button state on screen ('' before the first refresh)
 var bool bShownSteam;      // the Steam lines are on screen
 var string ShownJoined;
@@ -47,11 +52,11 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Lines.SetWidth(BOX_W - 100);
 
 	FirstButton = Spawn(class'UIButton', self);
-	FirstButton.InitButton('CoopHostFirst', "Copy address", OnFirstClicked);
+	FirstButton.InitButton('CoopHostFirst', "", OnFirstClicked);
 	FirstButton.SetPosition(BOX_X + 50, BOX_Y + BOX_H - 130);
 	SteamButton = Spawn(class'UIButton', self);
 	SteamButton.InitButton('CoopHostSteam', "Invite a Steam friend", OnSteamClicked);
-	SteamButton.SetPosition(BOX_X + 330, BOX_Y + BOX_H - 130);
+	SteamButton.SetPosition(BOX_X + 420, BOX_Y + BOX_H - 130);
 	Spawn(class'UIButton', self).InitButton('CoopHostClose', "Close", OnCloseClicked).SetPosition(BOX_X + 760, BOX_Y + BOX_H - 130);
 	Why = Spawn(class'UIText', self).InitText('CoopHostWhy');
 	Why.SetPosition(BOX_X + 50, BOX_Y + BOX_H - 70);
@@ -139,25 +144,28 @@ simulated function ShowLines()
 		`log("host dialog: Steam",, 'CoopMenu');
 		return;
 	}
-	FirstButton.SetText("Copy address");
 	Here = class'CoopMenu'.static.LocalAddress();
 	Kind = class'CoopMenu'.static.AddressKind(Here);
 	Port = string(class'CoopLink'.default.HostPort);
 	Address = Here == "" ? "" : Here $ ":" $ Port;
 	OnNetwork = "this PC's IPv4 address, port " $ Port;
 	OnTailscale = "this PC's 100.x address, port " $ Port;
+	CopyLabel = "Copy same-network address";
 	if (Kind == "tailscale")
 	{
 		OnTailscale = Address;
+		CopyLabel = "Copy Tailscale address";
 	}
 	else if (Kind == "maybe virtual")
 	{
 		OnNetwork = Address $ ", or your Wi-Fi or Ethernet address (ipconfig)";
+		CopyLabel = "Copy address";
 	}
 	else if (Here != "")
 	{
 		OnNetwork = Address;
 	}
+	FirstButton.SetText(CopyLabel);
 	FirstButton.SetDisabled(Address == "", Address == "" ? "The game found no address of this PC." : "");
 	Html = Para("Friends click Join co-op on the main menu and enter one of these addresses.")
 		$ Para("<b>Same network:</b> " $ OnNetwork)
@@ -183,6 +191,21 @@ simulated function OnFirstClicked(UIButton Button)
 	{
 		GetALocalPlayerController().CopyToClipboard(Address);
 		`log("host dialog: copied" @ Address,, 'CoopMenu');
+		ShowCopied();
+	}
+}
+
+simulated function ShowCopied()
+{
+	FirstButton.SetText("Copied");
+	SetTimer(COPIED_SECONDS, false, nameof(ShowCopyLabel));
+}
+
+simulated function ShowCopyLabel()
+{
+	if (!bShownSteam)
+	{
+		FirstButton.SetText(CopyLabel);
 	}
 }
 

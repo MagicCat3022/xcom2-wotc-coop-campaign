@@ -33,6 +33,7 @@ function bool Run(string Cmd)
 {
 	local array<string> Args;
 	local array<XComGameState_Unit> Soldiers;
+	local CoopHostScreen HostScreen;
 
 	if (Left(Cmd, 6) ~= "squad ")
 	{
@@ -262,6 +263,17 @@ function bool Run(string Cmd)
 		// "@hoststeam 7779": the hosting dialog's "Invite a Steam friend", Steam sockets on that port
 		class'CoopSteamJoin'.default.SteamPort = int(Mid(Cmd, 10));
 		class'CoopMenu'.static.SteamFromAvenger();
+	}
+	else if (Cmd ~= "hostcopied")
+	{
+		// "@hostcopied": the open hosting dialog's copy button as after a click, without the copy: a lab run leaves the
+		// clipboard of the PC's user alone
+		HostScreen = CoopHostScreen(`SCREENSTACK.GetFirstInstanceOf(class'CoopHostScreen'));
+		if (HostScreen != none)
+		{
+			HostScreen.ShowCopied();
+		}
+		`log("hostcopied dialog=" $ class'CoopHarness'.static.BoolStr(HostScreen != none),, 'CoopExp');
 	}
 	else if (Left(Cmd, 10) ~= "steamport ")
 	{

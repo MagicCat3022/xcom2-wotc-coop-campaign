@@ -32,7 +32,7 @@ def test_stranger_handoff(play):
     result.check({
         "A": ["host: connection closed while the mission is built", "never logged in within",
               "a connection that never logged in closed", "handoff: switch sent, watching player 1",
-              "turn banner: PLAYER 2'S TURN (player 1)"],
+              "'S TURN (player 1)"],
         "B": ["turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0"],
     }, forbid={"A": ["history transfer dropped", "a connection closed: roll call"]},
         also=[] if left == 1 else [f"A: \"the partner left\" {left} times, not once"])
