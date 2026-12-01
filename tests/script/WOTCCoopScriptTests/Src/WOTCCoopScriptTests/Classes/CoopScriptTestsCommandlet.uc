@@ -63,6 +63,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_RefusedJoinUncounted')
 	Tests.Add(class'CoopTest_HelloClaimSilentHolder')
 	Tests.Add(class'CoopTest_HelloClaimLiveHolder')
+	Tests.Add(class'CoopTest_HungHolderConnectionClosed')
 	Tests.Add(class'CoopTest_ModsAnswerDuringRollCall')
 	Tests.Add(class'CoopTest_ResyncAttemptsBounded')
 	Tests.Add(class'CoopTest_ResyncNoResultUncounted')

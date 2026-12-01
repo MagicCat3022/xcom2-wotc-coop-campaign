@@ -24,7 +24,7 @@
 //                  ReturnToMPMainMenu, after a quiet second with the world paused: StartQuietLeave); it
 //                  reconnects from there and loads the mission from there.
 //                  Its hello names its old slot; the host gives it back if it is free (CoopJoin).
-//                  (The join request URL carries only the player's name, so the slot cannot ride on it.)
+//                  (A direct-IP join URL carries the game's join nonce, which ties the connection to the hello.)
 //
 //           Back to the Avenger (the same in reverse): when the host's ruleset enters EndTacticalGame
 //                  the host closes the connection (the mission summary, the after action and the
@@ -469,6 +469,7 @@ static function bool TryConnect()
 	else
 	{
 		ClientURL.Host = DecimalIPv4(default.GuestHost);
+		ClientURL.Op.AddItem("CoopNonce=" $ class'CoopJoin'.static.MyNonce());    // CoopJoin.OnPlayerJoined
 	}
 	ClientURL.Port = default.GuestPort;
 	// A connection attempt that fails sends the game back to the main menu ("Failed; returning to Entry"). From

@@ -226,10 +226,10 @@ port, and only the players on the tailnet can reach the game.
   that slot. The returning player then gets another slot. Let the returning players join first.
 - A player whose game restarts and joins again before the host has noticed the old game
   gets its own slot once the old game misses the host's roll call (2 s). Over direct IP the
-  host still lists a hung game's connection until the engine closes it (up to 180 s), and
-  sends the campaign to the new game only after that. An old game that still answers keeps
-  the slot: the new game gets a free slot and none of its soldiers, and its own slot back
-  the next time it joins.
+  host then closes the old game's connection. Over Steam the host still lists a hung game's
+  connection until the engine closes it (up to 180 s), and sends the campaign to the new
+  game only after that. An old game that still answers keeps the slot: the new game gets a
+  free slot and none of its soldiers, and its own slot back the next time it joins.
 - A resync reloads the Avenger on every guest, also on guests still in sync: the engine
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after 180 s. The mod raises

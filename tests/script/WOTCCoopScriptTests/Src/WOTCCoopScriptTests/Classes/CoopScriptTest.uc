@@ -225,6 +225,7 @@ static function HostBeforeHellos()
 	class'CoopRole'.default.AssignedSlot = 0;
 	class'CoopRole'.default.ConnectedSlots.Length = 0;
 	class'CoopRole'.default.RollToken = 0;
+	class'CoopRole'.default.ConnectionNonces.Length = 0;
 	class'CoopJoin'.default.bGateJoinOnMods = false;
 	class'CoopJoin'.default.HelloNonces.Length = 0;
 	class'CoopJoin'.default.HelloSlots.Length = 0;
