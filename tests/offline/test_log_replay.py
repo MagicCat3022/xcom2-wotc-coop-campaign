@@ -294,6 +294,13 @@ def test_visibility_frame_naming_objects_without_a_state_is_reported():
         "B: @vischeck 1: visibility frame 971 names objects [12724, 12725] that have no state there")
 
 
+def test_visibility_frames_rebuilt_at_each_history_read_pass():
+    # run 20261130-202203-test_relay (rebuild after each read): at B's second turn of mission 2 the oldest frame is
+    # 1195, the frame B showed when its last history came; its newest frame 1212 is not the last index 1324, since the
+    # frames after it changed no visibility. break: require the newest frame at the history's last index
+    assert vis_problems("B", excerpt("vischeck-green-B.log")) == []
+
+
 # follow_problems (test_follow): follow-A.log and follow-B.log hold the lines the checks read from a run that kept
 # every rule. A holds control and walks every screen while B follows; B stops and follows again, then takes control,
 # and A follows B through an equip. Each test below changes the lines of a few time stamps; a line the checks do not
