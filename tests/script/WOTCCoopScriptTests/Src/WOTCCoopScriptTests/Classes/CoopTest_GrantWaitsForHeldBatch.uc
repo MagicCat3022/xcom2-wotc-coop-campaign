@@ -14,7 +14,7 @@ function Run()
 	class'CoopSession'.default.bGrantAfterFlush = false;
 	class'CoopSession'.default.bFlushScheduled = true;    // no flush timer: a commandlet has no world to run it
 
-	class'CoopSession'.static.GrantBaton();
+	class'CoopSession'.static.GrantBaton(1);
 	Expect(class'CoopSession'.default.bHasBaton, "the host granted the baton while its batch was held");
 	Expect(class'CoopSession'.default.bGrantAfterFlush, "the grant does not wait for the held batch");
 

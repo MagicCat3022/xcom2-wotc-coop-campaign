@@ -564,7 +564,10 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "grant")
 	{
-		class'CoopSession'.static.GrantBaton(); // unrequested, e.g. right after a frame: tests the command/merge race
+		// unrequested, e.g. right after a frame: tests the command/merge race. A guest grants to the host, the host to
+		// its first guest.
+		class'CoopSession'.static.GrantBaton((class'CoopRole'.static.IsHost() && class'CoopRole'.default.ConnectedSlots.Length > 0)
+			? class'CoopRole'.default.ConnectedSlots[0] : class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	}
 	else if (Cmd ~= "waitbaton")
 	{
