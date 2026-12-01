@@ -4,10 +4,12 @@
 //           in a co-op campaign it pauses as in single player (CoopRules). Closing it unpauses
 //           in the base code either way. A paused copy keeps receiving network data.
 //           Exit to Main Menu and Quit to Desktop tell the other players first (CoopLeaving): the menu's question
-//           (UIDialogueBox.AddDialog) is in the dialog box's data when its push takes the focus from the menu, and
-//           the listener hooks the player's answer there. The exit closes the connection 0.15 s after the answer
-//           (UIPauseMenu.ExitGameDialogueCallback), time for the word to leave; the quit ends the game in the same
-//           call, so the listener holds it for QUIT_DELAY.
+//           (UIDialogueBox.AddDialog) is in the dialog box's data when its push takes the focus from the top screen,
+//           and the listener hooks the player's answer there. The top screen is the menu, or a screen the stack keeps
+//           above every other (UIScreenStack.ForceStackOrder: a debug red screen), so the listener watches every
+//           screen. The exit closes the connection 0.15 s after the answer (UIPauseMenu.ExitGameDialogueCallback),
+//           time for the word to leave; the quit ends the game in the same call, so the listener holds it for
+//           QUIT_DELAY.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopPauseMenu extends UIScreenListener;
 
@@ -15,7 +17,7 @@ const QUIT_DELAY = 0.5;    // seconds: the network manager sends queued commands
 
 event OnInit(UIScreen Screen)
 {
-	if (UIShellStrategy(Screen) == none && class'CoopRules'.static.CoopMP())
+	if (UIPauseMenu(Screen) != none && UIShellStrategy(Screen) == none && class'CoopRules'.static.CoopMP())
 	{
 		Screen.PC.SetPause(true);
 		`log("pause menu: paused (co-op campaign)",, 'CoopRules');
@@ -24,10 +26,12 @@ event OnInit(UIScreen Screen)
 
 event OnLoseFocus(UIScreen Screen)
 {
+	local UIPauseMenu Menu;
 	local UIDialogueBox Box;
 	local int Last;
 
-	if (!class'CoopRole'.static.CoopActive())
+	Menu = UIPauseMenu(Screen.Movie.Pres.ScreenStack.GetScreen(class'UIPauseMenu'));
+	if (Menu == none || !class'CoopRole'.static.CoopActive())
 	{
 		return;
 	}
@@ -37,11 +41,11 @@ event OnLoseFocus(UIScreen Screen)
 	{
 		return;
 	}
-	if (Box.m_arrData[Last].strTitle == UIPauseMenu(Screen).m_kExitGameDialogue_title)
+	if (Box.m_arrData[Last].strTitle == Menu.m_kExitGameDialogue_title)
 	{
 		Box.m_arrData[Last].fnPreCloseCallback = OnExitAnswer;
 	}
-	else if (Box.m_arrData[Last].strTitle == UIPauseMenu(Screen).m_kQuitGameDialogue_title)
+	else if (Box.m_arrData[Last].strTitle == Menu.m_kQuitGameDialogue_title)
 	{
 		Box.m_arrData[Last].fnCallback = OnQuitAnswer;
 	}
@@ -80,5 +84,5 @@ function QuitNow()
 
 defaultproperties
 {
-	ScreenClass = class'UIPauseMenu';
+	ScreenClass = none;
 }

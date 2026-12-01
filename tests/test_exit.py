@@ -41,7 +41,7 @@ def test_host_menu_reload(play):
     # host loads a save, and offers Stop waiting (@shot). The guest rejoins the loaded save with no step of its own.
     shot = Shots()
     result = play(Scenario({
-        "A": HOST + ["1|@save", "1|@pausemenu", "1|@pausepick Exit to Main Menu", "1|@dialogok", "1|@waitmapchange",
+        "A": HOST + ["1|@save", "1|@pausemenu", "1|@pausepick Exit to Main Menu", "1|@dialogok",
                      "25|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange",
                       shot("B", "host-at-menu", 6, shows=(LOADING + "THE HOST LEFT", MISSION + r"\S.* went to the main menu",
@@ -93,7 +93,7 @@ def test_guest_leaves_mission(play):
            shot("A", "guest-left-mission", 0.5, shows=(TOAST + r"You play \S.*'s soldiers until they are back",)),
            "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@pausemenu", "1|@pausepick Exit to Main Menu",
-                      "1|@dialogok", "1|@waitmapchange", "20|@netinfo"],
+                      "1|@dialogok", "20|@netinfo"],
     }, apart=("B",), timeout=1200))
     attempts = attempts_after(result.logs["B"], "told the others: this player leaves")
     result.check({
