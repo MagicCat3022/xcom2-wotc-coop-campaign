@@ -1,8 +1,9 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopBatonPrompt.uc
-//  PURPOSE: The holder of the baton (control on the Avenger) is asked before a guest gets it: "Ann asks for
-//           control. Hand it over?" Yes hands it over (once the holder's own edit screens are closed), No tells the
-//           asker. Forced requests (the host; a guest for its own soldiers) never come here (CoopSession).
+//  PURPOSE: The holder of the baton (control on the Avenger) is asked before a guest gets it: "Hand over control?
+//           Ann asks for control of the Avenger." Yes hands it over (once the holder's own edit screens are
+//           closed), No tells the asker. Forced requests (the host; a guest for its own soldiers) never come here
+//           (CoopSession).
 //           A request from another player while the prompt is up gets "CoopBatonBusy": that player asks again later.
 //---------------------------------------------------------------------------------------
 class CoopBatonPrompt extends Object config(CoopCampaign);
@@ -36,8 +37,8 @@ static function Ask(int FromSlot)
 	Data.eType = eDialog_Normal;
 	Data.strTitle = "Hand over control?";
 	Data.strText = class'CoopRoster'.static.DisplayName(FromSlot) @ "asks for control of the Avenger.";
-	Data.strAccept = "Hand it over";
-	Data.strCancel = "Keep it";
+	Data.strAccept = "Hand over control";
+	Data.strCancel = "Keep control";
 	Data.fnCallback = Prompt.OnAnswer;
 	`PRESBASE.UIRaiseDialog(Data);
 	class'CoopHUDScreen'.static.PlayUISound("Play_MenuOpenSmall");

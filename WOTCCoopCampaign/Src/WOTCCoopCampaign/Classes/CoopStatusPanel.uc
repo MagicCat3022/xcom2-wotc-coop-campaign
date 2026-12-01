@@ -23,12 +23,19 @@ function Refresh()
 {
 	local string S;
 
-	// on the Avenger the co-op player panel (CoopHUDScreen) says it all; the line stays on the main menu
-	S = UIAvengerHUD(Screen) != none ? "" : class'CoopMenu'.static.StatusText();
+	S = ShownText(Screen);
 	if (S != Shown)
 	{
 		Shown = S;
 		Line.SetText(S);
 		`log("status:" @ (S == "" ? "(none)" : S),, 'CoopMenu');
 	}
+}
+
+// The line on Shown. On the Avenger the co-op player panel (CoopHUDScreen) says it all; under the loading overlay
+// (CoopLoadingScreen) the overlay does: the line showed dimmed through it, over the main menu's buttons.
+static function string ShownText(UIScreen On)
+{
+	return (UIAvengerHUD(On) != none || class'CoopMissionLoading'.default.bActive) ? ""
+		: class'CoopMenu'.static.StatusText();
 }

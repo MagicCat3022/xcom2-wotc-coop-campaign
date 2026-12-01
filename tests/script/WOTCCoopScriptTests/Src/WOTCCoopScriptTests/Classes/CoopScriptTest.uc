@@ -219,7 +219,7 @@ function ExpectStr(string What, string Actual, string Expected)
 	Expect(Actual == Expected, What $ ": \"" $ Actual $ "\", expected \"" $ Expected $ "\"");
 }
 
-// The labels of the Join co-op screen's host buttons, in order, joined with " / "
+// The labels of the JOIN CO-OP screen's host buttons, in order, joined with " / "
 static function string HostLabels(array<CoopGuestMemory.RecentHost> Hosts)
 {
 	local string Out;

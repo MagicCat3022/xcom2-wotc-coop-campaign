@@ -1,4 +1,4 @@
-// The Join co-op screen lists at most five hosts (CoopGuestMemory.MAX_HOSTS): with five joined it lists all five; a
+// The JOIN CO-OP screen lists at most five hosts (CoopGuestMemory.MAX_HOSTS): with five joined it lists all five; a
 // sixth host takes the place of the one joined longest ago.
 // Break: the list keeps every host, or drops the newest one past the limit.
 class CoopTest_RecentHostsCapped extends CoopScriptTest;

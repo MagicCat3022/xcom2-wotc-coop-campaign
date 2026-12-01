@@ -44,6 +44,7 @@ static function OpenInput()
 	Data.DialogType = eDialogType_SingleLine;
 	Data.fnCallbackAccepted = OnTextAccepted;
 	Pres.UIInputDialog(Data);
+	class'CoopMenu'.static.LabelInputButtons(Pres, "Send");
 }
 
 // The chat's text input dialog on Stack; none while it is not open.

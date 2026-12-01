@@ -12,9 +12,10 @@
 //             a text dialog for the host's address ("1.2.3.4" or "1.2.3.4:7778"); then CoopLink.GuestConnect. Text
 //             that is no such address opens a dialog with an example, then the text dialog again with that text.
 //---------------------------------------------------------------------------------------
-class CoopMenu extends Object dependson(CoopGuestMemory);
+class CoopMenu extends Object config(CoopCampaign) dependson(CoopGuestMemory);
 
 var string Typed;      // the address dialog's text that was no address, for the dialog when it opens again
+var config string TestLocalAddress;    // test hook (@localaddress): LocalAddress's answer; "" in normal play
 
 static function bool IsHosting()
 {
@@ -165,6 +166,26 @@ static function OpenAddressDialog(optional string Text)
 	Data.DialogType = eDialogType_SingleLine;
 	Data.fnCallbackAccepted = OnJoinAddress;
 	Pres.UIInputDialog(Data);
+	LabelInputButtons(Pres, "Join");
+}
+
+// The open text dialog's buttons in the mod's style, "Cancel" and Accept, for the game's CANCEL and CONFIRM
+// (UIInputDialogue.InitScreen puts those on its NavHelp; with Steam's controller input the dialog has no NavHelp).
+static function LabelInputButtons(XComPresentationLayerBase Pres, string Accept)
+{
+	local UIInputDialogue Input;
+	local bool bPad;
+
+	Input = UIInputDialogue(Pres.ScreenStack.GetFirstInstanceOf(class'UIInputDialogue'));
+	if (Input == none || Input.NavHelp == none)
+	{
+		return;
+	}
+	bPad = `ISCONTROLLERACTIVE;
+	Input.NavHelp.ClearButtonHelp();
+	Input.NavHelp.AddLeftHelp("Cancel", bPad ? class'UIUtilities_Input'.static.GetBackButtonIcon() : "", Input.OnMouseCancel);
+	Input.NavHelp.AddRightHelp(Accept, bPad ? class'UIUtilities_Input'.static.GetAdvanceButtonIcon() : "",
+		Input.OnMouseAccept);
 }
 
 static function OnJoinAddress(string Text)
@@ -181,7 +202,7 @@ static function OnJoinAddress(string Text)
 		Menu.Typed = Text;
 		Data.eType = eDialog_Warning;
 		Data.strTitle = "Host address";
-		Data.strText = "That is not an IP address. Example: 192.168.1.20:7778";
+		Data.strText = "That is not an IP address. Example: 192.168.1.20:" $ class'CoopLink'.default.DefaultPort;
 		Data.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
 		Data.fnCallback = Menu.OnBadAddressClosed;
 		`PRESBASE.UIRaiseDialog(Data);
@@ -253,13 +274,18 @@ static function bool DecimalUpTo(string Text, int Max)
 }
 
 // This PC's IPv4 address as the engine picks it (UE3's local host address: the first address of the PC's name), ""
-// when it has none but the loopback one.
+// when it has none but the loopback one. The engine lists no other address: on a PC with WSL or Hyper-V the first
+// one is often the virtual adapter's (AddressKind).
 static function string LocalAddress()
 {
 	local InternetLink Link;
 	local InternetLink.IpAddr Addr;
 	local string Text;
 
+	if (default.TestLocalAddress != "")
+	{
+		return default.TestLocalAddress;
+	}
 	Link = class'WorldInfo'.static.GetWorldInfo().Spawn(class'InternetLink');
 	if (Link == none)
 	{
@@ -272,13 +298,16 @@ static function string LocalAddress()
 	return (Text == "0.0.0.0" || Left(Text, 4) == "127.") ? "" : Text;
 }
 
-// What an IPv4 address likely is: "tailscale" (Tailscale gives each PC an address in 100.64.0.0/10), "maybe virtual"
-// (WSL, Hyper-V and Docker give their adapters addresses in 172.16.0.0/12; a PC without a network address takes one
-// in 169.254.0.0/16), else "network".
+// What an IPv4 address likely is: "tailscale" (Tailscale gives each PC an address in 100.64.0.0/10), "virtual" (a
+// private address ending in .1 is the PC's side of a network it hosts: WSL, Hyper-V and Docker adapters, VirtualBox's
+// 192.168.56.1, VMware's and Windows' shared connection; on a home network .1 is the router), "maybe virtual"
+// (another address in 172.16.0.0/12, where WSL, Hyper-V and Docker put their adapters; a PC without a network address
+// takes one in 169.254.0.0/16), else "network".
 static function string AddressKind(string Address)
 {
 	local array<string> Octets;
 	local int First, Second;
+	local bool bPrivate;
 
 	Octets = SplitString(Address, ".", true);
 	if (Octets.Length != 4)
@@ -290,6 +319,11 @@ static function string AddressKind(string Address)
 	if (First == 100 && Second >= 64 && Second < 128)
 	{
 		return "tailscale";
+	}
+	bPrivate = First == 10 || (First == 172 && Second >= 16 && Second < 32) || (First == 192 && Second == 168);
+	if (bPrivate && Octets[3] == "1")
+	{
+		return "virtual";
 	}
 	if ((First == 172 && Second >= 16 && Second < 32) || (First == 169 && Second == 254))
 	{
@@ -308,11 +342,16 @@ static function string StatusText()
 	// each new text, and the loading overlay (CoopLoadingScreen) shows the time left.
 	if (class'CoopLink'.default.bReconnecting)
 	{
+		if (class'CoopMissionLoading'.default.bJoin)
+		{
+			return "Co-op: joining the host...";
+		}
 		if (class'CoopMissionLoading'.default.bHostLeft)
 		{
 			return "Co-op: the host left. Reconnecting...";
 		}
-		return "Co-op: the host is building a mission or loading. Reconnecting...";
+		return "Co-op:" @ (class'CoopMissionLoading'.default.bReturn ? "the host is returning to the Avenger"
+			: "the host is launching a mission") $ ". Reconnecting...";
 	}
 	if (class'CoopRole'.static.IsGuest())
 	{
@@ -322,7 +361,7 @@ static function string StatusText()
 		}
 		S = class'CoopStatusLine'.static.Progress();
 		return "Co-op: player" @ (class'CoopRole'.default.AssignedSlot + 1) $ ", connected to the host"
-			$ (S == "" ? "" : ". Receiving the host's game: " $ S);
+			$ (S == "" ? "" : ". Receiving the host's campaign: " $ S);
 	}
 	if (IsHosting())
 	{

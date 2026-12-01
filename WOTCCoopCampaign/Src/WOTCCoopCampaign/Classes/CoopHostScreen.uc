@@ -132,7 +132,7 @@ static function string WhyOff(name Button)
 
 simulated function ShowLines()
 {
-	local string Here, Kind, Port, OnNetwork, OnTailscale, Html;
+	local string Here, Kind, Port, OnNetwork, OnTailscale, Why, Html;
 
 	if (bShownSteam)
 	{
@@ -151,10 +151,19 @@ simulated function ShowLines()
 	OnNetwork = "this PC's IPv4 address, port " $ Port;
 	OnTailscale = "this PC's 100.x address, port " $ Port;
 	CopyLabel = "Copy same-network address";
+	Why = Here == "" ? "The game found no address of this PC." : "";
 	if (Kind == "tailscale")
 	{
 		OnTailscale = Address;
 		CopyLabel = "Copy Tailscale address";
+	}
+	else if (Kind == "virtual")
+	{
+		// friends cannot reach it: the line and the button do not offer it
+		Address = "";
+		OnNetwork = "your Wi-Fi or Ethernet IPv4 address (ipconfig), port " $ Port;
+		Why = "The game found only " $ Here $ ", the address of a virtual adapter (WSL, Hyper-V).";
+		CopyLabel = "Copy address";
 	}
 	else if (Kind == "maybe virtual")
 	{
@@ -166,8 +175,8 @@ simulated function ShowLines()
 		OnNetwork = Address;
 	}
 	FirstButton.SetText(CopyLabel);
-	FirstButton.SetDisabled(Address == "", Address == "" ? "The game found no address of this PC." : "");
-	Html = Para("Friends click Join co-op on the main menu and enter one of these addresses.")
+	FirstButton.SetDisabled(Address == "", Why);
+	Html = Para("Friends click JOIN CO-OP on the main menu and enter one of these addresses.")
 		$ Para("<b>Same network:</b> " $ OnNetwork)
 		$ Para("<b>Tailscale:</b> " $ OnTailscale)
 		$ Para("<b>Internet:</b> your public IP, port " $ Port $ ", with UDP port " $ Port $ " forwarded to this PC")

@@ -97,7 +97,7 @@ simulated function PlaceBelowReport(int Shift)
 
 simulated function Refresh()
 {
-	local string S, Line, Dots, P;
+	local string S, Line, P;
 	local int i, Step, Seconds;
 	local array<string> News;
 
@@ -121,7 +121,6 @@ simulated function Refresh()
 		`log("loading screen: visible=" $ bIsVisible @ "inited=" $ bIsInited @ "movieVisible=" $ Movie.bIsVisible
 			@ "cinematic=" $ (Movie.Stack != none && Movie.Stack.bCinematicMode) @ "alpha=" $ Alpha @ "map=" $ WorldInfo.GetMapName(),, 'CoopLoading');
 	}
-	Dots = Left("...", Tick % 4);
 	// each refresh: the host's launch or return (CoopMissionLoading.Begin) can follow a join or the host leaving
 	Title.SetHTMLText(Centered(class'CoopMissionLoading'.static.Title(), 34, "9ACBCB", true));
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
@@ -175,7 +174,8 @@ simulated function Refresh()
 					Line $= " (" $ P $ ")";
 				}
 			}
-			Line = "<font color='#9ACBCB'><b>&gt;  " $ Line $ Dots $ "</b></font>";
+			// "..." always: dots counted up each second read as a period in a still ("Loading the Avenger.")
+			Line = "<font color='#9ACBCB'><b>&gt;  " $ Line $ "...</b></font>";
 		}
 		else
 		{
