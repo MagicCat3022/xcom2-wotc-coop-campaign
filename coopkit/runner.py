@@ -125,7 +125,7 @@ class RunResult:
     peak_mb: dict[str, tuple[float, float]] = field(default_factory=dict)  # log key -> peak (working set, private) MB
     desync: tuple[str, ...] = ()  # Scenario.desync
     heap: dict[str, str] = field(default_factory=dict)  # copy tag -> the heap check's log of all its processes
-    # the screenshots the copies took during the run (console "shot", @shot), copied into outdir as
+    # the screenshots the copies took during the run (console "shot", @shot, @film), moved into outdir as
     # "<tag>-ScreenShot<n>.bmp", in the order each copy took them
     shots: list[str] = field(default_factory=list)
     # copies that did not exit within game.QUIT_SECONDS of the runner's request at the end of the run: it killed them
@@ -522,8 +522,9 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             for tag, c in copies.items():
                 folder = c.game / "ScreenShots" / "PCConsole"
                 taken = [p for p in folder.glob("*") if p.stat().st_mtime >= leased_at] if folder.is_dir() else []
+                # moved, not copied: a film (@film) leaves hundreds of 2.7 MB shots in the copy
                 for shot in sorted(taken, key=lambda p: p.stat().st_mtime):
-                    shutil.copy2(shot, outdir / f"{tag}-{shot.name}")
+                    shutil.move(shot, outdir / f"{tag}-{shot.name}")
                     shots.append(f"{tag}-{shot.name}")
     heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if hook else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
