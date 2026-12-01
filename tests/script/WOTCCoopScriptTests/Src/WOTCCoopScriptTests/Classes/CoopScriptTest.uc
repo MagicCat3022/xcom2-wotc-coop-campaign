@@ -231,6 +231,11 @@ static function HostBeforeHellos()
 	class'CoopJoin'.default.HelloClosed.Length = 0;
 	class'CoopJoin'.default.ClosedCount = 0;
 	class'CoopJoin'.default.NewPlayerSlots.Length = 0;
+	class'CoopJoin'.default.ApprovalNonces.Length = 0;
+	class'CoopJoin'.default.WaitNonces.Length = 0;
+	class'CoopJoin'.default.WaitWants.Length = 0;
+	class'CoopJoin'.default.WaitMods.Length = 0;
+	class'CoopJoin'.default.WaitDiffs.Length = 0;
 	class'CoopLink'.default.MissionSlots.Length = 0;
 	class'CoopLink'.default.bMissionRunning = false;
 	class'CoopLink'.default.bMissionHistorySent = false;

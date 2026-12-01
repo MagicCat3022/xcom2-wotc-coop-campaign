@@ -4,6 +4,8 @@
 //           Always: the host greets a new connection with "CoopWelcome"; a guest without a slot
 //             answers "CoopHello"(nonce, wanted slot); the host picks the wanted slot if free, else
 //             the lowest free one (1-3) whose guest it does not expect back, and answers "CoopSlotFor"(nonce, slot).
+//             A wanted slot that a connected guest holds may be the claimant's own, held by its old game that hangs:
+//             the claimant waits for a roll call (CoopRole), and gets that slot when its holder does not answer.
 //             Remote commands reach every connection, so only the guest with that nonce takes it. A guest with no
 //             claim of a slot the campaign counts is a new player: its slot raises the campaign's PlayerCount when it
 //             is at or above it (CoopHostActions.CountPlayer), once the join goes on (AdmitGuest).
@@ -35,6 +37,10 @@ var config array<int> HelloSlots;       // ... and the slot each got
 var config array<int> HelloClosed;      // ... and ClosedCount at that hello
 var config int ClosedCount;             // host: connections closed so far
 var config array<int> NewPlayerSlots;   // host: slots given to new players since the last load of a campaign
+var config array<int> WaitNonces;      // host: hellos that wait for a roll call ...
+var config array<int> WaitWants;       // ... the slot each claims ...
+var config array<int> WaitMods;        // ... its answer to our mod list (0 = none yet, 1 = match, -1 = differ) ...
+var config array<string> WaitDiffs;    // ... and the difference in that answer
 
 static function Init()
 {
@@ -98,16 +104,24 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 // Host: "CoopHello"(nonce, wanted slot).
 static function HostOnHello(array<byte> RawParams)
 {
-	local array<byte> Params;
-	local int Nonce, Want, Slot, Idx, i;
-	local XComGameState_CoopCampaign Coop;
+	local int Nonce, Want;
 
 	Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Want = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-	if (class'CoopRole'.static.IsGuest())
+	if (class'CoopRole'.static.IsGuest() || default.WaitNonces.Find(Nonce) != INDEX_NONE)
 	{
-		return;
+		return;    // a guest that waits for a roll call said hello twice (two welcomes): it gets one answer
 	}
+	AnswerHello(Nonce, Want, false);
+}
+
+// Host: the slot for a hello. bRollCallDone: the roll call this hello waited for has ended.
+static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
+{
+	local array<byte> Params;
+	local int Slot, Idx, i;
+	local XComGameState_CoopCampaign Coop;
+
 	// a slot remembered from another campaign may not exist in this one; a slot this host gave a new player does (a
 	// guest that joined a running mission, which the campaign counts only from its next hello on the Avenger: CountPlayer)
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
@@ -133,6 +147,11 @@ static function HostOnHello(array<byte> RawParams)
 		}
 		else
 		{
+			if (!bRollCallDone && Want > 0 && class'CoopRole'.default.ConnectedSlots.Find(Want) != INDEX_NONE)
+			{
+				WaitForRollCall(Nonce, Want);
+				return;
+			}
 			Slot = (Want > 0 && Want < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && class'CoopRole'.default.ConnectedSlots.Find(Want) == INDEX_NONE)
 				? Want : class'CoopRole'.static.FreeGuestSlot();
 			// A guest that claims a slot the campaign counts is a returning player, also when it gets another slot: a
@@ -188,6 +207,49 @@ static function HostOnHello(array<byte> RawParams)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSlotFor", Params);
+}
+
+// Host: a hello that claims a slot a connected guest holds. That guest may be the claimant's old game, which hangs or
+// died before the host noticed: a game that restarts and joins again. The claimant gets no slot and no history until
+// the roll call ends (RollCallEnded). A roll call already running decides too.
+static function WaitForRollCall(int Nonce, int Want)
+{
+	default.WaitNonces.AddItem(Nonce);
+	default.WaitWants.AddItem(Want);
+	default.WaitMods.AddItem(0);
+	default.WaitDiffs.AddItem("");
+	if (class'CoopRole'.default.RollToken == 0)
+	{
+		class'CoopRole'.static.RollCall();
+	}
+	`log("partner said hello for slot" @ Want $ ", which a connected guest holds: it waits for roll call"
+		@ class'CoopRole'.default.RollToken,, 'CoopJoin');
+}
+
+// CoopRole.RollCallDone, host: the hellos that waited for the roll call get their slots, the claimed slot when its
+// holder did not answer, else a free one. A mods answer that came during the wait applies now.
+static function RollCallEnded()
+{
+	local array<int> Nonces, Wants, Mods;
+	local array<string> Diffs;
+	local int i;
+
+	Nonces = default.WaitNonces;
+	Wants = default.WaitWants;
+	Mods = default.WaitMods;
+	Diffs = default.WaitDiffs;
+	default.WaitNonces.Length = 0;
+	default.WaitWants.Length = 0;
+	default.WaitMods.Length = 0;
+	default.WaitDiffs.Length = 0;
+	for (i = 0; i < Nonces.Length; i++)
+	{
+		AnswerHello(Nonces[i], Wants[i], true);
+		if (Mods[i] != 0)
+		{
+			OnModsResult(Mods[i] > 0, Diffs[i], Nonces[i]);
+		}
+	}
 }
 
 // Host: player Slot's join goes on (its mods matched, or the check is off). A new player's slot counts before CoopLink
@@ -343,11 +405,19 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 static function OnModsResult(bool bMatch, string Diff, int Nonce)
 {
 	local array<byte> Params;
-	local int Slot;
+	local int Slot, Idx;
 	local bool bReturnSends;
 
 	if (!default.bGateJoinOnMods || class'CoopRole'.static.IsGuest())
 	{
+		return;
+	}
+	Idx = default.WaitNonces.Find(Nonce);
+	if (Idx != INDEX_NONE)
+	{
+		// its hello waits for a roll call: the answer applies once it has a slot (RollCallEnded)
+		default.WaitMods[Idx] = bMatch ? 1 : -1;
+		default.WaitDiffs[Idx] = Diff;
 		return;
 	}
 	if (default.ApprovalNonces.Find(Nonce) == INDEX_NONE)

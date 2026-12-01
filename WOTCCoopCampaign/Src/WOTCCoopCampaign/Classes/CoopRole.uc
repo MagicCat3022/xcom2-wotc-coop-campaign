@@ -181,7 +181,8 @@ static function ConnectionClosed(int ConnectionIdx)
 
 // Host: "CoopRollCall"(token); each guest answers "CoopHere"(token, slot); a slot that did not answer within
 // RollCallSeconds is gone (CoopLink.Tick -> RollCallDone). Callers: a closed connection, a guest's closed Steam
-// session (CoopSteamJoin.HostTick). False when no guest is connected.
+// session (CoopSteamJoin.HostTick), a hello that claims a slot a connected guest holds (CoopJoin.WaitForRollCall).
+// False when no guest is connected.
 static function bool RollCall()
 {
 	local array<byte> Params;
@@ -240,7 +241,7 @@ static function MarkPresent(int Slot)
 	}
 }
 
-// CoopLink.Tick, host: the roll call's time is up.
+// CoopLink.Tick, host: the roll call's time is up. Hellos that waited for it get their slots after the gone guests left.
 static function RollCallDone()
 {
 	local array<int> Gone;
@@ -273,6 +274,7 @@ static function RollCallDone()
 		}
 		class'CoopSteamJoin'.static.HostGuestGone(Slot);
 	}
+	class'CoopJoin'.static.RollCallEnded();
 }
 
 // (before the roll call, kept for reference: mapping by connection index)
