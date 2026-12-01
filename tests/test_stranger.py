@@ -44,10 +44,15 @@ def test_login_after_block(play):
     # as over Steam (run 20261130-090513-steamprobe_button: the host dropped the guest as a stranger, and it stalled
     # on its loading screen). The login limit counts the seconds the host's game ran: the host keeps the connection,
     # and the guest loads the Avenger again; both end with the same campaign fingerprint (RunResult.problems).
+    # The guest reconnects after the host has seen it leave (@waitguests 0), as a guest back from a mission does. The
+    # host sees it leave when the roll call for its closed connection ends, 5 to 7 s after the close (RollCallSeconds
+    # on a whole-second clock read each second). In run 20261201-034852-test_login_after_block the guest reconnected
+    # 4.8 s after the close, before the roll call ended: the host saw the leave 0.02 s before the new join, between two
+    # checks of the wait, and @waitguests 0 never met.
     result = play(Scenario({
         "A": HOST + ["1|@blockonaccept CIN_TP_PostIntro", "1|@waitguests 0", "1|@waitloaded 2", "1|@sendfp",
                      "1|@histinfo"],
-        "B": GUEST + ["2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
+        "B": GUEST + ["2|@mainmenu", "12|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
     }))
     result.check(forbid={"A": ["never logged in within"]},
                  match={"A": [r"blockonaccept: the game blocked (1[5-9]|[2-9]\d) s for CIN_TP_PostIntro; connections: "
