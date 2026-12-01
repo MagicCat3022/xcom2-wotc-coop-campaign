@@ -195,20 +195,15 @@ static function bool Run(string Cmd)
 		// screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus). Closing
 		// the red screen shows it again through Flash commands the movie runs at its next update, and fades the main
 		// menu in (UIShell.OnReceiveFocus), so the shot waits a second for them ('Shot' in CoopHarness.PollWait):
-		// read in this frame, the clips are still the hidden ones the red screen covered.
-		Screen = `SCREENSTACK.GetCurrentScreen();
-		if (UIRedScreen(Screen) == none)
+		// read in this frame, the clips are still the hidden ones the red screen covered. A red screen the game posts
+		// in that second (a mission's first turn posts several) is closed too, and the shot waits again, up to 5 s.
+		if (!CloseRedScreens())
 		{
 			TakeShot();
 		}
 		else
 		{
-			while (UIRedScreen(Screen) != none)
-			{
-				Screen.CloseScreen();
-				Screen = `SCREENSTACK.GetCurrentScreen();
-			}
-			class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Shot', 0);
+			class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Shot', 5);
 		}
 	}
 	else if (Left(Cmd, 10) ~= "narrative ")
@@ -1253,6 +1248,22 @@ static function string ScreensOf(UIMovie Movie, string Kind)
 		}
 	}
 	return Line;
+}
+
+// Closes the script-warning screens (UIRedScreen) on top of the screen stack; true if it closed one.
+static function bool CloseRedScreens()
+{
+	local UIScreen Screen;
+	local bool bClosed;
+
+	Screen = `SCREENSTACK.GetCurrentScreen();
+	while (UIRedScreen(Screen) != none)
+	{
+		Screen.CloseScreen();
+		bClosed = true;
+		Screen = `SCREENSTACK.GetCurrentScreen();
+	}
+	return bClosed;
 }
 
 // @shot's screenshot and its log lines

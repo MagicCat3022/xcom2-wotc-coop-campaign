@@ -384,8 +384,11 @@ function PollWait()
 	}
 	else if (WaitKind == 'Shot')
 	{
-		class'CoopContentTests'.static.TakeShot();
-		bMet = true;
+		bMet = !class'CoopContentTests'.static.CloseRedScreens();
+		if (bMet)
+		{
+			class'CoopContentTests'.static.TakeShot();
+		}
 	}
 	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
