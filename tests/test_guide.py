@@ -140,7 +140,7 @@ def test_guide_hosting(play):
                drawn("CoopHostTitle", host_screen, "Hosting co-op"),
                drawn("CoopHostJoined", host_screen, "Waiting for players"),
                drawn("CoopHostLines", host_screen, r".*Same network: .*Tailscale: .*Internet: "),
-               copy_button + "Copy (same-network|Tailscale) address",
+               copy_button + "Copy (same-network |Tailscale )?address",
                drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
                drawn("CoopHostClose", host_screen, "Close"))),
            "1|@closescreen CoopHostScreen",
@@ -184,7 +184,8 @@ def test_guide_hosting(play):
     # the copy button names the kind of address the dialog found (CoopMenu.AddressKind)
     a = result.logs.get("A", "")
     kind = re.search(r"host dialog: address \S+ \(([^)]*)\)", a)
-    label = "Copy Tailscale address" if kind and kind[1] == "tailscale" else "Copy same-network address"
+    labels = {"tailscale": "Copy Tailscale address", "maybe virtual": "Copy address"}
+    label = labels.get(kind[1] if kind else "", "Copy same-network address")
     result.check({
         "A": ["host dialog: address", "host dialog: Steam button Switch", "join refused, partner's mods differ",
               f"shot: drawn CoopHostFirst on CoopHostScreen: {label}"],

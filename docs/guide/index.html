@@ -119,10 +119,12 @@ at the top right of the Avenger. The campaign becomes a co-op campaign, and the 
 <p>The hosting dialog shows "Waiting for players" until somebody joins, then who joined. It has one line for each
 kind of address your friends can enter. <span class="ui">Copy same-network address</span> puts this PC's address on
 the clipboard and reads <span class="ui">Copied</span> for 2 seconds. When this PC's address is a Tailscale address,
-the button reads <span class="ui">Copy Tailscale address</span>. <span class="ui">Close</span> closes the dialog; the
-game keeps hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
+the button reads <span class="ui">Copy Tailscale address</span>. When the address may belong to a virtual adapter
+(WSL, Hyper-V), which friends cannot reach, the button reads <span class="ui">Copy address</span>.
+<span class="ui">Close</span> closes the dialog; the game keeps hosting. For one friend on Steam, see
+<a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the buttons Copy same-network address, Invite a Steam friend and Close">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the buttons Copy address, Invite a Steam friend and Close">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. On the test PC the same-network address belongs to
   a virtual adapter, so its line also points to the Wi-Fi or Ethernet address.</figcaption>
 </figure>

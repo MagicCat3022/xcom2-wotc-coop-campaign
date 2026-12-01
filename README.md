@@ -29,7 +29,8 @@ screenshot of each.
    turns a single-player campaign into a co-op one, and the game hosts for direct IP. The
    hosting dialog shows the address guests join at and "Waiting for players" until
    somebody joins; **Copy same-network address** (**Copy Tailscale address** when the PC's
-   address is a Tailscale one) puts the address on the clipboard. After the dialog closes,
+   address is a Tailscale one, **Copy address** when it may belong to a virtual adapter)
+   puts the address on the clipboard. After the dialog closes,
    the **Host co-op** button reads **Host address** and opens the dialog again.
 3. Each guest clicks **Join co-op** on the main menu and enters the host's address: its
    public IP address over the internet, its local address on the same network, its

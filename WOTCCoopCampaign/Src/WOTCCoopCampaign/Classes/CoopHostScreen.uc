@@ -4,7 +4,8 @@
 //           somebody does) and one line per kind of address friends enter with Join co-op: same network, Tailscale,
 //           internet. Its buttons: the copy button, "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
 //           The copy button names the address it copies, this PC's address: "Copy Tailscale address" for a Tailscale
-//           one, "Copy same-network address" otherwise. It reads "Copied" for 2 s after a click.
+//           one, "Copy address" for one that may belong to a virtual adapter friends cannot reach (WSL, Hyper-V),
+//           "Copy same-network address" otherwise. It reads "Copied" for 2 s after a click.
 //           While the server runs over Steam sockets, Steam lines replace the address lines, and "Host by address"
 //           replaces the copy button. The buttons follow the server each second (CoopMenu.SteamButtonState). A
 //           button that is off says why. The game reads one address of this PC (CoopMenu.LocalAddress), not its
@@ -158,6 +159,7 @@ simulated function ShowLines()
 	else if (Kind == "maybe virtual")
 	{
 		OnNetwork = Address $ ", or your Wi-Fi or Ethernet address (ipconfig)";
+		CopyLabel = "Copy address";
 	}
 	else if (Here != "")
 	{
