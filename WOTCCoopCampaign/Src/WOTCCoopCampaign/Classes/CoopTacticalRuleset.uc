@@ -800,6 +800,7 @@ simulated state PerformingReplay
 	{
 		local CoopReplayMgr Replay;
 		local int Frame;
+		local bool bEntering;
 
 		super.BeginState(PreviousStateName);
 		class'CoopTactical'.default.bEnterMissionWatching = false;
@@ -821,12 +822,14 @@ simulated state PerformingReplay
 			Replay.StartReplay(Frame);
 			Replay.GotoState('PlayingReplay');
 			`log("watching from frame" @ Frame,, 'CoopHandoff');
+			bEntering = true;
 			// the host hands this guest a turn only from now on (CoopDropWait.IsReady)
 			if (class'CoopRole'.static.IsGuest())
 			{
 				class'CoopDropWait'.static.SendWatching();
 			}
 		}
+		class'CoopWatchHUD'.static.WatchBegins(bEntering);
 	}
 
 	function EndReplay()

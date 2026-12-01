@@ -62,7 +62,9 @@ event OnInit(UIScreen Screen)
 	}
 }
 
-// "Chat (H)", with the key bound to the chat command; "Chat" while no key is.
+// "Chat (H)", with the key bound to the chat command; "Chat" while no key is. Shown with the HUD, without the
+// panels' intro fade (UIPanel.AnimateIn waits 0.05 s more per child before it: for this late child of the HUD it
+// came three seconds after a joining guest's mission view).
 function AddMissionChat(UIScreen Screen)
 {
 	local UIButton Button;
@@ -70,6 +72,7 @@ function AddMissionChat(UIScreen Screen)
 
 	Key = ChatKey(Screen.PC.PlayerInput.Bindings);
 	Button = Screen.Spawn(class'UIButton', Screen);
+	Button.bAnimateOnInit = false;
 	Button.InitButton('CoopMissionChat', class'CoopBatonPanel'.default.m_strChat $ (Key != '' ? " (" $ Key $ ")" : ""),
 		OnChatClicked);
 	Button.AnchorBottomLeft();

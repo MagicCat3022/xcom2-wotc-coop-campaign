@@ -78,6 +78,39 @@ static function OnHandedOver()
 	default.LastLocalSlot = -1;
 }
 
+// CoopWatchHUD: a guest that enters a running mission came after the turn's "CoopTurnOf"; it shows the banner of the
+// XCom entry that has the initiative (BattleData.UnitActionInitiativeRef), as the other machines show it. None in an
+// enemy turn.
+static function ShowRunningTurn()
+{
+	local XComGameState_BattleData BattleData;
+	local XComGameState_BaseObject Entry;
+	local XComGameState_AIGroup Group;
+	local XComGameState_Player Player;
+	local int Slot;
+
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
+	if (!class'CoopRole'.static.CoopActive() || BattleData == none)
+	{
+		return;
+	}
+	Entry = `XCOMHISTORY.GetGameStateForObjectID(BattleData.UnitActionInitiativeRef.ObjectID);
+	Group = XComGameState_AIGroup(Entry);
+	Player = XComGameState_Player(Entry);
+	if (!((Group != none && Group.TeamName == eTeam_XCom) || (Player != none && Player.TeamFlag == eTeam_XCom)))
+	{
+		return;
+	}
+	Slot = class'CoopTactical'.static.ControllerOfInitiative(Entry);
+	if (Slot == class'CoopRole'.static.LocalSlot())
+	{
+		return;
+	}
+	`log("turn banner of the turn in progress: initiative" @ Entry.ObjectID,, 'CoopBanner');
+	Init();
+	Show(Slot);
+}
+
 static function Send(int Slot)
 {
 	local array<byte> Params;
