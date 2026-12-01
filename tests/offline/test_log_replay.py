@@ -296,11 +296,17 @@ def test_takeover_toast_that_comes_late_is_reported():
         " 3.39 s; expected \"You play Meowster's Kitten :3's soldiers until they are back\" within 1 s"]
 
 
+def test_takeover_toast_shown_at_once_passes():
+    # run 20261201-133812-test_dropwait_toasts: the take-over toast took the drop toast's place 0.13 s after the press,
+    # and "Bob left the game" followed it. break: report any toast after the take-over toast
+    assert takeover_toast_problems("A", excerpt("takeover-green-A.log"), "Bob") == []
+
+
 def test_connection_toasts_shown_with_a_wait_line_are_reported():
-    # the same run: at the mission's start "is reconnecting" showed 1.08 s before the line that the host waits for the
-    # guest to load the mission, and "is back" with that line; after the drop "is reconnecting" with the line that the
-    # host waits for it to reconnect, and "is back" in the refresh that wrote "is loading the mission". break: read
-    # only the status line from before a toast, or only the line at its start
+    # run 20261130-094058-test_dropwait_takeover: at the mission's start "is reconnecting" showed 1.08 s before the line
+    # that the host waits for the guest to load the mission, and "is back" with that line; after the drop "is
+    # reconnecting" with the line that the host waits for it to reconnect, and "is back" in the refresh that wrote "is
+    # loading the mission". break: read only the status line from before a toast, or only the line at its start
     assert wait_toast_problems("A", excerpt("droploading-red-A.log")) == [
         "A: \"Meowster's Kitten :3 is reconnecting...\" shown at 42.81 with the status line \"Waiting for Meowster's"
         " Kitten :3 to load the mission. You take over in 2:00.\"",
