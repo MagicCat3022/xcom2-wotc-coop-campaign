@@ -19,7 +19,6 @@ param(
   [string]$Version = "",
   [switch]$Uninstall
 )
-$ErrorActionPreference = "Stop"
 $Repo = "MagicCat3022/xcom2-wotc-coop-campaign"
 $Mod = "WOTCCoopCampaign"
 
@@ -58,7 +57,9 @@ function Get-Package([string]$tag) {
   $zip = Join-Path $temp $asset.name
   Write-Host "Downloading $($asset.name) ($($release.tag_name))"
   Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
-  Expand-Archive -LiteralPath $zip -DestinationPath $temp
+  # ZipFile, not Expand-Archive: Windows PowerShell started from PowerShell 7 can load 7's Archive module, which fails there
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $temp)
   return Join-Path $temp $Mod
 }
 
@@ -84,29 +85,33 @@ function Set-ModActive([string]$dir, [bool]$active) {
   [IO.File]::WriteAllText($ini, (($lines -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding $false))
 }
 
-if (-not $GameDir) { $GameDir = Find-WotcDir $SteamDir }
-if (-not (Test-Path -LiteralPath (Join-Path $GameDir "XComGame"))) {
-  throw "$GameDir has no XComGame folder. -GameDir is the XCom2-WarOfTheChosen folder inside the XCOM 2 install."
-}
-if (-not $ConfigDir) {
-  $ConfigDir = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "My Games\XCOM2 War of the Chosen\XComGame\Config"
-}
-$running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $_.Path -and $_.Path.StartsWith((Split-Path $GameDir -Parent) + "\", [StringComparison]::OrdinalIgnoreCase) })
-if ($running.Count -gt 0) { throw "Close XCOM 2 and its launcher first ($($running[0].ProcessName) is running)." }
+# A child scope: under irm | iex the preference and the variables stay out of the user's session.
+& {
+  $ErrorActionPreference = "Stop"
+  if (-not $GameDir) { $GameDir = Find-WotcDir $SteamDir }
+  if (-not (Test-Path -LiteralPath (Join-Path $GameDir "XComGame"))) {
+    throw "$GameDir has no XComGame folder. -GameDir is the XCom2-WarOfTheChosen folder inside the XCOM 2 install."
+  }
+  if (-not $ConfigDir) {
+    $ConfigDir = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "My Games\XCOM2 War of the Chosen\XComGame\Config"
+  }
+  $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+      $_.Path -and $_.Path.StartsWith((Split-Path $GameDir -Parent) + "\", [StringComparison]::OrdinalIgnoreCase) })
+  if ($running.Count -gt 0) { throw "Close XCOM 2 and its launcher first ($($running[0].ProcessName) is running)." }
 
-$target = Join-Path $GameDir "XComGame\Mods\$Mod"
-if ($Uninstall) {
+  $target = Join-Path $GameDir "XComGame\Mods\$Mod"
+  if ($Uninstall) {
+    if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+    Set-ModActive $ConfigDir $false
+    Write-Host "Removed WOTC Co-op Campaign from $GameDir."
+    return
+  }
+
+  $package = Get-Package $Version
   if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-  Set-ModActive $ConfigDir $false
-  Write-Host "Removed WOTC Co-op Campaign from $GameDir."
-  return
+  New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
+  Copy-Item -LiteralPath $package $target -Recurse
+  Set-ModActive $ConfigDir $true
+  Write-Host "Installed WOTC Co-op Campaign in $target."
+  Write-Host "Start XCOM 2 and check that WOTC Co-op Campaign is ticked in the launcher's mod list. Every player needs the same version and the same mods."
 }
-
-$package = Get-Package $Version
-if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-New-Item -ItemType Directory -Force (Split-Path $target -Parent) | Out-Null
-Copy-Item -LiteralPath $package $target -Recurse
-Set-ModActive $ConfigDir $true
-Write-Host "Installed WOTC Co-op Campaign in $target."
-Write-Host "Start XCOM 2 and check that WOTC Co-op Campaign is ticked in the launcher's mod list. Every player needs the same version and the same mods."
