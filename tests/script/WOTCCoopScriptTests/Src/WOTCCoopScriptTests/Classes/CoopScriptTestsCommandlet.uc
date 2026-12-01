@@ -138,4 +138,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_SoldierClickToastOnce')
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')
+	Tests.Add(class'CoopTest_MissionChatKey')
 }
