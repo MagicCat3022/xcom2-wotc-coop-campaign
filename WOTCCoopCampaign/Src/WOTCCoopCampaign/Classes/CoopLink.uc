@@ -132,9 +132,13 @@ static function bool HostOpen(int Port, optional bool bSteam)
 static function HostLoadedGame(string Where)
 {
 	class'CoopDropWait'.static.Reset();    // waits of a game played before the load
+	if (default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn)
+	{
+		return;
+	}
+	class'CoopJoin'.default.NewPlayerSlots.Length = 0;    // slots of the campaign played before the load
 	if (!default.bAutoHostOnLoad || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
-		|| `XCOMNETMANAGER.HasServerConnection() || default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn
-		|| class'CoopSteamJoin'.default.bStarting)
+		|| `XCOMNETMANAGER.HasServerConnection() || class'CoopSteamJoin'.default.bStarting)
 	{
 		return;
 	}

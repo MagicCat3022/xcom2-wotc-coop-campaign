@@ -532,6 +532,38 @@ def test_guestrestart(play):
        also=[] if rejoined == [("2", "2"), ("1", "1")] else [f"A: joins after both left: {rejoined}, not player 2 then 1"])
 
 
+def test_guestrestart_displaced(play):
+    # Two players. Player 1's game dies, starts again and joins before the host has noticed the old game (over Steam that
+    # takes 50-65 s, over the internet 180 s). On one PC the host notices a game that dies at once, so B plays player 1's
+    # old game, which stays connected, and C plays the game started again: C asks for slot 1 (@remember), which B still
+    # holds, and gets slot 2. C is player 1, not a new player: the campaign keeps two players. B leaves; C goes to the
+    # main menu and joins again, asks for slot 2 (the slot it got) and gets slot 1 back, and keeps it for a mission (the
+    # host wins it on its first turn) and the return to the Avenger.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@waitguests 2",
+              "1|@waitguests 0", "1|@waitguests 1"] + SQUAD
+             + ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
+                "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",
+                "1|@waitloadedsince 1", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittoast joined as Player 3", "1|@quit"],
+        "C": ["1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+              "1|@waittoast left the game", "1|@mainmenu", "10|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+              "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+    }, start_after={"C": ("B", "the host gave us player slot 1")}, apart=("B",), timeout=1200))
+    c = result.logs["C"]
+    given = re.findall(r"the host gave us player slot (\d)", c)
+    back = c.count("guest: reconnected, given player 1")
+    result.check({
+        "A": ["partner joined: player slot 2 (wanted 1)"],
+        "C": ["slot wanted=2"],
+    }, forbid={"A": ["players 3"]},
+       also=([] if given[:1] == ["2"] and len(given) >= 4 and set(given[1:]) == {"1"} else
+             [f"C: slots from the host {given}, not 2 (B held slot 1) and then only 1 (the join again, the mission "
+              "build and the return)"])
+       + ([] if back == 2 else [f"C: \"guest: reconnected, given player 1\" {back} times, not 2 (the mission build and "
+                                "the return)"]))
+
+
 def _last_ustate(text: str) -> list[str]:
     """The unit lines of the last "@ustate * any" in a log: every unit as of the last ability frame."""
     start = max(text.rfind("ustate-frame * any"), text.rfind("ustate * any none"))
