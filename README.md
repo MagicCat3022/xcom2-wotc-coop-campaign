@@ -149,7 +149,8 @@ session ended.
 
 <img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Waiting for the host to load the latest save, reconnecting, Your game stops trying in 9:49, and a Stop waiting button">
 
-Any screen that waits for the host offers **Stop waiting** after two minutes.
+Any screen that waits for the host offers **Stop waiting** after two minutes. A friend whose game
+cannot load the mission map sees the reason and **Stop waiting** within seconds.
 
 ## Saves
 

@@ -7,6 +7,8 @@ watcher. At mission start the XCom group splits by owner, so a round runs host g
 """
 import re
 
+import pytest
+
 from coopkit.runner import Scenario
 from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST, shot_problems
 
@@ -63,6 +65,13 @@ PING_OFF_SCREEN = "shot: ping spot on screen=false: Ping: Bob"
 # shows its tile (CoopPingMark.Tick)
 PING_CUES = r"ping CoopPing1_\d+ marker=GoHere_Destination at .* sound=TacticalUI_Waypoint playing=[1-9]"
 PING_ARROW_REMOVED = r"ping CoopPing1_\d+ on screen: arrow removed"
+# the soldier panel of a shot in the copy's own turn, with the soldier it selected
+OWN_SOLDIER = r"shot: drawn SoldierInfo on UITacticalHUD: (?!\(no soldier\))\S"
+# what a copy's shot shows while it watches the other player's turn: that turn's banner, the mission's Chat button and
+# the objectives, and none of the soldier panel, its weapon and its perks (CoopWatchHUD)
+WATCH_HUD = [r"shot: drawn CoopMissionChat on UITacticalHUD: Chat", r"shot: drawn Objectives on UITacticalHUD: \d+ lines"]
+NO_SOLDIER = ["shot: drawn SoldierInfo on", "shot: drawn Weapon on", "shot: drawn Perks on"]
+PANELS = re.compile(r"CoopPanels: panels: watching=(\w+) soldier=(\w+) weapon=(\w+) perks=(\w+) objectives=(\w+)")
 
 
 def vischecks(text: str) -> list[dict]:
@@ -136,12 +145,32 @@ def cover_problems(key: str, text: str) -> list[str]:
                     for what, where in frames[left:end] if what not in COVERED]
 
 
+def panel_problems(key: str, text: str) -> list[str]:
+    """In no frame of the copy's @panelwatch while it watches another player's turn does the HUD show the soldier panel,
+    its weapon or its perks; the first frame it watches shows the objectives, with no intro fade left to run; after it
+    first watches, the soldier panel shows again in its own turn."""
+    frames = PANELS.findall(text)
+    if not frames:
+        return [f"{key}: no @panelwatch line"]
+    found = [f"{key}: a frame while watching showed soldier={s} weapon={w} perks={p}"
+             for watching, s, w, p, _ in frames if watching == "true" and "true" in (s, w, p)]
+    first = next((n for n, frame in enumerate(frames) if frame[0] == "true"), None)
+    if first is None:
+        return found + [f"{key}: no frame while watching"]
+    if frames[first][4] != "true":
+        found.append(f"{key}: the first frame while watching hid the objectives")
+    if not any(watching == "false" and s == "true" for watching, s, _, _, _ in frames[first:]):
+        found.append(f"{key}: the soldier panel never showed again in its own turn")
+    return found
+
+
 def test_mission(play):
     # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
-    # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn
-    # order: 0 XCom player, 1 host group, 2 guest group, 3 alien player. The fingerprint barrier sits in the guest's
-    # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn. At the guest's
-    # second turn, its visibility manager holds no frame from before the history it received last (@vischeck).
+    # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded") and the
+    # guest has watched it for a few seconds. Turn order: 0 XCom player, 1 host group, 2 guest group, 3 alien player.
+    # The fingerprint barrier sits in the guest's second turn, whose hand-over brings the frames of the aliens' turn
+    # and the host's second turn. At the guest's second turn, its visibility manager holds no frame from before the
+    # history it received last (@vischeck).
     # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
     # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
     # pings and chats with the mission's Chat button; the host sees Bob's ping and line. Once the guest's map is up,
@@ -154,12 +183,18 @@ def test_mission(play):
     # The guest's shot before the pings closes the red screens of the mission's first turn, so its shots after the
     # pings are taken at once. From the launch screen to the mission map, the guest's screen shows only that screen
     # or the game's loading movies (@coverwatch).
+    # A player who watches the other's turn sees that turn's banner, the Chat button and the objectives, the guest
+    # from the first frame it watches (a shot as it begins) as the host does (a shot in Bob's turn), and in no frame
+    # the soldier panel, its weapon or its perks, which show again in the player's own turn (@panelwatch, and the
+    # guest's shot before its pings).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
-        + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "1|CoopPing", "2|@endturn", "1|@waitmyturn", "1|@groups",
-           "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        + ["0|@panelwatch 900", "1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "1|CoopPing", "7|@endturn",
+           "1|@waitbanner BOB'S TURN", "1|@shot", "1|@waitmyturn", "1|@groups", "2|@endturn",
+           "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@coverwatch 900", "1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0",
+        + ["1|@coverwatch 900", "1|@waittactical", "0|@panelwatch 900", "1|@waitwatching", "0|@shot",
+           "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0",
            "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
            "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat offscreen:alien",
@@ -184,13 +219,112 @@ def test_mission(play):
        match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + cover_problems("B", result.logs.get("B", ""))
-       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [])])
+       + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
+       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], []),
+                                                       ([r"shot: drawn CoopTurnBannerText on \w+: BOB'S TURN"]
+                                                        + WATCH_HUD, NO_SOLDIER)])
        + shot_problems("B", result.logs.get("B", ""), [
-           ([], []),
+           ([r"shot: drawn CoopTurnBannerText on \w+: ANN'S TURN"] + WATCH_HUD, NO_SOLDIER),
+           ([OWN_SOLDIER], []),
            ([re.escape(PING_LABEL), re.escape(PING_MARKER), re.escape(PING_ON_SCREEN)], [PING_ARROW]),
            ([re.escape(PING_ARROW), re.escape(PING_OFF_SCREEN)], [PING_MARKER, PING_ON_SCREEN]),
            ([re.escape(PING_LABEL), re.escape(PING_ON_SCREEN)], [PING_ARROW, PING_OFF_SCREEN]),
            ([], [PING_LABEL, PING_MARKER, "shot: drawn CoopPingArrow", PING_ON_SCREEN, PING_OFF_SCREEN])]))
+
+
+def test_turn_out_of_actions(play):
+    # The host's two soldiers go on overwatch (@useability), which takes all their actions, so the game ends the
+    # host's turn by itself, with no End Turn. The guest's group is next, of the same XCom player: the game releases
+    # the host's soldiers as it shows the end of the host group's turn (X2Action_UpdateUI,
+    # XGPlayer.OnEndTurnVisualized), and the hand-over waits for the visualizer. While the host watches the guest's
+    # turn, none of its units is the active unit (@activeunits).
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@useability owner:0 Overwatch owner:0",
+           "2|@useability newest:owner:0 Overwatch newest:owner:0", "1|@waitwatching", "1|@activeunits",
+           "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@histinfo"],
+    }, apart=("B",), timeout=900))
+    result.check({
+        "A": ["handoff: switch sent, watching player 1", "active units: none"],
+    }, forbid={"A": ["useability failed", "submitted=false"]})
+
+
+STAMP = re.compile(r"^\[(\d+\.\d+)\]", re.M)
+# the guest's command that loads the host's mission map (CoopTacticalNet.LoadMissionAsWatcher), and that command for
+# the map no game has (@missingmap)
+MAP_LOAD = "loading the host's mission as a watcher:"
+MAP_SENT = MAP_LOAD + " open Plot_CoopMissingMap"
+MAP_FAILED = "mission loading: the mission map did not load:"
+
+
+def trip_problems(text: str) -> list[str]:
+    """The guest's loading screen says its trip to the mission map failed within four seconds of the map command
+    (CoopMissionLoading.TRIP_SECONDS and a frame), and the guest loads no map again: one map command and one failure
+    line (CoopMissionLoading.CheckLoadOverdue loads the mission map only when no load command came)."""
+    sent, failed = text.find(MAP_SENT), text.find(MAP_FAILED)
+    if sent < 0 or failed < sent:
+        return [f"B: no {MAP_FAILED!r} after {MAP_SENT!r}"]
+    failed_at = [float(m[1]) for m in STAMP.finditer(text, 0, failed + 1)][-1]
+    sent_at = [float(m[1]) for m in STAMP.finditer(text, 0, sent + 1)][-1]
+    late = failed_at - sent_at
+    found = [] if late <= 4 else [f"B: the failure showed {late:.2f} s after the map command"]
+    return found + [f"B: {line!r} {count} times, not once" for line in (MAP_LOAD, MAP_FAILED)
+                    if (count := text.count(line)) != 1]
+
+
+def test_mission_map_missing(play):
+    # The guest's trip from the main menu to the mission map fails: its game has no such map (@missingmap names one no
+    # game has). The launch screen says so at once, with its Stop waiting button, instead of keeping the guest
+    # waiting for STOP_SECONDS, and still says so 25 s later: the guest does not load the map again 20 s after it
+    # acknowledged the mission (CheckLoadOverdue). The button takes the screen down and stops the guest's connection.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@histinfo"],
+        "B": ["1|@missingmap"] + GUEST
+        + ["1|@waitloading did not load", "1|@shot", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot"],
+    }, apart=("B",), timeout=900))
+    failed = ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission map did not load: the game stayed on",
+               r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting"], [])
+    result.check({
+        "B": [MAP_SENT, "loading screen: Stop waiting pressed",
+              "guest: stopped (the player stopped waiting for the host): no more connection attempts"],
+    }, forbid={"B": ["Accessed None 'PRES'", "mission loading: no load command"]},
+       also=trip_problems(result.logs.get("B", ""))
+       + shot_problems("B", result.logs.get("B", ""), [failed, failed, ([], ["shot: shown CoopLoadingScreen"])]))
+
+
+# the guest's lines when its trip to the mission map arrived (CoopTacticalRuleset) and when its load ended there
+ARRIVED = "entering the mission as a watcher"
+LOAD_ENDED = "mission loading: end (the mission map shows)"
+# the guest's line when the host left, by how it left
+CUT = {"quit": "guest: lost the host", "return": "the host is going back to the Avenger"}
+
+
+@pytest.mark.parametrize("how", ["quit", "return"])
+def test_mission_load_cut(play, how):
+    # The guest's trip to the mission map arrives, and the guest leaves that map before its load ends: 2-3 s after
+    # the guest rejoined the host for the mission, quit: the host's game closes (@quit), and the guest goes to the
+    # main menu to wait for the host ("the host left"); return: the host ends the mission (EndBattle), and the guest
+    # goes back to the Avenger through the main menu. On the main menu the guest's loading screen does not say that
+    # the mission map did not load (CoopMissionLoading.CheckTrip): the trip ended on the mission map.
+    quits = how == "quit"
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH
+        + (["1|@waitjoins 2", "1|@histinfo", "1|@quit"] if quits
+           else ["1|@waitjoins 2", "3|EndBattle true", "1|@waitpostmission", "1|@waitguests 1", "1|@sendfp",
+                 "1|@histinfo"]),
+        "B": GUEST + (["1|@waitloading the host left", "15|@netinfo"] if quits
+                      else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
+                            "1|@histinfo"]),
+    }, apart=("B",) if quits else (), timeout=900 if quits else 1200))
+    b = result.logs.get("B", "")
+    arrived = b.find(ARRIVED)
+    cut = b.find(CUT[how], arrived) if arrived >= 0 else -1
+    result.check({
+        "B": ["mission loading: begin (the host left)" if quits else "mission loading: begin (back to the Avenger)"],
+    }, forbid={"B": [MAP_FAILED]},
+       also=[] if cut >= 0 and LOAD_ENDED not in b[arrived:cut] else
+       [f"B: no {CUT[how]!r} between {ARRIVED!r} and {LOAD_ENDED!r}: the host did not leave during the guest's load"])
 
 
 def test_geolaunch(play):

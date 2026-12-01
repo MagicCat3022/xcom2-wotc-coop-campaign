@@ -17,7 +17,7 @@
 //
 //           XComEngine.ini registers it (ModClassOverrides on X2TacticalGameRuleset), and
 //           XComCoopCampaign.ini sets CoopTactical.bHandoff=true. Without bHandoff (or without a connection) it
-//           behaves like the base ruleset.
+//           behaves like the base ruleset. A watching machine's HUD hides the soldier panel (CoopWatchHUD).
 //           Mission entry: the host sends the mission history at its first unit actions; the
 //           guest loads the map with its replay manager in replay (CoopTacticalNet), so
 //           LoadTacticalGame goes to PerformingReplay and it watches from the start.
@@ -799,6 +799,7 @@ simulated state PerformingReplay
 	{
 		local CoopReplayMgr Replay;
 		local int Frame;
+		local bool bEntering;
 
 		super.BeginState(PreviousStateName);
 		class'CoopTactical'.default.bEnterMissionWatching = false;
@@ -820,12 +821,14 @@ simulated state PerformingReplay
 			Replay.StartReplay(Frame);
 			Replay.GotoState('PlayingReplay');
 			`log("watching from frame" @ Frame,, 'CoopHandoff');
+			bEntering = true;
 			// the host hands this guest a turn only from now on (CoopDropWait.IsReady)
 			if (class'CoopRole'.static.IsGuest())
 			{
 				class'CoopDropWait'.static.SendWatching();
 			}
 		}
+		class'CoopWatchHUD'.static.WatchBegins(bEntering);
 	}
 
 	function EndReplay()

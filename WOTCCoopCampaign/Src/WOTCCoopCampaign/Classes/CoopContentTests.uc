@@ -30,6 +30,7 @@ static function bool Run(string Cmd)
 	if (class'CoopFollowSteps'.static.Run(Cmd)) return true;
 	if (class'CoopFilm'.static.Run(Cmd)) return true;
 	if (class'CoopCoverWatch'.static.Run(Cmd)) return true;
+	if (class'CoopPanelWatch'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
@@ -1090,12 +1091,13 @@ static function GoToObjective(string Spec)
 // 3D movie (the Avenger's Armory and list screens; read only while a screen of the stack sits in it, since
 // Get3DMovie makes the movie) and of the modal movie (CoopLoadingScreen on the main menu), shown or hidden, a line
 // for each shown one ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
-// ("shot: drawn CoopStatusText on UIFinalShell: ..."), the dialog a dialog box shows (DialogTitle, DialogText) and each
+// ("shot: drawn CoopStatusText on UIFinalShell: ..."), the dialog a dialog box shows (DialogTitle, DialogText), each
 // map ping's label on screen ("shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob": a world message the manager
-// keeps active and shown) and the rest of each ping's mark (CoopPingMark): whether its tile is on screen ("shot: ping
+// keeps active and shown), the rest of each ping's mark (CoopPingMark): whether its tile is on screen ("shot: ping
 // spot on screen=true: Ping: Bob"), its marker if the renderer drew it in the last 0.3 s ("shot: drawn
 // CoopPingMarker on the map: Ping: Bob") and each arrow of the mission HUD's shown arrows that points at a mark
-// ("shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob") or at an actor gone since ("...: (no target)").
+// ("shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob") or at an actor gone since ("...: (no target)"), and
+// the mission HUD's own parts drawn (LogDrawnTacticalHUD).
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
@@ -1188,6 +1190,52 @@ static function LogDrawn()
 	LogDrawnControls();
 	LogDrawnSelection();
 	LogDrawnRoom();
+	LogDrawnTacticalHUD();
+}
+
+// The mission HUD's parts a screenshot shows: the objective list ("shot: drawn Objectives on UITacticalHUD: 3 lines"),
+// the soldier panel (SoldierInfo: the active soldier's name), its weapon (Weapon) and its perks (Perks).
+static function LogDrawnTacticalHUD()
+{
+	local XComTacticalController Controller;
+	local UITacticalHUD HUD;
+	local XComGameState_Unit Unit;
+	local XComGameState_Item Weapon;
+
+	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	HUD = Controller != none ? XComPresentationLayer(Controller.Pres).GetTacticalHUD() : none;
+	if (HUD == none || !HUD.bIsInited)
+	{
+		return;
+	}
+	if (Controller.GetActiveUnit() != none)
+	{
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Controller.GetActiveUnit().ObjectID));
+		Weapon = Unit != none ? Unit.GetPrimaryWeapon() : none;
+	}
+	if (Drawn(HUD.m_kObjectivesControl))
+	{
+		LogHUDPart("Objectives", HUD, HUD.m_kObjectivesControl.Items.Length @ "lines");
+	}
+	if (Drawn(HUD.m_kStatsContainer))
+	{
+		LogHUDPart("SoldierInfo", HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
+	}
+	if (Drawn(HUD.m_kInventory))
+	{
+		LogHUDPart("Weapon", HUD, Weapon != none ? Weapon.GetMyTemplate().GetItemFriendlyName(Weapon.ObjectID) : "(no weapon)");
+	}
+	if (Drawn(HUD.m_kPerks))
+	{
+		LogHUDPart("Perks", HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
+	}
+}
+
+// LogText's line, with the part's name as a string: a name logs in the case the name table first saw it, and the
+// soldier panel's clip name 'soldierInfo' makes 'SoldierInfo' log as "soldierInfo".
+static function LogHUDPart(string Part, UIScreen Screen, string Text)
+{
+	`log("shot: drawn" @ Part @ "on" @ Screen.Class.Name $ ":" @ Text,, 'CoopContent');
 }
 
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text

@@ -203,3 +203,36 @@ def test_relay_rejoin(play):
               "switch turn received: taking over initiative"],
     }, match={"A": [r"relay acknowledged: player 2 is away: its turn waits for it"]},
        also=vis_problems("B", result.logs.get("B", "")) + vis_problems("C", result.logs.get("C", "")))
+
+
+# a turn banner a copy shows (CoopTurnBanner.Show), with the player whose turn it names
+BANNER = re.compile(r"turn banner: .* \(player (-?\d+)\)")
+
+
+def entering_banner(text: str) -> str:
+    """The player named by the first turn banner a copy shows after it enters a running mission ("watching from
+    frame"), or "" when it shows none."""
+    at = text.find("watching from frame")
+    m = BANNER.search(text, at) if at >= 0 else None
+    return m[1] if m else ""
+
+
+def test_relay_rejoin_banner(play):
+    # Player 3 (C) quits in player 2's (B's) turn and starts again. B keeps its turn until C watches the mission again
+    # (the toast that C is back), so C enters the mission in B's turn. C's first banner names B: the host answers C's
+    # "CoopWatching" with the turn whose banner it shows (CoopTurnBanner), and the mission history C loaded names the
+    # host's group until B hands its turn over. Then B ends its turn, C plays its own, and the round goes on to the
+    # host's second turn.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+              "1|@waitloaded 2", "1|@hud"] + MISSION + ["2|@endturn", "1|@waitmyturn", "1|@histinfo"],
+        "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "2|@endturn", "1|@histinfo"],
+        "C": guest(2) + ["1|@waitbanner 'S TURN (player 1)", "0.01|@quit"],
+    }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitwatching", "1|@waitmyturn",
+                      "2|@endturn", "1|@histinfo"]}, apart=("B", "C"), timeout=2400))
+    shown = entering_banner(result.logs.get("C", ""))
+    result.check({
+        "A": ["turn banner of the turn in progress sent to player 2: player 1"],
+        "C": ["turn banner of the turn in progress: player 1"],
+    }, also=[] if shown == "1" else [f"C: the first banner after entering the mission names player {shown or '(none)'}, "
+                                     "not 1"])
