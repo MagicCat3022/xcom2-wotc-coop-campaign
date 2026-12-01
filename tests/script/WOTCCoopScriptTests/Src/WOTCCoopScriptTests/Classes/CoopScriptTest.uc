@@ -205,11 +205,12 @@ function ExpectText(string What, string Actual, string Part)
 // The toasts queued since the test cleared CoopRoster.Toasts, joined with " | "
 static function string Toasts()
 {
-	local string Out, Text;
+	local string Out;
+	local int i;
 
-	foreach class'CoopRoster'.default.Toasts(Text)
+	for (i = 0; i < class'CoopRoster'.default.Toasts.Length; i++)
 	{
-		Out $= (Out == "" ? "" : " | ") $ Text;
+		Out $= (Out == "" ? "" : " | ") $ class'CoopRoster'.default.Toasts[i].Text;
 	}
 	return Out;
 }

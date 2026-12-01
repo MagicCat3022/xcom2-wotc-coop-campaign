@@ -1,0 +1,10 @@
+# copied from lab run 20261201-133812-test_dropwait_toasts-p6buxgga/Launch-A.log: the lines matching /CoopHUD: (Take over now pressed|toast shown: |status line: )/
+[0028.82] CoopHUD: toast shown: Bob joined as Player 2
+[0060.04] CoopHUD: status line: Waiting for Bob to load the mission. You take over in 2:00.
+[0074.94] CoopHUD: status line: (none)
+[0090.94] CoopHUD: toast shown: Bob dropped. Their turn starts again.
+[0090.94] CoopHUD: status line: Waiting for Bob to reconnect. You take over in 9:59.
+[0094.31] CoopHUD: Take over now pressed
+[0094.44] CoopHUD: toast shown: You play Bob's soldiers until they are back
+[0094.44] CoopHUD: status line: (none)
+[0099.44] CoopHUD: toast shown: Bob left the game
