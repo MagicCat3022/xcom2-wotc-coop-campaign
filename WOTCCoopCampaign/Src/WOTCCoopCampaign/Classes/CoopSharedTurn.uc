@@ -6,7 +6,8 @@
 //           each action (its own partial history, or the relay of a guest's) and the wait until every watching guest has
 //           shown it ("CoopShowQuery" / "CoopShown"). It grants the token to the first player in the queue: to itself
 //           with a call, to a guest with a hand-over (CoopTacticalRuleset.TurnPhase_CoopLeaseOut, "CoopTokenGrant").
-//           Each change goes to the guests as "CoopTokenState" for their status line and their look-only input.
+//           Each change goes to the guests as "CoopTokenState" for their status line and their look-only input, and so
+//           does the state at the moment a guest starts to watch the mission (CoopDropWait, "CoopWatching").
 //           Holder: acts once, then returns the token (a guest: CoopTacticalRuleset.TurnPhase_CoopLeaseReturn,
 //           "CoopTokenRelease").
 //           Every machine: an ability its player confirms without the token is refused by the ruleset's submission
