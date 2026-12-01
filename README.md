@@ -105,7 +105,7 @@ line for each action:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, with the main menu showing for a moment while the friend's game switches over, then the mission map during the host's turn">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn">
 
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.
