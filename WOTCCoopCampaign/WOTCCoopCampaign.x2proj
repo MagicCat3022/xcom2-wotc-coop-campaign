@@ -3,7 +3,7 @@
   <PropertyGroup>
     <Guid>7d3f0c1e-5a2b-4c8e-9f61-2b7a3c4d5e6f</Guid>
     <Name>WOTC Co-op Campaign</Name>
-    <Description>Two-player shared co-op campaign for XCOM 2: War of the Chosen.</Description>
+    <Description>Shared co-op campaign for up to four players in XCOM 2: War of the Chosen.</Description>
     <SteamPublishID>0</SteamPublishID>
     <AssemblyName>WOTCCoopCampaign</AssemblyName>
     <RootNamespace>WOTCCoopCampaign</RootNamespace>

@@ -5,7 +5,7 @@ one Avenger. The host has control of the Avenger by default and gives soldiers t
 guests; guests manage their own soldiers and can ask the host for control. In missions each player moves their own soldiers in
 turn: the host first, then each guest in slot order, then the aliens. Everyone else watches.
 
-**Status: not released, early testing.** A full campaign loop has run in automated tests
+**Status: early testing (pre-release).** A full campaign loop has run in automated tests
 with two to four copies of the game on one PC over direct IP. Between two PCs on a home
 network (direct IP, one Steam account with the guest PC offline) joining, missions and
 mission end work, and people have played it by hand. Steam invites have run on one Steam
@@ -17,7 +17,31 @@ latest results.
 Tested on: Steam, XCOM 2 buildid 8270065 (changelist 699444), War of the Chosen + all DLC,
 Windows x64.
 
-## How to play (once released)
+## Install
+
+Every player runs this in PowerShell (Start menu, type PowerShell) with XCOM 2 closed:
+
+```powershell
+irm https://raw.githubusercontent.com/MagicCat3022/xcom2-wotc-coop-campaign/master/install.ps1 | iex
+```
+
+It downloads the newest release, finds War of the Chosen in your Steam libraries, copies
+the mod into `XCom2-WarOfTheChosen\XComGame\Mods\WOTCCoopCampaign` (replacing an older
+version) and adds it to the game's active mods. It needs no administrator rights. Then
+start XCOM 2 and check that **WOTC Co-op Campaign** is ticked in the launcher.
+
+Without the command: download `WOTCCoopCampaign-<version>.zip` from
+[Releases](https://github.com/MagicCat3022/xcom2-wotc-coop-campaign/releases), unzip it and
+double-click `install.cmd`.
+
+Options (pass them as
+`& ([scriptblock]::Create((irm <the URL above>))) -Option value`, or after `install.cmd`):
+`-GameDir "<...>\XCOM 2\XCom2-WarOfTheChosen"` when the game is outside Steam's libraries,
+`-Version v0.1.0` for a given release, `-Uninstall` to remove the mod. The mod overrides
+the game classes listed in `Config\XComEngine.ini`, so it conflicts with other mods that
+override the same ones.
+
+## How to play
 
 The [player's guide](docs/guide/index.html) walks through every co-op screen in the order you meet it, with a
 screenshot of each.
