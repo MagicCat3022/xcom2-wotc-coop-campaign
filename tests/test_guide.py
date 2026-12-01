@@ -123,10 +123,11 @@ def test_guide_hosting(play):
     # (never clicked: Steam's window shows the account's friends). The copy button reads Copied, then its label again
     # (@hostcopied: a click would change the clipboard of the PC's user). Closed, the button reads Host address.
     # The guest (Bob), on the main menu with one mod more than the host, clicks JOIN CO-OP in the menu's bar: its recent
-    # hosts, then the address box. A host name opens the warning with an example. An address nobody answers at shows
-    # the joining screen with its no-answer hint after 20 s, and Cancel ends it; with a give-up of 15 s the next such
-    # join ends with the no-answer dialog. Then the guest joins the host through the box, and the host refuses it for
-    # the extra mod: the guest's dialog lists the mod, and the host's toast names the guest.
+    # hosts (it joined the host before: @remember, as a run starts with no remembered hosts), then the address box. A
+    # host name opens the warning with an example. An address nobody answers at shows the joining screen with its
+    # no-answer hint after 20 s, and Cancel ends it; with a give-up of 15 s the next such join ends with the no-answer
+    # dialog. Then the guest joins the host through the box, and the host refuses it for the extra mod: the guest's
+    # dialog lists the mod, and the host's toast names the guest.
     shot = Shots()
     host_button = drawn("CoopHostButton", "UIAvengerHUD", "")
     host_screen = "CoopHostScreen"
@@ -147,12 +148,13 @@ def test_guide_hosting(play):
            "1|@waitrefused", "1|@waittoast mods differ: join refused",
            shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ: join refused",)),
            "1|@waitguests 0", "1|@histinfo"],
-        "B": [NAME_STEP["B"], "30|@menurebuild", shot("B", "main-menu", 8, shows=(drawn("CoopJoinButton", r"\w+", "JOIN CO-OP"),)),
+        "B": [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "30|@menurebuild",
+              shot("B", "main-menu", 8, shows=(drawn("CoopJoinButton", r"\w+", "JOIN CO-OP"),)),
               "1|@clickui CoopJoinButton",
               shot("B", "join-recent", 2, shows=(
                   drawn("CoopJoinTitle", "CoopJoinScreen",
                         r"JOIN CO-OP / Click a host you joined before, or enter an address\."),
-                  drawn("CoopRecentHost0", "CoopJoinScreen", r"\S.* - \S+ - last joined \d{4}-\d\d-\d\d"),
+                  drawn("CoopRecentHost0", "CoopJoinScreen", r"Ann - 127\.0\.0\.1:\d+ - last joined \d{4}-\d\d-\d\d"),
                   drawn("CoopJoinAddress", "CoopJoinScreen", "Enter an address"),
                   drawn("CoopJoinCancel", "CoopJoinScreen", "Cancel"))),
               "1|@clickui CoopJoinAddress",
