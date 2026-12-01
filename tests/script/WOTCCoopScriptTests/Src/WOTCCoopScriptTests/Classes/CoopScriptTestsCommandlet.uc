@@ -150,4 +150,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_FollowBatonStops')
 	Tests.Add(class'CoopTest_FollowMirroredByInstance')
 	Tests.Add(class'CoopTest_SquadControlsBelowSitreps')
+	Tests.Add(class'CoopTest_LeavingGuestTakenOver')
+	Tests.Add(class'CoopTest_HostMenuKeepsReconnect')
+	Tests.Add(class'CoopTest_HostQuitEndsSession')
 }
