@@ -6,7 +6,7 @@ the same Avenger, everyone commands their own soldiers, and each player takes th
 missions.
 </p>
 
-<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the BOB'S TURN banner, a box saying Bob is planning a move with one of his soldiers, Bob's cursor on the map, Ann's ping, and Bob's chat line: Moving up on the left"></p>
+<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the BOB'S TURN banner, a box saying Bob has Rk. Rishi Dutta selected and that Rishi Dutta used Reload, Bob's cursor on the map, and Bob's chat line: Moving up on the left"></p>
 
 Works with XCOM 2: War of the Chosen on Steam for Windows. Early testing: friends have played
 it together, and automated tests play long campaigns, but expect rough edges.
@@ -96,17 +96,17 @@ and the game tells you whose it is.
 While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
 line for each action:
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn. The banner BOB'S TURN appears with the line Bob is planning a move with one of his soldiers, and Bob's cursor is on that soldier">
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Tariq Hicks, and that soldier's flag reads SELECTED BY BOB">
 
 **Talk without voice chat.** Press **H** (or click **Chat (H)**) to type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
 when it is off screen:
 
-<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping, Ping: Bob, appears next to a soldier, then Bob's chat line Moving up on the left at the bottom right">
+<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping appears next to one of Ann's soldiers, a yellow marker on the tile with the label Ping: Bob, then Bob's chat line Moving up on the left at the bottom right">
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. April Anderson, and Ann's cursor">
 
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.
@@ -119,11 +119,11 @@ Friends look around freely and manage their own soldiers without asking.
 **Players** shows who is in the game, what each player is doing, and who has control. To build
 or research yourself, click **Ask for control**:
 
-<img src="docs/media/players.png" width="350" alt="The Control: Ann box with Ask for control and Chat, and the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected">
+<img src="docs/media/players.png" width="350" alt="The Control: Ann box with Ask for control and Chat, and the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected, Looking around the Avenger">
 
 The player with control gets the question and answers it:
 
-<img src="docs/media/ask-control.gif" width="880" alt="Bob asks for control. Ann gets the dialog Hand over control? and clicks Hand over control. Bob's screen shows You have control">
+<img src="docs/media/ask-control.gif" width="880" alt="Bob clicks Ask for control, which then reads Asked... Ann gets the dialog Hand over control? with the buttons Keep control and Hand over control, and clicks Hand over control. Bob's Control box reads Control: you, and his toast says You have control">
 
 The host can always take control back. With three or four players, a friend asks whoever has
 control at the moment.
@@ -131,7 +131,7 @@ control at the moment.
 **Follow** puts you on the same screens as the player with control, so you see the research list
 or the soldier they are looking at:
 
-<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the bar Watching Ann, Stop following, Ask for control and Chat">
+<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the bar Watching and the host's shortened name, Stop following, Ask for control and Chat">
 
 ## When someone drops or leaves
 
@@ -139,7 +139,7 @@ or the soldier they are looking at:
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and moves one of Bob's soldiers">
+<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says that his turn starts over when he is back, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
@@ -147,7 +147,7 @@ now** to play their soldiers until they are back:
 themselves once the host loads the latest save. If the host quits the game, friends are told the
 session ended.
 
-<img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Waiting for the host to load the latest save, reconnecting, Your game stops trying in 9:49, and a Stop waiting button">
+<img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Waiting for the host to load the latest save, reconnecting, Your game stops trying in 9:50, and a Stop waiting button">
 
 Any screen that waits for the host offers **Stop waiting** after two minutes. A friend whose game
 cannot load the mission map sees the reason and **Stop waiting** within seconds.

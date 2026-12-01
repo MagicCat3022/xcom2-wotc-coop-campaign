@@ -224,7 +224,9 @@ def test_guide_campaign(play):
     # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
     # Back on the Avenger the guest's copy goes out of sync (@breaksync, as in test_resync): the host's next batch
     # shows it, and the host sends its campaign again. The host's Avenger shows its rooms, not the cap the after-action
-    # cinematic shows over them.
+    # cinematic shows over them. The barrier (@syncfp, @waitsynced) waits 20 s after the return: the frames the host's
+    # game writes in its first seconds on the Avenger reach a guest still in sync, and the host's own batch starts the
+    # resync.
     shot = Shots()
     chat = "Moving up on the left"
     # MeetAllFactions: the Avenger's starting site, the Resistance HQ, can be scanned once its faction has met XCOM
@@ -269,7 +271,7 @@ def test_guide_campaign(play):
                "1|@waitbanner Reload", shot("A", "watch-feed", 0.3, shows=(
                    PRESENCE + r"Bob (?:has|is planning a move with) (.+?)(?: selected)? / Bob: \1 - Reload",)),
                "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
-               "2|@dismiss", "1|@syncfp", "20|GiveResource Supplies 10", "1|@waittoast the campaign again",
+               "2|@dismiss", "20|@syncfp", "3|GiveResource Supplies 10", "1|@waittoast the campaign again",
                shot("A", "resync-host", 0.3, shows=(TOAST + r"Your game sends .+ the campaign again",),
                     hides=(drawn("AvengerCap", "UIAvengerHUD", ""),)),
                "1|@waitresync 1", "1|@sendfp", "1|@histinfo"])

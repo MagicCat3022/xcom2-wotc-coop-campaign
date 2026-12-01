@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Test runner for WOTC Co-op Campaign: leases test copies of the game, runs harness scenarios, checks the logs"
 requires-python = ">=3.12"
 dependencies = [
+    "pillow>=11",
     "psutil>=6",
     "pycaw>=20260927",
     "pytest>=8",
