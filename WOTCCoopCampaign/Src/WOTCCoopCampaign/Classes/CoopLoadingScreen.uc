@@ -174,7 +174,7 @@ simulated function Refresh()
 					Line $= " (" $ P $ ")";
 				}
 			}
-			// "..." always: dots counted up each second read as a period in a still ("Loading the Avenger.")
+			// "..." always: dots that count up each second read as a period in a still image ("Loading the Avenger.")
 			Line = "<font color='#9ACBCB'><b>&gt;  " $ Line $ "...</b></font>";
 		}
 		else

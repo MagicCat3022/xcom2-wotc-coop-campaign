@@ -162,9 +162,8 @@ static function bool HiddenOver(UIScreenStack Stack)
 	return class'CoopMissionLoading'.default.bActive || UIPauseMenu(class'CoopMissionLoading'.static.TopScreen(Stack)) != none;
 }
 
-// Every Control box shows the baton's state at once. CoopSession calls this when the state changes: the poll alone
-// changed the box up to half a second after the toast "You have control" and after the holder's prompt had closed
-// (run 20261201-112735-test_clips_control: "baton=mine" at 61.59, "control box: Control: you" at 62.05).
+// Every Control box shows the baton's state at once. CoopSession calls this when the state changes; the poll alone
+// changes the box up to half a second after the toast "You have control" and after the holder's prompt closes.
 static function RefreshAll()
 {
 	local CoopBatonPanel Panel;

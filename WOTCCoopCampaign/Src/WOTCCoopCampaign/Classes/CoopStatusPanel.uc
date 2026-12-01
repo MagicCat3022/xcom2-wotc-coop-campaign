@@ -33,7 +33,7 @@ function Refresh()
 }
 
 // The line on Shown. On the Avenger the co-op player panel (CoopHUDScreen) says it all; under the loading overlay
-// (CoopLoadingScreen) the overlay does: the line showed dimmed through it, over the main menu's buttons.
+// (CoopLoadingScreen) the overlay does, and the line would show dimmed through it over the main menu's buttons.
 static function string ShownText(UIScreen On)
 {
 	return (UIAvengerHUD(On) != none || class'CoopMissionLoading'.default.bActive) ? ""

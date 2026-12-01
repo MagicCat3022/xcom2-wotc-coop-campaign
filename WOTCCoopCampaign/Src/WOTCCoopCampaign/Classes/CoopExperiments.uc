@@ -1012,8 +1012,8 @@ function AfterAction()
 	{
 		// once a player can press Continue: when the walk-up cinematic shows the squad (PostM_ShowSoldierHUD), or
 		// after the screen's 10 s fallback (ForceNavHelpOn); until then the screen takes no input. Pressed earlier,
-		// the cinematic played on and left the Avenger's cap (the roof the cinematic shows over the rooms,
-		// XGBase.SetAvengerCapVisibility) visible: the Avenger had no room interiors (guide still resync-host.png).
+		// the cinematic plays on and leaves the Avenger's cap (the roof the cinematic shows over the rooms,
+		// XGBase.SetAvengerCapVisibility) visible, so the Avenger shows no room interiors.
 		if (UIAfterAction(Screen).bRecievedShowHUDRemoteEvent || UIAfterAction(Screen).bForceHelpActivate)
 		{
 			UIAfterAction(Screen).OnContinue();
