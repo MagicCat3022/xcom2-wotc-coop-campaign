@@ -38,6 +38,8 @@ var config int JoiningConnections;   // host: of those, how many have no guest t
 var config int HoldSince;            // host: clock seconds since merges are held for a loading guest (0 = not holding)    // host, by slot: when a new player first showed as connected (its toast waits for the name)
 var config int RefusedSlot;          // host: a guest refused for its mods whose name has not come yet (0 = none)
 var config int RefusedAt;            // clock seconds of that refusal
+var config string TestName;         // test harness (@playername): this copy's name in place of the game's; it outlives
+                                     // map changes, which give the player's PlayerReplicationInfo the Steam name again
 
 static function Init()
 {
@@ -85,6 +87,10 @@ static function string LocalName()
 {
 	local PlayerController PC;
 
+	if (default.TestName != "")
+	{
+		return default.TestName;
+	}
 	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
 	if (PC != none && PC.PlayerReplicationInfo != none && PC.PlayerReplicationInfo.PlayerName != "")
 	{

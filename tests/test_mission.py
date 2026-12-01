@@ -37,6 +37,14 @@ VISCHECK = re.compile(r"vischeck frame=(-?\d+) oldest=(-?\d+) latest=(-?\d+) obj
 HISTORY_READ = re.compile(
     r"(?:partial history received|full history received during the mission)\D*frames=(\d+) shown=(-?\d+)")
 ENTERED = "entering the mission as a watcher"
+# each copy's player name (@playername): lab copies share one Steam name
+NAMES = {"A": "Ann", "B": "Bob"}
+NAME_STEP = {tag: f"1|@playername {name}" for tag, name in NAMES.items()}
+# B's turn: Tab's cycling while the mouse is on a host soldier, then two clicks on it (CoopTacticalController)
+CYCLED = "CoopContent: cyclesoldier owner:0 "
+CLICKED = "CoopContent: clicksoldier owner:0 "
+CLICK_TOAST = "toast: Ann's soldier: Ann moves it on their turn"
+CHAT = "Squad two moving"
 
 
 def vischecks(text: str) -> list[dict]:
@@ -74,32 +82,52 @@ def vis_problems(key: str, text: str) -> list[str]:
     return problems
 
 
+def click_problems(text: str) -> list[str]:
+    """B's Tab cycling over the host's soldier (a "select blocked" line after the @cyclesoldier step) shows no toast;
+    its two clicks on that soldier show one."""
+    cycled, clicked = text.find(CYCLED), text.find(CLICKED)
+    if cycled < 0 or clicked < cycled:
+        return [f"B: no {CYCLED!r} line before {CLICKED!r}"]
+    between = text[cycled:clicked]
+    found = [] if "select blocked unit=" in between else ["B: the cycling selected no blocked unit"]
+    found += [] if CLICK_TOAST not in between else ["B: the cycling showed the click's toast"]
+    count = text.count(CLICK_TOAST)
+    return found + ([] if count == 1 else [f"B: {count} click toasts, not 1"])
+
+
 def test_mission(play):
     # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
     # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded"). Turn
     # order: 0 XCom player, 1 host group, 2 guest group, 3 alien player. The fingerprint barrier sits in the guest's
     # second turn, whose hand-over brings the frames of the aliens' turn and the host's second turn. At the guest's
     # second turn, its visibility manager holds no frame from before the history it received last (@vischeck).
+    # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
+    # each banner names the other player, and in its first turn the guest cycles over and clicks a host soldier,
+    # pings and chats with the mission's Chat button; the host sees Bob's ping and line.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn",
-                                     "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@vischeck",
-                      "1|@waitfp 600", "1|@histinfo"],
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
+        + ["1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@groups", "2|@endturn",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
+           "1|@clicksoldier owner:0", "1|CoopPing", "1|@clickui CoopMissionChat", f"1|@inputaccept {CHAT}",
+           "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
     result.check({
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",
               "guest has the mission history: telling it to load the map", "split moved=2",
               "turn banner: YOUR TURN (player 0)", "handoff: switch sent, watching player 1",
-              "'S TURN (player 1)", "index 3 flags 0", "player team=eTeam_Alien turns=1",
-              "player team=eTeam_XCom turns=2"],
+              "turn banner: BOB'S TURN (player 1)", "ping from player 1 (Ping: Bob)", f"chat Player 2: {CHAT}",
+              "index 3 flags 0", "player team=eTeam_Alien turns=1", "player team=eTeam_XCom turns=2"],
         "B": ["guest: leaving the Avenger now", "guest: reconnected, given player 1",
               "history received outside a mission: visualization of its frames turned off on this map",
               "loading the host's mission as a watcher:", "entering the mission as a watcher", "watching from frame",
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
-              "'S TURN (player 0)"],
+              "turn banner: ANN'S TURN (player 0)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
-       also=vis_problems("B", result.logs.get("B", "")))
+       also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
+       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [])]))
 
 
 def test_geolaunch(play):
