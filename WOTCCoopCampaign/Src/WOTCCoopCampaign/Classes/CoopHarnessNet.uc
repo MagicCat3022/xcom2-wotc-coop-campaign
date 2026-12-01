@@ -56,7 +56,7 @@ static function SendFingerprint()
 function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId UniqueId, bool bSupportsAuth)
 {
 	default.JoinCount++;
-	`log("event PlayerJoined addr=" $ Address @ "joins=" $ default.JoinCount @ "connections:" @ ConnectionNames(),, 'CoopHarness');
+	`log("event PlayerJoined addr=" $ Address @ "url=" $ RequestURL @ "joins=" $ default.JoinCount @ "connections:" @ ConnectionNames(),, 'CoopHarness');
 	default.bPeerJoined = true;
 }
 
