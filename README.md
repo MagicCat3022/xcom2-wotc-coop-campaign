@@ -49,9 +49,10 @@ screenshot of each.
 5. Only the host saves (Ironman too). After loading, the host's game opens the server by
    itself, and guests that drop reconnect on their own.
 
-Map pings and text chat work in missions and on the Avenger. Owner tags next to the unit
-flags show whose soldier is whose (HOST gold, P2 green, P3 pink, P4 orange). A banner
-shows whose turn it is.
+Text chat works in missions (**Chat (H)**, or the H key) and on the Avenger (**Chat**). Map
+pings (Alt + left click) work in missions. Owner tags next to the unit flags show whose
+soldier is whose (HOST gold, P2 green, P3 pink, P4 orange). A banner names the player whose
+turn it is.
 
 ### Hosting over the internet
 
@@ -104,7 +105,9 @@ port, and only the players on the tailnet can reach the game.
   everything the host can except launch missions. A Geoscape action of a guest without
   control (a flight, a scan, Make Contact, or a Launch when `bHostDecidesCampaign` is off)
   asks first and runs once the guest has control. The Barracks, the memorial and a
-  soldier's overview are open to everyone.
+  soldier's overview are open to everyone. With 3 or 4 players a guest asks the guest that
+  has control, which gets the same prompt; a second request while that prompt is open gets
+  "<holder> is answering <asker>'s request. Ask again in a moment."
 - **Watching the host:** guests follow the Geoscape clock of the player with control
   (`CoopGeoWatch`) and see the squad the host is picking, with the mission name
   (`CoopSquadView`).
@@ -174,8 +177,18 @@ port, and only the players on the tailnet can reach the game.
   guest that never loaded the mission has the launch wait only (`WaitForGuestsSeconds`),
   and then the host plays its soldiers until it is back. A guest that drops again while
   it loads keeps the rest of its wait: the deadline does not start again.
-- **The host leaves:** the guest sees "The host left" with a countdown and reconnects by
-  itself once the host loads the latest save.
+- **The host leaves:** when the host picks **Exit to Main Menu**, the guest sees "<host> went
+  to the main menu" with a countdown and rejoins by itself once the host loads a save. When
+  the host picks **Quit to Desktop**, the guest goes to the main menu with "<host> ended the
+  session". A host crash shows "The host left" with a countdown, and the guest reconnects by
+  itself once the host loads the latest save (`CoopLeaving`, `CoopMissionLoading`).
+- **A guest leaves a mission** from the pause menu: the host plays its soldiers at once,
+  with no wait, until it is back.
+- **Stuck loading screens:** the launch and return screens show **Stop waiting** after 2
+  minutes.
+- **Mission report for guests** (`CoopMissionReport`): the guest's return screen shows the
+  result (successful, failed, aborted) and one line per soldier of that guest with news:
+  promoted, wounded, killed or captured. A guest never sees the game's after-action screen.
 - **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map.
 - **Mission start and end:** the connection closes while a map loads and reopens when
@@ -253,6 +266,18 @@ port, and only the players on the tailnet can reach the game.
   mod so the turn can start. The cause (an AI reveal timing out on the guest) is unknown.
 - Popups (research done, new missions) show only on the machine on the Geoscape, which is
   the host's (found in the strategy prototype, not rechecked since).
+- With 3 or 4 players, the changes of a guest that has control reach the other guests when
+  control passes on, not while that guest plays. After a long turn with control the
+  forwarded changes can be large; past the engine's batch limit the next holder reloads
+  the host's campaign (a resync).
+- The campaign fingerprint that finds out-of-sync copies covers finished research, not
+  research or other projects in progress.
+- The guest's mission report reads XP before the mission's XP is added, so with the full
+  XP system (`bUseFullXpSystem`, off by default) it can miss a promotion. It does not list a
+  soldier that is mind-controlled when a mission is lost as captured.
+- With 3 or 4 players, a slot claim while the slot's live player applies a large history
+  or plays a story movie (no load in progress) can miss that player's roll call answer:
+  the claimant then gets the slot, and the live player joins again as a new player.
 
 ## Build
 
