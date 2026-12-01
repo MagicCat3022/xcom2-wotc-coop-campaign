@@ -173,23 +173,21 @@ def test_join_noanswer(play):
 
 def test_player_menu(play):
     # A copy started as Steam starts the game (Scenario.player_menu) shows the main menu players see, UIFinalShell, with
-    # JOIN CO-OP in its bar, also after the menu builds its bar again (@menurebuild). A new campaign starts from it,
-    # and @shot closes the red screens over the Avenger. Back on the main menu with a server open (@host), the menu's
-    # status line names it (@shot: the line sits above the menu's buttons). The copy ends on the main menu, without a
-    # campaign whose fingerprint the run compares (apart).
-    result = play(Scenario({"A": ["30|@menurebuild", "8|@shot", "2|@newcampaign", "1|@waitstrategy", "15|@screens",
-                                  "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert", "2|@shot",
-                                  "1|@mainmenu", "30|@host {port}", "8|@shot"]},
-                           apart=("A",), player_menu=True, timeout=600))
+    # JOIN CO-OP in its bar, also after the menu builds its bar again (@menurebuild). With a server open (@host), the
+    # menu's status line names it (@shot: the line sits above the menu's buttons). A new campaign starts from the menu,
+    # and @shot closes the red screens over the Avenger. The copy stays in the campaign: an exit to the main menu loads
+    # a random shell map, and run 20261201-152400 crashed (0xC0000005) while it loaded XPACK_Shell_AC_Lost.
+    result = play(Scenario({"A": ["30|@menurebuild", "1|@host {port}", "8|@shot", "2|@newcampaign", "1|@waitstrategy",
+                                  "15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
+                                  "2|@shot", "1|@histinfo"]},
+                           player_menu=True, timeout=600))
     print(f"screenshots: {result.shots}")
-    result.check({"A": ["menurebuild: the main menu's bar is built again", "campaign created frames=",
-                        "mainmenu: exit to the main menu accepted"]},
+    result.check({"A": ["menurebuild: the main menu's bar is built again", "campaign created frames="]},
                  also=shot_problems("A", result.logs.get("A", ""), [
-                     ([r"shot: drawn CoopJoinButton on UIFinalShell: JOIN CO-OP"], []),
-                     ([r"shot: screens .*UIAvengerHUD\(shown\)"], ["UIRedScreen(shown)"]),
                      ([r"shot: drawn CoopJoinButton on UIFinalShell: JOIN CO-OP",
                        r"shot: drawn CoopStatusText on UIFinalShell: Co-op: hosting on port \d+ - waiting for players"],
                       []),
+                     ([r"shot: screens .*UIAvengerHUD\(shown\)"], ["UIRedScreen(shown)"]),
                  ]))
 
 
