@@ -56,12 +56,10 @@ var config int AskedShow;           // guest: the last "CoopShowQuery"
 var config int AnsweredShow;
 var config bool bLookOnly;          // watcher: the active-unit input is on for looking
 var config string KnownQueue, KnownReady;   // guest: as the last "CoopTokenState" said (slot lists)
-// the ability this machine's player confirmed without the token
+// the action this machine's player confirmed without the token (the context itself: CoopTacticalRuleset.PendingContext)
 var config bool bPending;
 var config int PendingAbility, PendingSource, PendingTarget;
-var config array<vector> PendingLocations;
-var config bool bPendingMove;
-var config int PendingX, PendingY, PendingZ;    // a move's destination tile
+var config int PendingFrames;       // the history length when the player confirmed it
 
 static function Init()
 {
@@ -717,7 +715,7 @@ static function SendRelease()
 // CoopTacticalRuleset's submission gate: an XCom soldier's player-input ability at the start of an event chain. True
 // when this machine may submit it now. A holder acts once per grant: its next action waits, and asks for the token
 // once the holder gave it back.
-static function bool MayCommit(XComGameStateContext_Ability Context, XComGameState_Unit Unit, CoopTacticalRuleset R)
+static function bool MayCommit(XComGameStateContext_Ability Context, XComGameState_Unit Unit, CoopTacticalRuleset R, bool bLatent)
 {
 	local int Controller, Me;
 
@@ -744,7 +742,7 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 		`log("commit allowed: player 0 took the free token:" @ Context.InputContext.AbilityTemplateName @ "of unit" @ Unit.ObjectID,, 'CoopShared');
 		return true;
 	}
-	KeepPending(Context);
+	KeepPending(Context, R, bLatent);
 	`log("commit held: player" @ Me @ "waits for the token (holder" @ default.Holder $ "):" @ Context.InputContext.AbilityTemplateName
 		@ "of unit" @ Unit.ObjectID @ "on" @ Context.InputContext.PrimaryTarget.ObjectID,, 'CoopShared');
 	if (!LocalHolds(R))
@@ -765,115 +763,46 @@ static function NotYourSoldier(int Mover)
 	}
 }
 
-// The confirmed action, to re-issue once the token comes: the ability, its user, its target and target locations, and
-// a move's destination (its path is built again then, from the world of that moment).
-static function KeepPending(XComGameStateContext_Ability Context)
+// The confirmed action, to send once the token comes, as the player confirmed it: its path with the player's waypoints,
+// its target, its area.
+static function KeepPending(XComGameStateContext_Ability Context, CoopTacticalRuleset R, bool bLatent)
 {
-	local TTile Tile;
-	local int Last;
-
 	default.bPending = true;
 	default.PendingAbility = Context.InputContext.AbilityRef.ObjectID;
 	default.PendingSource = Context.InputContext.SourceObject.ObjectID;
 	default.PendingTarget = Context.InputContext.PrimaryTarget.ObjectID;
-	default.PendingLocations = Context.InputContext.TargetLocations;
-	default.bPendingMove = Context.InputContext.MovementPaths.Length > 0 && Context.InputContext.MovementPaths[0].MovementTiles.Length > 0;
-	if (default.bPendingMove)
-	{
-		Last = Context.InputContext.MovementPaths[0].MovementTiles.Length - 1;
-		Tile = Context.InputContext.MovementPaths[0].MovementTiles[Last];
-		default.PendingX = Tile.X;
-		default.PendingY = Tile.Y;
-		default.PendingZ = Tile.Z;
-	}
+	default.PendingFrames = Frames();
+	R.PendingContext = Context;
+	R.bPendingLatent = bLatent;
 }
 
-// The kept action, now that this machine holds the token: built again from the rules of this moment, so its rolls are
-// this machine's. An action that is no longer possible is dropped, and the token goes back.
+// The kept action, now that this machine holds the token. It goes out unchanged only while the mission is as the
+// player saw it: no frame arrived since the confirm. Otherwise it is dropped, and the player, who still holds the
+// token, confirms again.
 static function FirePending(CoopTacticalRuleset R)
 {
-	local XComGameState_Unit Unit;
-	local GameRulesCache_Unit Cache;
-	local AvailableAction Action;
-	local array<TTile> Path;
-	local TTile Tile;
-	local int i, TargetIndex;
-	local bool bFound;
-	local string Why;
+	local XComGameStateContext_Ability Context;
 
 	default.bPending = false;
-	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(default.PendingSource));
-	if (Unit == none || !Unit.IsAlive() || !R.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
+	Context = R.PendingContext;
+	R.PendingContext = none;
+	if (Context == none || default.FramesAtGrant != default.PendingFrames)
 	{
-		Why = "its unit is gone";
-	}
-	else
-	{
-		foreach Cache.AvailableActions(Action)
-		{
-			if (Action.AbilityObjectRef.ObjectID == default.PendingAbility)
-			{
-				bFound = Action.AvailableCode == 'AA_Success';
-				break;
-			}
-		}
-		if (!bFound)
-		{
-			Why = "the ability is not available";
-		}
-	}
-	TargetIndex = -1;
-	if (Why == "" && default.bPendingMove)
-	{
-		Tile.X = default.PendingX;
-		Tile.Y = default.PendingY;
-		Tile.Z = default.PendingZ;
-		if (XGUnit(Unit.GetVisualizer()) != none)
-		{
-			XGUnit(Unit.GetVisualizer()).m_kReachableTilesCache.UpdateTileCacheIfNeeded();
-			XGUnit(Unit.GetVisualizer()).m_kReachableTilesCache.BuildPathToTile(Tile, Path);
-		}
-		if (Path.Length < 2)
-		{
-			Why = "its destination cannot be reached";
-		}
-		TargetIndex = 0;
-	}
-	else if (Why == "")
-	{
-		for (i = 0; i < Action.AvailableTargets.Length; i++)
-		{
-			if (Action.AvailableTargets[i].PrimaryTarget.ObjectID == default.PendingTarget)
-			{
-				TargetIndex = i;
-				break;
-			}
-		}
-		if (TargetIndex < 0 && default.PendingTarget > 0)
-		{
-			Why = "its target is not available";
-		}
-		else if (TargetIndex < 0 && Action.AvailableTargets.Length > 0)
-		{
-			TargetIndex = 0;
-		}
-	}
-	if (Why != "" || !class'XComGameStateContext_Ability'.static.ActivateAbility(Action, TargetIndex, default.PendingLocations,, Path))
-	{
-		`log("kept action dropped: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "("
-			$ (Why != "" ? Why : "the game refused it") $ ")",, 'CoopShared');
-		class'CoopRoster'.static.Toast("Your action is no longer possible");
-		if (class'CoopRole'.static.IsHost())
-		{
-			ReleaseLocal("its action was no longer possible");
-		}
-		else
-		{
-			R.ReturnLease("its action was no longer possible");
-		}
+		`log("kept action dropped: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "(confirmed at frame"
+			@ (default.PendingFrames - 1) $ ", the token came at frame" @ (default.FramesAtGrant - 1) $ ")",, 'CoopShared');
+		class'CoopRoster'.static.Toast("The mission changed: confirm your action again");
+		default.GrantedAt = Now();
 		return;
 	}
 	`log("kept action re-issued: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "on" @ default.PendingTarget,, 'CoopShared');
+	if (R.bPendingLatent)
+	{
+		R.LatentSubmitGameStateContext(Context);
+	}
+	else
+	{
+		R.SubmitGameStateContext(Context);
+	}
 }
 
 // This machine's player asks for the token.

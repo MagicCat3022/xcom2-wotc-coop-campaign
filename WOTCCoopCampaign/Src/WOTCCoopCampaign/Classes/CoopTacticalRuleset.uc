@@ -59,6 +59,8 @@ var int StaleSinceMs;                  // when that re-read came (CoopFingerprin
 var bool bLeaseResume;                 // shared turns: the next resume continues the initiative without beginning it
 var int LeaseSlot, LeaseEpoch;         // host, TurnPhase_CoopLeaseOut: the guest the token goes to, and its grant
 var int SubmitDepth;                   // submissions running inside one another (the gate looks only at the outermost)
+var XComGameStateContext_Ability PendingContext;   // shared turns: the action this machine's player confirmed without the token
+var bool bPendingLatent;               // it came through LatentSubmitGameStateContext
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence. With shared turns: this
 // machine holds the token.
@@ -171,7 +173,7 @@ function bool AtDecisionPoint()
 // player moves (CoopSharedTurn.MayCommit; CONTRIBUTING "Shared turns", 5). What the game starts by itself passes:
 // abilities without a player-input trigger (reaction fire, effects), the AI's choices (a panicked soldier's), and every
 // submission made while another one builds or a latent one runs.
-function bool SharedGate(XComGameStateContext Context)
+function bool SharedGate(XComGameStateContext Context, optional bool bLatent)
 {
 	local XComGameStateContext_Ability AbilityContext;
 	local XComGameState_Unit Unit;
@@ -189,7 +191,7 @@ function bool SharedGate(XComGameStateContext Context)
 	{
 		return true;
 	}
-	return class'CoopSharedTurn'.static.MayCommit(AbilityContext, Unit, self);
+	return class'CoopSharedTurn'.static.MayCommit(AbilityContext, Unit, self, bLatent);
 }
 
 static function bool IsPlayerInput(X2AbilityTemplate Template)
@@ -245,7 +247,7 @@ simulated event bool SubmitGameStateContexts(array<XComGameStateContext> Context
 // The HUD's confirm submits latently; a refused one calls back with no state, as a failed submission does.
 function LatentSubmitGameStateContext(XComGameStateContext_Ability NewContext, optional delegate<LatentSubmitGameStateContextCallbackFn> CompletionCallback)
 {
-	if (!SharedGate(NewContext))
+	if (!SharedGate(NewContext, true))
 	{
 		if (CompletionCallback != none)
 		{
