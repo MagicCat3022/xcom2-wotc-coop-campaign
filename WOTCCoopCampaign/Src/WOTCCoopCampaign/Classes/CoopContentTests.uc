@@ -26,6 +26,7 @@ static function bool Run(string Cmd)
 	if (class'CoopTacticalSteps'.static.Run(Cmd)) return true;
 	if (class'CoopFeedSteps'.static.Run(Cmd)) return true;
 	if (class'CoopFollowSteps'.static.Run(Cmd)) return true;
+	if (class'CoopFilm'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
@@ -187,9 +188,15 @@ static function bool Run(string Cmd)
 		`CAMERASTACK.AddCamera(LookAt);
 		`log("lookevac at=" $ TileStr(Zone.CenterLocation),, 'CoopContent');
 	}
+	else if (Left(Cmd, 7) ~= "pingat ")
+	{
+		// "@pingat SPEC": the ping of Alt + left click (CoopTacticalController.CoopPing) on the tile of the first unit
+		// matching SPEC; the harness cannot move the mouse
+		PingAt(Mid(Cmd, 7));
+	}
 	else if (Cmd ~= "shot")
 	{
-		// "@shot": a screenshot of this copy's screen (console "shot"; tests copy it into the run folder), with the
+		// "@shot": a screenshot of this copy's screen (console "shot"; tests move it into the run folder), with the
 		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first. Logs what
 		// the shot shows (LogDrawn), so a test checks it from the log. The game moves the first red screen back on top
 		// of each screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus); a
@@ -1275,6 +1282,21 @@ static function bool CloseRedScreens()
 		Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
 	}
 	return bClosed;
+}
+
+// "@pingat SPEC"
+static function PingAt(string Spec)
+{
+	local XComGameState_Unit Unit;
+
+	Unit = FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("pingat" @ Spec @ "failed: no unit",, 'CoopContent');
+		return;
+	}
+	`log("pingat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+	class'CoopPing'.static.SendPing(`XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation));
 }
 
 // @shot's screenshot and its log lines
