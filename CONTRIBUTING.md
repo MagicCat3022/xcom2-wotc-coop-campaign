@@ -69,9 +69,10 @@ Windows x64.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
   host is launching <mission>" with the steps, from the launch until the guest is in the
   mission, and the same on the way back to the Avenger.
-- **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`): a turn banner,
-  the active player's cursor marker and selected soldier, a short feed of their actions,
-  and map pings (Alt + left click) on every machine.
+- **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopPing`, `CoopPingMark`):
+  a turn banner, the active player's cursor marker and selected soldier, a short feed of their
+  actions, and map pings (Alt + left click) on every machine: a label, a tile marker, an arrow
+  while the tile is off screen and the game's waypoint sound.
 
 **Connections and saves**
 

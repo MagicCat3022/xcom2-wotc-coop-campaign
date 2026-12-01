@@ -99,7 +99,8 @@ line for each action:
 <img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn. The banner BOB'S TURN appears with the line Bob is planning a move with one of his soldiers, and Bob's cursor is on that soldier">
 
 **Talk without voice chat.** Press **H** (or click **Chat (H)**) to type a message, and
-**Alt + left click** on the map to drop a ping everyone sees:
+**Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
+when it is off screen:
 
 <img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping, Ping: Bob, appears next to a soldier, then Bob's chat line Moving up on the left at the bottom right">
 
