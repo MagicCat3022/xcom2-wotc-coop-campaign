@@ -1,0 +1,10 @@
+# copied from lab run 20261201-153239-test_mission-19u5u_24/Launch-B.log: the lines matching /CoopPanels: panels:/
+[0063.93] CoopPanels: panels: watching=false soldier=false weapon=false perks=false objectives=false
+[0067.60] CoopPanels: panels: watching=true soldier=false weapon=false perks=false objectives=true
+[0077.97] CoopPanels: panels: watching=false soldier=false weapon=false perks=false objectives=true
+[0077.99] CoopPanels: panels: watching=false soldier=true weapon=true perks=false objectives=true
+[0080.96] CoopPanels: panels: watching=false soldier=true weapon=true perks=true objectives=true
+[0081.96] CoopPanels: panels: watching=false soldier=true weapon=true perks=false objectives=true
+[0097.21] CoopPanels: panels: watching=true soldier=false weapon=false perks=false objectives=true
+[0105.17] CoopPanels: panels: watching=false soldier=false weapon=false perks=false objectives=true
+[0105.20] CoopPanels: panels: watching=false soldier=true weapon=true perks=false objectives=true

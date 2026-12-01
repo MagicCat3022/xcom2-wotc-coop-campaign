@@ -11,7 +11,7 @@ from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
-from tests.test_mission import cover_problems, vis_problems
+from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import tower_problems, towers
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import fp_parts, screen_lookup_warnings, split_parts
@@ -323,6 +323,52 @@ def test_avenger_left_without_the_launch_screen_is_reported():
     log = excerpt("cover-green-B.log").replace("[0046.61] CoopCover: cover: loading screen on Avenger_Root",
                                                "[0046.61] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root")
     assert cover_problems("B", log) == ["B: the last frame on Avenger_Root showed: none, UIFacilityGrid on top"]
+
+
+def test_watching_players_without_the_soldier_panel_pass():
+    # run 20261201-153239-test_mission: the host watches Bob's turns and the guest Ann's from its entry; no frame while
+    # watching shows the soldier panel, its weapon or its perks, the guest's first frame shows the objectives, and
+    # each player's soldier panel shows again in its own turn. break: require the soldier panel in every frame the
+    # copy does not watch (the aliens' turn on the host hides it)
+    assert panel_problems("A", excerpt("panels-A.log")) == []
+    assert panel_problems("B", excerpt("panels-B.log")) == []
+
+
+def test_soldier_panel_while_watching_is_reported():
+    # the guest's run, with its soldier panel and weapon shown in the first frame it watches. break: drop the check of
+    # the watching frames
+    log = excerpt("panels-B.log").replace("[0067.60] CoopPanels: panels: watching=true soldier=false weapon=false",
+                                          "[0067.60] CoopPanels: panels: watching=true soldier=true weapon=true")
+    assert panel_problems("B", log) == ["B: a frame while watching showed soldier=true weapon=true perks=false"]
+
+
+def test_objectives_faded_out_at_the_guest_entry_are_reported():
+    # the guest's run, with the objectives still before their intro fade in the first frame it watches. break: drop
+    # the check of the first watching frame's objectives
+    log = excerpt("panels-B.log").replace("[0067.60] CoopPanels: panels: watching=true soldier=false weapon=false "
+                                          "perks=false objectives=true",
+                                          "[0067.60] CoopPanels: panels: watching=true soldier=false weapon=false "
+                                          "perks=false objectives=false")
+    assert panel_problems("B", log) == ["B: the first frame while watching hid the objectives"]
+
+
+def test_soldier_panel_missing_after_watching_is_reported():
+    # the host's run up to its first watch: its soldier panel showed only in its turn before it watched. break: look
+    # for the soldier panel in every frame instead of from the first one it watches
+    log = excerpt("panels-A.log").split("[0100.22]")[0]
+    assert panel_problems("A", log) == ["A: the soldier panel never showed again in its own turn"]
+
+
+def test_failed_trip_shown_within_four_seconds_passes():
+    # run 20261201-153237-test_mission_map_missing: the guest's loading screen says the mission map did not load
+    # 2.89 s after the map command. break: invert the 4 s limit
+    assert trip_problems(excerpt("trip-B.log")) == []
+
+
+def test_failed_trip_shown_late_is_reported():
+    # the same run, with the failure shown 120 s after the map command (STOP_SECONDS). break: drop the time limit
+    log = excerpt("trip-B.log").replace("[0060.07]", "[0177.18]")
+    assert trip_problems(log) == ["B: the failure showed 120.00 s after the map command"]
 
 
 # follow_problems (test_follow): follow-A.log and follow-B.log hold the lines the checks read from a run that kept
