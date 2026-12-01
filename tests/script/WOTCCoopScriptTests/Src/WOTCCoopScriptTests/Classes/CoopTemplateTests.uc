@@ -39,4 +39,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_RoomPowerCoreFlagsEngineering')
 	Tests.Add(class'CoopTest_FollowResearchRollsExhausted')
 	Tests.Add(class'CoopTest_FollowResearchRollsUnmet')
+	Tests.Add(class'CoopTest_ReturnReportOwnSoldiers')
 }

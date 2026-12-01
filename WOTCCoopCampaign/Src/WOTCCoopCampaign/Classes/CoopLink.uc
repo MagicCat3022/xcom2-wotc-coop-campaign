@@ -261,7 +261,7 @@ static function HostCloseForReturn()
 	{
 		default.HostPort = default.DefaultPort;
 	}
-	class'CoopTacticalNet'.static.Send("CoopMissionReturning");    // the guests' loading screen (CoopMissionLoading)
+	class'CoopMissionReport'.static.SendReturning();    // the guests' return screen (CoopMissionLoading) and their soldiers' news
 	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
 	class'CoopRole'.default.ConnectionSlots.Length = 0;
 	`XCOMNETMANAGER.Disconnect();
@@ -486,12 +486,15 @@ static function bool TryConnect()
 // CoopJoin, guest: the connection to the host closed. Slot is the one we had.
 static function GuestLostHost(int Slot)
 {
+	local int HostKind;
+
 	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the
 	// connection, unless the host has not answered yet (bJoinRetry tries again)
 	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive() && !default.bJoinRetry)
 	{
 		class'CoopMissionLoading'.static.End("the connection to the host closed during the join");
 	}
+	HostKind = class'CoopLeaving'.static.TakeHostKind();
 	if (default.GuestHost == "" || !class'CoopRole'.static.CoopActive() || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
 	{
 		return;
@@ -500,24 +503,33 @@ static function GuestLostHost(int Slot)
 	{
 		default.WantSlot = Slot;
 	}
-	default.bReconnecting = true;
 	default.bTearDownPending = true;
+	class'CoopPresence'.static.PlayerLeft(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	class'CoopLinkTimer'.static.Ensure();
+	if (HostKind == class'CoopLeaving'.const.KIND_QUIT)
+	{
+		class'CoopLeaving'.static.HostQuit();    // the teardown leaves the map; the main menu says why
+		return;
+	}
+	default.bReconnecting = true;
 	default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
 	if (!class'CoopMissionLoading'.default.bActive)
 	{
-		class'CoopRoster'.static.GuestLink(false);    // not the planned close for a mission build: tell the player
-		class'CoopMissionLoading'.static.BeginHostLeft();
+		if (HostKind != class'CoopLeaving'.const.KIND_MENU)
+		{
+			class'CoopRoster'.static.GuestLink(false);    // not the planned close for a mission build: tell the player
+		}
+		class'CoopMissionLoading'.static.BeginHostLeft(HostKind == class'CoopLeaving'.const.KIND_MENU);
 	}
-	class'CoopPresence'.static.PlayerLeft(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting for" @ int(default.ReconnectSeconds) @ "s as player" @ default.WantSlot,, 'CoopLink');
-	class'CoopLinkTimer'.static.Ensure();
 }
 
 // CoopHeadquartersController, guest on the Avenger: the game reports the lost connection after CoopJoin's
 // ConnectionClosed handler ran GuestLostHost. True when CoopLink takes over the way to the main menu.
 static function bool GuestLostHostOnAvenger()
 {
-	return default.GuestHost != "" && default.HostPort == 0 && (default.bReconnecting || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
+	return default.GuestHost != "" && default.HostPort == 0
+		&& (default.bReconnecting || class'CoopLeaving'.default.EndedBy != "" || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
 		&& class'CoopRole'.static.CoopActive()
 		&& XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) != none;
 }
@@ -624,10 +636,12 @@ static function Tick()
 	class'CoopMissionLoading'.static.Show();
 	class'CoopMissionLoading'.static.CheckLoadOverdue();
 	class'CoopModCheck'.static.SendHeldAnswer();
-	if (default.NoAnswerText != "" && ShowNoAnswer())
+	if (default.NoAnswerText != "" && ShowDialog("Co-op: no answer from the host", default.NoAnswerText))
 	{
+		`log("join: no answer dialog:" @ default.NoAnswerText,, 'CoopLink');
 		default.NoAnswerText = "";
 	}
+	class'CoopLeaving'.static.Tick();
 	if (default.LeaveAt > 0)
 	{
 		if (Now() >= default.LeaveAt)
@@ -813,9 +827,9 @@ static function bool NeedsTimer()
 		|| default.NoAnswerText != "" || class'CoopDropWait'.static.AnyAwaited();
 }
 
-// The dialog after a first join that got no answer, once the main menu is up: the failed attempt can reload the main
-// menu, and a dialog raised before that reload is gone with it.
-static function bool ShowNoAnswer()
+// A dialog with OK, once the map is up and settled; false until then. A failed join's attempt can reload the main menu,
+// and a dialog raised before that reload is gone with it.
+static function bool ShowDialog(string Title, string Text)
 {
 	local XComPresentationLayerBase Pres;
 	local TDialogueBoxData Data;
@@ -827,11 +841,10 @@ static function bool ShowNoAnswer()
 		return false;
 	}
 	Data.eType = eDialog_Warning;
-	Data.strTitle = "Co-op: no answer from the host";
-	Data.strText = default.NoAnswerText;
+	Data.strTitle = Title;
+	Data.strText = Text;
 	Data.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
 	Pres.UIRaiseDialog(Data);
-	`log("join: no answer dialog:" @ Data.strText,, 'CoopLink');
 	return true;
 }
 

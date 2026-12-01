@@ -16,7 +16,8 @@
 //           leaves that guest's soldiers to the host until the guest watches the mission again.
 //           A guest that drops again before it watches the mission again keeps the rest of the wait it has: a game that
 //           dies on every load attempt does not restart the drop wait's deadline. A guest that reconnects after its
-//           wait ended gets the launch wait, as any guest joining the running mission.
+//           wait ended gets the launch wait, as any guest joining the running mission. A guest that left from its
+//           pause menu (CoopLeaving) gets no wait: the host plays its soldiers at once.
 //           The host sends the waits to the guests ("CoopAwayState") and tells everyone what happened to a turn
 //           ("CoopDropNote"). CoopStatusLine shows the waits; CoopRoster shows an awaited guest as reconnecting.
 //           A plain Object; the state lives in class defaults (they survive map changes).
@@ -40,6 +41,7 @@ const NOTE_TAKEN = 3;            // the host pressed Take over now
 const NOTE_TIMEOUT = 4;          // the drop wait reached its time limit
 const NOTE_LAUNCH_TIMEOUT = 5;   // the launch wait reached its time limit
 const NOTE_STARTED = 6;          // the host pressed Start without them
+const NOTE_LEFT = 7;             // the guest left from its pause menu
 
 var config bool bInited;
 // host, by slot
@@ -49,6 +51,7 @@ var config array<int> AwaitLimit;    // seconds the wait lasts in all
 var config array<int> AwaitKind;     // KIND_LAUNCH or KIND_DROP
 var config array<int> Watching;      // 1 once the guest's ruleset watches this mission ("CoopWatching")
 var config array<int> MissionAcked;  // 1 once the guest acknowledged a whole history of this mission since it took its slot (CoopTacticalNet)
+var config array<int> Leaving;       // 1 once the guest said it leaves (CoopLeaving), until its connection closes
 var config int HostTurnSlot;         // the guest whose group the host plays right now (-1 = none): it stays the host's turn
 var config string LastSent;
 var config int SentAt;
@@ -110,6 +113,7 @@ static function Arrays()
 		default.AwaitKind.Length = MAX_PLAYERS;
 		default.Watching.Length = MAX_PLAYERS;
 		default.MissionAcked.Length = MAX_PLAYERS;
+		default.Leaving.Length = MAX_PLAYERS;
 	}
 }
 
@@ -233,10 +237,10 @@ static function Await(int Slot, int Seconds, int Kind, string Why)
 
 // CoopRole.RollCallDone, host: a guest's connection closed. True when its soldiers wait for it. A guest that watched
 // this mission gets the drop wait. One that had not watched it since its last wait keeps the rest of that wait (a
-// launch wait, or a drop wait it drops again in while it loads), and no more.
+// launch wait, or a drop wait it drops again in while it loads), and no more. One that said it leaves gets none.
 static function bool GuestLeft(int Slot)
 {
-	local bool bWasWatching;
+	local bool bWasWatching, bLeaving;
 
 	if (!ValidSlot(Slot))
 	{
@@ -244,9 +248,22 @@ static function bool GuestLeft(int Slot)
 	}
 	Arrays();
 	bWasWatching = default.Watching[Slot] != 0;
+	bLeaving = default.Leaving[Slot] != 0;
 	default.Watching[Slot] = 0;
+	default.Leaving[Slot] = 0;
 	if (!class'CoopLink'.default.bMissionRunning || class'CoopRoster'.static.GuestSide())
 	{
+		return false;
+	}
+	if (bLeaving)
+	{
+		if (bWasWatching || IsAwaited(Slot))
+		{
+			default.AwaitUntil[Slot] = 0;
+			`log("player" @ Slot @ "left from its pause menu: the host plays its soldiers until it is back",, 'CoopDropWait');
+			Note(NOTE_LEFT, Slot);
+			Broadcast(true);
+		}
 		return false;
 	}
 	if (bWasWatching)
@@ -281,6 +298,7 @@ static function SlotJoined(int Slot)
 	Arrays();
 	default.Watching[Slot] = 0;
 	default.MissionAcked[Slot] = 0;
+	default.Leaving[Slot] = 0;
 	if (class'CoopLink'.default.bMissionRunning && !IsAwaited(Slot))
 	{
 		Await(Slot, int(class'CoopLink'.default.WaitForGuestsSeconds), KIND_LAUNCH, "joined the running mission");
@@ -313,6 +331,18 @@ static function Reset()
 	}
 	default.HostTurnSlot = -1;
 	default.LastSent = "";
+}
+
+// CoopLeaving, host: the guest said it leaves; its connection closes next.
+static function NoteLeaving(int Slot)
+{
+	if (!ValidSlot(Slot))
+	{
+		return;
+	}
+	Arrays();
+	default.Leaving[Slot] = 1;
+	`log("player" @ Slot @ "said it leaves the game",, 'CoopDropWait');
 }
 
 // Host: the guest is back and watches the mission.
@@ -545,7 +575,7 @@ static function ShowNote(int Kind, int Slot)
 	{
 		class'CoopRoster'.static.Toast("You dropped. Your turn starts again.");
 	}
-	else if ((Kind == NOTE_TAKEN || Kind == NOTE_STARTED) && !bMine)
+	else if ((Kind == NOTE_TAKEN || Kind == NOTE_STARTED || Kind == NOTE_LEFT) && !bMine)
 	{
 		class'CoopRoster'.static.Toast((bHost ? "You play " : "The host plays ") $ Name $ "'s soldiers until they are back");
 	}

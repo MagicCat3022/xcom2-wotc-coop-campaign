@@ -2,9 +2,11 @@
 //  FILE:    CoopLoadingScreen.uc
 //  PURPOSE: The guest's "the host is launching a mission" screen (CoopMissionLoading has the state): the whole
 //           screen dimmed, the mission's name, the three steps with the current one marked, and the time waited.
+//           The way back from a mission names the result and lists the news on the guest's soldiers (CoopMissionReport).
 //           The same screen says that the host left, and how long the guest keeps reconnecting, and shows a guest
 //           that joins from the main menu its connection attempt and how much of the campaign has arrived. A join
-//           has a Cancel button and a wait for a host that left a Stop waiting button (CoopLink.GuestStop).
+//           has a Cancel button; a wait for a host that left, and a launch or a return after 2 minutes, a Stop waiting
+//           button (CoopLink.GuestStop).
 //           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake (OnFillMouse).
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
@@ -16,16 +18,19 @@ const BOX_Y = 300;
 const BOX_W = 1080;
 const BOX_H = 500;
 const STOP_W = 220;
+const REPORT_Y = 136;
+const REPORT_LINE_H = 28;    // a line of the report (22 px text); the parts below it move down by the report's lines
 
 var UIPanel Fill;
 var UIBGBox BG;
-var UIText Title, Mission, Steps, Waited, NoAnswer, Hint;
+var UIText Title, Mission, Report, Steps, Waited, NoAnswer, Hint;
 var UIButton StopButton;
 var int Tick;
 var int ShotStep;   // the step of the last test screenshot (bLoadingTestShots)
 var int StepSeenAt; // Tick when the current step was first drawn
 var int LastStep;
 var bool bReplaced; // taken down to be pushed again on top (CoopMissionLoading.Show)
+var int ReportShift; // how far the report moved the parts below it down
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
@@ -43,6 +48,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 
 	Title = AddText('CoopLoadingTitle', 30);
 	Mission = AddText('CoopLoadingMission', 92);
+	Report = AddText('CoopLoadingReport', REPORT_Y);
 	Steps = AddText('CoopLoadingSteps', 170);
 	Waited = AddText('CoopLoadingWaited', 300);
 	NoAnswer = AddText('CoopLoadingNoAnswer', 340);
@@ -77,10 +83,23 @@ static function string Centered(string Text, int Size, string HexColor, bool bBo
 		$ (bBold ? "</b>" : "") $ "</font></p>";
 }
 
+// The report's lines push the steps, the time, the hint and the button down, and the box grows with them.
+simulated function PlaceBelowReport(int Shift)
+{
+	ReportShift = Shift;
+	BG.SetHeight(BOX_H + Shift);
+	Steps.SetY(BOX_Y + 170 + Shift);
+	Waited.SetY(BOX_Y + 300 + Shift);
+	NoAnswer.SetY(BOX_Y + 340 + Shift);
+	Hint.SetY(BOX_Y + 386 + Shift);
+	StopButton.SetY(BOX_Y + BOX_H - 60 + Shift);
+}
+
 simulated function Refresh()
 {
 	local string S, Line, Dots, P;
 	local int i, Step, Seconds;
+	local array<string> News;
 
 	if (bReplaced)
 	{
@@ -106,6 +125,20 @@ simulated function Refresh()
 	// each refresh: the host's launch or return (CoopMissionLoading.Begin) can follow a join or the host leaving
 	Title.SetHTMLText(Centered(class'CoopMissionLoading'.static.Title(), 34, "9ACBCB", true));
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
+	if (class'CoopMissionLoading'.default.bReturn)
+	{
+		News = class'CoopMissionReport'.default.Lines;
+	}
+	foreach News(Line)
+	{
+		S $= (S == "" ? "" : "<br/>") $ Line;
+	}
+	Report.SetHTMLText(Centered(S, 22, "BFBFBF", false));
+	if (News.Length * REPORT_LINE_H != ReportShift)
+	{
+		PlaceBelowReport(News.Length * REPORT_LINE_H);
+	}
+	S = "";
 	Hint.SetHTMLText(Centered(class'CoopMissionLoading'.static.Hint(), 18, "828282", false));
 	NoAnswer.SetHTMLText(Centered(class'CoopMissionLoading'.static.NoAnswerLine(), 20,
 		class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false));

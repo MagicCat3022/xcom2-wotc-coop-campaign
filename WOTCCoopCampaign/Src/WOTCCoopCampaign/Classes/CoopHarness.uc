@@ -972,7 +972,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "pausemenu")
 	{
-		`HQPRES.UIPauseMenu();
+		`PRESBASE.UIPauseMenu();    // the Avenger's or the mission's
 	}
 	else if (Cmd ~= "mainmenu")
 	{
@@ -1019,6 +1019,19 @@ function RunHarnessCommand(string Cmd)
 		else
 		{
 			`log("dialogcancel: no dialog",, 'CoopHarness');
+		}
+	}
+	else if (Cmd ~= "dialogok")
+	{
+		// the top dialog's OK or Accept button (the pause menu's "Exit to Main Menu?", a dialog on the main menu)
+		if (`PRESBASE.Get2DMovie().DialogBox.ShowingDialog())
+		{
+			`log("dialogok: accepting the dialog",, 'CoopHarness');
+			`PRESBASE.Get2DMovie().DialogBox.OnAccept();
+		}
+		else
+		{
+			`log("dialogok: no dialog",, 'CoopHarness');
 		}
 	}
 	else if (Cmd ~= "panel")
