@@ -569,23 +569,23 @@ static function ShowNote(int Kind, int Slot)
 	bHost = !class'CoopRoster'.static.GuestSide();
 	if (Kind == NOTE_TURN_LOST && !bMine)
 	{
-		class'CoopRoster'.static.Toast(Name @ "dropped. Their turn starts again.");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ "dropped. Their turn starts again.");
 	}
 	else if (Kind == NOTE_TURN_RESTARTS && bMine)
 	{
-		class'CoopRoster'.static.Toast("You dropped. Your turn starts again.");
+		class'CoopRoster'.static.PlayerNews(Slot, "You dropped. Your turn starts again.");
 	}
 	else if ((Kind == NOTE_TAKEN || Kind == NOTE_STARTED || Kind == NOTE_LEFT) && !bMine)
 	{
-		class'CoopRoster'.static.Toast((bHost ? "You play " : "The host plays ") $ Name $ "'s soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, (bHost ? "You play " : "The host plays ") $ Name $ "'s soldiers until they are back");
 	}
 	else if (Kind == NOTE_TIMEOUT && !bMine)
 	{
-		class'CoopRoster'.static.Toast(Name @ "did not come back in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not come back in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
 	}
 	else if (Kind == NOTE_LAUNCH_TIMEOUT && !bMine)
 	{
-		class'CoopRoster'.static.Toast(Name @ "did not load the mission in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not load the mission in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
 	}
 }
 

@@ -25,12 +25,21 @@ const PS_RECONNECTING = 2;
 const PS_LEFT = 3;
 const PS_LOADING = 4;      // connected, loading a map (a mission, the Avenger): "CoopLoading" .. "CoopLoaded"
 
+// A toast waiting to be shown. Slot: the player whose state it tells (the connection toasts here, CoopDropWait's news of
+// a player's soldiers), -1 for the others.
+struct CoopToast
+{
+	var string Text;
+	var int Slot;
+	var bool bNews;    // CoopDropWait's news (PlayerNews)
+};
+
 var config bool bInited;
 var config array<string> PlayerNames;      // by slot
 var config array<int> PlayerStates;        // by slot (host: worked out; guest: from the host's roster)
 var config int SentAt;               // clock seconds of the last roster or name send
 var config string LastSent;          // the roster as last sent (host)
-var config array<string> Toasts;     // waiting to be shown (CoopHUDScreen takes them)
+var config array<CoopToast> Toasts;  // waiting to be shown (CoopHUDScreen takes them)
 var config array<int> JoinSeenAt;
 var config array<int> LoadingFlags;  // host, by slot: 1 while that guest loads a map
 var config array<int> LoadingSince;  // host, by slot: wall clock (CoopMissionLoading.ClockSeconds) at which that load started
@@ -151,9 +160,39 @@ static function int StateOf(int Slot)
 	return PS_NONE;
 }
 
-static function Toast(string Text)
+static function Toast(string Text, optional int Slot = -1)
 {
-	default.Toasts.AddItem(Text);
+	local CoopToast Entry;
+
+	Entry.Text = Text;
+	Entry.Slot = Slot;
+	default.Toasts.AddItem(Entry);
+	`log("toast:" @ Text,, 'CoopRoster');
+}
+
+// CoopDropWait: what happens to the soldiers of the player in Slot (a lost turn, the host plays them). It is the latest
+// word on that player: the player's toasts still waiting go, and it shows before every toast that is not news, in place
+// of the one on screen unless that one is another player's news (CoopHUDScreen.ShowNextToast).
+static function PlayerNews(int Slot, string Text)
+{
+	local CoopToast Entry;
+	local int i, At;
+
+	for (i = default.Toasts.Length - 1; i >= 0; i--)
+	{
+		if (default.Toasts[i].Slot == Slot)
+		{
+			default.Toasts.Remove(i, 1);
+		}
+	}
+	while (At < default.Toasts.Length && default.Toasts[At].bNews)
+	{
+		At++;
+	}
+	Entry.Text = Text;
+	Entry.Slot = Slot;
+	Entry.bNews = true;
+	default.Toasts.InsertItem(At, Entry);
 	`log("toast:" @ Text,, 'CoopRoster');
 }
 
@@ -283,28 +322,28 @@ static function Apply(array<int> NewStates)
 		{
 			if (OldState == PS_RECONNECTING || OldState == PS_LEFT)
 			{
-				Toast(DisplayName(Slot) @ "is back");
+				Toast(DisplayName(Slot) @ "is back", Slot);
 			}
 			else if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 			{
-				Toast("Connected to" @ DisplayName(Slot) $ "'s game");
+				Toast("Connected to" @ DisplayName(Slot) $ "'s game", Slot);
 			}
 			else if (default.PlayerNames[Slot] == "")
 			{
-				Toast("A player joined as" @ SlotLabel(Slot));
+				Toast("A player joined as" @ SlotLabel(Slot), Slot);
 			}
 			else
 			{
-				Toast(DisplayName(Slot) @ "joined as" @ SlotLabel(Slot));
+				Toast(DisplayName(Slot) @ "joined as" @ SlotLabel(Slot), Slot);
 			}
 		}
 		else if (NewState == PS_RECONNECTING)
 		{
-			Toast(DisplayName(Slot) @ "is reconnecting...");
+			Toast(DisplayName(Slot) @ "is reconnecting...", Slot);
 		}
 		else if (NewState == PS_LEFT && OldState != PS_NONE)
 		{
-			Toast(DisplayName(Slot) @ "left the game");
+			Toast(DisplayName(Slot) @ "left the game", Slot);
 		}
 		default.PlayerStates[Slot] = NewState;
 	}

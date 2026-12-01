@@ -150,7 +150,7 @@ static function NotYourSoldier(int Mover)
 	local string Text;
 
 	Text = class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier on their turn";
-	if (class'CoopRoster'.default.Toasts.Find(Text) == INDEX_NONE
+	if (class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE
 		&& class'CoopHUDScreen'.static.ToastShown(class'WorldInfo'.static.GetWorldInfo()) != Text)
 	{
 		class'CoopRoster'.static.Toast(Text);
