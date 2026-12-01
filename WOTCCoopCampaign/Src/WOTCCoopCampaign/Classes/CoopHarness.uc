@@ -347,7 +347,7 @@ function PollWait()
 	}
 	else if (WaitKind == 'Guests')
 	{
-		bMet = GuestsOnAvenger(WaitArg);
+		bMet = class'CoopRole'.static.GuestsReached(WaitArg);
 	}
 	else if (WaitKind == 'Refused')
 	{
@@ -397,35 +397,6 @@ function PollWait()
 		default.NextStep = NextStep;
 		ScheduleNext();
 	}
-}
-
-// Host: exactly Count guests have a slot, none is still waiting for the campaign (mod check, send, ack) and
-// none is loading the Avenger with it.
-function bool GuestsOnAvenger(int Count)
-{
-	local int Slot, Nonce;
-
-	if (class'CoopRole'.default.ConnectedSlots.Length != Count || class'CoopLink'.default.bJoinSendPending
-		|| class'CoopTacticalNet'.default.HeldSend != "" || class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0)
-	{
-		return false;
-	}
-	foreach class'CoopJoin'.default.ApprovalNonces(Nonce)
-	{
-		Slot = class'CoopJoin'.default.HelloSlots[class'CoopJoin'.default.HelloNonces.Find(Nonce)];
-		if (class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)
-		{
-			return false;
-		}
-	}
-	foreach class'CoopRole'.default.ConnectedSlots(Slot)
-	{
-		if (Slot < class'CoopRoster'.default.LoadingFlags.Length && class'CoopRoster'.default.LoadingFlags[Slot] != 0)
-		{
-			return false;
-		}
-	}
-	return true;
 }
 
 static function string BoolStr(bool b)
@@ -666,9 +637,11 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 11) ~= "waitguests ")
 	{
-		// host: exactly N guests are on the Avenger with the current campaign (0: every guest has left).
+		// host: exactly N guests are on the Avenger with the current campaign (0: every guest has left), now or at any
+		// moment since the step began (CoopRole.GuestsReached).
 		// "@waitguests 0 600": a longer wait, for a guest that vanished without closing its connection (the host
 		// notices only after InitialConnectTimeout, XComEngine.ini)
+		class'CoopRole'.default.LeaveCounts = 0;
 		StartWait('Guests', int(Mid(Cmd, 11)));
 		if (InStr(Mid(Cmd, 11), " ") != -1)
 		{
