@@ -792,7 +792,8 @@ function RunHarnessCommand(string Cmd)
 	else if (Left(Cmd, 9) ~= "remember ")
 	{
 		// "@remember 127.0.0.1 7778 2": the slot this guest asks that host for, as a guest that played there
-		// (CoopGuestMemory, saved to XComCoopGuest.ini)
+		// (CoopGuestMemory, saved to XComCoopGuest.ini). "@remember 127.0.0.1 7778 2 Ann": also a join of that
+		// host's campaign today, with the host's name, which the Join co-op screen lists (CoopJoinScreen)
 		RememberSlot(Mid(Cmd, 9));
 	}
 	else if (Left(Cmd, 9) ~= "histdump ")
@@ -1426,11 +1427,19 @@ function ConcealSquad()
 
 function RememberSlot(string Args)
 {
-	local array<string> Parts;
+	local array<string> Parts, NameParts;
+	local string HostName;
 
 	Parts = SplitString(Args, " ", true);
 	class'CoopGuestMemory'.static.Remember(Parts[0], int(Parts[1]), int(Parts[2]));
 	`log("remember: player" @ class'CoopGuestMemory'.static.SlotFor(Parts[0], int(Parts[1])) @ "with" @ Parts[0] $ ":" $ Parts[1],, 'CoopHarness');
+	if (Parts.Length > 3)
+	{
+		NameParts = Parts;
+		NameParts.Remove(0, 3);
+		JoinArray(NameParts, HostName, " ");
+		class'CoopGuestMemory'.static.JoinedToday(Parts[0], int(Parts[1]), HostName);
+	}
 }
 
 // Loads a save by its ID (the number "@save" logged), the way UILoadGame does.

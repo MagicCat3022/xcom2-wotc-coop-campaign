@@ -164,19 +164,25 @@ static function int SlotFor(string Host, int Port)
 // UIScreenListener_CoopMenu: this guest is in the host's campaign (its Avenger or a mission).
 static function JoinedCampaign()
 {
-	local int Y, Mo, DoW, D, H, Mi, S, Ms;
-	local string Today;
-
 	if (class'CoopLink'.default.GuestHost == "")
 	{
 		return;
 	}
+	JoinedToday(class'CoopLink'.default.GuestHost, class'CoopLink'.default.GuestPort,
+		class'CoopRoster'.default.PlayerNames.Length > 0 ? class'CoopRoster'.default.PlayerNames[0] : "");
+}
+
+// This guest reached today the campaign of the host HostName at Host:Port; also CoopHarness's @remember with a name.
+static function JoinedToday(string Host, int Port, string HostName)
+{
+	local int Y, Mo, DoW, D, H, Mi, S, Ms;
+	local string Today;
+
 	class'WorldInfo'.static.GetWorldInfo().GetSystemTime(Y, Mo, DoW, D, H, Mi, S, Ms);
 	Today = Y $ "-" $ (Mo < 10 ? "0" : "") $ Mo $ "-" $ (D < 10 ? "0" : "") $ D;
-	NoteJoined(default.Hosts, class'CoopLink'.default.GuestHost, class'CoopLink'.default.GuestPort,
-		class'CoopRoster'.default.PlayerNames.Length > 0 ? class'CoopRoster'.default.PlayerNames[0] : "", Today);
+	NoteJoined(default.Hosts, Host, Port, HostName, Today);
 	StaticSaveConfig();
-	`log("recent hosts: joined" @ class'CoopLink'.default.GuestHost $ ":" $ class'CoopLink'.default.GuestPort @ "on" @ Today,, 'CoopMenu');
+	`log("recent hosts: joined" @ Host $ ":" $ Port @ "on" @ Today,, 'CoopMenu');
 }
 
 // CoopRoster, guest: the host's player name arrived.
