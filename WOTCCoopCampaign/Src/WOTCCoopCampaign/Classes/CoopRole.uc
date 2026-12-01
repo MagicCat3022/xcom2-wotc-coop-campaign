@@ -31,6 +31,7 @@ var config array<int> ClosedSlots;      // host: slots whose own connection clos
 var config float RollUntil;              // host: wall clock (CoopMissionLoading.ClockSeconds) at which the roll call's time is up
 var config bool bIgnoreRollCalls;       // guest, tests (@ignorerollcalls): no answer to roll calls and no connection attempt, as a game that hangs
 var config array<int> LoginTicks;        // host: by engine connection index, host ticks since the engine accepted it
+var config int LeaveCounts;              // host, tests (CoopHarness @waitguests): bit N set when guests left and N stayed, all on the Avenger
 
 static function int LocalSlot()
 {
@@ -291,6 +292,45 @@ static function MarkPresent(int Slot)
 	}
 }
 
+// Host: exactly Count guests have a slot, none is still waiting for the campaign (mod check, send, ack) and none is
+// loading the Avenger with it.
+static function bool GuestsOnAvenger(int Count)
+{
+	local int Slot, Nonce;
+
+	if (default.ConnectedSlots.Length != Count || class'CoopLink'.default.bJoinSendPending
+		|| class'CoopTacticalNet'.default.HeldSend != "" || class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0)
+	{
+		return false;
+	}
+	foreach class'CoopJoin'.default.ApprovalNonces(Nonce)
+	{
+		Slot = class'CoopJoin'.default.HelloSlots[class'CoopJoin'.default.HelloNonces.Find(Nonce)];
+		if (default.ConnectedSlots.Find(Slot) != INDEX_NONE)
+		{
+			return false;
+		}
+	}
+	foreach default.ConnectedSlots(Slot)
+	{
+		if (Slot < class'CoopRoster'.default.LoadingFlags.Length && class'CoopRoster'.default.LoadingFlags[Slot] != 0)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+// Host, tests (CoopHarness @waitguests, which clears LeaveCounts at its start): GuestsOnAvenger(Count) now, or right
+// after guests left at a roll call's end since then. The count can drop and come back between two of the harness's
+// checks a second apart: a hello that waited for the roll call takes a gone guest's slot in the same call
+// (RollCallDone), and a new connection's hello can follow a frame later (run 20261201-034852-test_login_after_block:
+// 0.02 s). A join cannot pass unseen: its guest loads the Avenger for seconds before GuestsOnAvenger holds.
+static function bool GuestsReached(int Count)
+{
+	return GuestsOnAvenger(Count) || (default.LeaveCounts & (1 << Count)) != 0;
+}
+
 // CoopLink.Tick, host: ends the roll call once RollCallSeconds have passed on the wall clock, which a map change leaves
 // alone (each map's WorldInfo.RealTimeSeconds starts from 0). The clock counts whole seconds: the roll call never ends
 // sooner than RollCallSeconds after it started.
@@ -363,6 +403,10 @@ static function RollCallDone()
 		class'CoopSteamJoin'.static.HostGuestGone(Slot);
 	}
 	class'CoopSession'.static.GuestsGone(Gone);
+	if (Gone.Length > 0 && GuestsOnAvenger(default.ConnectedSlots.Length))
+	{
+		default.LeaveCounts = default.LeaveCounts | (1 << default.ConnectedSlots.Length);
+	}
 	// first: a hello that waited for this roll call may get a gone guest's slot (RollCallEnded), and the history batch in
 	// flight would wait for that slot's answer to its mark, which the new guest sent before it had a slot (run
 	// 20261130-223642-test_guestrestart_silentholder: the transfer waited until the guest's watchdog reconnected)
