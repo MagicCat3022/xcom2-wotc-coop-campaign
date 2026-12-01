@@ -5,7 +5,9 @@
 //           act, with the game's XCOM turn sound, and "ANN'S TURN" (that player's short name, CoopRoster.ShortName)
 //           on the others, in that player's flag color. The machine that begins an XCom
 //           initiative announces it (CoopTacticalRuleset) with "CoopTurnOf"(slot); the host passes
-//           a guest's announcement on to the other guests (guests connect only to the host).
+//           a guest's announcement on to the other guests (guests connect only to the host). A guest that enters a
+//           running mission came after its turn's "CoopTurnOf": the host answers its "CoopWatching" (CoopDropWait)
+//           with the turn whose banner the host shows ("CoopTurnNow"(guest slot, turn slot)), and the guest shows it.
 //           Enemy turns keep the game's own banners. A banner that comes before CoopHUDScreen loads on this map
 //           shows once it loads.
 //           A plain Object (delegates on the network manager must not point at Actors).
@@ -19,6 +21,7 @@ var config bool bInited;       // config only so the default may be written
 var config int LastLocalSlot;  // the player whose turn this machine announced last (-1 = none since)
 var config int PendingSlot;    // the banner that came before CoopHUDScreen loaded (NO_PENDING = none)
 var config string PendingMap;  // the map it came on
+var config int ShownSlot;      // the player whose turn banner this machine showed last (-1 = none: an enemy turn)
 
 static function Init()
 {
@@ -30,6 +33,7 @@ static function Init()
 	}
 	default.bInited = true;
 	default.LastLocalSlot = -1;
+	default.ShownSlot = -1;
 	default.PendingSlot = NO_PENDING;
 	Banner = new class'CoopTurnBanner';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Banner.OnRemoteCommand);
@@ -78,37 +82,28 @@ static function OnHandedOver()
 	default.LastLocalSlot = -1;
 }
 
-// CoopWatchHUD: a guest that enters a running mission came after the turn's "CoopTurnOf"; it shows the banner of the
-// XCom entry that has the initiative (BattleData.UnitActionInitiativeRef), as the other machines show it. None in an
-// enemy turn.
-static function ShowRunningTurn()
+// Host, CoopDropWait: a guest that entered a running mission watches it ("CoopWatching"). Send it the turn whose
+// banner this machine shows: the host shows every player's turn, and the mission history it sent names a guest's
+// group only once that guest has handed its turn over (BattleData.UnitActionInitiativeRef).
+static function SendRunningTurn(int ToSlot)
 {
-	local XComGameState_BattleData BattleData;
-	local XComGameState_BaseObject Entry;
-	local XComGameState_AIGroup Group;
-	local XComGameState_Player Player;
-	local int Slot;
+	local array<byte> Params;
 
-	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
-	if (!class'CoopRole'.static.CoopActive() || BattleData == none)
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.ShownSlot, Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopTurnNow", Params);
+	`log("turn banner of the turn in progress sent to player" @ ToSlot $ ": player" @ default.ShownSlot,, 'CoopBanner');
+}
+
+// Guest, the host's "CoopTurnNow" for this machine: the banner of the turn in progress, as the other machines show it.
+// None in an enemy turn; none in this player's own turn, which begins again here and shows YOUR TURN then.
+static function ShowRunningTurn(int Slot)
+{
+	`log("turn banner of the turn in progress: player" @ Slot,, 'CoopBanner');
+	if (Slot != class'CoopRole'.static.LocalSlot())
 	{
-		return;
+		Show(Slot);
 	}
-	Entry = `XCOMHISTORY.GetGameStateForObjectID(BattleData.UnitActionInitiativeRef.ObjectID);
-	Group = XComGameState_AIGroup(Entry);
-	Player = XComGameState_Player(Entry);
-	if (!((Group != none && Group.TeamName == eTeam_XCom) || (Player != none && Player.TeamFlag == eTeam_XCom)))
-	{
-		return;
-	}
-	Slot = class'CoopTactical'.static.ControllerOfInitiative(Entry);
-	if (Slot == class'CoopRole'.static.LocalSlot())
-	{
-		return;
-	}
-	`log("turn banner of the turn in progress: initiative" @ Entry.ObjectID,, 'CoopBanner');
-	Init();
-	Show(Slot);
 }
 
 static function Send(int Slot)
@@ -138,6 +133,7 @@ static function Show(int Slot)
 	local CoopHUDScreen HUD;
 
 	World = class'WorldInfo'.static.GetWorldInfo();
+	default.ShownSlot = Slot;
 	`log("turn banner:" @ (Slot < 0 ? "(hidden: enemy turn)" : TurnText(Slot)) @ "(player" @ Slot $ ")",, 'CoopBanner');
 	if (Slot >= 0 && Slot == class'CoopRole'.static.LocalSlot())
 	{
@@ -183,8 +179,18 @@ static function Draw(CoopTurnBannerPanel Panel, int Slot)
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
-	local int Slot;
+	local int Slot, ToSlot;
 
+	if (Command == "CoopTurnNow")
+	{
+		ToSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (class'CoopRole'.static.IsGuest() && ToSlot == class'CoopRole'.static.LocalSlot() && class'CoopSession'.static.InTactical())
+		{
+			ShowRunningTurn(Slot);
+		}
+		return;
+	}
 	if (Command != "CoopTurnOf")
 	{
 		return;

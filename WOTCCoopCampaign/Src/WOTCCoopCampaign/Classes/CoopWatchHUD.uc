@@ -9,10 +9,11 @@
 //           so each HUD update hides those panels (UITacticalHUD_SoldierInfo.UpdateStats,
 //           UITacticalHUD_Inventory.Update, and UITacticalHUD_PerkContainer.UpdatePerks, which runs when m_kActiveUnit
 //           changes) instead of showing the watcher's last soldier, until this machine's own turn selects a soldier.
-//           A guest that enters a running mission gets the banner of the turn in progress, and its HUD without the
-//           panels' intro fades: the HUD is built during the map's load, and the fades (UIPanel.AnimateIn, 0.05 s
-//           more per child) ran only once the mission view was drawn, the objectives a second and the Chat button
-//           three seconds after it (run 20261201-140820-test_zzprobe, CoopProbe lines).
+//           A guest that enters a running mission gets the banner of the turn in progress from the host (its answer
+//           to "CoopWatching", CoopTurnBanner.ShowRunningTurn), and its HUD without the panels' intro fades: the HUD
+//           is built during the map's load, and the fades (UIPanel.AnimateIn, 0.05 s more per child) ran only once
+//           the mission view was drawn, the objectives a second and the Chat button three seconds after it (run
+//           20261201-140820-test_zzprobe, CoopProbe lines).
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopWatchHUD extends Object;
@@ -44,10 +45,6 @@ static function WatchBegins(bool bEntering)
 	}
 	`log("watching: no active unit, the soldier panel, weapon and perks hidden"
 		$ (bEntering ? "; HUD fades ended" : ""),, 'CoopHUD');
-	if (bEntering)
-	{
-		class'CoopTurnBanner'.static.ShowRunningTurn();
-	}
 }
 
 // Each shown panel of the HUD still fully transparent (an intro fade not yet run) at its own opacity, its fades
