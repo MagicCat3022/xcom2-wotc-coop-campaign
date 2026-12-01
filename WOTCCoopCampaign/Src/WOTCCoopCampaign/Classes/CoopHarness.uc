@@ -899,6 +899,10 @@ function RunHarnessCommand(string Cmd)
 	{
 		InputAccept(Mid(Cmd, 12));
 	}
+	else if (Left(Cmd, 11) ~= "inputclick ")
+	{
+		InputClick(int(Mid(Cmd, 11)));
+	}
 	else if (Cmd ~= "loadnewest")
 	{
 		LoadNewest(false);
@@ -1546,6 +1550,30 @@ function InputAccept(string Text)
 		}
 	}
 	`log("inputaccept: no input dialog open",, 'CoopHarness');
+}
+
+// "@inputclick 1": a mouse click on button N of the open text input dialog's NavHelp, as Flash reports it: a mouse-up
+// on the clip buttonNavHelp_N (UINavigationHelp.OnMouseEvent). N counts the buttons in the order the dialog added
+// them: 0 is Cancel, 1 the accept button (UIInputDialogue.InitScreen, CoopMenu.LabelInputButtons). The accept button
+// takes the text from the dialog's Flash text box, as a player's click does. Logs whether a text input dialog is still
+// open after the click.
+function InputClick(int Index)
+{
+	local UIInputDialogue Dialog;
+	local array<string> Args;
+	local string Title;
+
+	Dialog = UIInputDialogue(`SCREENSTACK.GetFirstInstanceOf(class'UIInputDialogue'));
+	if (Dialog == none || Dialog.NavHelp == none)
+	{
+		`log("inputclick: no input dialog open",, 'CoopHarness');
+		return;
+	}
+	Title = Dialog.m_kData.strTitle;
+	Args.AddItem(string(Dialog.NavHelp.MCPath) $ ".buttonNavHelp_" $ Index);
+	Dialog.NavHelp.OnMouseEvent(class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, Args);
+	`log("inputclick" @ Index @ "open=" $ BoolStr(`SCREENSTACK.GetFirstInstanceOf(class'UIInputDialogue') != none)
+		@ "title=" $ Title,, 'CoopHarness');
 }
 
 // Loads the newest save of this copy, e.g. from the main menu after a restart: the top entry of the game's Load
