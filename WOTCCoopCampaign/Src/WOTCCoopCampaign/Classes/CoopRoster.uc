@@ -8,7 +8,9 @@
 //           reconnecting (not connected, but expected back: the connection is closed while a mission is built or
 //           on the way back to the Avenger), left (known, not connected, not expected). It sends the roster
 //           ("CoopRoster") when it changes and every 10 s. Every machine compares each roster with the last one
-//           and shows a toast for what changed.
+//           and shows a toast for what changed. While the mission waits for a player (the connection closed for the
+//           mission's build, or CoopDropWait), CoopDropWait's box and news tell where that player is: the roster gives
+//           no "is reconnecting" or "is back" toast for it.
 //           A plain Object; the state lives in class defaults (they survive map changes).
 //---------------------------------------------------------------------------------------
 class CoopRoster extends Object config(CoopCampaign);
@@ -37,6 +39,7 @@ struct CoopToast
 var config bool bInited;
 var config array<string> PlayerNames;      // by slot
 var config array<int> PlayerStates;        // by slot (host: worked out; guest: from the host's roster)
+var config array<int> WaitedFor;           // by slot: 1 while the mission waits for that player (host: MissionWaitsFor; guest: from the host's roster)
 var config int SentAt;               // clock seconds of the last roster or name send
 var config string LastSent;          // the roster as last sent (host)
 var config array<CoopToast> Toasts;  // waiting to be shown (CoopHUDScreen takes them)
@@ -213,7 +216,7 @@ static function JoinRefused(int Slot)
 static function Tick()
 {
 	local int Slot, Now;
-	local array<int> NewStates;
+	local array<int> NewStates, NewWaitedFor;
 
 	// a guest sends its name as soon as it has a slot, also on the main menu before the campaign arrives (it is not
 	// "co-op active" there): the host's join toast waits for it (avengerfeed 2026-11-19: "Player 2 joined as Player 2")
@@ -236,6 +239,7 @@ static function Tick()
 	}
 	// host
 	NewStates.Length = MAX_PLAYERS;
+	NewWaitedFor.Length = MAX_PLAYERS;
 	NewStates[0] = PS_CONNECTED;
 	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
 	{
@@ -255,8 +259,9 @@ static function Tick()
 		{
 			NewStates[Slot] = PS_LEFT;
 		}
+		NewWaitedFor[Slot] = MissionWaitsFor(Slot) ? 1 : 0;
 	}
-	Apply(NewStates);
+	Apply(NewStates, NewWaitedFor);
 	if (class'CoopSession'.static.IsConnected() && (Encode() != default.LastSent || Now - default.SentAt >= RESEND_SECONDS || Now < default.SentAt))
 	{
 		default.SentAt = Now;
@@ -282,20 +287,31 @@ static function bool ExpectedBack(int Slot)
 		|| (class'CoopLink'.default.bMissionRunning && !class'CoopLink'.default.bMissionHistorySent);
 }
 
-// New states for every slot: toasts for the changes, then keep them.
-static function Apply(array<int> NewStates)
+// Host: the mission waits for this guest: the connection is closed while the mission is built, or its soldiers wait for
+// it (CoopDropWait).
+static function bool MissionWaitsFor(int Slot)
+{
+	return class'CoopDropWait'.static.IsAwaited(Slot)
+		|| (class'CoopLink'.default.bReopenPending && class'CoopLink'.default.MissionSlots.Find(Slot) != INDEX_NONE);
+}
+
+// New states for every slot, and whether the mission waits for each player: toasts for the changes, then keep them.
+static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 {
 	local int Slot, OldState, NewState, Now;
+	local bool bWaitedFor;
 
 	Now = class'CoopMissionLoading'.static.ClockSeconds();
 	if (default.JoinSeenAt.Length < MAX_PLAYERS)
 	{
 		default.JoinSeenAt.Length = MAX_PLAYERS;
 	}
+	default.WaitedFor = NewWaitedFor;
 	for (Slot = 0; Slot < MAX_PLAYERS; Slot++)
 	{
 		OldState = StateOf(Slot);
 		NewState = NewStates[Slot];
+		bWaitedFor = Slot < NewWaitedFor.Length && NewWaitedFor[Slot] != 0;
 		if (OldState == NewState || Slot == MySlot())
 		{
 			continue;
@@ -322,7 +338,10 @@ static function Apply(array<int> NewStates)
 		{
 			if (OldState == PS_RECONNECTING || OldState == PS_LEFT)
 			{
-				Toast(DisplayName(Slot) @ "is back", Slot);
+				if (!bWaitedFor)
+				{
+					Toast(DisplayName(Slot) @ "is back", Slot);
+				}
 			}
 			else if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 			{
@@ -339,7 +358,10 @@ static function Apply(array<int> NewStates)
 		}
 		else if (NewState == PS_RECONNECTING)
 		{
-			Toast(DisplayName(Slot) @ "is reconnecting...", Slot);
+			if (!bWaitedFor)
+			{
+				Toast(DisplayName(Slot) @ "is reconnecting...", Slot);
+			}
 		}
 		else if (NewState == PS_LEFT && OldState != PS_NONE)
 		{
@@ -385,7 +407,8 @@ static function SendName(int Slot, string PlayerText)
 	`XCOMNETMANAGER.SendRemoteCommand("CoopName", Params);
 }
 
-// "state:name" per slot, joined with '|' (names cannot hold '|': it is replaced).
+// "state:waited:name" per slot (waited: 1 while the mission waits for that player), joined with '|' (names cannot hold
+// '|': it is replaced).
 static function string Encode()
 {
 	local string S;
@@ -393,7 +416,8 @@ static function string Encode()
 
 	for (Slot = 0; Slot < MAX_PLAYERS; Slot++)
 	{
-		S $= (Slot == 0 ? "" : "|") $ StateOf(Slot) $ ":" $ Repl(default.PlayerNames[Slot], "|", "/");
+		S $= (Slot == 0 ? "" : "|") $ StateOf(Slot) $ ":" $ (Slot < default.WaitedFor.Length ? default.WaitedFor[Slot] : 0)
+			$ ":" $ Repl(default.PlayerNames[Slot], "|", "/");
 	}
 	return S;
 }
@@ -409,9 +433,9 @@ static function SendRoster()
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<string> Entries;
-	local array<int> NewStates;
+	local array<int> NewStates, NewWaitedFor;
 	local int Slot, Colon, Now;
-	local string PlayerText;
+	local string PlayerText, Rest;
 
 	// Guest: a batch of a history arrived (CoopHistoryPacer marks every batch), so the host is sending: the join
 	// watchdog (CoopLink.JoinNoHistorySeconds) counts from the newest batch, not from the slot. A transfer can take
@@ -472,6 +496,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	ParseStringIntoArray(class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams), Entries, "|", false);
 	NewStates.Length = MAX_PLAYERS;
+	NewWaitedFor.Length = MAX_PLAYERS;
 	for (Slot = 0; Slot < MAX_PLAYERS && Slot < Entries.Length; Slot++)
 	{
 		Colon = InStr(Entries[Slot], ":");
@@ -480,9 +505,16 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			continue;
 		}
 		NewStates[Slot] = int(Left(Entries[Slot], Colon));
-		SetName(Slot, Mid(Entries[Slot], Colon + 1), true);
+		Rest = Mid(Entries[Slot], Colon + 1);
+		Colon = InStr(Rest, ":");
+		if (Colon < 0)
+		{
+			continue;
+		}
+		NewWaitedFor[Slot] = int(Left(Rest, Colon));
+		SetName(Slot, Mid(Rest, Colon + 1), true);
 	}
-	Apply(NewStates);
+	Apply(NewStates, NewWaitedFor);
 }
 
 // Host: a guest is about to load the Avenger with the campaign just sent (CoopTacticalNet, "CoopEnterAvenger"), or it

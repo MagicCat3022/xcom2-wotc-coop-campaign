@@ -92,11 +92,13 @@ Windows x64.
   long. The guest reconnects by itself, loads the running mission, and plays its turn again
   from the hand-over; moves made before the drop are lost, and a toast says so. The host
   can press **Take over now**; after `ReconnectSeconds` the host takes over by itself. A
-  toast about the guest's soldiers (the drop, Take over now, the end of a wait) shows at
-  once in place of the older toasts about that guest. A guest that never loaded the mission
-  has the launch wait only (`WaitForGuestsSeconds`), and then the host plays its soldiers
-  until it is back. A guest that drops again while it loads keeps the rest of its wait: the
-  deadline does not start again.
+  toast about the guest's soldiers (the drop, the guest back in the mission, Take over now,
+  the end of a wait) shows at once in place of the older toasts about that guest. While the
+  mission waits for a guest, also at the mission's start, the wait's box says whether it
+  reconnects or loads the mission, and no toast says that it is reconnecting or back. A
+  guest that never loaded the mission has the launch wait only (`WaitForGuestsSeconds`), and
+  then the host plays its soldiers until it is back. A guest that drops again while it loads
+  keeps the rest of its wait: the deadline does not start again.
 - **The host leaves:** when the host picks **Exit to Main Menu**, the guest sees "<host> went
   to the main menu" with a countdown and rejoins by itself once the host loads a save. When
   the host picks **Quit to Desktop**, the guest goes to the main menu with "<host> ended the
