@@ -265,6 +265,6 @@ def test_clips_mission(play):
                          # take-over toast (4 s on screen), once Bob's soldier moves.
                          Cut("mission-host", ("Take over now pressed", 0.5),
                              ("toast shown: You play Bob's soldiers", 3.6), fps=5)),
-                         # the banner and the wait box at the top, the toast over the ability bar; the objectives at
-                         # the top left (up to x 333) stay out whole
-                         crop=(340, 20, 600, 550), width=800)]))
+                         # the banner, the wait box and the toast under them at the top, the soldiers in the middle;
+                         # the objectives at the top left (up to x 333) stay out whole
+                         crop=(340, 60, 600, 450), width=800)]))

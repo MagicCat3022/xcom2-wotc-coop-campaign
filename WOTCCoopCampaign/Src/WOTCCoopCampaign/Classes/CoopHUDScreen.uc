@@ -5,7 +5,9 @@
 //               in their colour, their connection state (CoopRoster) and, on the Avenger, what they are doing
 //               (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and its
 //               Players button hides and shows it (the choice is saved);
-//             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back;
+//             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back; in a mission
+//               under the top-centre column (the turn banner, the presence line and the wait box), away from the
+//               ability bar and the shot HUD at the bottom;
 //             - in a mission, the turn banner and under it what the player whose turn it is does (CoopPresence):
 //               a line ("Ann is aiming at ... with ...") and their units' abilities as they use them
 //               (CoopTurnBannerPanel), a marker in their colour on the tile under their cursor and a tag over the
@@ -28,8 +30,7 @@ const ROW_H = 27;
 const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
-const TOAST_Y = 190;
-const TOAST_Y_MISSION = -300;  // from the bottom: over the shot HUD and the ability bar, under the soldier the camera centres
+const TOAST_Y = 190;           // off a mission; in a mission under the top-centre column (ShowStatus)
 const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
 const PLAYERS_BUTTON_Y = -36;  // the Players button, over the panel's right end
 const TOAST_SECONDS = 4.0;
@@ -38,7 +39,7 @@ var UIBGBox BG, ToastBG, SquadBG;
 var UIText Header, Rows, ToastText, MarkerText, UnitTag, SquadText;
 var string SquadShown, ToastNow;
 var UIPanel MarkerDot;
-var UIPanel PlayerPanel, ToastPanel;
+var UIPanel PlayerPanel, ToastHolder, ToastPanel;
 var UIButton PlayersButton;
 var string PanelState;
 var string Shown, LineShown, MarkerShown;
@@ -81,7 +82,7 @@ static function Ensure()
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
-	local UIPanel PanelHolder, ToastHolder;
+	local UIPanel PanelHolder;
 
 	super.InitScreen(InitController, InitMovie, InitName);
 	// the panel and the toast slide (CoopMotion) inside anchored holders
@@ -105,16 +106,8 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	PlayersButton.SetY(PLAYERS_BUTTON_Y);
 
 	ToastHolder = Spawn(class'UIPanel', self).InitPanel('CoopToastHolder');
-	if (class'CoopSession'.static.InTactical())
-	{
-		ToastHolder.AnchorBottomCenter();
-		ToastHolder.SetY(TOAST_Y_MISSION);
-	}
-	else
-	{
-		ToastHolder.AnchorTopCenter();
-		ToastHolder.SetY(TOAST_Y);
-	}
+	ToastHolder.AnchorTopCenter();
+	ToastHolder.SetY(TOAST_Y);
 	ToastPanel = Spawn(class'UIPanel', ToastHolder).InitPanel('CoopToastPanel');
 	ToastBG = Spawn(class'UIBGBox', ToastPanel);
 	ToastBG.InitBG('CoopToastBox', -TOAST_W / 2, 0, TOAST_W, 50, eUIState_Highlight);
@@ -596,6 +589,7 @@ simulated function string SquadFitText()
 }
 
 // The wait box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.
+// In a mission the toast goes under the box, or under the turn banner's column while the box is empty.
 simulated function ShowStatus()
 {
 	local string S;
@@ -607,6 +601,10 @@ simulated function ShowStatus()
 		S = "";
 	}
 	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
+	if (TurnBanner != none)
+	{
+		ToastHolder.SetY(WaitPanel.BottomY());
+	}
 }
 
 // A toast's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.

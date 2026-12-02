@@ -217,8 +217,10 @@ def test_guide_campaign(play):
     # watches; the guest asks for control there, so the host launches only after the guest's shot. The guest's game
     # dies during the launch, after the shot of its loading screen (it may reach the host's mission for a moment
     # first), so its soldiers wait the launch wait.
-    # Round 1: the launch wait's box shows under the host's YOUR TURN. The host presses Start without them and plays
-    # the guest's soldiers; then the guest starts again and joins the running mission as a watcher.
+    # Round 1: the launch wait's box shows under the host's YOUR TURN, and a test toast under the box (toast-spot: the
+    # toast's spot in a mission, checked by eye: clear of the soldier, the ability bar and the shot HUD). The host
+    # presses Start without them and plays the guest's soldiers; then the guest starts again and joins the running
+    # mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
     # under it shows the guest's selected soldier, then the guest selects the soldier it reloads with, and the box names
@@ -257,10 +259,13 @@ def test_guide_campaign(play):
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                "1|@waittactical", "1|@missionstart",
                # round 1: the host's turn with the launch wait's box, then the guest's soldiers
-               "1|@waitbanner YOUR TURN", "1|@waitmyturn",
+               "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
+               shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
+                                                 WAIT + "Waiting for Bob to load the mission")),
+               "1|@waitmyturn",
                shot("A", "launch-wait", 5, shows=(
                    WAIT + r"Waiting for Bob to load the mission\. You take over in \d+:\d\d\.",
-                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER,)),
+                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER, TOAST)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
                shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",),
                     hides=(WAIT,)),

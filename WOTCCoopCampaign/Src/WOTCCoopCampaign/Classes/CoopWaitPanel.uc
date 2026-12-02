@@ -22,6 +22,7 @@ var UIBGBox Box;
 var UIText Text;
 var UIButton TakeOverButton, StartButton;
 var string Shown;
+var bool bShowsLines;
 
 simulated function CoopWaitPanel InitWait()
 {
@@ -59,6 +60,7 @@ simulated function ShowLines(string S, int Y)
 	}
 	Shown = Key;
 	SetY(Y);
+	bShowsLines = S != "";
 	if (S == "")
 	{
 		class'CoopMotion'.static.SlideOut(Clip);
@@ -92,6 +94,12 @@ simulated function ShowLines(string S, int Y)
 	}
 	Clip.SetX(-Width / 2);
 	class'CoopMotion'.static.SlideIn(Clip);
+}
+
+// The UI y under the box and a gap (the mission's toast sits there); the box's top while it shows no lines.
+simulated function int BottomY()
+{
+	return bShowsLines ? Y + Box.Height + class'CoopTurnBannerPanel'.const.GAP : Y;
 }
 
 simulated function OnTakeOverClicked(UIButton Button)

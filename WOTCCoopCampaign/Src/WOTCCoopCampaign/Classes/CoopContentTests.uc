@@ -66,6 +66,11 @@ static function bool Run(string Cmd)
 		// a fixed line for the runner to find at a point in the step list
 		`log("mark" @ Mid(Cmd, 5),, 'CoopContent');
 	}
+	else if (Left(Cmd, 6) ~= "toast ")
+	{
+		// "@toast TEXT": a toast on this copy's co-op HUD (CoopRoster.Toast), to see the toast's spot in a shot
+		class'CoopRoster'.static.Toast(Mid(Cmd, 6));
+	}
 	else if (Cmd ~= "captured")
 	{
 		LogCaptured();
