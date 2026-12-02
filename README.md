@@ -117,7 +117,7 @@ On the way back, each friend's screen shows how the mission went. Back on the Av
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
 promotions, deaths and captures, and the rewards:
 
-<img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY panel: Operation Blessed Saga: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 5 Days with Promoted to Squaddie, and KIA. Below them the reward 162 Supplies, the line Waiting for Ann to finish the mission summary, and Close">
+<img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY panel: Operation Silent Blade: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 4 Days with Promoted to Squaddie, and KIA. Below them the reward 132 Supplies, the line Waiting for Ann to finish reviewing the mission, and Close">
 
 ## Experimental: shared turns
 
