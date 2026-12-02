@@ -13,7 +13,7 @@
 //---------------------------------------------------------------------------------------
 class CoopNarrativeMgr extends UINarrativeMgr;
 
-var XComNarrativeMoment Announced;    // the moment whose announcement went out: its movie starts at the next call
+var XComNarrativeMoment Announced;    // the moment whose announcement went out; cleared as its movie starts (a movie the end of a conversation starts shows it set)
 var int HeldSince;                    // clock seconds when the hold for the mission's guests began; 0 = none, -1 = over
 var bool bAnnounceDue;                // StartAnnounced is calling BeginConversation: the movie starts now
 
@@ -46,7 +46,9 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'BeginConversation', self);
 		return;
 	}
-	if (Announced != Moment && class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_CUTSCENE))
+	// a history send announced during the lead replaced the movie's phase: the movie is announced again
+	if (class'CoopHeartbeat'.default.MyPhase != class'CoopHeartbeat'.const.PHASE_CUTSCENE
+		&& class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_CUTSCENE))
 	{
 		Announced = Moment;
 		`log("narrative: movie" @ Moment.strBink @ "starts in" @ class'CoopHeartbeat'.const.ANNOUNCE_LEAD @ "s",, 'CoopHeartbeat');
@@ -59,7 +61,6 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 	if (IsTimerActive('BeginConversation', self))
 	{
 		// the engine tries again in a moment (the movie's audio is loading): the retry is this movie, announced already
-		Announced = Moment;
 		return;
 	}
 	// the movie is over; a next movie the conversation's end started has its own announcement under way
