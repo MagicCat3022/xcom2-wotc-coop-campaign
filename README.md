@@ -186,8 +186,9 @@ folder. Updating the mod replaces this file, so change them again after an updat
 - Steam invites take one friend. A group of three or four joins by address. Steam invites have
   been tested with one Steam account so far.
 - Only the host launches missions and saves.
-- A game that freezes, or a network that drops, is noticed after about three minutes. A game that
-  quits is noticed within seconds.
+- A game that freezes, or a network that drops, is noticed after about 30 seconds. A game that
+  quits is noticed within seconds. A story movie or a map load is no freeze: the other players wait
+  for it.
 - A friend who joins in the middle of a mission can miss their first turn.
 - If two players' games ever drift apart, every friend reloads the host's campaign. An open
   screen on their side closes.
