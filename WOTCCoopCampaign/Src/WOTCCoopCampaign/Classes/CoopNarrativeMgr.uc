@@ -54,7 +54,14 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		return;
 	}
 	Announced = none;
+	ClearTimer('BeginConversation', self);    // a timer of ours must not look like the engine's retry below
 	super.BeginConversation(bMuffleVOOnly);
+	if (IsTimerActive('BeginConversation', self))
+	{
+		// the engine tries again in a moment (the movie's audio is loading): the retry is this movie, announced already
+		Announced = Moment;
+		return;
+	}
 	// the movie is over; a next movie the conversation's end started has its own announcement under way
 	if (Announced == none)
 	{
