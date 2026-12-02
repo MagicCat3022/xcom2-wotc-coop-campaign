@@ -231,4 +231,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_StaleLoadingIgnored')
 	Tests.Add(class'CoopTest_StaleWatchingIgnored')
 	Tests.Add(class'CoopTest_SharedStaleCommandsIgnored')
+	Tests.Add(class'CoopTest_DebriefHostWaitEnds')
+	Tests.Add(class'CoopTest_DebriefUnreadReload')
+	Tests.Add(class'CoopTest_DebriefUnreadForgotten')
+	Tests.Add(class'CoopTest_ReturnScreenResult')
 }

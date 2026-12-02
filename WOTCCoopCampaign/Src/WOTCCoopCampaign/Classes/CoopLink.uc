@@ -278,7 +278,7 @@ static function HostCloseForReturn()
 	{
 		default.HostPort = default.DefaultPort;
 	}
-	class'CoopMissionReport'.static.SendReturning();    // the guests' return screen (CoopMissionLoading) and their soldiers' news
+	class'CoopMissionReport'.static.SendReturning();    // the mission's result, for the guests' return screen (CoopMissionLoading)
 	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
 	class'CoopRole'.default.ConnectionSlots.Length = 0;
 	`XCOMNETMANAGER.Disconnect();
@@ -398,6 +398,10 @@ static function HostSendMissionOnce()
 
 static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 {
+	if (Host != default.GuestHost || Port != default.GuestPort || bSteam != default.bGuestSteam)
+	{
+		class'CoopDebrief'.static.Forget();    // another host's campaign: no summary of the last one
+	}
 	default.GuestHost = Host;
 	default.GuestPort = Port;
 	default.bGuestSteam = bSteam;
@@ -427,6 +431,7 @@ static function GuestStop(string Why)
 	default.bForcePending = false;
 	default.JoinedAt = 0;
 	default.GuestHost = "";    // first: the connection's close below starts no reconnect (GuestLostHost)
+	class'CoopDebrief'.static.Forget();
 	class'CoopMissionLoading'.static.End(Why);
 	if (`XCOMNETMANAGER.HasClientConnection())
 	{
@@ -651,6 +656,20 @@ static function GuestStopTrying()
 	default.bJoinRetry = false;
 }
 
+// The host did not come back within ReconnectSeconds: this guest's session with it is over, and so is the mission
+// summary it had not closed (GuestStop, CoopDebrief.Forget). The deadline holds with an attempt under way too: an
+// attempt at a host that does not answer stays open for the engine's InitialConnectTimeout (360 s), and connects if the
+// host comes back meanwhile (run q7xf2h67 gave up 739 s after the drop with ReconnectSeconds 600).
+static function GuestGaveUp()
+{
+	`log("guest: gave up reconnecting to" @ default.GuestHost @ "after" @ int(default.ReconnectSeconds) @ "s"
+		$ (`XCOMNETMANAGER.HasClientConnection() ? "; the attempt under way closes" : ""),, 'CoopLink');
+	default.bReconnecting = false;
+	class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
+		$ ". Join again when the host is back.");
+	GuestStop("gave up reconnecting");
+}
+
 // ---------------------------------------------------------------- timer (CoopLinkTimer, every second)
 
 static function Tick()
@@ -672,6 +691,7 @@ static function Tick()
 	if (class'CoopRole'.static.CoopActive())
 	{
 		class'CoopHUDScreen'.static.Ensure();
+		class'CoopDebrief'.static.Tick();
 	}
 	class'CoopMissionLoading'.static.CheckLoadOverdue();
 	class'CoopModCheck'.static.SendHeldAnswer();
@@ -761,15 +781,7 @@ static function Tick()
 	}
 	if (default.bReconnecting && ReconnectLeft() < 0)
 	{
-		// the deadline holds with an attempt under way too: an attempt at a host that does not answer stays open for the
-		// engine's InitialConnectTimeout (360 s), and connects if the host comes back meanwhile (run q7xf2h67 gave up
-		// 739 s after the drop with ReconnectSeconds 600)
-		`log("guest: gave up reconnecting to" @ default.GuestHost @ "after" @ int(default.ReconnectSeconds) @ "s"
-			$ (`XCOMNETMANAGER.HasClientConnection() ? "; the attempt under way closes" : ""),, 'CoopLink');
-		default.bReconnecting = false;
-		class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
-			$ ". Join again when the host is back.");
-		GuestStop("gave up reconnecting");
+		GuestGaveUp();
 	}
 	else if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection()
 		&& int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)

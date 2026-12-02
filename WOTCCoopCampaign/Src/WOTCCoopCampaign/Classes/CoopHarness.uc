@@ -357,11 +357,19 @@ function PollWait()
 	}
 	else if (WaitKind == 'PostMission')
 	{
-		// the game's post-mission sequence ends with ExitPostMissionSequence, which clears the HQ's mission
-		bMet = XComHeadquartersGame(WorldInfo.Game) != none && `XCOMHQ.MissionRef.ObjectID == 0;
-		if (!bMet)
+		// the game's post-mission sequence ends with ExitPostMissionSequence, which clears the HQ's mission.
+		// WaitArg 1: until the after-action report takes input; AfterAction leaves it open.
+		if (WaitArg == 1)
 		{
-			class'CoopExperiments'.static.EnsureSpawned(self).AfterAction();
+			bMet = class'CoopExperiments'.static.EnsureSpawned(self).AfterAction(true);
+		}
+		else
+		{
+			bMet = XComHeadquartersGame(WorldInfo.Game) != none && `XCOMHQ.MissionRef.ObjectID == 0;
+			if (!bMet)
+			{
+				class'CoopExperiments'.static.EnsureSpawned(self).AfterAction();
+			}
 		}
 	}
 	else if (WaitKind == 'Save')
@@ -391,6 +399,14 @@ function PollWait()
 	else if (WaitKind == 'Line')
 	{
 		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) != INDEX_NONE;
+	}
+	else if (WaitKind == 'LineGone')
+	{
+		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) == INDEX_NONE;
+	}
+	else if (WaitKind == 'Activity')
+	{
+		bMet = InStr(Locs(class'CoopActivity'.static.TextOf(WaitArg)), Locs(WaitText)) != INDEX_NONE;
 	}
 	else if (WaitKind == 'Loading')
 	{
@@ -653,17 +669,18 @@ function RunHarnessCommand(string Cmd)
 		StartWait('MapChange', 0);
 		WaitLeft = 900.0f;
 	}
-	else if (Cmd ~= "waitpostmission")
+	else if (Cmd ~= "waitpostmission" || Cmd ~= "waitpostmission UIAfterAction")
 	{
 		// after the mission ended: click through its end (summary, drop-ship, after action, loot, recaps; one
-		// stage a second) until the post-mission sequence on the Avenger is over. Off the Avenger it is never
-		// met, and this step runs again on the next map.
+		// stage a second) until the post-mission sequence on the Avenger is over, or with "UIAfterAction" until
+		// the after-action report takes input (its soldiers logged: CoopExperiments.LogAfterAction). Off the
+		// Avenger it is never met, and this step runs again on the next map.
 		if (XComHeadquartersGame(WorldInfo.Game) == none)
 		{
 			NextStep--;
 			default.NextStep = NextStep;
 		}
-		StartWait('PostMission', 0);
+		StartWait('PostMission', Cmd ~= "waitpostmission" ? 0 : 1);
 		WaitLeft = 900.0f;
 	}
 	else if (Cmd ~= "waitprompt")
@@ -793,6 +810,20 @@ function RunHarnessCommand(string Cmd)
 		// the status line (CoopStatusLine) contains this text (any case)
 		WaitText = Mid(Cmd, 9);
 		StartWait('Line', 0);
+	}
+	else if (Left(Cmd, 13) ~= "waitlinegone ")
+	{
+		// the status line (CoopStatusLine) no longer contains this text (any case)
+		WaitText = Mid(Cmd, 13);
+		StartWait('LineGone', 0);
+	}
+	else if (Left(Cmd, 13) ~= "waitactivity ")
+	{
+		// "@waitactivity SLOT TEXT": what that player does on the Avenger (CoopActivity.TextOf) contains this text
+		// (any case)
+		WaitText = Mid(Cmd, 13);
+		WaitText = Mid(WaitText, InStr(WaitText, " ") + 1);
+		StartWait('Activity', int(Mid(Cmd, 13)));
 	}
 	else if (Left(Cmd, 12) ~= "waitloading ")
 	{

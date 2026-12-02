@@ -1,8 +1,9 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTacticalSteps.uc
 //  PURPOSE: Harness commands for mission turns that leave a unit's usual group (tests/test_tactical.py): the
-//           Skirmisher's interrupt step, and what a unit carries (effects, group). Harm and kills for the mission's
-//           report (tests/test_exit.py). Unit specs as in CoopContentTests. Result lines use the 'CoopTacSteps' tag.
+//           Skirmisher's interrupt step, and what a unit carries (effects, group). Harm, kills and captures for the
+//           mission summary (tests/test_debrief.py). Unit specs as in CoopContentTests. Result lines use the
+//           'CoopTacSteps' tag.
 //---------------------------------------------------------------------------------------
 class CoopTacticalSteps extends Actor;
 
@@ -82,23 +83,30 @@ static function bool Run(string Cmd)
 		// "@unitsnow": every XCom unit on the map as this machine has it now: owner, tile, health, action points
 		LogUnitsNow();
 	}
-	else if (Left(Cmd, 7) ~= "damage " || Left(Cmd, 9) ~= "addkills ")
+	else if (Left(Cmd, 7) ~= "damage ")
 	{
-		// "@damage SPEC N": N damage to that unit, as the DamageUnit cheat does. "@addkills SPEC N": N more kills on
-		// that soldier's record; "rankup=true": it has the kills for the next rank (CoopMissionReport.EarnsPromotion)
-		Args = SplitString(Mid(Cmd, InStr(Cmd, " ") + 1), " ", true);
+		// "@damage SPEC N": N damage to that unit, as the DamageUnit cheat does
+		Args = SplitString(Mid(Cmd, 7), " ", true);
 		if (Args.Length < 2)
 		{
-			`log("damage, addkills: need SPEC N",, 'CoopTacSteps');
-		}
-		else if (Left(Cmd, 7) ~= "damage ")
-		{
-			Damage(Args[0], int(Args[1]));
+			`log("damage: needs SPEC N",, 'CoopTacSteps');
 		}
 		else
 		{
-			AddKills(Args[0], int(Args[1]));
+			Damage(Args[0], int(Args[1]));
 		}
+	}
+	else if (Left(Cmd, 5) ~= "kill ")
+	{
+		// "@kill SPEC [BY]": that unit dies, with no bleeding out; BY (a unit spec) gets the kill on its record
+		Args = SplitString(Mid(Cmd, 5), " ", true);
+		Kill(Args[0], Args.Length > 1 ? Args[1] : "");
+	}
+	else if (Left(Cmd, 8) ~= "capture ")
+	{
+		// "@capture SPEC": that soldier is captured, as the mission's capture of the squad left on the map does
+		// (SeqAct_CaptureRemainingXCom)
+		Capture(Mid(Cmd, 8));
 	}
 	else
 	{
@@ -133,7 +141,47 @@ static function Damage(string Spec, int Amount)
 		@ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead()),, 'CoopTacSteps');
 }
 
-static function AddKills(string Spec, int Kills)
+// The unit takes damage for its health and shields from BySpec's unit (none: from nobody), with no bleeding out: the
+// death credits the killer as a shot's would (XComGameState_Unit.OnUnitDied: KilledUnits, the kill's XP event)
+static function Kill(string Spec, string BySpec)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit, Killer;
+	local X2Effect_ApplyWeaponDamage DamageEffect;
+	local EffectAppliedData ApplyData;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (BySpec != "")
+	{
+		Killer = class'CoopContentTests'.static.FindUnit(BySpec);
+	}
+	if (Unit == none || (BySpec != "" && Killer == none))
+	{
+		`log("kill: no unit" @ (Unit == none ? Spec : BySpec),, 'CoopTacSteps');
+		return;
+	}
+	NewGameState = `XCOMHISTORY.CreateNewGameState(true, class'XComGameStateContext_AreaDamage'.static.CreateXComGameStateContext());
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	DamageEffect = new class'X2Effect_ApplyWeaponDamage';
+	ApplyData.AbilityResultContext.HitResult = eHit_Success;
+	ApplyData.TargetStateObjectRef = Unit.GetReference();
+	if (Killer != none)
+	{
+		ApplyData.SourceStateObjectRef = Killer.GetReference();
+	}
+	Unit.TakeEffectDamage(DamageEffect, int(Unit.GetCurrentStat(eStat_HP) + Unit.GetCurrentStat(eStat_ShieldHP)) + 1, 0, 0,
+		ApplyData, NewGameState, false, false, true);
+	`TACTICALRULES.SubmitGameState(NewGameState);
+	if (Killer != none)
+	{
+		Killer = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Killer.ObjectID));
+	}
+	`log("kill unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
+		@ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead()) @ "by=" $ (Killer == none ? 0 : Killer.ObjectID)
+		@ "kills=" $ (Killer == none ? 0 : Killer.GetNumKills()),, 'CoopTacSteps');
+}
+
+static function Capture(string Spec)
 {
 	local XComGameState NewGameState;
 	local XComGameState_Unit Unit;
@@ -141,16 +189,14 @@ static function AddKills(string Spec, int Kills)
 	Unit = class'CoopContentTests'.static.FindUnit(Spec);
 	if (Unit == none)
 	{
-		`log("addkills: no unit" @ Spec,, 'CoopTacSteps');
+		`log("capture: no unit" @ Spec,, 'CoopTacSteps');
 		return;
 	}
-	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: add kills");
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: capture");
 	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
-	Unit.KillCount += Kills;
+	Unit.bCaptured = true;
 	`TACTICALRULES.SubmitGameState(NewGameState);
-	`log("addkills unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "kills=" $ int(Unit.KillCount)
-		@ "rankedup=" $ class'CoopHarness'.static.BoolStr(Unit.bRankedUp)
-		@ "rankup=" $ class'CoopHarness'.static.BoolStr(class'CoopMissionReport'.static.EarnsPromotion(Unit)),, 'CoopTacSteps');
+	`log("capture unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit),, 'CoopTacSteps');
 }
 
 static function LogUnitsNow()

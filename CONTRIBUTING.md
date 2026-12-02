@@ -137,11 +137,19 @@ Windows x64.
 - **Stuck loading screens:** the launch and return screens show **Stop waiting** after 2
   minutes. A guest whose game lacks the mission map (a DLC or mod map) sees why, with **Stop
   waiting**, about 3 s after its load starts (`CoopMissionLoading.CheckTrip`).
-- **Mission report for guests** (`CoopMissionReport`): the guest's return screen shows the
-  result (successful, failed, aborted) and one line per soldier of that guest with news:
-  promoted, wounded, killed or captured. A guest never sees the game's after-action screen.
+- **Mission summary for guests** (`CoopMissionReport`, `CoopDebrief`, `CoopDebriefScreen`): a
+  guest never sees the game's mission summary or after-action report. Its return screen names
+  the result (successful, failed, aborted). On the Avenger it gets a summary of the whole squad
+  from the host's campaign: each soldier's player, status with the days to heal, promotion,
+  kills in the mission and career kills, and the rewards. Each line reads as the host's
+  after-action report; a captured soldier that the way back killed reads KIA. The kills in the
+  mission are the host's count, sent with the result at the mission's end (the campaign after
+  the return holds nothing of the mission's start); a soldier missing from that count shows a
+  dash. Until the host's post-mission screens end, the summary, and the status line once the
+  guest closes it, say that the guest waits for the host.
 - **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
-  or reconnecting, a large history on its way, a turn hand-over, a save before the next map.
+  or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
+  the host's mission summary.
 - **Mission start and end:** the connection closes while a map loads and reopens when
   everyone is back (`CoopLink`). The host's **Restart Mission** on the pause menu closes it
   the same way: a mission built with a connection open has no aliens
@@ -412,13 +420,11 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
   the host's campaign (a resync).
 - The campaign fingerprint that finds out-of-sync copies covers finished research, not
   research or other projects in progress.
-- The guest's mission report reads XP before the mission's XP is added, so with the full
-  XP system (`bUseFullXpSystem`, off by default) it can miss a promotion. It does not list a
-  soldier that is mind-controlled when a mission is lost as captured.
 - With 3 or 4 players, a slot claim while the slot's live player applies a history of less
-  than about 10 MB can miss that player's roll call answer: such an apply blocks its game
-  for up to about 6 s, and the game does not announce it (`CoopHeartbeat`). The claimant
-  then gets the slot, and the live player joins again as a new player.
+  than about 10 MB or plays a story movie (no load in progress) can miss that player's roll
+  call answer: such an apply blocks its game for up to about 6 s, and the game does not
+  announce it (`CoopHeartbeat`). The claimant then gets the slot, and the live player joins
+  again as a new player.
 
 ## Build
 
@@ -517,7 +523,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
   `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
-  The bot does nothing when its step list is empty (normal play).
+  The bot does nothing when its step list is empty (normal play). A step never runs the console's `set`
+  command: after it, the game refuses to join a co-op game for the rest of its process ("Console commands
+  were used which are disallowed in netplay").
 - The bot logs one `CoopTest: {json}` line per event (ready, step, wait, hist, cutscene, done). A run
   checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
   chain, every expected line, and equal campaign fingerprints at the end. Logs of every run

@@ -590,6 +590,61 @@ static function XComGameState_Unit AddUnit(XComGameState Frame, int Owner)
 	return Unit;
 }
 
+// A rookie of player Owner named "<First> Lee" with 5 HP, of the game's soldier template (a template test: a unit
+// copied into a start state looks its template up by name)
+static function XComGameState_Unit AddSoldier(XComGameState Frame, int Owner, string First)
+{
+	local XComGameState_Unit Unit;
+
+	Unit = XComGameState_Unit(Frame.CreateNewStateObject(class'XComGameState_Unit',
+		class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate('Soldier')));
+	class'CoopOwnership'.static.SetOwner(Unit, Owner);
+	Unit.SetUnitName(First, "Lee", "");
+	Unit.SetBaseMaxStat(eStat_HP, 5);
+	Unit.SetCurrentStat(eStat_HP, 5);
+	return Unit;
+}
+
+// The history index of the newest frame
+static function int LastFrame()
+{
+	return `XCOMHISTORY.GetCurrentHistoryIndex();
+}
+
+// A unit of the frame's, changed in it
+static function XComGameState_Unit ChangeUnit(XComGameState Frame, XComGameState_Unit Unit)
+{
+	return XComGameState_Unit(Frame.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+}
+
+// The mission summary's line for each soldier (CoopDebrief.Read), joined with " / ": "<name> <owner> <status>"
+static function string DebriefRows()
+{
+	local CoopDebrief.CoopDebriefSoldier S;
+	local string Out;
+
+	foreach class'CoopDebrief'.default.Soldiers(S)
+	{
+		Out $= (Out == "" ? "" : " / ") $ S.Name @ S.Owner @ S.Status;
+	}
+	return Out;
+}
+
+// The mission summary's soldier with this first name (CoopDebrief.Read); an empty one when the summary lacks it
+static function CoopDebrief.CoopDebriefSoldier DebriefSoldier(string First)
+{
+	local CoopDebrief.CoopDebriefSoldier S, Missing;
+
+	foreach class'CoopDebrief'.default.Soldiers(S)
+	{
+		if (InStr(S.Name, First @ "Lee") != INDEX_NONE)
+		{
+			return S;
+		}
+	}
+	return Missing;
+}
+
 // The co-op campaign with squad slot 0 the host's and slot 1 the first guest's, and XComHQ with a squad of two empty
 // slots
 static function XComGameState_HeadquartersXCom AddSquadCampaign(XComGameState Frame)
