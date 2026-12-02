@@ -49,9 +49,10 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "dropunit ")
 	{
-		// "@dropunit TEMPLATE TEAM [TILES] [scamper]": a unit of TEAM (alien | lost | resistance) about TILES (default 6)
-		// tiles from the first host soldier, as the DropUnit cheat does. "scamper": its group reveals itself and
-		// scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it never does
+		// "@dropunit TEMPLATE TEAM [TILES] [scamper] [seen]": a unit of TEAM (alien | lost | resistance) about TILES
+		// (default 6) tiles from the first host soldier, as the DropUnit cheat does. "scamper": its group reveals itself
+		// and scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it never does. "seen": on
+		// a tile that soldier sees, TILES tiles out
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
 		{
@@ -59,7 +60,8 @@ static function bool Run(string Cmd)
 		}
 		else
 		{
-			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6, Args.Length > 3 && Args[3] ~= "scamper");
+			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6, Args.Find("scamper") > 2,
+				Args.Find("seen") > 2);
 		}
 	}
 	else if (Left(Cmd, 5) ~= "mark ")
@@ -554,7 +556,7 @@ static function UseAbility(string SourceSpec, name AbilityName, string TargetSpe
 		@ "(" $ TeamStr(Target.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Target) $ ") submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
-static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper)
+static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper, bool bSeen)
 {
 	local XComGameStateHistory History;
 	local XComGameState_BattleData BattleData;
@@ -565,7 +567,8 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	local ETeam Team;
 	local TTile Tile;
 	local vector Position;
-	local int PlayerIndex, TeamIndex, Try;
+	local int PlayerIndex, TeamIndex, Try, Step;
+	local GameRulesCache_VisibilityInfo Info;
 
 	History = `XCOMHISTORY;
 	Team = eTeam_Alien;
@@ -609,19 +612,57 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		`log("dropunit failed: team=" $ TeamSpec @ "index=" $ TeamIndex @ "cheats=" $ (Cheats != none) @ "anchor=" $ (Anchor != none),, 'CoopContent');
 		return;
 	}
-	for (Try = 0; Try < 8 && NewUnit.ObjectID <= 0; Try++)
+	for (Try = 0; Try < (bSeen ? 8 * Tiles : 8) && NewUnit.ObjectID <= 0; Try++)
 	{
 		Tile = Anchor.TileLocation;
-		Tile.X += (Try % 2 == 0) ? Tiles + Try : -(Tiles + Try);
-		Tile.Y += (Try % 4 < 2) ? Try : -Try;
+		if (bSeen)
+		{
+			// the tiles of the ring Tiles out from the anchor, one after another
+			Step = Try % (2 * Tiles) - Tiles;
+			switch (Try / (2 * Tiles))
+			{
+				case 0:
+					Tile.X += Tiles;
+					Tile.Y += Step;
+					break;
+				case 1:
+					Tile.X -= Tiles;
+					Tile.Y -= Step;
+					break;
+				case 2:
+					Tile.Y += Tiles;
+					Tile.X -= Step;
+					break;
+				default:
+					Tile.Y -= Tiles;
+					Tile.X += Step;
+			}
+		}
+		else
+		{
+			Tile.X += (Try % 2 == 0) ? Tiles + Try : -(Tiles + Try);
+			Tile.Y += (Try % 4 < 2) ? Try : -Try;
+		}
 		Position = `XWORLD.GetPositionFromTileCoordinates(Tile);
 		Position = `XWORLD.GetValidSpawnLocation(Position);
+		if (bSeen)
+		{
+			// the spawn location the world gives still lies about Tiles out, and the anchor sees it from its own tile
+			`XWORLD.GetFloorTileForPosition(Position, Tile);
+			if (Max(Abs(Tile.X - Anchor.TileLocation.X), Abs(Tile.Y - Anchor.TileLocation.Y)) < Tiles - 1
+				|| !`XWORLD.CanSeeTileToTile(Anchor.TileLocation, Tile, Info) || !Info.bClearLOS || !Info.bVisibleDefaultToDefault
+				|| Info.DefaultTargetDist > Square(`METERSTOUNITS(Anchor.GetVisibilityRadius())))
+			{
+				continue;
+			}
+		}
 		NewUnit = Cheats.DropUnitAt(Position, Template, TeamIndex, false, bScamper);
 	}
 	Dropped = XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID));
 	`log("dropunit" @ Template @ "team=" $ ((Dropped != none) ? TeamStr(Dropped.GetTeam()) : "none") @ "unit=" $ NewUnit.ObjectID
 		@ "group=" $ ((Dropped != none && Dropped.GetGroupMembership() != none) ? string(Dropped.GetGroupMembership().ObjectID) : "none")
-		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper),, 'CoopContent');
+		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper) @ "seen=" $ class'CoopHarness'.static.BoolStr(bSeen)
+		@ "tile=" $ ((Dropped != none) ? TileStr(Dropped.TileLocation) : "none"),, 'CoopContent');
 }
 
 // Every unit whose control matters: soldiers with an owner, and mind-controlled units.

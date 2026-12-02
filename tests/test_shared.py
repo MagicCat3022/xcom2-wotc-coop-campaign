@@ -112,15 +112,36 @@ def kept_problems(text: str) -> list[str]:
     return []
 
 
+def camera_problems(key: str, text: str) -> list[str]:
+    """Each @cameras step of a copy found no unit's targeting camera left (CoopTacticalRuleset.LogCameras)."""
+    counts = re.findall(r"cameras \(@cameras\)[\s\S]*?targeting cameras: (\d+)", text)
+    return [] if counts and set(counts) == {"0"} else [f"{key}: targeting cameras at each @cameras step: {counts}"]
+
+
+def reveal_problems(logs: dict[str, str], keys: str, count: int) -> list[str]:
+    """Each copy (keys: its log keys) built at least COUNT alien reveals (@actionwatch logs an instance line for each
+    reveal action)."""
+    return [f"{key}: {n} reveal actions, fewer than {count}" for key in keys
+            if (n := logs.get(key, "").count("actionwatch instance X2Action_RevealAIBegin (")) < count]
+
+
+def holder_reveal_problems(text: str) -> list[str]:
+    """On Bob's machine his kept action goes out before the first alien reveal: the reveal comes in his action."""
+    kept = text.find("kept action re-issued:")
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (")
+    return [] if 0 <= kept < reveal else [f"B: the first reveal at offset {reveal}, Bob's kept action at {kept}"]
+
+
 def test_shared_turn(play):
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
     #    6 tiles out goes on overwatch (no token: it is an alien's). Troopers close to the squad leave soldiers with
     #    a line of sight on most maps; at 8 tiles, on Plot_TUN_Subway_Guerilla_01, none had one (run
     #    20261201-202621-test_shared_turn-q06zba1a).
-    # 2. Bob clicks a move of his first soldier next to the second trooper: the gate keeps the click without marking
-    #    the soldier as moving, and the move goes out with the token. The overwatch shot fires on Bob's machine, and
-    #    both copies hold the same units after it (@ustate).
+    # 2. Bob clicks a move of his first soldier to the nearest tile the second trooper sees: the gate keeps the click
+    #    without marking the soldier as moving, and the move goes out with the token. The overwatch shot fires on Bob's
+    #    machine, and both copies hold the same units after it (@ustate). A move next to the trooper left its sight on
+    #    some maps (run 20261201-205708-test_shared_turn-ing1yk2o).
     # 3. Ann moves her last soldier next to the trooper, Bob moves his last.
     # 4. Both look at the last soldier of Bob's and of Ann's that can shoot at an alien: the HUD's targeting shows each
     #    soldier's hit chance, the same on both machines. Each confirms the other player's soldier's shot through the
@@ -148,7 +169,8 @@ def test_shared_turn(play):
            "1|@waitturn 2", "1|@waitshared", "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
-           "1|@clickmove owner:1 newest:AdvTrooperM1", "1|@waitshared", "1|@ustate OverwatchShot alien", "1|@sendfp",
+           "1|@clickmove owner:1 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate OverwatchShot alien",
+           "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
            "1|@lookshot shooter:owner:0 confirm", "1|@waitshared", "1|@sendfp",
@@ -166,8 +188,8 @@ def test_shared_turn(play):
               "shared turn: player 0 returns the token (ready)", "toast shown: Bob moves this soldier", ALL_READY],
         "B": ["commit held: player 1 waits for the token (holder 0): StandardShot", "token returned (ready), grant",
               "toast shown: Ann moves this soldier", "look-only input on at frame", "status line: Shared turn: Ann acts."],
-    }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE],
-               "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+    }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE],
+               "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
        match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true"],
               "B": [r"turn banner: SHARED TURN \(player 0\)",
                     r"clickmove unit=\d+ returned=true kept=true moving=false"]},
@@ -175,6 +197,47 @@ def test_shared_turn(play):
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any"))
+
+
+def test_shared_camera(play):
+    # A shot that the HUD confirms and the gate keeps or refuses leaves no camera behind. The HUD's confirm commits the
+    # targeting and leaves the shooter's targeting camera on the camera stack for the shot's visualization to remove;
+    # one left there outranks the look-at cameras of later visualizations, which then never arrive (the run
+    # 20261201-203343-test_shared_turn-gxi5cegt hung on Bob, who held the token, in a look-at of his shot).
+    # 1. Ann drops a trooper whose group reveals itself when XCOM meets it, 12 tiles out on a tile her first soldier
+    #    sees: the concealed squad sees it, and it is too far to spot the squad. A trooper dropped 4 tiles out
+    #    spots the squad at once and reveals itself in the drop (run 20261201-212940-test_shared_camera-uwajqffd).
+    # 2. Bob confirms the shot of Ann's soldier at the trooper through the HUD: the gate refuses it, and no targeting
+    #    camera stays on Bob's camera stack (@cameras).
+    # 3. Bob's first soldier shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
+    #    squad's concealment breaks and the trooper's group reveals itself; the concealment's look-at camera and the
+    #    reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches.
+    # 4. Ann drops a second such trooper 5 tiles out, where it spots the squad and reveals itself, and shoots it; Bob
+    #    watches the reveal (the run 20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal he watched).
+    #    Both copies show each reveal to its end and hold the same units after it.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
+           "1|@dropunit AdvTrooperM1 alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 5 scamper", "1|@waitshared",
+           "1|@useability shooter:owner:0 StandardShot newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
+           "1|@lookshot shooter:owner:0 confirm", "1|@cameras", "1|@waitshared",
+           "1|@useability owner:1 StandardShot newest:AdvTrooperM1", "1|@waitshared", "1|@cameras", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
+    }, timeout=1200))
+    b = result.logs.get("B", "")
+    result.check({
+        "A": ["shared turn: player 1 returned the token; the host runs the turn again",
+              "commit allowed: player 0 took the free token: StandardShot"],
+        "B": ["kept action re-issued: ability", "token returned (acted), grant"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       also=camera_problems("B", b)
+       + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
+       + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b))
 
 
 def test_shared_solo_launch(play):

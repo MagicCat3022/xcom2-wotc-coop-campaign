@@ -72,9 +72,9 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "clickmove" && Parts.Length > 2)
 	{
-		// "@clickmove SPEC N|TARGET": move that soldier about N tiles, or next to the TARGET unit as @moveto does, as a
-		// click on a tile does in a shared turn (CoopTacticalController.PerformPath), then tell whether the gate kept the
-		// move and the soldier counts as moving
+		// "@clickmove SPEC N|TARGET|seenby:SHOOTER": move that soldier about N tiles, next to the TARGET unit as @moveto
+		// does, or to the nearest tile the SHOOTER unit sees (PathSeenBy), as a click on a tile does in a shared turn
+		// (CoopTacticalController.PerformPath), then tell whether the gate kept the move and the soldier counts as moving
 		ClickMove(Parts[1], Parts[2]);
 	}
 	else if (Parts[0] ~= "cameras")
@@ -130,6 +130,14 @@ static function ClickMove(string Spec, string Where)
 	{
 		class'CoopContentTests'.static.PathOfLength(Unit, Vis, int(Where), Path);
 	}
+	else if (Vis != none && Left(Where, 7) ~= "seenby:")
+	{
+		Target = class'CoopContentTests'.static.FindUnit(Mid(Where, 7));
+		if (Target != none)
+		{
+			PathSeenBy(Unit, Vis, Target, Path);
+		}
+	}
 	else if (Vis != none)
 	{
 		Target = class'CoopContentTests'.static.FindUnit(Where);
@@ -147,6 +155,38 @@ static function ClickMove(string Spec, string Where)
 	`log("clickmove unit=" $ Unit.ObjectID @ "returned=" $ class'CoopHarness'.static.BoolStr(bResult)
 		@ "kept=" $ class'CoopHarness'.static.BoolStr(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == Unit.ObjectID)
 		@ "moving=" $ class'CoopHarness'.static.BoolStr(Vis.m_bIsMoving),, 'CoopShared');
+}
+
+// Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile, within its sight radius
+// and with no peek at either end, as an overwatch shot needs (X2Condition_Visibility.bDisablePeeksOnMovement); empty when
+// Shooter sees none.
+static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Unit Shooter, out array<TTile> Path)
+{
+	local array<TTile> All;
+	local TTile Best, T;
+	local GameRulesCache_VisibilityInfo Info;
+	local int Score, BestScore;
+	local bool bFound;
+
+	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
+	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
+	BestScore = 1000000;
+	foreach All(T)
+	{
+		Score = Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10 + Abs(T.Z - Unit.TileLocation.Z);
+		if (Score == 0 || Score >= BestScore || !`XWORLD.CanSeeTileToTile(Shooter.TileLocation, T, Info) || !Info.bClearLOS
+			|| !Info.bVisibleDefaultToDefault || Info.DefaultTargetDist > Square(`METERSTOUNITS(Shooter.GetVisibilityRadius())))
+		{
+			continue;
+		}
+		Best = T;
+		BestScore = Score;
+		bFound = true;
+	}
+	if (bFound)
+	{
+		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
+	}
 }
 
 function StartWait(name Kind, float Seconds)
