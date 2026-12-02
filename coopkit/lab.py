@@ -8,9 +8,11 @@ itself), so no other run may play meanwhile.
 
 Leases go first come, first served: a waiting lease keeps a ticket in <workspace>\\locks\\queue and takes a pair
 only when no older ticket that could use that pair waits, and only when the machine has the commit memory for its
-copies. One exception fills a pair that would stand idle: while an older lease of 3-4 copies waits for a leased
-pair, a one-pair lease may take the free pair before it, up to BACKFILL_SECONDS after that older lease queued; after that,
-the older lease blocks every younger one until both pairs are free. While <workspace>\\locks\\HOLD exists, no
+copies. Two exceptions fill a pair that would stand idle. While an older lease of 3-4 copies waits for a leased
+pair, a one-pair lease may take the free pair before it, up to BACKFILL_SECONDS after that older lease queued;
+after that, the older lease blocks every younger one until both pairs are free. While both pairs are free but the
+older lease waits for memory, a one-pair lease that fits may start: no run ends to give it the memory, so blocking
+would only stall the lab until the user's own programs free some. While <workspace>\\locks\\HOLD exists, no
 lease starts; the leases already running go on. A hold whose
 reason starts with "legacy:" stops only clients without the memory check (coopkit before 975d532).
 
@@ -279,13 +281,19 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
     if hold is not None and not hold.startswith(LEGACY_HOLD):
         return [], [], f"waiting: the lab is on hold: {hold}"
     # A ticket of 3-4 copies needs both pairs. While a pair is leased it cannot start, so a one-pair ticket may take
-    # the free pair before it; with both pairs free it starts now and keeps its turn. A whole-lab ticket of 1-2
-    # copies reads as a one-pair one and keeps blocking, since older clients read the ticket files and refuse a
-    # field they do not know.
+    # the free pair before it; with both pairs free it starts now and keeps its turn, unless the machine lacks the
+    # memory for it. A whole-lab ticket of 1-2 copies reads as a one-pair one and keeps blocking, since older
+    # clients read the ticket files and refuse a field they do not know.
     leased = any(t is not None and t.alive() for t in (_read(_locks() / f"pair-{i}.json") for i in range(len(PAIRS))))
-    older = [t for t in waiting() if t.id < ticket.id
-             and not (leased and len(options[0]) == 1 and t.count > 2
-                      and time.time() - int(t.id.split("-")[0]) / 1e9 < BACKFILL_SECONDS)]
+
+    def passable(t: Ticket) -> bool:
+        if len(options[0]) != 1 or t.count <= 2:
+            return False
+        if leased:
+            return time.time() - int(t.id.split("-")[0]) / 1e9 < BACKFILL_SECONDS
+        return _memory_wait(t, [0, 1]) != ""
+
+    older = [t for t in waiting() if t.id < ticket.id and not passable(t)]
     why = []
     for pairs in options:
         behind = [(i, t) for i in pairs for t in older if i in t.pairs]

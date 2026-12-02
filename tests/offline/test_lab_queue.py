@@ -8,6 +8,9 @@ import pytest
 from coopkit import lab
 
 
+REAL_MEMORY_WAIT = lab._memory_wait
+
+
 @pytest.fixture
 def queue(tmp_path, monkeypatch):
     monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path))
@@ -54,6 +57,16 @@ def test_a_three_copy_run_queued_over_ten_minutes_ago_keeps_two_copy_runs_behind
 def test_a_three_copy_run_that_could_start_now_keeps_its_turn(queue):
     queue(3, queued_seconds_ago=60)
     assert take(queue(2, queued_seconds_ago=0)) == []
+
+
+def test_a_two_copy_run_starts_while_a_three_copy_run_waits_for_memory_with_both_pairs_free(queue, monkeypatch):
+    # 34.8 GB free: three copies need 3 x 10 + 8 = 38 GB, two need 28 GB (run of ClockAudit, 2026-12-02 10:18)
+    monkeypatch.setattr(lab, "_memory_wait", REAL_MEMORY_WAIT)
+    monkeypatch.setattr(lab, "_free_commit_gb", lambda: 34.8)
+    monkeypatch.setattr(lab, "COPY_COMMIT_GB", 10.0)
+    monkeypatch.setattr(lab, "SPARE_COMMIT_GB", 8.0)
+    queue(3, queued_seconds_ago=11 * 60)
+    assert take(queue(2, queued_seconds_ago=0)) == [0]
 
 
 def test_an_older_two_copy_run_keeps_a_younger_two_copy_run_behind_it(queue):
