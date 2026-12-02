@@ -1,17 +1,22 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopBatonPrompt.uc
 //  PURPOSE: The holder of the baton (control on the Avenger) is asked before a guest gets it: "Hand over control?
-//           Ann asks for control of the Avenger." Yes hands it over (once the holder's own edit screens are
-//           closed), No tells the asker. Forced requests (the host; a guest for its own soldiers) never come here
-//           (CoopSession).
+//           Ann asks for control of the Avenger." A guest's request for one of its own soldiers comes here only while
+//           the handover would break the holder's work (CoopSession.HolderBusy), and says what the guest changes:
+//           "Bob asks for control of the Avenger to change Sgt. Hicks's loadout." A scan the handover stops is named
+//           too. Yes hands control over (once the holder's own edit screens are closed), No tells the asker. The host's
+//           take never comes here (CoopSession).
 //           A request from another player while the prompt is up gets "CoopBatonBusy": that player asks again later.
 //---------------------------------------------------------------------------------------
 class CoopBatonPrompt extends Object config(CoopCampaign);
 
 var config bool bOpen;       // a prompt is up
 var config int AskingSlot;
+var config int AskingKind;   // the request's kind (CoopSession.REQUEST_ASK...), soldier and work (CoopActivity.WorkCode)
+var config int AskingSoldier;
+var config int AskingWork;
 
-static function Ask(int FromSlot)
+static function Ask(int FromSlot, optional int Kind, optional int SoldierID, optional int Work)
 {
 	local TDialogueBoxData Data;
 	local CoopBatonPrompt Prompt;
@@ -27,7 +32,11 @@ static function Ask(int FromSlot)
 	}
 	default.bOpen = true;
 	default.AskingSlot = FromSlot;
-	`log("baton prompt: player" @ FromSlot @ "asks for control",, 'CoopCampaign');
+	default.AskingKind = Kind;
+	default.AskingSoldier = SoldierID;
+	default.AskingWork = Work;
+	`log("baton prompt: player" @ FromSlot @ "asks for control" $ (Kind == class'CoopSession'.const.REQUEST_SOLDIER ? " for soldier " $ SoldierID : "")
+		$ (class'CoopGeoWatch'.static.Scanning() ? " while this Geoscape scans" : ""),, 'CoopCampaign');
 	if (`PRESBASE == none)
 	{
 		Answer(true);
@@ -36,12 +45,30 @@ static function Ask(int FromSlot)
 	Prompt = new class'CoopBatonPrompt';
 	Data.eType = eDialog_Normal;
 	Data.strTitle = "Hand over control?";
-	Data.strText = class'CoopRoster'.static.DisplayName(FromSlot) @ "asks for control of the Avenger.";
+	Data.strText = Text(FromSlot, Kind, SoldierID, Work, class'CoopGeoWatch'.static.Scanning());
 	Data.strAccept = "Hand over control";
 	Data.strCancel = "Keep control";
 	Data.fnCallback = Prompt.OnAnswer;
 	`PRESBASE.UIRaiseDialog(Data);
 	class'CoopHUDScreen'.static.PlayUISound("Play_MenuOpenSmall");
+}
+
+// The prompt's text: who asks, what for, and the scan that stops.
+static function string Text(int FromSlot, int Kind, int SoldierID, int Work, bool bScanning)
+{
+	local string S;
+
+	S = class'CoopRoster'.static.DisplayName(FromSlot) @ "asks for control of the Avenger";
+	if (Kind == class'CoopSession'.const.REQUEST_SOLDIER)
+	{
+		S @= "to change" @ class'CoopActivity'.static.SoldierWork(SoldierID, Work);
+	}
+	S $= ".";
+	if (bScanning)
+	{
+		S @= "Handing it over stops your scan.";
+	}
+	return S;
 }
 
 function OnAnswer(Name eAction)
@@ -75,12 +102,11 @@ static function Answer(bool bYes)
 	}
 	if (class'CoopEditGate'.static.IsEditing())
 	{
-		class'CoopSession'.default.bGrantRequested = true;    // granted when the last edit screen closes
-		class'CoopSession'.default.RequestFromSlot = default.AskingSlot;
-		class'CoopSession'.static.AnswerRequest("CoopBatonDeferred", default.AskingSlot);
+		// granted when the last edit screen closes
+		class'CoopSession'.static.DeferRequest(default.AskingSlot, default.AskingKind, default.AskingSoldier, default.AskingWork);
 		return;
 	}
-	class'CoopSession'.static.GrantBaton(default.AskingSlot);
+	class'CoopSession'.static.GrantBaton(default.AskingSlot, default.AskingKind, default.AskingSoldier, default.AskingWork);
 }
 
 // The harness closes the dialog itself before answering.

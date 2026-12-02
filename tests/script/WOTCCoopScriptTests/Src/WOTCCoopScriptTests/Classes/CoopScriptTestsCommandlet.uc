@@ -190,4 +190,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostMenuKeepsReconnect')
 	Tests.Add(class'CoopTest_HostQuitEndsSession')
 	Tests.Add(class'CoopTest_MenuStatusReconnect')
+	Tests.Add(class'CoopTest_ScanStoppedToast')
+	Tests.Add(class'CoopTest_ScanStoppedPassedOn')
+	Tests.Add(class'CoopTest_SoldierRequestPassedOn')
+	Tests.Add(class'CoopTest_SquadLoadoutOwnOnly')
+	Tests.Add(class'CoopTest_CustomizeOtherRefused')
 }

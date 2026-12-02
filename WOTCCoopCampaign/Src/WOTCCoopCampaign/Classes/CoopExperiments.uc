@@ -199,6 +199,10 @@ function bool Run(string Cmd)
 	{
 		LogSquad();
 	}
+	else if (Cmd ~= "squadshown")
+	{
+		LogSquadShown();
+	}
 	else if (Left(Cmd, 5) ~= "gate ")
 	{
 		class'CoopTacticalController'.default.bGateSelection = int(Mid(Cmd, 5)) != 0;
@@ -440,6 +444,52 @@ function LogSquad()
 			$ "/unitOwner=" $ OwnerOf(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.Squad[i].ObjectID)));
 	}
 	`log("squad" @ Line,, 'CoopExp');
+}
+
+// "@squadshown": for each soldier on the open Squad Select, the utility items its slot shows (each item image, "-" for
+// an empty slot) and the ones the soldier holds in the history
+function LogSquadShown()
+{
+	local UISquadSelect Squad;
+	local UISquadSelect_ListItem Item;
+	local UISquadSelect_UtilityItem Utility;
+	local XComGameState_Unit Unit;
+	local XComGameState_Item Held;
+	local array<XComGameState_Item> Items;
+	local string Shown, Holds;
+	local int i, j;
+
+	Squad = UISquadSelect(`SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect'));
+	if (Squad == none || Squad.m_kSlotList == none)
+	{
+		`log("squad select shows: no Squad Select",, 'CoopExp');
+		return;
+	}
+	for (i = 0; i < Squad.m_kSlotList.ItemCount; i++)
+	{
+		Item = UISquadSelect_ListItem(Squad.m_kSlotList.GetItem(i));
+		Unit = Item != none ? XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Item.GetUnitRef().ObjectID)) : none;
+		if (Unit == none)
+		{
+			continue;
+		}
+		Shown = "";
+		for (j = 0; Item.UtilitySlots != none && j < Item.UtilitySlots.ItemCount; j++)
+		{
+			Utility = UISquadSelect_UtilityItem(Item.UtilitySlots.GetItem(j));
+			if (Utility != none && Utility.SlotType == eInvSlot_Utility)
+			{
+				Shown $= (Shown != "" ? "," : "") $ (Utility.Image.bIsVisible ? Utility.Image.ImagePath : "-");
+			}
+		}
+		Holds = "";
+		Items = class'UIUtilities_Strategy'.static.GetEquippedItemsInSlot(Unit, eInvSlot_Utility);
+		foreach Items(Held)
+		{
+			Holds $= (Holds != "" ? "," : "") $ Held.GetMyTemplate().strImage;
+		}
+		`log("squad select shows unit" @ Unit.ObjectID $ ": utility=[" $ Shown $ "] holds=[" $ Holds $ "]",, 'CoopExp');
+	}
 }
 
 // Create (or update) the campaign's co-op object with the default split for the current max squad size.

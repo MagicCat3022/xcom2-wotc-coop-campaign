@@ -50,6 +50,8 @@ var int GeoTicks;                      // GeoTick calls on this map, for the tes
 var CoopAvengerFeedPanel FeedPanel;
 var CoopTurnBannerPanel TurnBanner;
 var CoopWaitPanel WaitPanel;
+var array<UIButton> SquadButtons;      // the squad panel's loadout buttons, by squad slot (CoopSquadLend)
+var array<int> SquadButtonUnits;       // the soldier of each
 
 static function Ensure()
 {
@@ -447,6 +449,10 @@ static function ScreensChanged(UIScreen Screen)
 		{
 			HUD.FeedPanel.SetVisible(PanelScreen(HUD.Movie.Pres.ScreenStack) != none);
 		}
+		if (XComHeadquartersGame(HUD.WorldInfo.Game) != none)
+		{
+			HUD.ShowSquadView();
+		}
 	}
 	foreach Screen.AllActors(class'CoopBatonPanel', Baton)
 	{
@@ -507,23 +513,43 @@ simulated function OnPlayersClicked(UIButton Button)
 	ShowPlayers(Shown != "");
 }
 
-// A guest on the Avenger while the host picks the squad (CoopSquadView): the mission and the squad so far.
+// A guest on the Avenger while the host picks the squad (CoopSquadView): the mission and the squad so far, over the
+// screens the other panels show over. Each of the guest's own soldiers in the squad has a button that opens its loadout
+// (CoopSquadLend), except on the Geoscape and while this player follows another.
 simulated function ShowSquadView()
 {
 	local array<string> Parts;
-	local string S;
-	local int i;
+	local array<int> Own;
+	local UIScreen Top;
+	local UIButton Button;
+	local string S, Key;
+	local int i, Lines, Buttons;
 
 	S = "";
-	if (class'CoopRoster'.static.GuestSide())
+	Buttons = 0;
+	Top = PanelScreen(Movie.Pres.ScreenStack);
+	if (class'CoopRoster'.static.GuestSide() && Top != none)
 	{
 		S = class'CoopSquadView'.static.Current();
 	}
-	if (S == SquadShown)
+	if (S != "" && !Top.IsA('UIStrategyMap') && !class'CoopFollow'.static.IsFollowing())
+	{
+		Own = class'CoopSquadLend'.static.OwnSquadSoldiers();
+	}
+	Key = S;
+	for (i = 0; i < Own.Length; i++)
+	{
+		Key $= "#" $ Own[i];
+	}
+	if (Key == SquadShown)
 	{
 		return;
 	}
-	SquadShown = S;
+	SquadShown = Key;
+	foreach SquadButtons(Button)
+	{
+		Button.Hide();
+	}
 	if (S == "")
 	{
 		SquadBG.Hide();
@@ -531,17 +557,64 @@ simulated function ShowSquadView()
 		return;
 	}
 	ParseStringIntoArray(S, Parts, "|", false);
+	Lines = Parts.Length - 1;
 	S = "<font size='16' color='#9ACBCB'><b>" $ Caps(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
 		$ " IS PICKING THE SQUAD</b></font><br/><font size='20' color='#FFFFFF'><b>" $ Parts[0] $ "</b></font>";
 	for (i = 1; i < Parts.Length; i++)
 	{
 		S $= "<br/><font size='18' color='#E0E0E0'>" $ Parts[i] $ "</font>";
 	}
+	for (i = 0; i < Own.Length; i++)
+	{
+		if (Own[i] <= 0)
+		{
+			continue;
+		}
+		Button = SquadButton(i);
+		Button.SetText("Change" @ class'CoopActivity'.static.SoldierWork(Own[i], class'CoopActivity'.const.WORK_LOADOUT));
+		Button.SetPosition(54, 250 + 66 + Lines * 25 + Buttons * 38);
+		Button.Show();
+		SquadButtonUnits[i] = Own[i];
+		Buttons++;
+	}
 	SquadText.SetHTMLText(S);
-	SquadBG.SetHeight(66 + (Parts.Length - 1) * 25);
+	SquadBG.SetHeight(66 + Lines * 25 + (Buttons > 0 ? Buttons * 38 + 8 : 0));
 	SquadBG.Show();
 	SquadText.Show();
-	`log("squad view shown:" @ Repl(SquadShown, "|", " / "),, 'CoopHUD');
+	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Buttons,, 'CoopHUD');
+}
+
+// The loadout button of squad slot i (the harness clicks it by name: "@clickui CoopSquadLoadout3" for slot 3).
+simulated function UIButton SquadButton(int i)
+{
+	if (i >= SquadButtons.Length)
+	{
+		SquadButtons.Length = i + 1;
+		SquadButtonUnits.Length = i + 1;
+	}
+	if (SquadButtons[i] == none)
+	{
+		SquadButtons[i] = Spawn(class'UIButton', self);
+		SquadButtons[i].InitButton(name("CoopSquadLoadout" $ (i + 1)), "", OnSquadLoadoutClicked);
+	}
+	return SquadButtons[i];
+}
+
+// A guest's loadout of its own soldier, as Squad Select's loadout button opens it on the host. Its screen asks for
+// control (CoopEditGate), which the host in Squad Select lends (CoopSquadLend).
+simulated function OnSquadLoadoutClicked(UIButton Button)
+{
+	local StateObjectReference UnitRef;
+	local int i;
+
+	i = SquadButtons.Find(Button);
+	if (i == INDEX_NONE || SquadButtonUnits[i] <= 0 || `HQPRES == none)
+	{
+		return;
+	}
+	UnitRef.ObjectID = SquadButtonUnits[i];
+	`log("squad view: loadout of soldier" @ UnitRef.ObjectID @ "opened",, 'CoopHUD');
+	`HQPRES.UIArmory_Loadout(UnitRef);
 }
 
 // The wait box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.

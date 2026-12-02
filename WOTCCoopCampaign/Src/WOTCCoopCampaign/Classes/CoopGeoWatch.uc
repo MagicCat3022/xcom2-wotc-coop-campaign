@@ -56,17 +56,72 @@ static function HoldClock()
 	}
 }
 
-// CoopSession.GrantBaton: a scan on this Geoscape stops, as the Scan button stops it, so the site's scan pauses in
-// the history. The next holder's clock does not scan.
-static function StopScan()
+// True while this Geoscape scans: its clock runs at the scan's speed.
+static function bool Scanning()
 {
-	if (`HQGAME == none || !GeoscapeOpen() || `GAME.GetGeoscape() == none || !`GAME.GetGeoscape().IsScanning()
-		|| `HQPRES.StrategyMap2D == none)
+	return `HQGAME != none && GeoscapeOpen() && `GAME.GetGeoscape() != none && `GAME.GetGeoscape().IsScanning();
+}
+
+// CoopSession.GrantBaton and HostTookBaton: a scan on this Geoscape stops, as the Scan button stops it, so the site's scan
+// pauses in the history. The next holder's clock does not scan. True when a scan stopped.
+static function bool StopScan()
+{
+	if (!Scanning() || `HQPRES.StrategyMap2D == none)
 	{
-		return;
+		return false;
 	}
 	`log("geoscape: control leaves while scanning, scan stopped",, 'CoopGeo');
 	`HQPRES.StrategyMap2D.ToggleScan();
+	return true;
+}
+
+// The scan here stopped because control goes to player ToSlot, whose request was of Kind (CoopSession.REQUEST_ASK...)
+// for SoldierID and Work: a toast here says why, and "CoopScanStopped" (giver, receiver, kind, soldier, work) gives the
+// receiver its toast. The host passes a guest's on to another guest.
+static function ScanStopped(int ToSlot, int Kind, int SoldierID, int Work)
+{
+	local array<byte> Params;
+
+	class'CoopRoster'.static.Toast(ScanText(true, ToSlot, Kind, SoldierID, Work));
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(SoldierID, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Work, Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopScanStopped", Params);
+}
+
+// The toast of the player whose scan stopped (bGiver) or of the player who gets control; Other: the other player.
+static function string ScanText(bool bGiver, int Other, int Kind, int SoldierID, int Work)
+{
+	local string S;
+
+	if (bGiver)
+	{
+		S = "Your scan stopped:" @ class'CoopRoster'.static.DisplayName(Other)
+			@ (Kind == class'CoopSession'.const.REQUEST_TAKE ? "took control" : "has control");
+	}
+	else
+	{
+		S = class'CoopRoster'.static.DisplayName(Other) $ "'s scan stopped:"
+			@ (Kind == class'CoopSession'.const.REQUEST_TAKE ? "you took control" : "you have control");
+	}
+	if (Kind == class'CoopSession'.const.REQUEST_SOLDIER)
+	{
+		S @= "for" @ class'CoopActivity'.static.SoldierWork(SoldierID, Work);
+	}
+	return S;
+}
+
+// While the host picks the squad the Geoscape's clock stays paused for everyone: on the host Squad Select is open, and a
+// guest sees the squad (CoopSquadView). Control lent for a soldier in the squad (CoopSquadLend) does not run it.
+static function bool SquadPicked()
+{
+	if (class'CoopRole'.static.IsHost())
+	{
+		return `HQPRES != none && `HQPRES.ScreenStack != none && `HQPRES.ScreenStack.GetFirstInstanceOf(class'UISquadSelect') != none;
+	}
+	return class'CoopSquadView'.static.Current() != "";
 }
 
 // CoopLink.Tick, every second: the holder of the baton on its Geoscape sends its clock.
@@ -114,7 +169,7 @@ static function GuestTick()
 		default.bWatching = bWatch;
 		`log("geoscape:" @ (bWatch ? "watching the Geoscape of the player in control" : "not watching"),, 'CoopGeo');
 		if (!bWatch && class'CoopSession'.default.bHasBaton && `HQGAME != none && GeoscapeOpen() && `GAME.GetGeoscape() != none
-			&& `GAME.GetGeoscape().m_fTimeScale == 0)
+			&& `GAME.GetGeoscape().m_fTimeScale == 0 && !SquadPicked())
 		{
 			`GAME.GetGeoscape().Resume();    // control arrived while watching: our clock runs again
 		}
@@ -146,8 +201,29 @@ static function GuestTick()
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
+	local array<byte> Received;
 	local float NewTime;
+	local int Giver, Receiver, Kind, SoldierID, Work;
 
+	if (Command == "CoopScanStopped")
+	{
+		Received = RawParams;
+		Giver = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Receiver = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Kind = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		SoldierID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Work = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (Receiver == class'CoopRoster'.static.MySlot())
+		{
+			`log("geoscape: player" @ Giver $ "'s scan stopped as control comes here",, 'CoopGeo');
+			class'CoopRoster'.static.Toast(ScanText(false, Giver, Kind, SoldierID, Work));
+		}
+		else if (class'CoopRole'.static.IsHost())
+		{
+			`XCOMNETMANAGER.SendRemoteCommand(Command, Received);    // a guest's scan, control to another guest
+		}
+		return;
+	}
 	if (Command != "CoopGeoTime")
 	{
 		return;
