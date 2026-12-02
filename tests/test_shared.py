@@ -209,7 +209,7 @@ def test_shared_camera(play):
     #    spots the squad at once and reveals itself in the drop (run 20261201-212940-test_shared_camera-uwajqffd).
     # 2. Bob confirms the shot of Ann's soldier at the trooper through the HUD: the gate refuses it, and no targeting
     #    camera stays on Bob's camera stack (@cameras).
-    # 3. Bob's first soldier shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
+    # 3. A soldier of Bob's shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
     #    squad's concealment breaks and the trooper's group reveals itself; the concealment's look-at camera and the
     #    reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches.
     # 4. Ann drops a second such trooper 5 tiles out, where it spots the squad and reveals itself, and shoots it; Bob
@@ -225,7 +225,7 @@ def test_shared_camera(play):
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
            "1|@lookshot shooter:owner:0 confirm", "1|@cameras", "1|@waitshared",
-           "1|@useability owner:1 StandardShot newest:AdvTrooperM1", "1|@waitshared", "1|@cameras", "1|@sendfp",
+           "1|@shoot owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
     }, timeout=1200))
     b = result.logs.get("B", "")
