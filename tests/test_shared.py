@@ -204,9 +204,11 @@ def test_shared_camera(play):
     # targeting and leaves the shooter's targeting camera on the camera stack for the shot's visualization to remove;
     # one left there outranks the look-at cameras of later visualizations, which then never arrive (the run
     # 20261201-203343-test_shared_turn-gxi5cegt hung on Bob, who held the token, in a look-at of his shot).
-    # 1. Ann drops a trooper whose group reveals itself when XCOM meets it, 12 tiles out on a tile her first soldier
-    #    sees: the concealed squad sees it, and it is too far to spot the squad. A trooper dropped 4 tiles out
-    #    spots the squad at once and reveals itself in the drop (run 20261201-212940-test_shared_camera-uwajqffd).
+    # 1. Ann drops a trooper whose group reveals itself when XCOM meets it, 12 to 14 tiles out on a tile that a soldier
+    #    of each player sees and can shoot from: the concealed squad sees it, and it is too far to spot the squad. A
+    #    trooper dropped 4 tiles out spots the squad at once and reveals itself in the drop (run
+    #    20261201-212940-test_shared_camera-uwajqffd); one that only Ann's first soldier saw left Bob with no target
+    #    (run 20261201-215151-test_shared_camera-nfd5yai_).
     # 2. Bob confirms the shot of Ann's soldier at the trooper through the HUD: the gate refuses it, and no targeting
     #    camera stays on Bob's camera stack (@cameras).
     # 3. A soldier of Bob's shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
