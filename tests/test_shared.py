@@ -114,8 +114,10 @@ def kept_problems(text: str) -> list[str]:
 
 def test_shared_turn(play):
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
-    # 1. Ann drops a trooper 8 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
-    #    there goes on overwatch (no token: it is an alien's).
+    # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
+    #    6 tiles out goes on overwatch (no token: it is an alien's). Troopers close to the squad leave soldiers with
+    #    a line of sight on most maps; at 8 tiles, on Plot_TUN_Subway_Guerilla_01, none had one (run
+    #    20261201-202621-test_shared_turn-q06zba1a).
     # 2. Bob clicks a move of his first soldier next to the second trooper: the gate keeps the click without marking
     #    the soldier as moving, and the move goes out with the token. The overwatch shot fires on Bob's machine, and
     #    both copies hold the same units after it (@ustate).
@@ -125,14 +127,14 @@ def test_shared_turn(play):
     #    HUD: the gate refuses it with a toast that the other player moves that soldier.
     # 5. Ann asks for the token and keeps it; Bob's shot meanwhile waits for it, and goes off once Ann's token comes
     #    back unused (TokenIdleSeconds). Ann takes the token again; Bob's move meanwhile waits; Ann moves, so Bob's
-    #    move is dropped with a toast, and Bob, who holds the token then, moves again.
+    #    move is dropped with a toast, and Bob, who holds the token then, moves again with a soldier that can move.
     # 6. Ann takes the token and presses End Turn: she gives it back at once, and the turn goes on. Bob does the same,
     #    and the host ends the XCOM turn. Both copies see the second turn begin with the same units and campaign.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared",
-           "1|@dropunit AdvTrooperM1 alien 8", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
-           "1|@dropunit AdvTrooperM1 alien 10", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
+           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 6", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
            "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate OverwatchShot alien",
            "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@sendfp",
