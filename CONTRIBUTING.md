@@ -313,8 +313,10 @@ mid-mission (reinforcements, Avenger defence soldiers, a rescued VIP) join the s
 the next XCOM turn start. An owned soldier stays its owner's. A unit that an ability makes an XCom
 unit (the Templar's Ghost, a hacked robot, a dominated or mind-controlled alien) goes to the owner
 of the ability's user, in a frame of its own on the machine that ran the ability
-(`CoopOwnership.InheritOwners`); this holds in `PerPlayer` too. Any other unit without an owner (a
-VIP) is the host's. A mind-controlled soldier is on the alien team.
+(`CoopOwnership.InheritOwners`); this holds in `PerPlayer` too. A robot keeps its slot when a hack
+ends, so the next hack overwrites the owner of a non-soldier; a soldier freed from mind control
+keeps its owner. Any other unit without an owner (a VIP) is the host's. A mind-controlled soldier
+is on the alien team.
 
 **10. Risks, and what the first version leaves out.**
 

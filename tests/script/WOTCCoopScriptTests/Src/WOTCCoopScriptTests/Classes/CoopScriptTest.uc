@@ -513,6 +513,12 @@ static function XComGameState_Unit ChangeUnit(XComGameState Frame, XComGameState
 	return XComGameState_Unit(Frame.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
 }
 
+// The owner of unit UnitID in the newest frame
+static function int OwnerNow(int UnitID)
+{
+	return class'CoopOwnership'.static.OwnerOf(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(UnitID)));
+}
+
 // The mission summary's line for each soldier (CoopDebrief.Read), joined with " / ": "<name> <owner> <status>"
 static function string DebriefRows()
 {

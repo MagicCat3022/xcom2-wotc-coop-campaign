@@ -43,8 +43,3 @@ function Run()
 	ExpectInt("the controlled alien's owner", OwnerNow(Alien.ObjectID), class'XComGameState_CoopCampaign'.const.SLOT_GUEST);
 	ExpectInt("the VIP's owner", OwnerNow(Vip.ObjectID), class'CoopOwnership'.const.NO_OWNER);
 }
-
-static function int OwnerNow(int UnitID)
-{
-	return class'CoopOwnership'.static.OwnerOf(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(UnitID)));
-}
