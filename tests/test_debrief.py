@@ -25,7 +25,7 @@ PAST_KILLS = 2   # the guest's first soldier's kills before the mission (@pastki
 # the fields both lines carry
 SHARED = ("unit", "name", "status", "days", "promote", "kills", "missions")
 SUMMARY = "CoopDebriefScreen"
-HOST_WAIT = "Waiting for Ann to finish the mission summary."
+HOST_WAIT = "Waiting for Ann to finish reviewing the mission."
 # the host stops at its after-action report; once each guest's summary is up, it clicks through to the Avenger
 AFTER_ACTION_STOP = ["1|@markloaded", "1|@winmission", "1|@waitpostmission UIAfterAction"]
 HOST_END = ["5|@waitpostmission", "2|@dismiss", "1|@sendfp", "1|@histinfo"]
@@ -90,7 +90,7 @@ def test_debrief(play):
                drawn("CoopDebriefClose", SUMMARY, "Close"))),
            "1|@clickui CoopDebriefClose",
            shot("B", "debrief-closed", 2, shows=(WAIT + re.escape(HOST_WAIT),), hides=(summary,)),
-           "1|@waitlinegone mission summary", "1|@waitfp 600", "1|@histinfo"],
+           "1|@waitlinegone reviewing the mission", "1|@waitfp 600", "1|@histinfo"],
     }, normal_graphics=True, timeout=1500))
     seen = soldiers(DEBRIEF, result.logs.get("B", ""))
     want = {  # (owner, status pattern, mission kills, promotion pattern) of each soldier the steps changed
@@ -120,7 +120,7 @@ def test_debrief(play):
 def guest(slot: int) -> list[str]:
     return [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
             "1|@waittactical", "1|@waitstrategy", f"1|@waitscreen {SUMMARY} 300", "5|@clickui CoopDebriefClose",
-            "1|@waitlinegone mission summary", "1|@waitfp 600", "1|@histinfo"]
+            "1|@waitlinegone reviewing the mission", "1|@waitfp 600", "1|@histinfo"]
 
 
 def test_debrief_three(play):
@@ -158,7 +158,7 @@ def test_debrief_reload(play):
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitstrategy", f"1|@waitscreen {SUMMARY} 300",
            "1|@waitmapchange", "1|@waitstrategy", f"1|@waitscreen {SUMMARY} 300", "5|@clickui CoopDebriefClose",
-           "1|@waitlinegone mission summary", "1|@waitfp 600", "1|@histinfo"],
+           "1|@waitlinegone reviewing the mission", "1|@waitfp 600", "1|@histinfo"],
         "C": ["1|@remember 127.0.0.1 {port} 2", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
               "1|@waitfp 600", "1|@histinfo"],
     }, start_after={"C": ("B", "debrief: summary up with")}, timeout=1800))

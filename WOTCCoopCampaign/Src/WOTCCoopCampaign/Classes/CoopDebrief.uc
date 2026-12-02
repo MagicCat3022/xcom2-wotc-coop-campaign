@@ -305,7 +305,7 @@ static function string WaitText()
 	return HostWait();
 }
 
-// "Waiting for Ann to finish the mission summary." while the host is in its post-mission screens after the summary's
+// "Waiting for Ann to finish reviewing the mission." while the host is in its post-mission screens after the summary's
 // mission. Once the host's XComHQ has no mission, "" for good (logged once): the host's next launch sets one again.
 static function string HostWait()
 {
@@ -321,7 +321,7 @@ static function string HostWait()
 		return "";
 	}
 	return "Waiting for" @ class'CoopChat'.static.Escape(class'CoopRoster'.static.DisplayName(
-		class'XComGameState_CoopCampaign'.const.SLOT_HOST)) @ "to finish the mission summary.";
+		class'XComGameState_CoopCampaign'.const.SLOT_HOST)) @ "to finish reviewing the mission.";
 }
 
 // The status line's (CoopStatusLine): the wait, while the summary is closed (it shows the wait itself)
