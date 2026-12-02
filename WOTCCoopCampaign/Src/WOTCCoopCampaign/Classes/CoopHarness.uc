@@ -999,6 +999,18 @@ function RunHarnessCommand(string Cmd)
 	{
 		LoadScreenPick("");
 	}
+	else if (Cmd ~= "loadscreenpicksaved")
+	{
+		// a click on the entry of the newest file this process saved (@save)
+		if (default.SavedFiles.Length > 0)
+		{
+			LoadScreenPick(default.SavedFiles[default.SavedFiles.Length - 1]);
+		}
+		else
+		{
+			`log("loadscreenpicksaved: this process saved nothing",, 'CoopHarness');
+		}
+	}
 	else if (Left(Cmd, 15) ~= "loadscreenpick ")
 	{
 		// "@loadscreenpick save_Save 12": a click on that file's entry

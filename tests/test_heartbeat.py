@@ -8,6 +8,7 @@ left" and reconnects. A game that announced a map load is waited for up to the l
 """
 import re
 
+from coopkit import fixtures
 from coopkit.runner import Scenario, freeze_times, wall_time
 from tests.test_mission import LAUNCH, SQUAD
 from tests.test_strategy import BATON_RULES, GUEST, HOST
@@ -148,3 +149,36 @@ def test_heartbeat_stale_tactical_commands(play):
               "host: CoopTransfer of player 2 ignored: its connection is not live"],
     }, forbid={"A": ["mission ended on player", "transfer to"]})
 
+
+def test_heartbeat_load_failed(play):
+    # The host picks a save on the pause menu's Load screen and accepts the question about the lost progress: its game
+    # announces the load to the guest. The save is cut in half and fails to read, so the load does not start; the host's
+    # game tells the guest that the load is over (UIScreenListener_CoopPauseMenu.WatchLoad), where the phase would
+    # hold the guest for 300 s. The first play saves a campaign and cuts the save.
+    saved = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@histinfo"]}, timeout=600))
+    folder = fixtures.store(saved, "A", "loadfail", {"missions": 0})
+    save = folder / fixtures.load("loadfail")["file"]
+    data = save.read_bytes()
+    save.write_bytes(data[:len(data) // 2])
+    result = play(Scenario({
+        "A": HOST + ["1|@pausemenu", "1|@pausepick Load Game", "1|@loadscreenpick save_Fixture loadfail", "1|@dialogok",
+                     "3|@dialogok", "3|@dialogok", "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp"],
+        "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
+    }, fixtures={"A": "loadfail"}, timeout=900))
+    result.check({
+        "A": ["pause menu: the load did not start"],
+        "B": ["heartbeat: player 0: a map load", "heartbeat: player 0: a map load is over"],
+    }, forbid={"B": ["heartbeat: no word from the host"]})
+
+
+def test_heartbeat_host_load(play):
+    # The host loads a save from the pause menu while its guest is connected: the guest hears the load announced and
+    # over, and keeps its connection (run jjvfqz91: an in-session load keeps it).
+    result = play(Scenario({
+        "A": HOST + ["1|@save", "1|@pausemenu", "1|@pausepick Load Game", "1|@loadscreenpicksaved", "1|@dialogok",
+                     "10|@histinfo", "1|@sendfp"],
+        "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
+    }, timeout=900))
+    result.check({
+        "B": ["heartbeat: player 0: a map load", "heartbeat: player 0: a map load is over"],
+    }, forbid={"B": ["heartbeat: no word from the host"]})

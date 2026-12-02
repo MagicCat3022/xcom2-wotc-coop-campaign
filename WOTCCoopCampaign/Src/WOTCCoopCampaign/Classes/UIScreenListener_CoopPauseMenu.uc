@@ -12,7 +12,8 @@
 //           QUIT_DELAY.
 //           A load from the menu's Load screen (UILoadGame's "lost progress" question) keeps the connection: the
 //           host's game loads the save while its guests wait. The listener announces the load to them first
-//           (CoopHeartbeat) and holds it for QUIT_DELAY.
+//           (CoopHeartbeat) and holds it for QUIT_DELAY. A load that does not start (the player cancels the version
+//           or DLC question, refuses an out-of-date save, or the save fails to read) ends that phase (WatchLoad).
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopPauseMenu extends UIScreenListener;
 
@@ -102,6 +103,10 @@ function OnLoadAnswer(name Action)
 	if (Action != 'eUIAction_Accept' || !class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING))
 	{
 		LoadScreen.ProgressCheckCallback(Action);
+		if (Action == 'eUIAction_Accept')
+		{
+			LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
+		}
 		return;
 	}
 	LoadScreen.SetTimer(QUIT_DELAY, false, nameof(LoadNow), self);
@@ -109,7 +114,35 @@ function OnLoadAnswer(name Action)
 
 function LoadNow()
 {
-	UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame')).ProgressCheckCallback('eUIAction_Accept');
+	local UILoadGame LoadScreen;
+
+	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	LoadScreen.ProgressCheckCallback('eUIAction_Accept');
+	LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
+}
+
+// The load announced to the partners has not started, or did not finish: the player cancelled the version or DLC
+// question, refused an out-of-date save, or the save failed to read. The phase ends, and the next pick asks again.
+// While the load runs (m_bLoadInProgress) or the screen asks about the save, the watch goes on. A load that succeeds
+// pops this screen.
+function WatchLoad()
+{
+	local UILoadGame LoadScreen;
+
+	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	if (LoadScreen == none || class'CoopHeartbeat'.default.MyPhase != class'CoopHeartbeat'.const.PHASE_LOADING)
+	{
+		return;
+	}
+	if (LoadScreen.m_bLoadInProgress
+		|| (LoadScreen.m_bPlayerHasConfirmedLosingProgress && LoadScreen.Movie.Pres.Get2DMovie().DialogBox.m_arrData.Length > 0))
+	{
+		LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
+		return;
+	}
+	`log("pause menu: the load did not start: telling the partners",, 'CoopRules');
+	LoadScreen.m_bPlayerHasConfirmedLosingProgress = false;
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_LOADING);
 }
 
 defaultproperties

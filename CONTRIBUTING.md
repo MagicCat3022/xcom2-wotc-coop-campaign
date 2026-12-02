@@ -126,7 +126,8 @@ Windows x64.
   others before it blocks: a story
   movie, a guest's map load or its apply of a history of 10 MB or more, and the host's load of
   a save from the pause menu. The others wait for it up to 240 s for a movie, 300 s for a load
-  and 120 s for an apply. Meanwhile the guests' status line says "<host> is watching a
+  and 120 s for an apply. A host load that does not start (the player cancels the question,
+  or the save fails to read) ends its announcement after about 1 s. Meanwhile the guests' status line says "<host> is watching a
   cutscene." or "<host> is loading.", and the host's says "<guest> is watching a cutscene.".
   Back on the Avenger after a mission, the host's next story movie waits up to 20 s for the
   mission's guests to reconnect, so that they are told about it.
