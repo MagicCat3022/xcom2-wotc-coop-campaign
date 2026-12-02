@@ -30,6 +30,7 @@ static function bool Run(string Cmd)
 	if (class'CoopFollowSteps'.static.Run(Cmd)) return true;
 	if (class'CoopFilm'.static.Run(Cmd)) return true;
 	if (class'CoopCoverWatch'.static.Run(Cmd)) return true;
+	if (class'CoopSharedSteps'.static.Run(Cmd)) return true;
 	if (class'CoopPanelWatch'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
@@ -48,9 +49,12 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "dropunit ")
 	{
-		// "@dropunit TEMPLATE TEAM [TILES] [scamper]": a unit of TEAM (alien | lost | resistance) about TILES (default 6)
-		// tiles from the first host soldier, as the DropUnit cheat does. "scamper": its group reveals itself and
-		// scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it never does
+		// "@dropunit TEMPLATE TEAM [TILES] [scamper] [seen|hidden]": a unit of TEAM (alien | lost | resistance) about
+		// TILES (default 6) tiles from the first host soldier, as the DropUnit cheat does. "scamper": its group reveals
+		// itself and scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it never does.
+		// "seen": on a tile TILES to TILES + 2 tiles out that a soldier with a standard shot of each player sees.
+		// "hidden": on a tile TILES to TILES + 2 tiles out with no line of sight to or from an XCom unit in its sight
+		// radius (a unit dropped where it sees XCom reveals its group at once)
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
 		{
@@ -58,13 +62,19 @@ static function bool Run(string Cmd)
 		}
 		else
 		{
-			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6, Args.Length > 3 && Args[3] ~= "scamper");
+			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6, Args.Find("scamper") > 2,
+				Args.Find("seen") > 2, Args.Find("hidden") > 2);
 		}
 	}
 	else if (Left(Cmd, 5) ~= "mark ")
 	{
 		// a fixed line for the runner to find at a point in the step list
 		`log("mark" @ Mid(Cmd, 5),, 'CoopContent');
+	}
+	else if (Left(Cmd, 6) ~= "toast ")
+	{
+		// "@toast TEXT": a toast on this copy's co-op HUD (CoopRoster.Toast), to see the toast's spot in a shot
+		class'CoopRoster'.static.Toast(Mid(Cmd, 6));
 	}
 	else if (Cmd ~= "captured")
 	{
@@ -250,8 +260,9 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 6) ~= "shoot ")
 	{
-		// "@shoot SPEC": the first unit matching SPEC that can take a standard shot fires at the first target the
-		// game offers, through the call the HUD's fire button makes (normal validation and hit roll)
+		// "@shoot SPEC": a unit matching SPEC that can take a standard shot at a unit fires at the first unit the game
+		// offers as a target, through the call the HUD's fire button makes (normal validation and hit roll); when none
+		// has a unit to shoot, the first one that can shoot fires at the first target (an object)
 		Shoot(Mid(Cmd, 6));
 	}
 	else if (Left(Cmd, 7) ~= "ustate ")
@@ -398,6 +409,35 @@ static function XComGameState_Unit FindUnit(string Spec)
 		}
 		return Newest;
 	}
+	// "exposed:SPEC": the first matching unit without concealment. A Reaper keeps its own concealment after the squad's
+	// breaks, and no reaction fire targets a concealed unit (X2Condition_Visibility.bRequireGameplayVisible).
+	if (Left(Spec, 8) ~= "exposed:")
+	{
+		Inner = Mid(Spec, 8);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (UnitMatches(Unit, Inner) && !Unit.IsConcealed())
+			{
+				return Unit;
+			}
+		}
+		return none;
+	}
+	// "shooter:SPEC" / "mover:SPEC": the matching unit with the highest ObjectID that can take a standard shot at a
+	// target now / that can move now
+	if (Left(Spec, 8) ~= "shooter:" || Left(Spec, 6) ~= "mover:")
+	{
+		Inner = Mid(Spec, InStr(Spec, ":") + 1);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (UnitMatches(Unit, Inner) && (Newest == none || Unit.ObjectID > Newest.ObjectID)
+				&& CanUse(Unit, Left(Spec, 6) ~= "mover:" ? 'StandardMove' : 'StandardShot'))
+			{
+				Newest = Unit;
+			}
+		}
+		return Newest;
+	}
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 	{
 		if (UnitMatches(Unit, Spec))
@@ -406,6 +446,29 @@ static function XComGameState_Unit FindUnit(string Spec)
 		}
 	}
 	return none;
+}
+
+// The unit can use that ability now; a standard shot also needs a target.
+static function bool CanUse(XComGameState_Unit Unit, name AbilityName)
+{
+	local GameRulesCache_Unit Cache;
+	local AvailableAction Action;
+	local XComGameState_Ability Ability;
+
+	if (!`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
+	{
+		return false;
+	}
+	foreach Cache.AvailableActions(Action)
+	{
+		Ability = XComGameState_Ability(`XCOMHISTORY.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
+		if (Ability != none && Ability.GetMyTemplateName() == AbilityName && Action.AvailableCode == 'AA_Success'
+			&& (AbilityName != 'StandardShot' || Action.AvailableTargets.Length > 0))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // "@trysel SPEC": can this machine select that unit now (the selection gate plus the game's own rules)?
@@ -427,10 +490,11 @@ static function TrySelect(string Spec)
 
 // "@clicksoldier SPEC": a click on that unit (XComTacticalInput.ClickSoldier). "@cyclesoldier SPEC": Tab's cycling
 // to the next unit (Visualizer_SelectNextUnit) while the mouse is on that unit. The harness cannot move the mouse, so
-// the controller takes the unit as the one under it (CoopTacticalController.HarnessMouseUnit).
+// the controller takes the unit as the one under it (CoopTacticalController.HarnessMouseUnit). The log names the
+// selected unit afterwards and the player who moves it.
 static function MouseOnUnit(string Spec, bool bClick)
 {
-	local XComGameState_Unit Unit;
+	local XComGameState_Unit Unit, Active;
 	local CoopTacticalController TC;
 	local XGUnit Visualizer;
 	local bool bSelected;
@@ -447,8 +511,10 @@ static function MouseOnUnit(string Spec, bool bClick)
 	bSelected = bClick ? XComTacticalInput(TC.PlayerInput).ClickSoldier(IMouseInteractionInterface(Visualizer.GetPawn()))
 		: TC.Visualizer_SelectNextUnit();
 	TC.HarnessMouseUnit = 0;
+	Active = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(TC.ControllingUnit.ObjectID));
 	`log((bClick ? "clicksoldier" : "cyclesoldier") @ Spec @ "unit=" $ Unit.ObjectID @ "input=" $ TC.PlayerInput.GetStateName()
-		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected),, 'CoopContent');
+		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected) @ "active=" $ TC.ControllingUnit.ObjectID
+		@ "player=" $ (Active != none ? class'CoopSharedTurn'.static.ControllerOfUnit(Active) : -1),, 'CoopContent');
 }
 
 static function PlayNarrative(string MomentPath)
@@ -515,7 +581,7 @@ static function UseAbility(string SourceSpec, name AbilityName, string TargetSpe
 		@ "(" $ TeamStr(Target.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Target) $ ") submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
-static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper)
+static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper, bool bSeen, bool bHidden)
 {
 	local XComGameStateHistory History;
 	local XComGameState_BattleData BattleData;
@@ -526,7 +592,11 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	local ETeam Team;
 	local TTile Tile;
 	local vector Position;
-	local int PlayerIndex, TeamIndex, Try;
+	local int PlayerIndex, TeamIndex, Try, Step, Ring, Index;
+	local XComGameState_Unit Unit;
+	local array<int> Players, Seeing;
+	local bool bInSight;
+	local GameRulesCache_VisibilityInfo Info;
 
 	History = `XCOMHISTORY;
 	Team = eTeam_Alien;
@@ -570,19 +640,114 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		`log("dropunit failed: team=" $ TeamSpec @ "index=" $ TeamIndex @ "cheats=" $ (Cheats != none) @ "anchor=" $ (Anchor != none),, 'CoopContent');
 		return;
 	}
-	for (Try = 0; Try < 8 && NewUnit.ObjectID <= 0; Try++)
+	for (Try = 0; Try < ((bSeen || bHidden) ? 24 * Tiles + 24 : 8) && NewUnit.ObjectID <= 0; Try++)
 	{
 		Tile = Anchor.TileLocation;
-		Tile.X += (Try % 2 == 0) ? Tiles + Try : -(Tiles + Try);
-		Tile.Y += (Try % 4 < 2) ? Try : -Try;
+		if (bSeen || bHidden)
+		{
+			// the tiles of the rings Tiles, Tiles + 1 and Tiles + 2 out from the anchor, one after another
+			Ring = Tiles;
+			Index = Try;
+			while (Index >= 8 * Ring)
+			{
+				Index -= 8 * Ring;
+				Ring++;
+			}
+			Step = Index % (2 * Ring) - Ring;
+			switch (Index / (2 * Ring))
+			{
+				case 0:
+					Tile.X += Ring;
+					Tile.Y += Step;
+					break;
+				case 1:
+					Tile.X -= Ring;
+					Tile.Y -= Step;
+					break;
+				case 2:
+					Tile.Y += Ring;
+					Tile.X -= Step;
+					break;
+				default:
+					Tile.Y -= Ring;
+					Tile.X += Step;
+			}
+		}
+		else
+		{
+			Tile.X += (Try % 2 == 0) ? Tiles + Try : -(Tiles + Try);
+			Tile.Y += (Try % 4 < 2) ? Try : -Try;
+		}
 		Position = `XWORLD.GetPositionFromTileCoordinates(Tile);
 		Position = `XWORLD.GetValidSpawnLocation(Position);
+		if (bSeen || bHidden)
+		{
+			// the spawn location the world gives still lies about Ring out
+			`XWORLD.GetFloorTileForPosition(Position, Tile);
+			if (Max(Abs(Tile.X - Anchor.TileLocation.X), Abs(Tile.Y - Anchor.TileLocation.Y)) < Ring - 1)
+			{
+				continue;
+			}
+		}
+		if (bHidden)
+		{
+			bInSight = false;
+			foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
+			{
+				if (bInSight || Unit.GetTeam() != eTeam_XCom || !Unit.IsAlive() || Unit.bRemovedFromPlay)
+				{
+					continue;
+				}
+				`XWORLD.CanSeeTileToTile(Unit.TileLocation, Tile, Info);
+				bInSight = (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
+				if (!bInSight)
+				{
+					`XWORLD.CanSeeTileToTile(Tile, Unit.TileLocation, Info);
+					bInSight = (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
+				}
+			}
+			if (bInSight)
+			{
+				continue;
+			}
+		}
+		if (bSeen)
+		{
+			// each player with a soldier here has one with a standard shot that sees the tile from its own tile, as the
+			// game's sight counts it
+			Players.Length = 0;
+			Seeing.Length = 0;
+			foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
+			{
+				if (!UnitMatches(Unit, "xcom") || class'CoopOwnership'.static.OwnerOf(Unit) < 0)
+				{
+					continue;
+				}
+				if (Players.Find(class'CoopOwnership'.static.OwnerOf(Unit)) == INDEX_NONE)
+				{
+					Players.AddItem(class'CoopOwnership'.static.OwnerOf(Unit));
+				}
+				if (Unit.FindAbility('StandardShot').ObjectID > 0 && `XWORLD.CanSeeTileToTile(Unit.TileLocation, Tile, Info)
+					&& Info.bClearLOS && Info.bVisibleDefaultToDefault
+					&& Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()))
+					&& Seeing.Find(class'CoopOwnership'.static.OwnerOf(Unit)) == INDEX_NONE)
+				{
+					Seeing.AddItem(class'CoopOwnership'.static.OwnerOf(Unit));
+				}
+			}
+			if (Seeing.Length == 0 || Seeing.Length < Players.Length)
+			{
+				continue;
+			}
+		}
 		NewUnit = Cheats.DropUnitAt(Position, Template, TeamIndex, false, bScamper);
 	}
 	Dropped = XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID));
 	`log("dropunit" @ Template @ "team=" $ ((Dropped != none) ? TeamStr(Dropped.GetTeam()) : "none") @ "unit=" $ NewUnit.ObjectID
 		@ "group=" $ ((Dropped != none && Dropped.GetGroupMembership() != none) ? string(Dropped.GetGroupMembership().ObjectID) : "none")
-		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper),, 'CoopContent');
+		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper) @ "seen=" $ class'CoopHarness'.static.BoolStr(bSeen)
+		@ "hidden=" $ class'CoopHarness'.static.BoolStr(bHidden)
+		@ "tile=" $ ((Dropped != none) ? TileStr(Dropped.TileLocation) : "none"),, 'CoopContent');
 }
 
 // Every unit whose control matters: soldiers with an owner, and mind-controlled units.
@@ -789,10 +954,8 @@ static function MoveUnitToward(string Spec, string TargetSpec)
 {
 	local XComGameState_Unit Unit, Target;
 	local XGUnit Vis;
-	local array<TTile> All, Path;
-	local TTile Best, T;
-	local int Score, BestScore, Gap;
-	local bool bFound;
+	local array<TTile> Path;
+	local int Pathable;
 
 	Unit = FindUnit(Spec);
 	Target = FindUnit(TargetSpec);
@@ -802,6 +965,19 @@ static function MoveUnitToward(string Spec, string TargetSpec)
 		`log("moveto failed: unit=" $ Spec $ "/" $ (Unit != none) @ "target=" $ TargetSpec $ "/" $ (Target != none),, 'CoopContent');
 		return;
 	}
+	Pathable = PathNear(Vis, Target, Path);
+	SubmitMove(Unit, Vis, Path, Pathable);
+}
+
+// Path: a path of the unit to the reachable tile nearest Target, at least 2 tiles from it (empty when it can reach none).
+// Returns the count of reachable tiles.
+static function int PathNear(XGUnit Vis, XComGameState_Unit Target, out array<TTile> Path)
+{
+	local array<TTile> All;
+	local TTile Best, T;
+	local int Score, BestScore, Gap;
+	local bool bFound;
+
 	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
 	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
 	BestScore = 1000000;
@@ -820,7 +996,7 @@ static function MoveUnitToward(string Spec, string TargetSpec)
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
 	}
-	SubmitMove(Unit, Vis, Path, All.Length);
+	return All.Length;
 }
 
 static function SubmitMove(XComGameState_Unit Unit, XGUnit Vis, array<TTile> Path, int Pathable)
@@ -844,10 +1020,8 @@ static function MoveUnit(string Spec, int Tiles)
 {
 	local XComGameState_Unit Unit;
 	local XGUnit Vis;
-	local array<TTile> All, Path;
-	local TTile From, Best, T;
-	local int Score, BestScore;
-	local bool bFound;
+	local array<TTile> Path;
+	local int Pathable;
 
 	Unit = FindUnit(Spec);
 	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
@@ -856,6 +1030,19 @@ static function MoveUnit(string Spec, int Tiles)
 		`log("move failed: unit=" $ Spec $ "/" $ (Unit != none) @ "visualizer=" $ (Vis != none),, 'CoopContent');
 		return;
 	}
+	Pathable = PathOfLength(Unit, Vis, Tiles, Path);
+	SubmitMove(Unit, Vis, Path, Pathable);
+}
+
+// Path: a path of the unit to a reachable tile about Tiles tiles away (empty when it can reach none). Returns the count of
+// reachable tiles.
+static function int PathOfLength(XComGameState_Unit Unit, XGUnit Vis, int Tiles, out array<TTile> Path)
+{
+	local array<TTile> All;
+	local TTile From, Best, T;
+	local int Score, BestScore;
+	local bool bFound;
+
 	From = Unit.TileLocation;
 	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
 	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
@@ -874,7 +1061,7 @@ static function MoveUnit(string Spec, int Tiles)
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
 	}
-	SubmitMove(Unit, Vis, Path, All.Length);
+	return All.Length;
 }
 
 static function Shoot(string Spec)
@@ -886,33 +1073,53 @@ static function Shoot(string Spec)
 	local AvailableAction Action;
 	local string Seen;
 	local bool bSubmitted;
+	local int Pass, i, Index;
 
 	History = `XCOMHISTORY;
-	foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
+	for (Pass = 0; Pass < 2; Pass++)
 	{
-		if (!UnitMatches(Unit, Spec) || !`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
+		foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
 		{
-			continue;
-		}
-		foreach Cache.AvailableActions(Action)
-		{
-			Ability = XComGameState_Ability(History.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
-			if (Ability == none || Ability.GetMyTemplateName() != 'StandardShot')
+			if (!UnitMatches(Unit, Spec) || !`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
 			{
 				continue;
 			}
-			Seen $= " " $ Unit.ObjectID $ ":" $ Action.AvailableCode $ "/" $ Action.AvailableTargets.Length;
-			if (Action.AvailableCode != 'AA_Success' || Action.AvailableTargets.Length == 0)
+			foreach Cache.AvailableActions(Action)
 			{
-				continue;
+				Ability = XComGameState_Ability(History.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
+				if (Ability == none || Ability.GetMyTemplateName() != 'StandardShot')
+				{
+					continue;
+				}
+				if (Pass == 0)
+				{
+					Seen $= " " $ Unit.ObjectID $ ":" $ Action.AvailableCode $ "/" $ Action.AvailableTargets.Length;
+				}
+				if (Action.AvailableCode != 'AA_Success' || Action.AvailableTargets.Length == 0)
+				{
+					continue;
+				}
+				// the first pass takes a unit target only
+				Index = (Pass == 0) ? -1 : 0;
+				for (i = 0; i < Action.AvailableTargets.Length && Index < 0; i++)
+				{
+					if (XComGameState_Unit(History.GetGameStateForObjectID(Action.AvailableTargets[i].PrimaryTarget.ObjectID)) != none)
+					{
+						Index = i;
+					}
+				}
+				if (Index < 0)
+				{
+					continue;
+				}
+				Target = XComGameState_Unit(History.GetGameStateForObjectID(Action.AvailableTargets[Index].PrimaryTarget.ObjectID));
+				bSubmitted = class'XComGameStateContext_Ability'.static.ActivateAbility(Action, Index);
+				`log("shoot unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
+					@ "target=" $ Action.AvailableTargets[Index].PrimaryTarget.ObjectID
+					@ "(" $ ((Target != none) ? TeamStr(Target.GetTeam()) @ "hp=" $ Target.GetCurrentStat(eStat_HP) : "?") $ ")"
+					@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+				return;
 			}
-			Target = XComGameState_Unit(History.GetGameStateForObjectID(Action.AvailableTargets[0].PrimaryTarget.ObjectID));
-			bSubmitted = class'XComGameStateContext_Ability'.static.ActivateAbility(Action, 0);
-			`log("shoot unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-				@ "target=" $ Action.AvailableTargets[0].PrimaryTarget.ObjectID
-				@ "(" $ ((Target != none) ? TeamStr(Target.GetTeam()) @ "hp=" $ Target.GetCurrentStat(eStat_HP) : "?") $ ")"
-				@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
-			return;
 		}
 	}
 	`log("shoot failed: no unit matching" @ Spec @ "can take a standard shot (unit:code/targets" $ Seen $ ")",, 'CoopContent');
@@ -1240,14 +1447,17 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
-// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game") and whether the follow bar's text and buttons
-// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText).
+// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), whether the squad view's text fits its box
+// (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText) and where the toast's box is (CoopToastBox: "UI y 108 to 158,
+// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
 	local UIInputDialogue Input;
 	local UIListItemString Item;
 	local CoopFollowBar Bar;
+	local CoopHUDScreen HUD;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
 	{
@@ -1276,6 +1486,17 @@ static function LogDrawnControls()
 		if (Drawn(Bar))
 		{
 			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
+	{
+		if (Drawn(HUD.SquadText))
+		{
+			LogText('CoopSquadBoxFit', HUD, HUD.SquadFitText());
+		}
+		if (Drawn(HUD.ToastText))
+		{
+			LogText('CoopToastBox', HUD, HUD.ToastBoxText());
 		}
 	}
 }

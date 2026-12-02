@@ -273,7 +273,7 @@ def test_dropwait_rejoin(play):
     # The runner kills the guest in its own first turn, after it moved a soldier, and starts it again. While the guest
     # plays, the host sees the soldier it has selected under the turn banner (@shot), and the move stays out of the
     # feed. The guest had loaded the mission, so its soldiers wait for it (ReconnectSeconds, 600 s): the host keeps
-    # watching that turn, says the turn starts over when the guest is back (toast), shows "Waiting for <name> to
+    # watching that turn, says that the guest dropped (toast), shows "Waiting for <name> to
     # reconnect" with the Take over now button, then "<name> is loading the mission" once the guest is back and
     # acknowledged the mission but still loads it (@shot each). No toast says that the guest is reconnecting or back
     # while that box shows. Only once the guest has loaded the mission and watches it does the host say that it is back
@@ -283,7 +283,7 @@ def test_dropwait_rejoin(play):
     # names the mission map, not the Avenger.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitbanner selected",
-                                     "0.5|@shot", "1|@waittoast dropped. Their turn starts over", "1|@shot",
+                                     "0.5|@shot", "1|@waittoast dropped", "1|@shot",
                                      "1|@waitline is loading the mission", "1|@shot",
                                      "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@unitsnow", "1|@move owner:1 4", "6|@unitsnow"],
@@ -320,7 +320,6 @@ def test_dropwait_rejoin(play):
     result.check({
         "A": ["guest slot 1 disconnected; its soldiers wait for it in the mission",
               "player 1 left during its turn: the turn waits for it and starts again from the hand-over",
-              "dropped. Their turn starts over when they are back.",
               "is loading the mission. You take over in",
               "player 1 is back and has loaded the mission after",
               "player 1 is back: its turn starts again from the hand-over; switch sent again for initiative",
@@ -331,6 +330,8 @@ def test_dropwait_rejoin(play):
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: .+'S TURN", r"toast shown: .+ is back",
+                    # the drop's toast names the guest only; the box says how long the turn waits
+                    r"toast shown: .+ dropped(?!\.)",
                     r"shot: drawn CoopLineText on CoopHUDScreen: .+ has .+ selected",
                     r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for .+ to reconnect\. You take over in \d+:\d\d\."]},
        also=also)
@@ -385,7 +386,7 @@ def test_dropwait_toasts(play):
     # soldiers takes the drop toast's place within a second, and no toast says that Bob is reconnecting.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
-            "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts over",
+            "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped",
             "2.5|@clickui CoopTakeOverButton", "12|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1200))

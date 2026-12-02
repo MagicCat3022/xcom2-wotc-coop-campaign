@@ -6,10 +6,14 @@
 //           and cycling. Unowned soldiers and non-XCom units are never blocked. A click on a soldier that another
 //           player moves shows a toast that names the soldier's player and the player who moves it.
 //           Off unless bGateSelection (XComCoopCampaign.ini) and the campaign has a co-op object.
+//           Shared turns (CoopSharedTurn): any player selects any soldier, to look; the ruleset's submission gate
+//           refuses an action of another player's soldier. Tab cycles only the soldiers this machine's player moves.
+//           End Turn marks the player ready, and a watching machine gets the active-unit input to look (LookOnly).
 //---------------------------------------------------------------------------------------
 class CoopTacticalController extends XComTacticalController config(CoopCampaign);
 
 var config bool bGateSelection;
+var bool bEndingShared;       // EndSharedTurn: the End Turn below is the host's end of a shared XCOM turn
 
 var int HarnessMouseUnit;     // test harness (@clicksoldier): the unit taken as the one under the mouse; 0 = none
 
@@ -98,8 +102,10 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 {
 	local int UnitOwner, Controller;
 	local XComGameState_AIGroup Group;
+	local CoopTacticalRuleset R;
 
-	if (default.bGateSelection && SelectedUnit != none && SelectedUnit.GetTeam() == eTeam_XCom && class'CoopRole'.static.CoopActive())
+	if (default.bGateSelection && SelectedUnit != none && SelectedUnit.GetTeam() == eTeam_XCom && class'CoopRole'.static.CoopActive()
+		&& !class'CoopTactical'.static.SharedTurns())
 	{
 		UnitOwner = class'CoopOwnership'.static.OwnerOf(SelectedUnit);
 		if (UnitOwner != class'CoopOwnership'.const.NO_OWNER)
@@ -127,7 +133,214 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 			return false;
 		}
 	}
-	return super.Visualizer_SelectUnit(SelectedUnit);
+	// A machine that watches a replay takes no selection the visualizer makes (X2Action_MoveBegin selects each XCom
+	// soldier whose move it shows). A selection marks every action of the current and pending visualization blocks as
+	// one a new unit interrupts (XComGameStateVisualizationMgr.HandleNewUnitSelection); a matinee action so marked
+	// plays without its camera, the only thing that advances its matinee, and the visualizer waits for it for good
+	// (X2Action_PlayMatinee, X2Action_RevealAIBegin).
+	R = CoopTacticalRuleset(`TACTICALRULES);
+	if (SelectedUnit != none && R != none && R.ShownFrame() >= 0 && class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
+	{
+		`log("select skipped while watching: unit=" $ SelectedUnit.ObjectID,, 'CoopTactical');
+		return false;
+	}
+	if (!super.Visualizer_SelectUnit(SelectedUnit))
+	{
+		return false;
+	}
+	// a watching machine looks: the game's selection left its input off (SetInputState refuses during a replay)
+	if (class'CoopSharedTurn'.default.bLookOnly && class'CoopTactical'.static.SharedTurns())
+	{
+		SetInputState('ActiveUnit_Moving', true);
+	}
+	return true;
+}
+
+// Shared turns: Tab cycles through the soldiers this machine's player moves that have an action left; a click still
+// selects any soldier. Same as the base otherwise.
+simulated function bool Visualizer_CycleToNextAvailableUnit(int Direction)
+{
+	local array<XComGameState_Unit> Own;
+	local XComGameState_Unit Unit, Current;
+	local int Start, k;
+
+	if (!class'CoopTactical'.static.SharedTurns() || `TUTORIAL != none || (`CHEATMGR != none && `CHEATMGR.bAllowSelectAll))
+	{
+		return super.Visualizer_CycleToNextAvailableUnit(Direction);
+	}
+	Current = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ControllingUnit.ObjectID));
+	if (Current != none && Current.ReflexActionState == eReflexActionState_SelectAction)
+	{
+		return false;
+	}
+	OwnUnitsThatCanAct(Own);
+	// from the selected soldier on, or from the first own soldier when another player's is selected
+	Start = Own.Find(Current);
+	for (k = (Start == INDEX_NONE) ? 0 : 1; k < Own.Length; k++)
+	{
+		Unit = Own[(Max(Start, 0) + Own.Length + k * Direction) % Own.Length];
+		if (Visualizer_SelectUnit(Unit))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// The soldiers this machine's player moves that have an action left, in the squad's order.
+function OwnUnitsThatCanAct(out array<XComGameState_Unit> Own)
+{
+	local array<XComGameState_Unit> Units;
+	local XComGameState_Unit Unit;
+
+	Own.Length = 0;
+	if (ControllingPlayerVisualizer == none)
+	{
+		return;
+	}
+	ControllingPlayerVisualizer.GetUnits(Units,, true);
+	foreach Units(Unit)
+	{
+		if (IsOwn(Unit) && `TACTICALRULES.UnitHasActionsAvailable(Unit))
+		{
+			Own.AddItem(Unit);
+		}
+	}
+}
+
+static function bool IsOwn(XComGameState_Unit Unit)
+{
+	return class'CoopSharedTurn'.static.ControllerOfUnit(Unit) == class'CoopRole'.static.LocalSlot();
+}
+
+// Shared turns: the game selects the next soldier of the squad that can act once the selected one has no action left
+// (X2TacticalGameRuleset.ActionsAvailable), and that soldier may be another player's. This machine's player gets their
+// own next soldier that can act instead, as Tab picks it; Before is the selection before the game's.
+function KeepOwnSelection(int Before)
+{
+	local array<XComGameState_Unit> Own;
+	local XComGameState_Unit Current;
+
+	Current = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ControllingUnit.ObjectID));
+	if (Current == none || ControllingUnit.ObjectID == Before || IsOwn(Current))
+	{
+		return;
+	}
+	OwnUnitsThatCanAct(Own);
+	if (Own.Length > 0 && Visualizer_SelectUnit(Own[0]))
+	{
+		`log("selection: own soldier" @ Own[0].ObjectID @ "instead of player" @ class'CoopSharedTurn'.static.ControllerOfUnit(Current)
+			$ "'s soldier" @ Current.ObjectID @ "(was" @ Before $ ")",, 'CoopTactical');
+	}
+}
+
+// Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick): with On, the player selects soldiers and opens
+// abilities and targeting as on their own turn; without, the input goes back to watching and targeting closes. On keeps
+// the selected soldier, unless it is one of this player's with no action left while another of theirs can act: then
+// that one, as after an action in the player's own turn. With no soldier selected (a guest that entered the mission),
+// On selects one of this player's soldiers that can act, or any of theirs, or any soldier.
+function LookOnly(bool On)
+{
+	local array<XComGameState_Unit> Own;
+	local XComGameState_Unit Unit, Pick;
+	local UITacticalHUD HUD;
+
+	if (!On)
+	{
+		HUD = (XComPresentationLayer(Pres) != none) ? XComPresentationLayer(Pres).GetTacticalHUD() : none;
+		if (HUD != none && HUD.IsMenuRaised())
+		{
+			HUD.CancelTargetingAction();
+		}
+		SetInputState('Multiplayer_Inactive', true);
+		return;
+	}
+	OwnUnitsThatCanAct(Own);
+	Pick = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ControllingUnit.ObjectID));
+	if (Pick == none || !Pick.IsAlive() || Pick.GetTeam() != eTeam_XCom
+		|| (IsOwn(Pick) && Own.Length > 0 && Own.Find(Pick) == INDEX_NONE))
+	{
+		Pick = (Own.Length > 0) ? Own[0] : none;
+	}
+	if (Pick == none)
+	{
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (Unit.GetTeam() == eTeam_XCom && Unit.IsAlive() && !Unit.bRemovedFromPlay && Unit.IsSoldier()
+				&& (Pick == none || IsOwn(Unit)))
+			{
+				Pick = Unit;
+				if (IsOwn(Unit))
+				{
+					break;
+				}
+			}
+		}
+	}
+	if (Pick != none && (ControllingUnitVisualizer == none || Pick.ObjectID != ControllingUnit.ObjectID))
+	{
+		Visualizer_SelectUnit(Pick);
+	}
+	SetInputState('ActiveUnit_Moving', true);
+}
+
+// Shared turns: End Turn marks this player ready; the host ends the XCOM turn once every player is (EndSharedTurn).
+simulated function bool PerformEndTurn(EPlayerEndTurnType eEndTurnType)
+{
+	if (eEndTurnType == ePlayerEndTurnType_PlayerInput && !bEndingShared && class'CoopTactical'.static.SharedTurns())
+	{
+		PlaySound(SoundCue'SoundUI.PositiveUISelctionCue', true, true);
+		class'CoopSharedTurn'.static.PressReady();
+		return true;
+	}
+	return super.PerformEndTurn(eEndTurnType);
+}
+
+// Host, CoopSharedTurn: every player is ready; the XCOM turn ends as the End Turn button ends a single-player turn.
+function EndSharedTurn()
+{
+	bEndingShared = true;
+	PerformEndTurn(ePlayerEndTurnType_PlayerInput);
+	bEndingShared = false;
+}
+
+// Shared turns: the gate may keep a move for later or refuse it (CoopSharedTurn.MayCommit). Only a move that runs marks
+// its soldier as moving, because only the move's visualization (X2Action_MoveEnd) clears the mark: a kept or refused
+// move that set it would lock the soldier. Same as the base otherwise.
+simulated function bool PerformPath(XGUnit kUnit, optional bool bUserCreated = false)
+{
+	if (!class'CoopTactical'.static.SharedTurns() || CoopTacticalRuleset(`TACTICALRULES) == none)
+	{
+		return super.PerformPath(kUnit, bUserCreated);
+	}
+	if (kUnit.m_bIsMoving || (`TUTORIAL != none && !`TUTORIAL.IsInState('WaitForPlayerInput')) || m_kPathingPawn.PathTiles.Length <= 1)
+	{
+		return false;
+	}
+	return SharedMove(kUnit, m_kPathingPawn.PathTiles, bUserCreated);
+}
+
+// A shared turn's move of kUnit along Path (PerformPath; the harness's @clickmove). False when the gate refused it; a
+// kept move counts as confirmed.
+function bool SharedMove(XGUnit kUnit, array<TTile> Path, bool bUserCreated)
+{
+	local CoopTacticalRuleset R;
+	local int Stops;
+
+	R = CoopTacticalRuleset(`TACTICALRULES);
+	Stops = R.GateStops;
+	GameStateMoveUnitSingle(kUnit, Path, bUserCreated, LatentSubmitGameStateContextCallback);
+	if (R.GateStops != Stops && !(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == kUnit.ObjectID))
+	{
+		return false;
+	}
+	m_kPathingPawn.ClearAllWaypoints();
+	m_kPathingPawn.ShowConfirmPuckAndHide();
+	if (R.GateStops == Stops)
+	{
+		kUnit.m_bIsMoving = true;
+	}
+	return true;
 }
 
 // The unit is the one the mouse points at (the HUD's pick, which a click on a soldier selects).

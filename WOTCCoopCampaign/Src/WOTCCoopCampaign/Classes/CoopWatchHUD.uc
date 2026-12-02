@@ -14,6 +14,8 @@
 //           is built during the map's load, and the fades (UIPanel.AnimateIn, 0.05 s more per child) ran only once
 //           the mission view was drawn, the objectives a second and the Chat button three seconds after it (run
 //           20261201-140820-test_zzprobe, CoopProbe lines).
+//           In a shared turn the players look at soldiers while another acts (CoopTacticalController.LookOnly): a grant
+//           or a return of the token keeps the selection and its panels.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopWatchHUD extends Object;
@@ -26,6 +28,13 @@ static function WatchBegins(bool bEntering)
 	local UITacticalHUD HUD;
 
 	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	// Hidden here, the panels came back a moment later, when the look-only input selected a soldier again: they blinked
+	// after each action.
+	if (!bEntering && class'CoopTactical'.static.SharedTurns() && class'CoopSharedTurn'.default.bTurnActive)
+	{
+		`log("watching: the selection and the soldier panel kept (shared turn)",, 'CoopHUD');
+		return;
+	}
 	if (Controller == none)
 	{
 		return;

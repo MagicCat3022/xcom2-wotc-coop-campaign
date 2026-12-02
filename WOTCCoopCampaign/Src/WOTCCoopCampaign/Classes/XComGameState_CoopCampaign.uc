@@ -11,10 +11,13 @@ class XComGameState_CoopCampaign extends XComGameState_BaseObject;
 const SLOT_HOST = 0;
 const SLOT_GUEST = 1;      // the first guest
 const MAX_PLAYERS = 4;
+const TURNS_PER_PLAYER = 0;
+const TURNS_SHARED = 1;
 
 var array<string> SlotNames;        // last known player name per slot (display only)
 var int PlayerCount;                // players in this campaign: 1 + the highest guest slot given out, at least 2 (CoopHostActions.CountPlayer)
 var array<int> SquadSlotOwner;      // per squad slot index: player slot (set by the host per mission)
+var int TurnMode;                   // how XCOM's turn runs in the mission (TURNS_*), set by the host as the mission starts (CoopTactical.TurnMode)
 
 static function XComGameState_CoopCampaign Get(optional bool bAllowNone = true)
 {

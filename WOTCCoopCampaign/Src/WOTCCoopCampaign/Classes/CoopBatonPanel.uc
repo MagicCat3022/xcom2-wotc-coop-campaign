@@ -162,8 +162,9 @@ static function bool HiddenOver(UIScreenStack Stack)
 	return class'CoopMissionLoading'.default.bActive || UIPauseMenu(class'CoopMissionLoading'.static.TopScreen(Stack)) != none;
 }
 
-// Every Control box shows the baton's state at once. CoopSession calls this when the state changes; the poll alone
-// changes the box up to half a second after the toast "You have control" and after the holder's prompt closes.
+// Every Control box shows the baton's state at once, and every player panel's rows who has control. CoopSession calls
+// this when the state changes; the poll alone changes them up to half a second after the toast "You have control" and
+// after the holder's prompt closes.
 static function RefreshAll()
 {
 	local CoopBatonPanel Panel;
@@ -172,6 +173,7 @@ static function RefreshAll()
 	{
 		Panel.Refresh();
 	}
+	class'CoopHUDScreen'.static.ControlChanged();
 }
 
 // Text, then the ask button and Chat when they show; the box ends after the last one.

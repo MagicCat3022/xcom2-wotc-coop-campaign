@@ -1,8 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    X2EventListener_CoopCampaign.uc
-//  PURPOSE: Tactical start: split the XCom initiative group by owner (CoopTactical), in a
-//           frame of its own right after begin play is submitted. Only when enabled in config
-//           and the campaign has a co-op object.
+//  PURPOSE: Tactical start: the host writes the turn mode into the mission's history and, for per-player
+//           turns, splits the XCom initiative group by owner (CoopTactical), in a frame of its own right
+//           after begin play is submitted. Only when the campaign has a co-op object.
 //---------------------------------------------------------------------------------------
 class X2EventListener_CoopCampaign extends X2EventListener;
 
@@ -56,23 +56,27 @@ static protected function EventListenerReturn OnUnitDied(Object EventData, Objec
 }
 
 // Each XCom player turn, on the host: soldiers a guest owns that entered play during the mission go to
-// that guest's group (CoopTactical.RegroupOwnedUnits). At the turn's start, so no soldier acts twice in
-// a round. Guests get the frame like any other.
+// that guest's group (CoopTactical.RegroupOwnedUnits); with shared turns every XCom unit goes into the one
+// XCom group (CoopTactical.MergeXComGroups). At the turn's start, so no soldier acts twice in a round.
+// Guests get the frame like any other.
 static protected function EventListenerReturn OnPlayerTurnBegun(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
 {
 	local XComGameState_Player Player;
 	local XComGameState NewGameState;
 	local int Moved;
+	local bool bShared;
 
 	Player = XComGameState_Player(EventData);
+	bShared = class'CoopTactical'.static.SharedTurns();
 	if (Player == none || Player.GetTeam() != eTeam_XCom || !class'CoopRole'.static.IsHost()
-		|| !class'CoopTactical'.default.bSplitXComGroupAtStart || class'XComGameState_CoopCampaign'.static.Get() == none
+		|| (!class'CoopTactical'.default.bSplitXComGroupAtStart && !bShared) || class'XComGameState_CoopCampaign'.static.Get() == none
 		|| (class'CoopLink'.default.MissionSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length == 0))
 	{
 		return ELR_NoInterrupt;
 	}
-	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: soldiers who joined the mission to their owner's group");
-	Moved = class'CoopTactical'.static.RegroupOwnedUnits(NewGameState);
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState(bShared
+		? "Coop: soldiers who joined the mission to the XCom group" : "Coop: soldiers who joined the mission to their owner's group");
+	Moved = bShared ? class'CoopTactical'.static.MergeXComGroups(NewGameState) : class'CoopTactical'.static.RegroupOwnedUnits(NewGameState);
 	if (Moved > 0)
 	{
 		`TACTICALRULES.SubmitGameState(NewGameState);
@@ -88,18 +92,38 @@ static protected function EventListenerReturn OnPlayerTurnBegun(Object EventData
 static protected function EventListenerReturn OnTacticalBeginPlay(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
 {
 	local XComGameState NewGameState;
+	local XComGameState_CoopCampaign Coop;
+	local int Mode;
+	local bool bRecord, bSplit;
 
-	// only for a co-op mission: guests were connected when the host launched it (CoopLink closes the connection
-	// while the mission is built, so this is remembered, not checked now)
-	if (!class'CoopTactical'.default.bSplitXComGroupAtStart || class'XComGameState_CoopCampaign'.static.Get() == none
-		|| (class'CoopLink'.default.MissionSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length == 0))
+	// The history keeps the turn mode of every mission of a co-op campaign, a mission launched without guests too:
+	// a guest may join it while it runs. The XCom group is split only for a co-op mission: guests were connected when
+	// the host launched it (CoopLink closes the connection while the mission is built, so this is remembered, not
+	// checked now).
+	Coop = class'XComGameState_CoopCampaign'.static.Get();
+	if (Coop == none || class'CoopRole'.static.IsGuest())
+	{
+		return ELR_NoInterrupt;
+	}
+	Mode = class'CoopTactical'.static.ConfiguredTurnMode();
+	bRecord = Coop.TurnMode != Mode;
+	bSplit = Mode == class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER && class'CoopTactical'.default.bSplitXComGroupAtStart
+		&& (class'CoopLink'.default.MissionSlots.Length > 0 || class'CoopRole'.default.ConnectedSlots.Length > 0);
+	if (!bRecord && !bSplit)
 	{
 		return ELR_NoInterrupt;
 	}
 	// Templates register with ELD_OnStateSubmitted: GameState is already in the history and must not be
 	// changed, so the split is a frame of its own, submitted right after begin play.
-	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: split XCom group at mission start");
-	if (class'CoopTactical'.static.SplitXComGroup(NewGameState) > 0)
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState(bSplit
+		? "Coop: split XCom group at mission start" : "Coop: shared turns at mission start");
+	if (bRecord)
+	{
+		Coop = XComGameState_CoopCampaign(NewGameState.ModifyStateObject(class'XComGameState_CoopCampaign', Coop.ObjectID));
+		Coop.TurnMode = Mode;
+		`log("turn mode of this mission:" @ (Mode == class'XComGameState_CoopCampaign'.const.TURNS_SHARED ? "shared" : "per player"),, 'CoopTactical');
+	}
+	if ((bSplit && class'CoopTactical'.static.SplitXComGroup(NewGameState) > 0) || bRecord)
 	{
 		`TACTICALRULES.SubmitGameState(NewGameState);
 	}

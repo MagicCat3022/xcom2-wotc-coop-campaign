@@ -4,7 +4,8 @@
 //           screen): a player who is away (CoopDropWait), the host who left, a history on its way, the guests the host
 //           waits for on the Avenger, a guest's wait for the host's mission summary (CoopDebrief), a turn being handed
 //           over, a save before the next map, the host ending a mission a guest's turn ended. Each wait that can last
-//           more than a few seconds has a line. "" = nothing to wait for.
+//           more than a few seconds has a line. In a shared turn, who acts and who is ready
+//           (CoopSharedTurn.StatusText). "" = nothing to show.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopStatusLine extends Object config(CoopCampaign);
@@ -72,6 +73,7 @@ static function string Text()
 	Add(S, AvengerWaitLine());
 	Add(S, class'CoopDebrief'.static.StatusLine());
 	Add(S, TacticalLine());
+	Add(S, class'CoopSharedTurn'.static.StatusText());
 	if (default.bTransferSave)
 	{
 		Add(S, "Saving the game. The next map loads after the save.");
