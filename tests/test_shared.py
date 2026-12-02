@@ -159,6 +159,16 @@ def longest_show(text: str) -> float:
     return longest
 
 
+SHOW_WAIT = re.compile(r"shared turn: every watching guest has shown frames up to (\d+) after (\d+) s")
+
+
+def show_wait_problems(text: str) -> list[str]:
+    """Every wait of the host for the guests to show the frames ended within 30 s (CoopSharedTurn logs each one)."""
+    slow = [f"frames up to {frames} after {seconds} s"
+            for frames, seconds in SHOW_WAIT.findall(text) if int(seconds) > 30]
+    return [f"A: show waits over 30 s: {slow}"] if slow else []
+
+
 def panel_problems(key: str, text: str) -> list[str]:
     """Once the copy has acted, a hand-over to watching keeps its soldier panel (@panelwatch logs each change)."""
     start = text.find("CoopPanels: panels: watching=false soldier=true")
@@ -236,7 +246,7 @@ def test_shared_turn(play):
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
-       + panel_problems("A", a) + panel_problems("B", b))
+       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a))
 
 
 def test_shared_camera(play):
@@ -290,29 +300,33 @@ def test_shared_camera(play):
        also=camera_problems("B", b)
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
-       + move_reveal_problems(result.logs.get("A", "")))
+       + move_reveal_problems(result.logs.get("A", "")) + show_wait_problems(result.logs.get("A", "")))
 
 
 def test_shared_alien_turn(play):
     # The first shown wait of an XCOM turn covers the watcher's replay of the aliens' turn, which lasts about as long as
-    # that turn did on the host: 40 s in the run 20261201-223002-test_shared_turn-9yx782is, where the host stopped
-    # waiting for Bob after 30 s. Ann drops six troopers whose groups reveal themselves, 10 to 12 tiles out where a
-    # soldier of each player sees them; both players press End Turn, and the six troopers act in the aliens' turn. Bob's
-    # replay of that turn takes longer than 30 s, and the host waits for it.
+    # that turn did on the host: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is.
+    # Ann drops six troopers whose groups reveal themselves, 10 to 12 tiles out where a soldier of each player sees
+    # them; both players press End Turn, and the six troopers act in the aliens' turn. Bob's replay of that turn
+    # outlasts ShownWaitSeconds (30): the host stops waiting and goes on, and Bob's replay ends by itself. Bob then
+    # takes the token and moves, and both copies hold the same units after his move.
     drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 6
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared"] + drops
-        + ["1|@sharedready", "1|@waitturn 2", "1|@waitshared", "1|@sendfp", "1|@histinfo"],
+        + ["1|@sharedready", "1|@waitturn 2", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@sharedready", "1|@waitturn 2", "1|@waitfp 600",
-           "1|@waitshared", "1|@histinfo"],
+           "1|@waitshared", "1|@move mover:owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
+           "1|@histinfo"],
     }, timeout=1500))
     shown = longest_show(result.logs.get("B", ""))
-    result.check({"A": [TURN_BEGINS, ALL_READY]},
-                 forbid={"A": ["shared turn: stopped waiting after", NO_ACTIVE],
-                         "B": ["Accessed None 'PRES'", NO_ACTIVE]},
-                 also=[] if shown > 30 else [f"B: its longest replay took {shown:.1f} s, too short to outlast 30 s"])
+    result.check({"A": [TURN_BEGINS, ALL_READY, "shared turn: stopped waiting after 30 s for players [1]"],
+                  "B": ["kept action re-issued: ability", "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+                 also=([] if shown > 30 else [f"B: its longest replay took {shown:.1f} s, too short to outlast 30 s"])
+                 + same_units(result.logs, "AB", "StandardMove", "1"))
 
 
 def test_shared_hack(play):
@@ -346,7 +360,7 @@ def test_shared_hack(play):
        match={"B": [r"useability SKULLJACKAbility source=\d+ "]},
        also=([] if 0 <= started < returned else [f"B: the token went back at {returned}, the hack started at {started}"])
        + ([] if screens and "UIHackingScreen" not in screens[-1] else [f"A: hacking screen after the hack: {screens[-1:]}"])
-       + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1"))
+       + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1") + show_wait_problems(a))
 
 
 def test_shared_solo_launch(play):
@@ -389,7 +403,7 @@ def test_shared_holder_drop(play):
                "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
                     r"move unit=\d+ owner=1 .* submitted=true"]},
-       also=same_units(result.logs, "AB", "StandardMove", "1"))
+       also=same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
 
 
 def test_shared_threeplayers(play):
@@ -412,4 +426,4 @@ def test_shared_threeplayers(play):
         "C": ["status line: Shared turn: Bob acts."],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["Accessed None 'PRES'", NO_ACTIVE], "C": ["Accessed None 'PRES'", NO_ACTIVE]},
-       also=same_units(result.logs, "ABC", "StandardMove", "1"))
+       also=same_units(result.logs, "ABC", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))

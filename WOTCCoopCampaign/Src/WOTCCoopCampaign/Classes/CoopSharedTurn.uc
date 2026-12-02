@@ -423,7 +423,8 @@ static function HostStep(CoopTacticalRuleset R)
 		}
 		else
 		{
-			`log("shared turn: every watching guest has shown frames up to" @ (default.SyncedFrames - 1),, 'CoopShared');
+			`log("shared turn: every watching guest has shown frames up to" @ (default.SyncedFrames - 1) @ "after"
+				@ class'CoopDropWait'.static.Since(default.ShownSince) @ "s",, 'CoopShared');
 		}
 		default.ShownMissing.Length = 0;
 		default.Phase = PHASE_FREE;
@@ -1094,5 +1095,5 @@ static function TakeState(out array<byte> RawParams)
 defaultproperties
 {
 	TokenIdleSeconds=15
-	ShownWaitSeconds=120
+	ShownWaitSeconds=30
 }
