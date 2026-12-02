@@ -223,6 +223,26 @@ def drop_stream_problems(text: str) -> list[str]:
     return []
 
 
+def relay_problems(text: str) -> list[str]:
+    """3-4 players: the host relayed the history to the guests once per lease of player 1, after the guest returned the
+    token, and not while it held it. Break: the host relays each partial history of the holder as it arrives."""
+    problems = []
+    for grant in GRANT_TO_GUEST.finditer(text):
+        ret = re.search(rf"CoopShared: shared turn: player 1 returns the token \(grant {grant.group(2)}\)", text[grant.end():])
+        if ret is None:
+            problems.append(f"A: no return of the token of grant {grant.group(2)}")
+            continue
+        end = grant.end() + ret.end()
+        following = GRANT.search(text, end)
+        during = text.count("CoopHandoff: relayed the history", grant.end(), end)
+        after = text.count("CoopHandoff: relayed the history", end, following.start() if following else len(text))
+        if during:
+            problems.append(f"A: grant {grant.group(2)}: the host relayed the history {during} times while player 1 held the token")
+        if not after:
+            problems.append(f"A: grant {grant.group(2)}: the host relayed no history after player 1 returned the token")
+    return problems
+
+
 def panel_problems(key: str, text: str) -> list[str]:
     """Once the copy has acted, a hand-over to watching keeps its soldier panel (@panelwatch logs each change)."""
     start = text.find("CoopPanels: panels: watching=false soldier=true")
@@ -624,16 +644,25 @@ def test_shared_holder_drop(play):
 def test_shared_threeplayers(play):
     # Three players, one soldier each. Player 1 (Bob) moves his soldier in the shared turn: the host relays his frames
     # to player 2 (Cat) before it takes the turn back, Cat's status line names Bob while he acts, and all three copies
-    # hold the same units after the move.
+    # hold the same units after the move. Then Ann drops a captain and Bob skulljacks it: two chains of frames, the
+    # hack and its finalize. The host relays the history to Cat once, after Bob returned the token and not while he
+    # holds it, and the three copies hold the same units after the finalize.
+    equip = [f"1|@equip {n} SKULLJACK" for n in range(3)]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
-              "1|@waitguests 2", "1|@waitloaded 2", "1|@hud", SHARED] + MISSION
-        + ["1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+              "1|@waitguests 2", "1|@waitloaded 2", "1|@hud", SHARED] + MISSION[:2] + equip + MISSION[2:]
+        + ["1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1",
+           "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@waitshared",
+           "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest(1)
         + ["1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@move owner:1 4", "1|@waitshared", "1|@sendfp",
-           "1|@ustate StandardMove 1", "1|@histinfo"],
+           "1|@ustate StandardMove 1", "1|@waitfp 600", "1|@waitshared",
+           "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1",
+           "1|@waitscreen UIHackingScreen 120", "2|@hackscreen", "3|@hackscreen", "1|@waitshared",
+           "1|@ustate FinalizeSKULLJACK 1", "1|@sendfp", "1|@histinfo"],
         "C": ["1|@playername Cat"] + guest(2)
-        + ["1|@waitturn 1", "1|@waitline Bob acts", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+        + ["1|@waitturn 1", "1|@waitline Bob acts", "1|@waitshared", "1|@ustate StandardMove 1",
+           "1|@waitline Bob acts", "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
     }, timeout=1800))
     result.check({
         "A": ["shared turn: player 1 returned the token; the host runs the turn again"],
@@ -641,4 +670,5 @@ def test_shared_threeplayers(play):
         "C": ["status line: Shared turn: Bob acts."],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["Accessed None 'PRES'", NO_ACTIVE], "C": ["Accessed None 'PRES'", NO_ACTIVE]},
-       also=same_units(result.logs, "ABC", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
+       also=same_units(result.logs, "ABC", "StandardMove", "1") + same_units(result.logs, "ABC", "FinalizeSKULLJACK", "1")
+       + show_wait_problems(result.logs.get("A", "")) + relay_problems(result.logs.get("A", "")))

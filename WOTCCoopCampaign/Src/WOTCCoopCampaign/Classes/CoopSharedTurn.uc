@@ -125,6 +125,7 @@ static function Reset()
 	default.KnownReady = "";
 	default.bPending = false;
 	default.StreamedFrames = 0;
+	class'CoopTacticalNet'.default.bRelayDeferred = false;
 }
 
 static function int Now()
@@ -506,9 +507,9 @@ static function HostStep(CoopTacticalRuleset R)
 		default.Phase = PHASE_FREE;
 		default.bDirty = true;
 	}
-	if (Frames() > default.SyncedFrames && class'CoopRole'.default.ConnectedSlots.Length > 0)
+	if (GrantWaits())
 	{
-		return;    // frames since the last send: the guests get them before anyone takes the token
+		return;
 	}
 	Next = PopNext();
 	if (Next == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
@@ -534,6 +535,20 @@ static function HostStep(CoopTacticalRuleset R)
 	}
 }
 
+// Host, before the next grant: the guests lack frames, or the relay of a guest's frames to them is queued or not yet
+// acknowledged.
+static function bool GrantWaits()
+{
+	return (Frames() > default.SyncedFrames && class'CoopRole'.default.ConnectedSlots.Length > 0)
+		|| class'CoopTacticalNet'.static.RelayInFlight();
+}
+
+// A guest holds the token and has not returned it.
+static function bool GuestActs()
+{
+	return default.bTurnActive && default.Holder > 0 && default.ReleasedSlot != default.Holder;
+}
+
 // Host, its own action: the frames go to the guests while the action is submitted and shown here, one send in flight.
 static function bool HostStreamDue(int FrameCount, bool bSubmitting)
 {
@@ -548,7 +563,7 @@ static function bool MaySync()
 	local int Slot;
 
 	if (class'CoopTacticalNet'.default.MissionAckSlots.Length > 0 || class'CoopTacticalNet'.default.HeldSend != ""
-		|| class'CoopTacticalNet'.default.RelayAckSlots.Length > 0 || class'CoopTacticalNet'.default.bRelayPending)
+		|| class'CoopTacticalNet'.static.RelayInFlight())
 	{
 		return false;
 	}
@@ -679,8 +694,7 @@ static function HostWatchTick(CoopTacticalRuleset R)
 		`log("shared turn: player" @ default.Holder @ "held the token for" @ class'CoopDropWait'.static.Since(default.LeaseOutAt)
 			@ "s: the host recalls it (grant" @ default.Epoch $ ")",, 'CoopShared');
 	}
-	if (default.ReleasedSlot == NOBODY || class'CoopTacticalNet'.default.RelayAckSlots.Length > 0
-		|| class'CoopTacticalNet'.default.bRelayPending)
+	if (default.ReleasedSlot == NOBODY || class'CoopTacticalNet'.static.RelayInFlight())
 	{
 		return;
 	}
@@ -695,6 +709,7 @@ static function TakeBack(CoopTacticalRuleset R, string Why)
 	default.ReleasedSlot = NOBODY;
 	default.SyncedFrames = Frames();
 	default.bShownNeeded = true;
+	class'CoopTacticalNet'.static.ReleaseRelay();
 	Broadcast();
 	R.TakeLeaseBack(Why);
 }
@@ -1243,6 +1258,7 @@ static function HostCommand(string Command, int Slot, array<byte> RawParams, Coo
 		}
 		`log("shared turn: player" @ Slot @ "returns the token (grant" @ Value $ ")",, 'CoopShared');
 		default.ReleasedSlot = Slot;
+		class'CoopTacticalNet'.static.ReleaseRelay();
 	}
 	else if (Command == "CoopShown")
 	{

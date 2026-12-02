@@ -268,8 +268,10 @@ before that point, on the acting machine.
 - A guest that holds the token sends the frames it has not streamed (below) to the host at that
   point, waits for the ack, sends its kismet state and `CoopTokenRelease`, and watches again
   (`TurnPhase_CoopLeaseReturn`).
-- The host relays those frames to the other guests as it relays a turn's frames in `PerPlayer` (a
-  whole history), waits for their acks, and takes the turn back as at a hand-over
+- With 3-4 players the host relays the frames the guest streamed to the guests as it relays a
+  turn's frames in `PerPlayer` (a whole history), once the guest has returned the token or dropped, not while it acts: the
+  holder would re-read a history under its live ability (`CoopTacticalNet.RelayGuestFrames`,
+  `ReleaseRelay`). It waits for their acks and takes the turn back as at a hand-over
   (`RequestPauseReplay`, `EndReplay`, `TurnPhase_UnitActions`) without beginning the initiative
   again.
 - After the host's own action, the host sends the frames it has not streamed to every guest and
@@ -287,7 +289,9 @@ before that point, on the acting machine.
   starts the show wait with no send when every frame went out streamed (`every frame up to N went
   out streamed`). When a holder drops, the host keeps the chains it received, and the action's
   soldier stands as far as those chains go; a drop between two chains of one action leaves that
-  action half done. The holder's kismet state travels with its release, so a drop loses it.
+  action half done. The holder's kismet state travels with its release, so a drop loses it, and
+  the streamed frames of a dropped holder stay without the kismet state they ran. The host grants the token
+  again only after the relay of those frames was acknowledged (`CoopSharedTurn.GrantWaits`).
 - Then the host sends `CoopShowQuery`(epoch). Each watching guest answers `CoopShown`(epoch) once
   its replay has reached the newest frame and its visualizer is idle. Until then it sends
   `CoopShowProgress`(slot, epoch, frame, hung) every 2 s: the frame its replay shows, and whether
