@@ -72,8 +72,8 @@ function int SquadSize()
 }
 
 // The squad indices of Squad Select's soldiers left to right on the screen, then the squad's other indices below
-// Size. The game's Squad Select stands its soldiers in UISquadSelect.SlotListOrder (squad indices 1, 0, 2, 3 for
-// four: the first two in the middle), and each item of its list holds its soldier's squad index
+// Size. The game's Squad Select stands its soldiers in UISquadSelect.SlotListOrder (squad indices 4, 1, 0, 2, 3, 5;
+// 1, 0, 2, 3 for four: the first two in the middle), and each item of its list holds its soldier's squad index
 // (UISquadSelect_ListItem.SlotIndex). Without that list on screen (robojumper's draws its own): the squad's order.
 static function array<int> ShownOrder(UISquadSelect Screen, int Size)
 {
@@ -86,13 +86,24 @@ static function array<int> ShownOrder(UISquadSelect Screen, int Size)
 		for (i = 0; i < Screen.m_kSlotList.ItemCount; i++)
 		{
 			Item = UISquadSelect_ListItem(Screen.m_kSlotList.GetItem(i));
-			if (Item != none && Item.bIsVisible && !Item.bDisabled)
+			if (Item != none)
 			{
-				Shown.AddItem(Item.SlotIndex);
+				AddShown(Shown, Item.SlotIndex, Item.bIsVisible, Item.bDisabled);
 			}
 		}
 	}
 	return SlotOrder(Shown, Size);
+}
+
+// Adds a list item's squad index to Shown when the item stands on the screen as a soldier's slot: not a hidden item,
+// nor a disabled one (UISquadSelect.UpdateData disables an extra slot the player has not unlocked and hides one that
+// only keeps the list aligned; neither holds a soldier's squad index).
+static function AddShown(out array<int> Shown, int SlotIndex, bool bVisible, bool bDisabled)
+{
+	if (bVisible && !bDisabled)
+	{
+		Shown.AddItem(SlotIndex);
+	}
 }
 
 // Shown (squad indices in their order on the screen) without indices from Size on and without repeats, then every
