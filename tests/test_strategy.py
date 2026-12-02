@@ -700,6 +700,14 @@ def scan_ran_problems(log: str) -> list[str]:
     return found
 
 
+# a host whose Geoscape can scan the Avenger's starting site, the Resistance HQ, once its faction has met XCOM
+# (MeetAllFactions, XComGameState_Haven.CanBeScanned). The new campaign's opening alerts are closed by class, and the
+# factions' new-soldier alerts with their movies are clicked away before it hosts (test_guide_campaign).
+SCAN_HOST = ["2|@newcampaign", "1|@waitstrategy", "15|@screens", "1|@closescreen UIAlert", "2|@screens",
+             "1|@closescreen UIAlert", "2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud",
+             "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
+
+
 def test_soldier_request(play):
     # A guest's screen for one of its own soldiers (CoopSession.REQUEST_SOLDIER), two parts in one campaign:
     # 1. the host scans on the Geoscape. The guest watches the scan, goes back to the Avenger and opens the loadout of
@@ -711,7 +719,7 @@ def test_soldier_request(play):
     #    customization holds control, the guest's toast says that control goes when the screen closes, and the host's
     #    wait dialog says what the guest does. The guest closes the customization, and the host gets control.
     result = play(Scenario({
-        "A": ["1|@playername Ann"] + HOST
+        "A": ["1|@playername Ann"] + SCAN_HOST
         + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "3|@scankey", "2|@time", "1|@waitprompt",
            "1|@time", "5|@time", "1|@batonanswer yes", "1|@waitnobaton", "1|@waitfp 300", "1|@batonreq",
            "1|@waitbaton", "2|@closescreen UIStrategyMap", "2|@screens", "1|@sendfp", NEXT_PART,
