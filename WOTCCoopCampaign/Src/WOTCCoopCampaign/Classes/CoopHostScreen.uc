@@ -3,6 +3,8 @@
 //  PURPOSE: The hosting dialog on the Avenger (CoopHostButton). It shows who joined ("Waiting for players" until
 //           somebody does) and one line per kind of address friends enter with JOIN CO-OP: same network, Tailscale,
 //           internet. Its buttons: the copy button, "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
+//           The turns button switches the turns of the missions this host launches between per-player and shared
+//           turns (CoopTactical.TurnModeName) and saves the choice (CoopHostSettings).
 //           The copy button names the address it copies, this PC's address: "Copy Tailscale address" for a Tailscale
 //           one, "Copy address" for one that may belong to a virtual adapter (CoopMenu.AddressKind), "Copy same-network
 //           address" otherwise. A virtual adapter's address (CoopMenu.OffersAddress), which friends cannot reach, is
@@ -17,11 +19,11 @@ class CoopHostScreen extends UIScreen;
 const BOX_X = 460;
 const BOX_Y = 230;
 const BOX_W = 1000;
-const BOX_H = 520;
+const BOX_H = 580;
 const COPIED_SECONDS = 2.0;
 
 var UIText Joined, Lines, Why;
-var UIButton FirstButton, SteamButton;
+var UIButton FirstButton, SteamButton, TurnsButton;
 var string Address;        // what the copy button copies; "" when this PC has no address but the loopback one
 var string CopyLabel;      // the copy button's label
 var name ShownState;       // the Steam button state on screen ('' before the first refresh)
@@ -51,6 +53,9 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Lines = Spawn(class'UIText', self).InitText('CoopHostLines');
 	Lines.SetPosition(BOX_X + 50, BOX_Y + 130);
 	Lines.SetWidth(BOX_W - 100);
+	TurnsButton = Spawn(class'UIButton', self);
+	TurnsButton.InitButton('CoopHostTurns', TurnsLabel(), OnTurnsClicked);
+	TurnsButton.SetPosition(BOX_X + 50, BOX_Y + BOX_H - 190);
 
 	FirstButton = Spawn(class'UIButton', self);
 	FirstButton.InitButton('CoopHostFirst', "", OnFirstClicked);
@@ -222,6 +227,19 @@ simulated function ShowCopyLabel()
 simulated function OnSteamClicked(UIButton Button)
 {
 	class'CoopMenu'.static.SteamFromAvenger();
+}
+
+static function string TurnsLabel()
+{
+	return (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "Mission turns: shared (experimental)" : "Mission turns: each player";
+}
+
+simulated function OnTurnsClicked(UIButton Button)
+{
+	class'CoopHostSettings'.default.TurnMode = (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "PerPlayer" : "Shared";
+	class'CoopHostSettings'.static.StaticSaveConfig();
+	TurnsButton.SetText(TurnsLabel());
+	`log("host dialog: mission turns" @ class'CoopHostSettings'.default.TurnMode,, 'CoopMenu');
 }
 
 simulated function OnCloseClicked(UIButton Button)

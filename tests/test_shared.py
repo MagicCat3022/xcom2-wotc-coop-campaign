@@ -11,6 +11,7 @@ every player is.
 import re
 
 from coopkit.runner import Scenario
+from tests.test_guide import CLOSE_ALERTS
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
 from tests.test_relay import MISSION, guest
 from tests.test_strategy import GUEST, HOST
@@ -126,10 +127,13 @@ def reveal_problems(logs: dict[str, str], keys: str, count: int) -> list[str]:
 
 
 def holder_reveal_problems(text: str) -> list[str]:
-    """On Bob's machine his kept action goes out before the first alien reveal: the reveal comes in his action."""
+    """On Bob's machine an alien reveal comes after his kept action goes out and before he returns the token: the reveal
+    comes in his action."""
     kept = text.find("kept action re-issued:")
-    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (")
-    return [] if 0 <= kept < reveal else [f"B: the first reveal at offset {reveal}, Bob's kept action at {kept}"]
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (", kept)
+    returned = text.find("token returned (acted), grant", kept)
+    return [] if 0 <= kept < reveal < returned else [
+        f"B: no reveal in Bob's action (kept action at {kept}, reveal at {reveal}, token returned at {returned})"]
 
 
 def move_reveal_problems(text: str) -> list[str]:
@@ -159,14 +163,15 @@ def longest_show(text: str) -> float:
     return longest
 
 
-SHOW_WAIT = re.compile(r"shared turn: every watching guest has shown frames up to (\d+) after (\d+) s")
+SHOW_STALL = re.compile(r"shared turn: stopped waiting after (\d+) s for players \[([\d, ]*)\] to show frames up to (\d+) \(([^)]*)\)")
 
 
 def show_wait_problems(text: str) -> list[str]:
-    """Every wait of the host for the guests to show the frames ended within 30 s (CoopSharedTurn logs each one)."""
-    slow = [f"frames up to {frames} after {seconds} s"
-            for frames, seconds in SHOW_WAIT.findall(text) if int(seconds) > 30]
-    return [f"A: show waits over 30 s: {slow}"] if slow else []
+    """The host never stopped waiting for a guest to show the frames: each guest made progress until it showed them
+    (CoopSharedTurn logs a wait it gave up on)."""
+    stalls = [f"players [{players}] at frames up to {frames} after {seconds} s ({why})"
+              for seconds, players, frames, why in SHOW_STALL.findall(text)]
+    return [f"A: show waits given up: {stalls}"] if stalls else []
 
 
 def panel_problems(key: str, text: str) -> list[str]:
@@ -181,9 +186,10 @@ def panel_problems(key: str, text: str) -> list[str]:
 def test_shared_turn(play):
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
-    #    6 tiles out goes on overwatch (no token: it is an alien's). Troopers close to the squad leave soldiers with
-    #    a line of sight on most maps; at 8 tiles, on Plot_TUN_Subway_Guerilla_01, none had one (run
-    #    20261201-202621-test_shared_turn-q06zba1a).
+    #    6 tiles out goes on overwatch (no token: it is an alien's). Both drops are "seen": a tile where a soldier of
+    #    each player has the trooper as a target. Plain drops left no soldier a shot (run
+    #    20261202-032517-test_shared_turn-cugentur: lookshot found no shooter) and no tile the second trooper sees
+    #    within reach (run 20261202-031254-test_shared_turn-zv0z4_ks: clickmove path=0).
     # 2. Bob clicks a move of his first soldier without concealment to the nearest tile the second trooper sees: the
     #    gate keeps the click without marking the soldier as moving, and the move goes out with the token. The overwatch
     #    shot fires on Bob's machine, and both copies hold the same units after it (@ustate). A move next to the trooper
@@ -203,8 +209,8 @@ def test_shared_turn(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "0|@panelwatch 1500", "1|@waitloaded 2", "1|@waitshared",
-           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
-           "1|@dropunit AdvTrooperM1 alien 6", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
+           "1|@dropunit AdvTrooperM1 alien 4 seen", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 6 seen", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
            "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate OverwatchShot alien",
            "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@sendfp",
@@ -231,12 +237,14 @@ def test_shared_turn(play):
     }, timeout=1800))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     result.check({
-        "A": ["turn mode of this mission: shared", TURN_BEGINS, "commit allowed: player 0 took the free token:",
+        "A": ["turn mode of this mission: shared", TURN_BEGINS,
+              "commit allowed: player 0 took the free token: StandardMove",
               "shared turn: player 1 returned the token; the host runs the turn again",
               "shared turn: player 0 returns the token (idle)", "shared turn: player 0 returns the token (acted)",
               "shared turn: player 0 returns the token (ready)", "toast shown: Bob moves this soldier", ALL_READY],
         "B": ["commit held: player 1 waits for the token (holder 0): StandardShot", "token returned (ready), grant",
-              "toast shown: Ann moves this soldier", "look-only input on at frame", "status line: Shared turn: Ann acts."],
+              "toast shown: Ann moves this soldier", "look-only input on at frame", "status line: Shared turn: Ann acts.",
+              "toast shown: Waiting for the token: Ann is acting"],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE],
                "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
        match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true"],
@@ -254,40 +262,45 @@ def test_shared_camera(play):
     # targeting and leaves the shooter's targeting camera on the camera stack for the shot's visualization to remove;
     # one left there outranks the look-at cameras of later visualizations, which then never arrive (the run
     # 20261201-203343-test_shared_turn-gxi5cegt hung on Bob, who held the token, in a look-at of his shot).
-    # 1. Ann drops a trooper whose group reveals itself when XCOM meets it, 12 to 14 tiles out on a tile that a soldier
+    # 1. Ann drops a Muton whose group reveals itself when XCOM meets it, 12 to 14 tiles out on a tile that a soldier
     #    of each player sees and can shoot from: the concealed squad sees it, and it is too far to spot the squad. A
     #    trooper dropped 4 tiles out spots the squad at once and reveals itself in the drop (run
     #    20261201-212940-test_shared_camera-uwajqffd); one that only Ann's first soldier saw left Bob with no target
-    #    (run 20261201-215151-test_shared_camera-nfd5yai_).
+    #    (run 20261201-215151-test_shared_camera-nfd5yai_). Bob's shot killed a trooper (6 HP) in three of five runs,
+    #    and a dead unit reveals nothing (run 20261202-043449-test_shared_camera-e2cvf0c5); a Muton survives a shot.
     # 2. Bob looks at the shot of one of his soldiers without confirming it, then confirms the shot of Ann's soldier at
-    #    the trooper through the HUD: the gate refuses it, and no targeting camera stays on Bob's camera stack
-    #    (@cameras). Bob first waits until his machine has the trooper: a harness drop is no action, so @waitshared and
+    #    the Muton through the HUD: the gate refuses it, and no targeting camera stays on Bob's camera stack
+    #    (@cameras). Bob first waits until his machine has the Muton: a harness drop is no action, so @waitshared and
     #    @waitfp passed before the drop's frames came (run 20261201-223559-test_shared_camera-nzmxssqi). The look
     #    closes the HUD's targeting before it selects the next soldier, as Escape does: a selection under the raised
     #    HUD kept the first soldier's targeting, the confirm committed it, and its camera stayed on top of the stack
     #    (run 20261201-230221-test_shared_turn-eylrza08, where Bob then hung as the holder in a look-at of his shot).
-    # 3. A soldier of Bob's shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
-    #    squad's concealment breaks and the trooper's group reveals itself; the concealment's look-at camera and the
-    #    reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches.
-    # 4. Ann drops a second such trooper 10 to 12 tiles out on a tile that no soldier sees and that sees no soldier,
-    #    and moves her last soldier to the nearest tile the trooper sees: its group reveals itself in her move, and Bob
-    #    watches the move and the reveal. A move next to the trooper ended on a roof out of its sight, and no reveal
-    #    came (run 20261201-222759-test_shared_camera-hzqh7cch). A watching machine's replay selects each soldier whose
-    #    move it shows (X2Action_MoveBegin), and the selection left the reveal's matinee without its camera, so the
-    #    reveal never ended (the run 20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal in Ann's move).
+    # 3. A soldier of Bob's other than a Reaper shoots the Muton: the shot is kept and goes out with the token. In Bob's
+    #    action the squad's concealment breaks and the Muton's group reveals itself; the concealment's look-at camera
+    #    and the reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches. A Reaper's
+    #    shot from Shadow may keep the squad's concealment, and the reveal then waits for a later break (run
+    #    20261202-032642-test_shared_camera-wdvkwlzl; test_shared_kept_concealment).
+    # 4. Ann drops a trooper 10 to 12 tiles out on a tile that no soldier sees, that sees no soldier, and that sees a
+    #    tile her last soldier can move to; she moves that soldier to the nearest such tile: the trooper's group
+    #    reveals itself in her move, and Bob watches the move and the reveal. A move next to the trooper ended on a roof
+    #    out of its sight, and no reveal came (run 20261201-222759-test_shared_camera-hzqh7cch); a trooper dropped on a
+    #    tile that saw none of her soldier's tiles left her no move (run 20261202-055119-test_shared_camera-uzu_i2l7).
+    #    A watching machine's replay selects each soldier whose move it shows (X2Action_MoveBegin), and the selection
+    #    left the reveal's matinee without its camera, so the reveal never ended (the run
+    #    20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal in Ann's move).
     #    Both copies show each reveal to its end and hold the same units after it.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
-           "1|@dropunit AdvTrooperM1 alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared",
-           "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
-           "1|@sendfp", "1|@histinfo"],
+           "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0",
+           "1|@waitshared", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared",
+           "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
            "1|@waitunit shooter:owner:0 120", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0 confirm",
            "1|@cameras", "1|@waitshared",
-           "1|@shoot owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
+           "1|@shoot noshadow:owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
     }, timeout=1200))
     b = result.logs.get("B", "")
@@ -305,62 +318,190 @@ def test_shared_camera(play):
 
 def test_shared_alien_turn(play):
     # The first shown wait of an XCOM turn covers the watcher's replay of the aliens' turn, which lasts about as long as
-    # that turn did on the host: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is.
-    # Ann drops six troopers whose groups reveal themselves, 10 to 12 tiles out where a soldier of each player sees
-    # them; both players press End Turn, and the six troopers act in the aliens' turn. Bob's replay of that turn
-    # outlasts ShownWaitSeconds (30): the host stops waiting and goes on, and Bob's replay ends by itself. Bob then
-    # takes the token and moves, and both copies hold the same units after his move.
-    drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 6
+    # that turn did on the host: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is,
+    # 9.6 s in the run 20261202-011651-test_shared_alien_turn-wr9l6_ix. Ann drops three troopers whose groups reveal
+    # themselves where a soldier of each player can shoot them; both players press End Turn, and the troopers act in
+    # the aliens' turn. Bob's game runs at a twentieth of its speed from after the drops until he has shown that turn,
+    # so his replay outlasts ShownWaitSeconds (30): at a quarter, an aliens' turn of 3 s on the host took Bob 19 s (run
+    # 20261202-024203-test_shared_alien_turn-sx731i6z). His replay reports its progress, and the host waits until he
+    # has shown the turn; the host's cap is 1200 s here. Bob then takes the token and moves, and both copies hold the
+    # same units after his move.
+    drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared"] + drops
-        + ["1|@sharedready", "1|@waitturn 2", "1|@waitshared", "1|@sendfp",
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@sharedlimits cap 1200", "1|@waitshared"] + drops
+        + ["1|@sendfp", "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@sharedready", "1|@waitturn 2", "1|@waitfp 600",
-           "1|@waitshared", "1|@move mover:owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@slomo 0.05", "1|@sharedready",
+           "1|@waitturn 2", "1|@waitfp 900", "1|@waitshared 900", "1|@slomo 1", "1|@move mover:owner:1 2",
+           "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=2700))
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    shown = longest_show(b)
+    result.check({"A": [TURN_BEGINS, ALL_READY],
+                  "B": ["game speed 0.05", "kept action re-issued: ability", "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE, "shared turn: stopped waiting after"],
+                         "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+                 match={"B": [r"show progress: frame \d+ of \d+ hung=false"]},
+                 also=([] if shown > 30 else [f"B: its longest replay took {shown:.1f} s, too short to outlast 30 s"])
+                 + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a))
+
+
+def test_shared_show_stall(play):
+    # A guest whose replay stops: the host stops waiting for it once it shows no progress for ShownWaitSeconds (30),
+    # not after ShownCapSeconds (300). Ann submits a frame whose visualization hangs on Bob's machine (@hangvis): Bob's
+    # replay reports a hung action at the same frame, and the host goes on after 30 s without progress; Ann moves. Bob
+    # then asks for the token: his takeover finishes the hung action, he moves, and both copies hold the same units.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@hangvis 1", "1|@sendfp", "1|@waitshared 150",
+           "1|@move owner:0 2", "1|@waitshared 150", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1",
+           "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "45|@tokenrequest", "1|@waittoken 300",
+           "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1500))
+    a = result.logs.get("A", "")
+    waits = [int(s) for s, why in re.findall(r"shared turn: stopped waiting after (\d+) s for players \[1\] to show "
+                                             r"frames up to \d+ \((no progress for 30 s)\)", a)]
+    result.check({"A": ["hangvis: frame", "commit allowed: player 0 took the free token: StandardMove"],
+                  "B": ["hang visualization built for frame", "hang action runs on frame", "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE, "(the limit of"], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+                 match={"B": [r"show progress: frame \d+ of \d+ hung=true",
+                              r"takeover: finished \d+ timed-out visualization action\(s\)"]},
+                 also=([] if waits and max(waits) < 60 else [f"A: waits given up for Bob after {waits} s, expected under 60 s"])
+                 + same_units(result.logs, "AB", "StandardMove", "1"))
+
+
+def test_shared_holder_hang(play):
+    # A guest whose visualization hangs while it holds the token: the host recalls the token after LeaseLimitSeconds
+    # (45 here), the guest finishes the hung action and returns the token with its frames, and the turn goes on. Bob
+    # takes the token and submits a frame whose visualization hangs on his machine (@hangvis); after the recall he
+    # asks for the token again and moves, and both copies hold the same units.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@sharedlimits lease 45", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 900", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken 300",
+           "1|@hangvis 1", "1|@waitshared 300", "1|@tokenrequest", "1|@waittoken 300", "1|@move owner:1 2",
+           "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1500))
+    b = result.logs.get("B", "")
+    finished = re.findall(r"the host recalled the token: finished \d+ timed-out visualization action\(s\):(.*)", b)
+    result.check({"A": ["s: the host recalls it (grant", "shared turn: player 1 returned the token; the host runs the turn again"],
+                  "B": ["hang action runs on frame", "token recalled by the host (grant", "token returned (recalled), grant",
+                        "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+                 also=([] if any("CoopHangAction" in names for names in finished)
+                       else [f"B: the recall finished no CoopHangAction: {finished}"])
+                 + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
+
+
+def shot_reveal_problems(text: str) -> list[str]:
+    """On Ann's machine an alien reveal comes after her shot: the reveal comes in her shot."""
+    shot = text.find("CoopContent: shoot unit=")
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (", shot)
+    return [] if 0 <= shot < reveal else [f"A: no reveal after Ann's shot (shot at {shot}, reveal at {reveal})"]
+
+
+def test_shared_kept_concealment(play):
+    # An attack that keeps the squad's concealment alerts its target, whose group queues its scamper; the scamper waits
+    # until the squad's concealment breaks, and the game lets the player act meanwhile. Bob's shot from a Reaper's
+    # Shadow did so: his turn never came to a decision point, he kept the token, and the host's recall did not free it
+    # (run 20261202-032642-test_shared_camera-wdvkwlzl). Ann conceals the squad and drops a Muton that a soldier of each
+    # player sees. Bob takes the token, and his soldier's attack alerts the Muton while the squad stays concealed
+    # (@keptalert). Bob does nothing more: the token goes back to the host after TokenIdleSeconds (15), and Bob drops
+    # the queued scamper as he watches again. The host queues the Muton's pending scamper as it takes the turn back.
+    # Ann's shot breaks the squad's concealment, and the Muton's group reveals itself in her shot on both machines.
+    # Ann hosts with the Host co-op button and clicks Mission turns in the hosting dialog, after the alerts are closed
+    # (@shot): the mission she launches runs shared turns. Bob's loading screen names the mode the host sent.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
+        + ["1|@port {port}", "1|@clickui CoopHostButton", "1|@clickui CoopHostTurns", "2|@shot",
+           "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900", "1|@conceal", "1|@waitshared",
+           "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp", "1|@waitfp 600",
+           "1|@waitshared 300", "1|@sharedstate", "1|@shoot noshadow:owner:0", "1|@waitshared", "1|@ustate * any",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
+           "1|@waitunit newest:Muton 120", "1|@tokenrequest", "1|@waittoken", "1|@keptalert newest:Muton owner:1",
+           "1|@sharedstate", "1|@waitshared 300", "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@ustate * any",
            "1|@histinfo"],
     }, timeout=1500))
-    shown = longest_show(result.logs.get("B", ""))
-    result.check({"A": [TURN_BEGINS, ALL_READY, "shared turn: stopped waiting after 30 s for players [1]"],
-                  "B": ["kept action re-issued: ability", "token returned (acted), grant"]},
-                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
-                 also=([] if shown > 30 else [f"B: its longest replay took {shown:.1f} s, too short to outlast 30 s"])
-                 + same_units(result.logs, "AB", "StandardMove", "1"))
+    a = result.logs.get("A", "")
+    print(f"screenshots: {result.shots}")
+    result.check({
+        "A": ["shot: drawn CoopHostTurns on CoopHostScreen: Mission turns: shared (experimental)",
+              "host dialog: mission turns Shared", "turn mode of this mission: shared", TURN_BEGINS,
+              "shared turn: player 1 returned the token; the host runs the turn again"],
+        "B": ["mission loading: turn mode Shared", "watching: dropped 1 queued behaviour trees"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+"],
+              "B": [r"keptalert: unit \d+ alerted by unit \d+ queued=1 concealmentwait=true squadconcealed=true",
+                    r"token returned \((acted|idle)\), grant"]},
+       also=shot_reveal_problems(a) + reveal_problems(result.logs, "AB", 1)
+       + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
+
+
+def domination_problems(a: str, b: str) -> list[str]:
+    """The trooper that Bob's soldier dominated went to player 1 on Bob's machine, and Ann's machine has it as an XCom
+    unit of player 1 (her @unitsnow)."""
+    given = re.search(r"unit (\d+) AdvTrooperM1 goes to player 1 with an ability of unit \d+", b)
+    if not given:
+        return ["B: no unit went to player 1 with the domination"]
+    if re.search(rf"unitnow unit={given.group(1)} owner=1 ", a[a.rfind("unitsnow begin"):]):
+        return []
+    return [f"A: unit {given.group(1)} is not an XCom unit of player 1 in its last @unitsnow"]
 
 
 def test_shared_hack(play):
     # A guest's hack in a shared turn. Each soldier carries a Skulljack; Ann drops an ADVENT captain, and a soldier of
-    # Bob's skulljacks it. The skulljack is kept and goes out with the token. Its visualization opens the hacking
-    # screen on Bob's machine (X2Action_Hack), and the visualizer waits for that screen: Bob starts the hack, the
-    # screen submits FinalizeSKULLJACK, and only then does Bob return the token. Ann's machine shows the hack in its
-    # replay, where the hacking screen runs and closes by itself: Ann takes the turn back, and no hacking screen stays
-    # open on her machine. Both copies hold the same units after the hack.
+    # Bob's skulljacks it (a soldier with the ability: @equip can refuse a soldier's utility slot). The skulljack is
+    # kept and goes out with the token. Its visualization, X2Action_SKULLJACK (an X2Action_Hack), opens the hacking
+    # screen on Bob's machine, and the visualizer waits for that screen: Bob starts the hack, the screen submits
+    # FinalizeSKULLJACK, and only then does Bob return the token. Ann's machine runs X2Action_SKULLJACK in its replay,
+    # where the hacking screen starts the hack and closes by itself: Ann takes the turn back, and no hacking screen
+    # stays open on her machine. Both copies hold the same units after the hack.
+    # Then Ann drops a trooper, and Bob takes the token and dominates it with a soldier (the ability is granted at the
+    # step): the trooper becomes an XCom unit, and the AbilityActivated listener gives it to Bob's slot on his machine
+    # (CoopOwnership.InheritOwners). Both copies hold the same units after the domination, and Ann's has the trooper as
+    # Bob's.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6[:2] + equip + SQUAD6[2:] + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
+           "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
+           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@unitsnow", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
-           "1|@useability owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
+           "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
            "2|@hackscreen", "3|@hackscreen", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
-           "1|@sendfp", "1|@histinfo"],
-    }, timeout=1200))
+           "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken",
+           "1|@useability owner:1 Domination newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any", "1|@sendfp",
+           "1|@histinfo"],
+    }, timeout=1500))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     started, returned = b.find("hackscreen: starting the hack"), b.find("token returned (acted), grant")
     screens = re.findall(r"CoopHarness: screens (.*)", a)
     result.check({
-        "A": ["actionwatch instance X2Action_Hack (",
+        "A": ["actionwatch saw action X2Action_SKULLJACK (",
               "shared turn: player 1 returned the token; the host runs the turn again"],
-        "B": ["kept action re-issued: ability", "hackscreen: hack done, closing"],
+        "B": ["kept action re-issued: ability", "hackscreen: hack done, closing",
+              "goes to player 1 with an ability of unit"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
-       match={"B": [r"useability SKULLJACKAbility source=\d+ "]},
+       match={"B": [r"useability SKULLJACKAbility source=\d+ ", r"useability Domination source=\d+ .*submitted=true",
+                    r"unit \d+ AdvTrooperM1 goes to player 1 with an ability of unit \d+"]},
        also=([] if 0 <= started < returned else [f"B: the token went back at {returned}, the hack started at {started}"])
        + ([] if screens and "UIHackingScreen" not in screens[-1] else [f"A: hacking screen after the hack: {screens[-1:]}"])
-       + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1") + show_wait_problems(a))
+       + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1") + same_units(result.logs, "AB", "*", "any")
+       + domination_problems(a, b) + show_wait_problems(a))
 
 
 def test_shared_solo_launch(play):
@@ -375,15 +516,30 @@ def test_shared_solo_launch(play):
                         "commit allowed: player 0 took the free token: StandardMove"]})
 
 
+def race_problems(text: str) -> list[str]:
+    """On Ann's machine a move of Bob's soldier comes after Bob's restarted game connected and before it watches the
+    mission: the move raced his reconnect."""
+    joined = text.find("player 1 joined the running mission")
+    watching = text.find("player 1 watches the mission", joined)
+    moves = [m.start() for m in re.finditer(r"CoopContent: move unit=\d+ owner=1 ", text)]
+    if joined >= 0 and watching >= 0 and any(joined < move < watching for move in moves):
+        return []
+    return [f"A: no move of Bob's soldier between his reconnect ({joined}) and his watching ({watching}): {moves}"]
+
+
 def test_shared_holder_drop(play):
     # Bob asks for the token and holds it; the runner kills his game before he acts. The host takes the turn back at
     # once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves one of Bob's soldiers.
-    # Bob's game starts again, joins the running mission and watches it; his soldiers are his again, and he moves one in
-    # the same XCOM turn.
+    # Bob's game starts again only after that move, and joins the running mission. As soon as it connects, Ann moves one
+    # of Bob's soldiers again while his game loads the mission: the host plays them until Bob watches the mission, as
+    # the toast says. A guest that reconnects gets a launch wait, and the host plays its soldiers until it watches the
+    # mission: Ann's move right after Bob connects goes through. Bob then watches the mission; his soldiers are his
+    # again, and he moves one in the same XCOM turn.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waittoast Bob dropped", "1|@waitshared",
            "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", "1|@move owner:1 3", "1|@waitshared",
+           "1|@waitjoins 3", "1|@move owner:1 2", "1|@waitshared",
            "1|@waittoast Bob is back", "1|@waitshared", "1|@sendfp", "1|@waitfp 900", "1|@waitshared",
            "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
@@ -392,18 +548,19 @@ def test_shared_holder_drop(play):
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitshared",
               "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@ustate StandardMove 1",
               "1|@histinfo"],
-    }, timeout=1800))
+    }, start_after={"B": ("A", "CoopContent: move unit=")}, timeout=1800))
+    a = result.logs.get("A", "")
     result.check({
         "A": ["shared turn: player 1 left holding the token", "player 1 left holding the token: the host runs initiative",
               "Take over now pressed", "player 1 watches the mission"],
         "B1": ["token granted (grant", "token held: acting in the shared turn at frame"],
         "B": ["loading the host's mission as a watcher:", "kept action re-issued: ability",
               "token returned (acted), grant"],
-    }, forbid={"A": ["alien=0 lost=", NO_ACTIVE], "B1": ["Accessed None 'PRES'", NO_ACTIVE],
-               "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+    }, forbid={"A": ["alien=0 lost=", NO_ACTIVE, "is player 1's soldier, this is player 0"],
+               "B1": ["Accessed None 'PRES'", NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
                     r"move unit=\d+ owner=1 .* submitted=true"]},
-       also=same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
+       also=race_problems(a) + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a))
 
 
 def test_shared_threeplayers(play):

@@ -233,6 +233,8 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     # the hosts and slots a guest remembers (CoopGuestMemory): each run starts with none, so a guest's first hello asks
     # for no slot unless a step remembers one (@remember), whichever runs used the copy before
     (copy.game / "Config" / "XComCoopGuest.ini").unlink(missing_ok=True)
+    # the host's Mission turns choice (CoopHostSettings): each run starts with the mod's TurnMode
+    (copy.game / "Config" / "XComCoopHost.ini").unlink(missing_ok=True)
     write_steps(copy, steps, cutscenes)
     graphics = LOW_GRAPHICS
     if normal_graphics:
@@ -247,9 +249,9 @@ PHOTOBOOTH_CAMPAIGN = re.compile(rb"\\Photobooth\\Campaign_(\d+)\\")
 
 def clear_saves(copy: Copy) -> None:
     """Delete the copy's saves (SaveData\\save_*), keeping its profile. Saves pile up over runs, and the Load screen
-    reads them all: with 1,668 saves (3.7 GB) it blocked the game over 100 s and the copy crashed there (runs
-    20261202-104513-test_heartbeat_load_failed-x4gg5thi, 20261202-104730-test_heartbeat_host_load-fh88v_or).
-    A run needs only its own saves and its fixtures, which the runner installs after this."""
+    reads them all: with 1,668 saves (3.7 GB) it blocked the game over 100 s, and the copy exited there with no error
+    text, cause not confirmed (runs 20261202-104513-test_heartbeat_load_failed-x4gg5thi,
+    20261202-104730-test_heartbeat_host_load-fh88v_or). A run needs only its own saves and its fixtures."""
     for save in (copy.game / "SaveData").glob("save_*"):
         save.unlink()
 

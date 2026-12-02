@@ -540,6 +540,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         freezes = [_Freeze(tag, copies[other], procs, line, seconds, outdir / f"Freeze-{n}.log")
                    for n, (tag, other, line, seconds) in enumerate(scenario.freezes, 1)]
         try:
+            # before the fixtures go in: clearing after them would delete the saves the scenario loads
             for c in copies.values():
                 game.clear_saves(c)
             for tag, fixture in scenario.fixtures.items():

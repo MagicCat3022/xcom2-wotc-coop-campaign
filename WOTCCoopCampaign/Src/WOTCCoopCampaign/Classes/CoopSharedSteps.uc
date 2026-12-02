@@ -2,9 +2,10 @@
 //  FILE:    CoopSharedSteps.uc
 //  PURPOSE: Harness commands for shared turns (tests/test_shared.py, CoopSharedTurn): the turn mode a host launches
 //           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, a look
-//           at another player's soldier through the HUD's targeting, and the camera stack. The waits @waitshared,
-//           @waittoken and @waitunit hold the harness's step list (CoopHarness.WaitKind). Unit specs as in
-//           CoopContentTests. Result lines use the 'CoopShared' tag.
+//           at another player's soldier through the HUD's targeting, the camera stack, the token's time limits, a
+//           frame whose visualization hangs on one player's machine, an alert that keeps the squad's concealment, and
+//           the game's speed. The waits @waitshared, @waittoken and @waitunit hold the harness's step list
+//           (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -33,8 +34,10 @@ static function bool Run(string Cmd)
 	}
 	if (Parts[0] ~= "turnmode" && Parts.Length > 1)
 	{
-		// "@turnmode shared|perplayer": the turn mode this host writes into the missions it launches (CoopTactical.TurnMode)
+		// "@turnmode shared|perplayer": the turn mode this host writes into the missions it launches (CoopTactical.TurnMode;
+		// the step drops a saved choice of the Mission turns button for this game)
 		class'CoopTactical'.default.TurnMode = (Parts[1] ~= "shared") ? "Shared" : "PerPlayer";
+		class'CoopHostSettings'.default.TurnMode = "";
 		`log("turn mode set:" @ class'CoopTactical'.default.TurnMode,, 'CoopShared');
 	}
 	else if (Parts[0] ~= "sharedstate")
@@ -95,6 +98,30 @@ static function bool Run(string Cmd)
 			Rules().LogCameras("@cameras");
 		}
 	}
+	else if (Parts[0] ~= "sharedlimits" && Parts.Length > 2)
+	{
+		// "@sharedlimits shown|cap|lease|idle SECONDS": this machine's ShownWaitSeconds, ShownCapSeconds,
+		// LeaseLimitSeconds or TokenIdleSeconds
+		SetLimit(Parts[1], int(Parts[2]));
+	}
+	else if (Parts[0] ~= "hangvis" && Parts.Length > 1)
+	{
+		// "@hangvis SLOT": a frame whose visualization never ends by itself on player SLOT's machine (CoopHangAction)
+		HangFrame(int(Parts[1]));
+	}
+	else if (Parts[0] ~= "keptalert" && Parts.Length > 2)
+	{
+		// "@keptalert SPEC BY": unit BY's attack alerts unit SPEC and the squad stays concealed, as when a Reaper's shot
+		// from Shadow keeps its concealment (XComGameState_Unit.OnAbilityActivated): SPEC's group queues its scamper,
+		// which waits until the squad's concealment breaks
+		KeptAlert(Parts[1], Parts[2]);
+	}
+	else if (Parts[0] ~= "slomo" && Parts.Length > 1)
+	{
+		// "@slomo F": this machine's game runs at F times its speed (GameInfo.SetGameSpeed, the slomo cheat)
+		class'WorldInfo'.static.GetWorldInfo().Game.SetGameSpeed(float(Parts[1]));
+		`log("game speed" @ class'WorldInfo'.static.GetWorldInfo().TimeDilation,, 'CoopShared');
+	}
 	else
 	{
 		return false;
@@ -115,6 +142,65 @@ static function CoopSharedSteps EnsureSpawned()
 	return World.Spawn(class'CoopSharedSteps');
 }
 
+static function SetLimit(string Kind, int Seconds)
+{
+	if (Kind ~= "shown")
+	{
+		class'CoopSharedTurn'.default.ShownWaitSeconds = Seconds;
+	}
+	else if (Kind ~= "cap")
+	{
+		class'CoopSharedTurn'.default.ShownCapSeconds = Seconds;
+	}
+	else if (Kind ~= "lease")
+	{
+		class'CoopSharedTurn'.default.LeaseLimitSeconds = Seconds;
+	}
+	else if (Kind ~= "idle")
+	{
+		class'CoopSharedTurn'.default.TokenIdleSeconds = Seconds;
+	}
+	`log("shared limits: shown=" $ class'CoopSharedTurn'.default.ShownWaitSeconds @ "cap=" $ class'CoopSharedTurn'.default.ShownCapSeconds
+		@ "lease=" $ class'CoopSharedTurn'.default.LeaseLimitSeconds @ "idle=" $ class'CoopSharedTurn'.default.TokenIdleSeconds,, 'CoopShared');
+}
+
+// A frame of this machine (it changes nothing) that player Slot's machine shows with a visualization action that never
+// ends by itself (CoopTestContext.HangSlot).
+static function HangFrame(int Slot)
+{
+	local CoopTestContext Context;
+	local XComGameState NewGameState;
+	local XComGameState_BattleData BattleData;
+
+	Context = CoopTestContext(class'CoopTestContext'.static.CreateXComGameStateContext());
+	Context.ChangeInfo = "Coop test: a visualization that hangs for player" @ Slot;
+	Context.HangSlot = Slot;
+	NewGameState = `XCOMHISTORY.CreateNewGameState(true, Context);
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	NewGameState.ModifyStateObject(class'XComGameState_BattleData', BattleData.ObjectID);
+	`log("hangvis: frame" @ `XCOMHISTORY.GetNumGameStates() @ "hangs on player" @ Slot $ "'s machine, submitted="
+		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
+}
+
+static function KeptAlert(string Spec, string By)
+{
+	local XComGameState_Unit Target, Source;
+	local X2AIBTBehaviorTree Trees;
+
+	Target = class'CoopContentTests'.static.FindUnit(Spec);
+	Source = class'CoopContentTests'.static.FindUnit(By);
+	if (Target == none || Source == none)
+	{
+		`log("keptalert failed: unit=" $ Spec $ "/" $ (Target != none) @ "by=" $ By $ "/" $ (Source != none),, 'CoopShared');
+		return;
+	}
+	class'XComGameState_Unit'.static.UnitAGainsKnowledgeOfUnitB(Target, Source, `XCOMHISTORY.GetGameStateFromHistory(-1), eAC_TakingFire, false);
+	Trees = `BEHAVIORTREEMGR;
+	`log("keptalert: unit" @ Target.ObjectID @ "alerted by unit" @ Source.ObjectID @ "queued=" $ Trees.ActiveBTQueue.Length
+		@ "concealmentwait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment)
+		@ "squadconcealed=" $ class'CoopHarness'.static.BoolStr(Trees.XComPlayerIsConcealed()),, 'CoopShared');
+}
+
 static function CoopTacticalRuleset Rules()
 {
 	return class'CoopSharedTurn'.static.Rules();
@@ -132,6 +218,8 @@ static function ClickMove(string Spec, string Where)
 	local CoopTacticalController TC;
 	local array<TTile> Path;
 	local bool bResult;
+	local string Seen;
+	local GameRulesCache_VisibilityInfo Info;
 
 	Unit = class'CoopContentTests'.static.FindUnit(Spec);
 	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
@@ -161,17 +249,33 @@ static function ClickMove(string Spec, string Where)
 		`log("clickmove failed: unit=" $ Spec $ "/" $ (Vis != none) @ "to=" $ Where @ "path=" $ Path.Length,, 'CoopShared');
 		return;
 	}
+	if (Target != none && Left(Where, 7) ~= "seenby:")
+	{
+		// the game's sight from the end of the path to the shooter, and the shooter's reserved actions (overwatch)
+		`TACTICALRULES.VisibilityMgr.GetVisibilityInfoFromRemoteLocation(Unit.ObjectID, Path[Path.Length - 1], Target.ObjectID, Info);
+		Seen = " seenby=" $ Target.ObjectID @ "shooterat=" $ class'CoopContentTests'.static.TileStr(Target.TileLocation)
+			@ "reserve=" $ Target.ReserveActionPoints.Length @ "basic=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleBasic)
+			@ "gameplay=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleGameplay)
+			@ "defaulttodefault=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleDefaultToDefault);
+	}
 	bResult = TC.SharedMove(Vis, Path, true);
 	`log("clickmove unit=" $ Unit.ObjectID @ "returned=" $ class'CoopHarness'.static.BoolStr(bResult)
 		@ "kept=" $ class'CoopHarness'.static.BoolStr(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == Unit.ObjectID)
 		@ "moving=" $ class'CoopHarness'.static.BoolStr(Vis.m_bIsMoving) @ "to=" $ Path[Path.Length - 1].X $ "," $ Path[Path.Length - 1].Y
-		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopHarness'.static.BoolStr(Unit.IsConcealed()),, 'CoopShared');
+		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopHarness'.static.BoolStr(Unit.IsConcealed()) $ Seen,, 'CoopShared');
 }
 
-// Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile, within its sight radius
-// and with no peek at either end, as an overwatch shot needs (X2Condition_Visibility.bDisablePeeksOnMovement); empty when
-// Shooter sees none.
+// Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile (PathSeenFrom).
 static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Unit Shooter, out array<TTile> Path)
+{
+	PathSeenFrom(Unit, Vis, Shooter.TileLocation, `METERSTOUNITS(Shooter.GetVisibilityRadius()), Path);
+}
+
+// Path: a path of the unit to the reachable tile nearest it that a unit on tile From sees within Radius (unreal units)
+// and with no peek at either end, as an overwatch shot needs (X2Condition_Visibility.bDisablePeeksOnMovement); empty when
+// it sees none. A tile on From's floor comes first: a mover that ended four floors under the trooper drew no overwatch
+// shot (run 20261202-011650-test_shared_turn-iks5xua1).
+static function PathSeenFrom(XComGameState_Unit Unit, XGUnit Vis, TTile From, float Radius, out array<TTile> Path)
 {
 	local array<TTile> All;
 	local TTile Best, T;
@@ -184,9 +288,14 @@ static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Un
 	BestScore = 1000000;
 	foreach All(T)
 	{
-		Score = Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10 + Abs(T.Z - Unit.TileLocation.Z);
-		if (Score == 0 || Score >= BestScore || !`XWORLD.CanSeeTileToTile(Shooter.TileLocation, T, Info) || !Info.bClearLOS
-			|| !Info.bVisibleDefaultToDefault || Info.DefaultTargetDist > Square(`METERSTOUNITS(Shooter.GetVisibilityRadius())))
+		Score = Abs(T.Z - From.Z) * 1000 + Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10
+			+ Abs(T.Z - Unit.TileLocation.Z);
+		if (T == Unit.TileLocation || T == From)
+		{
+			continue;
+		}
+		if (Score >= BestScore || !`XWORLD.CanSeeTileToTile(From, T, Info) || !Info.bClearLOS
+			|| !Info.bVisibleDefaultToDefault || Info.DefaultTargetDist > Square(Radius))
 		{
 			continue;
 		}

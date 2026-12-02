@@ -47,4 +47,6 @@ defaultproperties
 	Tests.Add(class'CoopTest_DebriefRewards')
 	Tests.Add(class'CoopTest_DebriefUnownedSoldier')
 	Tests.Add(class'CoopTest_MissionKillsHost')
+	Tests.Add(class'CoopTest_NewUnitTakesSourceOwner')
+	Tests.Add(class'CoopTest_HackedUnitTakesNewOwner')
 }

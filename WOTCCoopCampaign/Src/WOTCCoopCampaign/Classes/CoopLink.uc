@@ -224,8 +224,10 @@ static function HostCloseForMission(optional string MissionName)
 	{
 		default.HostPort = default.DefaultPort;
 	}
-	// the guests' loading screen (CoopMissionLoading); it arrived before the close in every test run
+	// the guests' loading screen (CoopMissionLoading) with the mission's turn mode; it arrived before the close in
+	// every test run
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(MissionName, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopTactical'.static.TurnModeName(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopMissionBuilding", Params);
 	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
 	class'CoopRole'.default.ConnectionSlots.Length = 0;
