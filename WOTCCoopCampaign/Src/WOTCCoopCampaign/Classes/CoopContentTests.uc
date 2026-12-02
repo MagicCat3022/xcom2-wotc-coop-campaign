@@ -440,14 +440,15 @@ static function XComGameState_Unit FindUnit(string Spec)
 		return none;
 	}
 	// "shooter:SPEC" / "mover:SPEC": the matching unit with the highest ObjectID that can take a standard shot at a
-	// target now / that can move now
+	// target now / that can move now to another tile (squadmates can box a unit in: run
+	// 20261202-085230-test_shared_turn-3opass6s)
 	if (Left(Spec, 8) ~= "shooter:" || Left(Spec, 6) ~= "mover:")
 	{
 		Inner = Mid(Spec, InStr(Spec, ":") + 1);
 		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 		{
 			if (UnitMatches(Unit, Inner) && (Newest == none || Unit.ObjectID > Newest.ObjectID)
-				&& CanUse(Unit, Left(Spec, 6) ~= "mover:" ? 'StandardMove' : 'StandardShot'))
+				&& (Left(Spec, 6) ~= "mover:" ? (CanUse(Unit, 'StandardMove') && CanLeaveTile(Unit)) : CanUse(Unit, 'StandardShot')))
 			{
 				Newest = Unit;
 			}
@@ -498,6 +499,22 @@ static function bool CanUse(XComGameState_Unit Unit, name AbilityName)
 		}
 	}
 	return false;
+}
+
+// The unit can reach a tile other than its own.
+static function bool CanLeaveTile(XComGameState_Unit Unit)
+{
+	local XGUnit Vis;
+	local array<TTile> All;
+
+	Vis = XGUnit(Unit.GetVisualizer());
+	if (Vis == none)
+	{
+		return false;
+	}
+	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
+	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
+	return All.Length > 1;
 }
 
 // "@trysel SPEC": can this machine select that unit now (the selection gate plus the game's own rules)?
