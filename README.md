@@ -106,7 +106,7 @@ when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Roberto López, and that soldier's flag reads SELECTED BY ANN">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Lauren Edwards, and that soldier's flag reads SELECTED BY ANN">
 
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.

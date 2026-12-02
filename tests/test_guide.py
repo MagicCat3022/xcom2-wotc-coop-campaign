@@ -358,9 +358,10 @@ def test_guide_campaign(play):
 def test_guide_drops(play):
     # The guest's (Bob's) game dies in its own turn and starts again: the host (Ann) waits for it in one box with Take
     # over now, presses the button while the guest loads the mission, and plays its soldiers in round 1. The host
-    # conceals its squad at its round-2 YOUR TURN, which shows under the SQUAD CONCEALED label. Then the host saves and
-    # quits: the guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen (the co-op
-    # tag), loads the newest save and hosts again by itself; the guest rejoins and plays its turn.
+    # conceals its squad at its round-2 YOUR TURN. The "Bob is back" toast (4 s) covers the SQUAD CONCEALED label, which
+    # the HUD draws for a few seconds from the concealment, so the host conceals after the toast has gone. Then the host
+    # saves and quits: the guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen
+    # (the co-op tag), loads the newest save and hosts again by itself; the guest rejoins and plays its turn.
     shot = Shots()
     take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
@@ -372,8 +373,8 @@ def test_guide_drops(play):
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading the mission\. You take over in \d+:\d\d\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast until",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",)),
-        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "0.1|@conceal",
-        shot("A", "turn-host", 1, shows=(BANNER + "YOUR TURN",)),
+        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "4.5|@conceal",
+        shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange",
