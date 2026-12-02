@@ -413,8 +413,9 @@ def test_missionend(play):
     # mission end; it closes the connection for the return, reopens it on the Avenger and sends the campaign;
     # the guest leaves the mission map for the main menu, reconnects and enters the Avenger with it. After the
     # loot screen the host plays the first mission's 98 s movie (CIN_TP_WelcomeResistance), which blocks its
-    # game; the guest's connection outlasts it (InitialConnectTimeout 180 s in the mod's XComEngine.ini). The
-    # scenario keeps its cutscenes for that movie.
+    # game. The movie waits for the mission's guest to reconnect (CoopNarrativeMgr), and the host tells it about the
+    # movie before it starts: the guest's status line names it, and neither game takes the other's silence for a
+    # freeze (CoopHeartbeat). The scenario keeps its cutscenes for that movie.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
@@ -431,8 +432,14 @@ def test_missionend(play):
               "host: guests back [1] of [1] : sending the campaign",
               "guests have the campaign: telling them to enter the Avenger"],
         "B": ["the host is going back to the Avenger; the connection closes until it is there",
-              "guest: leaving the mission map now", "guest: reconnected, given player 1"],
-    }, forbid={"B": ["Accessed None 'PRES'", "Connection timed out after"]},
+              "guest: leaving the mission map now", "guest: reconnected, given player 1",
+              "heartbeat: player 0: a cutscene"],
+    }, forbid={"A": ["heartbeat: no word from", "starts without the mission's guests"],
+               "B": ["Accessed None 'PRES'", "Connection timed out after", "heartbeat: no word from"]},
+        match={"A": [r"narrative: movie CIN_TP_WelcomeResistance waits up to \d+ s for the mission's guests",
+                     r"narrative: movie CIN_TP_WelcomeResistance starts: the mission's guests are back after \d+ s",
+                     r"narrative: movie CIN_TP_WelcomeResistance starts in [\d.]+ s"],
+               "B": [r"status line: .+ is watching a cutscene\."]},
         also=[] if any(p >= 90 for p in played) else
         [f"host did not play CIN_TP_WelcomeResistance in full (played {played} s)"])
 
