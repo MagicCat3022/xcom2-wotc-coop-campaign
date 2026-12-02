@@ -447,15 +447,14 @@ def test_shared_kept_concealment(play):
 
 
 def domination_problems(a: str, b: str) -> list[str]:
-    """The trooper that Bob's soldier dominated went to player 1 on Bob's machine, and Ann's last units show it as an
-    XCom unit of player 1."""
+    """The trooper that Bob's soldier dominated went to player 1 on Bob's machine, and Ann's machine has it as an XCom
+    unit of player 1 (her @unitsnow)."""
     given = re.search(r"unit (\d+) AdvTrooperM1 goes to player 1 with an ability of unit \d+", b)
     if not given:
         return ["B: no unit went to player 1 with the domination"]
-    mine = re.compile(rf"unit={given.group(1)} team=eteam_xcom owner=1 ", re.I)
-    if any(mine.match(line) for line in last_ustate(a, "*", "any")):
+    if re.search(rf"unitnow unit={given.group(1)} owner=1 ", a[a.rfind("unitsnow begin"):]):
         return []
-    return [f"A: unit {given.group(1)} is not an XCom unit of player 1 in its last units"]
+    return [f"A: unit {given.group(1)} is not an XCom unit of player 1 in its last @unitsnow"]
 
 
 def test_shared_hack(play):
@@ -468,7 +467,8 @@ def test_shared_hack(play):
     # stays open on her machine. Both copies hold the same units after the hack.
     # Then Ann drops a trooper, and Bob takes the token and dominates it with a soldier (the ability is granted at the
     # step): the trooper becomes an XCom unit, and the AbilityActivated listener gives it to Bob's slot on his machine
-    # (CoopOwnership.InheritOwners). Both copies hold the same units, owners included, after the domination.
+    # (CoopOwnership.InheritOwners). Both copies hold the same units after the domination, and Ann's has the trooper as
+    # Bob's.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6[:2] + equip + SQUAD6[2:] + LAUNCH
@@ -476,7 +476,7 @@ def test_shared_hack(play):
            "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
            "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@unitsnow", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
            "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
