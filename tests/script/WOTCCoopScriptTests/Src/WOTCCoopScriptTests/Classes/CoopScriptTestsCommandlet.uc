@@ -262,4 +262,6 @@ defaultproperties
 	Tests.Add(class'CoopTest_WatchIgnoresOldClock')
 	Tests.Add(class'CoopTest_WatchNeverGoesBack')
 	Tests.Add(class'CoopTest_WatchClockFreshness')
+	Tests.Add(class'CoopTest_SinceUnsetIsNever')
+	Tests.Add(class'CoopTest_ClockMidnightIsNotNever')
 }

@@ -62,11 +62,16 @@ static function Init()
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Resync.OnRemoteCommand);
 }
 
-// Wall-clock seconds since Then (CoopMissionLoading.ClockSeconds): a map load restarts the world's clocks.
+// Wall-clock seconds since Then (CoopMissionLoading.ClockSeconds): a map load restarts the world's clocks. Then == 0
+// is a time that never happened (CoopDropWait.Since).
 static function int SecondsSince(int Then)
 {
 	local int Seconds;
 
+	if (Then == 0)
+	{
+		return class'CoopDropWait'.const.NEVER_SECONDS;
+	}
 	Seconds = class'CoopMissionLoading'.static.ClockSeconds() - Then;
 	return Seconds < 0 ? Seconds + 86400 : Seconds;    // past midnight
 }
