@@ -718,7 +718,8 @@ def test_soldier_request(play):
     #    the soldier the host gave it. The handover would stop the scan, so the host gets the prompt, which names the
     #    loadout and the scan. The scan pauses under the prompt, as under every dialog over the Geoscape. The host
     #    keeps control: the guest's loadout closes, its toast says so, and the scan goes on. The guest opens the
-    #    loadout again, and this time the host says yes: its scan stops, and each player's toast says why. The guest
+    #    loadout again within seconds, before the scan's next alert pauses the Geoscape (one came about 8 s after the
+    #    scan went on), and this time the host says yes: its scan stops, and each player's toast says why. The guest
     #    closes the loadout, and the host takes control back.
     # 2. the host is on the Avenger. The guest opens the soldier's customization from its Armory menu and gets control
     #    at once, without a prompt. The host opens research, an edit screen, which takes control back: the guest's
@@ -727,15 +728,15 @@ def test_soldier_request(play):
     result = play(Scenario({
         "A": ["1|@playername Ann"] + SCAN_HOST
         + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "3|@scankey", "1|@waitprompt",
-           "1|@batonanswer no", "2|@time", "3|@time", "1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton",
+           "1|@batonanswer no", "1|@time", "1|@time", "1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton",
            "1|@waitfp 300", "1|@batonreq", "1|@waitbaton", "2|@closescreen UIStrategyMap", "2|@screens", "1|@sendfp",
            NEXT_PART,
            "1|@waitnobaton", "3|@open research", "2|@screens", "1|@waitbaton", "2|@screens",
            "1|@closescreen UIChooseResearch", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@playername Bob"] + GUEST
         + ["1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap", "2|@loadout 0",
-           "1|@waittoast kept control", "1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap",
-           "6|@loadout 0", "1|@waitbaton", "3|@closescreen UIArmory_Loadout", "1|@sendfp", "1|@waitnobaton",
+           "1|@waittoast kept control", "3|@loadout 0", "1|@waitbaton", "3|@closescreen UIArmory_Loadout", "1|@sendfp",
+           "1|@waitnobaton",
            "1|@waitfp 300", NEXT_PART,
            "1|@fopen armory 0", "2|@fopen customize", "1|@waitbaton", "1|@waitgrantreq",
            "1|@waittoast takes control when you close", "3|@closescreen UICustomize_Menu", "1|@waitnobaton",
