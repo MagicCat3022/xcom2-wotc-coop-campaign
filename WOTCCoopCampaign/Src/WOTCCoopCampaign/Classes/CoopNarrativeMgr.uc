@@ -4,7 +4,8 @@
 //           story movie that blocks the game (a Bink moment not played over gameplay: UIPlayMovie waits for its end,
 //           up to 204 s for CIN_XP_ChosenCallToAction) goes to the partners as a heartbeat phase first
 //           (CoopHeartbeat), so they do not take this game's silence for a crash, and their status line names it.
-//           The movie starts ANNOUNCE_LEAD later, once the network manager has sent the announcement.
+//           The movie starts ANNOUNCE_LEAD later, once the network manager has sent the announcement: a call of
+//           the engine in that time starts nothing (StartAnnounced).
 //           The host back on the Avenger after a mission holds such a movie up to HoldCutsceneSeconds for the
 //           mission's guests to rejoin, so that they get the announcement too: the server reopens in the second the
 //           movie after the first mission starts (run 20261129-162821-test_missionend-u1ad2iit), and the guests'
@@ -14,6 +15,7 @@ class CoopNarrativeMgr extends UINarrativeMgr;
 
 var XComNarrativeMoment Announced;    // the moment whose announcement went out: its movie starts at the next call
 var int HeldSince;                    // clock seconds when the hold for the mission's guests began; 0 = none, -1 = over
+var bool bAnnounceDue;                // StartAnnounced is calling BeginConversation: the movie starts now
 
 simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 {
@@ -26,6 +28,12 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		return;
 	}
 	Moment = m_arrConversations[0].NarrativeMoment;
+	// the engine calls this again while the announcement is under way (CheckForNextConversation, BeginNarrative): only
+	// the announcement's own timer starts the movie
+	if (!bAnnounceDue && IsTimerActive('StartAnnounced', self))
+	{
+		return;
+	}
 	if (HoldForGuests(Moment))
 	{
 		SetTimer(1.0, false, 'BeginConversation', self);
@@ -35,7 +43,7 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 	{
 		Announced = Moment;
 		`log("narrative: movie" @ Moment.strBink @ "starts in" @ class'CoopHeartbeat'.const.ANNOUNCE_LEAD @ "s",, 'CoopHeartbeat');
-		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'BeginConversation', self);
+		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'StartAnnounced', self);
 		return;
 	}
 	Announced = none;
@@ -45,6 +53,14 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 	{
 		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_CUTSCENE);
 	}
+}
+
+// The announced movie's timer: the announcement had ANNOUNCE_LEAD to leave
+function StartAnnounced()
+{
+	bAnnounceDue = true;
+	BeginConversation();
+	bAnnounceDue = false;
 }
 
 // Host on the Avenger, back from a mission whose guests have not all rejoined yet.
