@@ -172,7 +172,7 @@ def test_heartbeat_load_failed(play):
     (folder / fixtures.INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy"] + HOST_LOAD + ["1|@loadscreenpick save_Fixture loadfail", "1|@dialogok", "3|@dialogok", "3|@dialogok",
-                          "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp"],
+                          "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
     }, fixtures={"A": "loadfail"}, start_after=LOAD_JOIN, timeout=900))
     result.check({
@@ -186,7 +186,7 @@ def test_heartbeat_host_load(play):
     # over, and keeps its connection (run jjvfqz91: an in-session load keeps it).
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save"] + HOST_LOAD
-             + ["1|@loadscreenpicksaved", "1|@dialogok", "10|@histinfo", "1|@sendfp"],
+             + ["1|@loadscreenpicksaved", "1|@dialogok", "30|@histinfo", "1|@sendfp"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
     }, start_after=LOAD_JOIN, timeout=900))
     result.check({
