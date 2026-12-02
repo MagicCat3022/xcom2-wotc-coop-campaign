@@ -39,6 +39,8 @@ var config int PendingSwitchInitiative, PendingSwitchIndex, PendingSwitchFlags; 
 var config string HeldSend;            // host: "campaign" or "mission" waiting for CoopJoin.AllConnectionsApproved ("" = none)
 var config array<string> AnnouncedKinds;   // host: whole-history sends told to the partners, still to go (SendAnnounced)
 var config float AnnouncedAt;              // when the first of them was told (CoopLink.Now)
+var config bool bWrote;                    // host: a whole history went out on this map (WroteAgo)
+var config float WroteAt;                  // CoopLink.Now of that write
 var config int TestAckHoldSeconds;    // test hook (@holdack): the next partial history's ack waits this long
 var config bool bTestMissingMap;     // test hook (@missingmap): the next mission loaded as a watcher names a map no game has
 var config int HeldAckDueAt;          // wall clock that held ack goes out (CoopMissionLoading.ClockSeconds; 0 = none)
@@ -224,9 +226,29 @@ static function SendAnnounced(optional bool bNow)
 	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_SENDING);
 }
 
+// Seconds since a whole history went out on this map; 999 when none did. A command sent in the same moment can miss the
+// guest, which starts to apply the history (a story movie's announcement: CoopNarrativeMgr).
+static function float WroteAgo()
+{
+	local float Ago;
+
+	if (!default.bWrote)
+	{
+		return 999.0;
+	}
+	Ago = class'CoopLink'.static.Now() - default.WroteAt;
+	if (Ago < 0.0)
+	{
+		return 999.0;
+	}
+	return Ago;
+}
+
 // Host: the whole history goes out now; the game blocks while the engine writes it
 static function WriteHistory(string Kind)
 {
+	default.bWrote = true;
+	default.WroteAt = class'CoopLink'.static.Now();
 	`log("host: the" @ Kind @ "history goes out now",, 'CoopTacticalNet');
 	if (Kind == "relay" || Kind == "handoff")
 	{

@@ -1,7 +1,8 @@
 // The host sends the campaign to its guest. The history goes out whole, and the engine blocks the host's game while it
 // writes it, so the host tells its guest first: a beat with the send's phase leaves at once, and the history goes out
 // once the beat had ANNOUNCE_LEAD to leave. The phase ends with the send. With no guest the history goes at once. A
-// block that starts first (a story movie) sends it at once (SendAnnounced(true)).
+// block that starts first (a story movie) sends it at once (SendAnnounced(true)), and WroteAgo tells the movie how long
+// ago the history went out.
 // Break: CoopTacticalNet.Announce writes the history at once.
 class CoopTest_HeartbeatSendAnnounced extends CoopScriptTest;
 
@@ -27,6 +28,9 @@ function Run()
 	ExpectInt("whole histories sent at once, announced again", Net.HistorySends, 1);
 	class'CoopTacticalNet'.static.SendAnnounced(true);
 	ExpectInt("whole histories sent for a block that starts first", Net.HistorySends, 2);
+	Expect(class'CoopTacticalNet'.static.WroteAgo() < 1.0, "the write is just now");
+	class'CoopTacticalNet'.default.bWrote = false;
+	Expect(class'CoopTacticalNet'.static.WroteAgo() > 900.0, "no write is 999 s ago");
 
 	BatonPlayers(0);
 	class'CoopTacticalNet'.static.HostSendCampaign();

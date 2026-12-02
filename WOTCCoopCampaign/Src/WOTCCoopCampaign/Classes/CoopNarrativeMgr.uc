@@ -39,6 +39,13 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		SetTimer(1.0, false, 'BeginConversation', self);
 		return;
 	}
+	// a history announced a moment ago goes out first, and the movie's announcement leaves once the history had its lead
+	class'CoopTacticalNet'.static.SendAnnounced(true);
+	if (class'CoopTacticalNet'.static.WroteAgo() < class'CoopHeartbeat'.const.ANNOUNCE_LEAD)
+	{
+		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'BeginConversation', self);
+		return;
+	}
 	if (Announced != Moment && class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_CUTSCENE))
 	{
 		Announced = Moment;
@@ -47,8 +54,6 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		return;
 	}
 	Announced = none;
-	// a history send announced a moment ago has not gone out yet, and the movie blocks the game until it ends
-	class'CoopTacticalNet'.static.SendAnnounced(true);
 	super.BeginConversation(bMuffleVOOnly);
 	// the movie is over; a next movie the conversation's end started has its own announcement under way
 	if (Announced == none)
