@@ -285,6 +285,7 @@ static function GuestsGone(array<int> Gone)
 		{
 			default.bGrantAfterFlush = false;
 		}
+		class'CoopSquadLend'.static.EndIfGone();
 		return;
 	}
 	if (Gone.Find(default.HolderSlot) == INDEX_NONE && !(default.bPassOnGrant && Gone.Find(default.GrantTo) != INDEX_NONE))

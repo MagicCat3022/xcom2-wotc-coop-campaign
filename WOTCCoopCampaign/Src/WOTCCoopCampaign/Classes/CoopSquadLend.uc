@@ -20,8 +20,9 @@ var config int LendWork;
 var config bool bAskedBack;   // host: the request for control back is out
 var config bool bRecalled;    // host: Take control back was pressed
 
-// Host: lend control to player FromSlot for SoldierID. Squad Select is open, with no other edit screen of the host's,
-// no scan and no flight; the soldier is in the squad and belongs to that player; no prompt is up.
+// Host: lend control to player FromSlot for SoldierID. FromSlot is connected. Squad Select is open, with no other edit
+// screen of the host's, no scan and no flight; the soldier is in the squad and belongs to that player; no prompt is up
+// and the dialog can show (CanShowLock).
 static function bool Lends(int FromSlot, int SoldierID)
 {
 	local UIScreen Screen;
@@ -29,6 +30,7 @@ static function bool Lends(int FromSlot, int SoldierID)
 	local XComGameState_Unit Unit;
 
 	if (!class'CoopRole'.static.IsHost() || `SCREENSTACK == none || `SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect') == none
+		|| class'CoopRole'.default.ConnectedSlots.Find(FromSlot) == INDEX_NONE || !CanShowLock()
 		|| class'CoopEditGate'.static.AvengerFlying() || class'CoopGeoWatch'.static.Scanning() || class'CoopBatonPrompt'.default.bOpen)
 	{
 		return false;
@@ -66,6 +68,12 @@ static function bool Lending()
 	return default.bLent;
 }
 
+// The dialog over Squad Select needs a presentation layer and no other progress dialog on it.
+static function bool CanShowLock()
+{
+	return `HQPRES != none && !`HQPRES.IsInState('State_ProgressDialog');
+}
+
 // Host: the dialog over Squad Select while the guest has control.
 static function ShowLock()
 {
@@ -73,14 +81,14 @@ static function ShowLock()
 	local CoopSquadLend Lend;
 	local string Name;
 
-	if (`HQPRES == none || `HQPRES.IsInState('State_ProgressDialog'))
+	if (!CanShowLock())
 	{
 		return;
 	}
 	Name = class'CoopRoster'.static.DisplayName(default.LendTo);
 	Lend = new class'CoopSquadLend';
 	Data.strTitle = Name @ "is changing" @ class'CoopActivity'.static.SoldierWork(default.LendSoldier, default.LendWork);
-	Data.strDescription = default.bRecalled ? "Taking control back. " $ Name $ "'s screen closes."
+	Data.strDescription = default.bRecalled ? "You take control back. " $ Name $ "'s screen closes."
 		: "Squad Select shows the change when" @ Name @ "closes the screen.";
 	Data.strAbortButtonText = "Take control back";
 	Data.fnCallback = Lend.OnTakeBack;
@@ -89,12 +97,12 @@ static function ShowLock()
 }
 
 // The dialog's button (and Escape): the dialog closed itself before this runs. The guest's screens close, and the
-// dialog stays up until control is back.
+// dialog stays up until control is back. A guest that is gone ends the lend instead (EndIfGone).
 function OnTakeBack()
 {
 	local array<byte> Params;
 
-	if (!default.bLent)
+	if (!default.bLent || EndIfGone())
 	{
 		return;
 	}
@@ -119,9 +127,33 @@ static function Acked()
 	class'CoopSession'.static.RequestBaton(true);
 }
 
-// Host, CoopSession.SetBaton: control is back. Squad Select draws every soldier again from the history as it gets the
-// focus back (UISquadSelect.OnReceiveFocus; its UIList_SquadEditor.MarkAllListItemsAsDirty does nothing), or at once
-// when nothing covers it.
+// Host: the lent guest is not connected (CoopRole.ConnectedSlots), so nobody can return control: the lend ends and its
+// dialog closes, and the host takes control when it does not hold it. True when the lend ended. Called when the
+// dialog's button is pressed and when the roll call finds guests gone (CoopSession.GuestsGone).
+static function bool EndIfGone()
+{
+	local array<byte> Params;
+
+	if (!default.bLent || class'CoopRole'.default.ConnectedSlots.Find(default.LendTo) != INDEX_NONE)
+	{
+		return false;
+	}
+	`log("squad select: player" @ default.LendTo @ "is gone; the lend ends",, 'CoopSquad');
+	if (class'CoopSession'.default.bHasBaton)
+	{
+		default.bLent = false;
+		class'CoopEditGate'.static.CloseWaitDialog();
+		return true;
+	}
+	class'CoopSession'.default.bGrantPending = false;
+	class'CoopSession'.static.SetBaton(true);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonTaken", Params);
+	return true;
+}
+
+// Host, CoopSession.SetBaton: control is back. Squad Select draws every soldier again from the history, whether the
+// dialog or another screen is above it (UpdateData does not depend on the focus; a redraw that waits for the focus,
+// UISquadSelect.OnReceiveFocus, waits for every screen above to close).
 static function Returned()
 {
 	local UISquadSelect Squad;
@@ -148,10 +180,7 @@ static function Returned()
 		}
 	}
 	Squad.bDirty = true;
-	if (`SCREENSTACK.GetCurrentScreen() == Squad)
-	{
-		Squad.UpdateData();
-	}
+	Squad.UpdateData();
 }
 
 // Guest, "CoopBatonRecall": the host takes back the control it lent. The edit screens close; the last one to close
