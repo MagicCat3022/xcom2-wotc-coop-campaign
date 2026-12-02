@@ -197,9 +197,12 @@ def test_shared_turn(play):
     #    concealment after the squad's breaks, and no overwatch shot targets a concealed unit: Bob's first soldier, a
     #    Reaper, drew no shot (run 20261201-230221-test_shared_turn-eylrza08).
     # 3. Ann moves her last soldier next to the trooper, Bob moves his last.
-    # 4. Both look at the last soldier of Bob's and of Ann's that can shoot at an alien: the HUD's targeting shows each
-    #    soldier's hit chance, the same on both machines. Each confirms the other player's soldier's shot through the
-    #    HUD: the gate refuses it with a toast that the other player moves that soldier.
+    # 4. Ann drops a third trooper 6 tiles out, "seen" again, so a soldier of each player has it as a target whatever
+    #    the first two did (a dead trooper is no target, and Ann's soldiers had no shot at the survivor in run
+    #    20261202-134835-test_shared_turn-fs1z8uic: lookshot found no shooter). Both look at the last soldier of Bob's
+    #    and of Ann's that can shoot at an alien: the HUD's targeting shows each soldier's hit chance, the same on both
+    #    machines. Each confirms the other player's soldier's shot through the HUD: the gate refuses it with a toast
+    #    that the other player moves that soldier.
     # 5. Ann asks for the token and keeps it; Bob's shot meanwhile waits for it, and goes off once Ann's token comes
     #    back unused (TokenIdleSeconds). Ann takes the token again; Bob's move meanwhile waits; Ann moves, so Bob's
     #    move is dropped with a toast, and Bob, who holds the token then, moves again with a soldier that can move.
@@ -214,7 +217,8 @@ def test_shared_turn(play):
            "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate OverwatchShot alien",
            "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
+           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 6 seen", "1|@waitshared",
+           "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
            "1|@lookshot shooter:owner:1 confirm", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken", "1|@sendfp",
