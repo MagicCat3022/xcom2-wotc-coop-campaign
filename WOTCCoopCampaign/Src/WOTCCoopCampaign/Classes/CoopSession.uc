@@ -173,6 +173,7 @@ function OnConnectionClosed(int ConnectionIdx)
 	default.bGrantPending = false;
 	default.bGrantRequested = false;
 	default.bGrantAfterFlush = false;
+	class'CoopGeoWatch'.default.bScanPaused = false;    // the grant that waited is void: no scan stops for it
 	default.GrantUnacked = 0;
 	default.bRequestSent = false;
 	default.bRequestQueued = false;
@@ -284,6 +285,7 @@ static function GuestsGone(array<int> Gone)
 		if (default.bGrantAfterFlush && Gone.Find(default.GrantAfterFlushTo) != INDEX_NONE)
 		{
 			default.bGrantAfterFlush = false;
+			class'CoopGeoWatch'.default.bScanPaused = false;
 		}
 		class'CoopSquadLend'.static.EndIfGone();
 		return;
