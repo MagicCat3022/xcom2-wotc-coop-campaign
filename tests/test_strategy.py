@@ -753,18 +753,18 @@ def test_soldier_request(play):
     # 1. the host scans on the Geoscape. The guest watches the scan, goes back to the Avenger and opens the loadout of
     #    the soldier the host gave it. The handover would stop the scan, so the host gets the prompt, which names the
     #    loadout and the scan. The scan pauses under the prompt, as under every dialog over the Geoscape. The host
-    #    keeps control: the guest's loadout closes, its toast says so, and the scan goes on. The host signals once its
-    #    Geoscape scans with nothing over it (a scan alert pauses the Geoscape, and a guest's request would then get
-    #    control at once, with no prompt); the guest opens the loadout again after the signal, and this time the host
-    #    says yes: its scan stops, and each player's toast says why. The guest closes the loadout, and the host takes
-    #    control back.
+    #    keeps control: the guest's loadout closes, its toast says so, and the scan goes on. The host's scan takes 10
+    #    days (@scanlength): the alert at a scan's end would pause the Geoscape, and a guest's request would then get
+    #    control at once, with no prompt. The host signals once its Geoscape scans with nothing over it; the guest
+    #    opens the loadout again after the signal, and this time the host says yes: its scan stops, and each player's
+    #    toast says why. The guest closes the loadout, and the host takes control back.
     # 2. the host is on the Avenger. The guest opens the soldier's customization from its Armory menu and gets control
     #    at once, without a prompt. The host opens research, an edit screen, which takes control back: the guest's
     #    customization holds control, the guest's toast says that control goes when the screen closes, and the host's
     #    wait dialog says what the guest does. The guest closes the customization, and the host gets control.
     result = play(Scenario({
         "A": ["1|@playername Ann"] + SCAN_HOST
-        + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "3|@scankey", "1|@waitprompt",
+        + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "1|@scanlength 10", "3|@scankey", "1|@waitprompt",
            "1|@batonanswer no", "1|@time", "1|@time", "1|@waitscanning 60", "1|@signal", "1|@waitprompt",
            "1|@batonanswer yes", "1|@waitnobaton", "1|@waitfp 300", "1|@batonreq", "1|@waitbaton", "2|@closescreen UIStrategyMap", "2|@screens", "1|@sendfp",
            NEXT_PART,

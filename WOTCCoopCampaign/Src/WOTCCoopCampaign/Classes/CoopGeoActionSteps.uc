@@ -7,8 +7,9 @@
 //           (@scankey), each step logging this machine's clock for a few seconds; two regions next to the starting
 //           region, one to contact and one with contact for a radio relay (@regionsetup), their Make Contact and
 //           Build Relay buttons (@contact, @outpost), a click on a region's label (@regionclick), the alert of a new
-//           point of interest (@poialert), the Launch button of the mission screen on top (@launchbutton) and the
-//           holder's flight back to Resistance HQ (@flyhome); waits for the Avenger in flight (@waitflying), for its
+//           point of interest (@poialert), the Launch button of the mission screen on top (@launchbutton), the
+//           holder's flight back to Resistance HQ (@flyhome) and the length of the scan at the Avenger's site
+//           (@scanlength); waits for the Avenger in flight (@waitflying), for its
 //           arrival (@waitarrive, @waitarriveregion, @waitarrivehome), for a scan on the holder's clock
 //           (@waitholderscan), for the holder's scan with nothing over the Geoscape (@waitscanning), for the Geoscape
 //           on top (@waitmaptop), for the dialog that asks whether to leave a site's scan (@dialogyes) and for an
@@ -96,6 +97,12 @@ static function bool Run(string Cmd)
 		}
 		Steps = EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
 		Steps.StartWait('ScanClick', SCAN_CLICK_SECONDS);
+	}
+	else if (Parts[0] ~= "scanlength" && Parts.Length > 1)
+	{
+		// "@scanlength DAYS": the scan of the site where the Avenger is takes DAYS days, so its end (an alert that pauses
+		// the Geoscape) does not come within a test's few seconds of scanning
+		SetScanLength(int(Parts[1]));
 	}
 	else if (Parts[0] ~= "dialogyes")
 	{
@@ -218,6 +225,24 @@ static function XComGameState_PointOfInterest FindPOI(int Days)
 		}
 	}
 	return none;
+}
+
+static function SetScanLength(int Days)
+{
+	local XComGameState NewGameState;
+	local XComGameState_ScanningSite Site;
+
+	Site = XComGameState_ScanningSite(`XCOMHISTORY.GetGameStateForObjectID(`XCOMHQ.CurrentLocation.ObjectID));
+	if (Site == none)
+	{
+		`log("scanlength: the Avenger is not at a site that scans",, 'CoopGeoAction');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopGeoAction: set the scan length");
+	Site = XComGameState_ScanningSite(NewGameState.ModifyStateObject(Site.Class, Site.ObjectID));
+	Site.SetScanHoursRemaining(Days, Days);
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	`log("scanlength site=" $ Site.ObjectID @ "days=" $ Days @ "hours=" $ Site.TotalScanHours,, 'CoopGeoAction');
 }
 
 static function SpawnPOI(int Days)
