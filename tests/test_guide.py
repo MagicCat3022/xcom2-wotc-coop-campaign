@@ -219,8 +219,9 @@ def test_guide_campaign(play):
     # first), so its soldiers wait the launch wait.
     # Round 1: the launch wait's box shows under the host's YOUR TURN. A test toast shows under the box while YOUR
     # TURN shows (toast-spot), and over the box in the banner's place once the host's soldier panel and ability bar are
-    # up (toast-hud): the toast's spots in a mission, checked by eye (clear of the selected soldier's flag, the ability
-    # bar and the shot HUD). The host presses Start without them and plays the guest's soldiers; then the guest starts
+    # up (toast-hud; it waits for its toast, as the host can show "Bob dropped" first when the guest reached the
+    # mission): the toast's spots in a mission, checked by eye (clear of the selected soldier's flag, the ability bar
+    # and the shot HUD). The host presses Start without them and plays the guest's soldiers; then the guest starts
     # again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
@@ -263,8 +264,8 @@ def test_guide_campaign(play):
                "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
                shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
                                                  WAIT + "Waiting for Bob to load the mission")),
-               "1|@waitmyturn", "0.1|@toast Toast spot check",
-               shot("A", "toast-hud", 1, shows=(TOAST + "Toast spot check", WAIT + "Waiting for Bob to load the mission"),
+               "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
+               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", WAIT + "Waiting for Bob to load the mission"),
                     hides=(BANNER,)),
                shot("A", "launch-wait", 5, shows=(
                    WAIT + r"Waiting for Bob to load the mission\. You take over in \d+:\d\d\.",
