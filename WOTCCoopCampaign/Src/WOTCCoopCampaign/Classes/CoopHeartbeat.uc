@@ -1,12 +1,13 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHeartbeat.uc
 //  PURPOSE: Notices a partner whose game froze or vanished without closing its connection, in about half a minute.
-//           The engine notices it only after InitialConnectTimeout (XComEngine.ini), which outlasts the longest
-//           story movie.
+//           The engine closes such a connection after InitialConnectTimeout (XComEngine.ini), which outlasts the
+//           longest story movie, or sooner for a frozen guest, at a time of its own.
 //           Every BeatSeconds a machine with partners sends "CoopBeat"(slot, phase): the host to its guests, a guest
 //           to its host. The phase names what blocks the sender's game: a story movie (CoopNarrativeMgr), a map load
-//           (a guest's trip, CoopRoster.GuestLoading; the host's load of a save, UIScreenListener_CoopPauseMenu), or
-//           the apply of a large history (the last mark of a transfer, CoopTacticalNet). Begin sends a beat at
+//           (a guest's trip, CoopRoster.GuestLoading; the host's load of a save, UIScreenListener_CoopPauseMenu), the
+//           apply of a large history (the last mark of a transfer, CoopTacticalNet), or the host's send of a whole
+//           history (CoopTacticalNet.Announce). Begin sends a beat at
 //           once; the blocking work starts ANNOUNCE_LEAD later, after the network manager's next tick sent it.
 //           A partner silent for SilenceSeconds is gone, unless it announced a phase less than that phase's bound
 //           ago (Bound). The host closes a gone guest's connection (CoopRole.CloseConnection), and the roll call

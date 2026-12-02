@@ -452,7 +452,11 @@ is on the alien team.
   sends, which blocked it for 13 s at 62 MB). A guest that wakes from such a block, with its last beat 23 s old or more, leaves
   the connection itself and rejoins: the host has closed it or closes it before the guest's
   next beat arrives. The engine's connection timeout is 360 s (`Config/XComEngine.ini`), above the
-  longest story movie (212 s). Over direct IP a game that quits is noticed within about
+  longest story movie (212 s); the host's engine has closed a frozen guest's connection 18 to
+  23 s after the freeze, before the heartbeat did (cause not known), and the host handles that
+  close as any other. The heartbeat measures a game's own block with the PC's time of day: a
+  clock that jumps by an hour (daylight saving) makes every guest drop the host once, or hides a
+  freeze for an hour. Over direct IP a game that quits is noticed within about
   7 s, after the host's roll call.
 - Mods that replace `UINarrativeMgr` conflict with the announcement of story movies. Mods
   that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
@@ -472,7 +476,7 @@ is on the alien team.
 - The campaign fingerprint that finds out-of-sync copies covers finished research, not
   research or other projects in progress.
 - With 3 or 4 players, a slot claim while the slot's live player applies a history of less
-  than about 10 MB or plays a story movie (no load in progress) can miss that player's roll
+  than about 10 MB (no load in progress) can miss that player's roll
   call answer: such an apply blocks its game for up to about 6 s, and the game does not
   announce it (`CoopHeartbeat`). The claimant then gets the slot, and the live player joins
   again as a new player.
