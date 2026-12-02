@@ -10,8 +10,9 @@
 //           point of interest (@poialert), the Launch button of the mission screen on top (@launchbutton) and the
 //           holder's flight back to Resistance HQ (@flyhome); waits for the Avenger in flight (@waitflying), for its
 //           arrival (@waitarrive, @waitarriveregion, @waitarrivehome), for a scan on the holder's clock
-//           (@waitholderscan), for the Geoscape on top (@waitmaptop), for the dialog that asks whether to leave a
-//           site's scan (@dialogyes) and for an alert to confirm (@alertyes); and the Geoscape's state (@geostate).
+//           (@waitholderscan), for the holder's scan with nothing over the Geoscape (@waitscanning), for the Geoscape
+//           on top (@waitmaptop), for the dialog that asks whether to leave a site's scan (@dialogyes) and for an
+//           alert to confirm (@alertyes); and the Geoscape's state (@geostate).
 //           A point of interest is named by its scan length in days, which @spawnpoi sets: each comes from a deck,
 //           so its object ID does not follow the order of the spawns. A region is named by its index among the
 //           starting region's links (RegionAt).
@@ -25,7 +26,7 @@ const DEFAULT_WAIT_SECONDS = 180;
 const SCAN_CLICK_SECONDS = 5;
 
 var CoopHarness Harness;
-var name Mode;      // the wait under way: 'Flying', 'Arrive', 'HolderScan', 'MapTop', 'Dialog', 'Alert' or 'ScanClick'
+var name Mode;      // the wait under way: 'Flying', 'Arrive', 'HolderScan', 'Scanning', 'MapTop', 'Dialog', 'Alert' or 'ScanClick'
 var int WaitSite;   // 'Arrive': the object ID of the point of interest, region or haven
 var name WaitAlert; // 'Alert': the alert's name (UIAlert.eAlertName)
 var float WaitLeft;
@@ -180,6 +181,11 @@ static function bool Run(string Cmd)
 	{
 		// "@waitholderscan [SECONDS]": this machine watches, and the clock it receives scans
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('HolderScan', Parts.Length > 1 ? int(Parts[1]) : DEFAULT_WAIT_SECONDS);
+	}
+	else if (Parts[0] ~= "waitscanning")
+	{
+		// "@waitscanning [SECONDS]": this holder's Geoscape scans on top, with no alert, dialog or prompt over it
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Scanning', Parts.Length > 1 ? int(Parts[1]) : DEFAULT_WAIT_SECONDS);
 	}
 	else if (Parts[0] ~= "waitmaptop")
 	{
@@ -630,6 +636,9 @@ function PollWait()
 		break;
 	case 'HolderScan':
 		bMet = !class'CoopSession'.default.bHasBaton && class'CoopGeoWatch'.default.HostScale >= class'XGGeoscape'.const.TWELVE_HOURS;
+		break;
+	case 'Scanning':
+		bMet = Map != none && Top == Map && Map.m_eUIState != eSMS_Flight && Geo.IsScanning() && !class'CoopBatonPrompt'.default.bOpen;
 		break;
 	case 'Dialog':
 		if (UIDialogueBox(Top) != none && !class'CoopBatonPrompt'.default.bOpen && UIDialogueBox(Top).GetTopDialogBoxData(Dialog))

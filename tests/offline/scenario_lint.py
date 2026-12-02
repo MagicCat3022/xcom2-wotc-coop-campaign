@@ -25,7 +25,7 @@ PLACEHOLDERS = {"{port}": "7778", "{fixture}": "save_Fixture soak4", "{saved}": 
 # a lab run's log with the run in a comment above it. A line a test names is known when one of these holds it.
 KNOWN_LINES = Path(__file__).parent / "data" / "known_lines.log"
 # barrier steps that wait for a step of another copy
-BARRIERS = {"@waitfp": "@sendfp", "@waitsynced": "@syncfp"}
+BARRIERS = {"@waitfp": "@sendfp", "@waitsynced": "@syncfp", "@waitsignal": "@signal"}
 # steps that end a tactical mission on the copy that runs them (the win, the EndBattle cheat, the move to the
 # mission's next map), the steps of another copy that wait for that end, and the steps that wait for a copy's turn
 MISSION_ENDS = ("@winmission", "EndBattle", "@transfer")
