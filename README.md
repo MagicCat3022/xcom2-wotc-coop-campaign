@@ -122,10 +122,11 @@ before launching a mission. Friends change nothing. A mission keeps the mode it 
 also when a save of it is loaded.
 
 The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
-with one of your own soldiers. If a friend is acting, your action waits and goes off when they
-finish, unless their action changed the mission: then the game drops your action and asks you to
-confirm it again. Press **End Turn** when you are done; the aliens move when every player has
-pressed it.
+with one of your own soldiers. If a friend is acting, your action waits: a message names who acts,
+and the line says that your action goes out with the turn. It goes off when they finish, unless
+their action changed the mission: then the game drops your action and asks you to confirm it
+again. A waiting action cannot be cancelled. Press **End Turn** when you are done; the aliens move
+when every player has pressed it.
 
 Known limits:
 

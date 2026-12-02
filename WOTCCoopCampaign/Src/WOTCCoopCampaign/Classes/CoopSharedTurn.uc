@@ -894,7 +894,21 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 	{
 		RequestToken();
 	}
+	HeldToast();
 	return false;
+}
+
+// The cue of an action kept for the token: who acts now, or that the other games still show the last action.
+static function HeldToast()
+{
+	local string Text;
+
+	Text = "Waiting for the token:" @ ((default.Holder == NOBODY || default.Holder == class'CoopRole'.static.LocalSlot())
+		? "the other games show the last action" : class'CoopRoster'.static.ShortName(default.Holder) @ "is acting");
+	if (class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE)
+	{
+		class'CoopRoster'.static.Toast(Text);
+	}
 }
 
 static function NotYourSoldier(int Mover)
@@ -1095,6 +1109,7 @@ static function string StatusText()
 	return "Shared turn:" @ (default.Holder == NOBODY ? "anyone may act."
 		: (default.Holder == Me ? "you act." : class'CoopRoster'.static.ShortName(default.Holder) @ "acts."))
 		$ (default.Queue.Find(Me) != INDEX_NONE ? " Your action is next." : "")
+		$ (default.bPending ? " Your confirmed action goes out with the token." : "")
 		$ (Ready != "" ? " Ready:" @ Ready $ "." : "");
 }
 
