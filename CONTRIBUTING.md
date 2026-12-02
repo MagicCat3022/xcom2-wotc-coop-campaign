@@ -340,7 +340,7 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
 | Key | Default | What it does |
 |---|---|---|
 | `CoopLink.DefaultPort` | 7778 | Port the host listens on |
-| `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect, and how long a dropped guest's turn waits for it |
+| `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect (an attempt under way closes at the deadline), and how long a dropped guest's turn waits for it |
 | `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for guests after a map load, and how long a guest's soldiers wait for it to load the mission |
 | `CoopHeartbeat.SilenceSeconds` | 25 | How long a game hears nothing from another game before it counts that game as gone |
 | `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |

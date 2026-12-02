@@ -182,3 +182,17 @@ def test_heartbeat_host_load(play):
     result.check({
         "B": ["heartbeat: player 0: a map load", "heartbeat: player 0: a map load is over"],
     }, forbid={"B": ["heartbeat: no word from the host"]})
+
+
+def test_heartbeat_reconnect_deadline(play):
+    # The host's game freezes for 90 s and the guest reconnects with a deadline of 20 s. Its attempt at the frozen host
+    # stays open, and would connect when the host wakes. The guest gives up at the deadline with the attempt under way
+    # (CoopLink.Tick): 25 s of silence, then 20 s, and the toast says that the host did not come back.
+    result = play(Scenario({
+        "A": HOST + ["1|@waitguests 1", "1|@netinfo", "1|@histinfo"],
+        "B": GUEST + ["1|@reconnectseconds 20", "1|@waitloading the host left", "1|@waittoast did not come back"],
+    }, freezes=[("A", "A", "net server=", 90)], apart=("B",), timeout=900))
+    result.check({
+        "B": ["guest: gave up reconnecting to"],
+    }, forbid={"B": ["guest: reconnected, given player"]},
+       also=delay_problems(result.outdir, "B", result.logs["B"], "guest: gave up reconnecting to", 40, 60))

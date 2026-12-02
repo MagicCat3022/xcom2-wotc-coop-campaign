@@ -741,20 +741,22 @@ static function Tick()
 		`XCOMNETMANAGER.ForceConnectionAttempt();
 		return;
 	}
-	if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection())
+	if (default.bReconnecting && ReconnectLeft() < 0)
 	{
-		if (ReconnectLeft() < 0)
-		{
-			default.bReconnecting = false;
-			class'CoopMissionLoading'.static.End("gave up reconnecting");
-			`log("guest: gave up reconnecting to" @ default.GuestHost,, 'CoopLink');
-			class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
-				$ ". Join again when the host is back.");
-		}
-		else if (int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
-		{
-			TryConnect();
-		}
+		// the deadline holds with an attempt under way too: an attempt at a host that does not answer stays open for the
+		// engine's InitialConnectTimeout (360 s), and connects if the host comes back meanwhile (run q7xf2h67 gave up
+		// 739 s after the drop with ReconnectSeconds 600)
+		`log("guest: gave up reconnecting to" @ default.GuestHost @ "after" @ int(default.ReconnectSeconds) @ "s"
+			$ (`XCOMNETMANAGER.HasClientConnection() ? "; the attempt under way closes" : ""),, 'CoopLink');
+		default.bReconnecting = false;
+		class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
+			$ ". Join again when the host is back.");
+		GuestStop("gave up reconnecting");
+	}
+	else if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection()
+		&& int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
+	{
+		TryConnect();
 	}
 	// A guest that rejoined on the main menu seconds before the host closed the connection to build a mission got
 	// its slot, never saw the close, and sat there "connected" without a history until the host quit (chosenassault
