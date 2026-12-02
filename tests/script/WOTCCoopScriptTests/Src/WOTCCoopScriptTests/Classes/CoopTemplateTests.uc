@@ -39,4 +39,10 @@ defaultproperties
 	Tests.Add(class'CoopTest_RoomPowerCoreFlagsEngineering')
 	Tests.Add(class'CoopTest_FollowResearchRollsExhausted')
 	Tests.Add(class'CoopTest_FollowResearchRollsUnmet')
+	Tests.Add(class'CoopTest_DebriefWholeSquad')
+	Tests.Add(class'CoopTest_DebriefDiedOnTheWayBack')
+	Tests.Add(class'CoopTest_DebriefMissionKills')
+	Tests.Add(class'CoopTest_DebriefPromotion')
+	Tests.Add(class'CoopTest_DebriefHealDays')
+	Tests.Add(class'CoopTest_DebriefRewards')
 }
