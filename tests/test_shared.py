@@ -182,9 +182,10 @@ def panel_problems(key: str, text: str) -> list[str]:
 def test_shared_turn(play):
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
-    #    6 tiles out goes on overwatch (no token: it is an alien's). Troopers close to the squad leave soldiers with
-    #    a line of sight on most maps; at 8 tiles, on Plot_TUN_Subway_Guerilla_01, none had one (run
-    #    20261201-202621-test_shared_turn-q06zba1a).
+    #    6 tiles out goes on overwatch (no token: it is an alien's). Both drops are "seen": a tile where a soldier of
+    #    each player has the trooper as a target. Plain drops left no soldier a shot (run
+    #    20261202-032517-test_shared_turn-cugentur: lookshot found no shooter) and no tile the second trooper sees
+    #    within reach (run 20261202-031254-test_shared_turn-zv0z4_ks: clickmove path=0).
     # 2. Bob clicks a move of his first soldier without concealment to the nearest tile the second trooper sees: the
     #    gate keeps the click without marking the soldier as moving, and the move goes out with the token. The overwatch
     #    shot fires on Bob's machine, and both copies hold the same units after it (@ustate). A move next to the trooper
@@ -204,8 +205,8 @@ def test_shared_turn(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "0|@panelwatch 1500", "1|@waitloaded 2", "1|@waitshared",
-           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
-           "1|@dropunit AdvTrooperM1 alien 6", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
+           "1|@dropunit AdvTrooperM1 alien 4 seen", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 6 seen", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
            "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate OverwatchShot alien",
            "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@sendfp",
