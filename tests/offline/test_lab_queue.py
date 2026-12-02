@@ -1,0 +1,47 @@
+"""The lease queue's order (coopkit.lab): which waiting ticket may take a free pair."""
+import os
+import time
+
+import psutil
+import pytest
+
+from coopkit import lab
+
+
+@pytest.fixture
+def queue(tmp_path, monkeypatch):
+    monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path))
+    monkeypatch.setattr(lab, "_memory_wait", lambda ticket, pairs: "")
+    (tmp_path / "locks" / "queue").mkdir(parents=True)
+
+    def enqueue(count: int, queued_seconds_ago: float) -> lab.Ticket:
+        ns = time.time_ns() - int(queued_seconds_ago * 1e9)
+        pairs = (0, 1)
+        t = lab.Ticket(f"{ns:020d}-{os.getpid()}", pairs, count, f"run-{count}", os.getpid(),
+                       psutil.Process().create_time())
+        lab._write(tmp_path / "locks" / "queue" / f"{t.id}.json", t)
+        return t
+
+    return enqueue
+
+
+def take(ticket: lab.Ticket) -> list[int]:
+    held, pairs, _ = lab._take(ticket, [[0], [1]] if ticket.count <= 2 else [[0, 1]])
+    for lk in held:
+        lk.release()
+    return pairs
+
+
+def test_a_two_copy_run_takes_a_free_pair_while_a_newly_queued_three_copy_run_waits(queue):
+    queue(3, queued_seconds_ago=60)
+    assert take(queue(2, queued_seconds_ago=0)) == [0]
+
+
+def test_a_three_copy_run_queued_over_ten_minutes_ago_keeps_two_copy_runs_behind_it(queue):
+    queue(3, queued_seconds_ago=11 * 60)
+    assert take(queue(2, queued_seconds_ago=0)) == []
+
+
+def test_an_older_two_copy_run_keeps_a_younger_two_copy_run_behind_it(queue):
+    queue(2, queued_seconds_ago=60)
+    assert take(queue(2, queued_seconds_ago=0)) == []

@@ -8,7 +8,10 @@ itself), so no other run may play meanwhile.
 
 Leases go first come, first served: a waiting lease keeps a ticket in <workspace>\\locks\\queue and takes a pair
 only when no older ticket that could use that pair waits, and only when the machine has the commit memory for its
-copies. While <workspace>\\locks\\HOLD exists, no lease starts; the leases already running go on. A hold whose
+copies. One exception fills a pair that would stand idle: while an older lease of 3-4 copies waits, a
+one-pair lease may take a free pair before it, up to BACKFILL_SECONDS after that older lease queued; after that,
+the older lease blocks every younger one until both pairs are free. While <workspace>\\locks\\HOLD exists, no
+lease starts; the leases already running go on. A hold whose
 reason starts with "legacy:" stops only clients without the memory check (coopkit before 975d532).
 
   uv run python -m coopkit.lab status            # leased pairs and their runs, waiting tickets, the hold
@@ -144,6 +147,9 @@ MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "4"))
 # commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
 # other programs on the machine, not only itself
 SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "8"))
+# how long a lease that needs both pairs lets younger one-pair leases take a free pair before it; the bound keeps
+# a stream of one-pair runs from holding it back forever
+BACKFILL_SECONDS = 600
 LEGACY_HOLD = "legacy:"
 
 
@@ -272,7 +278,10 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
     hold = hold_text()
     if hold is not None and not hold.startswith(LEGACY_HOLD):
         return [], [], f"waiting: the lab is on hold: {hold}"
-    older = [t for t in waiting() if t.id < ticket.id]
+    # a ticket of 3-4 copies needs both pairs; a whole-lab ticket of 1-2 copies reads as a one-pair one and keeps
+    # blocking, since older clients read the ticket files and refuse a field they do not know
+    older = [t for t in waiting() if t.id < ticket.id
+             and not (len(options[0]) == 1 and t.count > 2 and time.time() - int(t.id.split("-")[0]) / 1e9 < BACKFILL_SECONDS)]
     why = []
     for pairs in options:
         behind = [(i, t) for i in pairs for t in older if i in t.pairs]
