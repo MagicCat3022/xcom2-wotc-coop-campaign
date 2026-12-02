@@ -47,6 +47,8 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		return;
 	}
 	Announced = none;
+	// a history send announced a moment ago has not gone out yet, and the movie blocks the game until it ends
+	class'CoopTacticalNet'.static.SendAnnounced(true);
 	super.BeginConversation(bMuffleVOOnly);
 	// the movie is over; a next movie the conversation's end started has its own announcement under way
 	if (Announced == none)

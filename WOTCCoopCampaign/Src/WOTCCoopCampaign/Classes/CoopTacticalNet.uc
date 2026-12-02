@@ -193,8 +193,10 @@ static function Announce(string Kind)
 	class'CoopLinkTimer'.static.Ensure();
 }
 
-// Host, from CoopLink.Tick: the announced sends go out once the beat had time to leave
-static function SendAnnounced()
+// Host, from CoopLink.Tick: the announced sends go out once the beat had time to leave. bNow: they go out now, for a
+// block that starts before the next tick (CoopNarrativeMgr: a story movie blocks the game, and the sends would wait
+// behind it).
+static function SendAnnounced(optional bool bNow)
 {
 	local float Waited;
 	local array<string> Kinds;
@@ -205,7 +207,7 @@ static function SendAnnounced()
 		return;
 	}
 	Waited = class'CoopLink'.static.Now() - default.AnnouncedAt;
-	if (Waited >= 0 && Waited < class'CoopHeartbeat'.const.ANNOUNCE_LEAD)
+	if (!bNow && Waited >= 0 && Waited < class'CoopHeartbeat'.const.ANNOUNCE_LEAD)
 	{
 		return;
 	}
