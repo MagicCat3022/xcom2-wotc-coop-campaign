@@ -6,8 +6,8 @@
 //               (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and its
 //               Players button hides and shows it (the choice is saved);
 //             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back; in a mission
-//               under the top-centre column (the turn banner, the presence line and the wait box), away from the
-//               ability bar and the shot HUD at the bottom;
+//               in the top-centre column with the turn banner, the presence line and the wait box (PlaceToast), away
+//               from the ability bar and the shot HUD at the bottom;
 //             - in a mission, the turn banner and under it what the player whose turn it is does (CoopPresence):
 //               a line ("Ann is aiming at ... with ...") and their units' abilities as they use them
 //               (CoopTurnBannerPanel), a marker in their colour on the tile under their cursor and a tag over the
@@ -30,7 +30,7 @@ const ROW_H = 27;
 const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
-const TOAST_Y = 190;           // off a mission; in a mission under the top-centre column (ShowStatus)
+const TOAST_Y = 190;           // off a mission; in a mission in the top-centre column (PlaceToast)
 const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
 const PLAYERS_BUTTON_Y = -36;  // the Players button, over the panel's right end
 const TOAST_SECONDS = 4.0;
@@ -589,7 +589,6 @@ simulated function string SquadFitText()
 }
 
 // The wait box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.
-// In a mission the toast goes under the box, or under the turn banner's column while the box is empty.
 simulated function ShowStatus()
 {
 	local string S;
@@ -602,6 +601,35 @@ simulated function ShowStatus()
 	}
 	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
 	if (TurnBanner != none)
+	{
+		PlaceToast();
+	}
+}
+
+// A mission's toast takes the top-centre column's first free slot: the turn banner's while the wait box shows and no
+// banner does (the box ends right over the flag of the soldier the camera centres), else under the column's boxes. A
+// toast on screen stays where it slid in until a box of the column reaches it.
+simulated function PlaceToast()
+{
+	local bool bClear;
+
+	if (ToastHolder.Y < class'CoopTurnBannerPanel'.const.BANNER_Y + class'CoopTurnBannerPanel'.const.BANNER_HEIGHT)
+	{
+		bClear = TurnBanner.BannerShown == "";
+	}
+	else
+	{
+		bClear = ToastHolder.Y >= WaitPanel.BottomY();
+	}
+	if (ToastUntil > 0 && bClear)
+	{
+		return;
+	}
+	if (WaitPanel.bShowsLines && TurnBanner.BannerShown == "")
+	{
+		ToastHolder.SetY(class'CoopTurnBannerPanel'.const.BANNER_Y);
+	}
+	else
 	{
 		ToastHolder.SetY(WaitPanel.BottomY());
 	}
