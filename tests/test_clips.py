@@ -2,8 +2,8 @@
 PLAYER_VIEW, on the lab's first pair: first_pair), Ann hosting and Bob joining, play the moments the README shows,
 and the copy that shows a moment films it (@film: the game's own screenshot at a fixed rate, taken before Steam's
 overlay draws). Each GIF is cut from the films at lines the filming process logged (Cut). A run writes each GIF as
-<run folder>\\clips\\<label>.gif with ffmpeg, which must be on PATH; look at a retaken GIF before copying it to
-docs/media.
+<run folder>\\clips\\<label>.gif with ffmpeg, which must be on PATH, and each still (a film's frame at such a line,
+for the guide) as <run folder>\\guide\\<label>.png; look at a retaken picture before copying it to docs.
 
     uv run pytest -m guide -n 0 tests/test_clips.py
 """
@@ -19,8 +19,9 @@ import pytest
 from PIL import Image, ImageChops
 
 from coopkit.runner import RunResult, Scenario
-from tests.test_guide import CLOSE_ALERTS, PLAYER_VIEW, first_pair  # noqa: F401 (first_pair: an autouse fixture)
+from tests.test_guide import CLOSE_ALERTS, PLAYER_VIEW, first_pair, png  # noqa: F401 (first_pair: an autouse fixture)
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
+from tests.test_shared import run_shared_turn
 from tests.test_strategy import GUEST, HOST, rows_problems
 
 pytestmark = pytest.mark.guide
@@ -81,6 +82,14 @@ class Gif:
     hold: float = 1.5
 
 
+@dataclass(frozen=True)
+class Still:
+    """The frame of a film nearest to a (text, seconds) mark of Film.time."""
+    label: str
+    film: str
+    mark: tuple[str, float]
+
+
 class Films:
     """The label of each @film step of a scenario, per copy, in the order the copy runs them."""
 
@@ -120,9 +129,10 @@ class Films:
             problems += [f"{tag}: film {label} never began" for label in labels if label not in found]
         return found, problems
 
-    def save(self, result: RunResult, gifs: list[Gif]) -> list[str]:
-        """Writes each GIF as <outdir>\\clips\\<label>.gif. Returns the problems: those of films(), a mark no line
-        matches, an empty cut, a GIF larger than MAX_GIF_BYTES, an ffmpeg failure."""
+    def save(self, result: RunResult, gifs: list[Gif], stills: tuple[Still, ...] = ()) -> list[str]:
+        """Writes each GIF as <outdir>\\clips\\<label>.gif and each still as <outdir>\\guide\\<label>.png. Returns the
+        problems: those of films(), a mark no line matches, an empty cut, a GIF larger than MAX_GIF_BYTES, an ffmpeg
+        failure."""
         films, problems = self.films(result)
         folder = result.outdir / "clips"
         folder.mkdir(exist_ok=True)
@@ -166,6 +176,16 @@ class Films:
                       f"{size / 2**20:.2f} MB")
                 if size > MAX_GIF_BYTES:
                     problems.append(f"{gif.label}: {size / 2**20:.2f} MB, more than {MAX_GIF_BYTES / 2**20:.0f} MB")
+        guide = result.outdir / "guide"
+        guide.mkdir(exist_ok=True)
+        for still in stills:
+            film = films.get(still.film)
+            at = film.time(still.mark) if film else None
+            if at is None or not film.frames:
+                problems.append(f"{still.label}: no frame of film {still.film} at {still.mark[0]!r}")
+                continue
+            _, path = min(film.frames, key=lambda frame: abs(frame[0] - at))
+            (guide / f"{still.label}.png").write_bytes(png(path.read_bytes()))
         return problems
 
 
@@ -270,3 +290,33 @@ def test_clips_mission(play):
                          # the toast, the banner and the wait box under it at the top, the soldiers in the middle;
                          # the objectives at the top left (up to x 333) stay out whole
                          crop=(340, 60, 600, 450), width=800)]))
+
+
+SHARED_BANNER = "turn banner: SHARED TURN (player 0)"
+QUEUED_TOAST = "toast shown: Waiting for the token: Ann is acting"
+GOES_OFF = "kept action re-issued"
+READY = "Shared turn: anyone may act. Ready: Ann."
+SHARED_GIF = Gif("shared-turn", (
+    # the banner and the line "anyone may act"
+    Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2), fps=3),
+    # Bob confirms a shot while Ann holds the token: his toast and his line say that it waits
+    Cut("shared-queued", ("commit held: player 1 waits for the token", -0.8), (QUEUED_TOAST, 2.5)),
+    # Ann's token comes back unused after TokenIdleSeconds
+    Cut("shared-queued", (QUEUED_TOAST, 2.5), (GOES_OFF, -1.0), speed=6),
+    # Bob's shot goes off; the camera moves, so these frames are the GIF's largest
+    Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 3.5), fps=4),
+    # Ann pressed End Turn
+    Cut("shared-ready", (READY, -0.5), ("Shared turn: you act. Ready: Ann.", 0.6))),
+    # the banner, the toast and the line at the top, the soldiers under them
+    crop=(240, 10, 800, 450), width=800)
+SHARED_STILLS = (Still("shared-turn-start", "shared-start", (SHARED_BANNER, 2.7)),
+                 Still("shared-turn-queued", "shared-queued", (QUEUED_TOAST, 1.5)))
+
+
+def test_clips_shared_turn(play):
+    # test_shared_turn's steps (run_shared_turn) with Bob's copy filming three moments, on the player's view. At the
+    # turn's start Bob sees the SHARED TURN banner and the line "anyone may act". While Ann holds the token Bob
+    # confirms a shot: his toast and his line say that it waits, and it goes off once Ann gives the token back. After
+    # Ann presses End Turn, Bob's line says that she is ready. The GIF holds all three; the guide gets two stills.
+    film = Films()
+    run_shared_turn(play, film, lambda result: film.save(result, [SHARED_GIF], SHARED_STILLS), **PLAYER_VIEW)

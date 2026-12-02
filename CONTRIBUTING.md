@@ -563,7 +563,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   run of what a co-op test compares against, such as `test_interrupt[solo]`) and `guide` (`tests/test_guide.py`, the
   runs that take the player's guide's screenshots on the game's Medium graphics preset; each run writes its
   labelled shots to `<run>\guide\<label>.png`; `tests/test_clips.py` films the README's GIFs with `@film` and writes
-  each to `<run>\clips\<label>.gif`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
+  each to `<run>\clips\<label>.gif`; its `test_clips_shared_turn` plays the scenario of `test_shared_turn` and also writes
+  the guide's two shared-turn stills to `<run>\guide`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
   scenarios; a worker with no tests left takes the waiting tests of a busy one (`--dist worksteal`), so a long run
   holds up no queue of short ones.
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
