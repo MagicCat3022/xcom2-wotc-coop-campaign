@@ -399,13 +399,15 @@ static function XComGameState_Unit FindUnit(string Spec)
 		}
 		return Newest;
 	}
-	// "shooter:SPEC": the matching unit with the highest ObjectID that can take a standard shot at a target now
-	if (Left(Spec, 8) ~= "shooter:")
+	// "shooter:SPEC" / "mover:SPEC": the matching unit with the highest ObjectID that can take a standard shot at a
+	// target now / that can move now
+	if (Left(Spec, 8) ~= "shooter:" || Left(Spec, 6) ~= "mover:")
 	{
-		Inner = Mid(Spec, 8);
+		Inner = Mid(Spec, InStr(Spec, ":") + 1);
 		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 		{
-			if (UnitMatches(Unit, Inner) && (Newest == none || Unit.ObjectID > Newest.ObjectID) && CanShoot(Unit))
+			if (UnitMatches(Unit, Inner) && (Newest == none || Unit.ObjectID > Newest.ObjectID)
+				&& CanUse(Unit, Left(Spec, 6) ~= "mover:" ? 'StandardMove' : 'StandardShot'))
 			{
 				Newest = Unit;
 			}
@@ -422,7 +424,8 @@ static function XComGameState_Unit FindUnit(string Spec)
 	return none;
 }
 
-static function bool CanShoot(XComGameState_Unit Unit)
+// The unit can use that ability now; a standard shot also needs a target.
+static function bool CanUse(XComGameState_Unit Unit, name AbilityName)
 {
 	local GameRulesCache_Unit Cache;
 	local AvailableAction Action;
@@ -435,8 +438,8 @@ static function bool CanShoot(XComGameState_Unit Unit)
 	foreach Cache.AvailableActions(Action)
 	{
 		Ability = XComGameState_Ability(`XCOMHISTORY.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
-		if (Ability != none && Ability.GetMyTemplateName() == 'StandardShot' && Action.AvailableCode == 'AA_Success'
-			&& Action.AvailableTargets.Length > 0)
+		if (Ability != none && Ability.GetMyTemplateName() == AbilityName && Action.AvailableCode == 'AA_Success'
+			&& (AbilityName != 'StandardShot' || Action.AvailableTargets.Length > 0))
 		{
 			return true;
 		}
