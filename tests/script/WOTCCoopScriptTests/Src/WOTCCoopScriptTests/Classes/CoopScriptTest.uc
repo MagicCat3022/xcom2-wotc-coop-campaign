@@ -338,6 +338,20 @@ static function SharedTurnHost(array<int> Watching)
 	class'CoopSharedTurn'.default.bTurnActive = true;
 }
 
+// The host of a shared XCom turn waits for the guests Watching to show the frames of query 3, which it asked Waited
+// seconds ago; ShownWaitSeconds 30, ShownCapSeconds 300.
+static function SharedShowWait(array<int> Watching, int Waited)
+{
+	SharedTurnHost(Watching);
+	class'CoopSharedTurn'.default.ShownWaitSeconds = 30;
+	class'CoopSharedTurn'.default.ShownCapSeconds = 300;
+	class'CoopSharedTurn'.default.ShowEpoch = 3;
+	class'CoopSharedTurn'.default.ShownMissing = Watching;
+	class'CoopSharedTurn'.default.ShownSince = class'CoopSharedTurn'.static.Now() - Waited;
+	class'CoopSharedTurn'.default.ProgressAt.Length = 4;
+	class'CoopSharedTurn'.default.ProgressFrame.Length = 4;
+}
+
 // Player Me's guest machine in a shared XCom turn: it holds nothing, asks for nothing and keeps nothing.
 static function SharedTurnGuest(int Me)
 {
@@ -348,16 +362,16 @@ static function SharedTurnGuest(int Me)
 	class'CoopSharedTurn'.default.bTurnActive = true;
 }
 
-// The host's "CoopTokenState" in a running shared turn: Holder holds the token (-1: nobody), Queue waits for it, nobody
-// is ready.
-static function array<byte> TokenStateParams(int Holder, array<int> Queue)
+// The host's "CoopTokenState" in a running shared turn: Holder holds the token (-1: nobody), Queue waits for it, the host
+// is in Phase (CoopSharedTurn.PHASE_FREE when left out), nobody is ready.
+static function array<byte> TokenStateParams(int Holder, array<int> Queue, optional int Phase)
 {
 	local array<byte> Params;
 	local int Slot;
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(1, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Holder, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopSharedTurn'.const.PHASE_FREE, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Phase, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Queue.Length, Params);
 	foreach Queue(Slot)
 	{
@@ -538,6 +552,12 @@ static function int LastFrame()
 static function XComGameState_Unit ChangeUnit(XComGameState Frame, XComGameState_Unit Unit)
 {
 	return XComGameState_Unit(Frame.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+}
+
+// The owner of unit UnitID in the newest frame
+static function int OwnerNow(int UnitID)
+{
+	return class'CoopOwnership'.static.OwnerOf(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(UnitID)));
 }
 
 // The mission summary's line for each soldier (CoopDebrief.Read), joined with " / ": "<name> <owner> <status>"

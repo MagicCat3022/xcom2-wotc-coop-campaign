@@ -32,6 +32,7 @@ var config bool bHostLeft;  // the host left without a launch or a return (CoopL
 var config bool bHostAtMenu;    // that host said it went to the main menu (CoopLeaving)
 var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
 var config string MissionName;
+var config bool bSharedTurns;   // the host launches the mission with shared turns (CoopTactical.TurnModeName)
 var config string JoinTarget; // what a join from the main menu connects to ("1.2.3.4:7778"), for its first step
 var config int Step;
 var config int StartedAt;   // seconds of the day (wall clock: map changes reset the game's own clocks)
@@ -59,8 +60,8 @@ static function int ElapsedSeconds()
 	return Seconds < 0 ? Seconds + 86400 : Seconds;    // past midnight
 }
 
-// Guest: the host announced the launch ("CoopMissionBuilding", with the mission's name since 2026-11-18).
-static function Begin(string Name, optional bool bBackToAvenger)
+// Guest: the host announced the launch ("CoopMissionBuilding": the mission's name and its turn mode).
+static function Begin(string Name, optional bool bBackToAvenger, optional string TurnMode)
 {
 	if (!class'CoopRole'.static.IsGuest())
 	{
@@ -71,6 +72,7 @@ static function Begin(string Name, optional bool bBackToAvenger)
 	default.bHostLeft = false;
 	default.bJoin = false;
 	default.MissionName = Name;
+	default.bSharedTurns = TurnMode ~= "Shared";
 	default.Step = STEP_BUILDING;
 	default.Attempts = 0;
 	default.AckedAt = 0;
@@ -82,6 +84,7 @@ static function Begin(string Name, optional bool bBackToAvenger)
 	else
 	{
 		`log("mission loading: begin" @ (Name == "" ? "(no name)" : Name),, 'CoopLoading');
+		`log("mission loading: turn mode" @ (TurnMode == "" ? "(not sent)" : TurnMode),, 'CoopLoading');
 	}
 	Show();
 }
@@ -387,7 +390,7 @@ static function string Subtitle()
 	}
 	if (default.MissionName != "")
 	{
-		return default.MissionName;
+		return default.MissionName $ (default.bSharedTurns ? " - shared turns (experimental)" : "");
 	}
 	return default.bReturn ? class'CoopMissionReport'.static.ResultText(class'CoopMissionReport'.default.Result) : "Mission";
 }

@@ -16,12 +16,18 @@ class CoopTactical extends Object config(CoopCampaign);
 var config bool bSplitXComGroupAtStart;
 var config bool bHandoff;                // CoopTacticalRuleset hands turns between machines
 var config bool bEnterMissionWatching;   // guest: the next mission map loads in replay (set by CoopTacticalNet, cleared on entry)
-var config string TurnMode;              // host: "PerPlayer" or "Shared", written into each new mission's history
+var config string TurnMode;              // host: "PerPlayer" or "Shared" until the host's Mission turns button saves one
+
+// The host's turn mode: the Mission turns button's saved choice (CoopHostSettings), else TurnMode.
+static function string TurnModeName()
+{
+	return class'CoopHostSettings'.default.TurnMode != "" ? class'CoopHostSettings'.default.TurnMode : default.TurnMode;
+}
 
 // The turn mode the host writes into a new mission's history (X2EventListener_CoopCampaign.OnTacticalBeginPlay).
 static function int ConfiguredTurnMode()
 {
-	return (default.TurnMode ~= "Shared") ? class'XComGameState_CoopCampaign'.const.TURNS_SHARED : class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER;
+	return (TurnModeName() ~= "Shared") ? class'XComGameState_CoopCampaign'.const.TURNS_SHARED : class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER;
 }
 
 // The mission in play runs shared turns: the mode in the mission's history, so every machine reads the host's choice.
@@ -35,6 +41,37 @@ static function bool SharedTurns()
 	}
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
 	return Coop != none && Coop.TurnMode == class'XComGameState_CoopCampaign'.const.TURNS_SHARED;
+}
+
+// Shared turns: the group was already waiting to scamper at the newest XCom turn's begin frame. The round's end
+// cleared that scamper from the behaviour tree queue (TurnPhase_UnitActions.EndPhase), and a game without hand-overs
+// never runs it, so the turn does not queue it again. A group that began waiting after that frame still has its scamper.
+static function bool PendingAtXComTurnBegin(XComGameState_AIGroup Group)
+{
+	local XComGameStateHistory History;
+	local XComGameStateContext_TacticalGameRule Context;
+	local XComGameState_Player Player;
+	local XComGameState_AIGroup Before;
+	local int i, StartIndex;
+
+	History = `XCOMHISTORY;
+	StartIndex = History.FindStartStateIndex();
+	for (i = History.GetNumGameStates() - 1; i > StartIndex; --i)
+	{
+		Context = XComGameStateContext_TacticalGameRule(History.GetGameStateFromHistory(i).GetContext());
+		if (Context == none || Context.GameRuleType != eGameRule_PlayerTurnBegin)
+		{
+			continue;
+		}
+		Player = XComGameState_Player(History.GetGameStateForObjectID(Context.PlayerRef.ObjectID,, i));
+		if (Player == none || Player.GetTeam() != eTeam_XCom)
+		{
+			continue;
+		}
+		Before = XComGameState_AIGroup(History.GetGameStateForObjectID(Group.ObjectID,, i));
+		return Before != none && Before.bPendingScamper;
+	}
+	return false;
 }
 
 // The player slot whose machine runs an initiative entry: an XCom group belongs to the owner of

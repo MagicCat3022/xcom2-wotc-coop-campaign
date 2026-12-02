@@ -202,16 +202,18 @@ static function int Phase(int Slot)
 }
 
 // Host: the guest of this slot plays its soldiers. In a mission: while it watches the mission, and while its group
-// waits for it; not in a turn the host has begun for that guest's group. A guest that is connected but still loads
-// the mission does not play once its wait is over: the host plays its group until it watches. Elsewhere: while it is
-// connected.
+// waits for it; not in a turn the host has begun for that guest's group. With shared turns, a guest the host played
+// for (TakenOver) plays again only once it watches the mission: one that reconnects gets the launch wait, and its
+// soldiers stay with the host while it loads. A guest that is connected but still loads the mission does not play once
+// its wait is over: the host plays its group until it watches. Elsewhere: while it is connected.
 static function bool GuestPlays(int Slot)
 {
 	if (!class'CoopLink'.default.bMissionRunning)
 	{
 		return class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE;
 	}
-	if (Slot == default.HostTurnSlot)
+	if (Slot == default.HostTurnSlot
+		|| (class'CoopTactical'.static.SharedTurns() && Slot > 0 && Slot < default.TakenOver.Length && default.TakenOver[Slot] != 0))
 	{
 		return false;
 	}

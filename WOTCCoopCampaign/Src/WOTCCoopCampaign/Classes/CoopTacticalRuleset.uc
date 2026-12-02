@@ -242,9 +242,46 @@ function SharedTick()
 // the AI's scamper) are submitted and shown.
 function bool AtDecisionPoint()
 {
-	return IsInState('TurnPhase_UnitActions') && bWaitingForNewStates && !BuildingLatentGameState && !IsDoingLatentSubmission()
-		&& BeginBlockWaitingLocation == "TurnPhase_UnitActions: Available Actions" && !WaitingForVisualizer()
-		&& `BEHAVIORTREEMGR.IsReady() && `BEHAVIORTREEMGR.ActiveBTQueue.Length == 0;
+	return DecisionWait() == '';
+}
+
+// What keeps the unit-actions loop from its next decision ('' at one; WhereWaiting describes it). A scamper the game
+// queued while the XCOM squad stays concealed waits until that concealment breaks
+// (X2AIBTBehaviorTree.bWaitingOnSquadConcealment), and the game lets the player act meanwhile: an attack that keeps the
+// squad's concealment alerts its target's group, as a Reaper's shot from Shadow does when the Shadow holds
+// (XComGameState_Unit.OnAbilityActivated rolls the concealment before the alert queues the scamper; run
+// 20261202-032642-test_shared_camera-wdvkwlzl).
+function name DecisionWait()
+{
+	local X2AIBTBehaviorTree Trees;
+
+	if (!IsInState('TurnPhase_UnitActions'))
+	{
+		return 'State';
+	}
+	if (BeginBlockWaitingLocation != "TurnPhase_UnitActions: Available Actions")
+	{
+		return 'Step';
+	}
+	if (!bWaitingForNewStates)
+	{
+		return 'NoDecisionAsked';
+	}
+	if (BuildingLatentGameState || IsDoingLatentSubmission())
+	{
+		return 'LatentSubmission';
+	}
+	if (WaitingForVisualizer())
+	{
+		return 'Visualizer';
+	}
+	Trees = `BEHAVIORTREEMGR;
+	if (!Trees.IsReady() || (Trees.ActiveBTQueue.Length > 0
+		&& !(Trees.bWaitingOnSquadConcealment && Trees.ActiveQueueID <= 0 && Trees.XComPlayerIsConcealed())))
+	{
+		return 'BehaviorTrees';
+	}
+	return '';
 }
 
 // Shared turns: a player's action goes through only on the machine that holds the token, for a soldier that machine's
@@ -427,10 +464,94 @@ static simulated function InitializeUnitAbilities(XComGameState NewGameState, XC
 	}
 }
 
-// Debug: the current state and where its state code waits (BeginBlockWaitingLocation is protected).
+// Debug: the current state, where its state code waits (BeginBlockWaitingLocation is protected), and in unit actions
+// what else keeps it from the next decision (DecisionWait).
 function string WhereWaiting()
 {
-	return GetStateName() $ ":" @ BeginBlockWaitingLocation;
+	local X2AIBTBehaviorTree Trees;
+	local string Where;
+	local name Wait;
+
+	Where = GetStateName() $ ":" @ BeginBlockWaitingLocation;
+	Wait = DecisionWait();
+	if (Wait == 'BehaviorTrees')
+	{
+		Trees = `BEHAVIORTREEMGR;
+		return Where @ "(waits for behaviour trees: running unit" @ Trees.ActiveObjectID @ "queued" @ Trees.ActiveBTQueue.Length
+			@ "concealment wait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment) $ ")";
+	}
+	return (Wait == 'NoDecisionAsked' || Wait == 'LatentSubmission' || Wait == 'Visualizer') ? Where @ "(waits for" @ Wait $ ")" : Where;
+}
+
+// Watching: this machine runs no behaviour tree on the frames it receives. Scampers it queued that still wait for the
+// squad's concealment to break go with the turn: the machine that runs it next queues them again (QueuePendingScampers).
+function DropQueuedBehaviorTrees()
+{
+	local X2AIBTBehaviorTree Trees;
+
+	Trees = `BEHAVIORTREEMGR;
+	if (Trees.ActiveBTQueue.Length > 0)
+	{
+		`log("watching: dropped" @ Trees.ActiveBTQueue.Length @ "queued behaviour trees (running unit" @ Trees.ActiveObjectID
+			$ ", concealment wait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment) $ ")",, 'CoopHandoff');
+		Trees.ClearQueue();
+		Trees.bWaitingOnSquadConcealment = false;
+	}
+}
+
+// Taking the turn: each group told to scamper that has not scampered yet (XComGameState_AIGroup.bPendingScamper, which
+// its reveal clears) queues its scamper here, as XGAIPlayer.QueueScamperBehavior does on the machine that alerts it,
+// where it waits for the squad's concealment to break. A unit's native CanScamper, which QueueScamperBehavior asks
+// first, passes no unit on the host. Each member that passes the group's own scamper test (XComGameState_AIGroup.CanScamper:
+// alive, not incapacitated, bTriggerRevealAI, not panicked, not burrowed, not player-controlled) queues its scamper's
+// behaviour tree directly.
+function QueuePendingScampers()
+{
+	local X2AIBTBehaviorTree Trees;
+	local XComGameState_AIGroup Group;
+	local XComGameState_Unit Unit, AlertSource;
+	local StateObjectReference Ref;
+	local string Queued, Skipped;
+	local bool bQueued;
+
+	Trees = `BEHAVIORTREEMGR;
+	foreach CachedHistory.IterateByClassType(class'XComGameState_AIGroup', Group)
+	{
+		if (!Group.bPendingScamper || class'CoopTactical'.static.PendingAtXComTurnBegin(Group))
+		{
+			continue;
+		}
+		AlertSource = XComGameState_Unit(CachedHistory.GetGameStateForObjectID(Group.RevealInstigatorUnitObjectID));
+		Queued = "";
+		Skipped = "";
+		foreach Group.m_arrMembers(Ref)
+		{
+			Unit = XComGameState_Unit(CachedHistory.GetGameStateForObjectID(Ref.ObjectID));
+			if (Unit == none || !Unit.IsAlive() || Unit.IsIncapacitated() || !Unit.bTriggerRevealAI || Unit.IsPanicked()
+				|| Unit.IsUnitAffectedByEffectName(class'X2AbilityTemplateManager'.default.PanickedName)
+				|| Unit.IsUnitAffectedByEffectName(class'X2AbilityTemplateManager'.default.BurrowedName)
+				|| Unit.IsPlayerControlled() || Trees.IsQueued(Unit.ObjectID))
+			{
+				Skipped @= string(Ref.ObjectID);
+				continue;
+			}
+			if (AlertSource != none && AlertSource.GetTeam() == eTeam_XCom && Trees.XComPlayerIsConcealed()
+				&& Unit.GetTeam() != eTeam_TheLost && !Unit.IsChosen())
+			{
+				Trees.bWaitingOnSquadConcealment = true;
+			}
+			Trees.QueueBehaviorTreeRun(Unit, Unit.GetMyTemplate().strScamperBT, Unit.GetNumScamperActionPoints(),
+				CachedHistory.GetCurrentHistoryIndex() + 1, true, Queued == "", Group.SurprisedScamperUnitIDs.Find(Unit.ObjectID) != INDEX_NONE);
+			Queued @= string(Unit.ObjectID);
+			bQueued = true;
+		}
+		`log("pending scamper of group" @ Group.ObjectID @ "(alerted by unit" @ Group.RevealInstigatorUnitObjectID $ "): queued units ["
+			$ Queued $ " ], left out [" $ Skipped $ " ], concealment wait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment),, 'CoopHandoff');
+	}
+	if (bQueued)
+	{
+		Trees.TryUpdateBTQueue();
+	}
 }
 
 // "CoopHistoryAck" from Slot (-1: an ack without its sender's slot).
@@ -809,6 +930,10 @@ simulated state TurnPhase_UnitActions
 			}
 		}
 		class'CoopListenerRepair'.static.RepairAll(bLeaseResume ? "taking the token" : "taking over");
+		if (class'CoopTactical'.static.SharedTurns())
+		{
+			QueuePendingScampers();
+		}
 		if (bLeaseResume)
 		{
 			// shared turns: the initiative began on the host; the turn goes on from the last action
@@ -1214,6 +1339,10 @@ simulated state PerformingReplay
 		if (!HandoffActive())
 		{
 			return;
+		}
+		if (class'CoopTactical'.static.SharedTurns())
+		{
+			DropQueuedBehaviorTrees();
 		}
 		// watch the frames the active machine sends (ResumeReplay already started playback after a handoff)
 		Replay = CoopReplay();
