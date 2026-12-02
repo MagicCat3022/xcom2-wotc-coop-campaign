@@ -4,8 +4,9 @@
 //           Ann asks for control of the Avenger." A guest's request for one of its own soldiers comes here only while
 //           the handover would break the holder's work (CoopSession.HolderBusy), and says what the guest changes:
 //           "Bob asks for control of the Avenger to change Sgt. Hicks's loadout." A scan the handover stops is named
-//           too. Yes hands control over (once the holder's own edit screens are closed), No tells the asker. The host's
-//           take never comes here (CoopSession).
+//           too: the clock and the scan pause under the dialog, as under every screen over the Geoscape. Yes hands
+//           control over (once the holder's own edit screens are closed) and the scan stays stopped. No tells the
+//           asker, and the scan goes on. The host's take never comes here (CoopSession).
 //           A request from another player while the prompt is up gets "CoopBatonBusy": that player asks again later.
 //---------------------------------------------------------------------------------------
 class CoopBatonPrompt extends Object config(CoopCampaign);
@@ -20,6 +21,7 @@ static function Ask(int FromSlot, optional int Kind, optional int SoldierID, opt
 {
 	local TDialogueBoxData Data;
 	local CoopBatonPrompt Prompt;
+	local bool bScanning;
 
 	if (default.bOpen)
 	{
@@ -35,8 +37,9 @@ static function Ask(int FromSlot, optional int Kind, optional int SoldierID, opt
 	default.AskingKind = Kind;
 	default.AskingSoldier = SoldierID;
 	default.AskingWork = Work;
+	bScanning = class'CoopGeoWatch'.static.Scanning();
 	`log("baton prompt: player" @ FromSlot @ "asks for control" $ (Kind == class'CoopSession'.const.REQUEST_SOLDIER ? " for soldier " $ SoldierID : "")
-		$ (class'CoopGeoWatch'.static.Scanning() ? " while this Geoscape scans" : ""),, 'CoopCampaign');
+		$ (bScanning ? " while this Geoscape scans" : ""),, 'CoopCampaign');
 	if (`PRESBASE == none)
 	{
 		Answer(true);
@@ -45,10 +48,11 @@ static function Ask(int FromSlot, optional int Kind, optional int SoldierID, opt
 	Prompt = new class'CoopBatonPrompt';
 	Data.eType = eDialog_Normal;
 	Data.strTitle = "Hand over control?";
-	Data.strText = Text(FromSlot, Kind, SoldierID, Work, class'CoopGeoWatch'.static.Scanning());
+	Data.strText = Text(FromSlot, Kind, SoldierID, Work, bScanning);
 	Data.strAccept = "Hand over control";
 	Data.strCancel = "Keep control";
 	Data.fnCallback = Prompt.OnAnswer;
+	class'CoopGeoWatch'.static.NoteScanPause();
 	`PRESBASE.UIRaiseDialog(Data);
 	class'CoopHUDScreen'.static.PlayUISound("Play_MenuOpenSmall");
 }
@@ -76,7 +80,7 @@ function OnAnswer(Name eAction)
 	Answer(eAction == 'eUIAction_Accept');
 }
 
-// Also the test harness ("@batonanswer yes|no").
+// Also the test harness ("@batonanswer yes|no"). The dialog is gone before this runs (UIDialogueBox.OnAccept).
 static function Answer(bool bYes)
 {
 	if (!default.bOpen)
@@ -87,11 +91,13 @@ static function Answer(bool bYes)
 	`log("baton prompt answered:" @ (bYes ? "hand it over" : "keep it"),, 'CoopCampaign');
 	if (!class'CoopSession'.default.bHasBaton)
 	{
+		class'CoopGeoWatch'.static.ResumeScan();    // control went while the prompt was up: the paused scan is forgotten
 		return;
 	}
 	if (!bYes)
 	{
 		class'CoopSession'.static.AnswerRequest("CoopBatonDenied", default.AskingSlot);
+		class'CoopGeoWatch'.static.ResumeScan();
 		return;
 	}
 	if (class'CoopSession'.default.bGrantRequested && class'CoopSession'.default.RequestFromSlot != default.AskingSlot)

@@ -684,19 +684,23 @@ HOST_TIME = re.compile(r"CoopHarness: time history=\S+ rules=\S+ geoscape=(\d+)-
 SCAN_SCALE = 43200
 
 
-def scan_ran_problems(log: str) -> list[str]:
-    """While the host's prompt was up, its scan ran: two or more @time lines between the prompt and its answer, each
-    at the scan's time scale and each later than the one before."""
-    start = log.find("baton prompt: player 1 asks for control")
-    end = log.find("baton prompt answered", start)
+def scan_resumed_problems(log: str) -> list[str]:
+    """The host kept control, and its scan, which the prompt paused, went on: two or more @time lines between the answer
+    and the next prompt, each at the scan's time scale and each later than the one before. Both prompts came while
+    the Geoscape scanned."""
+    start = log.find("baton prompt answered: keep it")
+    end = log.find("baton prompt: player 1 asks", start)
     if start < 0 or end < 0:
-        return ["A: no prompt with an answer"]
+        return ["A: no prompt after the host kept control"]
     times = [(tuple(map(int, m.groups()[:4])), float(m[5])) for m in HOST_TIME.finditer(log, start, end)]
-    found = [] if len(times) >= 2 else [f"A: {len(times)} @time lines while the prompt was up, not 2"]
-    found += [f"A: time scale {scale} while the prompt was up, not the scan's" for _, scale in times
+    found = [] if len(times) >= 2 else [f"A: {len(times)} @time lines after the host kept control, not 2"]
+    found += [f"A: time scale {scale} after the host kept control, not the scan's" for _, scale in times
               if scale != SCAN_SCALE]
     if any(a >= b for (a, _), (b, _) in zip(times, times[1:])):
-        found.append(f"A: the Geoscape clock stood while the prompt was up: {times}")
+        found.append(f"A: the Geoscape clock stood after the host kept control: {times}")
+    prompts = len(re.findall(r"baton prompt: player 1 asks for control for soldier \d+ while this Geoscape scans", log))
+    if prompts != 2:
+        found.append(f"A: {prompts} prompts while the Geoscape scanned, not 2")
     return found
 
 
@@ -712,33 +716,39 @@ def test_soldier_request(play):
     # A guest's screen for one of its own soldiers (CoopSession.REQUEST_SOLDIER), two parts in one campaign:
     # 1. the host scans on the Geoscape. The guest watches the scan, goes back to the Avenger and opens the loadout of
     #    the soldier the host gave it. The handover would stop the scan, so the host gets the prompt, which names the
-    #    loadout and the scan; the scan runs on while the prompt is up. The host says yes: its scan stops, and each
-    #    player's toast says why. The guest closes the loadout, and the host takes control back.
+    #    loadout and the scan. The scan pauses under the prompt, as under every dialog over the Geoscape. The host
+    #    keeps control: the guest's loadout closes, its toast says so, and the scan goes on. The guest opens the
+    #    loadout again, and this time the host says yes: its scan stops, and each player's toast says why. The guest
+    #    closes the loadout, and the host takes control back.
     # 2. the host is on the Avenger. The guest opens the soldier's customization from its Armory menu and gets control
     #    at once, without a prompt. The host opens research, an edit screen, which takes control back: the guest's
     #    customization holds control, the guest's toast says that control goes when the screen closes, and the host's
     #    wait dialog says what the guest does. The guest closes the customization, and the host gets control.
     result = play(Scenario({
         "A": ["1|@playername Ann"] + SCAN_HOST
-        + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "3|@scankey", "2|@time", "1|@waitprompt",
-           "1|@time", "5|@time", "1|@batonanswer yes", "1|@waitnobaton", "1|@waitfp 300", "1|@batonreq",
-           "1|@waitbaton", "2|@closescreen UIStrategyMap", "2|@screens", "1|@sendfp", NEXT_PART,
+        + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "3|@scankey", "1|@waitprompt",
+           "1|@batonanswer no", "2|@time", "3|@time", "1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton",
+           "1|@waitfp 300", "1|@batonreq", "1|@waitbaton", "2|@closescreen UIStrategyMap", "2|@screens", "1|@sendfp",
+           NEXT_PART,
            "1|@waitnobaton", "3|@open research", "2|@screens", "1|@waitbaton", "2|@screens",
            "1|@closescreen UIChooseResearch", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@playername Bob"] + GUEST
-        + ["1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap", "2|@loadout 0", "1|@waitbaton",
-           "3|@closescreen UIArmory_Loadout", "1|@sendfp", "1|@waitnobaton", "1|@waitfp 300", NEXT_PART,
+        + ["1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap", "2|@loadout 0",
+           "1|@waittoast kept control", "1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap",
+           "6|@loadout 0", "1|@waitbaton", "3|@closescreen UIArmory_Loadout", "1|@sendfp", "1|@waitnobaton",
+           "1|@waitfp 300", NEXT_PART,
            "1|@fopen armory 0", "2|@fopen customize", "1|@waitbaton", "1|@waitgrantreq",
            "1|@waittoast takes control when you close", "3|@closescreen UICustomize_Menu", "1|@waitnobaton",
            "1|@closescreen UIArmory_MainMenu", "1|@waitfp 300", "1|@histinfo"],
     }, timeout=1500))
     scan, customize = split_parts(result.logs, 2)
-    result.check(also=scan_ran_problems(scan["A"]) + [f"scan part: {p}" for p in line_problems(scan, {
-        "A": ["baton prompt answered: hand it over", "geoscape: control leaves while scanning, scan stopped"],
-        "B": ["geoscape: player 0's scan stopped as control comes here"],
+    result.check(also=scan_resumed_problems(scan["A"]) + [f"scan part: {p}" for p in line_problems(scan, {
+        "A": ["baton prompt answered: keep it", "geoscape: the scan the prompt paused goes on",
+              "baton prompt answered: hand it over", "geoscape: control leaves while scanning, scan stopped"],
+        "B": ["baton request: the holder said no", "toast: Ann kept control",
+              "geoscape: player 0's scan stopped as control comes here"],
     }, forbid={"B": ["baton requested (taking it)"]},
-        match={"A": [r"baton prompt: player 1 asks for control for soldier \d+ while this Geoscape scans",
-                     r"toast: Your scan stopped: Bob has control for .+'s loadout"],
+        match={"A": [r"toast: Your scan stopped: Bob has control for .+'s loadout"],
                "B": [r"baton requested \(for soldier \d+\)", r"toast: Ann's scan stopped: you have control for .+'s loadout"]})]
         + [f"customize part: {p}" for p in line_problems(customize, {
             "A": ["baton request queued by partner: Customizing a soldier",

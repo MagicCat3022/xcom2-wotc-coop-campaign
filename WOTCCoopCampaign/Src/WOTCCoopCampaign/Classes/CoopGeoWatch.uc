@@ -19,6 +19,7 @@ var config float HostScale;
 var config int HostAt;          // clock seconds of the last host time (CoopMissionLoading.ClockSeconds)
 var config bool bWatching;      // for the log: this guest is watching
 var config bool bHolderFlying;  // HostTick: the Avenger flew at the last tick on the holder
+var config bool bScanPaused;    // the holder's prompt paused this Geoscape's scan (NoteScanPause)
 
 static function Init()
 {
@@ -63,16 +64,49 @@ static function bool Scanning()
 }
 
 // CoopSession.GrantBaton and HostTookBaton: a scan on this Geoscape stops, as the Scan button stops it, so the site's scan
-// pauses in the history. The next holder's clock does not scan. True when a scan stopped.
+// pauses in the history. The next holder's clock does not scan. A scan the prompt paused (NoteScanPause) stays stopped.
+// True when a scan stopped.
 static function bool StopScan()
 {
-	if (!Scanning() || `HQPRES.StrategyMap2D == none)
+	local bool bPaused;
+
+	bPaused = default.bScanPaused;
+	default.bScanPaused = false;
+	if (Scanning() && `HQPRES.StrategyMap2D != none)
+	{
+		`HQPRES.StrategyMap2D.ToggleScan();
+	}
+	else if (!bPaused)
 	{
 		return false;
 	}
 	`log("geoscape: control leaves while scanning, scan stopped",, 'CoopGeo');
-	`HQPRES.StrategyMap2D.ToggleScan();
 	return true;
+}
+
+// CoopBatonPrompt, before its dialog comes up: the dialog takes the focus from the Geoscape, and
+// XComStrategyMap.OnLoseFocus pauses the clock and a scan with it (XGGeoscape.Pause), as under every screen over the
+// Geoscape. Notes whether a scan pauses.
+static function NoteScanPause()
+{
+	default.bScanPaused = Scanning();
+}
+
+// CoopBatonPrompt, after its dialog is gone: the holder keeps control, so the scan the dialog paused goes on, as the
+// Scan button starts it again. The note is forgotten also when control went in between.
+static function ResumeScan()
+{
+	if (!default.bScanPaused)
+	{
+		return;
+	}
+	default.bScanPaused = false;
+	if (class'CoopSession'.default.bHasBaton && `HQGAME != none && GeoscapeOpen() && `HQPRES.StrategyMap2D != none
+		&& !`GAME.GetGeoscape().IsScanning())
+	{
+		`log("geoscape: the scan the prompt paused goes on",, 'CoopGeo');
+		`HQPRES.StrategyMap2D.ToggleScan(true);
+	}
 }
 
 // The scan here stopped because control goes to player ToSlot, whose request was of Kind (CoopSession.REQUEST_ASK...)
