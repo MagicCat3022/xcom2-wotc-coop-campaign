@@ -58,11 +58,17 @@ var config array<string> Rewards, GoodNews, BadNews;    // the rewards recap: re
 
 // Guest, the host's campaign just received (CoopTacticalNet.EnterAvengerAsGuest): the summary is read on the Avenger
 // that opens after a return, and after a reload while the player has not closed the summary of the current mission.
+// A return marks the summary unread at once: a reload before the Avenger is up (GuestOnAvenger) is no return anymore.
 static function Arm(bool bReturn)
 {
 	local XComGameState_BattleData BattleData;
 
 	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
+	if (bReturn && BattleData != none)
+	{
+		default.bUnread = true;
+		default.Mission = BattleData.ObjectID;
+	}
 	default.bPending = bReturn || (default.bUnread && BattleData != none && BattleData.ObjectID == default.Mission);
 	default.bToShow = false;
 }
