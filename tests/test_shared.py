@@ -159,14 +159,15 @@ def longest_show(text: str) -> float:
     return longest
 
 
-SHOW_WAIT = re.compile(r"shared turn: every watching guest has shown frames up to (\d+) after (\d+) s")
+SHOW_STALL = re.compile(r"shared turn: stopped waiting after (\d+) s for players \[([\d, ]*)\] to show frames up to (\d+) \(([^)]*)\)")
 
 
 def show_wait_problems(text: str) -> list[str]:
-    """Every wait of the host for the guests to show the frames ended within 30 s (CoopSharedTurn logs each one)."""
-    slow = [f"frames up to {frames} after {seconds} s"
-            for frames, seconds in SHOW_WAIT.findall(text) if int(seconds) > 30]
-    return [f"A: show waits over 30 s: {slow}"] if slow else []
+    """The host never stopped waiting for a guest to show the frames: each guest made progress until it showed them
+    (CoopSharedTurn logs a wait it gave up on)."""
+    stalls = [f"players [{players}] at frames up to {frames} after {seconds} s ({why})"
+              for seconds, players, frames, why in SHOW_STALL.findall(text)]
+    return [f"A: show waits given up: {stalls}"] if stalls else []
 
 
 def panel_problems(key: str, text: str) -> list[str]:
@@ -305,28 +306,83 @@ def test_shared_camera(play):
 
 def test_shared_alien_turn(play):
     # The first shown wait of an XCOM turn covers the watcher's replay of the aliens' turn, which lasts about as long as
-    # that turn did on the host: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is.
-    # Ann drops six troopers whose groups reveal themselves, 10 to 12 tiles out where a soldier of each player sees
-    # them; both players press End Turn, and the six troopers act in the aliens' turn. Bob's replay of that turn
-    # outlasts ShownWaitSeconds (30): the host stops waiting and goes on, and Bob's replay ends by itself. Bob then
-    # takes the token and moves, and both copies hold the same units after his move.
-    drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 6
+    # that turn did on the host: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is,
+    # 9.6 s in the run 20261202-011651-test_shared_alien_turn-wr9l6_ix. Ann drops three troopers whose groups reveal
+    # themselves where a soldier of each player can shoot them; both players press End Turn, and the troopers act in
+    # the aliens' turn. Bob's game runs at a quarter of its speed until he has the frames of that turn, so his replay
+    # outlasts ShownWaitSeconds (30): his replay reports its progress, and the host waits until he has shown the turn.
+    # Bob then takes the token and moves, and both copies hold the same units after his move.
+    drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared"] + drops
         + ["1|@sharedready", "1|@waitturn 2", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@sharedready", "1|@waitturn 2", "1|@waitfp 600",
-           "1|@waitshared", "1|@move mover:owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
-           "1|@histinfo"],
-    }, timeout=1500))
-    shown = longest_show(result.logs.get("B", ""))
-    result.check({"A": [TURN_BEGINS, ALL_READY, "shared turn: stopped waiting after 30 s for players [1]"],
-                  "B": ["kept action re-issued: ability", "token returned (acted), grant"]},
-                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@slomo 0.25", "1|@sharedready", "1|@waitturn 2",
+           "1|@waitfp 900", "1|@slomo 1", "1|@waitshared", "1|@move mover:owner:1 2", "1|@waitshared",
+           "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1800))
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    shown = longest_show(b)
+    result.check({"A": [TURN_BEGINS, ALL_READY],
+                  "B": ["game speed 0.25", "kept action re-issued: ability", "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE, "shared turn: stopped waiting after"],
+                         "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+                 match={"B": [r"show progress: frame \d+ of \d+ hung=false"]},
                  also=([] if shown > 30 else [f"B: its longest replay took {shown:.1f} s, too short to outlast 30 s"])
+                 + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a))
+
+
+def test_shared_show_stall(play):
+    # A guest whose replay stops: the host stops waiting for it once it shows no progress for ShownWaitSeconds (30),
+    # not after ShownCapSeconds (300). Ann submits a frame whose visualization hangs on Bob's machine (@hangvis): Bob's
+    # replay reports a hung action at the same frame, and the host goes on after 30 s without progress; Ann moves. Bob
+    # then asks for the token: his takeover finishes the hung action, he moves, and both copies hold the same units.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@hangvis 1", "1|@sendfp", "1|@waitshared 150",
+           "1|@move owner:0 2", "1|@waitshared 150", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1",
+           "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "45|@tokenrequest", "1|@waittoken 300",
+           "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1500))
+    a = result.logs.get("A", "")
+    waits = [int(s) for s, why in re.findall(r"shared turn: stopped waiting after (\d+) s for players \[1\] to show "
+                                             r"frames up to \d+ \((no progress for 30 s)\)", a)]
+    result.check({"A": ["hangvis: frame", "commit allowed: player 0 took the free token: StandardMove"],
+                  "B": ["hang visualization built for frame", "hang action runs on frame", "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE, "(the limit of"], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+                 match={"B": [r"show progress: frame \d+ of \d+ hung=true",
+                              r"takeover: finished \d+ timed-out visualization action\(s\)"]},
+                 also=([] if waits and max(waits) < 60 else [f"A: waits given up for Bob after {waits} s, expected under 60 s"])
                  + same_units(result.logs, "AB", "StandardMove", "1"))
+
+
+def test_shared_holder_hang(play):
+    # A guest whose visualization hangs while it holds the token: the host recalls the token after LeaseLimitSeconds
+    # (45 here), the guest finishes the hung action and returns the token with its frames, and the turn goes on. Bob
+    # takes the token and submits a frame whose visualization hangs on his machine (@hangvis); after the recall he
+    # asks for the token again and moves, and both copies hold the same units.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@sharedlimits lease 45", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 900", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken 300",
+           "1|@hangvis 1", "1|@waitshared 300", "1|@tokenrequest", "1|@waittoken 300", "1|@move owner:1 2",
+           "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=1500))
+    b = result.logs.get("B", "")
+    finished = re.findall(r"the host recalled the token: finished \d+ timed-out visualization action\(s\):(.*)", b)
+    result.check({"A": ["s: the host recalls it (grant", "shared turn: player 1 returned the token; the host runs the turn again"],
+                  "B": ["hang action runs on frame", "token recalled by the host (grant", "token returned (recalled), grant",
+                        "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+                 also=([] if any("CoopHangAction" in names for names in finished)
+                       else [f"B: the recall finished no CoopHangAction: {finished}"])
+                 + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
 
 
 def test_shared_hack(play):
