@@ -152,11 +152,12 @@ Known limits:
 ## On the Avenger
 
 The host has control of the Avenger: research, building, the Geoscape and launching missions.
-Friends look around freely. A friend who opens one of their own soldiers gets control at once.
-When the player with control scans the Geoscape or has a screen open that changes the campaign,
-that player answers first, and the question names the soldier. The scan waits while the question
-is open and goes on if that player keeps control. A scan stops when control moves on, and a toast
-tells both players why.
+Friends look around freely, and a soldier's overview needs no control. A friend who opens a screen that changes one of
+their own soldiers, such as the loadout, gets control at once. When the player with control scans the Geoscape or has a
+screen open that changes the campaign, that player answers first, and the question names the soldier. The scan waits
+while the question is open and goes on if that player keeps control. While that player answers one friend, another
+friend's request gets no question: the friend is told to ask again in a moment. A scan stops when control moves on, and
+a toast tells both players why.
 
 **Players** shows who is in the game, what each player is doing, and who has control. To build
 or research yourself, click **Ask for control**:
