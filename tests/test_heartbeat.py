@@ -57,16 +57,17 @@ def test_heartbeat_guest_frozen(play):
 
 def test_heartbeat_host_frozen(play):
     # The host's game freezes for 45 s on the Avenger with its guest there. The guest hears no beat for 25 s: it drops
-    # the connection, shows "The host left" and reconnects. The woken host counts the guest as gone, and the guest
-    # rejoins and gets the campaign.
+    # the connection, shows "The host left" and reconnects. The woken host reads the guest's close and its new hello
+    # 0.03 s apart (run 20261201-234541-test_heartbeat_host_frozen-4x29ts53), gives the guest its slot back and sends it
+    # the campaign, which the guest loads.
     result = play(Scenario({
-        "A": HOST + ["1|@waitguests 1", "2|@netinfo", "1|@waitguests 0", "1|@waitguests 1", "1|@sendfp",
-                     "1|@histinfo"],
+        "A": HOST + ["1|@waitguests 1", "2|@netinfo", "1|@waitloaded 2", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitloading the host left", "1|@waitfp 600", "1|@histinfo"],
     }, freezes=[("A", "A", "net server=", 45)], timeout=900))
     result.check({
+        "A": ["a connection closed: roll call", "partner reconnected: player slot 1"],
         "B": ["heartbeat: no word from the host for", "guest: lost the host", HOST_LEFT,
-              "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
+              "guest: reconnected, given player 1"],
     }, also=delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 25, 35))
 
 
