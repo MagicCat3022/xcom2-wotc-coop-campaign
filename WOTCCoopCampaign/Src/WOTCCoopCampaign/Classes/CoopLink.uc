@@ -688,6 +688,7 @@ static function Tick()
 	{
 		class'CoopTacticalNet'.static.ResendHandoff();
 	}
+	class'CoopTacticalNet'.static.SendAnnounced();
 	class'CoopRole'.static.Tick();
 	class'CoopDropWait'.static.Tick();
 	class'CoopAutosaveMgr'.static.AvengerTick();

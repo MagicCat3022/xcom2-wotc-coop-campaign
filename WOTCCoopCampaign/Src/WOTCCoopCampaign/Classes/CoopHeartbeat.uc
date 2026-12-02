@@ -26,6 +26,7 @@ const PHASE_NONE = 0;
 const PHASE_CUTSCENE = 1;
 const PHASE_LOADING = 2;
 const PHASE_APPLYING = 3;
+const PHASE_SENDING = 4;
 const ANNOUNCE_LEAD = 0.5;      // seconds: the network manager sends a queued command at its next tick
 const BLOCKED_SECONDS = 5;      // a gap this long between two ticks of this machine: its own game was blocked
 // a woken guest drops the host when its last beat is this much short of SilenceSeconds: both games count whole
@@ -38,6 +39,7 @@ var config int SilenceSeconds;
 var config int CutsceneSeconds;
 var config int LoadingSeconds;
 var config int ApplyingSeconds;
+var config int SendingSeconds;    // the longest whole-history send the partners wait for
 var config int ApplyAnnouncePieces;
 var config int HoldCutsceneSeconds;
 
@@ -90,6 +92,8 @@ static function int Bound(int Phase)
 		return default.LoadingSeconds;
 	case PHASE_APPLYING:
 		return default.ApplyingSeconds;
+	case PHASE_SENDING:
+		return default.SendingSeconds;
 	}
 	return 0;
 }
@@ -104,6 +108,8 @@ static function string PhaseName(int Phase)
 		return "a map load";
 	case PHASE_APPLYING:
 		return "a history apply";
+	case PHASE_SENDING:
+		return "a history send";
 	}
 	return "nothing";
 }

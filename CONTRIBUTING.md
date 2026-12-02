@@ -124,9 +124,10 @@ Windows x64.
   heartbeat): baton requests and grants, resync requests, clock hand-overs, mission ends,
   transfers, load and watch notes, and the shared turn's commands. A game tells the
   others before it blocks: a story
-  movie, a guest's map load or its apply of a history of 10 MB or more, and the host's load of
-  a save from the pause menu. The others wait for it up to 240 s for a movie, 300 s for a load
-  and 120 s for an apply. A host load that does not start (the player cancels the question,
+  movie, a guest's map load or its apply of a history of 10 MB or more, the host's load of
+  a save from the pause menu, and the host's send of a whole history to its guests. The
+  others wait for it up to 240 s for a movie, 300 s for a load, 120 s for an apply and 120 s
+  for a send (`SendingSeconds`). Each whole send waits 0.5 to 1.5 s for its beat. A host load that does not start (the player cancels the question,
   or the save fails to read) ends its announcement after about 1 s. Meanwhile the guests' status line says "<host> is watching a
   cutscene." or "<host> is loading.", and the host's says "<guest> is watching a cutscene.".
   Back on the Avenger after a mission, the host's next story movie waits up to 20 s for the
@@ -386,8 +387,8 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after about 30 s
   (`CoopHeartbeat`). A game that blocks without telling the others first counts as frozen
-  after 25 s; in the lab the host's send of a 62 MB history blocked it for 13 s and a save
-  for 9 s. A guest that wakes from such a block, with its last beat 23 s old or more, leaves
+  after 25 s; in the lab a save blocked it for 9 s (the host announces its whole-history
+  sends, which blocked it for 13 s at 62 MB). A guest that wakes from such a block, with its last beat 23 s old or more, leaves
   the connection itself and rejoins: the host has closed it or closes it before the guest's
   next beat arrives. The engine's connection timeout is 360 s (`Config/XComEngine.ini`), above the
   longest story movie (212 s). Over direct IP a game that quits is noticed within about

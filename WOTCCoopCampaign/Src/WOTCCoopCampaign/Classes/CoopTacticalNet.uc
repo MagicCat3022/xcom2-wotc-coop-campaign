@@ -37,6 +37,8 @@ var config array<int> RelayAckSlots;      // host: a guest's partial history was
 var config int PendingSwitchSlot;      // host: a guest's "CoopSwitchTurn" waiting until the relay is acknowledged (-1 = none)
 var config int PendingSwitchInitiative, PendingSwitchIndex, PendingSwitchFlags;   // the rest of that switch
 var config string HeldSend;            // host: "campaign" or "mission" waiting for CoopJoin.AllConnectionsApproved ("" = none)
+var config array<string> AnnouncedKinds;   // host: whole-history sends told to the partners, still to go (SendAnnounced)
+var config float AnnouncedAt;              // when the first of them was told (CoopLink.Now)
 var config int TestAckHoldSeconds;    // test hook (@holdack): the next partial history's ack waits this long
 var config bool bTestMissingMap;     // test hook (@missingmap): the next mission loaded as a watcher names a map no game has
 var config int HeldAckDueAt;          // wall clock that held ack goes out (CoopMissionLoading.ClockSeconds; 0 = none)
@@ -116,8 +118,7 @@ static function array<byte> MissionEndParams(UICombatLoseType LoseType, bool bPr
 static function SendRelay()
 {
 	default.bRelayPending = false;
-	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
-	class'CoopHistoryPacer'.static.TakeOver();
+	Announce("relay");
 	`log("relayed the history (" $ `XCOMHISTORY.GetNumGameStates() @ "frames) to" @ default.RelayAckSlots.Length @ "guests",, 'CoopHandoff');
 }
 
@@ -138,8 +139,7 @@ static function ResendHandoff()
 		return;
 	}
 	Rules.AcksNeeded = class'CoopRole'.default.ConnectedSlots.Length;
-	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
-	class'CoopHistoryPacer'.static.TakeOver();
+	Announce("handoff");
 	`log("handoff: sent the whole history (" $ `XCOMHISTORY.GetNumGameStates() @ "frames) in place of the dropped partial one,"
 		@ "waiting for" @ Rules.AcksNeeded @ "acks",, 'CoopHandoff');
 }
@@ -169,6 +169,69 @@ static function HostSendCampaign()
 // whole history. A guest's history survives its trip through the main menu.
 static function SendWhole(string Kind)
 {
+	Announce(Kind);
+}
+
+// Host: a whole history goes out once the partners heard that this game blocks for it (PHASE_SENDING), ANNOUNCE_LEAD
+// later. A send blocks the game while it is written: 13 s for 62 MB in the lab. With no partners it goes at once.
+static function Announce(string Kind)
+{
+	if (default.AnnouncedKinds.Length == 0 && !class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_SENDING))
+	{
+		WriteHistory(Kind);
+		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_SENDING);    // Begin set it with no partner to tell
+		return;
+	}
+	if (default.AnnouncedKinds.Length == 0)
+	{
+		default.AnnouncedAt = class'CoopLink'.static.Now();
+	}
+	if (default.AnnouncedKinds.Find(Kind) == INDEX_NONE)
+	{
+		default.AnnouncedKinds.AddItem(Kind);
+	}
+	class'CoopLinkTimer'.static.Ensure();
+}
+
+// Host, from CoopLink.Tick: the announced sends go out once the beat had time to leave
+static function SendAnnounced()
+{
+	local float Waited;
+	local array<string> Kinds;
+	local string Kind;
+
+	if (default.AnnouncedKinds.Length == 0)
+	{
+		return;
+	}
+	Waited = class'CoopLink'.static.Now() - default.AnnouncedAt;
+	if (Waited >= 0 && Waited < class'CoopHeartbeat'.const.ANNOUNCE_LEAD)
+	{
+		return;
+	}
+	Kinds = default.AnnouncedKinds;
+	default.AnnouncedKinds.Length = 0;
+	foreach Kinds(Kind)
+	{
+		if ((Kind == "campaign" || Kind == "mission") && HoldSend(Kind))
+		{
+			continue;    // held again until every connection is an approved guest
+		}
+		WriteHistory(Kind);
+	}
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_SENDING);
+}
+
+// Host: the whole history goes out now; the game blocks while the engine writes it
+static function WriteHistory(string Kind)
+{
+	`log("host: the" @ Kind @ "history goes out now",, 'CoopTacticalNet');
+	if (Kind == "relay" || Kind == "handoff")
+	{
+		`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+		class'CoopHistoryPacer'.static.TakeOver();
+		return;
+	}
 	class'CoopSession'.static.SweepInPlace(true);
 	if (class'CoopLink'.default.bPartialResend && class'CoopLink'.default.WholeSendCount > 0)
 	{
@@ -546,6 +609,18 @@ static function ForwardSwitch(int Slot, int InitiativeID, int Index, int Flags, 
 // mission's frames any more, and a list left waiting would take the guests' acks of the next mission's first handoff.
 static function ForgetRelay()
 {
+	local string Kind, Kinds;
+
+	if (default.AnnouncedKinds.Length > 0)
+	{
+		foreach default.AnnouncedKinds(Kind)
+		{
+			Kinds @= Kind;
+		}
+		`log("host: the announced" $ Kinds @ "history send is dropped: the connection closes",, 'CoopHandoff');
+		default.AnnouncedKinds.Length = 0;
+		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_SENDING);
+	}
 	if (default.RelayAckSlots.Length > 0 || default.bRelayPending || default.PendingSwitchSlot >= 0)
 	{
 		`log("host: relay dropped with the connection: acks missing" @ class'CoopLink'.static.SlotList(default.RelayAckSlots)

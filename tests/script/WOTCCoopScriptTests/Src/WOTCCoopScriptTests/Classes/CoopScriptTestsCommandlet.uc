@@ -208,6 +208,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_HeartbeatPhaseBound')
 	Tests.Add(class'CoopTest_HeartbeatBusyKeptByRollCall')
 	Tests.Add(class'CoopTest_HeartbeatBusyClaimWaits')
+	Tests.Add(class'CoopTest_HeartbeatSendAnnounced')
 	Tests.Add(class'CoopTest_HeartbeatSilentHostLeft')
 	Tests.Add(class'CoopTest_HeartbeatHostPhaseLine')
 	Tests.Add(class'CoopTest_HeartbeatOwnBlockForgiven')

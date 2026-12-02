@@ -378,6 +378,9 @@ static function HeartbeatIdle()
 	class'CoopHeartbeat'.default.CutsceneSeconds = 240;
 	class'CoopHeartbeat'.default.LoadingSeconds = 300;
 	class'CoopHeartbeat'.default.ApplyingSeconds = 120;
+	class'CoopHeartbeat'.default.SendingSeconds = 120;
+	class'CoopTacticalNet'.default.AnnouncedKinds.Length = 0;
+	class'CoopTacticalNet'.default.AnnouncedAt = 0;
 	class'CoopHeartbeat'.default.ApplyAnnouncePieces = 16384;
 	class'CoopHeartbeat'.default.MyPhase = class'CoopHeartbeat'.const.PHASE_NONE;
 	class'CoopHeartbeat'.default.SentAt = 0;

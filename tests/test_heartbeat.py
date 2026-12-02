@@ -196,3 +196,17 @@ def test_heartbeat_reconnect_deadline(play):
         "B": ["guest: gave up reconnecting to"],
     }, forbid={"B": ["guest: reconnected, given player"]},
        also=delay_problems(result.outdir, "B", result.logs["B"], "guest: gave up reconnecting to", 40, 60))
+
+
+def test_heartbeat_host_send_frozen(play):
+    # The host's game blocks for 30 s as it writes the campaign's whole history for its joining guest, the way a 62 MB
+    # history blocks it for 13 s. The host announced the send first (PHASE_SENDING), so the guest waits for it and
+    # does not count the host as gone after 25 s of silence.
+    result = play(Scenario({
+        "A": HOST + ["1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
+    }, freezes=[("A", "A", "host: the campaign history goes out now", 30)], timeout=900))
+    result.check({
+        "A": ["heartbeat: told the partners: a history send"],
+        "B": ["heartbeat: player 0: a history send", "heartbeat: player 0: a history send is over"],
+    }, forbid={"B": ["heartbeat: no word from the host"]})
