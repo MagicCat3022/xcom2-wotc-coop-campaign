@@ -247,9 +247,9 @@ PHOTOBOOTH_CAMPAIGN = re.compile(rb"\\Photobooth\\Campaign_(\d+)\\")
 
 def clear_saves(copy: Copy) -> None:
     """Delete the copy's saves (SaveData\\save_*), keeping its profile. Saves pile up over runs, and the Load screen
-    reads them all: with 1,668 saves (3.7 GB) it blocked the game over 100 s and the copy crashed there (runs
-    20261202-104513-test_heartbeat_load_failed-x4gg5thi, 20261202-104730-test_heartbeat_host_load-fh88v_or).
-    A run needs only its own saves and its fixtures, which the runner installs after this."""
+    reads them all: with 1,668 saves (3.7 GB) it blocked the game over 100 s, and the copy exited there with no error
+    text, cause not confirmed (runs 20261202-104513-test_heartbeat_load_failed-x4gg5thi,
+    20261202-104730-test_heartbeat_host_load-fh88v_or). A run needs only its own saves and its fixtures."""
     for save in (copy.game / "SaveData").glob("save_*"):
         save.unlink()
 
