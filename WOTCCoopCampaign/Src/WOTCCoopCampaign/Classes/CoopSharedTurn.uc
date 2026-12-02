@@ -4,12 +4,16 @@
 //           one action at a time, under a token the host keeps.
 //           Host: the queue of requests ("CoopTokenRequest"), the holder, the ready marks ("CoopReady"), the sync after
 //           each action (its own partial history, or the relay of a guest's) and the wait until every watching guest has
-//           shown it ("CoopShowQuery" / "CoopShown"). It grants the token to the first player in the queue: to itself
+//           shown it ("CoopShowQuery" / "CoopShown"). A guest that still replays reports its progress
+//           ("CoopShowProgress"); the host stops waiting for a guest that showed no progress for ShownWaitSeconds, and
+//           for every guest after ShownCapSeconds. It grants the token to the first player in the queue: to itself
 //           with a call, to a guest with a hand-over (CoopTacticalRuleset.TurnPhase_CoopLeaseOut, "CoopTokenGrant").
 //           Each change goes to the guests as "CoopTokenState" for their status line and their look-only input, and so
 //           does the state at the moment a guest starts to watch the mission (CoopDropWait, "CoopWatching").
 //           Holder: acts once, then returns the token (a guest: CoopTacticalRuleset.TurnPhase_CoopLeaseReturn,
-//           "CoopTokenRelease").
+//           "CoopTokenRelease"). A holder that keeps the token for LeaseLimitSeconds finishes its timed-out
+//           visualization actions, as the game's DebugClearHangs does: a guest when the host recalls the token
+//           ("CoopTokenRecall"), then returns it at its next decision point; the host on its own.
 //           Every machine: an ability its player confirms without the token is refused by the ruleset's submission
 //           gate (MayCommit), kept here, and re-issued once the token comes (FirePending).
 //           A plain Object: its state lives in class defaults (config only so the defaults may be written).
@@ -21,10 +25,13 @@ const PHASE_HELD = 1;     // a player holds the token
 const PHASE_SYNC = 2;     // host: its frames went to the guests, acks missing
 const PHASE_SHOWN = 3;    // host: "CoopShown" answers missing
 const PHASE_START = 4;    // host: the shared turn began; its first frames have yet to reach the guests
+const PROGRESS_SECONDS = 2;    // guest: how often a replay that has yet to show the asked frames reports its progress
 const NOBODY = -1;
 
 var config int TokenIdleSeconds;    // a holder who starts no action in this time returns the token
-var config int ShownWaitSeconds;    // the longest the host waits for a guest to show an action, or the aliens' turn
+var config int ShownWaitSeconds;    // the longest the host waits for a guest that shows no progress, after an action or the aliens' turn
+var config int ShownCapSeconds;     // the longest the host waits for the guests to show an action, progress or not
+var config int LeaseLimitSeconds;   // a holder keeps the token this long before its hung visualization is finished
 
 var config bool bInited;
 // host
@@ -38,12 +45,17 @@ var config array<int> ShownMissing; // guests whose "CoopShown" for ShowEpoch is
 var config array<int> SyncAckSlots; // guests whose "CoopHistoryAck" for the last send is missing
 var config int ShowEpoch;
 var config int ShownSince;
+var config array<int> ProgressAt;   // per slot: clock seconds of the guest's last progress in the show wait
+var config array<int> ProgressFrame;    // per slot: the frame the guest showed then
+var config array<int> ShownStalled; // guests the host stopped waiting for in this show wait
 var config int SentFrames;          // the history length of the host's last send to the guests
 var config int SyncedFrames;        // the history length every guest acknowledged last
 var config bool bShownNeeded;       // an action reached the guests since the last shown wait
 var config int ReleasedSlot;        // a guest returned the token; the host takes the turn back after the relay (NOBODY: none)
 var config bool bEnding;            // the host asked the game to end the XCOM turn
 var config bool bDirty;             // the token's state changed in this host tick: the guests hear of it at its end
+var config int LeaseOutAt;          // clock seconds of the last grant to a guest
+var config int RecalledEpoch;       // the last grant the host recalled
 // this machine as the holder
 var config int GrantedAt;           // clock seconds of the grant
 var config int FramesAtGrant;       // history length as the grant came, before this machine took the turn
@@ -51,12 +63,15 @@ var config bool bActed;             // the gate let this machine's player act si
 var config bool bLease;             // guest: this machine holds the token
 var config int LeaseEpoch;          // guest: the grant it holds
 var config string LeaseEnd;         // guest: why it returns the token
+var config bool bRecalled;          // guest: the host recalled the token it holds
+var config int HangCheckAt;         // clock seconds of this machine's last finish of hung visualization actions
 // this machine
 var config bool bRequested;         // a request is on its way or queued
 var config bool bSeenQueued;        // guest: a "CoopTokenState" named this guest in the queue since its request
 var config bool bReady;             // this machine's player pressed End Turn and did not act or ask since
 var config int AskedShow;           // guest: the last "CoopShowQuery"
 var config int AnsweredShow;
+var config int ProgressSentAt;      // guest: clock seconds of its last "CoopShowProgress"
 var config bool bLookOnly;          // watcher: the active-unit input is on for looking
 var config string KnownQueue, KnownReady;   // guest: as the last "CoopTokenState" said (slot lists)
 // the action this machine's player confirmed without the token (the context itself: CoopTacticalRuleset.PendingContext)
@@ -100,6 +115,8 @@ static function Reset()
 	default.bReady = false;
 	default.AskedShow = 0;
 	default.AnsweredShow = 0;
+	default.ShownStalled.Length = 0;
+	default.bRecalled = false;
 	default.bLookOnly = false;
 	default.KnownQueue = "";
 	default.KnownReady = "";
@@ -320,11 +337,45 @@ static function ReleaseLocal(string Why)
 // the token's state once per tick.
 static function HostTick(CoopTacticalRuleset R)
 {
+	if (default.Holder == class'XComGameState_CoopCampaign'.const.SLOT_HOST
+		&& class'CoopDropWait'.static.Since(default.GrantedAt) >= default.LeaseLimitSeconds)
+	{
+		FinishHungVisualization("the host held the token for" @ class'CoopDropWait'.static.Since(default.GrantedAt) @ "s");
+	}
 	HostStep(R);
 	if (default.bDirty)
 	{
 		default.bDirty = false;
 		Broadcast();
+	}
+}
+
+// Once per second while this machine's visualizer is busy: every visualization action that ran past its time-out
+// ("detected a time out, which will likely result in a hang") is finished, as the game's DebugClearHangs does. An
+// action that waits for the player (the hacking screen's) never times out and keeps running.
+static function FinishHungVisualization(string Why)
+{
+	local X2Action Action;
+	local string Names;
+	local int Count;
+
+	if (!class'XComGameStateVisualizationMgr'.static.VisualizerBusy() || default.HangCheckAt == Now())
+	{
+		return;
+	}
+	default.HangCheckAt = Now();
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'X2Action', Action)
+	{
+		if (Action.IsInState('Executing') && Action.IsTimedOut())
+		{
+			Count++;
+			Names @= Action.Class.Name;
+		}
+	}
+	if (Count > 0)
+	{
+		`XCOMVISUALIZATIONMGR.DebugClearHangs();
+		`log("shared turn:" @ Why $ ": finished" @ Count @ "timed-out visualization action(s):" $ Names,, 'CoopShared');
 	}
 }
 
@@ -410,18 +461,13 @@ static function HostStep(CoopTacticalRuleset R)
 		StartShown();
 		return;
 	}
+	if (default.Phase == PHASE_SHOWN && !ShowWaitOver())
+	{
+		return;
+	}
 	if (default.Phase == PHASE_SHOWN)
 	{
-		if (default.ShownMissing.Length > 0 && class'CoopDropWait'.static.Since(default.ShownSince) < default.ShownWaitSeconds)
-		{
-			return;
-		}
-		if (default.ShownMissing.Length > 0)
-		{
-			`log("shared turn: stopped waiting after" @ default.ShownWaitSeconds @ "s for players" @ SlotList(default.ShownMissing)
-				@ "to show frames up to" @ (default.SyncedFrames - 1),, 'CoopShared');
-		}
-		else
+		if (default.ShownStalled.Length == 0)
 		{
 			`log("shared turn: every watching guest has shown frames up to" @ (default.SyncedFrames - 1) @ "after"
 				@ class'CoopDropWait'.static.Since(default.ShownSince) @ "s",, 'CoopShared');
@@ -446,6 +492,7 @@ static function HostStep(CoopTacticalRuleset R)
 		default.Epoch++;
 		default.ReadySlots.RemoveItem(Next);
 		default.bDirty = true;
+		default.LeaseOutAt = Now();
 		`log("shared turn: token granted to player" @ Next @ "(grant" @ default.Epoch $ ")",, 'CoopShared');
 		R.LeaseOut(Next, default.Epoch);
 	}
@@ -510,11 +557,16 @@ static function StartShown()
 	default.bShownNeeded = false;
 	default.ShowEpoch++;
 	default.ShownMissing.Length = 0;
+	default.ShownStalled.Length = 0;
+	default.ProgressAt.Length = class'XComGameState_CoopCampaign'.const.MAX_PLAYERS;
+	default.ProgressFrame.Length = class'XComGameState_CoopCampaign'.const.MAX_PLAYERS;
 	foreach class'CoopRole'.default.ConnectedSlots(Slot)
 	{
 		if (class'CoopDropWait'.static.IsReady(Slot))
 		{
 			default.ShownMissing.AddItem(Slot);
+			default.ProgressAt[Slot] = Now();
+			default.ProgressFrame[Slot] = -1;
 		}
 	}
 	if (default.ShownMissing.Length == 0)
@@ -529,10 +581,66 @@ static function StartShown()
 	SendSlotCommand("CoopShowQuery", default.ShowEpoch);
 }
 
+// Host, in the show wait: true once no watching guest is missing. A guest that showed no progress for ShownWaitSeconds
+// leaves the wait, and so does every guest after ShownCapSeconds.
+static function bool ShowWaitOver()
+{
+	local array<int> Stalled;
+	local int Slot, Waited;
+
+	Waited = class'CoopDropWait'.static.Since(default.ShownSince);
+	foreach default.ShownMissing(Slot)
+	{
+		if (Waited >= default.ShownCapSeconds || class'CoopDropWait'.static.Since(default.ProgressAt[Slot]) >= default.ShownWaitSeconds)
+		{
+			Stalled.AddItem(Slot);
+		}
+	}
+	if (Stalled.Length > 0)
+	{
+		`log("shared turn: stopped waiting after" @ Waited @ "s for players" @ SlotList(Stalled) @ "to show frames up to"
+			@ (default.SyncedFrames - 1) @ (Waited >= default.ShownCapSeconds ? "(the limit of" @ default.ShownCapSeconds @ "s)"
+			: "(no progress for" @ default.ShownWaitSeconds @ "s)"),, 'CoopShared');
+	}
+	foreach Stalled(Slot)
+	{
+		default.ShownMissing.RemoveItem(Slot);
+		default.ShownStalled.AddItem(Slot);
+	}
+	return default.ShownMissing.Length == 0;
+}
+
+// "CoopShowProgress"(slot, query, frame, hung) from a guest that still replays, host. Progress is a frame shown since
+// the last report, or a replay whose running visualization actions are within their time-outs.
+static function TakeProgress(int Slot, int Query, int Frame, bool bHung)
+{
+	if (Query != default.ShowEpoch || default.ShownMissing.Find(Slot) == INDEX_NONE)
+	{
+		return;
+	}
+	if (!bHung || Frame > default.ProgressFrame[Slot])
+	{
+		default.ProgressAt[Slot] = Now();
+	}
+	default.ProgressFrame[Slot] = Max(Frame, default.ProgressFrame[Slot]);
+}
+
 // CoopTacticalRuleset.SharedTick, host, while it watches a guest that holds the token: the guest's release takes the turn
-// back once the guests have the relayed frames.
+// back once the guests have the relayed frames. A guest that keeps the token for LeaseLimitSeconds is asked to return it.
 static function HostWatchTick(CoopTacticalRuleset R)
 {
+	local array<byte> Params;
+
+	if (default.Holder > 0 && default.Holder == R.WatchingSlot && default.ReleasedSlot == NOBODY && default.RecalledEpoch != default.Epoch
+		&& class'CoopDropWait'.static.Since(default.LeaseOutAt) >= default.LeaseLimitSeconds)
+	{
+		default.RecalledEpoch = default.Epoch;
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.Holder, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.Epoch, Params);
+		`XCOMNETMANAGER.SendRemoteCommand("CoopTokenRecall", Params);
+		`log("shared turn: player" @ default.Holder @ "held the token for" @ class'CoopDropWait'.static.Since(default.LeaseOutAt)
+			@ "s: the host recalls it (grant" @ default.Epoch $ ")",, 'CoopShared');
+	}
 	if (default.ReleasedSlot == NOBODY || class'CoopTacticalNet'.default.RelayAckSlots.Length > 0
 		|| class'CoopTacticalNet'.default.bRelayPending)
 	{
@@ -683,14 +791,23 @@ static function SendGrant(int Slot, int InitiativeID, int Index, int GrantEpoch)
 // Guest
 // ------------------------------------------------------------------------------------------------------------------
 
-// CoopTacticalRuleset.SharedTick, guest, while it holds the token (TurnPhase_UnitActions).
+// CoopTacticalRuleset.SharedTick, guest, while it holds the token (TurnPhase_UnitActions). A recalled token goes back at
+// the next decision point; until then the hung visualization actions that keep the holder from it are finished.
 static function HolderTick(CoopTacticalRuleset R)
 {
+	if (default.bLease && default.bRecalled)
+	{
+		FinishHungVisualization("the host recalled the token");
+	}
 	if (!default.bLease || !R.AtDecisionPoint())
 	{
 		return;
 	}
-	if (default.bPending && !default.bActed)
+	if (default.bRecalled)
+	{
+		R.ReturnLease("recalled");
+	}
+	else if (default.bPending && !default.bActed)
 	{
 		FirePending(R);
 	}
@@ -726,6 +843,7 @@ static function SendRelease()
 	local array<byte> Params;
 
 	default.bLease = false;
+	default.bRecalled = false;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.LeaseEpoch, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopTokenRelease", Params);
@@ -892,7 +1010,8 @@ static function PressReady()
 	`log("ready sent by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
 }
 
-// CoopTacticalRuleset.SharedTick on a machine that watches: the "CoopShown" answer (guest), and the look-only input.
+// CoopTacticalRuleset.SharedTick on a machine that watches: the "CoopShown" answer (guest) or, every PROGRESS_SECONDS
+// until then, "CoopShowProgress", and the look-only input.
 static function WatcherTick(CoopTacticalRuleset R)
 {
 	local bool bCaughtUp;
@@ -903,6 +1022,12 @@ static function WatcherTick(CoopTacticalRuleset R)
 	{
 		default.AnsweredShow = default.AskedShow;
 		SendShown(default.AnsweredShow);
+	}
+	else if (class'CoopRole'.static.IsGuest() && default.AskedShow > default.AnsweredShow && R.IsInState('PerformingReplay')
+		&& class'CoopDropWait'.static.Since(default.ProgressSentAt) >= PROGRESS_SECONDS)
+	{
+		default.ProgressSentAt = Now();
+		SendProgress(default.AskedShow, R.CoopReplay().CurrentHistoryFrame);
 	}
 	if (bCaughtUp && default.bTurnActive && !default.bLookOnly)
 	{
@@ -919,6 +1044,26 @@ static function WatcherTick(CoopTacticalRuleset R)
 		}
 		`log("look-only input off at frame" @ (Frames() - 1),, 'CoopShared');
 	}
+}
+
+// "CoopShowProgress"(slot, query, frame, hung): the frame this guest's replay shows, and whether a visualization action
+// it runs is past its time-out.
+static function SendProgress(int Query, int Frame)
+{
+	local array<byte> Params;
+	local X2Action Action;
+	local bool bHung;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'X2Action', Action)
+	{
+		bHung = bHung || (Action.IsInState('Executing') && Action.IsTimedOut());
+	}
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Query, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Frame, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bHung ? 1 : 0, Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopShowProgress", Params);
+	`log("show progress: frame" @ Frame @ "of" @ (Frames() - 1) @ "hung=" $ class'CoopHarness'.static.BoolStr(bHung) @ "(query" @ Query $ ")",, 'CoopShared');
 }
 
 static function SendShown(int ShowEpochValue)
@@ -968,7 +1113,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	local CoopTacticalRuleset R;
 	local int Slot, Value, InitiativeID, Index;
 
-	if (Left(Command, 9) != "CoopToken" && Command != "CoopShowQuery" && Command != "CoopShown" && Command != "CoopReady")
+	if (Left(Command, 9) != "CoopToken" && Command != "CoopShowQuery" && Command != "CoopShown" && Command != "CoopShowProgress"
+		&& Command != "CoopReady")
 	{
 		return;
 	}
@@ -1008,6 +1154,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 				default.ShownMissing.RemoveItem(Slot);
 			}
 		}
+		else if (Command == "CoopShowProgress")
+		{
+			Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+			Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+			TakeProgress(Slot, Value, Index, class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0);
+		}
 		else if (Command == "CoopReady")
 		{
 			MarkReady(Slot);
@@ -1029,6 +1181,15 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		Refused("the host refused it");
 	}
+	else if (Command == "CoopTokenRecall" && Slot == class'CoopRole'.static.LocalSlot())
+	{
+		Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (default.bLease && Value == default.LeaseEpoch && !default.bRecalled)
+		{
+			default.bRecalled = true;
+			`log("token recalled by the host (grant" @ Value $ ")",, 'CoopShared');
+		}
+	}
 	else if (Command == "CoopTokenGrant")
 	{
 		InitiativeID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
@@ -1046,6 +1207,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		default.LeaseEnd = "";
 		default.FramesAtGrant = Frames();    // the frames this machine's take-over adds go back with its action
 		default.bActed = false;
+		default.bRecalled = false;
 		`log("token granted (grant" @ Value $ "): taking the turn at initiative" @ InitiativeID @ "index" @ Index,, 'CoopShared');
 		R.TakeLease(InitiativeID, Index);
 	}

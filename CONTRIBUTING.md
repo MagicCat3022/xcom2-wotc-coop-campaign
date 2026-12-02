@@ -211,12 +211,22 @@ before that point, on the acting machine.
   history length it sent, and frames added after the send go out in another send before the next
   grant.
 - Then the host sends `CoopShowQuery`(epoch). Each watching guest answers `CoopShown`(epoch) once
-  its replay has reached the newest frame and its visualizer is idle. The token comes free when
-  every watching guest has answered, or after `ShownWaitSeconds` (30), which logs whom it stopped
-  waiting for. Each completed wait logs its length. The first wait of an XCOM turn covers the
-  guest's replay of the aliens' turn, which lasts about as long as that turn did on the host and
-  can take longer. The host then goes on, and the guest's replay ends by itself: the guest acts
-  again once its replay has reached the newest frame.
+  its replay has reached the newest frame and its visualizer is idle. Until then it sends
+  `CoopShowProgress`(slot, epoch, frame, hung) every 2 s: the frame its replay shows, and whether
+  a visualization action it runs is past its time-out. A report counts as progress when the frame
+  went up or no action is past its time-out. The token comes free when every watching guest has
+  answered. The host stops waiting for a guest that showed no progress for `ShownWaitSeconds`
+  (30), and for every guest after `ShownCapSeconds` (300), and logs whom it stopped waiting for
+  and why. A completed wait logs its length. The first wait of an XCOM turn covers the guest's
+  replay of the aliens' turn, which lasts about as long as that turn did on the host. A guest
+  that the host stopped waiting for acts again once its replay has reached the newest frame; its
+  takeover finishes the actions past their time-out, as at a hand-over.
+- A holder whose visualization hangs never reaches a decision point to act or give the token
+  back. After `LeaseLimitSeconds` (120) of a grant, the host sends `CoopTokenRecall`(slot, grant).
+  The holder finishes the actions past their time-out
+  (`XComGameStateVisualizationMgr.DebugClearHangs`) and returns the token with its frames at
+  the next decision point. The host finishes its own actions past their time-out after
+  `LeaseLimitSeconds` of its own turn.
 - Nothing reloads between watching and acting: a machine watches in `PerformingReplay` and acts in
   `TurnPhase_UnitActions`, as at a hand-over in `PerPlayer`. A grant is a hand-over that skips
   `BeginInitiativeTurn`; a release is a hand-over back. The receiver resumes at the initiative the
@@ -327,7 +337,9 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
 | `CoopTactical.TurnMode` | PerPlayer | `Shared` (experimental): one XCOM turn for all players, one action at a time (host; "Shared turns") |
 | `CoopSharedTurn.TokenIdleSeconds` | 15 | A player who holds the token and starts no action in this time gives it back |
-| `CoopSharedTurn.ShownWaitSeconds` | 30 | The longest the host waits for a guest to show an action before the next action starts |
+| `CoopSharedTurn.ShownWaitSeconds` | 30 | The host stops waiting for a guest whose replay showed no progress in this time |
+| `CoopSharedTurn.ShownCapSeconds` | 300 | The longest the host waits for a guest to show an action before the next action starts |
+| `CoopSharedTurn.LeaseLimitSeconds` | 120 | After this time of holding the token, a player's visualization actions past their time-out are finished, and a guest returns the token |
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |
 | `CoopGuestRights.bHostDecidesCampaign` | true | Guests manage only their soldiers |
 | `CoopJoin.bGateJoinOnMods` | true | The host refuses a guest whose mod list differs |

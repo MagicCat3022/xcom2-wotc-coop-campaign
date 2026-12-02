@@ -138,8 +138,8 @@ Known limits:
 - When the Chosen arrive in the middle of a turn, the turn starts again, and every player presses
   End Turn again.
 - A save made during a shared turn does not keep whose action is next.
-- If a friend's game hangs while that friend has the turn, the shared turn stops for everyone. Only
-  that friend leaving the mission lets the others go on.
+- If a friend's game hangs on an animation while that friend has the turn, the others wait up to
+  2 minutes; then the friend's game skips the animation and gives the turn back.
 - Automated tests play shared turns in single missions, not yet in whole campaigns.
 
 ## On the Avenger

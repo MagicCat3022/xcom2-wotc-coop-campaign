@@ -165,6 +165,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedQueueLossEndsRequest')
 	Tests.Add(class'CoopTest_SharedReleasedHolderAsksAgain')
 	Tests.Add(class'CoopTest_SharedAckedGuestGone')
+	Tests.Add(class'CoopTest_SharedShowWaitOnProgress')
+	Tests.Add(class'CoopTest_SharedHungReportNoProgress')
 	Tests.Add(class'CoopTest_SoldierClickToastOnce')
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')

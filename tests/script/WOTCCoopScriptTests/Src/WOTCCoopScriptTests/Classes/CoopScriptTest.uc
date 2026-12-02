@@ -295,6 +295,20 @@ static function SharedTurnHost(array<int> Watching)
 	class'CoopSharedTurn'.default.bTurnActive = true;
 }
 
+// The host of a shared XCom turn waits for the guests Watching to show the frames of query 3, which it asked Waited
+// seconds ago; ShownWaitSeconds 30, ShownCapSeconds 300.
+static function SharedShowWait(array<int> Watching, int Waited)
+{
+	SharedTurnHost(Watching);
+	class'CoopSharedTurn'.default.ShownWaitSeconds = 30;
+	class'CoopSharedTurn'.default.ShownCapSeconds = 300;
+	class'CoopSharedTurn'.default.ShowEpoch = 3;
+	class'CoopSharedTurn'.default.ShownMissing = Watching;
+	class'CoopSharedTurn'.default.ShownSince = class'CoopSharedTurn'.static.Now() - Waited;
+	class'CoopSharedTurn'.default.ProgressAt.Length = 4;
+	class'CoopSharedTurn'.default.ProgressFrame.Length = 4;
+}
+
 // Player Me's guest machine in a shared XCom turn: it holds nothing, asks for nothing and keeps nothing.
 static function SharedTurnGuest(int Me)
 {
