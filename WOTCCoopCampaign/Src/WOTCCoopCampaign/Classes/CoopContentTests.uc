@@ -790,10 +790,8 @@ static function MoveUnitToward(string Spec, string TargetSpec)
 {
 	local XComGameState_Unit Unit, Target;
 	local XGUnit Vis;
-	local array<TTile> All, Path;
-	local TTile Best, T;
-	local int Score, BestScore, Gap;
-	local bool bFound;
+	local array<TTile> Path;
+	local int Pathable;
 
 	Unit = FindUnit(Spec);
 	Target = FindUnit(TargetSpec);
@@ -803,6 +801,19 @@ static function MoveUnitToward(string Spec, string TargetSpec)
 		`log("moveto failed: unit=" $ Spec $ "/" $ (Unit != none) @ "target=" $ TargetSpec $ "/" $ (Target != none),, 'CoopContent');
 		return;
 	}
+	Pathable = PathNear(Vis, Target, Path);
+	SubmitMove(Unit, Vis, Path, Pathable);
+}
+
+// Path: a path of the unit to the reachable tile nearest Target, at least 2 tiles from it (empty when it can reach none).
+// Returns the count of reachable tiles.
+static function int PathNear(XGUnit Vis, XComGameState_Unit Target, out array<TTile> Path)
+{
+	local array<TTile> All;
+	local TTile Best, T;
+	local int Score, BestScore, Gap;
+	local bool bFound;
+
 	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
 	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
 	BestScore = 1000000;
@@ -821,7 +832,7 @@ static function MoveUnitToward(string Spec, string TargetSpec)
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
 	}
-	SubmitMove(Unit, Vis, Path, All.Length);
+	return All.Length;
 }
 
 static function SubmitMove(XComGameState_Unit Unit, XGUnit Vis, array<TTile> Path, int Pathable)

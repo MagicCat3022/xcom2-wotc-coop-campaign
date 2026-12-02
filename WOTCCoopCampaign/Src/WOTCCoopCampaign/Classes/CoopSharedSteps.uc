@@ -72,9 +72,10 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "clickmove" && Parts.Length > 2)
 	{
-		// "@clickmove SPEC N": move that soldier about N tiles as a click on a tile does in a shared turn
-		// (CoopTacticalController.PerformPath), then tell whether the gate kept the move and the soldier counts as moving
-		ClickMove(Parts[1], int(Parts[2]));
+		// "@clickmove SPEC N|TARGET": move that soldier about N tiles, or next to the TARGET unit as @moveto does, as a
+		// click on a tile does in a shared turn (CoopTacticalController.PerformPath), then tell whether the gate kept the
+		// move and the soldier counts as moving
+		ClickMove(Parts[1], Parts[2]);
 	}
 	else
 	{
@@ -106,9 +107,9 @@ static function string WhereRules()
 	return (Rules() != none) ? Rules().WhereWaiting() : "none";
 }
 
-static function ClickMove(string Spec, int Tiles)
+static function ClickMove(string Spec, string Where)
 {
-	local XComGameState_Unit Unit;
+	local XComGameState_Unit Unit, Target;
 	local XGUnit Vis;
 	local CoopTacticalController TC;
 	local array<TTile> Path;
@@ -117,13 +118,21 @@ static function ClickMove(string Spec, int Tiles)
 	Unit = class'CoopContentTests'.static.FindUnit(Spec);
 	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
 	TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
-	if (Vis != none)
+	if (Vis != none && string(int(Where)) == Where)
 	{
-		class'CoopContentTests'.static.PathOfLength(Unit, Vis, Tiles, Path);
+		class'CoopContentTests'.static.PathOfLength(Unit, Vis, int(Where), Path);
+	}
+	else if (Vis != none)
+	{
+		Target = class'CoopContentTests'.static.FindUnit(Where);
+		if (Target != none)
+		{
+			class'CoopContentTests'.static.PathNear(Vis, Target, Path);
+		}
 	}
 	if (TC == none || Rules() == none || Path.Length < 2)
 	{
-		`log("clickmove failed: unit=" $ Spec $ "/" $ (Vis != none) @ "path=" $ Path.Length,, 'CoopShared');
+		`log("clickmove failed: unit=" $ Spec $ "/" $ (Vis != none) @ "to=" $ Where @ "path=" $ Path.Length,, 'CoopShared');
 		return;
 	}
 	bResult = TC.SharedMove(Vis, Path, true);
