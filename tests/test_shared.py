@@ -237,7 +237,8 @@ def test_shared_turn(play):
     }, timeout=1800))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     result.check({
-        "A": ["turn mode of this mission: shared", TURN_BEGINS, "commit allowed: player 0 took the free token:",
+        "A": ["turn mode of this mission: shared", TURN_BEGINS,
+              "commit allowed: player 0 took the free token: StandardMove",
               "shared turn: player 1 returned the token; the host runs the turn again",
               "shared turn: player 0 returns the token (idle)", "shared turn: player 0 returns the token (acted)",
               "shared turn: player 0 returns the token (ready)", "toast shown: Bob moves this soldier", ALL_READY],
