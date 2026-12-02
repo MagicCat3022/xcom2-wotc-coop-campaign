@@ -898,14 +898,27 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 	return false;
 }
 
-// The cue of an action kept for the token: who acts now, or that the other games still show the last action.
+// The cue of an action kept for the token ("" when the token is free and no show runs: the request gets it at once):
+// who acts now, or that the other games still show the last action.
+static function string HeldText()
+{
+	if (default.Holder != NOBODY && default.Holder != class'CoopRole'.static.LocalSlot())
+	{
+		return "Waiting for the token:" @ class'CoopRoster'.static.ShortName(default.Holder) @ "is acting";
+	}
+	if (default.Holder == NOBODY && default.Phase == PHASE_FREE)
+	{
+		return "";
+	}
+	return "Waiting for the token: the other games show the last action";
+}
+
 static function HeldToast()
 {
 	local string Text;
 
-	Text = "Waiting for the token:" @ ((default.Holder == NOBODY || default.Holder == class'CoopRole'.static.LocalSlot())
-		? "the other games show the last action" : class'CoopRoster'.static.ShortName(default.Holder) @ "is acting");
-	if (class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE)
+	Text = HeldText();
+	if (Text != "" && class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE)
 	{
 		class'CoopRoster'.static.Toast(Text);
 	}
