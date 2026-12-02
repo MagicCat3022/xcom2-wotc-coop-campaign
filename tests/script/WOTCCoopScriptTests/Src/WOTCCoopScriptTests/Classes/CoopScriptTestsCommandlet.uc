@@ -208,4 +208,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_DebriefUnreadReload')
 	Tests.Add(class'CoopTest_DebriefUnreadForgotten')
 	Tests.Add(class'CoopTest_ReturnScreenResult')
+	Tests.Add(class'CoopTest_GuestStopClearsSlot')
 }
