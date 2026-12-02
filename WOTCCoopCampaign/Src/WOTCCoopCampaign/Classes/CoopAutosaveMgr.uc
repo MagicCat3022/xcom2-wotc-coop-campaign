@@ -38,7 +38,7 @@ static function GuestMerged()
 static function bool AvengerSaveDue()
 {
 	return default.AvengerAutosaveSeconds > 0 && default.GuestMerges > default.SavedMerges
-		&& (default.AutosavedAt == 0 || class'CoopDropWait'.static.Since(default.AutosavedAt) >= default.AvengerAutosaveSeconds)
+		&& class'CoopDropWait'.static.Since(default.AutosavedAt) >= default.AvengerAutosaveSeconds
 		&& !class'CoopActivity'.static.AnyGuestEditing() && !class'CoopSession'.static.BatonMoving();
 }
 
@@ -57,7 +57,7 @@ static function SaveWritten(bool bWasSuccessful)
 		return;
 	}
 	default.SavedMerges = Max(default.SavedMerges, default.SavingMerges);
-	default.AutosavedAt = Max(1, class'CoopMissionLoading'.static.ClockSeconds());
+	default.AutosavedAt = class'CoopMissionLoading'.static.ClockSeconds();
 }
 
 // CoopLink.Tick, every second. The host autosaves the game's own way (DoAutosave: the autosave slots, the player's

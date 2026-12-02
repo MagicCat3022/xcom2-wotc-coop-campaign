@@ -43,13 +43,25 @@ var config float TripAt;    // WorldInfo.RealTimeSeconds of the map the trip lef
 var config string TripFailure;  // why the trip to the mission map failed (TripFailed); "" = it did not
 var config bool bLoadingTestShots;
 var config bool bPushing;          // runtime: Show is pushing the overlay   // test hook: CoopLoadingScreen takes a screenshot on each step and map
+var config bool bTestClock;        // test hook: ClockSeconds reports TestClock
+var config int TestClock;          // test hook: the seconds of the day ClockSeconds reports while bTestClock is set
 
+// Seconds of the day, 1 to 86399: midnight reads 1, so 0 is free for "never" in every timestamp field and
+// CoopDropWait.Since reads 0 as a time that never happened.
 static function int ClockSeconds()
 {
-	local int Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec;
+	local int Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec, Seconds;
 
-	class'WorldInfo'.static.GetWorldInfo().GetSystemTime(Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec);
-	return Hour * 3600 + Min * 60 + Sec;
+	if (default.bTestClock)
+	{
+		Seconds = default.TestClock;
+	}
+	else
+	{
+		class'WorldInfo'.static.GetWorldInfo().GetSystemTime(Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec);
+		Seconds = Hour * 3600 + Min * 60 + Sec;
+	}
+	return Max(1, Seconds);
 }
 
 static function int ElapsedSeconds()
