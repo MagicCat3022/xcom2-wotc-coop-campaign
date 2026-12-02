@@ -87,7 +87,7 @@ In Squad Select the host decides which player gets each squad slot:
 The soldier list tags each soldier with its player. Friends watch the squad as the host picks it,
 and change the loadouts of their own soldiers in it with the **Change** buttons:
 
-<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel Ann is picking the squad, listing the mission and four soldiers with their players and the buttons Change Rk. Morozov's loadout and Change Sq. Lazzaro's loadout, and the player list showing Ann picking the squad">
+<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel Ann is picking the squad, listing the mission and four soldiers with their players and the buttons Change Rk. Mabaso's loadout and Change Sq. Barta's loadout, and the player list showing Ann picking the squad">
 
 The host's Squad Select waits while a friend changes a loadout, and shows the change when the
 friend closes the screen. **Take control back** on the host's dialog closes the friend's screen.
