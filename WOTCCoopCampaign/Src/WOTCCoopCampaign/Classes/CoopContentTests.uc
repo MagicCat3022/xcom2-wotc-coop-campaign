@@ -1246,8 +1246,9 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
 // (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
-// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText) and whether the squad view's text fits its box
-// (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText).
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), whether the squad view's text fits its box
+// (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText) and where the toast's box is (CoopToastBox: "UI y 108 to 158,
+// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
@@ -1290,6 +1291,10 @@ static function LogDrawnControls()
 		if (Drawn(HUD.SquadText))
 		{
 			LogText('CoopSquadBoxFit', HUD, HUD.SquadFitText());
+		}
+		if (Drawn(HUD.ToastText))
+		{
+			LogText('CoopToastBox', HUD, HUD.ToastBoxText());
 		}
 	}
 }

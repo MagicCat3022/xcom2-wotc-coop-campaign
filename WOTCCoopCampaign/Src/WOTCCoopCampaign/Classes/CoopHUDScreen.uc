@@ -6,8 +6,8 @@
 //               (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and its
 //               Players button hides and shows it (the choice is saved);
 //             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back; in a mission
-//               in the top-centre column with the turn banner, the presence line and the wait box (PlaceToast), away
-//               from the ability bar and the shot HUD at the bottom;
+//               in one spot above the turn banner, clear of the soldier the camera centres, the ability bar and the
+//               shot HUD;
 //             - in a mission, the turn banner and under it what the player whose turn it is does (CoopPresence):
 //               a line ("Ann is aiming at ... with ...") and their units' abilities as they use them
 //               (CoopTurnBannerPanel), a marker in their colour on the tile under their cursor and a tag over the
@@ -30,7 +30,10 @@ const ROW_H = 27;
 const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
-const TOAST_Y = 190;           // off a mission; in a mission in the top-centre column (PlaceToast)
+const TOAST_Y = 190;           // off a mission
+const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCEALED label (UI y 125-153), between its
+                               // icon (to 110) and the turn banner (CoopTurnBannerPanel.BANNER_Y); the banner's column
+                               // under it reaches the flag of the soldier the camera centres
 const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
 const SQUAD_FIT_ROOM = 8;      // the least room for the fit check: the last line's descenders reach up to 5 under the
                                // text's height, and the box's border is 3 high
@@ -109,7 +112,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 
 	ToastHolder = Spawn(class'UIPanel', self).InitPanel('CoopToastHolder');
 	ToastHolder.AnchorTopCenter();
-	ToastHolder.SetY(TOAST_Y);
+	ToastHolder.SetY(class'CoopSession'.static.InTactical() ? TOAST_Y_MISSION : TOAST_Y);
 	ToastPanel = Spawn(class'UIPanel', ToastHolder).InitPanel('CoopToastPanel');
 	ToastBG = Spawn(class'UIBGBox', ToastPanel);
 	ToastBG.InitBG('CoopToastBox', -TOAST_W / 2, 0, TOAST_W, 50, eUIState_Highlight);
@@ -603,39 +606,17 @@ simulated function ShowStatus()
 		S = "";
 	}
 	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
-	if (TurnBanner != none)
-	{
-		PlaceToast();
-	}
 }
 
-// A mission's toast takes the top-centre column's first free slot: the turn banner's while the wait box shows and no
-// banner does (the box ends right over the flag of the soldier the camera centres), else under the column's boxes. A
-// toast on screen stays where it slid in until a box of the column reaches it.
-simulated function PlaceToast()
+// The toast's box on screen, "UI y TOP to BOTTOM, x LEFT to RIGHT of the centre", for the shots
+// (CoopContentTests.LogDrawnControls).
+simulated function string ToastBoxText()
 {
-	local bool bClear;
+	local int Top;
 
-	if (ToastHolder.Y < class'CoopTurnBannerPanel'.const.BANNER_Y + class'CoopTurnBannerPanel'.const.BANNER_HEIGHT)
-	{
-		bClear = TurnBanner.BannerShown == "";
-	}
-	else
-	{
-		bClear = ToastHolder.Y >= WaitPanel.BottomY();
-	}
-	if (ToastUntil > 0 && bClear)
-	{
-		return;
-	}
-	if (WaitPanel.bShowsLines && TurnBanner.BannerShown == "")
-	{
-		ToastHolder.SetY(class'CoopTurnBannerPanel'.const.BANNER_Y);
-	}
-	else
-	{
-		ToastHolder.SetY(WaitPanel.BottomY());
-	}
+	Top = int(ToastHolder.Y + ToastPanel.Y + ToastBG.Y);
+	return "UI y" @ Top @ "to" @ Top + int(ToastBG.Height) $ ", x" @ int(ToastBG.X) @ "to" @ int(ToastBG.X + ToastBG.Width)
+		@ "of the centre";
 }
 
 // A toast's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.

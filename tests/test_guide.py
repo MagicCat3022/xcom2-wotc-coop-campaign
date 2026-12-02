@@ -57,6 +57,19 @@ FEED = drawn(r"CoopFeedText\d", "CoopHUDScreen", "")
 FOLLOW = drawn("CoopFollowButton", "CoopHUDScreen", "Follow ")
 BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
+# UI y of the screen's centre band: the camera centres the selected soldier on the screen's centre (540), and its flag
+# floats up to UI y 320 in the guide's mission shots. A toast there hides that soldier's flag or the soldier.
+CENTRE_BAND = (300, 780)
+
+
+def toast_problems(where: str, text: str) -> list[str]:
+    """Each toast box in `text` (LogDrawnControls' CoopToastBox lines) that reaches into CENTRE_BAND."""
+    found = []
+    for top, bottom in re.findall(r"shot: drawn CoopToastBox on CoopHUDScreen: UI y (-?\d+) to (-?\d+)", text):
+        if int(top) < CENTRE_BAND[1] and int(bottom) > CENTRE_BAND[0]:
+            found.append(f"{where}: the toast at UI y {top} to {bottom} reaches into the screen's centre band, UI y "
+                         f"{CENTRE_BAND[0]} to {CENTRE_BAND[1]}")
+    return found
 
 
 class Shots:
@@ -92,15 +105,20 @@ class Shots:
 
     def problems(self, result: RunResult) -> list[str]:
         """Each shot's `shows` patterns it does not draw and its `hides` patterns it draws, from the lines its process
-        logged after that @shot (CoopContentTests.LogDrawn) up to the next one. A restarted or rejoined copy's first
-        process ("B1") logs before its second ("B")."""
+        logged after that @shot (CoopContentTests.LogDrawn) up to the next one, and each shot's toast in the screen's
+        centre band (toast_problems). A restarted or rejoined copy's first process ("B1") logs before its second
+        ("B")."""
         found = []
+        blocks = {tag: (result.logs.get(f"{tag}1", "") + result.logs.get(tag, "")).split("CoopContent: shot taken")[1:]
+                  for tag in self.labels}
         for tag, label, shows, hides in self.want:
-            blocks = (result.logs.get(f"{tag}1", "") + result.logs.get(tag, "")).split("CoopContent: shot taken")[1:]
             n = self.labels[tag].index(label)
-            text = blocks[n] if n < len(blocks) else ""
+            text = blocks[tag][n] if n < len(blocks[tag]) else ""
             found += [f"{tag} {label}: draws nothing like {p!r}" for p in shows if not re.search(p, text)]
             found += [f"{tag} {label}: draws {p!r}" for p in hides if re.search(p, text)]
+        for tag, labels in self.labels.items():
+            for label, text in zip(labels, blocks[tag]):
+                found += toast_problems(f"{tag} {label}", text)
         return found
 
 
@@ -217,12 +235,12 @@ def test_guide_campaign(play):
     # watches; the guest asks for control there, so the host launches only after the guest's shot. The guest's game
     # dies during the launch, after the shot of its loading screen (it may reach the host's mission for a moment
     # first), so its soldiers wait the launch wait.
-    # Round 1: the launch wait's box shows under the host's YOUR TURN. A test toast shows under the box while YOUR
-    # TURN shows (toast-spot), and over the box in the banner's place once the host's soldier panel and ability bar are
-    # up (toast-hud; it waits for its toast, as the host can show "Bob dropped" first when the guest reached the
-    # mission): the toast's spots in a mission, checked by eye (clear of the selected soldier's flag, the ability bar
-    # and the shot HUD). The host presses Start without them and plays the guest's soldiers; then the guest starts
-    # again and joins the running mission as a watcher.
+    # Round 1: the launch wait's box shows under the host's YOUR TURN. A test toast shows above the banner while YOUR
+    # TURN and the box show (toast-spot), and again once the host's soldier panel and ability bar are up (toast-hud; it
+    # waits for its toast, as the host can show "Bob dropped" first when the guest reached the mission): the toast's
+    # spot in a mission, checked by eye (clear of the selected soldier's flag, the ability bar and the shot HUD) and by
+    # each shot's toast box (toast_problems). The host presses Start without them and plays the guest's soldiers; then
+    # the guest starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
     # under it shows the guest's selected soldier, then the guest selects the soldier it reloads with, and the box names
