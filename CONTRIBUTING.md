@@ -138,9 +138,9 @@ Windows x64.
 
 `CoopTactical.TurnMode` decides how XCOM's turn runs in a mission. `PerPlayer`, the default, gives
 each player a turn of their own ("Turns per player" above). `Shared` gives the players one XCOM
-turn together: each player acts with their own soldiers, one action at a time. `PerPlayer` stays the
-default until lab runs prove `Shared`; the user then picks the default. Everything below applies
-to `Shared` only. `PerPlayer` runs the code paths it ran before.
+turn together: each player acts with their own soldiers, one action at a time. `Shared` is
+experimental and off by default (README "Experimental: shared turns"). Everything below applies to
+`Shared` only. `PerPlayer` runs the code paths it ran before.
 
 **1. The setting.** The host's `XComCoopCampaign.ini` decides; a guest's own value does not count.
 As the mission starts, the host writes the mode into the mission's history
@@ -321,7 +321,7 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
 | `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |
 | `CoopLink.bAutoHostOnLoad` | true | Loading a co-op save opens the server |
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
-| `CoopTactical.TurnMode` | PerPlayer | `Shared`: one XCOM turn for all players, one action at a time (host; "Shared turns") |
+| `CoopTactical.TurnMode` | PerPlayer | `Shared` (experimental): one XCOM turn for all players, one action at a time (host; "Shared turns") |
 | `CoopSharedTurn.TokenIdleSeconds` | 15 | A player who holds the token and starts no action in this time gives it back |
 | `CoopSharedTurn.ShownWaitSeconds` | 120 | The longest the host waits for a guest to show an action, or the aliens' turn at the start of an XCOM turn, before the next action starts |
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |

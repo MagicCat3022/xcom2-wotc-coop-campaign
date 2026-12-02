@@ -16,6 +16,7 @@ every co-op screen in the order you meet it, with a screenshot of each.
 
 **Contents:** [Install](#install) · [Start a co-op campaign](#start-a-co-op-campaign) ·
 [Share the soldiers](#share-the-soldiers) · [Missions](#missions) ·
+[Experimental: shared turns](#experimental-shared-turns) ·
 [On the Avenger](#on-the-avenger) · [When someone drops or leaves](#when-someone-drops-or-leaves) ·
 [Saves](#saves) · [Settings](#settings) · [Known limits](#known-limits) ·
 [Contributing](#contributing)
@@ -111,6 +112,32 @@ When the host launches a mission, friends see it load step by step and join by t
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.
 
+## Experimental: shared turns
+
+Shared turns are experimental and off by default. In a shared turn, all players act in the same
+XCOM turn, one action at a time, and the aliens move after it.
+
+To turn them on, the host sets `TurnMode=Shared` in the settings file (see [Settings](#settings))
+before launching a mission. Friends change nothing. A mission keeps the mode it was launched with,
+also when a save of it is loaded.
+
+The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
+with one of your own soldiers. If a friend is acting, your action goes off when they finish. Press
+**End Turn** when you are done; the aliens move when every player has pressed it.
+
+Known limits:
+
+- Each action waits until every player's game has shown the last one. Expect a few seconds between
+  actions, and more with three or four players.
+- A player who has the turn and does nothing gives it back after 15 seconds; the others wait until
+  then.
+- Units without an owner are the host's: the VIP, the Templar's Ghost, a hacked robot, an alien
+  under mind control. A friend cannot act with them.
+- When the Chosen arrive in the middle of a turn, the turn starts again, and every player presses
+  End Turn again.
+- A save made during a shared turn does not keep whose action is next.
+- Automated tests play shared turns in single missions, not yet in whole campaigns.
+
 ## On the Avenger
 
 The host has control of the Avenger: research, building, the Geoscape and launching missions.
@@ -180,6 +207,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | `bHostDecidesCampaign` | true | Friends need control for research, building and the Geoscape |
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |
 | `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window |
+| `TurnMode` | PerPlayer | `Shared` turns on [shared turns](#experimental-shared-turns) (experimental) |
 
 ## Known limits
 
