@@ -13,6 +13,7 @@ function Run()
 {
 	local XComGameState Frame;
 
+	TestNet();    // a connection attempt (GuestConnect) goes nowhere
 	Frame = NewFrame();
 	BattleID = Frame.CreateNewStateObject(class'XComGameState_BattleData').ObjectID;
 	Submit(Frame);
