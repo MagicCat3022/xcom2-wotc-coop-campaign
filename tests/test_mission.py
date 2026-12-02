@@ -9,8 +9,8 @@ import re
 
 import pytest
 
-from coopkit.runner import Scenario
-from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST, shot_problems
+from coopkit.runner import Scenario, line_problems
+from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST, NEXT_PART, shot_problems, split_parts
 
 # squad of four, two soldiers per player, and a mission to launch
 SQUAD = ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"]
@@ -406,6 +406,88 @@ def test_squadselect(play):
                      ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 3",
                        r"shot: drawn CoopAssignOwner on UISquadSelect: Player: HOST Ann", line], []),
                  ]))
+
+
+# the host's lend for a guest's soldier in the squad (CoopSquadLend), and its @squadshown line of a soldier: the
+# utility items that soldier's slot on Squad Select shows (an image each, "-" for an empty slot) and the ones the
+# soldier holds in the history
+LENT = re.compile(r"squad select: control lent to player 1 for .+ \(soldier (\d+)\)")
+SQUAD_SHOWN = re.compile(r"squad select shows unit (\d+): utility=\[([^\]]*)\] holds=\[([^\]]*)\]")
+
+
+def lend_problems(log: str) -> list[str]:
+    """The host lent control for one soldier of the guest. Of its two @squadshown lines of that soldier, before the lend
+    and after control came back: the soldier holds other utility items after, and its slot shows each item it holds."""
+    lent = LENT.search(log)
+    if not lent:
+        return ["A: no lend"]
+    shown = [(utility, holds) for unit, utility, holds in SQUAD_SHOWN.findall(log) if unit == lent[1]]
+    if len(shown) != 2:
+        return [f"A: {len(shown)} Squad Select lines of soldier {lent[1]}, not 2"]
+    (_, before), (utility, after) = shown
+    found = [] if after != before else [f"A: soldier {lent[1]} holds the same utility items after the lend: [{after}]"]
+    if not after or any(item not in utility.split(",") for item in after.split(",")):
+        found.append(f"A: Squad Select shows soldier {lent[1]} with [{utility}], the soldier holds [{after}]")
+    return found
+
+
+def test_squad_lend(play):
+    # A guest changes its own soldier's loadout while the host picks the squad (CoopSquadLend). Squad slots 1-2 hold
+    # the host's soldiers, 3-4 the guest's (@tagsquad). The guest's squad panel has a loadout button for each of its
+    # soldiers; the one of slot 3 opens that soldier's loadout. Its request gets control lent at once, with no prompt,
+    # and the host's Squad Select waits under a dialog that names the change. The host asks for control back once the
+    # guest has it; the guest's loadout holds it until the guest closes the screen. The guest equips another item in
+    # the soldier's first utility slot and closes the loadout: control comes back with the change, and the host's
+    # Squad Select shows the soldier with the items it holds (@squadshown before the lend and after). The copies
+    # agree, and the host launches the mission with the guest in it.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@screens", "1|@waitbaton", "2|@squadshown", "1|@sendfp",
+           "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
+           "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waitfp 600", "3|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+           "2|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", "1|@waittactical",
+           "1|@waitwatching"],
+    }, timeout=1200))
+    a = result.logs.get("A", "")
+    result.check({
+        "A": ["squad select: control lent to player 1", "squad select: dialog up: Bob is changing",
+              "squad select: player 1 has control; asking for it back", "squad select: control back from player 1",
+              "squadlaunch canLaunch=true", "guests at launch: [1] single=true"],
+        "B": ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout",
+              "loading the host's mission as a watcher:", "entering the mission as a watcher"],
+    }, forbid={"A": ["baton prompt: player 1 asks"], "B": ["Accessed None 'PRES'"]},
+        also=lend_problems(a)
+        # the host's lend dialog over its Squad Select (the stack logged top first)
+        + ([] if re.search(r"CoopHarness: screens .*UIProgressDialogue.*UISquadSelect", a)
+           else ["A: no lend dialog over Squad Select"]))
+
+
+def test_squad_others(play):
+    # A guest's soldier screens refuse the soldiers of other players while the host picks the squad, in two parts:
+    # 1. the guest opens the loadout of the host's soldier in squad slot 1: the screen closes, and the guest asks for
+    #    no control.
+    # 2. the guest opens its own soldier's loadout from its squad panel and gets control lent. Its soldier cycling goes
+    #    to the host's soldier (UIArmory.CycleToSoldier, as the next and previous soldier buttons call it): the screen
+    #    closes by itself, and control goes back to the host. The copies agree.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@sendfp", "1|@waitnobaton", "1|@waitbaton", "2|@screens", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waitfp 600", "2|@loadout 0", "2|@screens", NEXT_PART, "1|@clickui CoopSquadLoadout3", "1|@waitbaton",
+           "2|@fselect 0", "2|@screens", "1|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300",
+           "1|@histinfo"],
+    }, timeout=900))
+    opened, cycled = split_parts(result.logs, 2)
+    lends = result.logs.get("A", "").count("squad select: control lent to player 1")
+    result.check({"A": ["squad select: control back from player 1"]},
+                 also=[f"open part: {p}" for p in line_problems(opened, {
+                     "B": ["guest closed UIArmory_Loadout: soldier"]}, forbid={"B": ["baton requested"]})]
+                 + [f"cycle part: {p}" for p in line_problems(cycled, {
+                     "B": ["baton requested (for soldier", "fdrive: fselect 0 top=",
+                           "guest closed UIArmory_Loadout: soldier", "closescreen UIArmory_Loadout not open"]})]
+                 + ([] if lends == 1 else [f"A: {lends} lends, not 1 (the cycle part's)"]))
 
 
 def test_missionend(play):
