@@ -122,8 +122,10 @@ before launching a mission. Friends change nothing. A mission keeps the mode it 
 also when a save of it is loaded.
 
 The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
-with one of your own soldiers. If a friend is acting, your action goes off when they finish. Press
-**End Turn** when you are done; the aliens move when every player has pressed it.
+with one of your own soldiers. If a friend is acting, your action waits and goes off when they
+finish, unless their action changed the mission: then the game drops your action and asks you to
+confirm it again. Press **End Turn** when you are done; the aliens move when every player has
+pressed it.
 
 Known limits:
 
@@ -136,6 +138,8 @@ Known limits:
 - When the Chosen arrive in the middle of a turn, the turn starts again, and every player presses
   End Turn again.
 - A save made during a shared turn does not keep whose action is next.
+- If a friend's game hangs while that friend has the turn, the shared turn stops for everyone. Only
+  that friend leaving the mission lets the others go on.
 - Automated tests play shared turns in single missions, not yet in whole campaigns.
 
 ## On the Avenger

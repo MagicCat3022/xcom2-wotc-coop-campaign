@@ -140,7 +140,9 @@ Windows x64.
 each player a turn of their own ("Turns per player" above). `Shared` gives the players one XCOM
 turn together: each player acts with their own soldiers, one action at a time. `Shared` is
 experimental and off by default (README "Experimental: shared turns"). Everything below applies to
-`Shared` only. `PerPlayer` runs the code paths it ran before.
+`Shared` only. `PerPlayer` runs the code paths it ran before, with two intended changes: a watching
+machine skips the selections its replay makes while it shows frames (66e8c57, see 6), and a
+handed-over turn resumes at the initiative the switch names when its index gives another (d6e8a11).
 
 **1. The setting.** The host's `XComCoopCampaign.ini` decides; a guest's own value does not count.
 As the mission starts, the host writes the mode into the mission's history
