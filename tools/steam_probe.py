@@ -35,7 +35,7 @@ IDS = re.compile(r"CoopSteam: state [^:]*: interface=\S+ user=(\d*) session=\S+ 
 GAME_SERVER = re.compile(r"Steam game server UID: (\d+) \(0x([0-9A-Fa-f]+)\)")
 PORT = re.compile(r"CoopLink: host: server opened on port (\d+) \(steam\)")
 DONE = '"event":"done"'
-# the host's waits: the history over Steam (rate unknown), then the drop (InitialConnectTimeout, 180 s, XComEngine.ini)
+# the host's waits: the history over Steam (rate unknown), then the drop (CoopHeartbeat, about 30 s)
 JOIN_WAIT = 300
 DROP_WAIT = 300
 LAB_MINUTES = 15

@@ -7,8 +7,8 @@ the host completes every objective and wins (@winmission: story missions go away
 moves on), clicks through the mission end and waits until the guest is back on the Avenger. A fingerprint
 barrier that survives the guest's reconnects (@syncfp / @waitsynced) ends each mission.
 
-The host's first mission end plays a 98 s movie that blocks its game; the guest's connection outlasts it
-(InitialConnectTimeout 180 s in the mod's XComEngine.ini). The guest comes back from each mission through the main
+The host's first mission end plays a 98 s movie that blocks its game; the host announces it (CoopHeartbeat), and the
+guest's connection outlasts it (InitialConnectTimeout 360 s in the mod's XComEngine.ini). The guest comes back from each mission through the main
 menu, so the guest-side waits are the ones that run again after a map change.
 Only test_soak40 and test_soak40_solo keep the game's cutscenes, as a real campaign plays them; test_soak4 skips them
 (coopkit's default), that movie among them.
