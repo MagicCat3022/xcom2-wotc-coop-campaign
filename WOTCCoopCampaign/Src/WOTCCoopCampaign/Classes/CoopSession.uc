@@ -987,7 +987,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			return;    // our own request, passed on by the host to every guest
 		}
-		if (default.bHasBaton && default.bGrantRequested && default.RequestFromSlot != FromSlot
+		if (class'CoopSquadLend'.static.Lending() && FromSlot != class'CoopSquadLend'.default.LendTo)
+		{
+			// the lent guest is the only one control may go to: the host asks it back first, whether it holds control yet
+			// or the grant waits for a save or a held batch, and another player asks again after the lend
+			AnswerRequest("CoopBatonBusy", FromSlot, class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+			`log("baton request of player" @ FromSlot @ "waits: control is lent to player" @ class'CoopSquadLend'.default.LendTo,, 'CoopCampaign');
+		}
+		else if (default.bHasBaton && default.bGrantRequested && default.RequestFromSlot != FromSlot
 			&& (!bForced || default.RequestFromSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 			&& FromSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 		{
@@ -1043,25 +1050,16 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		else if (bHost && default.HolderSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST && default.HolderSlot != FromSlot
 			&& class'CoopRole'.default.ConnectedSlots.Find(default.HolderSlot) != INDEX_NONE)
 		{
-			if (class'CoopSquadLend'.static.Lending())
+			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(FromSlot, Params);
+			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
+			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.HolderSlot, Params);
+			if (Kind == REQUEST_SOLDIER)
 			{
-				// the lent guest passes control to the host only: the host's request for it comes first
-				AnswerRequest("CoopBatonBusy", FromSlot, class'XComGameState_CoopCampaign'.const.SLOT_HOST);
-				`log("baton request of player" @ FromSlot @ "waits: control is lent to player" @ class'CoopSquadLend'.default.LendTo,, 'CoopCampaign');
+				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(SoldierID, Params);
+				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Work, Params);
 			}
-			else
-			{
-				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(FromSlot, Params);
-				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
-				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.HolderSlot, Params);
-				if (Kind == REQUEST_SOLDIER)
-				{
-					class'XComGameStateNetworkManager'.static.AddCommandParam_Int(SoldierID, Params);
-					class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Work, Params);
-				}
-				`XCOMNETMANAGER.SendRemoteCommand("CoopBatonRequest", Params);
-				`log("baton request of player" @ FromSlot @ "passed on to player" @ default.HolderSlot,, 'CoopCampaign');
-			}
+			`XCOMNETMANAGER.SendRemoteCommand("CoopBatonRequest", Params);
+			`log("baton request of player" @ FromSlot @ "passed on to player" @ default.HolderSlot,, 'CoopCampaign');
 		}
 		else if (bHost || FromSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST || ToSlot == MySlot)
 		{
