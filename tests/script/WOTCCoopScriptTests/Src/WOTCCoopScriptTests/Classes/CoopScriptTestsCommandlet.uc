@@ -208,4 +208,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_DebriefUnreadReload')
 	Tests.Add(class'CoopTest_DebriefUnreadForgotten')
 	Tests.Add(class'CoopTest_ReturnScreenResult')
+	Tests.Add(class'CoopTest_WatchFollowsRunningClock')
+	Tests.Add(class'CoopTest_WatchKeepsGrantClock')
+	Tests.Add(class'CoopTest_WatchIgnoresOldClock')
+	Tests.Add(class'CoopTest_WatchNeverGoesBack')
 }
