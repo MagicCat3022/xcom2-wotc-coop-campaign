@@ -154,7 +154,10 @@ handed-over turn resumes at the initiative the switch names when its index gives
 a unit an ability makes an XCom unit takes its user's owner (`CoopOwnership.InheritOwners`, see 9),
 and a guest's loading screen logs the turn mode the host sends (`mission loading: turn mode`).
 
-**1. The setting.** The host's `XComCoopCampaign.ini` decides; a guest's own value does not count.
+**1. The setting.** The host decides; a guest's own value does not count. The Mission turns button in
+the hosting dialog sets the mode and saves it in the host's `XComCoopHost.ini`
+(`CoopHostSettings.TurnMode`); until the host clicks it, the host's `XComCoopCampaign.ini` decides
+(`CoopTactical.TurnModeName`).
 As the mission starts, the host writes the mode into the mission's history
 (`XComGameState_CoopCampaign.TurnMode`, in the frame that splits the XCom group in `PerPlayer`). It
 writes it for every mission of a co-op campaign, also for one launched with no guest connected: a
@@ -331,8 +334,7 @@ is on the alien team.
   seconds between actions.
 - An idle holder holds up the others for up to `TokenIdleSeconds`.
 - A unit without an owner, such as the VIP, belongs to the host. A guest cannot act with it.
-- No button asks for the token without an action, and no game menu sets the mode: the host edits
-  the ini.
+- No button asks for the token without an action.
 - The look-only HUD on a watcher runs the game's targeting while the replay manager is in a replay,
   a combination the game never runs.
 - The token, the queue and the ready marks live on the host only; a mid-turn save keeps none of

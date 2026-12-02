@@ -32,7 +32,7 @@ var config bool bHostLeft;  // the host left without a launch or a return (CoopL
 var config bool bHostAtMenu;    // that host said it went to the main menu (CoopLeaving)
 var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
 var config string MissionName;
-var config bool bSharedTurns;   // the host launches the mission with shared turns (its CoopTactical.TurnMode)
+var config bool bSharedTurns;   // the host launches the mission with shared turns (CoopTactical.TurnModeName)
 var config string JoinTarget; // what a join from the main menu connects to ("1.2.3.4:7778"), for its first step
 var config int Step;
 var config int StartedAt;   // seconds of the day (wall clock: map changes reset the game's own clocks)
@@ -60,8 +60,7 @@ static function int ElapsedSeconds()
 	return Seconds < 0 ? Seconds + 86400 : Seconds;    // past midnight
 }
 
-// Guest: the host announced the launch ("CoopMissionBuilding", with the mission's name since 2026-11-18 and its
-// turn mode since 2026-12-02).
+// Guest: the host announced the launch ("CoopMissionBuilding": the mission's name and its turn mode).
 static function Begin(string Name, optional bool bBackToAvenger, optional string TurnMode)
 {
 	if (!class'CoopRole'.static.IsGuest())

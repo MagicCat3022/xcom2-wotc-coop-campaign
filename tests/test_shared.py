@@ -531,9 +531,9 @@ def test_shared_holder_drop(play):
     # once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves one of Bob's soldiers.
     # Bob's game starts again only after that move, and joins the running mission. As soon as it connects, Ann moves one
     # of Bob's soldiers again while his game loads the mission: the host plays them until Bob watches the mission, as
-    # the toast says. A guest that reconnects gets a launch wait, and its soldiers went back to it at the connection:
-    # Ann's move 0.12 s after Bob connected was refused (run 20261202-045049-test_shared_holder_drop-86mb0eqg). Bob then
-    # watches the mission; his soldiers are his again, and he moves one in the same XCOM turn.
+    # the toast says. A guest that reconnects gets a launch wait, and the host plays its soldiers until it watches the
+    # mission: Ann's move right after Bob connects goes through. Bob then watches the mission; his soldiers are his
+    # again, and he moves one in the same XCOM turn.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waittoast Bob dropped", "1|@waitshared",

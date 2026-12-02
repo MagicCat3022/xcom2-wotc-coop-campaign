@@ -57,8 +57,9 @@ static protected function EventListenerReturn OnUnitDied(Object EventData, Objec
 	return ELR_NoInterrupt;
 }
 
-// An ability's frame, on the machine that ran it: the units it made XCom units without an owner go to the owner of
-// its user (CoopOwnership.InheritOwners), in a frame of their own.
+// An ability's frame: the units it made XCom units go to the owner of its user (CoopOwnership.InheritOwners), a
+// non-soldier also when an earlier control left it an owner, in a frame of their own. The event fires on the machine
+// that runs the ability and, for a StandardMove, on every watcher's replay; a move changes no team.
 static protected function EventListenerReturn OnAbilityActivated(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
 {
 	local XComGameState NewGameState;

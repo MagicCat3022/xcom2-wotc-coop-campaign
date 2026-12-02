@@ -771,7 +771,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	if (Command == "CoopMissionBuilding")
 	{
 		`log("the host is building the mission; the connection closes until its first turn",, 'CoopHandoff');
-		// the mission's name since 2026-11-18, its turn mode since 2026-12-02 (an older host sends less)
+		// the mission's name and its turn mode, each empty when the host sends none
 		Mission = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
 		class'CoopMissionLoading'.static.Begin(Mission, false,
 			RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "");
