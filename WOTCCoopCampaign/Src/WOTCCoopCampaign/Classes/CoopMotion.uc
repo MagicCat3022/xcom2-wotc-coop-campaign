@@ -4,8 +4,8 @@
 //           same way (fades out and slides 10 px up), with the base game's list-item ease (UIPersonnel_ListItem).
 //           The tweens write the panel's Flash _y, which leaves out the offset an anchor adds (RealizeLocationNative),
 //           so the panel slid is an unanchored one: anchor a holder panel and slide an unanchored child at 0,0 that
-//           holds the box and its text. A panel that slid out is shown again with SlideIn only: its Flash alpha
-//           stays 0.
+//           holds the box and its text. A panel that slid out or was hidden at once (HideNow) is shown again with
+//           SlideIn only: its Flash alpha and _y can stay where a tween left them.
 //---------------------------------------------------------------------------------------
 class CoopMotion extends Object;
 
@@ -37,4 +37,16 @@ static function SlideOut(UIPanel Panel)
 	Panel.AddTweenBetween("_alpha", Panel.Alpha, 0, SLIDE_SECONDS, 0, "easeoutquad");
 	Panel.AddTweenBetween("_y", Panel.Y, Panel.Y - SLIDE_PX, SLIDE_SECONDS, 0, "easeoutquad");
 	Panel.SetTimer(SLIDE_SECONDS, false, 'Hide');
+}
+
+// Hides Panel at once, also while it slides in or out.
+static function HideNow(UIPanel Panel)
+{
+	if (!Panel.bIsVisible && !Panel.IsTimerActive('Hide'))
+	{
+		return;
+	}
+	Panel.ClearTimer('Hide');
+	Panel.RemoveTweens();
+	Panel.Hide();
 }

@@ -42,7 +42,7 @@ Run it again to update. [Installer options](#installer-options) has the rest.
 **Every player needs the same mods.** The host's game checks each friend's mod list when they
 join, and tells both of you which mods differ:
 
-<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install and enable the same mods as the host, and listing the mod the host lacks">
+<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install or turn off the listed mods, and listing the mod the host lacks">
 
 ## Start a co-op campaign
 
@@ -97,7 +97,7 @@ and the game tells you whose it is.
 While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
 line for each action:
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Tariq Hicks, and that soldier's flag reads SELECTED BY BOB">
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Rosana Vázquez, and that soldier's flag reads SELECTED BY BOB">
 
 **Talk without voice chat.** Press **H** (or click **Chat (H)**) to type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
@@ -107,7 +107,7 @@ when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. April Anderson, and Ann's cursor">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Lauren Edwards, and that soldier's flag reads SELECTED BY ANN">
 
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.
@@ -170,7 +170,7 @@ or the soldier they are looking at:
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says that his turn starts over when he is back, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
+<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
