@@ -8,16 +8,12 @@ function Run()
 {
 	local CoopTestNet Net;
 	local CoopTacticalNet Listener;
-	local array<byte> Params;
 
 	class'CoopTest_HeartbeatSilentHostLeft'.static.GuestWithSlot();
 	Net = TestNet();
 	Listener = new class'CoopTacticalNet';
 	Listener.OnRemoteCommand("CoopHistoryMark", IntParams(Ints(7, 20000, 20000)));
 	ExpectInt("phase of the guest", class'CoopHeartbeat'.default.MyPhase, class'CoopHeartbeat'.const.PHASE_APPLYING);
-	Params = Net.LastParams("CoopBeat");
 	ExpectInt("beats sent", Net.Count("CoopBeat"), 1);
-	ExpectInt("beat's slot", class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params), 1);
-	ExpectInt("beat's phase", class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params),
-		class'CoopHeartbeat'.const.PHASE_APPLYING);
+	ExpectInts("the beat's slot and phase", Net.LastInts("CoopBeat"), Ints(1, class'CoopHeartbeat'.const.PHASE_APPLYING));
 }
