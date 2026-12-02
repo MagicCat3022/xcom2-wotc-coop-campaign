@@ -192,8 +192,8 @@ static function BatonPlayers(int Me, optional array<int> Connected)
 	class'CoopSession'.default.LastRemoteFrameTime = -100;    // no remote frame lately: a grant that caught up is taken
 }
 
-// "CoopBatonGrant" number Epoch to player ToSlot, from a holder whose campaign is this history
-static function array<byte> GrantParams(int Epoch, int ToSlot)
+// "CoopBatonGrant" number Epoch to player ToSlot, from player Giver, a holder whose campaign is this history
+static function array<byte> GrantParams(int Epoch, int ToSlot, int Giver)
 {
 	local array<byte> Params;
 
@@ -201,6 +201,7 @@ static function array<byte> GrantParams(int Epoch, int ToSlot)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopSession'.static.Fingerprint(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopSession'.static.MaxObjectID(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Giver, Params);
 	return Params;
 }
 
@@ -253,6 +254,7 @@ static function HostInMission()
 	class'CoopLink'.default.ReconnectSeconds = 600;
 	class'CoopLink'.default.WaitForGuestsSeconds = 120;
 	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
 	class'CoopRoster'.default.LoadingFlags.Length = 0;
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 	class'CoopRoster'.default.Toasts.Length = 0;
@@ -340,6 +342,7 @@ static function HostBeforeHellos()
 	class'CoopRole'.default.LocalSlotOverride = -1;
 	class'CoopRole'.default.AssignedSlot = 0;
 	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
 	class'CoopRole'.default.RollToken = 0;
 	class'CoopJoin'.default.bGateJoinOnMods = false;
 	class'CoopJoin'.default.HelloNonces.Length = 0;

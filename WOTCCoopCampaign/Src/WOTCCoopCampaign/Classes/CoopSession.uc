@@ -22,7 +22,7 @@ var config bool bMirrorClient;  // entered the campaign from the host's history 
 var config int LastHandledFrame; // history hooks are re-added every map; a frame is handled once
 
 // Baton handoff: the holder answers "CoopBatonRequest" by dropping the baton and sending
-// "CoopBatonGrant" (epoch, fingerprint, highest ObjectID, receiver's slot). Commands overtake merge states,
+// "CoopBatonGrant" (epoch, fingerprint, highest ObjectID, receiver's slot, giver's slot). Commands overtake merge states,
 // so the receiver takes the baton only when its fingerprint and highest ObjectID have caught
 // up with the grant and no remote frame arrived for GrantQuietSeconds; otherwise it could
 // create objects before it knows the holder's last ObjectIDs. Counting merge states does
@@ -358,6 +358,7 @@ static function GrantBaton(int ToSlot)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Fingerprint(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MaxObjectID(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonGrant", Params);
 	default.GrantUnacked = default.BatonEpoch;
 	`log("baton granted epoch=" $ default.BatonEpoch @ "fp=" $ Fingerprint() @ "maxID=" $ MaxObjectID() @ "to player" @ ToSlot,, 'CoopCampaign');
@@ -487,6 +488,7 @@ function TryAcceptGrant()
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(default.GrantFp, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.GrantMaxID, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.GrantTo, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 		`XCOMNETMANAGER.SendRemoteCommand("CoopBatonGrant", Params);
 		`log("baton grant epoch=" $ default.BatonEpoch @ "to player" @ default.GrantTo @ "passed on",, 'CoopCampaign');
 		return;
@@ -895,8 +897,8 @@ static function AnswerRequest(string Command, int ToSlot, optional int Other = -
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
-	local int FromSlot, ToSlot, Other, Epoch, MySlot, MaxID;
-	local string Fp;
+	local int FromSlot, ToSlot, Other, Epoch, MySlot, MaxID, Giver;
+	local string Fp, Why;
 	local bool bForced, bHost;
 	local array<byte> Received, Params;
 
@@ -924,6 +926,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (FromSlot == MySlot)
 		{
 			return;    // our own request, passed on by the host to every guest
+		}
+		if (bHost && !class'CoopRole'.static.LiveGuest(FromSlot))
+		{
+			`log("baton request of player" @ FromSlot @ "ignored: its connection is not live",, 'CoopCampaign');
+			return;
 		}
 		if (default.bHasBaton && default.bGrantRequested && default.RequestFromSlot != FromSlot
 			&& (!bForced || default.RequestFromSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
@@ -996,6 +1003,28 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Fp = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 		MaxID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		ToSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (bHost)
+		{
+			// the giver is the sender's slot: only a connected guest that holds control gives it away
+			Giver = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+			if (default.bHasBaton || Giver != default.HolderSlot || !class'CoopRole'.static.LiveGuest(Giver))
+			{
+				if (default.bHasBaton)
+				{
+					Why = "this game holds the baton";
+				}
+				else if (Giver != default.HolderSlot)
+				{
+					Why = "player" @ default.HolderSlot @ "holds it";
+				}
+				else
+				{
+					Why = "its connection is not live";
+				}
+				`log("baton grant epoch=" $ Epoch @ "from player" @ Giver @ "ignored:" @ Why,, 'CoopCampaign');
+				return;
+			}
+		}
 		if (ToSlot != MySlot && !bHost)
 		{
 			`log("baton grant epoch=" $ Epoch @ "to player" @ ToSlot $ ": not ours",, 'CoopCampaign');

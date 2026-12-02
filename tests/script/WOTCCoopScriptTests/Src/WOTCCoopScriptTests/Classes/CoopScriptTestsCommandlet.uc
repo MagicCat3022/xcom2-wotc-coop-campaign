@@ -221,4 +221,11 @@ defaultproperties
 	Tests.Add(class'CoopTest_WokenGuestHoldsBatch')
 	Tests.Add(class'CoopTest_GuestGrantHeldWhileHostSilent')
 	Tests.Add(class'CoopTest_GuestTurnFramesHeldWhileHostSilent')
+	Tests.Add(class'CoopTest_StaleBatonRequestIgnored')
+	Tests.Add(class'CoopTest_StaleBatonGrantIgnored')
+	Tests.Add(class'CoopTest_StaleResyncRequestIgnored')
+	Tests.Add(class'CoopTest_StaleForcedMissionIgnored')
+	Tests.Add(class'CoopTest_StaleLoadingIgnored')
+	Tests.Add(class'CoopTest_StaleWatchingIgnored')
+	Tests.Add(class'CoopTest_SharedStaleCommandsIgnored')
 }

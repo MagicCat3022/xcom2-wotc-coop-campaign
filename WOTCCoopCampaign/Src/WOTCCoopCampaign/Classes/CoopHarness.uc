@@ -119,6 +119,22 @@ function ScheduleNext(optional bool bResume)
 	SetTimer(Delay, false, nameof(RunNext));
 }
 
+// "@sendcmd CoopMissionEnd 2 0 0": sends the remote command with those int params, as a game with another slot would
+function SendCmd(string Args)
+{
+	local array<string> Parts;
+	local array<byte> Params;
+	local int i;
+
+	Parts = SplitString(Args, " ", true);
+	for (i = 1; i < Parts.Length; i++)
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(int(Parts[i]), Params);
+	}
+	`XCOMNETMANAGER.SendRemoteCommand(Parts[0], Params);
+	`log("sendcmd" @ Args,, 'CoopHarness');
+}
+
 function RunNext()
 {
 	local string Cmd;
@@ -760,6 +776,10 @@ function RunHarnessCommand(string Cmd)
 		// (CoopSession.TestBatchHoldSeconds)
 		class'CoopSession'.default.TestBatchHoldSeconds = int(Mid(Cmd, 10));
 		`log("holdbatch" @ class'CoopSession'.default.TestBatchHoldSeconds,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 8) ~= "sendcmd ")
+	{
+		SendCmd(Mid(Cmd, 8));
 	}
 	else if (Cmd ~= "missingmap")
 	{

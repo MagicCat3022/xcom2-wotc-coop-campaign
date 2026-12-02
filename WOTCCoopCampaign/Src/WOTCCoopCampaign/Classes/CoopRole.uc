@@ -214,6 +214,14 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 	}
 }
 
+// Host: a guest slot this game still hears. A slot is not live once its connection closed, also while the roll call
+// that followed the close runs (ClosedSlots): what still comes from that slot was sent by a game the host no longer
+// counts. The engine gives a command no connection, so each handler checks the slot the command carries.
+static function bool LiveGuest(int Slot)
+{
+	return Slot > 0 && default.ConnectedSlots.Find(Slot) != INDEX_NONE && default.ClosedSlots.Find(Slot) == INDEX_NONE;
+}
+
 // Host: a connection closed; Slot is the slot of the hello whose nonce the closed entry holds as its mark
 // (CoopJoin.OnConnectionClosed), -1 when no hello's. Commands carry no connection, so the host asks the guests
 // (RollCall). The guest of Slot cannot answer, so the roll call does not wait for its load (Tick).

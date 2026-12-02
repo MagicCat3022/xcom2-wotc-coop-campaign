@@ -671,6 +671,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		if (!class'CoopRoster'.static.GuestSide() && ValidSlot(Slot))
 		{
+			if (!class'CoopRole'.static.LiveGuest(Slot))
+			{
+				`log("player" @ Slot $ "'s CoopWatching ignored: its connection is not live",, 'CoopDropWait');
+				return;
+			}
 			Arrays();
 			default.Watching[Slot] = 1;
 			`log("player" @ Slot @ "watches the mission",, 'CoopDropWait');

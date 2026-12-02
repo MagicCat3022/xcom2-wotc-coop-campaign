@@ -131,3 +131,20 @@ def test_heartbeat_stale_merge(play):
         "A": ["heartbeat: no word from player 1 for"],
         "B": [WOKE_DROP, "guest: reconnected, given player 1"],
     }, forbid={"A": ["received merge state"]})
+
+
+def test_heartbeat_stale_tactical_commands(play):
+    # The host ignores the mission end and the transfer of a slot it does not have connected, as it ignores the
+    # commands of a guest whose connection closed. B sends both with slot 2 (no player 2 is connected) on its turn
+    # (@sendcmd), then ends its turn: the host runs no mission end and no transfer, and gets its turn back.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp",
+                                      "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@sendcmd CoopMissionEnd 2 0 0", "1|@sendcmd CoopTransfer 2",
+                      "2|@endturn", "1|@sendfp", "1|@histinfo"],
+    }, timeout=900))
+    result.check({
+        "A": ["host: CoopMissionEnd of player 2 ignored: its connection is not live",
+              "host: CoopTransfer of player 2 ignored: its connection is not live"],
+    }, forbid={"A": ["mission ended on player", "transfer to"]})
+

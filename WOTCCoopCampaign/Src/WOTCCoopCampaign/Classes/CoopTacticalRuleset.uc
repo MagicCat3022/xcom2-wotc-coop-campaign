@@ -54,7 +54,7 @@ var array<StateObjectReference> RemoteTransferCaptured;   // its kismet's soldie
 var array<StateObjectReference> RemoteTransferEvac;
 var bool bRemoteTransfer;              // host: that turn's frames are in; the replay stops for the transfer
 var string TransferType;              // guest: the type of the transfer its turn moved the mission on to (GuestTransfer)
-var array<byte> TransferParams;        // guest: that transfer's "CoopTransfer" parameters, sent with the turn's frames
+var array<byte> TransferParams;        // guest: that transfer's "CoopTransfer" parameters (slot, type, refs), sent with the turn's frames
 var int AwaitSlot;                     // host, TurnPhase_CoopAwait: the guest whose group's turn waits for it
 var bool bVisibilityStale;             // a history re-read came after the visibility frames were built (OnHistoryRead)
 var int StaleSinceMs;                  // when that re-read came (CoopFingerprintSteps.NowMs)
@@ -996,6 +996,7 @@ function GuestTransfer(string MissionType, array<StateObjectReference> Captured,
 {
 	TransferType = MissionType;
 	TransferParams.Length = 0;
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), TransferParams);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(MissionType, TransferParams);
 	AddRefsParam(Captured, TransferParams);
 	AddRefsParam(Evac, TransferParams);

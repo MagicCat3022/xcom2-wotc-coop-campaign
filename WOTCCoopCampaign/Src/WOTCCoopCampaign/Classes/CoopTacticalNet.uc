@@ -95,12 +95,13 @@ static function bool SendTurnFrames(string Command, optional array<byte> Params)
 	return true;
 }
 
-// Guest, the mission ended on its turn: the loss type of the end (X2TacticalGameRuleset.EndBattle sets it on the
-// machine that ends the battle), ahead of the frames.
+// Guest, the mission ended on its turn: the sender's slot and the loss type of the end (X2TacticalGameRuleset.EndBattle
+// sets it on the machine that ends the battle), ahead of the frames.
 static function array<byte> MissionEndParams(UICombatLoseType LoseType, bool bPromptForRestart)
 {
 	local array<byte> Params;
 
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(LoseType, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bPromptForRestart ? 1 : 0, Params);
 	return Params;
@@ -826,12 +827,24 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopMissionEnd")
 	{
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (!class'CoopRole'.static.LiveGuest(Slot))
+		{
+			`log("host:" @ Command @ "of player" @ Slot @ "ignored: its connection is not live",, 'CoopHandoff');
+			return;
+		}
 		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Rules.OnRemoteMissionEnd(UICombatLoseType(Index), Flags != 0);
 	}
 	else if (Command == "CoopTransfer")
 	{
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (!class'CoopRole'.static.LiveGuest(Slot))
+		{
+			`log("host:" @ Command @ "of player" @ Slot @ "ignored: its connection is not live",, 'CoopHandoff');
+			return;
+		}
 		Rules.OnRemoteTransfer(RawParams);
 	}
 	else if (Command == "CoopSwitchTurn")

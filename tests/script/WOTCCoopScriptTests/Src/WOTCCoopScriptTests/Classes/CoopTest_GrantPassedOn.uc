@@ -21,7 +21,7 @@ function Run()
 	Session.OnReceiveMergeGameState(Frame);
 	class'CoopSession'.default.LastRemoteFrameTime = -100;    // the giver's batch came in a while ago
 
-	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 2));
+	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 2, 1));
 	ExpectInt("the player the passed grant names", Net.GrantReceiver(), 2);
 	Expect(!class'CoopSession'.default.bHasBaton, "the host took the grant to player 2");
 	ExpectInts("objects in the host's next batch", class'CoopSession'.default.BatchObjects, Ints(Changed.ObjectID));

@@ -475,6 +475,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		if (!GuestSide() && Slot > 0 && Slot < MAX_PLAYERS)
 		{
+			if (!class'CoopRole'.static.LiveGuest(Slot))
+			{
+				`log("player" @ Slot $ "'s" @ Command @ "ignored: its connection is not live",, 'CoopRoster');
+				return;
+			}
 			if (Command == "CoopLoading")
 			{
 				MarkLoading(Slot);

@@ -119,7 +119,10 @@ Windows x64.
   with its last beat 23 s old or more, leaves the connection and rejoins. A guest that has
   not heard its host for 23 s or more sends no changes, baton grants or turn frames until it
   hears the host again (`CoopHeartbeat.HostLive`): the host applies them before the mod sees
-  them, also on a connection it closed. A game tells the
+  them, also on a connection it closed. The host in turn ignores the commands of a guest slot
+  that is not live (`CoopRole.LiveGuest`: connected, and its connection not closed by the
+  heartbeat): baton requests and grants, resync requests, clock hand-overs, mission ends,
+  transfers, load and watch notes, and the shared turn's commands. A game tells the
   others before it blocks: a story
   movie, a guest's map load or its apply of a history of 10 MB or more, and the host's load of
   a save from the pause menu. The others wait for it up to 240 s for a movie, 300 s for a load
