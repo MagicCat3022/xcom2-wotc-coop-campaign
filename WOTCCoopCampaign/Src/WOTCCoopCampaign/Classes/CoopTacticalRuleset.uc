@@ -863,6 +863,24 @@ simulated state TurnPhase_UnitActions
 		return bBegun;
 	}
 
+	// Shared turns: the game's pick of the next soldier that can act goes to one of this machine's player's own
+	// (CoopTacticalController.KeepOwnSelection).
+	simulated function bool ActionsAvailable()
+	{
+		local CoopTacticalController TC;
+		local int Before;
+		local bool bAvailable;
+
+		TC = CoopTacticalController(GetALocalPlayerController());
+		Before = (TC != none) ? TC.ControllingUnit.ObjectID : 0;
+		bAvailable = super.ActionsAvailable();
+		if (bAvailable && TC != none && class'CoopTactical'.static.SharedTurns())
+		{
+			TC.KeepOwnSelection(Before);
+		}
+		return bAvailable;
+	}
+
 	// After the base advances initiative: if the new entry runs on another machine, hand over. The host waits first for
 	// a guest who is away (CoopDropWait). With shared turns a guest runs the initiative only for one action: when its
 	// loop ends (no soldier can act), the token goes back and the host advances the initiative.

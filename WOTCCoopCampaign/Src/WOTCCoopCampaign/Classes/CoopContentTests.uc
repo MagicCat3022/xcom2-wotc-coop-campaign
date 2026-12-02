@@ -471,10 +471,11 @@ static function TrySelect(string Spec)
 
 // "@clicksoldier SPEC": a click on that unit (XComTacticalInput.ClickSoldier). "@cyclesoldier SPEC": Tab's cycling
 // to the next unit (Visualizer_SelectNextUnit) while the mouse is on that unit. The harness cannot move the mouse, so
-// the controller takes the unit as the one under it (CoopTacticalController.HarnessMouseUnit).
+// the controller takes the unit as the one under it (CoopTacticalController.HarnessMouseUnit). The log names the
+// selected unit afterwards and the player who moves it.
 static function MouseOnUnit(string Spec, bool bClick)
 {
-	local XComGameState_Unit Unit;
+	local XComGameState_Unit Unit, Active;
 	local CoopTacticalController TC;
 	local XGUnit Visualizer;
 	local bool bSelected;
@@ -491,8 +492,10 @@ static function MouseOnUnit(string Spec, bool bClick)
 	bSelected = bClick ? XComTacticalInput(TC.PlayerInput).ClickSoldier(IMouseInteractionInterface(Visualizer.GetPawn()))
 		: TC.Visualizer_SelectNextUnit();
 	TC.HarnessMouseUnit = 0;
+	Active = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(TC.ControllingUnit.ObjectID));
 	`log((bClick ? "clicksoldier" : "cyclesoldier") @ Spec @ "unit=" $ Unit.ObjectID @ "input=" $ TC.PlayerInput.GetStateName()
-		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected),, 'CoopContent');
+		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected) @ "active=" $ TC.ControllingUnit.ObjectID
+		@ "player=" $ (Active != none ? class'CoopSharedTurn'.static.ControllerOfUnit(Active) : -1),, 'CoopContent');
 }
 
 static function PlayNarrative(string MomentPath)
