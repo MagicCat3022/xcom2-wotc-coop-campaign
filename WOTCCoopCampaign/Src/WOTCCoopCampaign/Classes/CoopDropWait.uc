@@ -38,7 +38,6 @@ const PHASE_LAUNCH = 3;          // launch wait
 const KIND_LAUNCH = 1;
 const KIND_DROP = 2;
 
-const NOTE_TURN_LOST = 1;        // the guest dropped in its own turn: the turn starts over from the hand-over when it is back
 const NOTE_TURN_RESTARTS = 2;    // that guest is back: its turn starts again now
 const NOTE_TAKEN = 3;            // the host pressed Take over now
 const NOTE_TIMEOUT = 4;          // the drop wait reached its time limit
@@ -613,10 +612,6 @@ static function ShowNote(int Kind, int Slot)
 	if (Kind == NOTE_DROPPED && !bMine)
 	{
 		class'CoopRoster'.static.PlayerNews(Slot, Name @ "dropped");
-	}
-	else if (Kind == NOTE_TURN_LOST && !bMine)
-	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "dropped. Their turn starts over when they are back.");
 	}
 	else if (Kind == NOTE_BACK && !bMine)
 	{

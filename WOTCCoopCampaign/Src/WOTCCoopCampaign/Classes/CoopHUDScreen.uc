@@ -29,7 +29,8 @@ const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
 const TOAST_Y = 190;
-const TOAST_Y_MISSION = 360;   // under the turn banner, the presence line and the wait box
+const TOAST_Y_MISSION = -300;  // from the bottom: over the shot HUD and the ability bar, under the soldier the camera centres
+const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
 const PLAYERS_BUTTON_Y = -36;  // the Players button, over the panel's right end
 const TOAST_SECONDS = 4.0;
 
@@ -104,8 +105,16 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	PlayersButton.SetY(PLAYERS_BUTTON_Y);
 
 	ToastHolder = Spawn(class'UIPanel', self).InitPanel('CoopToastHolder');
-	ToastHolder.AnchorTopCenter();
-	ToastHolder.SetY(class'CoopSession'.static.InTactical() ? TOAST_Y_MISSION : TOAST_Y);
+	if (class'CoopSession'.static.InTactical())
+	{
+		ToastHolder.AnchorBottomCenter();
+		ToastHolder.SetY(TOAST_Y_MISSION);
+	}
+	else
+	{
+		ToastHolder.AnchorTopCenter();
+		ToastHolder.SetY(TOAST_Y);
+	}
 	ToastPanel = Spawn(class'UIPanel', ToastHolder).InitPanel('CoopToastPanel');
 	ToastBG = Spawn(class'UIBGBox', ToastPanel);
 	ToastBG.InitBG('CoopToastBox', -TOAST_W / 2, 0, TOAST_W, 50, eUIState_Highlight);
@@ -300,13 +309,8 @@ static function string StateColor(int PState)
 	return "828282";
 }
 
-// The rows are built with if/else only: with nested string ternaries the local row came out without its state
-// and the others without their activity (avengerfeed 2026-11-18, compiled by the SDK's UCC).
 simulated function Refresh()
 {
-	local string S, Plain, Line, StateText, Activity, NameText;
-	local int Slot, Count, Players, PState, MySlot, ControlSlot;
-
 	ShowNextToast();
 	ShowStatus();
 	if (XComHeadquartersGame(WorldInfo.Game) != none)
@@ -314,6 +318,28 @@ simulated function Refresh()
 		class'CoopBarracksTags'.static.Decorate();
 		ShowSquadView();
 	}
+	ShowRows();
+}
+
+// Control changed hands (CoopBatonPanel.RefreshAll): every panel's rows say who has control at once, as the Control
+// box does.
+static function ControlChanged()
+{
+	local CoopHUDScreen HUD;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
+	{
+		HUD.ShowRows();
+	}
+}
+
+// The rows are built with if/else only: with nested string ternaries the local row came out without its state
+// and the others without their activity (avengerfeed 2026-11-18, compiled by the SDK's UCC).
+simulated function ShowRows()
+{
+	local string S, Plain, Line, StateText, Activity, NameText;
+	local int Slot, Count, Players, PState, MySlot, ControlSlot;
+
 	if (PanelWanted())
 	{
 		MySlot = class'CoopRoster'.static.MySlot();
@@ -483,9 +509,14 @@ simulated function ShowPlayers(bool bRows)
 	{
 		class'CoopMotion'.static.SlideIn(PlayerPanel);
 	}
-	else
+	else if (Now == "hidden by its button" || Now == "none")
 	{
 		class'CoopMotion'.static.SlideOut(PlayerPanel);
+	}
+	else
+	{
+		// a screen opens over it: the panel goes at once, with its Players button and the game's own Avenger HUD
+		class'CoopMotion'.static.HideNow(PlayerPanel);
 	}
 	if (Now != PanelState)
 	{
@@ -537,11 +568,31 @@ simulated function ShowSquadView()
 	{
 		S $= "<br/><font size='18' color='#E0E0E0'>" $ Parts[i] $ "</font>";
 	}
-	SquadText.SetHTMLText(S);
-	SquadBG.SetHeight(66 + (Parts.Length - 1) * 25);
+	SquadText.SetHTMLText(S, FitSquadBox);
 	SquadBG.Show();
 	SquadText.Show();
 	`log("squad view shown:" @ Repl(SquadShown, "|", " / "),, 'CoopHUD');
+}
+
+// The squad view's box ends under its text's last line, however many lines the text has.
+simulated function FitSquadBox()
+{
+	SquadBG.SetHeight(SquadText.Y - SquadBG.Y + SquadText.Height + SQUAD_PAD);
+}
+
+// "fits" while the squad view's text ends inside its box; else where each ends. For the shots
+// (CoopContentTests.LogDrawnControls).
+simulated function string SquadFitText()
+{
+	if (!SquadText.TextSizeRealized)
+	{
+		return "the text has no size yet";
+	}
+	if (SquadText.Y + SquadText.Height > SquadBG.Y + SquadBG.Height)
+	{
+		return "the text ends at" @ int(SquadText.Y + SquadText.Height) $ ", the box at" @ int(SquadBG.Y + SquadBG.Height);
+	}
+	return "fits";
 }
 
 // The wait box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.

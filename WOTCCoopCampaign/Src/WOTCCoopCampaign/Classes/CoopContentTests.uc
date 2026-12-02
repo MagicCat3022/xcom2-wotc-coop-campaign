@@ -1240,14 +1240,16 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
-// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game") and whether the follow bar's text and buttons
-// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText).
+// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText) and whether the squad view's text fits its box
+// (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
 	local UIInputDialogue Input;
 	local UIListItemString Item;
 	local CoopFollowBar Bar;
+	local CoopHUDScreen HUD;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
 	{
@@ -1276,6 +1278,13 @@ static function LogDrawnControls()
 		if (Drawn(Bar))
 		{
 			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
+	{
+		if (Drawn(HUD.SquadText))
+		{
+			LogText('CoopSquadBoxFit', HUD, HUD.SquadFitText());
 		}
 	}
 }

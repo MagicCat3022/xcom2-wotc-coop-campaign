@@ -4,8 +4,9 @@
 //           squad slots to players for this mission. Under the mission's REWARDS, and under its SITREP list when
 //           it has one: two buttons, "Slot N" picks the slot, "Player: HOST Ann" gives that slot to the next player of
 //           the campaign (CoopHostActions.AssignSquadSlot, one ordinary frame), and one line with every slot's
-//           player, "1 Ann", "2 Ann", "3 Bob"... between middle dots, the picked slot bold and underlined. Guests
-//           see the assignment but cannot change it. Only once the campaign has a co-op object.
+//           player, "1 Ann", "2 Ann", "3 Bob"... between middle dots, the picked slot bold and underlined. Slot N is
+//           the N-th soldier from the left on the screen (ShownOrder). Guests see the assignment but cannot change
+//           it. Only once the campaign has a co-op object.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopSquadAssign extends UIScreenListener;
 
@@ -15,7 +16,7 @@ const SITREP_TOP = 64;    // the SITREP header and its rule, shown under REWARDS
 const SITREP_LINE = 30;   // each sitrep's line under the header
 const LINE_W = 470;
 
-var int SelectedSquadSlot;
+var int SelectedSquadSlot;    // the picked slot's place on the screen: 0 for the leftmost soldier
 
 event OnInit(UIScreen Screen)
 {
@@ -34,7 +35,7 @@ event OnInit(UIScreen Screen)
 	SlotButton.AnchorTopLeft();
 	SlotButton.SetPosition(LEFT_X, Y);
 	OwnerButton = Screen.Spawn(class'UIButton', Screen);
-	OwnerButton.InitButton('CoopAssignOwner', OwnerLabel(), OnOwnerClicked);
+	OwnerButton.InitButton('CoopAssignOwner', OwnerLabel(Screen), OnOwnerClicked);
 	OwnerButton.AnchorTopLeft();
 	OwnerButton.SetPosition(LEFT_X + 120, Y);
 	if (!class'CoopRole'.static.IsHost())
@@ -70,17 +71,74 @@ function int SquadSize()
 	return Max(1, Max((Coop != none) ? Coop.SquadSlotOwner.Length : 0, `XCOMHQ.Squad.Length));
 }
 
+// The squad indices of Squad Select's soldiers left to right on the screen, then the squad's other indices below
+// Size. The game's Squad Select stands its soldiers in UISquadSelect.SlotListOrder (squad indices 1, 0, 2, 3 for
+// four: the first two in the middle), and each item of its list holds its soldier's squad index
+// (UISquadSelect_ListItem.SlotIndex). Without that list on screen (robojumper's draws its own): the squad's order.
+static function array<int> ShownOrder(UISquadSelect Screen, int Size)
+{
+	local UISquadSelect_ListItem Item;
+	local array<int> Shown;
+	local int i;
+
+	if (Screen != none && Screen.m_kSlotList != none && Screen.m_kSlotList.bIsVisible)
+	{
+		for (i = 0; i < Screen.m_kSlotList.ItemCount; i++)
+		{
+			Item = UISquadSelect_ListItem(Screen.m_kSlotList.GetItem(i));
+			if (Item != none && Item.bIsVisible && !Item.bDisabled)
+			{
+				Shown.AddItem(Item.SlotIndex);
+			}
+		}
+	}
+	return SlotOrder(Shown, Size);
+}
+
+// Shown (squad indices in their order on the screen) without indices from Size on and without repeats, then every
+// other index below Size in its order.
+static function array<int> SlotOrder(array<int> Shown, int Size)
+{
+	local array<int> Order;
+	local int Index;
+
+	foreach Shown(Index)
+	{
+		if (Index >= 0 && Index < Size && Order.Find(Index) == INDEX_NONE)
+		{
+			Order.AddItem(Index);
+		}
+	}
+	for (Index = 0; Index < Size; Index++)
+	{
+		if (Order.Find(Index) == INDEX_NONE)
+		{
+			Order.AddItem(Index);
+		}
+	}
+	return Order;
+}
+
+// The squad index of the picked slot.
+function int SelectedIndex(UIScreen Screen)
+{
+	local array<int> Order;
+
+	Order = ShownOrder(UISquadSelect(Screen), SquadSize());
+	return Order[Clamp(SelectedSquadSlot, 0, Order.Length - 1)];
+}
+
 function string SlotLabel()
 {
 	return "Slot" @ (SelectedSquadSlot + 1);
 }
 
-function string OwnerLabel()
+function string OwnerLabel(UIScreen Screen)
 {
 	local XComGameState_CoopCampaign Coop;
 
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	return "Player:" @ class'UIScreenListener_CoopOwnerButton'.static.SlotName((Coop != none) ? Coop.OwnerOfSquadSlot(SelectedSquadSlot) : 0);
+	return "Player:" @ class'UIScreenListener_CoopOwnerButton'.static.SlotName((Coop != none) ? Coop.OwnerOfSquadSlot(SelectedIndex(Screen)) : 0);
 }
 
 function Refresh(UIScreen Screen)
@@ -96,12 +154,12 @@ function Refresh(UIScreen Screen)
 	Button = UIButton(Screen.GetChildByName('CoopAssignOwner', false));
 	if (Button != none)
 	{
-		Button.SetText(OwnerLabel());
+		Button.SetText(OwnerLabel(Screen));
 	}
 	Line = UIText(Screen.GetChildByName('CoopAssignLine', false));
 	if (Line != none)
 	{
-		Line.SetHTMLText("<font size='20'>" $ SlotLine(SquadSize(), SelectedSquadSlot) $ "</font>");
+		Line.SetHTMLText("<font size='20'>" $ SlotLine(ShownOrder(UISquadSelect(Screen), SquadSize()), SelectedSquadSlot) $ "</font>");
 	}
 }
 
@@ -116,18 +174,19 @@ function RefreshShown()
 	}
 }
 
-// Each of the first Size squad slots as "1 Ann", its player's name in the player's color, between middle dots
-// (Chr(183)); the Selected slot bold and underlined (the game's font draws bold at this size much like regular).
-static function string SlotLine(int Size, int Selected)
+// Each squad slot in Order (squad indices, left to right on the screen) as "1 Ann", its place and its player's name in
+// the player's color, between middle dots (Chr(183)); the slot at place Selected bold and underlined (the game's font
+// draws bold at this size much like regular).
+static function string SlotLine(array<int> Order, int Selected)
 {
 	local XComGameState_CoopCampaign Coop;
 	local string Out, Entry;
 	local int i, Owner;
 
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	for (i = 0; i < Size; i++)
+	for (i = 0; i < Order.Length; i++)
 	{
-		Owner = (Coop != none) ? Coop.OwnerOfSquadSlot(i) : 0;
+		Owner = (Coop != none) ? Coop.OwnerOfSquadSlot(Order[i]) : 0;
 		Entry = (i + 1) @ "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Owner) $ "'>"
 			$ Repl(Repl(class'CoopRoster'.static.ShortName(Owner), "&", "&amp;"), "<", "&lt;") $ "</font>";
 		Out $= (i == 0 ? "" : " " $ Chr(183) $ " ") $ (i == Selected ? "<b><u>" $ Entry $ "</u></b>" : Entry);
@@ -144,15 +203,16 @@ function OnSlotClicked(UIButton Button)
 function OnOwnerClicked(UIButton Button)
 {
 	local XComGameState_CoopCampaign Coop;
-	local int Next;
+	local int Index, Next;
 
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
 	if (Coop == none)
 	{
 		return;
 	}
-	Next = (Coop.OwnerOfSquadSlot(SelectedSquadSlot) + 1) % Clamp(Coop.PlayerCount, 1, class'XComGameState_CoopCampaign'.const.MAX_PLAYERS);
-	if (class'CoopHostActions'.static.AssignSquadSlot(SelectedSquadSlot, Next))
+	Index = SelectedIndex(Button.Screen);
+	Next = (Coop.OwnerOfSquadSlot(Index) + 1) % Clamp(Coop.PlayerCount, 1, class'XComGameState_CoopCampaign'.const.MAX_PLAYERS);
+	if (class'CoopHostActions'.static.AssignSquadSlot(Index, Next))
 	{
 		Refresh(Button.Screen);
 	}
