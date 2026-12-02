@@ -30,6 +30,7 @@ class CoopDropWait extends Object config(CoopCampaign);
 const MAX_PLAYERS = 4;
 const RESEND_SECONDS = 5;
 const SEEN_SECONDS = 15;     // guest: a wait state older than this is the host's last word before it left
+const NEVER_SECONDS = 43200; // Since of the time 0 ("never set"): older than any wait or limit
 
 const PHASE_RECONNECTING = 1;    // drop wait, the guest's connection is closed
 const PHASE_LOADING = 2;         // drop wait, connected, the mission is not loaded and watched yet
@@ -85,11 +86,16 @@ static function int Clock()
 	return class'CoopMissionLoading'.static.ClockSeconds();
 }
 
-// Seconds from the wall clock At to now (past midnight too).
+// Seconds from the wall clock At to now (past midnight too). At == 0 is a time that never happened: it is
+// NEVER_SECONDS old. Folding it would read the time of day as an age, negative after noon.
 static function int Since(int At)
 {
 	local int Seconds;
 
+	if (At == 0)
+	{
+		return NEVER_SECONDS;
+	}
 	Seconds = Clock() - At;
 	if (Seconds < -43200)
 	{
