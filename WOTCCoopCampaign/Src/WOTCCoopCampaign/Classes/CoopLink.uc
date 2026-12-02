@@ -261,7 +261,7 @@ static function HostCloseForReturn()
 	{
 		default.HostPort = default.DefaultPort;
 	}
-	class'CoopMissionReport'.static.SendReturning();    // the guests' return screen (CoopMissionLoading) and their soldiers' news
+	class'CoopMissionReport'.static.SendReturning();    // the mission's result, for the guests' return screen (CoopMissionLoading)
 	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
 	class'CoopRole'.default.ConnectionSlots.Length = 0;
 	`XCOMNETMANAGER.Disconnect();
@@ -639,6 +639,7 @@ static function Tick()
 	if (class'CoopRole'.static.CoopActive())
 	{
 		class'CoopHUDScreen'.static.Ensure();
+		class'CoopDebrief'.static.Tick();
 	}
 	class'CoopMissionLoading'.static.CheckLoadOverdue();
 	class'CoopModCheck'.static.SendHeldAnswer();

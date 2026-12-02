@@ -2,8 +2,9 @@
 //  FILE:    CoopStatusLine.uc
 //  PURPOSE: What this machine waits for, as one or more lines of text (CoopHUDScreen's status box at the top of the
 //           screen): a player who is away (CoopDropWait), the host who left, a history on its way, the guests the host
-//           waits for on the Avenger, a turn being handed over, a save before the next map, the host ending a mission
-//           a guest's turn ended. Each wait that can last more than a few seconds has a line. "" = nothing to wait for.
+//           waits for on the Avenger, a guest's wait for the host's mission summary (CoopDebrief), a turn being handed
+//           over, a save before the next map, the host ending a mission a guest's turn ended. Each wait that can last
+//           more than a few seconds has a line. "" = nothing to wait for.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopStatusLine extends Object config(CoopCampaign);
@@ -69,6 +70,7 @@ static function string Text()
 	S = class'CoopDropWait'.static.Lines();
 	Add(S, ProgressLine());
 	Add(S, AvengerWaitLine());
+	Add(S, class'CoopDebrief'.static.StatusLine());
 	Add(S, TacticalLine());
 	if (default.bTransferSave)
 	{
