@@ -34,6 +34,7 @@ const TOAST_Y = 190;           // off a mission
 const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCEALED label (UI y 125-153), between its
                                // icon (to 110) and the turn banner (CoopTurnBannerPanel.BANNER_Y); the banner's column
                                // under it reaches the flag of the soldier the camera centres
+const SQUAD_BUTTON_GAP = 6;    // between the squad view's last line and its first loadout button (the line's descenders)
 const SQUAD_BUTTON_STEP = 38;  // the height one loadout button takes in the squad view
 const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
 const SQUAD_FIT_ROOM = 8;      // the least room for the fit check: the last line's descenders reach up to 5 under the
@@ -661,7 +662,7 @@ simulated function FitSquadBox()
 	{
 		if (SquadButtonUnits[i] > 0)
 		{
-			SquadButtons[i].SetPosition(54, Bottom);
+			SquadButtons[i].SetPosition(54, Bottom + SQUAD_BUTTON_GAP);
 			Bottom += SQUAD_BUTTON_STEP;
 		}
 	}
