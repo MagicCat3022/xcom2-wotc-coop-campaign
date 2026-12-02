@@ -41,7 +41,7 @@ Run it again to update. [Installer options](#installer-options) has the rest.
 **Every player needs the same mods.** The host's game checks each friend's mod list when they
 join, and tells both of you which mods differ:
 
-<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install and enable the same mods as the host, and listing the mod the host lacks">
+<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install or turn off the listed mods, and listing the mod the host lacks">
 
 ## Start a co-op campaign
 
@@ -139,7 +139,7 @@ or the soldier they are looking at:
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says that his turn starts over when he is back, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
+<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 

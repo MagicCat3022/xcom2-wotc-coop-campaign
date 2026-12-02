@@ -95,7 +95,7 @@ Windows x64.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again
-  from the hand-over; moves made before the drop are lost, and a toast says so. The host
+  from the hand-over; moves made before the drop are lost. The host
   can press **Take over now**; after `ReconnectSeconds` the host takes over by itself. A
   toast about the guest's soldiers (the drop, Take over now, the end of a wait, the guest
   back in the mission) shows at once in place of the older toasts about that guest. While
