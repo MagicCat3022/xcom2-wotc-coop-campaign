@@ -341,13 +341,15 @@ takes control back at any time and gets no question. The button then reads
   <img src="img/control-take.png" width="1280" height="720" alt="The host's Control box: Control: and the guest's name, Take control, and Chat">
   <figcaption>The host's Control box while the guest has control.</figcaption>
 </figure>
-<p>When the guest has a screen open, the hand-over waits for it. The guest's Control box says that the host takes
-control when the guest closes the screen.</p>
+<p>When the guest has a screen open, the hand-over waits for it. The guest's Control box and a toast say that the host
+takes control when the guest closes the screen.</p>
 <figure>
   <img src="img/control-asked.png" width="1280" height="720" alt="The guest's research screen with the line: the host takes control when you close this screen">
   <figcaption>The host takes control back while the guest's research screen is open.</figcaption>
 </figure>
-<p>The host's Control box says that the guest hands over control after closing their screen.</p>
+<p>The host's Control box says that the guest hands over control after closing their screen. When the host opened a
+screen that needs control, the host's wait dialog says what the guest does, for example
+<span class="ui">Bob: Customizing a soldier. Control comes to you when Bob closes the screen.</span></p>
 <figure>
   <img src="img/control-deferred.png" width="1280" height="720" alt="The host's Avenger with the line: the guest hands over control after closing their screen">
   <figcaption>The host's Avenger while the hand-over waits.</figcaption>
@@ -355,9 +357,22 @@ control when the guest closes the screen.</p>
 <div class="do">
 <p><b>What you do:</b> finish and close the screen. Control moves to the host when you close it.</p>
 </div>
-<p>Some screens need no control. Everyone may open the Barracks, the memorial and a soldier's overview. A guest
-who opens one of its own soldiers in the Armory gets control without a question. A guest cannot open another
-player's soldier or Squad Select: the screen closes.</p>
+<p>Some screens need no control. Everyone may open the Barracks, the memorial and a soldier's overview.</p>
+<p>A guest who opens a screen of one of its own soldiers gets control at once: the loadout, promotion, weapon
+upgrades, PCS implants or customization. The player with control answers first only when the hand-over stops their
+work: a scan on the Geoscape, a screen that changes the campaign, a launch, or a flight of the Avenger.
+The question then names the soldier and the change, for example
+<span class="ui">Bob asks for control of the Avenger to change Sgt. Hicks's loadout.</span> During a scan it adds
+<span class="ui">Handing it over stops your scan.</span> The scan waits while the question is open, as under every
+message on the Geoscape. Click <span class="ui">Keep control</span> and the scan goes on. While the player with
+control answers one question, a request from another player gets no question: that player's screen closes, and a
+message says <span class="ui">Ann is answering Bob's request. Ask again in a moment.</span></p>
+<p>When control moves away from a scan, the scan stops, and each player gets a toast that says why. The player who
+scanned sees, for example, <span class="ui">Your scan stopped: Bob has control for Sgt. Hicks's loadout</span>. The
+player who gets control sees <span class="ui">Ann's scan stopped: you have control for Sgt. Hicks's
+loadout</span>.</p>
+<p>A guest cannot open another player's soldier or Squad Select: the screen closes. The next and previous soldier
+buttons close the screen too when they reach another player's soldier.</p>
 
 <h3>The Geoscape</h3>
 <p>Every player sees the Geoscape clock of the player with control. A guest's flight, scan or Make Contact without
@@ -481,12 +496,25 @@ bold.</p>
   <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select with the Slot and Player buttons below the rewards, and the line of slots">
   <figcaption>The host's Squad Select.</figcaption>
 </figure>
-<p>Guests see the squad the host picks, with the mission's name. A guest's Launch button on a mission screen is
-greyed out: <span class="ui">Only the host launches missions</span>.</p>
+<p>Guests see the squad the host picks, with the mission's name. Below the list, each of the guest's own soldiers in
+the squad has a button, for example <span class="ui">Change Rk. Mabaso's loadout</span>. The buttons show on the
+Avenger, not on the Geoscape or while you follow a player. A guest's Launch button on a mission screen is greyed out:
+<span class="ui">Only the host launches missions</span>.</p>
 <figure>
-  <img src="img/squad-view.png" width="1280" height="720" alt="The guest's Avenger with the panel: the host is picking the squad">
+  <img src="img/squad-view.png" width="1280" height="720" alt="The guest's Avenger with the panel: the host is picking the squad, and a loadout button for each of the guest's two soldiers">
   <figcaption>The guest watches the host pick the squad.</figcaption>
 </figure>
+<p>The button opens the soldier's loadout, and the guest gets control at once. The host's Squad Select waits under a
+dialog that names the change, for example <span class="ui">Bob is changing Rk. Mabaso's loadout</span>. When the
+guest closes the loadout, control goes back to the host, and Squad Select shows the change.</p>
+<figure>
+  <img src="img/squad-lend.png" width="1280" height="720" alt="The host's Squad Select under the dialog: the guest is changing a soldier's loadout, with Take control back">
+  <figcaption>The host's Squad Select while the guest changes a loadout.</figcaption>
+</figure>
+<div class="do">
+<p><b>What you do:</b> the guest changes the loadout and closes the screen. The host waits, or clicks
+<span class="ui">Take control back</span>: the guest's screen closes, and control comes back.</p>
+</div>
 <p>When the host launches, each guest's game shows <span class="ui">THE HOST IS LAUNCHING A MISSION</span> with the
 steps. Under this screen the guest's game goes through the main menu and joins the mission by itself.</p>
 <figure>
@@ -708,12 +736,21 @@ reconnect.</p>
     <td>Wait. Control moves once that player closes the screen.</td>
   </tr>
   <tr>
+    <td>The host's Squad Select shows the dialog that a guest is changing a soldier's loadout.</td>
+    <td>Wait until the guest closes the loadout, or click <span class="ui">Take control back</span>.</td>
+  </tr>
+  <tr>
+    <td><span class="ui">Your scan stopped:</span> and a player's name.</td>
+    <td>Another player got control, and the hand-over stopped your scan. Scan again when you have control.</td>
+  </tr>
+  <tr>
     <td>Clicks and keys do nothing, and a bar at the top says <span class="ui">Watching</span> and a name.</td>
     <td>You follow that player. Click <span class="ui">Stop following</span> to look around yourself, or the bar's
       control button to ask for control.</td>
   </tr>
   <tr>
-    <td>A screen closes as soon as it opens.</td>
+    <td>A screen closes as soon as it opens, or when you click a soldier screen's next or previous soldier
+      button.</td>
     <td>The screen belongs to another player: another player's soldier, or Squad Select on a guest.</td>
   </tr>
   <tr>

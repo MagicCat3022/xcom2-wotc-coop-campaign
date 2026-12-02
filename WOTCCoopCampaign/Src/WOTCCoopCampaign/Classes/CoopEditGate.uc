@@ -6,6 +6,9 @@
 //           a "waiting for partner" dialog until the grant arrives; Cancel closes the
 //           screen. The holder does not hand the baton over while one of its own edit
 //           screens is open: the request waits until the last one closes.
+//           A guest's screen of one of its own soldiers makes a soldier request (CoopSession.REQUEST_SOLDIER): the
+//           holder hands control over at once unless that stops its scan or its edit screen holds control; then its
+//           player answers, as for any other guest's request.
 //           The host's mission launch holds the baton the same way, from its mission screen to
 //           the mission (HostLaunching), and so does a flight of the Avenger until it lands (AvengerFlying):
 //           the flights of the Avenger and the Skyranger run only on the holder's clock (CoopGeoWatch).
@@ -278,11 +281,13 @@ static function ReleaseDeferred(string Why, optional UIScreen Closing)
 		return;
 	}
 	`log(Why $ ", handing over the requested baton",, 'CoopCampaign');
-	class'CoopSession'.static.GrantBaton(class'CoopSession'.default.RequestFromSlot);
+	class'CoopSession'.static.GrantBaton(class'CoopSession'.default.RequestFromSlot, class'CoopSession'.default.RequestKind,
+		class'CoopSession'.default.RequestSoldier, class'CoopSession'.default.RequestWork);
 }
 
 event OnInit(UIScreen Screen)
 {
+	local XComGameState_Unit Unit;
 	local bool bForce;
 
 	if (Screen.IsA('UIAvengerHUD'))
@@ -301,10 +306,18 @@ event OnInit(UIScreen Screen)
 	}
 	`log("edit screen" @ Screen.Class.Name @ "opened without baton",, 'CoopCampaign');
 	class'CoopSession'.default.WaitingScreenClass = Screen.Class.Name;
-	// the host takes it back; a guest takes it for its own soldiers (CoopGuestRights closed the others' already);
-	// for anything else a guest asks and the holder answers
-	bForce = class'CoopRole'.static.IsHost() || UIArmory(Screen) != none;
-	class'CoopSession'.static.RequestBaton(bForce);
+	// the host takes it back; a guest's screen of its own soldier is a soldier request; for anything else a guest asks
+	// and the holder answers
+	bForce = class'CoopRole'.static.IsHost();
+	Unit = bForce ? none : class'CoopGuestRights'.static.SoldierOf(Screen);
+	if (Unit != none && class'CoopOwnership'.static.OwnerOf(Unit) == class'CoopRole'.static.LocalSlot())
+	{
+		class'CoopSession'.static.RequestBaton(false, Unit.ObjectID, class'CoopActivity'.static.WorkCode(Screen));
+	}
+	else
+	{
+		class'CoopSession'.static.RequestBaton(bForce);
+	}
 	ShowWaitDialog(Screen, bForce);
 }
 
@@ -349,6 +362,29 @@ static function CloseWaitDialog()
 	{
 		`PRESBASE.UICloseProgressDialog();
 	}
+}
+
+// CoopSession: the holder answered "CoopBatonDeferred". The wait dialog says what the holder does (Doing,
+// CoopActivity.LocalText) and that control comes once the holder's screen closes. The host's dialog over Squad Select
+// while a guest has control lent keeps its own text (CoopSquadLend).
+static function HolderBusyWith(string Doing)
+{
+	local UIProgressDialogue Dialog;
+	local string Name;
+
+	if (`SCREENSTACK == none || class'CoopSquadLend'.static.Lending())
+	{
+		return;
+	}
+	Dialog = UIProgressDialogue(`SCREENSTACK.GetFirstInstanceOf(class'UIProgressDialogue'));
+	if (Dialog == none)
+	{
+		return;
+	}
+	Name = class'CoopBatonPanel'.static.HolderName();
+	Dialog.UpdateData(Repl(default.m_strWaitTitle, "%NAME", Name),
+		(Doing != "" ? Name $ ":" @ Doing $ ". " : "") $ "Control comes to you when" @ Name @ "closes the screen.");
+	`log("wait dialog: the holder's screen holds control" $ (Doing != "" ? " (" $ Doing $ ")" : ""),, 'CoopCampaign');
 }
 
 // CoopSession: the holder said no or answers another player's request first, or the host took control. Close the waiting

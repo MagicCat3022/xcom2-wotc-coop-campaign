@@ -56,6 +56,9 @@ var config int BatchFrames;
 var config bool bFlushScheduled;
 var config bool bGrantAfterFlush;     // a grant waits for a save to finish (GrantBaton)
 var config int GrantAfterFlushTo;     // the player that grant goes to
+var config int GrantAfterFlushKind;   // the request that grant answers (GrantBaton's Kind, SoldierID and Work)
+var config int GrantAfterFlushSoldier;
+var config int GrantAfterFlushWork;
 const BatchDelaySeconds = 0.2;
 
 // The holder's objects of the fingerprint's parts and their hashes (CoopFingerprint.ObjectIDs/ObjectHashes) as its
@@ -82,11 +85,24 @@ const MergeAckTimeoutSeconds = 5.0;
 
 var config bool bGrantRequested;     // partner asked while an edit screen was open here (CoopEditGate)
 var config int RequestFromSlot;      // the player whose request waits for this holder's edit screens (bGrantRequested)
+var config int RequestKind;          // that request's kind (REQUEST_ASK...), soldier and work (CoopActivity.WorkCode)
+var config int RequestSoldier;
+var config int RequestWork;
 var config bool bRequestSent;        // we asked and have not received the baton yet
 var config bool bRequestQueued;      // the holder answered "CoopBatonDeferred": it hands over after its edit screen
 var config float RequestTime;
 const RequestTimeoutSeconds = 10.0;  // no answer at all: let the player ask again
 var config name WaitingScreenClass;  // edit screen waiting for the baton behind the wait dialog
+
+// A request's kind ("CoopBatonRequest"). REQUEST_ASK: the holder's player decides (CoopBatonPrompt). REQUEST_TAKE: the
+// host takes control; it goes first and waits only for the holder's edit screens, launch and flight. REQUEST_SOLDIER: a
+// guest opened a screen of one of its own soldiers (CoopEditGate; CoopGuestRights closed the other players' already). The
+// holder hands control over at once when that breaks nothing it does, and asks its player otherwise (HolderBusy): a scan
+// stops at the handover, and an edit screen holds control until it closes. The host in Squad Select lends control for a
+// soldier of that guest in the squad (CoopSquadLend).
+const REQUEST_ASK = 0;
+const REQUEST_TAKE = 1;
+const REQUEST_SOLDIER = 2;
 
 // The sender's fingerprint for the next merge, carried by "CoopAlign" (handled before the
 // merge sent after it) and compared when that merge has been applied. Not a queue: a lost
@@ -159,6 +175,7 @@ function OnConnectionClosed(int ConnectionIdx)
 	default.bGrantPending = false;
 	default.bGrantRequested = false;
 	default.bGrantAfterFlush = false;
+	class'CoopGeoWatch'.default.bScanPaused = false;    // the grant that waited is void: no scan stops for it
 	default.GrantUnacked = 0;
 	default.bRequestSent = false;
 	default.bRequestQueued = false;
@@ -225,6 +242,7 @@ static function SetBaton(bool bHolder)
 		default.bRequestSent = false;
 		default.bRequestQueued = false;
 		default.GrantUnacked = 0;
+		class'CoopSquadLend'.static.Returned();    // before the wait dialog closes: Squad Select draws at once, whatever covers it
 		class'CoopEditGate'.static.CloseWaitDialog();
 		SweepInPlace(true);
 		if (default.RelayObjects.Length > 0)
@@ -269,7 +287,9 @@ static function GuestsGone(array<int> Gone)
 		if (default.bGrantAfterFlush && Gone.Find(default.GrantAfterFlushTo) != INDEX_NONE)
 		{
 			default.bGrantAfterFlush = false;
+			class'CoopGeoWatch'.default.bScanPaused = false;
 		}
+		class'CoopSquadLend'.static.EndIfGone();
 		return;
 	}
 	if (Gone.Find(default.HolderSlot) == INDEX_NONE && !(default.bPassOnGrant && Gone.Find(default.GrantTo) != INDEX_NONE))
@@ -300,11 +320,13 @@ static function CheckRequestTimeout()
 	}
 }
 
-// bForce: take it without the holder's yes (the host always; a guest for its own soldiers). A plain request from a
-// guest shows the holder a Yes/No (CoopBatonPrompt). Rules set after the two-PC play test 2026-11-19.
-static function RequestBaton(optional bool bForce)
+// bForce: take it without the holder's yes (the host always). A guest's request for one of its own soldiers (SoldierID,
+// Work: CoopActivity.WorkCode) gets control at once when that breaks nothing the holder does (REQUEST_SOLDIER). Any
+// other request from a guest shows the holder a Yes/No (CoopBatonPrompt).
+static function RequestBaton(optional bool bForce, optional int SoldierID, optional int Work)
 {
 	local array<byte> Params;
+	local int Kind;
 
 	if (default.bHasBaton)
 	{
@@ -316,31 +338,70 @@ static function RequestBaton(optional bool bForce)
 		`log("baton request: already sent",, 'CoopCampaign');
 		return;
 	}
-	if (class'CoopRole'.static.IsHost())
+	Kind = REQUEST_ASK;
+	if (bForce || class'CoopRole'.static.IsHost())
 	{
-		bForce = true;    // the host can always take it back
+		Kind = REQUEST_TAKE;    // the host can always take it back
+	}
+	else if (SoldierID > 0)
+	{
+		Kind = REQUEST_SOLDIER;
 	}
 	default.bRequestSent = true;
 	default.bRequestQueued = false;
 	default.RequestTime = Now();
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bForce ? 1 : 0, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
+	if (Kind == REQUEST_SOLDIER)
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(-1, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(SoldierID, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Work, Params);
+	}
 	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonRequest", Params);
-	`log("baton requested" @ (bForce ? "(taking it)" : "(asking)"),, 'CoopCampaign');
+	`log("baton requested" @ (Kind == REQUEST_TAKE ? "(taking it)" : (Kind == REQUEST_SOLDIER ? "(for soldier " $ SoldierID $ ")" : "(asking)")),, 'CoopCampaign');
 }
 
-// Gives control to player ToSlot.
-static function GrantBaton(int ToSlot)
+// The holder answers a guest's soldier request with a Yes/No instead of control at once: handing over now would stop
+// its scan, its edit screen, launch or flight holds control, or its player is answering another request.
+static function bool HolderBusy()
+{
+	return class'CoopEditGate'.static.IsEditing() || class'CoopGeoWatch'.static.Scanning() || class'CoopBatonPrompt'.default.bOpen;
+}
+
+// The request of player FromSlot waits for this holder's edit screens, launch and flight (CoopEditGate.ReleaseDeferred
+// grants it). The asker learns what the holder does. The host's take did not ask this player: a toast says when control
+// goes.
+static function DeferRequest(int FromSlot, int Kind, int SoldierID, int Work)
+{
+	default.bGrantRequested = true;
+	default.RequestFromSlot = FromSlot;
+	default.RequestKind = Kind;
+	default.RequestSoldier = SoldierID;
+	default.RequestWork = Work;
+	AnswerRequest("CoopBatonDeferred", FromSlot, -1, class'CoopActivity'.static.LocalText());
+	`log("baton request deferred: edit screen open",, 'CoopCampaign');
+	if (Kind == REQUEST_TAKE)
+	{
+		class'CoopRoster'.static.Toast(Repl(class'CoopBatonPanel'.default.m_strYouAsked, "%NAME", class'CoopRoster'.static.DisplayName(FromSlot)));
+	}
+}
+
+// Gives control to player ToSlot, who asked with a request of Kind (REQUEST_ASK...) for SoldierID and Work. A scan on
+// this Geoscape stops as the grant goes out, and both players get a toast that says why (CoopGeoWatch.ScanStopped).
+static function GrantBaton(int ToSlot, optional int Kind, optional int SoldierID, optional int Work)
 {
 	local array<byte> Params;
 
-	class'CoopGeoWatch'.static.StopScan();
 	CommitClock(); // still the holder: the clock frame goes out before the grant
 	if (`ONLINEEVENTMGR.SaveInProgress())
 	{
 		// the last batch cannot go out during a save (see FlushBatch); grant once it has
 		default.bGrantAfterFlush = true;
 		default.GrantAfterFlushTo = ToSlot;
+		default.GrantAfterFlushKind = Kind;
+		default.GrantAfterFlushSoldier = SoldierID;
+		default.GrantAfterFlushWork = Work;
 		RescheduleFlush();
 		`log("baton grant waits for the save to finish",, 'CoopCampaign');
 		return;
@@ -351,6 +412,9 @@ static function GrantBaton(int ToSlot)
 		// so the guest's wait (GrantResyncSeconds) never counts a hold
 		default.bGrantAfterFlush = true;
 		default.GrantAfterFlushTo = ToSlot;
+		default.GrantAfterFlushKind = Kind;
+		default.GrantAfterFlushSoldier = SoldierID;
+		default.GrantAfterFlushWork = Work;
 		RescheduleFlush();
 		`log("baton grant waits for the held batch",, 'CoopCampaign');
 		return;
@@ -359,9 +423,16 @@ static function GrantBaton(int ToSlot)
 	{
 		default.bGrantAfterFlush = true;
 		default.GrantAfterFlushTo = ToSlot;
+		default.GrantAfterFlushKind = Kind;
+		default.GrantAfterFlushSoldier = SoldierID;
+		default.GrantAfterFlushWork = Work;
 		RescheduleFlush();
 		`log("baton grant waits: the host may count this game as gone",, 'CoopCampaign');
 		return;
+	}
+	if (class'CoopGeoWatch'.static.StopScan())
+	{
+		class'CoopGeoWatch'.static.ScanStopped(ToSlot, Kind, SoldierID, Work);
 	}
 	FlushBatch();
 	SetBaton(false);
@@ -398,6 +469,11 @@ static function HostTookBaton(string Why)
 	}
 	if (default.bHasBaton)
 	{
+		// still the holder: the scan's frame is dropped with the batch, and the host's campaign has the scan as it was
+		if (class'CoopGeoWatch'.static.StopScan())
+		{
+			class'CoopGeoWatch'.static.ScanStopped(class'XComGameState_CoopCampaign'.const.SLOT_HOST, REQUEST_TAKE, 0, 0);
+		}
 		DropBaton();
 		`log("baton dropped:" @ Why $ "; frames not sent yet are dropped",, 'CoopCampaign');
 	}
@@ -647,7 +723,7 @@ static function FlushBatch()
 	if (default.bGrantAfterFlush)
 	{
 		default.bGrantAfterFlush = false;
-		GrantBaton(default.GrantAfterFlushTo); // flushes the batch itself before granting
+		GrantBaton(default.GrantAfterFlushTo, default.GrantAfterFlushKind, default.GrantAfterFlushSoldier, default.GrantAfterFlushWork); // flushes the batch itself before granting
 		return;
 	}
 	if (!IsConnected())
@@ -899,20 +975,25 @@ static function NoteGuestBatch(XComGameState InGameState)
 }
 
 // An answer to player ToSlot's request; Other: the player who answers ("CoopBatonNotMine") or whose request the holder
-// answers first ("CoopBatonBusy").
-static function AnswerRequest(string Command, int ToSlot, optional int Other = -1)
+// answers first ("CoopBatonBusy"); Doing: what the holder does while the request waits ("CoopBatonDeferred",
+// CoopActivity.LocalText).
+static function AnswerRequest(string Command, int ToSlot, optional int Other = -1, optional string Doing)
 {
 	local array<byte> Params;
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Other, Params);
+	if (Doing != "")
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Doing, Params);
+	}
 	`XCOMNETMANAGER.SendRemoteCommand(Command, Params);
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
-	local int FromSlot, ToSlot, Other, Epoch, MySlot, MaxID, Giver;
-	local string Fp, Why;
+	local int FromSlot, ToSlot, Other, Epoch, MySlot, MaxID, Giver, Kind, SoldierID, Work;
+	local string Fp, Why, Doing;
 	local bool bForced, bHost;
 	local array<byte> Received, Params;
 
@@ -933,10 +1014,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopBatonRequest")
 	{
-		// (asker, forced, and from the host passing a guest's request on: the player it expects to hold control)
+		// (asker, kind (REQUEST_ASK...), and from the host passing a guest's request on: the player it expects to hold
+		// control; a soldier request then names the soldier and the work, CoopActivity.WorkCode)
 		FromSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		bForced = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
+		Kind = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		ToSlot = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : -1;
+		SoldierID = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : 0;
+		Work = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : 0;
+		bForced = Kind == REQUEST_TAKE;
 		if (FromSlot == MySlot)
 		{
 			return;    // our own request, passed on by the host to every guest
@@ -946,7 +1031,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			`log("baton request of player" @ FromSlot @ "ignored: its connection is not live",, 'CoopCampaign');
 			return;
 		}
-		if (default.bHasBaton && default.bGrantRequested && default.RequestFromSlot != FromSlot
+		if (class'CoopSquadLend'.static.Lending() && FromSlot != class'CoopSquadLend'.default.LendTo)
+		{
+			// the lent guest is the only one control may go to: the host asks it back first, whether it holds control yet
+			// or the grant waits for a save or a held batch, and another player asks again after the lend
+			AnswerRequest("CoopBatonBusy", FromSlot, class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+			`log("baton request of player" @ FromSlot @ "waits: control is lent to player" @ class'CoopSquadLend'.default.LendTo,, 'CoopCampaign');
+		}
+		else if (default.bHasBaton && default.bGrantRequested && default.RequestFromSlot != FromSlot
 			&& (!bForced || default.RequestFromSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 			&& FromSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 		{
@@ -954,9 +1046,18 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			AnswerRequest("CoopBatonBusy", FromSlot, default.RequestFromSlot);
 			`log("baton request of player" @ FromSlot @ "waits: control goes to player" @ default.RequestFromSlot @ "first",, 'CoopCampaign');
 		}
+		else if (default.bHasBaton && Kind == REQUEST_SOLDIER && class'CoopSquadLend'.static.Lends(FromSlot, SoldierID))
+		{
+			class'CoopSquadLend'.static.Lend(FromSlot, SoldierID, Work);
+		}
+		else if (default.bHasBaton && Kind == REQUEST_SOLDIER && !HolderBusy())
+		{
+			`log("baton request of player" @ FromSlot @ "for its soldier" @ SoldierID $ ": nothing here needs control, handed over",, 'CoopCampaign');
+			GrantBaton(FromSlot, Kind, SoldierID, Work);
+		}
 		else if (default.bHasBaton && !bForced && FromSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 		{
-			class'CoopBatonPrompt'.static.Ask(FromSlot);    // the holder decides
+			class'CoopBatonPrompt'.static.Ask(FromSlot, Kind, SoldierID, Work);    // the holder decides
 		}
 		else if (default.bHasBaton)
 		{
@@ -968,14 +1069,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			}
 			if (class'CoopEditGate'.static.IsEditing())
 			{
-				default.bGrantRequested = true; // granted by CoopEditGate when the last edit screen closes
-				default.RequestFromSlot = FromSlot;
-				AnswerRequest("CoopBatonDeferred", FromSlot);
-				`log("baton request deferred: edit screen open",, 'CoopCampaign');
+				DeferRequest(FromSlot, Kind, SoldierID, Work);    // granted by CoopEditGate when the last edit screen closes
 			}
 			else
 			{
-				GrantBaton(FromSlot);
+				GrantBaton(FromSlot, Kind, SoldierID, Work);
 			}
 		}
 		else if (bHost && class'CoopRole'.default.ConnectedSlots.Length <= 1 && !default.bGrantPending)
@@ -986,21 +1084,24 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			SetBaton(true);
 			if (class'CoopEditGate'.static.IsEditing())
 			{
-				default.bGrantRequested = true;
-				default.RequestFromSlot = FromSlot;
-				AnswerRequest("CoopBatonDeferred", FromSlot);
+				DeferRequest(FromSlot, Kind, SoldierID, Work);
 			}
 			else
 			{
-				GrantBaton(FromSlot);
+				GrantBaton(FromSlot, Kind, SoldierID, Work);
 			}
 		}
 		else if (bHost && default.HolderSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST && default.HolderSlot != FromSlot
 			&& class'CoopRole'.default.ConnectedSlots.Find(default.HolderSlot) != INDEX_NONE)
 		{
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(FromSlot, Params);
-			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bForced ? 1 : 0, Params);
+			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.HolderSlot, Params);
+			if (Kind == REQUEST_SOLDIER)
+			{
+				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(SoldierID, Params);
+				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Work, Params);
+			}
 			`XCOMNETMANAGER.SendRemoteCommand("CoopBatonRequest", Params);
 			`log("baton request of player" @ FromSlot @ "passed on to player" @ default.HolderSlot,, 'CoopCampaign');
 		}
@@ -1079,7 +1180,9 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (Command == "CoopBatonDeferred")
 		{
 			default.bRequestQueued = true;
-			`log("baton request queued by partner",, 'CoopCampaign');
+			Doing = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
+			`log("baton request queued by partner" $ (Doing != "" ? ":" @ Doing : ""),, 'CoopCampaign');
+			class'CoopEditGate'.static.HolderBusyWith(Doing);
 		}
 		else if (Command == "CoopBatonDenied")
 		{
@@ -1126,6 +1229,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (Epoch >= default.GrantUnacked)
 		{
 			default.GrantUnacked = 0;
+		}
+		class'CoopSquadLend'.static.Acked();
+	}
+	else if (Command == "CoopBatonRecall")
+	{
+		if (class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) == MySlot)
+		{
+			class'CoopSquadLend'.static.Recalled();
 		}
 	}
 	if (Left(Command, 9) == "CoopBaton")

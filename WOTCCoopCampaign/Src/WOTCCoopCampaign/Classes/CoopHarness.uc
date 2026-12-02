@@ -355,6 +355,14 @@ function PollWait()
 			class'CoopHarnessNet'.default.PartnerFp = "";
 		}
 	}
+	else if (WaitKind == 'Signal')
+	{
+		bMet = class'CoopHarnessNet'.default.SignalCount > 0;
+		if (bMet)
+		{
+			class'CoopHarnessNet'.default.SignalCount--;
+		}
+	}
 	else if (WaitKind == 'PostMission')
 	{
 		// the game's post-mission sequence ends with ExitPostMissionSequence, which clears the HQ's mission.
@@ -523,6 +531,19 @@ function RunHarnessCommand(string Cmd)
 		// "@waitfp 500": a longer wait (the partner plays the Geoscape for minutes first)
 		StartWait('Fp', 0);
 		WaitLeft = float(Mid(Cmd, 7));
+	}
+	else if (Cmd ~= "signal")
+	{
+		// barrier, sender side: the partner's @waitsignal ends. A signal carries no state, for waits whose condition is
+		// a moment on this copy (@waitscanning) that no fingerprint shows.
+		class'CoopHarnessNet'.static.SendCommand("CoopTestSignal");
+		`log("signal sent",, 'CoopHarness');
+	}
+	else if (Left(Cmd, 11) ~= "waitsignal ")
+	{
+		// "@waitsignal SECONDS": the partner's @signal arrived (one is kept until a wait takes it)
+		StartWait('Signal', 0);
+		WaitLeft = float(Mid(Cmd, 11));
 	}
 	else if (Cmd ~= "waitconn")
 	{

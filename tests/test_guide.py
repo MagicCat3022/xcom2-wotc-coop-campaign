@@ -231,10 +231,10 @@ def test_guide_campaign(play):
     # is open. The host chats and opens a soldier's Armory screen (its owner's name), the guest the soldier list (the
     # owners' names) and the pause menu (Save, Load Game and Change Difficulty greyed). The guest starts a scan on the
     # Geoscape without control: the scan asks, runs once the host hands control over, and the guest stops it.
-    # Launch: the host opens the mission and lines up the squad in Squad Select (the line of slots), which the guest
-    # watches; the guest asks for control there, so the host launches only after the guest's shot. The guest's game
-    # dies during the launch, after the shot of its loading screen (it may reach the host's mission for a moment
-    # first), so its soldiers wait the launch wait.
+    # Launch: the host opens the mission and lines up the squad in Squad Select (the line of slots); the guest asks for
+    # control there, so the host launches only after its answer. The guest's game dies during the launch, after the
+    # shot of its loading screen (it may reach the host's mission for a moment first), so its soldiers wait the launch
+    # wait.
     # Round 1: the launch wait's box shows under the host's YOUR TURN. A test toast shows above the banner while YOUR
     # TURN and the box show (toast-spot), and again once the host's soldier panel and ability bar are up (toast-hud; it
     # waits for its toast, as the host can show "Bob dropped" first when the guest reached the mission): the toast's
@@ -328,9 +328,7 @@ def test_guide_campaign(play):
               # the guest stops its scan as a player does (the scan key again), before game days pass on its clock
               "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", "2.5|@scankey",
               "1|@waitnobaton", "2|@hud",
-              "1|@waitfp 600", shot("B", "squad-view", 1, shows=(drawn("CoopSquadText", "CoopHUDScreen", r"\S"),
-                                                                drawn("CoopSquadBoxFit", "CoopHUDScreen", "fits"))),
-              "1|@ask", "1|@waitmapchange",
+              "1|@waitfp 600", "1|@ask", "1|@waitmapchange",
               shot("B", "launch-loading", 8, shows=(LOADING + "THE HOST IS LAUNCHING A MISSION",))])
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
                shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", drawn("CoopMissionChat", "UITacticalHUD", r"Chat \(H\)"))),
@@ -471,6 +469,32 @@ def test_guide_avenger_hud(play):
               "player panel: hidden over UIChooseResearch", "player panel: hidden over UIPauseMenu"],
     }, also=shot.save(result) + shot.problems(result) + geo
         + ([] if "bPlayersHidden=False" in saved else [f"B's XComCoopHUD.ini: {saved!r}"]))
+
+
+def test_guide_squad_lend(play):
+    # A guest changes its own soldier's loadout in the squad the host picks (test_squad_lend's steps); Ann hosts, Bob
+    # joins. The guest's squad panel lists the squad, with a loadout button for each of its two soldiers. A click on
+    # the first opens that soldier's loadout, and the host's Squad Select waits under the lend dialog with Take control
+    # back. The guest equips another utility item and closes the loadout: control goes back to the host.
+    shot = Shots()
+    loadout_button = drawn(r"CoopSquadLoadout\d", "CoopHUDScreen", "")
+    host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
+            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD
+            + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+            + ["1|@sendfp", "1|@waitnobaton",
+               shot("A", "squad-lend", 2, shows=(r"shot: shown UIProgressDialogue in the \w+ movie",)),
+               "1|@waitbaton", "2|@sendfp", "1|@histinfo"])
+    guest = [NAME_STEP["B"]] + GUEST + [
+        "1|@waitfp 600",
+        shot("B", "squad-view", 2, shows=(
+            drawn("CoopSquadText", "CoopHUDScreen", r"\S"), drawn("CoopSquadBoxFit", "CoopHUDScreen", "fits"),
+            loadout_button + "Change .+'s loadout"),
+            hides=(drawn(r"CoopSquadLoadout[12]", "CoopHUDScreen", ""),)),
+        "1|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+        "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
+    result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
+    result.check({"A": ["squad select: dialog up: Bob is changing", "squad select: control back from player 1"]},
+                 also=shot.save(result) + shot.problems(result))
 
 
 def test_guide_follow(play):

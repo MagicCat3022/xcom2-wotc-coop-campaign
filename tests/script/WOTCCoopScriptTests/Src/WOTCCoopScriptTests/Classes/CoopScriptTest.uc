@@ -112,7 +112,7 @@ static function string IntList(array<int> Values)
 	return Out;
 }
 
-static function array<int> Ints(int A, optional int B = -999, optional int C = -999)
+static function array<int> Ints(int A, optional int B = -999, optional int C = -999, optional int D = -999, optional int E = -999)
 {
 	local array<int> Values;
 
@@ -124,6 +124,14 @@ static function array<int> Ints(int A, optional int B = -999, optional int C = -
 	if (C != -999)
 	{
 		Values.AddItem(C);
+	}
+	if (D != -999)
+	{
+		Values.AddItem(D);
+	}
+	if (E != -999)
+	{
+		Values.AddItem(E);
 	}
 	return Values;
 }
@@ -227,6 +235,39 @@ static function string Toasts()
 function ExpectStr(string What, string Actual, string Expected)
 {
 	Expect(Actual == Expected, What $ ": \"" $ Actual $ "\", expected \"" $ Expected $ "\"");
+}
+
+// A strategy clock on day Day of March 2035, Seconds into the day
+static function TDateTime MarchDay(int Day, float Seconds)
+{
+	local TDateTime Time;
+
+	Time.m_iYear = 2035;
+	Time.m_iMonth = 3;
+	Time.m_iDay = Day;
+	Time.m_fTime = Seconds;
+	return Time;
+}
+
+// The holder's last clock (CoopGeoWatch, "CoopGeoTime"), received Age seconds ago
+static function HolderClock(TDateTime Sent, int Age)
+{
+	class'CoopGeoWatch'.default.bHaveHostTime = true;
+	class'CoopGeoWatch'.default.HostTime = Sent.m_fTime;
+	class'CoopGeoWatch'.default.HostDay = Sent.m_iDay;
+	class'CoopGeoWatch'.default.HostMonth = Sent.m_iMonth;
+	class'CoopGeoWatch'.default.HostYear = Sent.m_iYear;
+	class'CoopGeoWatch'.default.HostAt = class'CoopMissionLoading'.static.ClockSeconds() - Age;
+}
+
+function ExpectTime(string What, TDateTime Actual, TDateTime Expected)
+{
+	ExpectStr(What, TimeText(Actual), TimeText(Expected));
+}
+
+static function string TimeText(TDateTime Time)
+{
+	return Time.m_iYear $ "-" $ Time.m_iMonth $ "-" $ Time.m_iDay $ "+" $ int(Time.m_fTime) $ "s";
 }
 
 // The labels of the JOIN CO-OP screen's host buttons, in order, joined with " / "

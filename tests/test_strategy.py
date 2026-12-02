@@ -185,6 +185,50 @@ def test_clock(play):
     })
 
 
+# @time: the history's clock, then the Geoscape's, the clock this copy shows and runs (year, month, day, seconds)
+CLOCKS = re.compile(r"CoopHarness: time history=(\d+)-(\d+)-(\d+)\+(\d+)s rules=\S+ geoscape=(\d+)-(\d+)-(\d+)\+(\d+)s")
+
+
+def clock_back_problems(tag: str, log: str, lines: int) -> list[str]:
+    """At least `lines` @time lines of the copy, and at each one the history's and the Geoscape's clock are no
+    earlier than at the line before."""
+    times = [(tuple(map(int, m.groups()[:4])), tuple(map(int, m.groups()[4:]))) for m in CLOCKS.finditer(log)]
+    print(f"{tag} clocks (history, geoscape): {times}")
+    found = [] if len(times) >= lines else [f"{tag}: {len(times)} @time lines, not {lines}"]
+    for (history, geo), (next_history, next_geo) in zip(times, times[1:]):
+        if next_history < history:
+            found.append(f"{tag}: the history's clock went back from {history} to {next_history}")
+        if next_geo < geo:
+            found.append(f"{tag}: the Geoscape's clock went back from {geo} to {next_geo}")
+    return found
+
+
+def test_watch_clock(play):
+    # A watcher's clock once the holder's Geoscape is closed. The guest gets control, scans on its Geoscape while the
+    # host watches it (the guest sends its clock, "CoopGeoTime"), goes back to the Avenger and gives control back. The
+    # host scans days on. The guest asks for control again from the Avenger and gets it, while the host stays on its
+    # Geoscape and watches; the guest's Geoscape stays closed. Then the guest gives control back, and the host's
+    # Geoscape pauses, which writes its clock into the history. On both copies neither clock ever goes back.
+    result = play(Scenario({
+        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
+                                   "1|@geoscape", "2|@dismiss", "1|@time", "1|@sendfp", "1|@waitprompt",
+                                   "1|@batonanswer yes", "1|@waitnobaton", "2|@time", "1|@waitbaton", "2|@time",
+                                   "1|@scan", "6|@pause", "2|@dismiss", "1|@time", "1|@sendfp", "1|@waitprompt",
+                                   "1|@batonanswer yes", "1|@waitnobaton", "2|@time", "2|@time", "1|@waitbaton",
+                                   "2|@time", "1|@pause", "1|@time", "1|@sendfp", "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["1|@waitfp 300", "1|@time", "1|@ask", "1|@waitbaton", "1|@geoscape", "2|@scan",
+                                    "4|@pause", "1|@time", "1|@dismiss", "1|@hud", "1|@grant", "1|@waitnobaton",
+                                    "1|@waitfp 300", "1|@time", "1|@ask", "1|@waitbaton", "2|@time", "4|@grant",
+                                    "1|@waitnobaton", "1|@waitfp 300", "1|@time", "1|@histinfo"],
+    }, timeout=900))
+    result.check({
+        "A": ["geoscape: host clock received", "geoscape: watching the Geoscape of the player in control",
+              "baton prompt answered: hand it over"],
+        "B": ["baton=mine"],
+    }, also=clock_back_problems("A", result.logs.get("A", ""), 8)
+        + clock_back_problems("B", result.logs.get("B", ""), 5))
+
+
 def test_avenger_autosave(play):
     # The guest takes the baton and gives the campaign an engineer. The host closes the campaign's opening alerts first,
     # before the guest asks: an open edit screen holds the baton back. The opening can stack two UIAlerts or put a debug
@@ -713,3 +757,88 @@ def test_georegions_geoactions(play):
     regions, actions = split_parts(result.logs, 2)
     result.check(also=[f"georegions part: {p}" for p in georegions_problems(regions)]
                  + [f"geoactions part: {p}" for p in geoactions_problems(actions)] + screen_lookup_warnings(result.logs))
+
+
+# the host's clock (@time): its Geoscape time and time scale; a scan runs at XGGeoscape.TWELVE_HOURS
+HOST_TIME = re.compile(r"CoopHarness: time history=\S+ rules=\S+ geoscape=(\d+)-(\d+)-(\d+)\+(\d+)s scale=(\S+)")
+SCAN_SCALE = 43200
+
+
+def scan_resumed_problems(log: str) -> list[str]:
+    """The host kept control, and its scan, which the prompt paused, went on: two or more @time lines between the answer
+    and the next prompt, each at the scan's time scale and each later than the one before. Both prompts came while
+    the Geoscape scanned."""
+    start = log.find("baton prompt answered: keep it")
+    end = log.find("baton prompt: player 1 asks", start)
+    if start < 0 or end < 0:
+        return ["A: no prompt after the host kept control"]
+    times = [(tuple(map(int, m.groups()[:4])), float(m[5])) for m in HOST_TIME.finditer(log, start, end)]
+    found = [] if len(times) >= 2 else [f"A: {len(times)} @time lines after the host kept control, not 2"]
+    found += [f"A: time scale {scale} after the host kept control, not the scan's" for _, scale in times
+              if scale != SCAN_SCALE]
+    if any(a >= b for (a, _), (b, _) in zip(times, times[1:])):
+        found.append(f"A: the Geoscape clock stood after the host kept control: {times}")
+    prompts = len(re.findall(r"baton prompt: player 1 asks for control for soldier \d+ while this Geoscape scans", log))
+    if prompts != 2:
+        found.append(f"A: {prompts} prompts while the Geoscape scanned, not 2")
+    return found
+
+
+# a host whose Geoscape can scan the Avenger's starting site, the Resistance HQ, once its faction has met XCOM
+# (MeetAllFactions, XComGameState_Haven.CanBeScanned). The new campaign's opening alerts are closed by class, and the
+# factions' new-soldier alerts with their movies are clicked away before it hosts (test_guide_campaign).
+SCAN_HOST = ["2|@newcampaign", "1|@waitstrategy", "15|@screens", "1|@closescreen UIAlert", "2|@screens",
+             "1|@closescreen UIAlert", "2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud",
+             "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
+
+
+def test_soldier_request(play):
+    # A guest's screen for one of its own soldiers (CoopSession.REQUEST_SOLDIER), two parts in one campaign:
+    # 1. the host scans on the Geoscape. The guest watches the scan, goes back to the Avenger and opens the loadout of
+    #    the soldier the host gave it. The handover would stop the scan, so the host gets the prompt, which names the
+    #    loadout and the scan. The scan pauses under the prompt, as under every dialog over the Geoscape. The host
+    #    keeps control: the guest's loadout closes, its toast says so, and the scan goes on. The host's scan takes 10
+    #    days (@scanlength): the alert at a scan's end would pause the Geoscape, and a guest's request would then get
+    #    control at once, with no prompt. The host signals once its Geoscape scans with nothing over it; the guest
+    #    opens the loadout again after the signal, and this time the host says yes: its scan stops, and each player's
+    #    toast says why. The guest closes the loadout, and the host takes control back.
+    # 2. the host is on the Avenger. The guest opens the soldier's customization from its Armory menu and gets control
+    #    at once, without a prompt. The host opens research, an edit screen, which takes control back: the guest's
+    #    customization holds control, the guest's toast says that control goes when the screen closes, and the host's
+    #    wait dialog says what the guest does. The guest closes the customization, and the host gets control.
+    result = play(Scenario({
+        "A": ["1|@playername Ann"] + SCAN_HOST
+        + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "1|@scanlength 10", "3|@scankey", "1|@waitprompt",
+           "1|@batonanswer no", "1|@time", "1|@time", "1|@waitscanning 60", "1|@signal", "1|@waitprompt",
+           "1|@batonanswer yes", "1|@waitnobaton", "1|@waitfp 300", "1|@batonreq", "1|@waitbaton", "2|@closescreen UIStrategyMap", "2|@screens", "1|@sendfp",
+           NEXT_PART,
+           "1|@waitnobaton", "3|@open research", "2|@screens", "1|@waitbaton", "2|@screens",
+           "1|@closescreen UIChooseResearch", "1|@sendfp", "1|@histinfo"],
+        "B": ["1|@playername Bob"] + GUEST
+        + ["1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap", "2|@loadout 0",
+           "1|@waittoast kept control", "1|@waitsignal 120", "1|@loadout 0", "1|@waitbaton",
+           "3|@closescreen UIArmory_Loadout", "1|@sendfp", "1|@waitnobaton",
+           "1|@waitfp 300", NEXT_PART,
+           "1|@fopen armory 0", "2|@fopen customize", "1|@waitbaton", "1|@waitgrantreq",
+           "1|@waittoast takes control when you close", "3|@closescreen UICustomize_Menu", "1|@waitnobaton",
+           "1|@closescreen UIArmory_MainMenu", "1|@waitfp 300", "1|@histinfo"],
+    }, timeout=1500))
+    scan, customize = split_parts(result.logs, 2)
+    result.check(also=scan_resumed_problems(scan["A"]) + [f"scan part: {p}" for p in line_problems(scan, {
+        "A": ["baton prompt answered: keep it", "geoscape: the scan the prompt paused goes on",
+              "baton prompt answered: hand it over", "geoscape: control leaves while scanning, scan stopped"],
+        "B": ["baton request: the holder said no", "toast: Ann kept control",
+              "geoscape: player 0's scan stopped as control comes here"],
+    }, forbid={"B": ["baton requested (taking it)"]},
+        match={"A": [r"toast: Your scan stopped: Bob has control for .+'s loadout"],
+               "B": [r"baton requested \(for soldier \d+\)", r"toast: Ann's scan stopped: you have control for .+'s loadout"]})]
+        + [f"customize part: {p}" for p in line_problems(customize, {
+            "A": ["baton request queued by partner: Customizing a soldier",
+                  "wait dialog: the holder's screen holds control (Customizing a soldier)", "baton grant received"],
+            "B": ["baton request deferred: edit screen open", "toast: Ann takes control when you close this screen",
+                  "last edit screen closed, handing over the requested baton"],
+        }, forbid={"A": ["baton prompt: player 1 asks"], "B": ["baton requested (taking it)"]},
+            match={"A": [r"baton request of player 1 for its soldier \d+: nothing here needs control, handed over"]})]
+        # the host's wait dialog over its research screen (the stack logged top first)
+        + ([] if re.search(r"CoopHarness: screens .*UIProgressDialogue.*UIChooseResearch", customize["A"])
+           else ["customize part: A: no wait dialog over the host's research screen"]))

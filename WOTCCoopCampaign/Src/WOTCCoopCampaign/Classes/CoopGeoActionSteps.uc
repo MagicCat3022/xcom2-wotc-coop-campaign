@@ -7,11 +7,13 @@
 //           (@scankey), each step logging this machine's clock for a few seconds; two regions next to the starting
 //           region, one to contact and one with contact for a radio relay (@regionsetup), their Make Contact and
 //           Build Relay buttons (@contact, @outpost), a click on a region's label (@regionclick), the alert of a new
-//           point of interest (@poialert), the Launch button of the mission screen on top (@launchbutton) and the
-//           holder's flight back to Resistance HQ (@flyhome); waits for the Avenger in flight (@waitflying), for its
+//           point of interest (@poialert), the Launch button of the mission screen on top (@launchbutton), the
+//           holder's flight back to Resistance HQ (@flyhome) and the length of the scan at the Avenger's site
+//           (@scanlength); waits for the Avenger in flight (@waitflying), for its
 //           arrival (@waitarrive, @waitarriveregion, @waitarrivehome), for a scan on the holder's clock
-//           (@waitholderscan), for the Geoscape on top (@waitmaptop), for the dialog that asks whether to leave a
-//           site's scan (@dialogyes) and for an alert to confirm (@alertyes); and the Geoscape's state (@geostate).
+//           (@waitholderscan), for the holder's scan with nothing over the Geoscape (@waitscanning), for the Geoscape
+//           on top (@waitmaptop), for the dialog that asks whether to leave a site's scan (@dialogyes) and for an
+//           alert to confirm (@alertyes); and the Geoscape's state (@geostate).
 //           A point of interest is named by its scan length in days, which @spawnpoi sets: each comes from a deck,
 //           so its object ID does not follow the order of the spawns. A region is named by its index among the
 //           starting region's links (RegionAt).
@@ -25,7 +27,7 @@ const DEFAULT_WAIT_SECONDS = 180;
 const SCAN_CLICK_SECONDS = 5;
 
 var CoopHarness Harness;
-var name Mode;      // the wait under way: 'Flying', 'Arrive', 'HolderScan', 'MapTop', 'Dialog', 'Alert' or 'ScanClick'
+var name Mode;      // the wait under way: 'Flying', 'Arrive', 'HolderScan', 'Scanning', 'MapTop', 'Dialog', 'Alert' or 'ScanClick'
 var int WaitSite;   // 'Arrive': the object ID of the point of interest, region or haven
 var name WaitAlert; // 'Alert': the alert's name (UIAlert.eAlertName)
 var float WaitLeft;
@@ -95,6 +97,12 @@ static function bool Run(string Cmd)
 		}
 		Steps = EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
 		Steps.StartWait('ScanClick', SCAN_CLICK_SECONDS);
+	}
+	else if (Parts[0] ~= "scanlength" && Parts.Length > 1)
+	{
+		// "@scanlength DAYS": the scan of the site where the Avenger is takes DAYS days, so its end (an alert that pauses
+		// the Geoscape) does not come within a test's few seconds of scanning
+		SetScanLength(int(Parts[1]));
 	}
 	else if (Parts[0] ~= "dialogyes")
 	{
@@ -181,6 +189,11 @@ static function bool Run(string Cmd)
 		// "@waitholderscan [SECONDS]": this machine watches, and the clock it receives scans
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('HolderScan', Parts.Length > 1 ? int(Parts[1]) : DEFAULT_WAIT_SECONDS);
 	}
+	else if (Parts[0] ~= "waitscanning")
+	{
+		// "@waitscanning [SECONDS]": this holder's Geoscape scans on top, with no alert, dialog or prompt over it
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait('Scanning', Parts.Length > 1 ? int(Parts[1]) : DEFAULT_WAIT_SECONDS);
+	}
 	else if (Parts[0] ~= "waitmaptop")
 	{
 		// "@waitmaptop [SECONDS]": the Geoscape is the top screen, out of flight mode: its map items take a click
@@ -212,6 +225,24 @@ static function XComGameState_PointOfInterest FindPOI(int Days)
 		}
 	}
 	return none;
+}
+
+static function SetScanLength(int Days)
+{
+	local XComGameState NewGameState;
+	local XComGameState_ScanningSite Site;
+
+	Site = XComGameState_ScanningSite(`XCOMHISTORY.GetGameStateForObjectID(`XCOMHQ.CurrentLocation.ObjectID));
+	if (Site == none)
+	{
+		`log("scanlength: the Avenger is not at a site that scans",, 'CoopGeoAction');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopGeoAction: set the scan length");
+	Site = XComGameState_ScanningSite(NewGameState.ModifyStateObject(Site.Class, Site.ObjectID));
+	Site.SetScanHoursRemaining(Days, Days);
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	`log("scanlength site=" $ Site.ObjectID @ "days=" $ Days @ "hours=" $ Site.TotalScanHours,, 'CoopGeoAction');
 }
 
 static function SpawnPOI(int Days)
@@ -630,6 +661,9 @@ function PollWait()
 		break;
 	case 'HolderScan':
 		bMet = !class'CoopSession'.default.bHasBaton && class'CoopGeoWatch'.default.HostScale >= class'XGGeoscape'.const.TWELVE_HOURS;
+		break;
+	case 'Scanning':
+		bMet = Map != none && Top == Map && Map.m_eUIState != eSMS_Flight && Geo.IsScanning() && !class'CoopBatonPrompt'.default.bOpen;
 		break;
 	case 'Dialog':
 		if (UIDialogueBox(Top) != none && !class'CoopBatonPrompt'.default.bOpen && UIDialogueBox(Top).GetTopDialogBoxData(Dialog))

@@ -34,6 +34,8 @@ const TOAST_Y = 190;           // off a mission
 const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCEALED label (UI y 125-153), between its
                                // icon (to 110) and the turn banner (CoopTurnBannerPanel.BANNER_Y); the banner's column
                                // under it reaches the flag of the soldier the camera centres
+const SQUAD_BUTTON_GAP = 6;    // between the squad view's last line and its first loadout button (the line's descenders)
+const SQUAD_BUTTON_STEP = 38;  // the height one loadout button takes in the squad view
 const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
 const SQUAD_FIT_ROOM = 8;      // the least room for the fit check: the last line's descenders reach up to 5 under the
                                // text's height, and the box's border is 3 high
@@ -57,6 +59,8 @@ var int GeoTicks;                      // GeoTick calls on this map, for the tes
 var CoopAvengerFeedPanel FeedPanel;
 var CoopTurnBannerPanel TurnBanner;
 var CoopWaitPanel WaitPanel;
+var array<UIButton> SquadButtons;      // the squad panel's loadout buttons, by squad slot (CoopSquadLend)
+var array<int> SquadButtonUnits;       // the soldier of each
 
 static function Ensure()
 {
@@ -478,6 +482,10 @@ static function ScreensChanged(UIScreen Screen)
 		{
 			HUD.FeedPanel.SetVisible(PanelScreen(HUD.Movie.Pres.ScreenStack) != none);
 		}
+		if (XComHeadquartersGame(HUD.WorldInfo.Game) != none)
+		{
+			HUD.ShowSquadView();
+		}
 	}
 	foreach Screen.AllActors(class'CoopBatonPanel', Baton)
 	{
@@ -543,23 +551,47 @@ simulated function OnPlayersClicked(UIButton Button)
 	ShowPlayers(Shown != "");
 }
 
-// A guest on the Avenger while the host picks the squad (CoopSquadView): the mission and the squad so far.
+// A guest on the Avenger while the host picks the squad (CoopSquadView): the mission and the squad so far, over the
+// screens the other panels show over. Each of the guest's own soldiers in the squad has a button that opens its loadout
+// (CoopSquadLend), except on the Geoscape and while this player follows another.
 simulated function ShowSquadView()
 {
 	local array<string> Parts;
-	local string S;
-	local int i;
+	local array<int> Own;
+	local UIScreen Top;
+	local UIButton Button;
+	local string S, Key;
+	local int i, Buttons;
 
 	S = "";
-	if (class'CoopRoster'.static.GuestSide())
+	Buttons = 0;
+	Top = PanelScreen(Movie.Pres.ScreenStack);
+	if (class'CoopRoster'.static.GuestSide() && Top != none)
 	{
 		S = class'CoopSquadView'.static.Current();
 	}
-	if (S == SquadShown)
+	if (S != "" && !Top.IsA('UIStrategyMap') && !class'CoopFollow'.static.IsFollowing())
+	{
+		Own = class'CoopSquadLend'.static.OwnSquadSoldiers();
+	}
+	Key = S;
+	for (i = 0; i < Own.Length; i++)
+	{
+		Key $= "#" $ Own[i];
+	}
+	if (Key == SquadShown)
 	{
 		return;
 	}
-	SquadShown = S;
+	SquadShown = Key;
+	for (i = 0; i < SquadButtons.Length; i++)
+	{
+		if (SquadButtons[i] != none)
+		{
+			SquadButtons[i].Hide();
+		}
+		SquadButtonUnits[i] = 0;
+	}
 	if (S == "")
 	{
 		SquadBG.Hide();
@@ -573,16 +605,75 @@ simulated function ShowSquadView()
 	{
 		S $= "<br/><font size='18' color='#E0E0E0'>" $ Parts[i] $ "</font>";
 	}
+	for (i = 0; i < Own.Length; i++)
+	{
+		if (Own[i] <= 0)
+		{
+			continue;
+		}
+		Button = SquadButton(i);
+		Button.SetText("Change" @ class'CoopActivity'.static.SoldierWork(Own[i], class'CoopActivity'.const.WORK_LOADOUT));
+		Button.Show();
+		SquadButtonUnits[i] = Own[i];
+		Buttons++;
+	}
 	SquadText.SetHTMLText(S, FitSquadBox);
+	FitSquadBox();
 	SquadBG.Show();
 	SquadText.Show();
-	`log("squad view shown:" @ Repl(SquadShown, "|", " / "),, 'CoopHUD');
+	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Buttons,, 'CoopHUD');
 }
 
-// The squad view's box ends under its text's last line, however many lines the text has.
+// The loadout button of squad slot i (the harness clicks it by name: "@clickui CoopSquadLoadout3" for slot 3).
+simulated function UIButton SquadButton(int i)
+{
+	if (i >= SquadButtons.Length)
+	{
+		SquadButtons.Length = i + 1;
+		SquadButtonUnits.Length = i + 1;
+	}
+	if (SquadButtons[i] == none)
+	{
+		SquadButtons[i] = Spawn(class'UIButton', self);
+		SquadButtons[i].InitButton(name("CoopSquadLoadout" $ (i + 1)), "", OnSquadLoadoutClicked);
+	}
+	return SquadButtons[i];
+}
+
+// A guest's loadout of its own soldier, as Squad Select's loadout button opens it on the host. Its screen asks for
+// control (CoopEditGate), which the host in Squad Select lends (CoopSquadLend).
+simulated function OnSquadLoadoutClicked(UIButton Button)
+{
+	local StateObjectReference UnitRef;
+	local int i;
+
+	i = SquadButtons.Find(Button);
+	if (i == INDEX_NONE || SquadButtonUnits[i] <= 0 || `HQPRES == none)
+	{
+		return;
+	}
+	UnitRef.ObjectID = SquadButtonUnits[i];
+	`log("squad view: loadout of soldier" @ UnitRef.ObjectID @ "opened",, 'CoopHUD');
+	`HQPRES.UIArmory_Loadout(UnitRef);
+}
+
+// The squad view's loadout buttons stand under its text's last line, and its box ends under the last button, however
+// many lines the text has.
 simulated function FitSquadBox()
 {
-	SquadBG.SetHeight(SquadText.Y - SquadBG.Y + SquadText.Height + SQUAD_PAD);
+	local float Bottom;
+	local int i;
+
+	Bottom = SquadText.Y + SquadText.Height;
+	for (i = 0; i < SquadButtons.Length; i++)
+	{
+		if (SquadButtonUnits[i] > 0)
+		{
+			SquadButtons[i].SetPosition(54, Bottom + SQUAD_BUTTON_GAP);
+			Bottom += SQUAD_BUTTON_STEP;
+		}
+	}
+	SquadBG.SetHeight(Bottom - SquadBG.Y + SQUAD_PAD);
 }
 
 // "fits" while the squad view's last line, its descenders too, ends above its box's border; else where each ends. For

@@ -2,13 +2,16 @@
 //  FILE:    CoopGuestRights.uc
 //  PURPOSE: Target design: the host makes every campaign decision; guests manage only their
 //           own soldiers. When a guest opens one of CoopEditGate's edit screens:
-//             - a soldier screen (UIArmory and its sub-screens: loadout, promotion, customise...)
-//               for a soldier this guest owns: allowed (CoopEditGate still takes the baton, since
-//               equipping can create item objects);
+//             - a soldier screen (UIArmory and its sub-screens: loadout, promotion..., customization, the PCS screen)
+//               for a soldier this guest owns: allowed (CoopEditGate still asks for the baton with a soldier request,
+//               since equipping can create item objects);
+//             - a soldier screen that shows another player's soldier, also after its next or previous soldier button
+//               (OnReceiveFocus): closed;
 //             - anything else: closed.
 //           The Armory's soldier list (UIPersonnel_Armory) is allowed, to reach own soldiers.
 //           A guest looks at a mission's screens without the baton (CoopEditGate.IsEditScreen); their Launch button
-//           refuses the click (LockLaunch).
+//           refuses the click (LockLaunch). Squad Select stays the host's; a guest changes its own soldiers in the squad
+//           from the squad panel (CoopSquadLend).
 //           On by default (bHostDecidesCampaign, XComCoopCampaign.ini); the prototype's own
 //           baton tests, where the guest changes the campaign, need it off. Off, a guest launches missions too, with
 //           the baton: its Launch click without the baton asks for it first (HoldLaunch).
@@ -17,10 +20,37 @@ class CoopGuestRights extends UIScreenListener config(CoopCampaign);
 
 var config bool bHostDecidesCampaign;
 
+// A screen that changes one soldier: an Armory screen, a customization screen or the PCS screen.
+static function bool IsSoldierScreen(UIScreen Screen)
+{
+	return UIArmory(Screen) != none || UICustomize(Screen) != none || UIInventory_Implants(Screen) != none;
+}
+
+// The soldier a soldier screen shows; none for other screens. The PCS screen fits the soldier of the Armory menu under
+// it.
+static function XComGameState_Unit SoldierOf(UIScreen Screen)
+{
+	local UIArmory_MainMenu MainMenu;
+
+	if (UIArmory(Screen) != none)
+	{
+		return UIArmory(Screen).GetUnit();
+	}
+	if (UICustomize(Screen) != none)
+	{
+		return XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(UICustomize(Screen).UnitRef.ObjectID));
+	}
+	if (UIInventory_Implants(Screen) != none && Screen.Movie != none)
+	{
+		MainMenu = UIArmory_MainMenu(Screen.Movie.Pres.ScreenStack.GetScreen(class'UIArmory_MainMenu'));
+		return MainMenu != none ? MainMenu.GetUnit() : none;
+	}
+	return none;
+}
+
 // Why a guest may not use this screen, or "" when it may.
 static function string Refusal(UIScreen Screen)
 {
-	local UIArmory Armory;
 	local XComGameState_Unit Unit;
 	local int MySlot;
 
@@ -36,8 +66,7 @@ static function string Refusal(UIScreen Screen)
 	{
 		return "";
 	}
-	Armory = UIArmory(Screen);
-	if (Armory == none)
+	if (!IsSoldierScreen(Screen))
 	{
 		// with control a guest may do what the host does, except launch missions: the
 		// mission build and the guests' way in are built around the host launching (CoopLink)
@@ -47,7 +76,7 @@ static function string Refusal(UIScreen Screen)
 		}
 		return "";
 	}
-	Unit = Armory.GetUnit();
+	Unit = SoldierOf(Screen);
 	if (Unit == none || class'CoopOwnership'.static.OwnerOf(Unit) != MySlot)
 	{
 		return "soldier " $ ((Unit != none) ? string(Unit.ObjectID) : "?") $ " is not yours";
@@ -75,6 +104,25 @@ event OnInit(UIScreen Screen)
 		{
 			HoldLaunch(UIMission(Screen));
 		}
+	}
+}
+
+// A soldier screen's next and previous soldier buttons (UIArmory.CycleToSoldier, UICustomize.CycleToSoldier) switch every
+// soldier screen on the stack to the new soldier, and signal focus to each. A guest's edit screen that now shows another
+// player's soldier closes after that loop.
+event OnReceiveFocus(UIScreen Screen)
+{
+	local string Why;
+
+	if (!IsSoldierScreen(Screen))
+	{
+		return;
+	}
+	Why = Refusal(Screen);
+	if (Why != "")
+	{
+		`log("guest closed" @ Screen.Class.Name $ ":" @ Why,, 'CoopRights');
+		Screen.SetTimer(0.01f, false, 'CloseScreen');
 	}
 }
 
