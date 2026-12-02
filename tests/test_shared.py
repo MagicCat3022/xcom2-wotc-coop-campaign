@@ -400,7 +400,7 @@ def test_shared_hack(play):
            "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
-           "1|@useability owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
+           "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
            "2|@hackscreen", "3|@hackscreen", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
            "1|@sendfp", "1|@histinfo"],
     }, timeout=1200))

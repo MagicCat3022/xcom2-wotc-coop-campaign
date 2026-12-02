@@ -190,6 +190,8 @@ static function ClickMove(string Spec, string Where)
 	local CoopTacticalController TC;
 	local array<TTile> Path;
 	local bool bResult;
+	local string Seen;
+	local GameRulesCache_VisibilityInfo Info;
 
 	Unit = class'CoopContentTests'.static.FindUnit(Spec);
 	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
@@ -219,16 +221,26 @@ static function ClickMove(string Spec, string Where)
 		`log("clickmove failed: unit=" $ Spec $ "/" $ (Vis != none) @ "to=" $ Where @ "path=" $ Path.Length,, 'CoopShared');
 		return;
 	}
+	if (Target != none && Left(Where, 7) ~= "seenby:")
+	{
+		// the game's sight from the end of the path to the shooter, and the shooter's reserved actions (overwatch)
+		`TACTICALRULES.VisibilityMgr.GetVisibilityInfoFromRemoteLocation(Unit.ObjectID, Path[Path.Length - 1], Target.ObjectID, Info);
+		Seen = " seenby=" $ Target.ObjectID @ "shooterat=" $ class'CoopContentTests'.static.TileStr(Target.TileLocation)
+			@ "reserve=" $ Target.ReserveActionPoints.Length @ "basic=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleBasic)
+			@ "gameplay=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleGameplay)
+			@ "defaulttodefault=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleDefaultToDefault);
+	}
 	bResult = TC.SharedMove(Vis, Path, true);
 	`log("clickmove unit=" $ Unit.ObjectID @ "returned=" $ class'CoopHarness'.static.BoolStr(bResult)
 		@ "kept=" $ class'CoopHarness'.static.BoolStr(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == Unit.ObjectID)
 		@ "moving=" $ class'CoopHarness'.static.BoolStr(Vis.m_bIsMoving) @ "to=" $ Path[Path.Length - 1].X $ "," $ Path[Path.Length - 1].Y
-		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopHarness'.static.BoolStr(Unit.IsConcealed()),, 'CoopShared');
+		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopHarness'.static.BoolStr(Unit.IsConcealed()) $ Seen,, 'CoopShared');
 }
 
 // Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile, within its sight radius
 // and with no peek at either end, as an overwatch shot needs (X2Condition_Visibility.bDisablePeeksOnMovement); empty when
-// Shooter sees none.
+// Shooter sees none. A tile on the shooter's floor comes first: a mover that ended four floors under the trooper drew
+// no overwatch shot (run 20261202-011650-test_shared_turn-iks5xua1).
 static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Unit Shooter, out array<TTile> Path)
 {
 	local array<TTile> All;
@@ -242,8 +254,13 @@ static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Un
 	BestScore = 1000000;
 	foreach All(T)
 	{
-		Score = Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10 + Abs(T.Z - Unit.TileLocation.Z);
-		if (Score == 0 || Score >= BestScore || !`XWORLD.CanSeeTileToTile(Shooter.TileLocation, T, Info) || !Info.bClearLOS
+		Score = Abs(T.Z - Shooter.TileLocation.Z) * 1000 + Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10
+			+ Abs(T.Z - Unit.TileLocation.Z);
+		if (T == Unit.TileLocation)
+		{
+			continue;
+		}
+		if (Score >= BestScore || !`XWORLD.CanSeeTileToTile(Shooter.TileLocation, T, Info) || !Info.bClearLOS
 			|| !Info.bVisibleDefaultToDefault || Info.DefaultTargetDist > Square(`METERSTOUNITS(Shooter.GetVisibilityRadius())))
 		{
 			continue;
