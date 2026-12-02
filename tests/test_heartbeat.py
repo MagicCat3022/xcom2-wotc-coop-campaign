@@ -1,0 +1,87 @@
+"""A game that freezes with its connection open, as a game that hangs or a PC that sleeps: the runner suspends a
+copy's process through its own handle (Scenario.freezes) and resumes it after the freeze's seconds. A hosts, B joins
+as guest 1.
+
+Each game sends its partners a beat every 2 s, and a partner silent for 25 s is gone (CoopHeartbeat): the host closes a
+frozen guest's connection, and its roll call starts the drop wait 5 s later; a guest whose host froze shows "The host
+left" and reconnects. A game that announced a map load is waited for up to the load's bound (300 s).
+"""
+import re
+
+from coopkit.runner import Scenario, freeze_times, wall_time
+from tests.test_mission import LAUNCH, SQUAD
+from tests.test_strategy import GUEST, HOST
+
+# the host's line once a guest's drop wait starts in a mission, and a guest's line once it counts its host as gone
+DROP_WAIT = "guest slot 1 disconnected; its soldiers wait for it in the mission"
+HOST_LEFT = "mission loading: begin (the host left)"
+# a beat heard after a silence of LATE_BEAT_SECONDS or more (CoopHeartbeat.Heard)
+BEAT_AGAIN = re.compile(r"heartbeat: player 1 beat again after (\d+) s")
+
+
+def delay_problems(outdir, key: str, text: str, line: str, low: float, high: float) -> list[str]:
+    """The log's first line holding line came between low and high seconds after the run's freeze began."""
+    frozen, _ = freeze_times(outdir)
+    if frozen is None:
+        return ["the runner froze no game"]
+    at = wall_time(text, line)
+    if at is None:
+        return [f"{key}: no {line!r} to time"]
+    seconds = (at - frozen).total_seconds()
+    if not low <= seconds <= high:
+        return [f"{key}: {line!r} {seconds:.0f} s after the freeze; expected {low:g} to {high:g} s"]
+    return []
+
+
+def test_heartbeat_guest_frozen(play):
+    # The guest's game freezes for 40 s once it watches the host's first turn. The host hears no beat for 25 s, closes
+    # the guest's connection, and its roll call starts the drop wait 5 s later: about 30 s after the freeze, while the
+    # guest is still frozen (@shot of the host's screen). The woken guest hears nothing more from the host, which sends
+    # nothing on a connection it closed: 25 s later it shows "The host left", leaves the mission map and rejoins the
+    # mission. The host says that it is back and hands it its turn in the round.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waittoast dropped", "1|@shot",
+                                     "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
+                                     "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitloading the host left", "1|@waitmyturn", "2|@endturn",
+                      "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
+    }, freezes=[("B", "A", "player 1 watches the mission", 40)], timeout=1500))
+    print(f"screenshots: {result.shots}")
+    result.check({
+        "A": ["heartbeat: no word from player 1 for", DROP_WAIT, "player 1 is back and has loaded the mission after"],
+        "B": ["heartbeat: this game was blocked for", "heartbeat: no word from the host for", "guest: lost the host",
+              HOST_LEFT, "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+        also=delay_problems(result.outdir, "A", result.logs["A"], DROP_WAIT, 25, 40))
+
+
+def test_heartbeat_host_frozen(play):
+    # The host's game freezes for 45 s on the Avenger with its guest there. The guest hears no beat for 25 s: it drops
+    # the connection, shows "The host left" and reconnects. The woken host counts the guest as gone, and the guest
+    # rejoins and gets the campaign.
+    result = play(Scenario({
+        "A": HOST + ["1|@waitguests 1", "2|@netinfo", "1|@waitguests 0", "1|@waitguests 1", "1|@sendfp",
+                     "1|@histinfo"],
+        "B": GUEST + ["1|@waitloading the host left", "1|@waitfp 600", "1|@histinfo"],
+    }, freezes=[("A", "A", "net server=", 45)], timeout=900))
+    result.check({
+        "B": ["heartbeat: no word from the host for", "guest: lost the host", HOST_LEFT,
+              "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
+    }, also=delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 25, 35))
+
+
+def test_heartbeat_slow_load(play):
+    # The guest's game freezes for 40 s as it starts to load the mission map, after it told the host that it loads a
+    # map: a load longer than the 25 s silence. The host hears no beat in that time and keeps the guest, which takes its
+    # turn once its map is up.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
+    }, freezes=[("B", "B", "loading the host's mission as a watcher:", 40)], timeout=1200))
+    silences = [int(s) for s in BEAT_AGAIN.findall(result.logs["A"])]
+    result.check({
+        "A": ["heartbeat: player 1: a map load"],
+        "B": ["turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["heartbeat: no word from player 1", "guest slot 1 disconnected"]},
+        also=[] if any(s > 25 for s in silences) else
+        [f"A: no silence of the guest longer than 25 s (beats again after {silences} s)"])
