@@ -211,6 +211,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SquadLoadoutOwnOnly')
 	Tests.Add(class'CoopTest_CustomizeOtherRefused')
 	Tests.Add(class'CoopTest_LendEndsWhenGuestLeaves')
+	Tests.Add(class'CoopTest_LendAnswersOthersBusy')
 	Tests.Add(class'CoopTest_TakeBackWithGuestGone')
 	Tests.Add(class'CoopTest_ScanToastWaitsForGrant')
 	Tests.Add(class'CoopTest_DebriefHostWaitEnds')

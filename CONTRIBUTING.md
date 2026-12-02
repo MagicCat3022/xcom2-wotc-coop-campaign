@@ -46,9 +46,10 @@ Windows x64.
   Squad Select lends control for it at once and waits under a dialog that names the change,
   with **Take control back**. The host asks for control back as soon as the guest has it;
   the guest's screen holds it until it closes, and Squad Select then draws the squad again
-  from the history. **Take control back** closes the guest's screens. A guest that gets
-  control while the host picks the squad keeps its Geoscape clock paused
-  (`CoopGeoWatch.SquadPicked`).
+  from the history. **Take control back** closes the guest's screens. Another guest's
+  request during the lend gets "busy" and names the lent guest; the host does not pass it
+  on. A guest that gets control while the host picks the squad keeps its Geoscape clock
+  paused (`CoopGeoWatch.SquadPicked`).
 - **One editor at a time:** a machine without the baton cannot create game state objects
   (`CoopStrategyRuleset`), otherwise two machines would hand out the same ObjectID.
 - **Out-of-sync copies heal** (`CoopResync`): a guest whose campaign fingerprint differs
