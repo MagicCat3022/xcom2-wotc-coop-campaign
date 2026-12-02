@@ -530,7 +530,7 @@ def test_squad_lend_clock(play):
            "1|@waitbaton", "2|@time", "2|@time", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@geoscape", "1|@waitbaton", "2|@scankey", "1|@waitscanning 60", "4|@time", "2|@time", "1|@scankey",
-           "2|@time", "1|@grant", "1|@waitnobaton", "1|@waitfp 600", "1|@closescreen UIStrategyMap", "3|@clickui CoopSquadLoadout3",
+           "2|@time", "1|@grant", "1|@waitnobaton", "1|@waitfp 600", "1|@hud", "3|@clickui CoopSquadLoadout3",
            "1|@waitbaton",
            "2|@time", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
     }, timeout=1500))
