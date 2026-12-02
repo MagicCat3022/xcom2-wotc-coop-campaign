@@ -174,6 +174,55 @@ def show_wait_problems(text: str) -> list[str]:
     return [f"A: show waits given up: {stalls}"] if stalls else []
 
 
+HOST_COMMIT = "CoopShared: commit allowed: player 0 "
+HOST_STREAMED = "CoopShared: shared turn: streamed frames up to"
+HOST_RETURN = "CoopShared: shared turn: player 0 returns the token (acted)"
+GRANT_TO_GUEST = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn: token granted to player 1 \(grant (\d+)\)")
+PARTIAL_RECEIVED = re.compile(r"\[(\d+\.\d+)\] CoopHandoff: partial history received")
+# the shortest action of a guest in the kept runs lasted 2.1 s; the first chain of a streamed action reaches the host
+# about 0.3 s after the commit, and an unstreamed one 0.06 s before the return
+STREAM_LEAD_SECONDS = 1.0
+
+
+def stream_problems(text: str) -> list[str]:
+    """A's log shows the frames of each action streamed while it was played. Host: after each "commit allowed: player 0"
+    the host sent frames before it returned the token. Guest: of each grant to player 1, the first partial history
+    reached the host at least STREAM_LEAD_SECONDS before the guest returned the token (the guest sent no frame
+    when it had none). Breaks: the host sends its frames at the decision point only; the guest sends them with its
+    return only."""
+    problems = []
+    start = 0
+    while (commit := text.find(HOST_COMMIT, start)) >= 0:
+        ret = text.find(HOST_RETURN, commit)
+        if ret < 0:
+            problems.append(f"A: no return of the token after the host's action at {commit}")
+            break
+        if HOST_STREAMED not in text[commit:ret]:
+            problems.append(f"A: the host streamed no frames between its action at {commit} and its return at {ret}")
+        start = ret
+    for grant in GRANT_TO_GUEST.finditer(text):
+        ret = re.search(rf"\[(\d+\.\d+)\] CoopShared: shared turn: player 1 returns the token \(grant {grant.group(2)}\)",
+                        text[grant.end():])
+        if ret is None:
+            continue
+        end = grant.end() + ret.start()
+        received = PARTIAL_RECEIVED.search(text, grant.end(), end)
+        if received and (lead := float(ret.group(1)) - float(received.group(1))) < STREAM_LEAD_SECONDS:
+            problems.append(f"A: grant {grant.group(2)}: the guest's frames came {lead:.2f} s before its return, "
+                            f"below {STREAM_LEAD_SECONDS} s")
+    return problems
+
+
+def drop_stream_problems(text: str) -> list[str]:
+    """The host received a partial history of the guest that held the token before it noticed the guest left."""
+    grant, left = text.find("shared turn: token granted to player 1"), text.find("shared turn: player 1 left holding the token")
+    if grant < 0 or left < grant:
+        return [f"A: no grant to player 1 ({grant}) before its leaving holding the token ({left})"]
+    if "CoopHandoff: partial history received" not in text[grant:left]:
+        return ["A: the host received no frames of player 1 between its grant and its leaving"]
+    return []
+
+
 def panel_problems(key: str, text: str) -> list[str]:
     """Once the copy has acted, a hand-over to watching keeps its soldier panel (@panelwatch logs each change)."""
     start = text.find("CoopPanels: panels: watching=false soldier=true")
@@ -254,7 +303,7 @@ def test_shared_turn(play):
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
-       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a))
+       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a))
 
 
 def test_shared_camera(play):
@@ -528,13 +577,14 @@ def race_problems(text: str) -> list[str]:
 
 
 def test_shared_holder_drop(play):
-    # Bob asks for the token and holds it; the runner kills his game before he acts. The host takes the turn back at
-    # once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves one of Bob's soldiers.
-    # Bob's game starts again only after that move, and joins the running mission. As soon as it connects, Ann moves one
-    # of Bob's soldiers again while his game loads the mission: the host plays them until Bob watches the mission, as
-    # the toast says. A guest that reconnects gets a launch wait, and the host plays its soldiers until it watches the
-    # mission: Ann's move right after Bob connects goes through. Bob then watches the mission; his soldiers are his
-    # again, and he moves one in the same XCOM turn.
+    # Bob asks for the token, moves a soldier six tiles or more, and the runner kills his game while the move plays. The
+    # host holds the frames Bob streamed before it noticed he left (a partial history before "left holding the token"),
+    # takes the turn back at once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves
+    # one of Bob's soldiers. Bob's game starts again only after that move, and joins the running mission. As soon as it
+    # connects, Ann moves one of Bob's soldiers again while his game loads the mission: the host plays them until Bob
+    # watches the mission, as the toast says. A guest that reconnects gets a launch wait, and the host plays its soldiers
+    # until it watches the mission: Ann's move right after Bob connects goes through. Bob then watches the mission; his
+    # soldiers are his again, and he moves one in the same XCOM turn.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waittoast Bob dropped", "1|@waitshared",
@@ -543,7 +593,8 @@ def test_shared_holder_drop(play):
            "1|@waittoast Bob is back", "1|@waitshared", "1|@sendfp", "1|@waitfp 900", "1|@waitshared",
            "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@tokenrequest", "1|@waittoken", "0.5|@sharedstate"],
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@tokenrequest", "1|@waittoken",
+           "0.5|@move newest:owner:1 6", "1|@sharedstate"],
     }, rejoin={
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitshared",
               "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@ustate StandardMove 1",
@@ -553,14 +604,15 @@ def test_shared_holder_drop(play):
     result.check({
         "A": ["shared turn: player 1 left holding the token", "player 1 left holding the token: the host runs initiative",
               "Take over now pressed", "player 1 watches the mission"],
-        "B1": ["token granted (grant", "token held: acting in the shared turn at frame"],
+        "B1": ["token granted (grant", "token held: acting in the shared turn at frame", "shared turn: streamed frames up to"],
         "B": ["loading the host's mission as a watcher:", "kept action re-issued: ability",
               "token returned (acted), grant"],
     }, forbid={"A": ["alien=0 lost=", NO_ACTIVE, "is player 1's soldier, this is player 0"],
                "B1": ["Accessed None 'PRES'", NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
                     r"move unit=\d+ owner=1 .* submitted=true"]},
-       also=race_problems(a) + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a))
+       also=race_problems(a) + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a)
+       + drop_stream_problems(a))
 
 
 def test_shared_threeplayers(play):
