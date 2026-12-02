@@ -17,7 +17,7 @@ function Run()
 	class'CoopSession'.static.FlushBatch();
 	ExpectInts("objects in the guest's batch while the host may count it as gone", class'CoopSession'.default.BatchObjects, Ints(5));
 	Expect(class'CoopSession'.default.bFlushScheduled, "no flush is scheduled to try again");
-	ExpectInt("merges sent", Net.MergeSends, 0);
+	ExpectInt("merges sent", Net.MergesSent, 0);
 
 	Beat(0, class'CoopHeartbeat'.const.PHASE_NONE);
 	AgeBeat(0, 22);

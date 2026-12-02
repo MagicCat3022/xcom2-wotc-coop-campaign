@@ -1,7 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTestNet.uc
 //  PURPOSE: The network of a script test that checks what the mod sends (CoopScriptTest.TestNet): it keeps each
-//           remote command instead of sending it, and counts the history sends and merge sends it gets.
+//           remote command instead of sending it, and counts the history sends and merge states instead of sending
+//           them. A guest's test sets bClientConnection for a connection to the host.
 //---------------------------------------------------------------------------------------
 class CoopTestNet extends XComGameStateNetworkManager;
 
@@ -12,7 +13,13 @@ struct SentCommand
 };
 
 var array<SentCommand> Sent;
-var int HistorySends, PartialSends, MergeSends;
+var int HistorySends, PartialSends, MergesSent;
+var bool bClientConnection;
+
+function bool HasClientConnection()
+{
+	return bClientConnection;
+}
 
 function SendHistory(XComGameStateHistory History, X2EventManager EventManager)
 {
@@ -26,7 +33,7 @@ function SendPartialHistory(XComGameStateHistory History, X2EventManager EventMa
 
 function SendMergeGameState(XComGameState GameState)
 {
-	MergeSends++;
+	MergesSent++;
 }
 
 function SendRemoteCommand(string Command, array<byte> RawParams)

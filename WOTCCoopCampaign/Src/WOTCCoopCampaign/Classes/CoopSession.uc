@@ -18,7 +18,6 @@ var config bool bHasBaton;
 var config bool bApplyingRemote;
 var config int LocalFramesWithoutBaton;
 var config bool bEnterAsMirror; // read by CoopHeadquartersGame on the next Avenger load
-var config bool bMirrorClient;  // entered the campaign from the host's history (the client side)
 var config int LastHandledFrame; // history hooks are re-added every map; a frame is handled once
 
 // Baton handoff: the holder answers "CoopBatonRequest" by dropping the baton and sending
@@ -119,7 +118,7 @@ static function Init()
 // campaign, and the host's own changes were not sent after the client came back
 // (supplies 4005 on the host, 4000 on the rejoined client). The client rejoins by
 // receiving the whole history again. A connection that never logged in was no partner's
-// (CoopRole.IsStranger): its close changes nothing.
+// (CoopRole.IsStranger): its close changes nothing. A guest's own close drops the baton (GuestAtClose).
 // 3-4 players: while a guest other than the closed connection's stays connected, the roll call names who left, and the
 // host takes control back only when that guest held it (GuestsGone). A guest's connection can close after the roll call
 // took that guest off ConnectedSlots (a closed Steam session: CoopSteamJoin.HostGuestGone; a claimed slot:
@@ -131,12 +130,14 @@ function OnConnectionClosed(int ConnectionIdx)
 	local array<int> Staying;
 	local array<byte> Params;
 	local int Slot;
+	local bool bGuest;
 
 	if (class'CoopRole'.static.IsStranger(ConnectionIdx))
 	{
 		return;
 	}
-	if (!default.bMirrorClient)
+	bGuest = GuestAtClose();
+	if (!bGuest)
 	{
 		Slot = class'CoopJoin'.static.ConnectionSlot(ConnectionIdx);
 		Staying = class'CoopRole'.default.ConnectedSlots;
@@ -166,7 +167,7 @@ function OnConnectionClosed(int ConnectionIdx)
 	default.BatchObjects.Length = 0;
 	default.BatchFrames = 0;
 	ExpectedRemoteFp = "";
-	if (default.bMirrorClient)
+	if (bGuest)
 	{
 		`log("connection closed: the host left; this copy of the campaign is no longer shared",, 'CoopCampaign');
 		class'CoopResync'.static.HostLost();
@@ -178,6 +179,19 @@ function OnConnectionClosed(int ConnectionIdx)
 	{
 		SetBaton(true);
 	}
+}
+
+// This game's side of a closed connection: true on a guest, whose connection to the host closed. The role, not whether
+// this game entered the Avenger: a guest that joined during a mission had not, took the baton at the host's close for
+// the return, and its Avenger's first frames, with the host's campaign as it was before the return, went over the
+// host's newer campaign (runs 20261201-181853-test_guide_campaign-xglb_tvi, 20261202-041851-test_guide_campaign-ufxe3yal).
+// CoopRoster.MySlot holds while a guest connects or reconnects. CoopLink.GuestStop clears the host's address before it
+// disconnects, and the slot the host gave (CoopRole.AssignedSlot) stays until CoopJoin's close handler, which the
+// engine calls after this one (CoopHarness.PostBeginPlay starts CoopSession before CoopJoin).
+static function bool GuestAtClose()
+{
+	return class'CoopRoster'.static.MySlot() != class'XComGameState_CoopCampaign'.const.SLOT_HOST
+		|| class'CoopRole'.default.AssignedSlot > 0;
 }
 
 // ResetHistory (new campaign, loading a save) drops the history's delegates, so this is

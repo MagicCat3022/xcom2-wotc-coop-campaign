@@ -160,14 +160,15 @@ static function CoopTestNet TestNet()
 	return Net;
 }
 
-// A baton test on player Me's machine; Connected: the host's guests. Nobody holds control here, and nothing is asked,
-// granted, held or waiting to be sent. A commandlet has no world to run the flush timer (bFlushScheduled).
+// A baton test on player Me's machine; Connected: the host's guests. Its slot is LocalSlotOverride, with no slot from a
+// host's answer. Nobody holds control here, and nothing is asked, granted, held or waiting to be sent. A commandlet has
+// no world to run the flush timer (bFlushScheduled).
 static function BatonPlayers(int Me, optional array<int> Connected)
 {
 	class'CoopLink'.default.GuestHost = "";
 	class'CoopRole'.default.LocalSlotOverride = Me;
-	class'CoopRole'.default.ConnectedSlots = Connected;
 	class'CoopRole'.default.AssignedSlot = 0;
+	class'CoopRole'.default.ConnectedSlots = Connected;
 	class'CoopRole'.default.ClosedSlots.Length = 0;
 	class'CoopLink'.default.bReconnecting = false;
 	class'CoopLink'.default.bTearDownPending = false;
