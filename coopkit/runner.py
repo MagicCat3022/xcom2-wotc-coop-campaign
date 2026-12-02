@@ -455,6 +455,7 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         strangers = [_Stranger(copies[tag], held.port, opened, closed, outdir / f"Stranger-{n}.log")
                      for n, (tag, opened, closed) in enumerate(scenario.strangers, 1)]
         try:
+            # before the fixtures go in: clearing after them would delete the saves the scenario loads
             for c in copies.values():
                 game.clear_saves(c)
             for tag, fixture in scenario.fixtures.items():
