@@ -35,7 +35,7 @@ struct CoopDebriefSoldier
 	var int UnitID;
 	var string Name;        // rank and full name
 	var string ClassName;
-	var int Owner;          // player slot
+	var int Owner;          // player slot; the host's for a soldier with no owner
 	var string Status;      // the after-action report's word: ACTIVE, a wound (WOUNDED), KIA, CAPTURED
 	var int Days;           // days to heal; 0 = none
 	var bool bPromote;      // the after-action report's promote mark
@@ -165,6 +165,10 @@ static function CoopDebriefSoldier SoldierOf(XComGameState_Unit Unit, int Strate
 	S.Name = Unit.GetName(eNameType_RankFull);
 	S.ClassName = Unit.GetSoldierClassTemplate() == none ? "" : Unit.GetSoldierClassTemplate().DisplayName;
 	S.Owner = class'CoopOwnership'.static.OwnerOf(Unit);
+	if (S.Owner == class'CoopOwnership'.const.NO_OWNER)
+	{
+		S.Owner = class'XComGameState_CoopCampaign'.const.SLOT_HOST;    // the host plays a soldier no player owns
+	}
 	S.Kills = Unit.GetNumKills();
 	S.Missions = Unit.GetNumMissions();
 	S.MissionKills = class'CoopMissionReport'.static.MissionKillsFor(Unit.ObjectID, Mission);
