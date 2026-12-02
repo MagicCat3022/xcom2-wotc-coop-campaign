@@ -160,7 +160,8 @@ guest may join that mission while it runs. Every guest reads the mode from the h
 mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
 do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
 XCOM turn: the turn banner reads "SHARED TURN" on every machine, and the status line names who acts
-and who is ready.
+and who is ready. While nobody holds the token it says when the last action goes to the players or
+they watch it (`CoopSharedTurn.TokenLine`); only after that may anyone act.
 
 **2. One XCom group, run by the host.** The host does not split the XCom group at the start. At each
 XCOM turn start it moves soldiers that joined in another XCom group into the main one

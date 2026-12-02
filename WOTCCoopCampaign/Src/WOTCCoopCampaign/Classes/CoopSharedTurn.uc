@@ -1093,21 +1093,45 @@ static function SendShown(int ShowEpochValue)
 // The status line in a shared turn ("" outside one).
 static function string StatusText()
 {
-	local int Me;
-	local string Ready;
-	local int Slot;
-
 	if (!class'CoopTactical'.static.SharedTurns() || !default.bTurnActive)
 	{
 		return "";
 	}
-	Me = class'CoopRole'.static.LocalSlot();
+	return TokenLine(class'CoopRole'.static.LocalSlot());
+}
+
+// The status line of player Me in a running shared turn: who acts, or, while nobody holds the token, whether the turn's
+// first frames or the last action go to the players, or the players watch the last action.
+static function string TokenLine(int Me)
+{
+	local string Ready, Doing;
+	local int Slot;
+
 	foreach default.ReadySlots(Slot)
 	{
 		Ready $= (Ready == "" ? "" : ", ") $ (Slot == Me ? "you" : class'CoopRoster'.static.ShortName(Slot));
 	}
-	return "Shared turn:" @ (default.Holder == NOBODY ? "anyone may act."
-		: (default.Holder == Me ? "you act." : class'CoopRoster'.static.ShortName(default.Holder) @ "acts."))
+	if (default.Holder != NOBODY)
+	{
+		Doing = (default.Holder == Me) ? "you act." : class'CoopRoster'.static.ShortName(default.Holder) @ "acts.";
+	}
+	else if (default.Phase == PHASE_START)
+	{
+		Doing = "the new turn goes to the players.";
+	}
+	else if (default.Phase == PHASE_SYNC)
+	{
+		Doing = "the last action goes to the players.";
+	}
+	else if (default.Phase == PHASE_SHOWN)
+	{
+		Doing = "the players watch the last action.";
+	}
+	else
+	{
+		Doing = "anyone may act.";
+	}
+	return "Shared turn:" @ Doing
 		$ (default.Queue.Find(Me) != INDEX_NONE ? " Your action is next." : "")
 		$ (default.bPending ? " Your confirmed action goes out with the token." : "")
 		$ (Ready != "" ? " Ready:" @ Ready $ "." : "");
