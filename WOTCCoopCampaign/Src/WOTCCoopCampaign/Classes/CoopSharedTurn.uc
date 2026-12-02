@@ -14,6 +14,8 @@
 //           "CoopTokenRelease"). A holder that keeps the token for LeaseLimitSeconds finishes its timed-out
 //           visualization actions, as the game's DebugClearHangs does: a guest when the host recalls the token
 //           ("CoopTokenRecall"), then returns it at its next decision point; the host on its own.
+//           The holder's frames go to the watchers while it acts, one send in flight (HostStreamDue, GuestStreamDue). The
+//           release (a guest) or the decision point (the host) ends the action and sends the frames not streamed yet.
 //           Every machine: an ability its player confirms without the token is refused by the ruleset's submission
 //           gate (MayCommit), kept here, and re-issued once the token comes (FirePending).
 //           A plain Object: its state lives in class defaults (config only so the defaults may be written).
@@ -78,6 +80,7 @@ var config string KnownQueue, KnownReady;   // guest: as the last "CoopTokenStat
 var config bool bPending;
 var config int PendingAbility, PendingSource, PendingTarget;
 var config int PendingFrames;       // the history length when the player confirmed it
+var config int StreamedFrames;      // guest holder: the history length of its last send to the host while it acted
 
 static function Init()
 {
@@ -121,6 +124,8 @@ static function Reset()
 	default.KnownQueue = "";
 	default.KnownReady = "";
 	default.bPending = false;
+	default.StreamedFrames = 0;
+	class'CoopTacticalNet'.default.bRelayDeferred = false;
 }
 
 static function int Now()
@@ -383,6 +388,14 @@ static function HostStep(CoopTacticalRuleset R)
 {
 	local int Next;
 
+	if (HostStreamDue(Frames(), R.SubmittingNow()))
+	{
+		default.SentFrames = Frames();
+		default.SyncAckSlots = class'CoopRole'.default.ConnectedSlots;
+		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+		class'CoopHistoryPacer'.static.TakeOver();
+		`log("shared turn: streamed frames up to" @ (default.SentFrames - 1) @ "to" @ default.SyncAckSlots.Length @ "guests",, 'CoopShared');
+	}
 	if (!default.bTurnActive || !R.AtDecisionPoint())
 	{
 		return;    // an action, what it set off and their visualization still run
@@ -425,6 +438,19 @@ static function HostStep(CoopTacticalRuleset R)
 		{
 			default.SyncedFrames = Frames();
 		}
+		else if (default.SyncAckSlots.Length > 0 && default.SentFrames > default.SyncedFrames)
+		{
+			default.Phase = PHASE_SYNC;    // a streamed send still waits for its acknowledgements
+			default.bDirty = true;
+			return;
+		}
+		else if (default.SentFrames == Frames())
+		{
+			default.SyncedFrames = default.SentFrames;
+			`log("shared turn: every frame up to" @ (default.SentFrames - 1) @ "went out streamed",, 'CoopShared');
+			StartShown();
+			return;
+		}
 		else if (MaySync())
 		{
 			StartSync(R);
@@ -453,10 +479,15 @@ static function HostStep(CoopTacticalRuleset R)
 			return;
 		}
 		default.SyncedFrames = default.SentFrames;
+		if (Frames() > default.SentFrames && MaySync())
+		{
+			StartSync(R);    // the frames after the last streamed send
+			return;
+		}
 		StartShown();
 		return;
 	}
-	if (default.Phase == PHASE_FREE && default.bShownNeeded)
+	if (ShowWaitDue())
 	{
 		StartShown();
 		return;
@@ -476,9 +507,9 @@ static function HostStep(CoopTacticalRuleset R)
 		default.Phase = PHASE_FREE;
 		default.bDirty = true;
 	}
-	if (Frames() > default.SyncedFrames && class'CoopRole'.default.ConnectedSlots.Length > 0)
+	if (GrantWaits())
 	{
-		return;    // frames since the last send: the guests get them before anyone takes the token
+		return;
 	}
 	Next = PopNext();
 	if (Next == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
@@ -504,13 +535,42 @@ static function HostStep(CoopTacticalRuleset R)
 	}
 }
 
+// Host: the show wait starts once the relay of a guest's frames is out and acknowledged, so the guests show the frames
+// they got from it.
+static function bool ShowWaitDue()
+{
+	return default.Phase == PHASE_FREE && default.bShownNeeded && !class'CoopTacticalNet'.static.RelayInFlight();
+}
+
+// Host, before the next grant: the guests lack frames, or the relay of a guest's frames to them is queued or not yet
+// acknowledged.
+static function bool GrantWaits()
+{
+	return (Frames() > default.SyncedFrames && class'CoopRole'.default.ConnectedSlots.Length > 0)
+		|| class'CoopTacticalNet'.static.RelayInFlight();
+}
+
+// A guest holds the token and has not returned it.
+static function bool GuestActs()
+{
+	return default.bTurnActive && default.Holder > 0 && default.ReleasedSlot != default.Holder;
+}
+
+// Host, its own action: the frames go to the guests while the action is submitted and shown here, one send in flight.
+static function bool HostStreamDue(int FrameCount, bool bSubmitting)
+{
+	return default.bTurnActive && default.Holder == class'XComGameState_CoopCampaign'.const.SLOT_HOST
+		&& default.Phase == PHASE_HELD && default.bActed && FrameCount > Max(default.SentFrames, default.SyncedFrames)
+		&& default.SyncAckSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length > 0 && !bSubmitting && MaySync();
+}
+
 // The host sends frames only while every connected guest holds the mission and no whole history goes out.
 static function bool MaySync()
 {
 	local int Slot;
 
 	if (class'CoopTacticalNet'.default.MissionAckSlots.Length > 0 || class'CoopTacticalNet'.default.HeldSend != ""
-		|| class'CoopTacticalNet'.default.RelayAckSlots.Length > 0 || class'CoopTacticalNet'.default.bRelayPending)
+		|| class'CoopTacticalNet'.static.RelayInFlight())
 	{
 		return false;
 	}
@@ -641,8 +701,7 @@ static function HostWatchTick(CoopTacticalRuleset R)
 		`log("shared turn: player" @ default.Holder @ "held the token for" @ class'CoopDropWait'.static.Since(default.LeaseOutAt)
 			@ "s: the host recalls it (grant" @ default.Epoch $ ")",, 'CoopShared');
 	}
-	if (default.ReleasedSlot == NOBODY || class'CoopTacticalNet'.default.RelayAckSlots.Length > 0
-		|| class'CoopTacticalNet'.default.bRelayPending)
+	if (default.ReleasedSlot == NOBODY || class'CoopTacticalNet'.static.RelayInFlight())
 	{
 		return;
 	}
@@ -657,6 +716,7 @@ static function TakeBack(CoopTacticalRuleset R, string Why)
 	default.ReleasedSlot = NOBODY;
 	default.SyncedFrames = Frames();
 	default.bShownNeeded = true;
+	class'CoopTacticalNet'.static.ReleaseRelay();
 	Broadcast();
 	R.TakeLeaseBack(Why);
 }
@@ -791,10 +851,24 @@ static function SendGrant(int Slot, int InitiativeID, int Index, int GrantEpoch)
 // Guest
 // ------------------------------------------------------------------------------------------------------------------
 
+// Guest holder, its own action: the frames go to the host while the action is submitted and shown here, one send in flight.
+static function bool GuestStreamDue(int FrameCount, int AcksMissing, bool bSubmitting)
+{
+	return default.bLease && default.bActed && !default.bRecalled && AcksMissing == 0 && !bSubmitting
+		&& FrameCount > Max(default.FramesAtGrant, default.StreamedFrames);
+}
+
 // CoopTacticalRuleset.SharedTick, guest, while it holds the token (TurnPhase_UnitActions). A recalled token goes back at
 // the next decision point; until then the hung visualization actions that keep the holder from it are finished.
 static function HolderTick(CoopTacticalRuleset R)
 {
+	if (GuestStreamDue(Frames(), R.AcksNeeded, R.SubmittingNow()) && class'CoopTacticalNet'.static.SendTurnFrames(""))
+	{
+		default.StreamedFrames = Frames();
+		R.AcksNeeded = 1;
+		class'CoopHistoryPacer'.static.TakeOver();
+		`log("shared turn: streamed frames up to" @ (default.StreamedFrames - 1) @ "to the host",, 'CoopShared');
+	}
 	if (default.bLease && default.bRecalled)
 	{
 		FinishHungVisualization("the host recalled the token");
@@ -833,6 +907,7 @@ static function HolderTick(CoopTacticalRuleset R)
 static function OnLeaseBegun()
 {
 	default.GrantedAt = Now();
+	default.StreamedFrames = 0;
 	`log("token held: acting in the shared turn at frame" @ (Frames() - 1) @ "(grant" @ default.LeaseEpoch $ ")",, 'CoopShared');
 }
 
@@ -1190,6 +1265,7 @@ static function HostCommand(string Command, int Slot, array<byte> RawParams, Coo
 		}
 		`log("shared turn: player" @ Slot @ "returns the token (grant" @ Value $ ")",, 'CoopShared');
 		default.ReleasedSlot = Slot;
+		class'CoopTacticalNet'.static.ReleaseRelay();
 	}
 	else if (Command == "CoopShown")
 	{

@@ -28,6 +28,7 @@ var config bool bInited;               // config only so the default may be writ
 // the count stayed at 1 and player 2 never got "CoopEnterAvenger").
 var config array<int> MissionAckSlots;     // mission history sent
 var config bool bRelayPending;         // host: a guest's partial history to forward on the next tick
+var config bool bRelayDeferred;        // host: a guest holds the shared-turn token and its partial histories wait for its release (see RelayGuestFrames)
 var config bool bHandoffResendPending; // host: its handoff's partial history was dropped; the whole history goes out on the next tick
 var config bool bPartialIsWhole;
 var config array<byte> SavedBase;           // copy of the network manager's BaseHistoryData (see KeepBase; runtime, never saved)
@@ -652,6 +653,7 @@ static function ForgetRelay()
 	}
 	default.RelayAckSlots.Length = 0;
 	default.bRelayPending = false;
+	default.bRelayDeferred = false;
 	default.PendingSwitchSlot = -1;
 }
 
@@ -707,10 +709,48 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 	// Frames that end the mission are not forwarded: the host runs the end and closes the connection for the return.
 	if (!class'CoopRole'.static.IsGuest() && class'CoopRole'.default.ConnectedSlots.Length > 1 && (Rules == none || !Rules.bRemoteEnded))
 	{
-		default.RelayAckSlots = class'CoopRole'.default.ConnectedSlots;
-		default.bRelayPending = true;
-		class'CoopLinkTimer'.static.Ensure();
+		RelayGuestFrames();
 	}
+}
+
+// Host: forward the frames a guest sent. A relay is a whole history sent to every connection, the sender's too, and a
+// machine re-reads a history it receives; the guest that holds the shared-turn token is still acting and must not get
+// one, and a second relay would overwrite the acknowledgements of the first. The relay waits for the token's return
+// or the holder's drop (ReleaseRelay): one relay per lease.
+static function RelayGuestFrames()
+{
+	if (class'CoopSharedTurn'.static.GuestActs())
+	{
+		default.bRelayDeferred = true;
+		return;
+	}
+	QueueRelay();
+}
+
+static function QueueRelay()
+{
+	default.RelayAckSlots = class'CoopRole'.default.ConnectedSlots;
+	default.bRelayPending = true;
+	class'CoopLinkTimer'.static.Ensure();
+}
+
+// Host: the guest holder returned the token or dropped. The relay that waited goes out when a guest is left to get it.
+static function ReleaseRelay()
+{
+	if (default.bRelayDeferred)
+	{
+		default.bRelayDeferred = false;
+		if (class'CoopRole'.default.ConnectedSlots.Length > 0)
+		{
+			QueueRelay();
+		}
+	}
+}
+
+// Host: a relay is queued or its acknowledgements are missing.
+static function bool RelayInFlight()
+{
+	return default.RelayAckSlots.Length > 0 || default.bRelayPending;
 }
 
 // A unit's cinematic maps (its template's strMatineePackages: its reveal and ability matinees) stream on the machine

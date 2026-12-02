@@ -393,6 +393,12 @@ function LatentSubmitGameStateContext(XComGameStateContext_Ability NewContext, o
 	super.LatentSubmitGameStateContext(NewContext, CompletionCallback);
 }
 
+// True while the ruleset builds or runs a latent submission: an action's event chain is not complete yet.
+function bool SubmittingNow()
+{
+	return BuildingLatentGameState || IsDoingLatentSubmission();
+}
+
 // Host, CoopSharedTurn: the token goes to guest Slot, and the turn with it (TurnPhase_CoopLeaseOut).
 function LeaseOut(int Slot, int Epoch)
 {
@@ -1309,8 +1315,9 @@ Begin:
 	}
 }
 
-// Guest, shared turns: the action is done. Its frames go to the host (as at a hand-over: partial history, ack), then the
-// kismet state and "CoopTokenRelease"; this machine watches again.
+// Guest, shared turns: the action is done. The frames that already went to the host while the guest acted are not sent
+// again; the rest go here (as at a hand-over: partial history, ack), then the kismet state and "CoopTokenRelease". This
+// machine watches again.
 simulated state TurnPhase_CoopLeaseReturn
 {
 Begin:
@@ -1319,7 +1326,11 @@ Begin:
 		sleep(0.0);
 	}
 	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
-	if (CachedHistory.GetNumGameStates() != class'CoopSharedTurn'.default.FramesAtGrant)
+	while (AcksNeeded > 0)
+	{
+		sleep(0.0);    // the last streamed send waits for its ack
+	}
+	if (CachedHistory.GetNumGameStates() > Max(class'CoopSharedTurn'.default.FramesAtGrant, class'CoopSharedTurn'.default.StreamedFrames))
 	{
 		AcksNeeded = 1;
 		while (!class'CoopTacticalNet'.static.SendTurnFrames(""))

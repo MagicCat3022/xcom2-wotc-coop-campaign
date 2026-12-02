@@ -265,16 +265,33 @@ before that point, on the acting machine.
   queues the scamper of each group that has yet to scamper (`bPendingScamper`) again, except a
   group that was already pending at the XCom turn's begin frame: the round's end cleared its
   scamper, as in a game without hand-overs.
-- A guest that holds the token sends its partial history to the host at that point, waits for the
-  ack, sends its kismet state and `CoopTokenRelease`, and watches again (`TurnPhase_CoopLeaseReturn`).
-- The host relays those frames to the other guests as it relays a turn's frames in `PerPlayer` (a
-  whole history), waits for their acks, and takes the turn back as at a hand-over
+- A guest that holds the token sends the frames it has not streamed (below) to the host at that
+  point, waits for the ack, sends its kismet state and `CoopTokenRelease`, and watches again
+  (`TurnPhase_CoopLeaseReturn`).
+- With 3-4 players the host relays the frames the guest streamed to the guests as it relays a
+  turn's frames in `PerPlayer` (a whole history), once the guest has returned the token or dropped, not while it acts: the
+  holder would re-read a history under its live ability (`CoopTacticalNet.RelayGuestFrames`,
+  `ReleaseRelay`). It waits for their acks and takes the turn back as at a hand-over
   (`RequestPauseReplay`, `EndReplay`, `TurnPhase_UnitActions`) without beginning the initiative
   again.
-- After the host's own action, the host sends its partial history to every guest and waits for each
-  guest's ack by slot (`SyncAckSlots`); a guest that leaves drops out of the wait. The host keeps the
-  history length it sent, and frames added after the send go out in another send before the next
-  grant.
+- After the host's own action, the host sends the frames it has not streamed to every guest and
+  waits for each guest's ack by slot (`SyncAckSlots`); a guest that leaves drops out of the wait.
+  The host keeps the history length it sent, and frames added after the send go out in another
+  send before the next grant.
+- **Streaming.** The holder's frames go to the watchers while the holder acts, so the watchers
+  replay an action as the holder plays it. A holder sends once the action's event chain is in the
+  history (no latent submission builds or runs) and keeps one send in flight: the host's next send
+  waits for every guest's ack (`CoopSharedTurn.HostStreamDue`, log `streamed frames up to`), a
+  guest's next send waits for the host's ack (`GuestStreamDue`). A guest sends through
+  `CoopTacticalNet.SendTurnFrames` and skips the tick when the host may count it as gone. An
+  action sends one chain at a time: a hack's finalize or a scamper after a reveal is a later send. At
+  the decision point the holder sends only the frames past its last streamed send, and the host
+  starts the show wait with no send when every frame went out streamed (`every frame up to N went
+  out streamed`). When a holder drops, the host keeps the chains it received, and the action's
+  soldier stands as far as those chains go; a drop between two chains of one action leaves that
+  action half done. The holder's kismet state travels with its release, so a drop loses it, and
+  the streamed frames of a dropped holder stay without the kismet state they ran. The host grants the token
+  again only after the relay of those frames was acknowledged (`CoopSharedTurn.GrantWaits`).
 - Then the host sends `CoopShowQuery`(epoch). Each watching guest answers `CoopShown`(epoch) once
   its replay has reached the newest frame and its visualizer is idle. Until then it sends
   `CoopShowProgress`(slot, epoch, frame, hung) every 2 s: the frame its replay shows, and whether
