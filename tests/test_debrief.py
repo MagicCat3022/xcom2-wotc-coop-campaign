@@ -130,3 +130,26 @@ def test_debrief_three(play):
         + [f"{key}: the summary's owners {sorted(o.values())}, expected 0, 1, 2" for key, o in owners.items()
            if sorted(o.values()) != ["0", "1", "2"]]
         + ([] if owners["B"] == owners["C"] else [f"the guests' owners differ: B {owners['B']}, C {owners['C']}"]))
+
+
+def test_debrief_fullxp(play):
+    # The game's full XP system on both copies (@fullxp, as a mod that turns it on does): the mission's XP arrives as
+    # the host's game cleans up the mission, and a rookie ranks up with both XP and a kill. The guest's soldier kills an
+    # alien, and the host wins. The guest's summary names that soldier's promotion, as the host's after-action report
+    # does.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "1|@fullxp"] + HOST + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@kill alien owner:1"] + AFTER_ACTION_STOP
+        + ["1|@waitloaded 3", "1|@waitactivity 1 Reading the mission summary"] + HOST_END,
+        "B": [NAME_STEP["B"], "1|@fullxp"] + GUEST
+        + ["1|@waittactical", "1|@waitstrategy", f"1|@waitscreen {SUMMARY} 300", "5|@clickui CoopDebriefClose",
+           "1|@waitlinegone mission summary", "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1500))
+    promoted = [s for s in soldiers(DEBRIEF, result.logs.get("B", "")).values()
+                if s["owner"] == "1" and s["mission kills"] == "1"]
+    result.check({"A": ["fullxp=true"], "B": ["fullxp=true", "debrief: summary up with 4 soldiers"]},
+                 match={"A": [r"kill unit=\d+ owner=-1 dead=true by=\d+ kills=1",
+                              r"afteraction soldier: .*; promote=true; kills=1;"]},
+                 also=summary_problems(result, "B")
+                 + ([] if len(promoted) == 1 and re.fullmatch(r"Promoted to \w+", promoted[0]["promotion"])
+                    else [f"B: the soldier with the kill reads {promoted}, expected one line with Promoted to <rank>"]))
