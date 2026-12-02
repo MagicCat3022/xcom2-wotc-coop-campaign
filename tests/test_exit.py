@@ -131,9 +131,9 @@ def test_return_stop_waiting(play):
 
 def test_return_report_failed(play):
     # The host's mission goes wrong for the guest's soldiers: its faction soldier (the newest) loses health, its rookie
-    # takes a lethal hit, and the host loses the mission (EndBattle false). The guest shows neither the mission summary
-    # nor the after-action report: its return screen names the result (@shot), and the guest enters the Avenger as
-    # after any mission (@screens, @shot).
+    # takes a lethal hit, and the host loses the mission (EndBattle false). The guest shows neither the game's mission
+    # summary nor its after-action report. Its return screen names the result (@shot), and on the Avenger it shows the
+    # co-op mission summary with "Mission failed" (@shot).
     shot = Shots()
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
@@ -142,11 +142,13 @@ def test_return_report_failed(play):
         "B": GUEST + ["1|@waittactical", "1|@passturns",
                       shot("B", "return-failed", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",
                                                            MISSION + "Mission failed")),
-                      "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo", "2|@screens",
-                      shot("B", "avenger-after-failed", 1)],
+                      "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "1|@waitfp 600", "1|@histinfo",
+                      "2|@screens",
+                      shot("B", "avenger-after-failed", 1,
+                           shows=(drawn("CoopDebriefMission", "CoopDebriefScreen", r"\S.*: Mission failed"),))],
     }, normal_graphics=True, timeout=1500))
     seen = [screen for screen in ("UIMissionSummary", "UIAfterAction") if screen in result.logs["B"]]
-    result.check({"B": ["mission report: result Mission failed"]},
+    result.check({"B": ["mission report: result Mission failed", "debrief: summary up with 4 soldiers"]},
                  match={"A": [r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false",
                               r"damage unit=\d+ owner=1 hp=[01] dead=\w+"]},
                  also=shot.save(result) + shot.problems(result) + [f"B: the guest's log names {screen}" for screen in seen])
