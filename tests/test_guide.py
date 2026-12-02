@@ -247,11 +247,11 @@ def test_guide_campaign(play):
     # that soldier with its Reload. In its turn the guest's HUD shows Chat (H); the guest presses Tab with the mouse on
     # a host soldier (no toast) and clicks it (the toast names the host), and sends a chat line with its key (H).
     # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
-    # Back on the Avenger the guest's copy goes out of sync (@breaksync, as in test_resync): the host's next batch
-    # shows it, and the host sends its campaign again. The host's Avenger shows its rooms, not the cap the after-action
-    # cinematic shows over them. The barrier (@syncfp, @waitsynced) waits 20 s after the return: the frames the host's
-    # game writes in its first seconds on the Avenger reach a guest still in sync, and the host's own batch starts the
-    # resync.
+    # Back on the Avenger the guest closes its mission summary, then its copy goes out of sync (@breaksync, as in
+    # test_resync): the host's next batch shows it, and the host sends its campaign again. The host's Avenger shows
+    # its rooms, not the cap the after-action cinematic shows over them. The barrier (@syncfp, @waitsynced) waits 20 s
+    # after the return: the frames the host's game writes in its first seconds on the Avenger reach a guest still in
+    # sync, and the host's own batch starts the resync.
     shot = Shots()
     chat = "Moving up on the left"
     # MeetAllFactions: the Avenger's starting site, the Resistance HQ, can be scanned once its faction has met XCOM
@@ -339,7 +339,9 @@ def test_guide_campaign(play):
                f"1|@inputaccept {chat}", shot("B", "chat-mission", 0.5, shows=(r"shot: shown UIEventNotices in the 2D movie",)),
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
                shot("B", "return-loading", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",)),
-               "1|@waitstrategy", "1|@waitsynced", "1|@breaksync", "1|@waittoast Out of sync with the host",
+               "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "5|@clickui CoopDebriefClose",
+               "1|@waitlinegone mission summary", "1|@waitsynced", "1|@breaksync",
+               "1|@waittoast Out of sync with the host",
                shot("B", "resync-guest", 0.3, shows=(TOAST + "Out of sync with the host: loading its campaign",)),
                "1|@waitfp", "1|@histinfo"])
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin},
@@ -351,7 +353,7 @@ def test_guide_campaign(play):
               "status line: Handing the turn to", f"chat Player 2: {chat}", "ping from player 0 (Ping: Ann)"],
         "B1": ["pause menu: save disabled on co-op client", "pause menu: load and difficulty disabled on co-op client"],
         "B": ["turn banner: YOUR TURN (player 1)", "ping from player 0 (Ping: Ann)", "presskey H runs: CoopChat",
-              "mission loading: begin (back to the Avenger)", "resync done: in sync"],
+              "mission loading: begin (back to the Avenger)", "debrief: closed by the player", "resync done: in sync"],
     }, match={"B": [r"useability Reload source=\d+ .*submitted=true"]}, also=shot.save(result) + shot.problems(result))
 
 
