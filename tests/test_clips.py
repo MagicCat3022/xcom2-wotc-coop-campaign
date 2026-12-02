@@ -237,7 +237,7 @@ def test_clips_mission(play):
     film = Films()
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
         "1|@waitmyturn", "1|@waitloaded 2", film("A", "mission-host", 45), "3|@endturn",
-        "1|@waittoast dropped. Their turn starts over", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
+        "1|@waittoast dropped", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
         film("B", "launch-guest", 60, fps=4, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
@@ -254,7 +254,9 @@ def test_clips_mission(play):
                          # Bob's turn up to his ping, which the next GIF shows
                          Cut("mission-host", ("cmd=@endturn", -1.0), ("ping from player 1", -0.3)),)),
                      Gif("ping-chat", (
-                         Cut("mission-host", ("ping from player 1", -1.0), (f"chat Player 2: {CHAT}", 3.0)),),
+                         # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping
+                         # would show it longer than its six seconds
+                         Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
                          # the banner, the soldiers and the chat line at the bottom right
                          crop=(360, 80, 920, 517)),
                      Gif("drop-takeover", (
@@ -263,4 +265,6 @@ def test_clips_mission(play):
                          # take-over toast (4 s on screen), once Bob's soldier moves.
                          Cut("mission-host", ("Take over now pressed", 0.5),
                              ("toast shown: You play Bob's soldiers", 3.6), fps=5)),
-                         crop=(240, 60, 800, 450), width=800)]))
+                         # the banner and the wait box at the top, the toast over the ability bar; the objectives at
+                         # the top left (up to x 333) stay out whole
+                         crop=(340, 20, 600, 550), width=800)]))

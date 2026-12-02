@@ -139,7 +139,7 @@ def test_guide_hosting(play):
     # host name opens the warning with an example. An address nobody answers at shows the joining screen with its
     # no-answer hint after 20 s; with a give-up of 30 s the join then ends with the no-answer dialog. Then the guest
     # joins the host through the box, and the host refuses it for the extra mod: the guest's dialog lists the mod, and
-    # the host's toast names the guest.
+    # the host's toast names the guest, whose name stays out of the host's player panel.
     shot = Shots()
     host_button = drawn("CoopHostButton", "UIAvengerHUD", "")
     host_screen = "CoopHostScreen"
@@ -161,7 +161,9 @@ def test_guide_hosting(play):
            "1|@closescreen CoopHostScreen",
            shot("A", "host-address", 2, shows=(host_button + "Host address",), hides=(r"shot: drawn CoopHost\w+ on CoopHostScreen",)),
            "1|@waitrefused", "1|@waittoast mods differ: join refused",
-           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ: join refused",)),
+           # the refused guest is no player of the campaign: no row in the host's panel
+           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ: join refused", ROWS + r"HOST +Ann"),
+                hides=(ROWS + ".*P2",)),
            "1|@waitguests 0", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "30|@menurebuild",
               shot("B", "main-menu", 8, shows=(drawn("CoopJoinButton", "UIFinalShell", "JOIN CO-OP"),)),
@@ -192,7 +194,8 @@ def test_guide_hosting(play):
            shot("B", "mods-differ", 2, shows=(
                DIALOG + "Co-op: mods do not match",
                drawn("DialogText", "UIDialogueBox",
-                     rf".*CoopSync \(tools/coopsync in the mod's repository\).*You have, the host lacks:.*{EXTRA_MOD}"))),
+                     r"Install or turn off the listed mods, then restart the game and join again\. CoopSync "
+                     rf"\(tools/coopsync in the mod's repository\).*You have, the host lacks:.*{EXTRA_MOD}"))),
            "1|@dialogcancel", "1|@netinfo"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900, **PLAYER_VIEW))
     result.check({
@@ -262,9 +265,10 @@ def test_guide_campaign(play):
                shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",),
                     hides=(WAIT,)),
                "2|@endturn", "1|@waitmyturn", "2|@endturn",
-               # round 2: the host's own soldiers, once the guest watches; then the guest's turn
-               "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2",
-               "3|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1), "3|@move owner:0 4", "2|@endturn",
+               # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
+               # the toast that the guest is back to go
+               "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back",
+               "5|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitbanner selected",
                shot("A", "watch", 0.5, shows=(BANNER + "BOB'S TURN", PRESENCE + r"Bob has .+ selected")),
@@ -296,7 +300,8 @@ def test_guide_campaign(play):
               # the guest stops its scan as a player does (the scan key again), before game days pass on its clock
               "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", "2.5|@scankey",
               "1|@waitnobaton", "2|@hud",
-              "1|@waitfp 600", shot("B", "squad-view", 1, shows=(drawn("CoopSquadText", "CoopHUDScreen", r"\S"),)),
+              "1|@waitfp 600", shot("B", "squad-view", 1, shows=(drawn("CoopSquadText", "CoopHUDScreen", r"\S"),
+                                                                drawn("CoopSquadBoxFit", "CoopHUDScreen", "fits"))),
               "1|@ask", "1|@waitmapchange",
               shot("B", "launch-loading", 8, shows=(LOADING + "THE HOST IS LAUNCHING A MISSION",))])
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
@@ -332,9 +337,9 @@ def test_guide_drops(play):
     shot = Shots()
     take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
-        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts over",
+        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped",
         shot("A", "drop-wait", 0.5, shows=(
-            TOAST + r"Bob dropped\. Their turn starts over when they are back\.",
+            TOAST + r"Bob dropped(?!\.)",
             WAIT + r"Waiting for Bob to reconnect\. You take over in \d+:\d\d\.", take_over)),
         "1|@waitline is loading the mission",
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading the mission\. You take over in \d+:\d\d\.", take_over)),
