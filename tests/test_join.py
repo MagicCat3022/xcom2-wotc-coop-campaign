@@ -259,10 +259,14 @@ OWN_HOST_PORT = BASE_PORT + 3
 
 
 def test_cancelled_join_keeps_no_slot(play):
-    # B joins A and gets player 1, then presses Cancel on the joining screen, builds its own campaign and hosts it.
-    # Cancel ends B's session: B holds no slot, is not at a guest's close, and is the host of its own campaign.
+    # B joins A and gets player 1, presses Cancel on the joining screen, builds its own campaign and hosts it. The
+    # engine closes B's connection inside Cancel's disconnect, and CoopJoin's close handler clears the slot (a guest
+    # that held player 1 and then hosted would take its own connections for a host's). B holds no slot after Cancel
+    # and after it hosts, and is a guest at a close only while it holds one.
+    # Break: CoopJoin.OnConnectionClosed leaves CoopRole.AssignedSlot set, or CoopLink.GuestStop leaves the
+    # connection open.
     result = play(Scenario({
-        "A": HOST + ["40|@sendfp", "1|@histinfo"],
+        "A": HOST[:4] + ["45|@sendfp", "1|@histinfo"],
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waitslot 1", "0.2|@slotis 1", "0.2|@clickui CoopLoadingStop",
               "5|@slotis 0", "2|@newcampaign", "1|@waitstrategy", f"1|@hostcoop {OWN_HOST_PORT}", "3|@slotis 0"],
     }, apart=("B",), timeout=900))
