@@ -12,7 +12,10 @@
 //               report takes the dead and the captured out of the squad, and the way back takes out the soldiers a
 //               mission provides;
 //             - the promotion follows CleanupTacticalMission, which gives the mission's XP and clears bRankedUp;
-//             - the days to heal count from the history's game time, the strategy layer's clock on the Avenger.
+//             - the days to heal count from the history's game time, the strategy layer's clock on the Avenger;
+//             - a captured soldier the way back killed (XComGameStateContext_StrategyGameRule
+//               .SquadTacticalToStrategyTransfer: a template that dies when captured, or one still bleeding out) reads
+//               KIA, where the after-action report says CAPTURED: the game counts it dead (XComHQ.DeadCrew).
 //           Until the host's post-mission screens end (XComHQPresentationLayer.ExitPostMissionSequence clears
 //           XComHQ.MissionRef), the summary and the status line say that the guest waits for the host (WaitText).
 //           A plain Object; the summary lives in class defaults.
@@ -157,13 +160,13 @@ static function CoopDebriefSoldier SoldierOf(XComGameState_Unit Unit, int Missio
 		Before = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Unit.ObjectID, eReturnType_Reference, MissionStart));
 	}
 	S.MissionKills = S.Kills - (Before == none ? 0 : Before.GetNumKills());
-	if (Unit.bCaptured)
-	{
-		S.Status = class'UIAfterAction_ListItem'.default.m_strMIA;
-	}
-	else if (!Unit.IsAlive())
+	if (!Unit.IsAlive())
 	{
 		S.Status = class'UIAfterAction_ListItem'.default.m_strKIA;
+	}
+	else if (Unit.bCaptured)
+	{
+		S.Status = class'UIAfterAction_ListItem'.default.m_strMIA;
 	}
 	else if (Unit.IsInjured() || Unit.GetStatus() == eStatus_Healing)
 	{

@@ -5,7 +5,7 @@
 //           player's colour; the mission's kills; status with the days to heal; promotion), the rewards, and a line
 //           that says whether the host is still in its own mission summary. Close, Escape, Enter, right-click and
 //           the pad's A and B close it; the status line then carries the wait (CoopDebrief.StatusLine).
-//           Pushed on the screen stack by CoopDebrief.GuestOnAvenger.
+//           Pushed on the screen stack by CoopDebrief.Tick.
 //---------------------------------------------------------------------------------------
 class CoopDebriefScreen extends UIScreen;
 
