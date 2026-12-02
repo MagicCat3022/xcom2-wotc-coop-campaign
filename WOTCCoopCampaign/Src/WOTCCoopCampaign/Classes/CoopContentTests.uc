@@ -53,7 +53,8 @@ static function bool Run(string Cmd)
 		// TILES (default 6) tiles from the first host soldier, as the DropUnit cheat does. "scamper": its group reveals
 		// itself and scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it never does.
 		// "seen": on a tile TILES to TILES + 2 tiles out that a soldier with a standard shot of each player sees.
-		// "hidden": on a tile TILES to TILES + 2 tiles out that no XCom unit sees
+		// "hidden": on a tile TILES to TILES + 2 tiles out with no line of sight to or from an XCom unit in its sight
+		// radius (a unit dropped where it sees XCom reveals its group at once)
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
 		{
@@ -572,6 +573,7 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	local int PlayerIndex, TeamIndex, Try, Step, Ring, Index;
 	local XComGameState_Unit Unit;
 	local array<int> Players, Seeing;
+	local bool bInSight;
 	local GameRulesCache_VisibilityInfo Info;
 
 	History = `XCOMHISTORY;
@@ -665,10 +667,27 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 				continue;
 			}
 		}
-		if (bHidden && class'X2TacticalVisibilityHelpers'.static.CanSquadSeeLocation(
-			class'X2TacticalVisibilityHelpers'.static.GetPlayerFromTeamEnum(eTeam_XCom).ObjectID, Tile))
+		if (bHidden)
 		{
-			continue;
+			bInSight = false;
+			foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
+			{
+				if (bInSight || Unit.GetTeam() != eTeam_XCom || !Unit.IsAlive() || Unit.bRemovedFromPlay)
+				{
+					continue;
+				}
+				`XWORLD.CanSeeTileToTile(Unit.TileLocation, Tile, Info);
+				bInSight = (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
+				if (!bInSight)
+				{
+					`XWORLD.CanSeeTileToTile(Tile, Unit.TileLocation, Info);
+					bInSight = (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
+				}
+			}
+			if (bInSight)
+			{
+				continue;
+			}
 		}
 		if (bSeen)
 		{
