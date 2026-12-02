@@ -487,7 +487,7 @@ static function HostStep(CoopTacticalRuleset R)
 		StartShown();
 		return;
 	}
-	if (default.Phase == PHASE_FREE && default.bShownNeeded)
+	if (ShowWaitDue())
 	{
 		StartShown();
 		return;
@@ -533,6 +533,13 @@ static function HostStep(CoopTacticalRuleset R)
 		`log("shared turn: every player is ready: the host ends the XCOM turn",, 'CoopShared');
 		CoopTacticalController(R.GetALocalPlayerController()).EndSharedTurn();
 	}
+}
+
+// Host: the show wait starts once the relay of a guest's frames is out and acknowledged, so the guests show the frames
+// they got from it.
+static function bool ShowWaitDue()
+{
+	return default.Phase == PHASE_FREE && default.bShownNeeded && !class'CoopTacticalNet'.static.RelayInFlight();
 }
 
 // Host, before the next grant: the guests lack frames, or the relay of a guest's frames to them is queued or not yet

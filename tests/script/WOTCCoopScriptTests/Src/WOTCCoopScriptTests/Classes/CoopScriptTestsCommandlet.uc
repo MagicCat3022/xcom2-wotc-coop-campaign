@@ -173,6 +173,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedGuestStreamOneInFlight')
 	Tests.Add(class'CoopTest_SharedRelayWaitsForRelease')
 	Tests.Add(class'CoopTest_SharedGrantWaitsForRelay')
+	Tests.Add(class'CoopTest_SharedShowWaitFollowsRelay')
 	Tests.Add(class'CoopTest_PendingScamperBeginFrame')
 	Tests.Add(class'CoopTest_SoldierClickToastOnce')
 	Tests.Add(class'CoopTest_ModListCapped')
