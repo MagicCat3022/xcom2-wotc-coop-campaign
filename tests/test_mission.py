@@ -516,16 +516,16 @@ def clock_problems(log: str) -> list[str]:
 
 def test_squad_lend_clock(play):
     # The host's clock across a lend after scans. The guest holds control and scans on its Geoscape while the host
-    # watches (the host's clock follows the guest's); the guest gives control back, and the host scans more days. Then
-    # the host opens Squad Select and the guest's loadout request gets control lent. While the guest has control the
-    # host's Geoscape is under Squad Select and watches (CoopGeoWatch.GuestTick); the host's clock never goes back at
-    # any @time line, and the lend's lines stand at the host's last time. The host takes control back with the dialog's
-    # button.
+    # watches (the host's clock follows the guest's); the guest gives control back, and the host runs its clock 6 days
+    # at scan speed (@geotime), clicking away the alerts those days bring: a Guerrilla Op's alert in them stops a scan
+    # started with the Scan button. Then the host opens Squad Select and the guest's loadout request gets control lent.
+    # While the guest has control the host's Geoscape is under Squad Select and watches (CoopGeoWatch.GuestTick); the
+    # host's clock never goes back at any @time line, and the lend's lines stand at the host's last time. The host takes
+    # control back with the dialog's button.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + SCAN_HOST + SQUAD
         + ["1|@geoscape", "1|@scanlength 10", "1|@time", "1|@grant", "1|@waitnobaton", "1|@waitholderscan 120",
-           "3|@time", "2|@time", "1|@waitbaton", "2|@time", "1|@scankey", "1|@waitscanning 60", "4|@time", "2|@time",
-           "1|@scankey", "2|@time"] + OPEN_MISSION
+           "3|@time", "2|@time", "1|@waitbaton", "2|@time", "1|@geotime 144", "2|@time"] + OPEN_MISSION
         + ["1|@time", "1|@squadshown", "1|@sendfp", "1|@waitnobaton", "2|@time", "2|@time", "2|@time", "1|@cancelwait",
            "1|@waitbaton", "2|@time", "2|@time", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
