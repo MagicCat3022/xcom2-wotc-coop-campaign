@@ -11,7 +11,7 @@
 //                    (BattleData.m_strMapCommand, as the MPLoadTacticalMap console command does)
 //           Handoff during the mission:
 //             partial history received -> "CoopHistoryAck" to the sender
-//             "CoopHistoryAck"(slot) -> ruleset.OnHistoryAck(slot); "CoopSwitchTurn"(slot, initiative, index, flags) -> ruleset.OnSwitchTurn
+//             "CoopHistoryAck"(slot) -> ruleset.OnHistoryAck(slot); "CoopSwitchTurn"(sender, slot, initiative, index, flags) -> ruleset.OnSwitchTurn
 //           3-4 players (guests connect only to the host): the host waits for the mission ack of every guest that has yet
 //           to load the map, forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
 //           after every guest acknowledged the forwarded frames (a guest outside the mission with
@@ -70,12 +70,12 @@ static function Send(string Command)
 }
 
 // "your turn" for the machine playing TargetSlot (every connection receives it).
-// It names the initiative (object id, turn-order index, interrupt flags) that machine begins.
+// It names the initiative (object id, turn-order index, interrupt flags) that machine begins, and the sender's slot.
 static function SendSwitchTurn(int TargetSlot, int InitiativeID, int Index, int Flags)
 {
 	local array<byte> Params;
 
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(TargetSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(TargetSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(InitiativeID, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Index, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Flags, Params);
@@ -925,7 +925,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopKismet")
 	{
-		class'CoopTacticalKismet'.static.Receive(RawParams);
+		ReceiveKismet(RawParams);
 	}
 	else if (Command == "CoopMissionEnd")
 	{
@@ -951,28 +951,57 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopSwitchTurn")
 	{
-		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		InitiativeID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		if (!class'CoopRole'.static.IsGuest() && Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-		{
-			// a guest handed over to another guest: forward the switch once every guest has the frames
-			if (default.RelayAckSlots.Length > 0)
-			{
-				default.PendingSwitchSlot = Slot;
-				default.PendingSwitchInitiative = InitiativeID;
-				default.PendingSwitchIndex = Index;
-				default.PendingSwitchFlags = Flags;
-			}
-			else
-			{
-				ForwardSwitch(Slot, InitiativeID, Index, Flags, "switch from a guest");
-			}
-			return;
-		}
-		Rules.OnSwitchTurn(Slot, InitiativeID, Index, Flags);
+		ReceiveSwitchTurn(RawParams, Rules);
 	}
+}
+
+// "CoopSwitchTurn"(sender, slot, initiative, index, flags). The host ignores the switch of a guest that is not live.
+// Rules is the tactical ruleset; none only in a script test.
+static function ReceiveSwitchTurn(array<byte> RawParams, CoopTacticalRuleset Rules)
+{
+	local int Sender, Slot, InitiativeID, Index, Flags;
+
+	Sender = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	InitiativeID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	if (!class'CoopRole'.static.IsGuest() && !class'CoopRole'.static.LiveGuest(Sender))
+	{
+		`log("host: CoopSwitchTurn of player" @ Sender @ "ignored: its connection is not live",, 'CoopHandoff');
+		return;
+	}
+	if (!class'CoopRole'.static.IsGuest() && Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+	{
+		// a guest handed over to another guest: forward the switch once every guest has the frames
+		if (default.RelayAckSlots.Length > 0)
+		{
+			default.PendingSwitchSlot = Slot;
+			default.PendingSwitchInitiative = InitiativeID;
+			default.PendingSwitchIndex = Index;
+			default.PendingSwitchFlags = Flags;
+		}
+		else
+		{
+			ForwardSwitch(Slot, InitiativeID, Index, Flags, "switch from a guest");
+		}
+		return;
+	}
+	Rules.OnSwitchTurn(Slot, InitiativeID, Index, Flags);
+}
+
+// "CoopKismet"(sender, total, offset, ints...). The host ignores the state of a guest that is not live.
+static function ReceiveKismet(array<byte> RawParams)
+{
+	local int Sender;
+
+	Sender = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	if (!class'CoopRole'.static.IsGuest() && !class'CoopRole'.static.LiveGuest(Sender))
+	{
+		`log("host: CoopKismet of player" @ Sender @ "ignored: its connection is not live",, 'CoopHandoff');
+		return;
+	}
+	class'CoopTacticalKismet'.static.Receive(RawParams);
 }
 
 // Guest: open the Avenger with the campaign history just received (what the test harness's @mirror does).

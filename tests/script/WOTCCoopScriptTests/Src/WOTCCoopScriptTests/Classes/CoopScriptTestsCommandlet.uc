@@ -236,6 +236,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_StaleWatchingIgnored')
 	Tests.Add(class'CoopTest_SharedStaleCommandsIgnored')
 	Tests.Add(class'CoopTest_SharedProgressFromClosedGuestIgnored')
+	Tests.Add(class'CoopTest_SwitchTurnFromClosedGuestIgnored')
+	Tests.Add(class'CoopTest_KismetFromClosedGuestIgnored')
 	Tests.Add(class'CoopTest_ScanStoppedToast')
 	Tests.Add(class'CoopTest_ScanStoppedPassedOn')
 	Tests.Add(class'CoopTest_PromptPausedScanStops')

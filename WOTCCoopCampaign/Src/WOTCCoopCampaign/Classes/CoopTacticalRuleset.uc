@@ -625,7 +625,7 @@ function OnDropWaitEnded(int Slot)
 	`log("player" @ Slot @ "is back: its turn starts again from the hand-over; switch sent again for initiative" @ HandedInitiativeID,, 'CoopHandoff');
 }
 
-// "CoopSwitchTurn"(slot, initiative, index, flags): only the machine playing that slot takes over and
+// "CoopSwitchTurn"(sender, slot, initiative, index, flags): only the machine playing that slot takes over and
 // begins that initiative; the others keep watching.
 function OnSwitchTurn(int TargetSlot, int InitiativeID, int Index, int Flags)
 {
