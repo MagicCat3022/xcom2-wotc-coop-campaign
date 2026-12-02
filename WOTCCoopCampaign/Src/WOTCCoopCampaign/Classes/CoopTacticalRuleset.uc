@@ -517,7 +517,7 @@ function QueuePendingScampers()
 	Trees = `BEHAVIORTREEMGR;
 	foreach CachedHistory.IterateByClassType(class'XComGameState_AIGroup', Group)
 	{
-		if (!Group.bPendingScamper)
+		if (!Group.bPendingScamper || class'CoopTactical'.static.PendingAtXComTurnBegin(Group))
 		{
 			continue;
 		}
@@ -928,7 +928,10 @@ simulated state TurnPhase_UnitActions
 			}
 		}
 		class'CoopListenerRepair'.static.RepairAll(bLeaseResume ? "taking the token" : "taking over");
-		QueuePendingScampers();
+		if (class'CoopTactical'.static.SharedTurns())
+		{
+			QueuePendingScampers();
+		}
 		if (bLeaseResume)
 		{
 			// shared turns: the initiative began on the host; the turn goes on from the last action
@@ -1335,7 +1338,10 @@ simulated state PerformingReplay
 		{
 			return;
 		}
-		DropQueuedBehaviorTrees();
+		if (class'CoopTactical'.static.SharedTurns())
+		{
+			DropQueuedBehaviorTrees();
+		}
 		// watch the frames the active machine sends (ResumeReplay already started playback after a handoff)
 		Replay = CoopReplay();
 		if (!bHandingOver && !Replay.IsInState('PlayingReplay'))

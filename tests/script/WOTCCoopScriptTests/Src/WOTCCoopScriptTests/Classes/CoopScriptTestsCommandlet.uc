@@ -169,6 +169,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedShowWaitOnProgress')
 	Tests.Add(class'CoopTest_SharedHungReportNoProgress')
 	Tests.Add(class'CoopTest_SharedStatusDuringShow')
+	Tests.Add(class'CoopTest_PendingScamperBeginFrame')
 	Tests.Add(class'CoopTest_SoldierClickToastOnce')
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')

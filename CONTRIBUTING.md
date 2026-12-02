@@ -148,9 +148,11 @@ Windows x64.
 each player a turn of their own ("Turns per player" above). `Shared` gives the players one XCOM
 turn together: each player acts with their own soldiers, one action at a time. `Shared` is
 experimental and off by default (README "Experimental: shared turns"). Everything below applies to
-`Shared` only. `PerPlayer` runs the code paths it ran before, with two intended changes: a watching
-machine skips the selections its replay makes while it shows frames (66e8c57, see 6), and a
-handed-over turn resumes at the initiative the switch names when its index gives another (d6e8a11).
+`Shared` only. `PerPlayer` runs the code paths it ran before, with four intended changes: a watching
+machine skips the selections its replay makes while it shows frames (66e8c57, see 6), a
+handed-over turn resumes at the initiative the switch names when its index gives another (d6e8a11),
+a unit an ability makes an XCom unit takes its user's owner (`CoopOwnership.InheritOwners`, see 9),
+and a guest's loading screen logs the turn mode the host sends (`mission loading: turn mode`).
 
 **1. The setting.** The host's `XComCoopCampaign.ini` decides; a guest's own value does not count.
 As the mission starts, the host writes the mode into the mission's history
@@ -213,7 +215,9 @@ before that point, on the acting machine.
   that keeps the squad's concealment, such as a Reaper's shot from Shadow, alerts its target's
   group, and the game queues the group's scamper until the concealment breaks; meanwhile the player
   acts. A machine drops that queue as it starts to watch, and the machine that takes the turn
-  queues the scamper of each group that has yet to scamper (`bPendingScamper`) again.
+  queues the scamper of each group that has yet to scamper (`bPendingScamper`) again, except a
+  group that was already pending at the XCom turn's begin frame: the round's end cleared its
+  scamper, as in a game without hand-overs.
 - A guest that holds the token sends its partial history to the host at that point, waits for the
   ack, sends its kismet state and `CoopTokenRelease`, and watches again (`TurnPhase_CoopLeaseReturn`).
 - The host relays those frames to the other guests as it relays a turn's frames in `PerPlayer` (a

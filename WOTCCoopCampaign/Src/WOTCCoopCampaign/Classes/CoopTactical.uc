@@ -43,6 +43,37 @@ static function bool SharedTurns()
 	return Coop != none && Coop.TurnMode == class'XComGameState_CoopCampaign'.const.TURNS_SHARED;
 }
 
+// Shared turns: the group was already waiting to scamper at the newest XCom turn's begin frame. The round's end
+// cleared that scamper from the behaviour tree queue (TurnPhase_UnitActions.EndPhase), and a game without hand-overs
+// never runs it, so the turn does not queue it again. A group that began waiting after that frame still has its scamper.
+static function bool PendingAtXComTurnBegin(XComGameState_AIGroup Group)
+{
+	local XComGameStateHistory History;
+	local XComGameStateContext_TacticalGameRule Context;
+	local XComGameState_Player Player;
+	local XComGameState_AIGroup Before;
+	local int i, StartIndex;
+
+	History = `XCOMHISTORY;
+	StartIndex = History.FindStartStateIndex();
+	for (i = History.GetNumGameStates() - 1; i > StartIndex; --i)
+	{
+		Context = XComGameStateContext_TacticalGameRule(History.GetGameStateFromHistory(i).GetContext());
+		if (Context == none || Context.GameRuleType != eGameRule_PlayerTurnBegin)
+		{
+			continue;
+		}
+		Player = XComGameState_Player(History.GetGameStateForObjectID(Context.PlayerRef.ObjectID,, i));
+		if (Player == none || Player.GetTeam() != eTeam_XCom)
+		{
+			continue;
+		}
+		Before = XComGameState_AIGroup(History.GetGameStateForObjectID(Group.ObjectID,, i));
+		return Before != none && Before.bPendingScamper;
+	}
+	return false;
+}
+
 // The player slot whose machine runs an initiative entry: an XCom group belongs to the owner of
 // its members, or to the host while that guest does not play (CoopRole.ControllerOf); players, alien and
 // other groups to the host. With shared turns the host runs every entry.
