@@ -210,3 +210,23 @@ def test_heartbeat_host_send_frozen(play):
         "A": ["heartbeat: told the partners: a history send"],
         "B": ["heartbeat: player 0: a history send", "heartbeat: player 0: a history send is over"],
     }, forbid={"B": ["heartbeat: no word from the host"]})
+
+
+def test_restart_mission(play):
+    # The host picks Restart Mission on the pause menu in its first turn. The mission is built again, and a mission
+    # built with a connection open has no aliens, so the host closes the server as for a launch
+    # (CoopLink.HostCloseForRestart): the guest gets the loading screen, rejoins at the host's first turn and plays
+    # its turn on the rebuilt mission.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@pausemenu", "1|@restartdialog", "1|@dialogok",
+                                      "1|@waitmapchange", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
+                                      "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmapchange", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
+                      "1|@sendfp", "1|@histinfo"],
+    }, timeout=1800))
+    result.check({
+        "A": ["host: Restart Mission: the server closes while the mission is built again",
+              "host: connection closed while the mission is built", "host: mission built, server reopened"],
+        "B": ["the host is building the mission; the connection closes until its first turn",
+              "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost="], "B": ["heartbeat: no word from the host"]})

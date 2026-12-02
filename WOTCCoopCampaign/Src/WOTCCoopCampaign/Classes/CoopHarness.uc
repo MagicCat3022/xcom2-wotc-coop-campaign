@@ -999,6 +999,19 @@ function RunHarnessCommand(string Cmd)
 	{
 		LoadScreenPick("");
 	}
+	else if (Cmd ~= "restartdialog")
+	{
+		// the pause menu's Restart Mission, as a click on its entry
+		if (UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')) != none)
+		{
+			UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).RestartMissionDialogue();
+			`log("restartdialog",, 'CoopHarness');
+		}
+		else
+		{
+			`log("restartdialog: no pause menu",, 'CoopHarness');
+		}
+	}
 	else if (Cmd ~= "loadscreenpicksaved")
 	{
 		// a click on the entry of the newest file this process saved (@save)

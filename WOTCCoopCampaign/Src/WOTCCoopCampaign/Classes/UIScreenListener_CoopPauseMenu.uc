@@ -10,6 +10,8 @@
 //           screen. The exit closes the connection 0.15 s after the answer (UIPauseMenu.ExitGameDialogueCallback),
 //           time for the word to leave; the quit ends the game in the same call, so the listener holds it for
 //           QUIT_DELAY.
+//           Restart Mission (the menu's question) closes the host's server first, as a mission launch does
+//           (CoopLink.HostCloseForRestart): a mission built with a connection open has no aliens.
 //           A load from the menu's Load screen (UILoadGame's "lost progress" question) keeps the connection: the
 //           host's game loads the save while its guests wait. The listener announces the load to them first
 //           (CoopHeartbeat) and holds it for QUIT_DELAY. A load that does not start (the player cancels the version
@@ -54,6 +56,10 @@ event OnLoseFocus(UIScreen Screen)
 	{
 		Box.m_arrData[Last].fnCallback = OnQuitAnswer;
 	}
+	else if (Box.m_arrData[Last].strTitle == Menu.m_sRestartConfirm_title || Box.m_arrData[Last].strTitle == Menu.m_sRestartLadderConfirm_title)
+	{
+		Box.m_arrData[Last].fnCallback = OnRestartAnswer;
+	}
 	else
 	{
 		LoadScreen = UILoadGame(Screen.Movie.Pres.ScreenStack.GetScreen(class'UILoadGame'));
@@ -93,6 +99,17 @@ function OnQuitAnswer(name Action)
 function QuitNow()
 {
 	UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).QuitGameDialogueCallback('eUIAction_Accept');
+}
+
+// Restart Mission rebuilds the mission: the host closes the server first, as for a launch (CoopLink.HostCloseForRestart).
+// The menu's own callback restores the narrative counters and restarts the level.
+function OnRestartAnswer(name Action)
+{
+	if (Action == 'eUIAction_Accept')
+	{
+		class'CoopLink'.static.HostCloseForRestart();
+	}
+	UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).RestartMissionDialgoueCallback(Action);
 }
 
 function OnLoadAnswer(name Action)

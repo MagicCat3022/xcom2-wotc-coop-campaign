@@ -143,7 +143,9 @@ Windows x64.
 - **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map.
 - **Mission start and end:** the connection closes while a map loads and reopens when
-  everyone is back (`CoopLink`).
+  everyone is back (`CoopLink`). The host's **Restart Mission** on the pause menu closes it
+  the same way: a mission built with a connection open has no aliens
+  (`CoopLink.HostCloseForRestart`).
 - **Saves:** host only, mid-mission and Ironman included (`CoopAutosaveMgr`,
   `CoopSaveGate`). In a mission the host autosaves at the start of every XCom turn. On the
   Avenger it also autosaves once a guest's changes have merged, at most once a minute

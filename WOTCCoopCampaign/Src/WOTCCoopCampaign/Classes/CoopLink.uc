@@ -176,6 +176,23 @@ static function HostClose()
 	`log("host: server closed to switch" @ (default.bHostSteam ? "from Steam sockets" : "from direct IP"),, 'CoopLink');
 }
 
+// Host (UIScreenListener_CoopPauseMenu.OnRestartAnswer): Restart Mission builds the mission again. A mission built with
+// a connection open is a multiplayer one (see the top of this file), so the server closes as for a launch and reopens
+// at the first turn.
+static function HostCloseForRestart()
+{
+	local XComGameState_BattleData BattleData;
+
+	if (class'CoopRole'.static.IsGuest())
+	{
+		return;    // HostCloseForMission would reset a guest's mission state
+	}
+	`log("host: Restart Mission: the server closes while the mission is built again",, 'CoopLink');
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	HostCloseForMission(class'X2DownloadableContentInfo_WOTCCoopCampaign'.static.MissionLabel(
+		XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(BattleData.m_iMissionID))));
+}
+
 // X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
 // travel follows.
 static function HostCloseForMission(optional string MissionName)
