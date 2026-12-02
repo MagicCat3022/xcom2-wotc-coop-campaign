@@ -113,7 +113,8 @@ Windows x64.
   itself once the host loads the latest save (`CoopLeaving`, `CoopMissionLoading`).
 - **Frozen games** (`CoopHeartbeat`, `CoopNarrativeMgr`): each game sends the others a beat
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
-  the drop wait starts about 30 s after the freeze. A guest whose host is silent for 25 s
+  the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
+  comes from a slot whose connection it closed. A guest whose host is silent for 25 s
   shows "The host left" and reconnects. A guest that wakes from a block it did not announce,
   with its last beat 23 s old or more, leaves the connection and rejoins. A game tells the
   others before it blocks: a story

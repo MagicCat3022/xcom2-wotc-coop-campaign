@@ -277,10 +277,17 @@ static function OnHere(array<byte> RawParams)
 
 	Token = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-	if (!IsGuest() && Token == default.RollToken && default.RollReplies.Find(Slot) == INDEX_NONE)
+	if (IsGuest() || Token != default.RollToken || default.RollReplies.Find(Slot) != INDEX_NONE)
 	{
-		default.RollReplies.AddItem(Slot);
+		return;
 	}
+	// the roll call goes out on a connection it closed too: an answer from that slot is a game this one no longer hears
+	if (default.ClosedSlots.Find(Slot) != INDEX_NONE)
+	{
+		`log("roll call" @ Token $ ": ignored player" @ Slot $ "'s answer: its connection closed",, 'CoopRole');
+		return;
+	}
+	default.RollReplies.AddItem(Slot);
 }
 
 // Host: a guest that said hello during a running roll call is there (it may have reconnected after the roll
