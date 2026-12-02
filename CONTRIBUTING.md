@@ -377,9 +377,10 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
   soldiers until the host gives it some. This also happens to a player whose old game
   still answers after a restart. An old game that hangs or crashed misses the roll call:
   the host closes its connection, and the restarted game gets its slot back. If the old
-  game said that it loads a map (`CoopHeartbeat`), the host waits for its load up to 300 s
-  from its start, and 5 s more: the restarted game can wait that long for its slot. If the
-  old game's connection closed, the host does not wait.
+  game said that it loads a map or plays a movie (`CoopHeartbeat`), it keeps its slot through
+  every roll call and holds no one up. Only a restarted game that claims its slot waits for
+  it, up to the phase's bound (300 s for a load) from its start, and 5 s more. If the old
+  game's connection closed, the host does not wait.
 - A resync reloads the Avenger on every guest, also on guests still in sync: the engine
   sends a history to every connection. An edit screen open on such a guest closes.
 - A player whose network drops or whose game freezes is noticed after about 30 s

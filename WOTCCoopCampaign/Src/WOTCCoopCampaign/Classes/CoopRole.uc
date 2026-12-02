@@ -356,7 +356,9 @@ static function bool GuestsReached(int Count)
 // load at the earliest. A game that crashed or hangs in a load keeps its loading flag, so the roll call waits at most
 // RollCallLoadSeconds from the load's start; the guest then counts as silent. A guest whose own connection closed
 // (ClosedSlots) gets no wait: it cannot answer. A guest whose game announced a movie, a load or a large apply
-// (CoopHeartbeat.Busy) cannot answer before its end either: the roll call waits for it up to that phase's bound.
+// (CoopHeartbeat.Busy) cannot answer before its end either, and keeps its slot: no one waits for it, and the heartbeat
+// judges it by its phase's bound (RollCallDone). Only a restarted game that claims its slot (CoopJoin.WaitWants) waits
+// for it, up to that bound.
 // The end is set RollCallSeconds ahead (RollCall, and each wait here), and the 1 s timer reads it seconds later, long
 // before Since would fold it (12 h).
 static function Tick()
@@ -375,6 +377,10 @@ static function Tick()
 		}
 		if (class'CoopHeartbeat'.static.Busy(Slot))
 		{
+			if (class'CoopJoin'.default.WaitWants.Find(Slot) == INDEX_NONE)
+			{
+				continue;
+			}
 			default.RollUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.RollCallSeconds;
 			return;
 		}
@@ -396,17 +402,26 @@ static function Tick()
 // The roll call's time is up. Hellos that waited for it get their slots after the gone guests left.
 static function RollCallDone()
 {
-	local array<int> Gone;
+	local array<int> Gone, Closed;
 	local int Slot;
 
 	default.RollToken = 0;
+	Closed = default.ClosedSlots;
 	default.ClosedSlots.Length = 0;
 	foreach default.ConnectedSlots(Slot)
 	{
-		if (default.RollReplies.Find(Slot) == INDEX_NONE)
+		if (default.RollReplies.Find(Slot) != INDEX_NONE)
 		{
-			Gone.AddItem(Slot);
+			continue;
 		}
+		if (Closed.Find(Slot) == INDEX_NONE && class'CoopHeartbeat'.static.Busy(Slot))
+		{
+			`log("roll call: player" @ Slot @ "did not answer and stays: no word for"
+				@ class'CoopHeartbeat'.static.Silence(class'CoopHeartbeat'.default.Slots.Find(Slot))
+				$ "; the heartbeat waits for it",, 'CoopRole');
+			continue;
+		}
+		Gone.AddItem(Slot);
 	}
 	foreach Gone(Slot)
 	{
