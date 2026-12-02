@@ -312,6 +312,39 @@ static function bool Covered()
 		&& class'CoopDropWait'.static.Since(default.CoverAt) <= Bound(default.CoverPhase);
 }
 
+// Guest: the host still counts this game as present, so what it sends now is applied by a host that hears this game.
+// A host that heard nothing from this game for SilenceSeconds closes its connection. The silence each game counts can
+// differ by a beat interval and a second (beats every BeatSeconds, whole-second clocks), so past
+// SilenceSeconds - BeatSeconds - 1 (22 s) of the host's own silence this game cannot tell. The host applies merges and
+// histories before the mod sees them, also on a connection it closed. True on the host.
+static function bool HostLive()
+{
+	local int i;
+	local bool bLive;
+
+	if (!OnGuest())
+	{
+		return true;
+	}
+	CheckOwnBlock();
+	if (class'CoopLink'.default.bReconnecting || class'CoopLink'.default.bTearDownPending)
+	{
+		bLive = false;
+	}
+	else
+	{
+		i = default.Slots.Find(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+		bLive = i == INDEX_NONE || Busy(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+			|| class'CoopDropWait'.static.Since(default.HeardAt[i]) <= default.SilenceSeconds - default.BeatSeconds - 1;
+	}
+	if (bLive == default.bSendHeld)
+	{
+		default.bSendHeld = !bLive;
+		`log(bLive ? "heartbeat: the host is heard again: sends go out" : "heartbeat: sends wait: the host may count this game as gone",, 'CoopHeartbeat');
+	}
+	return bLive;
+}
+
 // CoopLink.Tick, every second.
 static function Tick()
 {

@@ -116,7 +116,10 @@ Windows x64.
   the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
   comes from a slot whose connection it closed. A guest whose host is silent for 25 s
   shows "The host left" and reconnects. A guest that wakes from a block it did not announce,
-  with its last beat 23 s old or more, leaves the connection and rejoins. A game tells the
+  with its last beat 23 s old or more, leaves the connection and rejoins. A guest that has
+  not heard its host for 23 s or more sends no changes, baton grants or turn frames until it
+  hears the host again (`CoopHeartbeat.HostLive`): the host applies them before the mod sees
+  them, also on a connection it closed. A game tells the
   others before it blocks: a story
   movie, a guest's map load or its apply of a history of 10 MB or more, and the host's load of
   a save from the pause menu. The others wait for it up to 240 s for a movie, 300 s for a load

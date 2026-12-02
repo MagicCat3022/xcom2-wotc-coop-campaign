@@ -217,4 +217,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_HeartbeatWakeBeginNoCover')
 	Tests.Add(class'CoopTest_HeartbeatRejoinNoFalseWake')
 	Tests.Add(class'CoopTest_RollCallClosedAnswerIgnored')
+	Tests.Add(class'CoopTest_GuestBatchHeldWhileHostSilent')
+	Tests.Add(class'CoopTest_WokenGuestHoldsBatch')
+	Tests.Add(class'CoopTest_GuestGrantHeldWhileHostSilent')
+	Tests.Add(class'CoopTest_GuestTurnFramesHeldWhileHostSilent')
 }

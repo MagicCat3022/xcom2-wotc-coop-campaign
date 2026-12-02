@@ -39,6 +39,8 @@ var config bool bPassOnGrant;        // host: a guest's grant to another guest w
 var config int GrantTo;              // the receiver the grant waiting here names
 var config int HolderSlot;           // the player with control as this machine last learned it: taken, granted or passed on
 var config int GrantUnacked;         // the epoch of this machine's last grant its receiver has not acknowledged; 0 = none
+var config int TestBatchHoldSeconds; // test hook (@holdbatch): the next batch is held this long
+var config int BatchHeldUntil;       // wall clock (CoopDropWait.Clock) the held batch goes out; 0 = none
 var config string GrantFp;
 var config int GrantMaxID;
 var config float LastRemoteFrameTime;
@@ -339,6 +341,14 @@ static function GrantBaton(int ToSlot)
 		`log("baton grant waits for the held batch",, 'CoopCampaign');
 		return;
 	}
+	if (!class'CoopHeartbeat'.static.HostLive())
+	{
+		default.bGrantAfterFlush = true;
+		default.GrantAfterFlushTo = ToSlot;
+		RescheduleFlush();
+		`log("baton grant waits: the host may count this game as gone",, 'CoopCampaign');
+		return;
+	}
 	FlushBatch();
 	SetBaton(false);
 	default.bGrantRequested = false;
@@ -592,6 +602,28 @@ static function FlushBatch()
 	// just before its Avenger map load crashed it ("GettingNameData", squadshow 2026-11-19; the host was changing the
 	// squad as the guest joined). Hold the batch until the guest says its map is up (CoopRoster), at most 60 s.
 	if (class'CoopRoster'.static.HoldMerges())
+	{
+		RescheduleFlush();
+		return;
+	}
+	if (default.BatchObjects.Length > 0 && default.TestBatchHoldSeconds > 0)
+	{
+		default.BatchHeldUntil = Max(1, class'CoopDropWait'.static.Clock() + default.TestBatchHoldSeconds);
+		`log("test: holding the batch of" @ default.BatchObjects.Length @ "objects" @ default.TestBatchHoldSeconds @ "s (TestBatchHoldSeconds)",, 'CoopCampaign');
+		default.TestBatchHoldSeconds = 0;
+	}
+	if (default.BatchHeldUntil > 0)
+	{
+		if (default.BatchObjects.Length > 0 && class'CoopDropWait'.static.Since(default.BatchHeldUntil) < 0)
+		{
+			RescheduleFlush();
+			return;
+		}
+		default.BatchHeldUntil = 0;
+	}
+	// a guest whose host may count it as gone sends no batch (CoopHeartbeat.HostLive): the host applies a merge before
+	// the mod sees it, also one that comes on a connection the host closed
+	if (!class'CoopHeartbeat'.static.HostLive())
 	{
 		RescheduleFlush();
 		return;

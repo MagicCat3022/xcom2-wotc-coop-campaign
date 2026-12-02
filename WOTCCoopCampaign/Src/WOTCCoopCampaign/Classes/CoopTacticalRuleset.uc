@@ -53,6 +53,8 @@ var string RemoteTransferType;         // host: a guest's turn moved the mission
 var array<StateObjectReference> RemoteTransferCaptured;   // its kismet's soldier lists
 var array<StateObjectReference> RemoteTransferEvac;
 var bool bRemoteTransfer;              // host: that turn's frames are in; the replay stops for the transfer
+var string TransferType;              // guest: the type of the transfer its turn moved the mission on to (GuestTransfer)
+var array<byte> TransferParams;        // guest: that transfer's "CoopTransfer" parameters, sent with the turn's frames
 var int AwaitSlot;                     // host, TurnPhase_CoopAwait: the guest whose group's turn waits for it
 var bool bVisibilityStale;             // a history re-read came after the visibility frames were built (OnHistoryRead)
 var int StaleSinceMs;                  // when that re-read came (CoopFingerprintSteps.NowMs)
@@ -968,8 +970,11 @@ simulated state CoopGuestEndedMission
 {
 Begin:
 	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
-	class'CoopTacticalNet'.static.SendMissionEnd(LoseType, bPromptForRestart);
-	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	while (!class'CoopTacticalNet'.static.SendTurnFrames("CoopMissionEnd",
+		class'CoopTacticalNet'.static.MissionEndParams(LoseType, bPromptForRestart)))
+	{
+		sleep(0.5);
+	}
 	`log("mission ended on this machine's turn: frames sent to the host (" $ `XCOMNETMANAGER.OutGameData.Length
 		@ "pieces queued, loss type" @ LoseType $ ", restart prompt" @ bPromptForRestart $ ")",, 'CoopHandoff');
 	class'CoopHistoryPacer'.static.TakeOver();
@@ -989,17 +994,12 @@ function OnRemoteMissionEnd(UICombatLoseType InLoseType, bool bInPromptForRestar
 // the host's turn.
 function GuestTransfer(string MissionType, array<StateObjectReference> Captured, array<StateObjectReference> Evac)
 {
-	local array<byte> Params;
-
-	class'XComGameStateNetworkManager'.static.AddCommandParam_String(MissionType, Params);
-	AddRefsParam(Captured, Params);
-	AddRefsParam(Evac, Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopTransfer", Params);
+	TransferType = MissionType;
+	TransferParams.Length = 0;
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(MissionType, TransferParams);
+	AddRefsParam(Captured, TransferParams);
+	AddRefsParam(Evac, TransferParams);
 	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
-	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
-	`log("transfer to" @ MissionType @ "on this machine's turn: sent to the host with the turn's frames ("
-		$ `XCOMNETMANAGER.OutGameData.Length @ "pieces queued)",, 'CoopHandoff');
-	class'CoopHistoryPacer'.static.TakeOver();
 	GotoState('CoopGuestTransferred');
 }
 
@@ -1008,6 +1008,14 @@ function GuestTransfer(string MissionType, array<StateObjectReference> Captured,
 // end the turn and hand it over while the host builds the next map.
 simulated state CoopGuestTransferred
 {
+Begin:
+	while (!class'CoopTacticalNet'.static.SendTurnFrames("CoopTransfer", TransferParams))
+	{
+		sleep(0.5);
+	}
+	`log("transfer to" @ TransferType @ "on this machine's turn: sent to the host with the turn's frames ("
+		$ `XCOMNETMANAGER.OutGameData.Length @ "pieces queued)",, 'CoopHandoff');
+	class'CoopHistoryPacer'.static.TakeOver();
 }
 
 // Host: "CoopTransfer" from the guest whose turn it is; its frames follow.
@@ -1103,7 +1111,10 @@ Begin:
 	}
 	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
 	AcksNeeded = class'CoopRole'.static.IsHost() ? Max(1, class'CoopRole'.default.ConnectedSlots.Length) : 1;
-	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	while (!class'CoopTacticalNet'.static.SendTurnFrames(""))
+	{
+		sleep(0.5);
+	}
 	`log("handoff: partial history sent (" $ `XCOMNETMANAGER.OutGameData.Length @ "pieces queued, base"
 		@ `XCOMNETMANAGER.BaseHistoryData.Length @ "bytes), waiting for ack",, 'CoopHandoff');
 	class'CoopHistoryPacer'.static.TakeOver();
@@ -1185,7 +1196,10 @@ Begin:
 	if (CachedHistory.GetNumGameStates() != class'CoopSharedTurn'.default.FramesAtGrant)
 	{
 		AcksNeeded = 1;
-		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+		while (!class'CoopTacticalNet'.static.SendTurnFrames(""))
+		{
+			sleep(0.5);
+		}
 		`log("token return: frames up to" @ (CachedHistory.GetNumGameStates() - 1) @ "sent to the host, waiting for its ack",, 'CoopHandoff');
 		class'CoopHistoryPacer'.static.TakeOver();
 		while (AcksNeeded > 0)

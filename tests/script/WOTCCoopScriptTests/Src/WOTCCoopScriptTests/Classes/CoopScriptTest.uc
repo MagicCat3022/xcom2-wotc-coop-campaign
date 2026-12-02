@@ -167,6 +167,13 @@ static function BatonPlayers(int Me, optional array<int> Connected)
 	class'CoopLink'.default.GuestHost = "";
 	class'CoopRole'.default.LocalSlotOverride = Me;
 	class'CoopRole'.default.ConnectedSlots = Connected;
+	class'CoopRole'.default.AssignedSlot = 0;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
+	class'CoopLink'.default.bReconnecting = false;
+	class'CoopLink'.default.bTearDownPending = false;
+	HeartbeatIdle();    // no host heard: a guest's sends go out (CoopHeartbeat.HostLive)
+	class'CoopSession'.default.TestBatchHoldSeconds = 0;
+	class'CoopSession'.default.BatchHeldUntil = 0;
 	class'CoopRoster'.default.HoldSince = 0;
 	class'CoopRoster'.default.Toasts.Length = 0;
 	class'CoopTacticalNet'.default.CampaignAckSlots.Length = 0;

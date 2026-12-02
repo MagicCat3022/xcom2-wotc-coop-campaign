@@ -10,7 +10,7 @@ import re
 
 from coopkit.runner import Scenario, freeze_times, wall_time
 from tests.test_mission import LAUNCH, SQUAD
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import BATON_RULES, GUEST, HOST
 
 # the host's line once a guest's drop wait starts in a mission, and a guest's line once it counts its host as gone
 DROP_WAIT = "guest slot 1 disconnected; its soldiers wait for it in the mission"
@@ -112,3 +112,22 @@ def test_heartbeat_slow_load(play):
     }, forbid={"A": ["heartbeat: no word from player 1", "guest slot 1 disconnected"]},
         also=[] if any(s > 25 for s in silences) else
         [f"A: no silence of the guest longer than 25 s (beats again after {silences} s)"])
+
+
+def test_heartbeat_stale_merge(play):
+    # The guest takes the baton, gives the campaign an engineer and holds the batch for 10 s (@holdbatch). Its game
+    # freezes for 31 s as the hold starts, so the host closes its connection after 25 s. The woken guest leaves the
+    # connection and keeps its batch (CoopHeartbeat.CheckOwnBlock, HostLive); the batch is cleared when the connection
+    # closes. The host never receives the merge. The host closes the campaign's opening alerts first: an open edit
+    # screen holds the baton back (test_avenger_autosave).
+    result = play(Scenario({
+        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
+                                   "2|@screens", "1|@waitprompt", "1|@batonanswer yes", "1|@waitloaded 2",
+                                   "1|@sendfp", "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["50|@time", "1|@ask", "1|@waitbaton", "1|@holdbatch 10", "1|GiveEngineer",
+                                    "1|@waitloading the host left", "1|@waitfp 600", "1|@histinfo"],
+    }, freezes=[("B", "B", "test: holding the batch of", 31)], timeout=1200))
+    result.check({
+        "A": ["heartbeat: no word from player 1 for"],
+        "B": [WOKE_DROP, "guest: reconnected, given player 1"],
+    }, forbid={"A": ["received merge state"]})

@@ -78,15 +78,32 @@ static function SendSwitchTurn(int TargetSlot, int InitiativeID, int Index, int 
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSwitchTurn", Params);
 }
 
+// A machine's turn frames go out (a partial history), after Command if one is given. A guest whose host may count it
+// as gone sends nothing and gets false (CoopHeartbeat.HostLive): its caller waits and tries again. The caller logs and
+// hands the queue to the pacer (CoopHistoryPacer.TakeOver).
+static function bool SendTurnFrames(string Command, optional array<byte> Params)
+{
+	if (!class'CoopHeartbeat'.static.HostLive())
+	{
+		return false;
+	}
+	if (Command != "")
+	{
+		`XCOMNETMANAGER.SendRemoteCommand(Command, Params);
+	}
+	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	return true;
+}
+
 // Guest, the mission ended on its turn: the loss type of the end (X2TacticalGameRuleset.EndBattle sets it on the
 // machine that ends the battle), ahead of the frames.
-static function SendMissionEnd(UICombatLoseType LoseType, bool bPromptForRestart)
+static function array<byte> MissionEndParams(UICombatLoseType LoseType, bool bPromptForRestart)
 {
 	local array<byte> Params;
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(LoseType, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bPromptForRestart ? 1 : 0, Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopMissionEnd", Params);
+	return Params;
 }
 
 // CoopLink.Tick, host: forward the frames a guest sent to every guest.

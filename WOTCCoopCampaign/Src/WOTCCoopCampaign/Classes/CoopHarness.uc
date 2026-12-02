@@ -754,6 +754,13 @@ function RunHarnessCommand(string Cmd)
 		class'CoopTacticalNet'.default.TestAckHoldSeconds = int(Mid(Cmd, 8));
 		`log("holdack" @ class'CoopTacticalNet'.default.TestAckHoldSeconds,, 'CoopHarness');
 	}
+	else if (Left(Cmd, 10) ~= "holdbatch ")
+	{
+		// "@holdbatch 10": the next batch of this guest's changes waits 10 s before it goes out
+		// (CoopSession.TestBatchHoldSeconds)
+		class'CoopSession'.default.TestBatchHoldSeconds = int(Mid(Cmd, 10));
+		`log("holdbatch" @ class'CoopSession'.default.TestBatchHoldSeconds,, 'CoopHarness');
+	}
 	else if (Cmd ~= "missingmap")
 	{
 		// the next mission this guest loads as a watcher names a map the game does not have
