@@ -51,6 +51,14 @@ function bool Run(string Cmd)
 	{
 		LogTags();
 	}
+	else if (Left(Cmd, 10) ~= "pastkills ")
+	{
+		// "@pastkills SPEC N" (strategy): SPEC's soldier gets N kills on its record from before the mission, as the
+		// game's sim combat gives them (XComGameState_Unit.SimGetKill), of units no history holds; the kill score for
+		// promotions (KillCount) stays
+		Args = SplitString(Mid(Cmd, 10), " ", true);
+		AddPastKills(Args[0], Args.Length > 1 ? int(Args[1]) : 1);
+	}
 	else if (Cmd ~= "missions")
 	{
 		LogMissions();
@@ -525,6 +533,29 @@ function TagBarracks(int Slot)
 	`log("tagbarracks owner=" $ Slot @ "count=" $ Count,, 'CoopExp');
 }
 
+function AddPastKills(string Spec, int Kills)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+	local StateObjectReference Gone;
+	local int i;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("pastkills: no unit" @ Spec,, 'CoopExp');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop experiment: past kills");
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	for (i = 0; i < Kills; i++)
+	{
+		Unit.SimGetKill(Gone);
+	}
+	`GAMERULES.SubmitGameState(NewGameState);
+	`log("pastkills unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "kills=" $ Unit.GetNumKills(),, 'CoopExp');
+}
+
 // "@tagowners 0 0 1 2": owner of each squad soldier in order (3-4 player tests).
 function TagOwners(string Args)
 {
@@ -978,8 +1009,9 @@ function PollMissionStart()
 }
 
 // Mission summary -> drop-ship -> after action -> loot -> research unlocked / rewards recap, and alerts on the
-// way, one stage per call.
-function AfterAction()
+// way, one stage per call. bStopThere: returns true once the after-action report takes input, which it leaves open
+// after it logs the report's soldiers (LogAfterAction).
+function bool AfterAction(optional bool bStopThere)
 {
 	local UIScreen Screen;
 
@@ -992,7 +1024,7 @@ function AfterAction()
 	}
 	if (Screen == none)
 	{
-		return;
+		return false;
 	}
 	if (Screen.Class.Name != LastAfterActionScreen)
 	{
@@ -1016,6 +1048,11 @@ function AfterAction()
 		// XGBase.SetAvengerCapVisibility) visible, so the Avenger shows no room interiors.
 		if (UIAfterAction(Screen).bRecievedShowHUDRemoteEvent || UIAfterAction(Screen).bForceHelpActivate)
 		{
+			if (bStopThere)
+			{
+				LogAfterAction(UIAfterAction(Screen));
+				return true;
+			}
 			UIAfterAction(Screen).OnContinue();
 		}
 	}
@@ -1049,6 +1086,46 @@ function AfterAction()
 		// "press a key to continue" (what UIDropShipHUD does on a key press)
 		WorldInfo.bContinueToSeamlessTravelDestination = true;
 		`log("afteraction: continue from the mission-end drop-ship",, 'CoopExp');
+	}
+	return false;
+}
+
+// One line per soldier of the after-action report, with what its list item shows (UIAfterAction_ListItem.UpdateData):
+// the status, the days to heal, the promote mark, career kills and missions. tests/test_debrief.py compares the
+// guests' mission summaries (CoopDebrief) with them.
+static function LogAfterAction(UIAfterAction Screen)
+{
+	local UIAfterAction_ListItem Item;
+	local XComGameState_Unit Unit;
+	local string Status;
+	local int i, Hours, Days;
+
+	for (i = 0; i < Screen.m_kSlotList.ItemCount; i++)
+	{
+		Item = UIAfterAction_ListItem(Screen.m_kSlotList.GetItem(i));
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Item.UnitReference.ObjectID));
+		Hours = 0;
+		Days = 0;
+		if (Unit.bCaptured)
+		{
+			Status = Item.m_strMIA;
+		}
+		else if (!Unit.IsAlive())
+		{
+			Status = Item.m_strKIA;
+		}
+		else if (Unit.IsInjured() || Unit.GetStatus() == eStatus_Healing)
+		{
+			Status = Caps(Unit.GetWoundStatus(Hours, true));
+			Days = Hours <= 0 ? 0 : Hours / 24 + (Hours % 24 > 0 ? 1 : 0);
+		}
+		else
+		{
+			Status = Item.m_strActive;
+		}
+		`log("afteraction soldier: unit=" $ Unit.ObjectID $ "; name=" $ Unit.GetName(eNameType_RankFull) $ "; status=" $ Status
+			$ "; days=" $ Days $ "; promote=" $ class'CoopHarness'.static.BoolStr(Item.m_bCanPromote) $ "; kills="
+			$ Unit.GetNumKills() $ "; missions=" $ Unit.GetNumMissions(),, 'CoopExp');
 	}
 }
 

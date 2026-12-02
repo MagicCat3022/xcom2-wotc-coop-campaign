@@ -7,9 +7,9 @@ the session: the guest goes to the main menu and a dialog says so. A guest's exi
 in a mission the host plays its soldiers at once. A crash or a lost network sends nothing, and the waits for a dropped
 player stay (tests/test_restart.py).
 
-A guest never sees the host's mission summary or after-action report: the host sends the result and the news on each
-guest's soldiers with the return (CoopMissionReport), and the guest's return screen shows them. A launch or a return
-that has taken 2 minutes offers Stop waiting.
+A guest never sees the host's mission summary or after-action report: the host sends the result with the return
+(CoopMissionReport), the guest's return screen names it, and the guest's own mission summary opens on the Avenger
+(CoopDebrief). A launch or a return that has taken 2 minutes offers Stop waiting.
 
 Each @shot has a label: a run writes it as <run folder>\\guide\\<label>.png (tests/test_guide.py's Shots), and each
 shot names the co-op texts it must draw.
@@ -24,7 +24,6 @@ from tests.test_mission import LAUNCH, SQUAD
 from tests.test_strategy import GUEST, HOST
 
 MISSION = drawn("CoopLoadingMission", "CoopLoadingScreen", "")
-REPORT = drawn("CoopLoadingReport", "CoopLoadingScreen", "")
 HINT = drawn("CoopLoadingHint", "CoopLoadingScreen", "")
 DIALOG_TEXT = drawn("DialogText", "UIDialogueBox", "")
 
@@ -131,31 +130,25 @@ def test_return_stop_waiting(play):
 
 
 def test_return_report_failed(play):
-    # The host's mission goes wrong for the guest's soldiers: its faction soldier (the newest) gets the kills for the
-    # next rank and loses health (@addkills, @damage), its rookie takes a lethal hit, and the host loses the mission
-    # (EndBattle false). The faction soldier still carries bRankedUp from its promotion at the campaign's start (the
-    # game clears it after the report), so the report must not ask the game's CanRankUpSoldier. A lethal hit can leave
-    # the rookie bleeding out (1 HP): on a lost mission that soldier dies on the way back, and the report says "killed"
-    # either way. The guest shows neither the mission summary nor the after-action report: its return screen names the
-    # result and lists the news on its soldiers (@shot), and the guest enters the Avenger as after any mission
-    # (@screens, @shot).
+    # The host's mission goes wrong for the guest's soldiers: its faction soldier (the newest) loses health, its rookie
+    # takes a lethal hit, and the host loses the mission (EndBattle false). The guest shows neither the game's mission
+    # summary nor its after-action report. Its return screen names the result (@shot), and on the Avenger it shows the
+    # co-op mission summary with "Mission failed" (@shot).
     shot = Shots()
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@addkills newest:owner:1 10", "2|@damage newest:owner:1 2",
-           "2|@damage owner:1 99", "2|EndBattle false", "1|@waitpostmission", "1|@waitloaded 3", "1|@sendfp",
-           "1|@histinfo"],
+        + ["1|@waitmyturn", "1|@waitloaded 2", "2|@damage newest:owner:1 2", "2|@damage owner:1 99",
+           "2|EndBattle false", "1|@waitpostmission", "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@passturns",
                       shot("B", "return-failed", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",
-                                                           MISSION + "Mission failed", REPORT + r".*: killed",
-                                                           REPORT + r".*: promoted to \w+, wounded")),
-                      "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo", "2|@screens",
-                      shot("B", "avenger-after-failed", 1)],
+                                                           MISSION + "Mission failed")),
+                      "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "1|@waitfp 600", "1|@histinfo",
+                      "2|@screens",
+                      shot("B", "avenger-after-failed", 1,
+                           shows=(drawn("CoopDebriefMission", "CoopDebriefScreen", r"\S.*: Mission failed"),))],
     }, normal_graphics=True, timeout=1500))
     seen = [screen for screen in ("UIMissionSummary", "UIAfterAction") if screen in result.logs["B"]]
-    result.check({
-        "A": ["mission report: player 1:"],
-        "B": ["mission report: result Mission failed with 2 line(s) on this player's soldiers"],
-    }, match={"A": [r"addkills unit=\d+ owner=1 kills=\d+ rankedup=true rankup=true",
-                    r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false", r"damage unit=\d+ owner=1 hp=[01] dead=\w+"]},
-        also=shot.save(result) + shot.problems(result) + [f"B: the guest's log names {screen}" for screen in seen])
+    result.check({"B": ["mission report: result Mission failed", "debrief: summary up with 4 soldiers"]},
+                 match={"A": [r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false",
+                              r"damage unit=\d+ owner=1 hp=[01] dead=\w+"]},
+                 also=shot.save(result) + shot.problems(result) + [f"B: the guest's log names {screen}" for screen in seen])
