@@ -51,6 +51,13 @@ function bool Run(string Cmd)
 	{
 		LogTags();
 	}
+	else if (Cmd ~= "fullxp")
+	{
+		// "@fullxp": the game's full XP system on (X2ExperienceConfig.bUseFullXpSystem, a const config value: the
+		// console's set command writes it), as a mod that turns it on does; "fullxp=true" when it took
+		GetALocalPlayerController().ConsoleCommand("set X2ExperienceConfig bUseFullXpSystem true");
+		`log("fullxp=" $ class'CoopHarness'.static.BoolStr(class'X2ExperienceConfig'.default.bUseFullXpSystem),, 'CoopExp');
+	}
 	else if (Cmd ~= "missions")
 	{
 		LogMissions();
@@ -978,8 +985,9 @@ function PollMissionStart()
 }
 
 // Mission summary -> drop-ship -> after action -> loot -> research unlocked / rewards recap, and alerts on the
-// way, one stage per call.
-function AfterAction()
+// way, one stage per call. bStopThere: returns true once the after-action report takes input, which it leaves open
+// after it logs the report's soldiers (LogAfterAction).
+function bool AfterAction(optional bool bStopThere)
 {
 	local UIScreen Screen;
 
@@ -992,7 +1000,7 @@ function AfterAction()
 	}
 	if (Screen == none)
 	{
-		return;
+		return false;
 	}
 	if (Screen.Class.Name != LastAfterActionScreen)
 	{
@@ -1016,6 +1024,11 @@ function AfterAction()
 		// XGBase.SetAvengerCapVisibility) visible, so the Avenger shows no room interiors.
 		if (UIAfterAction(Screen).bRecievedShowHUDRemoteEvent || UIAfterAction(Screen).bForceHelpActivate)
 		{
+			if (bStopThere)
+			{
+				LogAfterAction(UIAfterAction(Screen));
+				return true;
+			}
 			UIAfterAction(Screen).OnContinue();
 		}
 	}
@@ -1049,6 +1062,46 @@ function AfterAction()
 		// "press a key to continue" (what UIDropShipHUD does on a key press)
 		WorldInfo.bContinueToSeamlessTravelDestination = true;
 		`log("afteraction: continue from the mission-end drop-ship",, 'CoopExp');
+	}
+	return false;
+}
+
+// One line per soldier of the after-action report, with what its list item shows (UIAfterAction_ListItem.UpdateData):
+// the status, the days to heal, the promote mark, career kills and missions. tests/test_debrief.py compares the
+// guests' mission summaries (CoopDebrief) with them.
+static function LogAfterAction(UIAfterAction Screen)
+{
+	local UIAfterAction_ListItem Item;
+	local XComGameState_Unit Unit;
+	local string Status;
+	local int i, Hours, Days;
+
+	for (i = 0; i < Screen.m_kSlotList.ItemCount; i++)
+	{
+		Item = UIAfterAction_ListItem(Screen.m_kSlotList.GetItem(i));
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Item.UnitReference.ObjectID));
+		Hours = 0;
+		Days = 0;
+		if (Unit.bCaptured)
+		{
+			Status = Item.m_strMIA;
+		}
+		else if (!Unit.IsAlive())
+		{
+			Status = Item.m_strKIA;
+		}
+		else if (Unit.IsInjured() || Unit.GetStatus() == eStatus_Healing)
+		{
+			Status = Caps(Unit.GetWoundStatus(Hours, true));
+			Days = Hours <= 0 ? 0 : Hours / 24 + (Hours % 24 > 0 ? 1 : 0);
+		}
+		else
+		{
+			Status = Item.m_strActive;
+		}
+		`log("afteraction soldier: unit=" $ Unit.ObjectID $ "; name=" $ Unit.GetName(eNameType_RankFull) $ "; status=" $ Status
+			$ "; days=" $ Days $ "; promote=" $ class'CoopHarness'.static.BoolStr(Item.m_bCanPromote) $ "; kills="
+			$ Unit.GetNumKills() $ "; missions=" $ Unit.GetNumMissions(),, 'CoopExp');
 	}
 }
 
