@@ -12,6 +12,7 @@ var config int JoinCount;      // PlayerJoined events so far (a rejoin is the se
 var config int ClosedCount;    // ConnectionClosed events so far
 var config int LoadedCount;    // host: "CoopLoaded" commands so far (a guest finished loading a map)
 var config string PartnerFp;  // fingerprint from the partner's last @sendfp, until a @waitfp matches it
+var config int SignalCount;   // "CoopTestSignal" commands not yet taken by a @waitsignal
 var config int MarkCount;     // "CoopHistoryMark" commands so far (one per history batch the host released)
 var config string BlockMovie;  // @blockonaccept: the movie the next accepted connection's next frame blocks the game for
 
@@ -113,6 +114,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		default.PartnerFp = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 		`log("partner fp=" $ default.PartnerFp,, 'CoopHarness');
+	}
+	if (Command == "CoopTestSignal")
+	{
+		default.SignalCount++;
+		`log("partner signal",, 'CoopHarness');
 	}
 	if (Command == "CoopPing")
 	{

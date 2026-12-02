@@ -112,7 +112,7 @@ static function string IntList(array<int> Values)
 	return Out;
 }
 
-static function array<int> Ints(int A, optional int B = -999, optional int C = -999)
+static function array<int> Ints(int A, optional int B = -999, optional int C = -999, optional int D = -999, optional int E = -999)
 {
 	local array<int> Values;
 
@@ -124,6 +124,14 @@ static function array<int> Ints(int A, optional int B = -999, optional int C = -
 	if (C != -999)
 	{
 		Values.AddItem(C);
+	}
+	if (D != -999)
+	{
+		Values.AddItem(D);
+	}
+	if (E != -999)
+	{
+		Values.AddItem(E);
 	}
 	return Values;
 }

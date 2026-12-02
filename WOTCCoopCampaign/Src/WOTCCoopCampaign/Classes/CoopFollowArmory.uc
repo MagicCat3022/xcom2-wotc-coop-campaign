@@ -406,6 +406,10 @@ static function bool Drive(string Cmd)
 	{
 		Failure = DriveSelect(Top, int(Parts[1]));
 	}
+	else if (Parts[0] ~= "ftab" && Parts.Length > 1 && Parts[1] ~= "utility" && UIArmory_Loadout(Top) != none)
+	{
+		Failure = DriveTab(Top, UtilityRow(UIArmory_Loadout(Top)));
+	}
 	else if (Parts[0] ~= "ftab" && Parts.Length > 1 && Top != none && Handles(Top.Class.Name))
 	{
 		Failure = DriveTab(Top, int(Parts[1]));
@@ -826,6 +830,28 @@ static function string DriveSelect(UIScreen Top, int N)
 	// the screen's own cycle, as its next and previous soldier buttons call it
 	UIArmory(Top).CycleToSoldier(Soldiers[N].GetReference());
 	return "";
+}
+
+// "ftab utility": the loadout's first utility slot, wherever the soldier's rank puts it (a rookie has no secondary
+// weapon slot); -1 when it has none
+static function int UtilityRow(UIArmory_Loadout Loadout)
+{
+	local UIArmory_LoadoutItem Item;
+	local int i;
+
+	if (Loadout.ActiveList == Loadout.LockerList)
+	{
+		Loadout.OnCancel();
+	}
+	for (i = 0; i < Loadout.EquippedList.ItemCount; i++)
+	{
+		Item = UIArmory_LoadoutItem(Loadout.EquippedList.GetItem(i));
+		if (Item != none && Item.EquipmentSlot == eInvSlot_Utility)
+		{
+			return i;
+		}
+	}
+	return -1;
 }
 
 // "ftab n" on the holder's top screen

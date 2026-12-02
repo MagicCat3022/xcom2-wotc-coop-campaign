@@ -47,6 +47,9 @@ static function bool Run(string Cmd)
 	}
 	if (Parts[0] ~= "fopen" || Parts[0] ~= "fselect" || Parts[0] ~= "ftab" || Parts[0] ~= "fequip")
 	{
+		// the lab starts the game without -noRedScreens, and the stack keeps a script-warning screen above every
+		// screen pushed after it: the step is for the player's screen under it
+		class'CoopContentTests'.static.CloseRedScreens();
 		if (!class'CoopFollowScreens'.static.Drive(Cmd))
 		{
 			`log("fdrive:" @ Cmd @ "failed: no screen family takes it",, 'CoopFollow');
