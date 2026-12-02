@@ -96,7 +96,7 @@ and the game tells you whose it is.
 While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
 line for each action:
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Tariq Hicks, and that soldier's flag reads SELECTED BY BOB">
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Rosana Vázquez, and that soldier's flag reads SELECTED BY BOB">
 
 **Talk without voice chat.** Press **H** (or click **Chat (H)**) to type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
@@ -106,7 +106,7 @@ when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. April Anderson, and Ann's cursor">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Roberto López, and that soldier's flag reads SELECTED BY ANN">
 
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.
