@@ -99,7 +99,8 @@ def test_relay_bystanderdrops(play):
 # the Armory's Owner button on soldier 4 (outside the squad of three), three clicks from nobody: host, player 2, player 3
 OWNER_CLICKS = ["1|@armory 4", "2|@clickui CoopOwnerButton", "1|@clickui CoopOwnerButton",
                 "1|@clickui CoopOwnerButton", "1|@closescreen UIArmory_MainMenu", "1|@hud"]
-# Squad Select's Player button on the first squad slot, three clicks from the host: player 2, player 3, the host again
+# Squad Select's Player button on Slot 1, the leftmost soldier: squad index 1 of four (UISquadSelect.SlotListOrder 1, 0,
+# 2, 3). Three clicks from the host: player 2, player 3, the host again.
 SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@clickui CoopAssignOwner", "1|@clickui CoopAssignOwner",
                      "1|@clickui CoopAssignOwner", "1|@closescreen UISquadSelect", "1|@hud"]
 JOINED = re.compile(r"partner joined: player slot (\d) \(wanted (\d)\)")
@@ -110,12 +111,13 @@ PING_SOUND = "sound=TacticalUI_Waypoint playing="
 
 def test_threeplayers(play):
     # A campaign hosted the way players host one: Host co-op, two guests join (player 2 first), and nobody sets the
-    # number of players. The host gives soldier 4 to player 3 on the Armory's Owner button and the first squad slot to
-    # player 3 on Squad Select's Player button. One mission: the host's group, player 2's, then player 3's, who ends
-    # the mission in its turn; everyone goes back to the Avenger. The host closes its server for the mission build and
-    # the return, and each guest asks for its own slot when it comes back. B tries to reconnect every 45 s and C every
-    # 3 s, so C says hello first after a reopen. Player 2 pings one of its soldiers in its turn: the host forwards the
-    # ping to both guests, and each guest plays the ping's sound once (the sender ignores its own ping coming back).
+    # number of players. The host gives soldier 4 to player 3 on the Armory's Owner button and Squad Select's Slot 1,
+    # its leftmost soldier, to player 3 on the Player button. One mission: the host's group, player 2's, then player
+    # 3's, who ends the mission in its turn; everyone goes back to the Avenger. The host closes its server for the
+    # mission build and the return, and each guest asks for its own slot when it comes back. B tries to reconnect every
+    # 45 s and C every 3 s, so C says hello first after a reopen. Player 2 pings one of its soldiers in its turn: the
+    # host forwards the ping to both guests, and each guest plays the ping's sound once (the sender ignores its own
+    # ping coming back).
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
               "1|@hud"] + OWNER_CLICKS
@@ -136,7 +138,7 @@ def test_threeplayers(play):
     result.check({
         "B": ["guest: reconnected, given player 1"],
         "C": ["guest: reconnected, given player 2", "mission ended on this machine's turn: frames sent to the host"],
-    }, match={"A": [r"soldier \d+ -> player 2", r"squad slot 0 -> player 2 coop id=\d+ players=3 ",
+    }, match={"A": [r"soldier \d+ -> player 2", r"squad slot 1 -> player 2 coop id=\d+ players=3 ",
                     r"host: guests back \[\d,\d\] of \[1,2\] : sending the mission"],
               "C": [r"ownerof 4 id=\d+ owner=2"]},
        also=[f"{key}: {line!r} {count} times, not 2 (the mission build and the return)"

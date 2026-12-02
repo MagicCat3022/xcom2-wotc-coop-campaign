@@ -393,7 +393,7 @@ static function string Subtitle()
 	{
 		return default.MissionName $ (default.bSharedTurns ? " - shared turns (experimental)" : "");
 	}
-	return default.bReturn ? class'CoopMissionReport'.static.ResultText() : "Mission";
+	return default.bReturn ? class'CoopMissionReport'.static.ResultText(class'CoopMissionReport'.default.Result) : "Mission";
 }
 
 // The line at the bottom: what happens next without the player, or after a failed trip to the mission map what the
