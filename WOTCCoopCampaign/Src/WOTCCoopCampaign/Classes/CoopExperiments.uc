@@ -58,6 +58,14 @@ function bool Run(string Cmd)
 		GetALocalPlayerController().ConsoleCommand("set X2ExperienceConfig bUseFullXpSystem true");
 		`log("fullxp=" $ class'CoopHarness'.static.BoolStr(class'X2ExperienceConfig'.default.bUseFullXpSystem),, 'CoopExp');
 	}
+	else if (Left(Cmd, 10) ~= "pastkills ")
+	{
+		// "@pastkills SPEC N" (strategy): SPEC's soldier gets N kills on its record from before the mission, as the
+		// game's sim combat gives them (XComGameState_Unit.SimGetKill), of units no history holds; the kill score for
+		// promotions (KillCount) stays
+		Args = SplitString(Mid(Cmd, 10), " ", true);
+		AddPastKills(Args[0], Args.Length > 1 ? int(Args[1]) : 1);
+	}
 	else if (Cmd ~= "missions")
 	{
 		LogMissions();
@@ -530,6 +538,29 @@ function TagBarracks(int Slot)
 	}
 	`GAMERULES.SubmitGameState(NewGameState);
 	`log("tagbarracks owner=" $ Slot @ "count=" $ Count,, 'CoopExp');
+}
+
+function AddPastKills(string Spec, int Kills)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+	local StateObjectReference Gone;
+	local int i;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("pastkills: no unit" @ Spec,, 'CoopExp');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop experiment: past kills");
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	for (i = 0; i < Kills; i++)
+	{
+		Unit.SimGetKill(Gone);
+	}
+	`GAMERULES.SubmitGameState(NewGameState);
+	`log("pastkills unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "kills=" $ Unit.GetNumKills(),, 'CoopExp');
 }
 
 // "@tagowners 0 0 1 2": owner of each squad soldier in order (3-4 player tests).

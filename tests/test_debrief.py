@@ -4,8 +4,9 @@ The host's game runs the mission summary and the after-action report alone. Back
 lists the whole squad from the host's campaign: each soldier's player, status with the days to heal, promotion,
 career kills, missions and kills in the mission. Its lines must read as the host's after-action report: the host stops
 there (@waitpostmission UIAfterAction), which logs one "afteraction soldier:" line per soldier, and each guest logs one
-"debrief soldier:" line per soldier. Until the host's post-mission screens end, the summary, and the status line once
-the guest closes it, say that the guest waits for the host.
+"debrief soldier:" line per soldier. The kills in the mission are the host's count, which it sends with the result at
+the mission's end ("mission report: sending the kills in mission"). Until the host's post-mission screens end, the
+summary, and the status line once the guest closes it, say that the guest waits for the host.
 
 Each @shot has a label: a run writes it as <run folder>\\guide\\<label>.png (tests/test_guide.py's Shots).
 """
@@ -18,7 +19,9 @@ from tests.test_strategy import GUEST, HOST
 
 AFTER_ACTION = re.compile(r"CoopExp: afteraction soldier: (.*)")
 DEBRIEF = re.compile(r"CoopDebrief: debrief soldier: (.*)")
-FRAMES = re.compile(r"CoopDebrief: debrief: the mission from frame (-?\d+) to the strategy start at frame (\d+)")
+SENT = re.compile(r"CoopReport: mission report: sending the kills in mission \d+: (.*)")
+PAST = re.compile(r"CoopExp: pastkills unit=(\d+) owner=1 kills=(\d+)")
+PAST_KILLS = 2   # the guest's first soldier's kills before the mission (@pastkills)
 # the fields both lines carry
 SHARED = ("unit", "name", "status", "days", "promote", "kills", "missions")
 SUMMARY = "CoopDebriefScreen"
@@ -49,17 +52,27 @@ def summary_problems(result: RunResult, guest: str) -> list[str]:
             for unit in host for field in SHARED if seen[unit][field] != host[unit][field]]
 
 
+def mission_kill_problems(result: RunResult, guest: str) -> list[str]:
+    """The guest's summary shows, for every soldier, the kills in the mission the host counted and sent."""
+    sent = SENT.findall(result.logs.get("A", ""))
+    if len(sent) != 1:
+        return [f"A: {len(sent)} lines with the kills in the mission sent, expected 1"]
+    host = dict(pair.split("=", 1) for pair in sent[0].rstrip("\r").split())
+    return [f"{guest}: unit {unit} mission kills={s['mission kills']!r}, the host sent {host.get(unit)!r}"
+            for unit, s in soldiers(DEBRIEF, result.logs.get(guest, "")).items() if s["mission kills"] != host.get(unit)]
+
+
 def test_debrief(play):
-    # Two players, two soldiers each (@tagsquad: squad slots 0 and 1 the host's, 2 and 3 the guest's). In the host's
-    # first turn the guest's first soldier kills an alien (a rookie's kill is its promotion) and loses health; the
-    # guest's other soldier dies and the host's second soldier is captured. The host wins and stops at its
-    # after-action report. The guest's summary finds the mission's tactical start in its history (the kills in the
-    # mission count from there), opens on its Avenger and waits for the host (@shot); the guest closes it, and the
-    # status line carries the wait (@shot) until the host is back on the Avenger.
+    # Two players, two soldiers each (@tagsquad: squad slots 0 and 1 the host's, 2 and 3 the guest's). The guest's
+    # first soldier is a veteran: it has kills from before the mission (@pastkills). In the host's first turn it kills
+    # an alien (a rookie's kill is its promotion) and loses health; the guest's other soldier dies and the host's second
+    # soldier is captured. The host wins and stops at its after-action report. The guest's summary shows the kills in
+    # the mission the host sent (the veteran's 1, not its career kills), opens on its Avenger and waits for the host
+    # (@shot); the guest closes it, and the status line carries the wait (@shot) until the host is back on the Avenger.
     shot = Shots()
     summary = drawn(r"CoopDebrief\w+", SUMMARY, "")
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + [f"1|@pastkills ownerany:1 {PAST_KILLS}"] + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@kill alien owner:1", "1|@damage owner:1 2",
            "1|@kill newest:owner:1", "1|@capture newest:owner:0"] + AFTER_ACTION_STOP
         + ["1|@waitloaded 3", "1|@waitactivity 1 Reading the mission summary", "1|@waitactivity 1 Looking around"]
@@ -89,16 +102,18 @@ def test_debrief(play):
     missing = [f"B: no summary line for {what} {row}" for what, row in want.items()
                if not any(all(re.fullmatch(p, v) for p, v in zip(row, r)) for r in rows)]
     owners = sorted(s["owner"] for s in seen.values())
-    frames = [(int(a), int(b)) for a, b in FRAMES.findall(result.logs.get("B", ""))]
+    past = PAST.findall(result.logs.get("A", ""))
+    veteran = seen.get(past[0][0]) if len(past) == 1 else None
     result.check({
         "A": ["afteraction soldier:"],
         "B": ["debrief: summary up with 4 soldiers", "debrief: closed by the player", "debrief: Ann is back on the Avenger"],
-    }, match={"A": [r"kill unit=\d+ owner=-1 dead=true by=\d+ kills=1", r"kill unit=\d+ owner=1 dead=true by=0 kills=0",
-                    r"capture unit=\d+ owner=0", r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false"]},
-        also=summary_problems(result, "B") + missing
+    }, match={"A": [rf"kill unit=\d+ owner=-1 dead=true by=\d+ kills={PAST_KILLS + 1}",
+                    r"kill unit=\d+ owner=1 dead=true by=0 kills=0", r"capture unit=\d+ owner=0",
+                    r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false"]},
+        also=summary_problems(result, "B") + mission_kill_problems(result, "B") + missing
         + ([] if owners == ["0", "0", "1", "1"] else [f"B: the summary's owners {owners}, expected two each"])
-        + ([] if len(frames) == 1 and 0 <= frames[0][0] < frames[0][1]
-           else [f"B: the summary's frames {frames}, expected the mission's tactical start before the strategy start"])
+        + ([] if veteran and (veteran["kills"], veteran["mission kills"]) == (str(PAST_KILLS + 1), "1")
+           else [f"B: the veteran {past} reads {veteran}, expected kills={PAST_KILLS + 1} and mission kills=1"])
         + shot.save(result) + shot.problems(result))
 
 
