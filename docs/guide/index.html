@@ -78,9 +78,9 @@
 <h1>WOTC Co-op Campaign: player's guide</h1>
 <p>This guide shows each co-op screen in the order you meet it in a campaign. Each part says what the screen
 means and what you do there.</p>
-<p>One test PC took the screenshots with two copies of the game, so both players have the same Steam name,
-Meowster's Kitten :3. In the shots of following another player, the host has a long name to show how the follow bar
-shortens it. Your screens show your own names.</p>
+<p>One test PC took the screenshots with two copies of the game. The host plays as Ann and the guest as Bob. In the
+shots of following another player, the host has a long name to show how the follow bar shortens it. Your screens
+show your own names.</p>
 
 <nav>
 <ol>
@@ -125,11 +125,12 @@ line asks for your Wi-Fi or Ethernet address, and <span class="ui">Copy address<
 <span class="ui">Close</span> closes the dialog; the game keeps hosting. For one friend on Steam, see
 <a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog with the same-network, Tailscale and internet lines, and the buttons Copy address, Invite a Steam friend and Close">
-  <figcaption>The <span class="ui">Hosting co-op</span> dialog with the example address 192.168.1.20.</figcaption>
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog: Waiting for players, the same-network line with 192.168.1.20:7778, the Tailscale and internet lines, and the buttons Copy same-network address, Invite a Steam friend and Close">
+  <figcaption>The <span class="ui">Hosting co-op</span> dialog. The <span class="ui">Same network</span> line shows
+  the example address 192.168.1.20:7778.</figcaption>
 </figure>
 <p>After <span class="ui">Close</span>, the button at the top right reads <span class="ui">Host address</span> and
-opens the dialog again. The <span class="ui">Players</span> button and the Control box show below it.</p>
+opens the dialog again. The Control box shows above it, and the <span class="ui">Players</span> button below it.</p>
 <figure>
   <img src="img/host-address.png" width="1280" height="720" alt="The host's Avenger with the Host address button, the Players button with the player panel, and the Control box with Control: you and Chat">
   <figcaption>The host's Avenger after <span class="ui">Close</span>.</figcaption>
@@ -187,8 +188,8 @@ through it, so the router needs no open port, and only your friends reach the ga
 address and date. A host you joined by a Steam invite shows <span class="ui">Steam</span> instead of an address.
 When you have joined no host yet, the address box opens at once.</p>
 <figure>
-  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box with five recent hosts, then the Enter an address and Cancel buttons">
-  <figcaption>The <span class="ui">JOIN CO-OP</span> box with five recent hosts.</figcaption>
+  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box with one recent host: Ann, her address and the date she was last joined, then the Enter an address and Cancel buttons">
+  <figcaption>The <span class="ui">JOIN CO-OP</span> box with one recent host.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> click a host to join it, or click <span class="ui">Enter an address</span>.
@@ -197,11 +198,11 @@ When you have joined no host yet, the address box opens at once.</p>
 
 <h3>Enter an address</h3>
 <figure>
-  <img src="img/join-address.png" width="1280" height="720" alt="The address box: Host address (IP or IP:port)">
+  <img src="img/join-address.png" width="1280" height="720" alt="The address box Host address (IP or IP:port) with the Cancel and Join buttons">
   <figcaption>The address box.</figcaption>
 </figure>
 <div class="do">
-<p><b>What you do:</b> type the host's address and click <span class="ui">Confirm</span>. Add
+<p><b>What you do:</b> type the host's address and click <span class="ui">Join</span>. Add
 <code>:port</code> when the host uses a port other than 7778, for example <code>100.101.102.103:7878</code>.</p>
 </div>
 <p>Text that is not an IP address opens a warning with an example. Close it, and the box opens again with your
@@ -227,8 +228,9 @@ forward, or Tailscale. For a join over Steam, the line says that the host may ne
 <p>After 5 minutes with no answer, your game stops trying. The dialog
 <span class="ui">Co-op: no answer from the host</span> says what to check.</p>
 <figure>
-  <img src="img/join-gaveup.png" width="1280" height="720" alt="The dialog Co-op: no answer from the host over the main menu">
-  <figcaption>The dialog after your game stops trying. The test run stopped after 30 seconds.</figcaption>
+  <img src="img/join-gaveup.png" width="1280" height="720" alt="The dialog Co-op: no answer from the host over the main menu: the host at the address did not answer in 0:30, with what to check">
+  <figcaption>The dialog after your game stops trying. The test run set the limit to 30 seconds, so the dialog says
+  0:30.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> wait. Your game opens the Avenger by itself. A long campaign takes longer to arrive.
@@ -285,7 +287,7 @@ in Steam.</p>
 does on the Avenger, and who has control. It shows on the Avenger, the Geoscape and the main menu, and hides while
 another screen is open. Toasts at the top say when a player joins, leaves or comes back.</p>
 <figure>
-  <img src="img/players-shown.png" width="1280" height="720" alt="The guest's Avenger with the Control box, the Players (2) button and the CO-OP PLAYERS panel">
+  <img src="img/players-shown.png" width="1280" height="720" alt="The guest's Avenger with the toast Connected to Ann's game, the Control box, the Players (2) button and the CO-OP PLAYERS panel">
   <figcaption>The guest's Avenger right after the join.</figcaption>
 </figure>
 <p>The <span class="ui">Players</span> button above the panel hides and shows the panel. The button shows the
@@ -421,7 +423,7 @@ dialog.</p>
 mission, click <span class="ui">Chat (H)</span> at the bottom left, or press <kbd>H</kbd>. Every player sees the line
 as "name: text" in the sender's colour.</p>
 <figure>
-  <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat input box">
+  <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat box with the Cancel and Send buttons over the host's Avenger">
   <figcaption>The host opens the chat box.</figcaption>
 </figure>
 <figure>
@@ -501,7 +503,7 @@ label. <span class="ui">YOUR TURN</span> shows for a few seconds when your turn 
 the banner names that player, for example <span class="ui">BOB'S TURN</span>, and stays up while they
 play.</p>
 <figure>
-  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the YOUR TURN banner under the SQUAD CONCEALED label">
+  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the YOUR TURN banner under the SQUAD CONCEALED label, and the toast Bob is back">
   <figcaption>The host's turn starts while the squad is concealed.</figcaption>
 </figure>
 <p>You select only your own soldiers. A tag next to each unit flag names the owner: HOST gold, P2 green, P3 pink,
@@ -527,8 +529,8 @@ stay hidden while you watch, and show your soldier again when your turn starts.<
 names the player, and an arrow at the edge of the screen points to the tile while it is off screen. Every player
 hears the game's waypoint sound when the ping shows. A player's next ping replaces their last one.</p>
 <figure>
-  <img src="img/ping.png" width="1280" height="720" alt="A ping on the map labelled Ping: Ann">
-  <figcaption>The host's ping.</figcaption>
+  <img src="img/ping.png" width="1280" height="720" alt="A ping on the map: the label Ping: Ann over the yellow ring that marks the tile">
+  <figcaption>The host's ping: the label and the ring on the tile.</figcaption>
 </figure>
 
 <h3>The hand-over</h3>
@@ -546,7 +548,7 @@ says so.</p>
 <p>When the mission ends, the host's game goes back to the Avenger first. Each guest's game shows
 <span class="ui">THE HOST IS RETURNING TO THE AVENGER</span> and follows by itself.</p>
 <figure>
-  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS RETURNING TO THE AVENGER, Mission complete">
+  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS RETURNING TO THE AVENGER, Mission successful, The host is loading the Avenger">
   <figcaption>The guest's loading screen after the mission.</figcaption>
 </figure>
 <div class="do">
@@ -616,11 +618,11 @@ itself, and the guests come back by themselves. After 10 minutes a guest's game 
 
 <!-- ============================================================ -->
 <h2 id="saves">8. Saves</h2>
-<p>Only the host saves the campaign, Ironman included. In a guest's pause menu, <span class="ui">Save</span>,
+<p>Only the host saves the campaign, Ironman included. In a guest's pause menu, <span class="ui">Save Game</span>,
 <span class="ui">Load Game</span> and <span class="ui">Change Difficulty</span> are greyed out. Their tooltip says
 <span class="ui">In co-op only the host saves the campaign</span>.</p>
 <figure>
-  <img src="img/save-greyed.png" width="1280" height="720" alt="The guest's pause menu with Save, Load Game and Change Difficulty greyed out">
+  <img src="img/save-greyed.png" width="1280" height="720" alt="The guest's pause menu with Save Game, Load Game and Change Difficulty greyed out">
   <figcaption>The guest's pause menu.</figcaption>
 </figure>
 <p class="note">No screenshot: autosaves show nothing on screen. In a mission the host's game saves at the start of
