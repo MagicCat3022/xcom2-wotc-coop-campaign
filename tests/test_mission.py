@@ -10,7 +10,8 @@ import re
 import pytest
 
 from coopkit.runner import Scenario, line_problems
-from tests.test_strategy import FIXTURE_HOST, FIXTURE_START, GUEST, HOST, NEXT_PART, shot_problems, split_parts
+from tests.test_strategy import (FIXTURE_HOST, FIXTURE_START, GUEST, HOST, HOST_TIME, NEXT_PART, SCAN_HOST, shot_problems,
+                                 split_parts)
 
 # squad of four, two soldiers per player, and a mission to launch
 SQUAD = ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"]
@@ -485,6 +486,50 @@ def test_squad_takeback(play):
         "B": ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout",
               "squad select: the host takes control back"],
     }, forbid={"A": ["baton prompt: player 1 asks"]}, also=lend_problems(a))
+
+
+def clock_problems(log: str) -> list[str]:
+    """The host's @time lines (its Geoscape clock) in log order: the guest's scan, the host's own scan, then the lend.
+    The clock never goes back, the scans move it forward, and the lend's samples stand at the host's last time."""
+    lent = log.find("squad select: control lent to player 1")
+    if lent < 0:
+        return ["A: no lend"]
+    times = [(m.start(), tuple(map(int, m.groups()[:4]))) for m in HOST_TIME.finditer(log)]
+    before = [t for at, t in times if at < lent]
+    during = [t for at, t in times if at > lent]
+    print(f"host clock before the lend: {before}; from the lend on: {during}")
+    found = [f"A: the host's clock went back from {a} to {b}" for (_, a), (_, b) in zip(times, times[1:]) if b < a]
+    if len(before) < 6 or len(during) < 4:
+        found.append(f"A: {len(before)} @time lines before the lend and {len(during)} from it on, not 6 and 4")
+    elif not before[0] < before[-1]:
+        found.append(f"A: the scans did not move the clock: {before[0]} to {before[-1]}")
+    return found
+
+
+def test_squad_lend_clock(play):
+    # The host's clock across a lend after scans. The guest holds control and scans on its Geoscape while the host
+    # watches (the host's clock follows the guest's); the guest gives control back, and the host scans more days. Then
+    # the host opens Squad Select and the guest's loadout request gets control lent. While the guest has control the
+    # host's Geoscape is under Squad Select and watches (CoopGeoWatch.GuestTick); the host's clock never goes back at
+    # any @time line, and the lend's lines stand at the host's last time. The host takes control back with the dialog's
+    # button.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + SCAN_HOST + SQUAD
+        + ["1|@geoscape", "1|@scanlength 10", "1|@time", "1|@grant", "1|@waitnobaton", "1|@waitholderscan 120",
+           "3|@time", "2|@time", "1|@waitbaton", "2|@time", "1|@scankey", "1|@waitscanning 60", "4|@time", "2|@time",
+           "1|@scankey", "2|@time"] + OPEN_MISSION
+        + ["1|@time", "1|@squadshown", "1|@sendfp", "1|@waitnobaton", "2|@time", "2|@time", "2|@time", "1|@cancelwait",
+           "1|@waitbaton", "2|@time", "2|@time", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@geoscape", "1|@waitbaton", "2|@scankey", "1|@waitscanning 60", "4|@time", "2|@time", "1|@scankey",
+           "2|@time", "1|@grant", "1|@waitnobaton", "1|@waitfp 600", "3|@clickui CoopSquadLoadout3", "1|@waitbaton",
+           "2|@time", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
+    }, timeout=1500))
+    a = result.logs.get("A", "")
+    result.check({
+        "A": ["geoscape: watching the Geoscape of the player in control", "squad select: control lent to player 1",
+              "squad select: control back from player 1"],
+    }, also=clock_problems(a))
 
 
 def test_squad_others(play):
