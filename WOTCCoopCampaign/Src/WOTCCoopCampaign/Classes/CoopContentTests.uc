@@ -404,6 +404,20 @@ static function XComGameState_Unit FindUnit(string Spec)
 		}
 		return Newest;
 	}
+	// "exposed:SPEC": the first matching unit without concealment. A Reaper keeps its own concealment after the squad's
+	// breaks, and no reaction fire targets a concealed unit (X2Condition_Visibility.bRequireGameplayVisible).
+	if (Left(Spec, 8) ~= "exposed:")
+	{
+		Inner = Mid(Spec, 8);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (UnitMatches(Unit, Inner) && !Unit.IsConcealed())
+			{
+				return Unit;
+			}
+		}
+		return none;
+	}
 	// "shooter:SPEC" / "mover:SPEC": the matching unit with the highest ObjectID that can take a standard shot at a
 	// target now / that can move now
 	if (Left(Spec, 8) ~= "shooter:" || Left(Spec, 6) ~= "mover:")
