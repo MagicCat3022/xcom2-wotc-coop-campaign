@@ -294,8 +294,10 @@ host as in `PerPlayer`.
 guest leaves in its turn in `PerPlayer`; that action is lost. The token comes free and the dropped
 player leaves the queue. Its soldiers follow `CoopDropWait`: its wait holds the end of the turn (7),
 the host can press Take over now, and after the wait the host plays them (`CoopRole.ControllerOf`).
-A rejoining guest loads the mission as a watcher through the existing path, gets the token's state
-when it starts to watch, then asks for the token like any player.
+Once the host plays them, they stay the host's until their player watches the mission again: a
+reconnect gets a launch wait, but the host keeps moving them while the guest loads
+(`CoopDropWait.GuestPlays`). A rejoining guest loads the mission as a watcher through the existing
+path, gets the token's state when it starts to watch, then asks for the token like any player.
 
 **9. Start, end, evac, timers and new units.** The host plays from the first turn; a guest asks for
 the token once it watches the mission (`CoopWatching`). An action that ends the mission on a guest

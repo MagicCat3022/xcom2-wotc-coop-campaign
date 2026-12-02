@@ -453,15 +453,30 @@ def test_shared_turns_button(play):
                   "B": ["mission loading: turn mode Shared"]})
 
 
+def race_problems(text: str) -> list[str]:
+    """On Ann's machine a move of Bob's soldier comes after Bob's restarted game connected and before it watches the
+    mission: the move raced his reconnect."""
+    joined = text.find("player 1 joined the running mission")
+    watching = text.find("player 1 watches the mission", joined)
+    moves = [m.start() for m in re.finditer(r"CoopContent: move unit=\d+ owner=1 ", text)]
+    if joined >= 0 and watching >= 0 and any(joined < move < watching for move in moves):
+        return []
+    return [f"A: no move of Bob's soldier between his reconnect ({joined}) and his watching ({watching}): {moves}"]
+
+
 def test_shared_holder_drop(play):
     # Bob asks for the token and holds it; the runner kills his game before he acts. The host takes the turn back at
     # once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves one of Bob's soldiers.
-    # Bob's game starts again, joins the running mission and watches it; his soldiers are his again, and he moves one in
-    # the same XCOM turn.
+    # Bob's game starts again only after that move, and joins the running mission. As soon as it connects, Ann moves one
+    # of Bob's soldiers again while his game loads the mission: the host plays them until Bob watches the mission, as
+    # the toast says. A guest that reconnects gets a launch wait, and its soldiers went back to it at the connection:
+    # Ann's move 0.12 s after Bob connected was refused (run 20261202-045049-test_shared_holder_drop-86mb0eqg). Bob then
+    # watches the mission; his soldiers are his again, and he moves one in the same XCOM turn.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waittoast Bob dropped", "1|@waitshared",
            "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", "1|@move owner:1 3", "1|@waitshared",
+           "1|@waitjoins 3", "1|@move owner:1 2", "1|@waitshared",
            "1|@waittoast Bob is back", "1|@waitshared", "1|@sendfp", "1|@waitfp 900", "1|@waitshared",
            "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
@@ -470,18 +485,19 @@ def test_shared_holder_drop(play):
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitshared",
               "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@ustate StandardMove 1",
               "1|@histinfo"],
-    }, timeout=1800))
+    }, start_after={"B": ("A", "CoopContent: move unit=")}, timeout=1800))
+    a = result.logs.get("A", "")
     result.check({
         "A": ["shared turn: player 1 left holding the token", "player 1 left holding the token: the host runs initiative",
               "Take over now pressed", "player 1 watches the mission"],
         "B1": ["token granted (grant", "token held: acting in the shared turn at frame"],
         "B": ["loading the host's mission as a watcher:", "kept action re-issued: ability",
               "token returned (acted), grant"],
-    }, forbid={"A": ["alien=0 lost=", NO_ACTIVE], "B1": ["Accessed None 'PRES'", NO_ACTIVE],
-               "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+    }, forbid={"A": ["alien=0 lost=", NO_ACTIVE, "is player 1's soldier, this is player 0"],
+               "B1": ["Accessed None 'PRES'", NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
                     r"move unit=\d+ owner=1 .* submitted=true"]},
-       also=same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
+       also=race_problems(a) + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a))
 
 
 def test_shared_threeplayers(play):
