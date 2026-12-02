@@ -21,7 +21,7 @@ from PIL import Image, ImageChops
 from coopkit.runner import RunResult, Scenario
 from tests.test_guide import CLOSE_ALERTS, PLAYER_VIEW, first_pair  # noqa: F401 (first_pair: an autouse fixture)
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, rows_problems
 
 pytestmark = pytest.mark.guide
 
@@ -209,7 +209,8 @@ def write_gif(frames: list[tuple[Path, float]], gif: Gif, out: Path) -> list[str
 def test_clips_control(play):
     # On the Avenger Bob asks for control (the Control box's Ask for control button, which then reads Asked...); Ann's
     # game asks her (Hand over control?) and she hands it over; Bob's toast says he has control. Both copies film; the
-    # GIF cuts from Bob's screen to Ann's and back. Bob asks once his toast "Connected to Ann's game" has gone.
+    # GIF cuts from Bob's screen to Ann's and back. Bob asks once his toast "Connected to Ann's game" has gone. On both
+    # copies the player panel's rows say who has control as the Control box changes (rows_problems).
     film = Films()
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", film("A", "control-host", 20),
@@ -226,7 +227,8 @@ def test_clips_control(play):
                      Cut("control-guest", ("toast shown: You have control", -0.2),
                          ("toast shown: You have control", 2.0))),
                      # the right of the Avenger: the Control box, the toast, the player panel and the dialog
-                     crop=(300, 0, 980, 551), hold=1.0)]))
+                     crop=(300, 0, 980, 551), hold=1.0)])
+                 + rows_problems("A", result.logs.get("A", "")) + rows_problems("B", result.logs.get("B", "")))
 
 
 def test_clips_mission(play):
