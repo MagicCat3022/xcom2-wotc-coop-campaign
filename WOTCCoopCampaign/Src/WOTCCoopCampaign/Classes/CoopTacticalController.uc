@@ -145,7 +145,9 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 }
 
 // Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick): with On, the player selects soldiers and opens
-// abilities and targeting as on their own turn; without, the input goes back to watching and targeting closes.
+// abilities and targeting as on their own turn; without, the input goes back to watching and targeting closes. The
+// active-unit input needs a selected soldier, and the watch's begin clears it (CoopWatchHUD.WatchBegins): On selects
+// the last one again, or one of this player's soldiers.
 function LookOnly(bool On)
 {
 	local XComGameState_Unit Unit, Pick;
@@ -161,9 +163,10 @@ function LookOnly(bool On)
 		SetInputState('Multiplayer_Inactive', true);
 		return;
 	}
-	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ControllingUnit.ObjectID));
-	if (Unit == none || !Unit.IsAlive() || Unit.GetTeam() != eTeam_XCom)
+	Pick = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(ControllingUnit.ObjectID));
+	if (Pick == none || !Pick.IsAlive() || Pick.GetTeam() != eTeam_XCom)
 	{
+		Pick = none;
 		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 		{
 			if (Unit.GetTeam() == eTeam_XCom && Unit.IsAlive() && !Unit.bRemovedFromPlay && Unit.IsSoldier()
@@ -176,10 +179,10 @@ function LookOnly(bool On)
 				}
 			}
 		}
-		if (Pick != none)
-		{
-			Visualizer_SelectUnit(Pick);
-		}
+	}
+	if (Pick != none && (ControllingUnitVisualizer == none || Pick.ObjectID != ControllingUnit.ObjectID))
+	{
+		Visualizer_SelectUnit(Pick);
 	}
 	SetInputState('ActiveUnit_Moving', true);
 }
