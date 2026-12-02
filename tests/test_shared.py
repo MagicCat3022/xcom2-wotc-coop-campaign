@@ -390,11 +390,12 @@ def test_shared_holder_hang(play):
 
 def test_shared_hack(play):
     # A guest's hack in a shared turn. Each soldier carries a Skulljack; Ann drops an ADVENT captain, and a soldier of
-    # Bob's skulljacks it. The skulljack is kept and goes out with the token. Its visualization opens the hacking
-    # screen on Bob's machine (X2Action_Hack), and the visualizer waits for that screen: Bob starts the hack, the
-    # screen submits FinalizeSKULLJACK, and only then does Bob return the token. Ann's machine shows the hack in its
-    # replay, where the hacking screen runs and closes by itself: Ann takes the turn back, and no hacking screen stays
-    # open on her machine. Both copies hold the same units after the hack.
+    # Bob's skulljacks it (a soldier with the ability: @equip can refuse a soldier's utility slot). The skulljack is
+    # kept and goes out with the token. Its visualization, X2Action_SKULLJACK (an X2Action_Hack), opens the hacking
+    # screen on Bob's machine, and the visualizer waits for that screen: Bob starts the hack, the screen submits
+    # FinalizeSKULLJACK, and only then does Bob return the token. Ann's machine runs X2Action_SKULLJACK in its replay,
+    # where the hacking screen starts the hack and closes by itself: Ann takes the turn back, and no hacking screen
+    # stays open on her machine. Both copies hold the same units after the hack.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6[:2] + equip + SQUAD6[2:] + LAUNCH
@@ -411,7 +412,7 @@ def test_shared_hack(play):
     started, returned = b.find("hackscreen: starting the hack"), b.find("token returned (acted), grant")
     screens = re.findall(r"CoopHarness: screens (.*)", a)
     result.check({
-        "A": ["actionwatch instance X2Action_Hack (",
+        "A": ["actionwatch saw action X2Action_SKULLJACK (",
               "shared turn: player 1 returned the token; the host runs the turn again"],
         "B": ["kept action re-issued: ability", "hackscreen: hack done, closing"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
