@@ -126,10 +126,13 @@ def reveal_problems(logs: dict[str, str], keys: str, count: int) -> list[str]:
 
 
 def holder_reveal_problems(text: str) -> list[str]:
-    """On Bob's machine his kept action goes out before the first alien reveal: the reveal comes in his action."""
+    """On Bob's machine an alien reveal comes after his kept action goes out and before he returns the token: the reveal
+    comes in his action."""
     kept = text.find("kept action re-issued:")
-    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (")
-    return [] if 0 <= kept < reveal else [f"B: the first reveal at offset {reveal}, Bob's kept action at {kept}"]
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (", kept)
+    returned = text.find("token returned (acted), grant", kept)
+    return [] if 0 <= kept < reveal < returned else [
+        f"B: no reveal in Bob's action (kept action at {kept}, reveal at {reveal}, token returned at {returned})"]
 
 
 def move_reveal_problems(text: str) -> list[str]:
@@ -257,40 +260,45 @@ def test_shared_camera(play):
     # targeting and leaves the shooter's targeting camera on the camera stack for the shot's visualization to remove;
     # one left there outranks the look-at cameras of later visualizations, which then never arrive (the run
     # 20261201-203343-test_shared_turn-gxi5cegt hung on Bob, who held the token, in a look-at of his shot).
-    # 1. Ann drops a trooper whose group reveals itself when XCOM meets it, 12 to 14 tiles out on a tile that a soldier
+    # 1. Ann drops a Muton whose group reveals itself when XCOM meets it, 12 to 14 tiles out on a tile that a soldier
     #    of each player sees and can shoot from: the concealed squad sees it, and it is too far to spot the squad. A
     #    trooper dropped 4 tiles out spots the squad at once and reveals itself in the drop (run
     #    20261201-212940-test_shared_camera-uwajqffd); one that only Ann's first soldier saw left Bob with no target
-    #    (run 20261201-215151-test_shared_camera-nfd5yai_).
+    #    (run 20261201-215151-test_shared_camera-nfd5yai_). Bob's shot killed a trooper (6 HP) in three of five runs,
+    #    and a dead unit reveals nothing (run 20261202-043449-test_shared_camera-e2cvf0c5); a Muton survives a shot.
     # 2. Bob looks at the shot of one of his soldiers without confirming it, then confirms the shot of Ann's soldier at
-    #    the trooper through the HUD: the gate refuses it, and no targeting camera stays on Bob's camera stack
-    #    (@cameras). Bob first waits until his machine has the trooper: a harness drop is no action, so @waitshared and
+    #    the Muton through the HUD: the gate refuses it, and no targeting camera stays on Bob's camera stack
+    #    (@cameras). Bob first waits until his machine has the Muton: a harness drop is no action, so @waitshared and
     #    @waitfp passed before the drop's frames came (run 20261201-223559-test_shared_camera-nzmxssqi). The look
     #    closes the HUD's targeting before it selects the next soldier, as Escape does: a selection under the raised
     #    HUD kept the first soldier's targeting, the confirm committed it, and its camera stayed on top of the stack
     #    (run 20261201-230221-test_shared_turn-eylrza08, where Bob then hung as the holder in a look-at of his shot).
-    # 3. A soldier of Bob's shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
-    #    squad's concealment breaks and the trooper's group reveals itself; the concealment's look-at camera and the
-    #    reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches.
-    # 4. Ann drops a second such trooper 10 to 12 tiles out on a tile that no soldier sees and that sees no soldier,
-    #    and moves her last soldier to the nearest tile the trooper sees: its group reveals itself in her move, and Bob
-    #    watches the move and the reveal. A move next to the trooper ended on a roof out of its sight, and no reveal
-    #    came (run 20261201-222759-test_shared_camera-hzqh7cch). A watching machine's replay selects each soldier whose
-    #    move it shows (X2Action_MoveBegin), and the selection left the reveal's matinee without its camera, so the
-    #    reveal never ended (the run 20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal in Ann's move).
+    # 3. A soldier of Bob's other than a Reaper shoots the Muton: the shot is kept and goes out with the token. In Bob's
+    #    action the squad's concealment breaks and the Muton's group reveals itself; the concealment's look-at camera
+    #    and the reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches. A Reaper's
+    #    shot from Shadow may keep the squad's concealment, and the reveal then waits for a later break (run
+    #    20261202-032642-test_shared_camera-wdvkwlzl; test_shared_kept_concealment).
+    # 4. Ann drops a trooper 10 to 12 tiles out on a tile that no soldier sees, that sees no soldier, and that sees a
+    #    tile her last soldier can move to; she moves that soldier to the nearest such tile: the trooper's group
+    #    reveals itself in her move, and Bob watches the move and the reveal. A move next to the trooper ended on a roof
+    #    out of its sight, and no reveal came (run 20261201-222759-test_shared_camera-hzqh7cch); a trooper dropped on a
+    #    tile that saw none of her soldier's tiles left her no move (run 20261202-055119-test_shared_camera-uzu_i2l7).
+    #    A watching machine's replay selects each soldier whose move it shows (X2Action_MoveBegin), and the selection
+    #    left the reveal's matinee without its camera, so the reveal never ended (the run
+    #    20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal in Ann's move).
     #    Both copies show each reveal to its end and hold the same units after it.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
-           "1|@dropunit AdvTrooperM1 alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared",
-           "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
-           "1|@sendfp", "1|@histinfo"],
+           "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0",
+           "1|@waitshared", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared",
+           "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
            "1|@waitunit shooter:owner:0 120", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0 confirm",
            "1|@cameras", "1|@waitshared",
-           "1|@shoot owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
+           "1|@shoot noshadow:owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
     }, timeout=1200))
     b = result.logs.get("B", "")

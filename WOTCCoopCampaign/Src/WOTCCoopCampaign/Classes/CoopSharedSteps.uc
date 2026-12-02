@@ -265,11 +265,17 @@ static function ClickMove(string Spec, string Where)
 		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopHarness'.static.BoolStr(Unit.IsConcealed()) $ Seen,, 'CoopShared');
 }
 
-// Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile, within its sight radius
-// and with no peek at either end, as an overwatch shot needs (X2Condition_Visibility.bDisablePeeksOnMovement); empty when
-// Shooter sees none. A tile on the shooter's floor comes first: a mover that ended four floors under the trooper drew
-// no overwatch shot (run 20261202-011650-test_shared_turn-iks5xua1).
+// Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile (PathSeenFrom).
 static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Unit Shooter, out array<TTile> Path)
+{
+	PathSeenFrom(Unit, Vis, Shooter.TileLocation, `METERSTOUNITS(Shooter.GetVisibilityRadius()), Path);
+}
+
+// Path: a path of the unit to the reachable tile nearest it that a unit on tile From sees within Radius (unreal units)
+// and with no peek at either end, as an overwatch shot needs (X2Condition_Visibility.bDisablePeeksOnMovement); empty when
+// it sees none. A tile on From's floor comes first: a mover that ended four floors under the trooper drew no overwatch
+// shot (run 20261202-011650-test_shared_turn-iks5xua1).
+static function PathSeenFrom(XComGameState_Unit Unit, XGUnit Vis, TTile From, float Radius, out array<TTile> Path)
 {
 	local array<TTile> All;
 	local TTile Best, T;
@@ -282,14 +288,14 @@ static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Un
 	BestScore = 1000000;
 	foreach All(T)
 	{
-		Score = Abs(T.Z - Shooter.TileLocation.Z) * 1000 + Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10
+		Score = Abs(T.Z - From.Z) * 1000 + Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10
 			+ Abs(T.Z - Unit.TileLocation.Z);
-		if (T == Unit.TileLocation)
+		if (T == Unit.TileLocation || T == From)
 		{
 			continue;
 		}
-		if (Score >= BestScore || !`XWORLD.CanSeeTileToTile(Shooter.TileLocation, T, Info) || !Info.bClearLOS
-			|| !Info.bVisibleDefaultToDefault || Info.DefaultTargetDist > Square(`METERSTOUNITS(Shooter.GetVisibilityRadius())))
+		if (Score >= BestScore || !`XWORLD.CanSeeTileToTile(From, T, Info) || !Info.bClearLOS
+			|| !Info.bVisibleDefaultToDefault || Info.DefaultTargetDist > Square(Radius))
 		{
 			continue;
 		}

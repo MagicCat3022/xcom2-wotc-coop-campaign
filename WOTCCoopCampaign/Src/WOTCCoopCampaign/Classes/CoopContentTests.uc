@@ -17,6 +17,8 @@ static function bool Run(string Cmd)
 	local XComGameState_EvacZone Zone;
 	local X2Camera_LookAtLocationTimed LookAt;
 	local CoopHarness Harness;
+	local string Reach;
+	local int i;
 
 	if (class'CoopSoakSteps'.static.Run(Cmd)) return true;
 	if (class'CoopEndgameSteps'.static.Run(Cmd)) return true;
@@ -49,12 +51,13 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "dropunit ")
 	{
-		// "@dropunit TEMPLATE TEAM [TILES] [scamper] [seen|hidden]": a unit of TEAM (alien | lost | resistance) about
-		// TILES (default 6) tiles from the first host soldier, as the DropUnit cheat does. "scamper": its group reveals
-		// itself and scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it never does.
-		// "seen": on a tile TILES to TILES + 2 tiles out that a soldier with a standard shot of each player sees.
-		// "hidden": on a tile TILES to TILES + 2 tiles out with no line of sight to or from an XCom unit in its sight
-		// radius (a unit dropped where it sees XCom reveals its group at once)
+		// "@dropunit TEMPLATE TEAM [TILES] [scamper] [seen|hidden] [reach:SPEC]": a unit of TEAM (alien | lost |
+		// resistance) about TILES (default 6) tiles from the first host soldier, as the DropUnit cheat does. "scamper": its
+		// group reveals itself and scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it
+		// never does. "seen": on a tile TILES to TILES + 2 tiles out that a soldier with a standard shot of each player
+		// sees. "hidden": on a tile TILES to TILES + 2 tiles out with no line of sight to or from an XCom unit in its sight
+		// radius (a unit dropped where it sees XCom reveals its group at once). "reach:SPEC": the unit also sees a tile
+		// that unit SPEC can move to (CoopSharedSteps.PathSeenFrom, the tile @clickmove SPEC seenby: takes)
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
 		{
@@ -62,8 +65,16 @@ static function bool Run(string Cmd)
 		}
 		else
 		{
+			Reach = "";
+			for (i = 2; i < Args.Length; i++)
+			{
+				if (Left(Args[i], 6) ~= "reach:")
+				{
+					Reach = Mid(Args[i], 6);
+				}
+			}
 			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6, Args.Find("scamper") > 2,
-				Args.Find("seen") > 2, Args.Find("hidden") > 2);
+				Args.Find("seen") > 2, Args.Find("hidden") > 2, Reach);
 		}
 	}
 	else if (Left(Cmd, 5) ~= "mark ")
@@ -599,13 +610,13 @@ static function UseAbility(string SourceSpec, name AbilityName, string TargetSpe
 		@ "(" $ TeamStr(Target.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Target) $ ") submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
-static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper, bool bSeen, bool bHidden)
+static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper, bool bSeen, bool bHidden, string Reach)
 {
 	local XComGameStateHistory History;
 	local XComGameState_BattleData BattleData;
 	local XComGameState_Player PlayerState;
 	local XComTacticalCheatManager Cheats;
-	local XComGameState_Unit Anchor, Dropped;
+	local XComGameState_Unit Anchor, Dropped, Mover;
 	local StateObjectReference Ref, NewUnit;
 	local ETeam Team;
 	local TTile Tile;
@@ -613,9 +624,12 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	local int PlayerIndex, TeamIndex, Try, Step, Ring, Index;
 	local XComGameState_Unit Unit;
 	local array<int> Players, Seeing, Shooting;
+	local array<TTile> Path;
 	local bool bInSight, bPlaced;
 	local GameRulesCache_VisibilityInfo Info;
 	local string Shots;
+	local float SightRadius;
+	local X2CharacterTemplate CharTemplate;
 
 	History = `XCOMHISTORY;
 	Team = eTeam_Alien;
@@ -654,9 +668,16 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	{
 		Anchor = FindUnit("xcom");
 	}
-	if (TeamIndex < 0 || Cheats == none || Anchor == none)
+	if (Reach != "")
 	{
-		`log("dropunit failed: team=" $ TeamSpec @ "index=" $ TeamIndex @ "cheats=" $ (Cheats != none) @ "anchor=" $ (Anchor != none),, 'CoopContent');
+		Mover = FindUnit(Reach);
+		CharTemplate = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate(Template);
+		SightRadius = `METERSTOUNITS(CharTemplate.CharacterBaseStats[eStat_SightRadius]);
+	}
+	if (TeamIndex < 0 || Cheats == none || Anchor == none || (Reach != "" && (Mover == none || XGUnit(Mover.GetVisualizer()) == none)))
+	{
+		`log("dropunit failed: team=" $ TeamSpec @ "index=" $ TeamIndex @ "cheats=" $ (Cheats != none) @ "anchor=" $ (Anchor != none)
+			@ "reach=" $ Reach $ "/" $ (Mover != none),, 'CoopContent');
 		return;
 	}
 	for (Try = 0; Try < ((bSeen || bHidden) ? 24 * Tiles + 24 : 8) && !bPlaced; Try++)
@@ -755,6 +776,16 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 				}
 			}
 			if (Seeing.Length == 0 || Seeing.Length < Players.Length)
+			{
+				continue;
+			}
+		}
+		if (Reach != "")
+		{
+			// the unit's group reveals itself when the mover steps where the unit sees it
+			Path.Length = 0;
+			class'CoopSharedSteps'.static.PathSeenFrom(Mover, XGUnit(Mover.GetVisualizer()), Tile, SightRadius, Path);
+			if (Path.Length < 2)
 			{
 				continue;
 			}
