@@ -432,6 +432,11 @@ def lend_problems(log: str) -> list[str]:
     return found
 
 
+def wait_dialog_problems(log: str) -> list[str]:
+    """The guest's wait dialog (a UIProgressDialogue) shows with its Movie set."""
+    return [f"B: {m[0]!r}" for m in re.finditer(r"Accessed None 'Movie'\s+UIProgressDialogue\b.*", log)]
+
+
 def test_squad_lend(play):
     # A guest changes its own soldier's loadout while the host picks the squad (CoopSquadLend). Squad slots 1-2 hold
     # the host's soldiers, 3-4 the guest's (@tagsquad). The guest's squad panel has a loadout button for each of its
@@ -440,14 +445,17 @@ def test_squad_lend(play):
     # guest has it; the guest's loadout holds it until the guest closes the screen. The guest equips another item in
     # the soldier's first utility slot and closes the loadout: control comes back with the change, and the host's
     # Squad Select shows the soldier with the items it holds (@squadshown before the lend and after). The copies agree,
-    # and the host launches the mission with the guest in it.
+    # and the host launches the mission with the guest in it. The guest closes the base game's debug red screens first:
+    # a dialog pushed over a red screen shows before its Movie is set (UIScreenStack.ForceStackOrder), which logs
+    # "Accessed None 'Movie'" for the guest's wait dialog.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
         + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@screens", "1|@waitbaton",
            "2|@squadshown", "1|@sendfp", "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
            "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "3|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "3|@clickui CoopSquadLoadout3",
+           "1|@waitbaton", "1|@ftab utility", "1|@fequip",
            "2|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", "1|@waittactical",
            "1|@waitwatching"],
     }, timeout=1200))
@@ -459,7 +467,7 @@ def test_squad_lend(play):
         "B": ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout",
               "loading the host's mission as a watcher:", "entering the mission as a watcher"],
     }, forbid={"A": ["baton prompt: player 1 asks"], "B": ["Accessed None 'PRES'"]},
-        also=lend_problems(a)
+        also=lend_problems(a) + wait_dialog_problems(result.logs.get("B", ""))
         # the host's lend dialog over its Squad Select (the stack logged top first)
         + ([] if re.search(r"CoopHarness: screens .*UIProgressDialogue.*UISquadSelect", a)
            else ["A: no lend dialog over Squad Select"]))
@@ -522,7 +530,8 @@ def test_squad_lend_clock(play):
            "1|@waitbaton", "2|@time", "2|@time", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@geoscape", "1|@waitbaton", "2|@scankey", "1|@waitscanning 60", "4|@time", "2|@time", "1|@scankey",
-           "2|@time", "1|@grant", "1|@waitnobaton", "1|@waitfp 600", "3|@clickui CoopSquadLoadout3", "1|@waitbaton",
+           "2|@time", "1|@grant", "1|@waitnobaton", "1|@waitfp 600", "1|@closescreen UIStrategyMap", "3|@clickui CoopSquadLoadout3",
+           "1|@waitbaton",
            "2|@time", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
     }, timeout=1500))
     a = result.logs.get("A", "")
