@@ -18,6 +18,7 @@ from tests.test_strategy import GUEST, HOST
 
 AFTER_ACTION = re.compile(r"CoopExp: afteraction soldier: (.*)")
 DEBRIEF = re.compile(r"CoopDebrief: debrief soldier: (.*)")
+FRAMES = re.compile(r"CoopDebrief: debrief: the mission from frame (-?\d+) to the strategy start at frame (\d+)")
 # the fields both lines carry
 SHARED = ("unit", "name", "status", "days", "promote", "kills", "missions")
 SUMMARY = "CoopDebriefScreen"
@@ -52,8 +53,9 @@ def test_debrief(play):
     # Two players, two soldiers each (@tagsquad: squad slots 0 and 1 the host's, 2 and 3 the guest's). In the host's
     # first turn the guest's first soldier kills an alien (a rookie's kill is its promotion) and loses health; the
     # guest's other soldier dies and the host's second soldier is captured. The host wins and stops at its
-    # after-action report. The guest's summary opens on its Avenger and waits for the host (@shot); the guest closes it,
-    # and the status line carries the wait (@shot) until the host is back on the Avenger.
+    # after-action report. The guest's summary finds the mission's tactical start in its history (the kills in the
+    # mission count from there), opens on its Avenger and waits for the host (@shot); the guest closes it, and the
+    # status line carries the wait (@shot) until the host is back on the Avenger.
     shot = Shots()
     summary = drawn(r"CoopDebrief\w+", SUMMARY, "")
     result = play(Scenario({
@@ -87,6 +89,7 @@ def test_debrief(play):
     missing = [f"B: no summary line for {what} {row}" for what, row in want.items()
                if not any(all(re.fullmatch(p, v) for p, v in zip(row, r)) for r in rows)]
     owners = sorted(s["owner"] for s in seen.values())
+    frames = [(int(a), int(b)) for a, b in FRAMES.findall(result.logs.get("B", ""))]
     result.check({
         "A": ["afteraction soldier:"],
         "B": ["debrief: summary up with 4 soldiers", "debrief: closed by the player", "debrief: Ann is back on the Avenger"],
@@ -94,6 +97,8 @@ def test_debrief(play):
                     r"capture unit=\d+ owner=0", r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false"]},
         also=summary_problems(result, "B") + missing
         + ([] if owners == ["0", "0", "1", "1"] else [f"B: the summary's owners {owners}, expected two each"])
+        + ([] if len(frames) == 1 and 0 <= frames[0][0] < frames[0][1]
+           else [f"B: the summary's frames {frames}, expected the mission's tactical start before the strategy start"])
         + shot.save(result) + shot.problems(result))
 
 

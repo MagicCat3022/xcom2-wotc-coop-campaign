@@ -78,19 +78,28 @@ static function Tick()
 	Pres.ScreenStack.Push(Pres.Spawn(class'CoopDebriefScreen', Pres));
 }
 
-// The summary, from this machine's history
+// The summary, from this machine's history: the last mission, back on the Avenger at the history's strategy start
 static function Read()
+{
+	local int StrategyStart, MissionStart;
+
+	StrategyStart = `XCOMHISTORY.FindStartStateIndex();
+	MissionStart = MissionStartIndex(StrategyStart);
+	`log("debrief: the mission from frame" @ MissionStart @ "to the strategy start at frame" @ StrategyStart,, 'CoopDebrief');
+	ReadFrom(StrategyStart, MissionStart);
+}
+
+// The summary of the mission that started at the history index MissionStart (-1 = not in the history), back on the
+// Avenger at the history index StrategyStart
+static function ReadFrom(int StrategyStart, int MissionStart)
 {
 	local XComGameStateHistory History;
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_BattleData BattleData;
 	local XComGameState_Unit Unit;
 	local StateObjectReference Ref;
-	local int StrategyStart, MissionStart;
 
 	History = `XCOMHISTORY;
-	StrategyStart = History.FindStartStateIndex();
-	MissionStart = MissionStartIndex(StrategyStart);
 	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
 	default.MissionName = BattleData.m_strOpName;
 	default.Result = class'CoopMissionReport'.static.ResultOf(BattleData);
@@ -109,38 +118,32 @@ static function Read()
 	LogSummary();
 }
 
-// The history index of the mission's first start state: the last tactical start before Before, and before it the
-// parts of a mission that continues on another map (BattleData.DirectTransferInfo); -1 = none.
+// The history index of the mission's first start state: the first tactical start after the strategy start before
+// Before. A mission that continues on another map (BattleData.DirectTransferInfo) has a tactical start per map and no
+// strategy start between them. -1 = none. The history's context iterators stop at the newest start state
+// (XComGameStateHistory.IterateContextsByClassType), so this walks the frames.
 static function int MissionStartIndex(int Before)
 {
-	local XComGameStateContext_TacticalGameRule Context;
-	local int Found;
+	local XComGameStateHistory History;
+	local XComGameState Frame;
+	local int Index, Found;
 
+	History = `XCOMHISTORY;
 	Found = -1;
-	foreach `XCOMHISTORY.IterateContextsByClassType(class'XComGameStateContext_TacticalGameRule', Context,, true)
+	for (Index = Before - 1; Index >= 0; --Index)
 	{
-		if (Context.GameRuleType != eGameRule_TacticalGameStart || Context.AssociatedState.HistoryIndex >= Before)
+		Frame = History.GetGameStateFromHistory(Index);
+		if (Frame == none || !Frame.GetContext().IsStartState())
 		{
 			continue;
 		}
-		Found = Context.AssociatedState.HistoryIndex;
-		if (!ContinuesMission(Context.AssociatedState))
+		if (XComGameStateContext_TacticalGameRule(Frame.GetContext()) == none)
 		{
 			break;
 		}
+		Found = Index;
 	}
 	return Found;
-}
-
-static function bool ContinuesMission(XComGameState TacticalStart)
-{
-	local XComGameState_BattleData BattleData;
-
-	foreach TacticalStart.IterateByClassType(class'XComGameState_BattleData', BattleData)
-	{
-		return BattleData.DirectTransferInfo.IsDirectMissionTransfer;
-	}
-	return false;
 }
 
 static function CoopDebriefSoldier SoldierOf(XComGameState_Unit Unit, int MissionStart)
