@@ -240,7 +240,7 @@ static function SetBaton(bool bHolder)
 		default.bRequestSent = false;
 		default.bRequestQueued = false;
 		default.GrantUnacked = 0;
-		class'CoopSquadLend'.static.Returned();    // before the wait dialog closes: Squad Select redraws as it gets the focus
+		class'CoopSquadLend'.static.Returned();    // before the wait dialog closes: Squad Select draws at once, whatever covers it
 		class'CoopEditGate'.static.CloseWaitDialog();
 		SweepInPlace(true);
 		if (default.RelayObjects.Length > 0)
