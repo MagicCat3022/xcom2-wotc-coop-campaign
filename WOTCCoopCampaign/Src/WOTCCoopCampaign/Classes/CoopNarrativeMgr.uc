@@ -1,0 +1,86 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopNarrativeMgr.uc
+//  PURPOSE: The game's narrative manager (UINarrativeMgr, replaced in XComEngine.ini) with a co-op announcement. A
+//           story movie that blocks the game (a Bink moment not played over gameplay: UIPlayMovie waits for its end,
+//           up to 204 s for CIN_XP_ChosenCallToAction) goes to the partners as a heartbeat phase first
+//           (CoopHeartbeat), so they do not take this game's silence for a crash, and their status line names it.
+//           The movie starts ANNOUNCE_LEAD later, once the network manager has sent the announcement.
+//           The host back on the Avenger after a mission holds such a movie up to HoldCutsceneSeconds for the
+//           mission's guests to rejoin, so that they get the announcement too: the server reopens in the second the
+//           movie after the first mission starts (run 20261129-162821-test_missionend-u1ad2iit), and the guests'
+//           connections came in only after it.
+//---------------------------------------------------------------------------------------
+class CoopNarrativeMgr extends UINarrativeMgr;
+
+var XComNarrativeMoment Announced;    // the moment whose announcement went out: its movie starts at the next call
+var int HeldSince;                    // clock seconds when the hold for the mission's guests began; 0 = none, -1 = over
+
+simulated function BeginConversation(optional bool bMuffleVOOnly = true)
+{
+	local XComNarrativeMoment Moment;
+
+	if (m_arrConversations.Length == 0 || m_arrConversations[0].NarrativeMoment.eType != eNarrMoment_Bink
+		|| m_arrConversations[0].NarrativeMoment.PlayBinkOverGameplay)
+	{
+		super.BeginConversation(bMuffleVOOnly);
+		return;
+	}
+	Moment = m_arrConversations[0].NarrativeMoment;
+	if (HoldForGuests(Moment))
+	{
+		SetTimer(1.0, false, 'BeginConversation', self);
+		return;
+	}
+	if (Announced != Moment && class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_CUTSCENE))
+	{
+		Announced = Moment;
+		`log("narrative: movie" @ Moment.strBink @ "starts in" @ class'CoopHeartbeat'.const.ANNOUNCE_LEAD @ "s",, 'CoopHeartbeat');
+		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'BeginConversation', self);
+		return;
+	}
+	Announced = none;
+	super.BeginConversation(bMuffleVOOnly);
+	// the movie is over; a next movie the conversation's end started has its own announcement under way
+	if (Announced == none)
+	{
+		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_CUTSCENE);
+	}
+}
+
+// Host on the Avenger, back from a mission whose guests have not all rejoined yet.
+function bool HoldForGuests(XComNarrativeMoment Moment)
+{
+	local int Held;
+
+	if (class'CoopRole'.static.IsGuest() || class'CoopLink'.default.MissionSlots.Length == 0
+		|| XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none
+		|| !(class'CoopLink'.default.bReopenAfterReturn
+			|| (class'CoopLink'.default.bCampaignWait && !class'CoopLink'.static.AllMissionSlotsBack())))
+	{
+		if (HeldSince > 0)
+		{
+			`log("narrative: movie" @ Moment.strBink @ "starts: the mission's guests are back after"
+				@ class'CoopDropWait'.static.Since(HeldSince) @ "s",, 'CoopHeartbeat');
+		}
+		HeldSince = 0;
+		return false;
+	}
+	if (HeldSince < 0)
+	{
+		return false;
+	}
+	if (HeldSince == 0)
+	{
+		HeldSince = class'CoopDropWait'.static.Clock();
+		`log("narrative: movie" @ Moment.strBink @ "waits up to" @ class'CoopHeartbeat'.default.HoldCutsceneSeconds
+			@ "s for the mission's guests",, 'CoopHeartbeat');
+	}
+	Held = class'CoopDropWait'.static.Since(HeldSince);
+	if (Held < class'CoopHeartbeat'.default.HoldCutsceneSeconds)
+	{
+		return true;
+	}
+	`log("narrative: movie" @ Moment.strBink @ "starts without the mission's guests after" @ Held @ "s",, 'CoopHeartbeat');
+	HeldSince = -1;
+	return false;
+}

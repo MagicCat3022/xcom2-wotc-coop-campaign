@@ -17,7 +17,7 @@
 //           Drops: over Steam sockets a killed game closes nothing. The host noticed a killed guest 48 s, 52 s and
 //             63 s after the kill with a small campaign (runs 20261130-092714-steamprobe_invite on the code before
 //             the poll, 20261130-091519-steamprobe_invite and 20261130-112332-steamprobe_button with it), and only at
-//             InitialConnectTimeout (180 s, XComEngine.ini) after a 4.8 MB one (run 20261130-011508-steamprobe_invite). Steam closes the P2P
+//             the engine's time-out (180 s in that run) after a 4.8 MB one (run 20261130-011508-steamprobe_invite). Steam closes the P2P
 //             session about 24 s after a game dies. Each guest sends the host its Steam id ("CoopSteamId"), the
 //             host polls that guest's P2P session (HostTick), and a closed one starts a roll call (CoopRole). A
 //             guest that does not answer is gone, and the host closes its engine connection as the engine would
