@@ -536,7 +536,7 @@ static function ShowRefusal(string Diff)
 	}
 	Dialog.eType = eDialog_Warning;
 	Dialog.strTitle = "Co-op: mods do not match";
-	Dialog.strText = "Install and enable the same mods as the host, then restart the game and join again. CoopSync "
+	Dialog.strText = "Install or turn off the listed mods, then restart the game and join again. CoopSync "
 		$ "(tools/coopsync in the mod's repository) has the host's list now and can set your mods to it: close the game "
 		$ "and run it.\n\n" $ DiffLists(Diff);
 	Dialog.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;

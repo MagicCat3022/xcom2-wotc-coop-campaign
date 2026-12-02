@@ -1,0 +1,429 @@
+"""Shared turns in missions (CONTRIBUTING "Shared turns"): the host launches with TurnMode=Shared (@turnmode shared), and
+the players act in one XCOM turn, one action at a time, under a token the host keeps (CoopSharedTurn). A hosts as Ann,
+B joins as Bob (player 1), C as player 2.
+
+A guest asks for the token by confirming an action of its own soldier: its ruleset refuses the submission, keeps the
+action and re-issues it once the host grants the token (a hand-over without the initiative's begin); after one action
+it returns the token with its frames. Each action reaches every guest before the next one starts (@waitshared: the
+token is free and this copy shows the newest frame). End Turn marks a player ready; the host ends the XCOM turn once
+every player is.
+"""
+import re
+
+from coopkit.runner import Scenario
+from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
+from tests.test_relay import MISSION, guest
+from tests.test_strategy import GUEST, HOST
+from tests.test_tactical import SQUAD6
+
+SHARED = "1|@turnmode shared"
+# the host's grants of the token, in order (CoopSharedTurn.GrantLocal and HostStep)
+GRANT = re.compile(r"shared turn: token granted to player (\d+) \(grant \d+\)")
+TURN_BEGINS = "shared turn begins: initiative"
+ALL_READY = "shared turn: every player is ready: the host ends the XCOM turn"
+# @lookshot: the hit chance the game computes for a soldier's standard shot, and the one the HUD's reticle shows
+LOOK = re.compile(r"lookshot unit=(\d+) owner=(-?\d+) controller=(-?\d+) local=(\d+) selected=(\w+) target=(\d+) hit=(-?\d+)")
+SHOWN = re.compile(r"lookshot shown unit=(\d+) aim=(\w+) raised=(\w+)")
+# the look-only input without a selected soldier: XComTacticalInput's ActiveUnit_Moving logs it on each tick
+NO_ACTIVE = "Accessed None 'ControllingUnitVisualizer'"
+
+
+def last_ustate(text: str, ability: str, who: str) -> list[str]:
+    """The unit lines of the last "@ustate ABILITY WHO" of a log: every unit as of the last frame in which WHO used
+    ABILITY."""
+    head = f"ustate {ability} {who}"
+    start = max(text.rfind(f"ustate-frame {ability} {who} "), text.rfind(f"{head} none"))
+    return re.findall(re.escape(head) + r" (unit=.*)", text[start:]) if start >= 0 else []
+
+
+def same_units(logs: dict[str, str], keys: str, ability: str, who: str) -> list[str]:
+    """Each copy's units (keys: its log keys, the first one the reference) as of the last frame in which WHO used
+    ABILITY are the same, and that frame exists."""
+    first = last_ustate(logs.get(keys[0], ""), ability, who)
+    if not first:
+        return [f"{keys[0]}: no units after {ability} by {who}"]
+    return [f"{key}: units after {ability} by {who} differ from {keys[0]}'s: {units} vs {first}"
+            for key in keys[1:] if (units := last_ustate(logs.get(key, ""), ability, who)) != first]
+
+
+def grant_problems(text: str) -> list[str]:
+    """In the first shared turn the token goes to the host, the guest, the host and the guest again, before the host
+    ends the turn."""
+    begin, end = text.find(TURN_BEGINS), text.find(ALL_READY)
+    if begin < 0 or end < 0:
+        return [f"A: no shared turn that ended with every player ready (begin {begin}, end {end})"]
+    slots = GRANT.findall(text, begin, end)
+    return [] if slots[:4] == ["0", "1", "0", "1"] else [f"A: grants in the first turn went to players {slots}"]
+
+
+def ready_problems(text: str) -> list[str]:
+    """The host ends the turn only after both players pressed End Turn: not after the host's alone."""
+    host = text.find("shared turn: player 0 is ready")
+    bob = text.find("shared turn: player 1 is ready")
+    end = text.find(ALL_READY)
+    if min(host, bob, end) < 0:
+        return [f"A: ready lines missing (host {host}, player 1 {bob}, turn end {end})"]
+    return [] if host < bob < end else [f"A: the turn ended at {end}, the host was ready at {host}, player 1 at {bob}"]
+
+
+def look_problems(a: str, b: str) -> list[str]:
+    """For each soldier both copies looked at, the hit chance on the same target is the same, and each copy's HUD
+    shows the hit chance its game computed."""
+    found = []
+    seen = {}
+    for key, text in (("A", a), ("B", b)):
+        looks = LOOK.findall(text)
+        shown = SHOWN.findall(text)
+        if len(looks) != len(shown) or not looks:
+            found.append(f"{key}: {len(looks)} looks, {len(shown)} shown aims")
+        for (unit, _, _, _, _, target, hit), (shown_unit, aim, raised) in zip(looks, shown):
+            seen.setdefault(unit, {})[key] = (target, hit)
+            if shown_unit != unit or aim != hit or raised != "true":
+                found.append(f"{key}: unit {unit} hit {hit}, but the HUD showed unit {shown_unit} aim {aim} raised={raised}")
+    for unit, by in seen.items():
+        if len(by) == 2 and by["A"] != by["B"]:
+            found.append(f"unit {unit}: (target, hit) on A {by['A']}, on B {by['B']}")
+    if len([u for u, by in seen.items() if len(by) == 2]) < 2:
+        found.append(f"fewer than two soldiers looked at on both copies: {seen}")
+    return found
+
+
+def hud_confirm_problems(key: str, text: str, refused: str) -> list[str]:
+    """The HUD's fire button reaches the ruleset's gate: between the HUD's targeting of @lookshot ... confirm and the
+    confirm's return, the gate refuses the shot of another player's soldier (refused: its line)."""
+    end = text.find("lookshot confirm via=hud")
+    if end < 0:
+        return [f"{key}: no confirm through the HUD (lookshot confirm via=hud)"]
+    between = text[text.rfind("lookshot shown unit=", 0, end):end]
+    return [] if re.search(refused, between) else [f"{key}: no gate line in the HUD's confirm: {between[-400:]!r}"]
+
+
+def kept_problems(text: str) -> list[str]:
+    """B's kept actions: the first three go out as confirmed (no frame came between the confirm and the grant); the
+    fourth, confirmed while Ann held the token and then acted, is dropped with a toast, and Bob acts again with the
+    token he got."""
+    kept = re.findall(r"kept action (re-issued|dropped):", text)
+    if kept != ["re-issued"] * 3 + ["dropped"]:
+        return [f"B: kept actions went {kept}, not three re-issued and then one dropped"]
+    after = text[text.find("kept action dropped:"):]
+    if not re.search(r"toast shown: The mission changed: confirm your action again[\s\S]*"
+                     r"commit allowed: player 1 holds the token: StandardMove[\s\S]*token returned \(acted\)", after):
+        return ["B: after the dropped action no toast, or no move of Bob's with the token he held"]
+    return []
+
+
+def camera_problems(key: str, text: str) -> list[str]:
+    """Each @cameras step of a copy found no unit's targeting camera left (CoopTacticalRuleset.LogCameras)."""
+    counts = re.findall(r"cameras \(@cameras\)[\s\S]*?targeting cameras: (\d+)", text)
+    return [] if counts and set(counts) == {"0"} else [f"{key}: targeting cameras at each @cameras step: {counts}"]
+
+
+def reveal_problems(logs: dict[str, str], keys: str, count: int) -> list[str]:
+    """Each copy (keys: its log keys) built at least COUNT alien reveals (@actionwatch logs an instance line for each
+    reveal action)."""
+    return [f"{key}: {n} reveal actions, fewer than {count}" for key in keys
+            if (n := logs.get(key, "").count("actionwatch instance X2Action_RevealAIBegin (")) < count]
+
+
+def holder_reveal_problems(text: str) -> list[str]:
+    """On Bob's machine his kept action goes out before the first alien reveal: the reveal comes in his action."""
+    kept = text.find("kept action re-issued:")
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (")
+    return [] if 0 <= kept < reveal else [f"B: the first reveal at offset {reveal}, Bob's kept action at {kept}"]
+
+
+def move_reveal_problems(text: str) -> list[str]:
+    """On Ann's machine an alien reveal comes after her move and before her next step: the reveal comes in her move."""
+    move = re.search(r"CoopShared: clickmove unit=\d+ returned=true ", text)
+    if not move:
+        return ["A: no move of Ann's soldier"]
+    step = text.find("CoopHarness: step", move.end())
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (", move.end())
+    return [] if 0 <= reveal < step else [f"A: no reveal in Ann's move (reveal at {reveal}, next step at {step})"]
+
+
+QUERY = re.compile(r"\[(\d+\.\d+)\] CoopHarness: event RemoteCommand cmd=CoopShowQuery ")
+ANSWER = re.compile(r"\[(\d+\.\d+)\] CoopShared: shown frames up to \d+ \(query \d+\)")
+
+
+def longest_show(text: str) -> float:
+    """The longest time a guest took from the host's first unanswered "CoopShowQuery" to its "CoopShown" answer: its
+    replay of the frames the query asks about."""
+    events = sorted([(float(t), False) for t in QUERY.findall(text)] + [(float(t), True) for t in ANSWER.findall(text)])
+    longest, asked = 0.0, None
+    for t, answer in events:
+        if not answer and asked is None:
+            asked = t
+        elif answer and asked is not None:
+            longest, asked = max(longest, t - asked), None
+    return longest
+
+
+SHOW_WAIT = re.compile(r"shared turn: every watching guest has shown frames up to (\d+) after (\d+) s")
+
+
+def show_wait_problems(text: str) -> list[str]:
+    """Every wait of the host for the guests to show the frames ended within 30 s (CoopSharedTurn logs each one)."""
+    slow = [f"frames up to {frames} after {seconds} s"
+            for frames, seconds in SHOW_WAIT.findall(text) if int(seconds) > 30]
+    return [f"A: show waits over 30 s: {slow}"] if slow else []
+
+
+def panel_problems(key: str, text: str) -> list[str]:
+    """Once the copy has acted, a hand-over to watching keeps its soldier panel (@panelwatch logs each change)."""
+    start = text.find("CoopPanels: panels: watching=false soldier=true")
+    if start < 0:
+        return [f"{key}: no panel line of its own turn (@panelwatch)"]
+    hidden = re.findall(r"\[(\d+\.\d+)\] CoopPanels: panels: watching=true soldier=false", text[start:])
+    return [f"{key}: the soldier panel hid while watching at {hidden}"] if hidden else []
+
+
+def test_shared_turn(play):
+    # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
+    # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
+    #    6 tiles out goes on overwatch (no token: it is an alien's). Troopers close to the squad leave soldiers with
+    #    a line of sight on most maps; at 8 tiles, on Plot_TUN_Subway_Guerilla_01, none had one (run
+    #    20261201-202621-test_shared_turn-q06zba1a).
+    # 2. Bob clicks a move of his first soldier without concealment to the nearest tile the second trooper sees: the
+    #    gate keeps the click without marking the soldier as moving, and the move goes out with the token. The overwatch
+    #    shot fires on Bob's machine, and both copies hold the same units after it (@ustate). A move next to the trooper
+    #    left its sight on some maps (run 20261201-205708-test_shared_turn-ing1yk2o). A Reaper keeps its own
+    #    concealment after the squad's breaks, and no overwatch shot targets a concealed unit: Bob's first soldier, a
+    #    Reaper, drew no shot (run 20261201-230221-test_shared_turn-eylrza08).
+    # 3. Ann moves her last soldier next to the trooper, Bob moves his last.
+    # 4. Both look at the last soldier of Bob's and of Ann's that can shoot at an alien: the HUD's targeting shows each
+    #    soldier's hit chance, the same on both machines. Each confirms the other player's soldier's shot through the
+    #    HUD: the gate refuses it with a toast that the other player moves that soldier.
+    # 5. Ann asks for the token and keeps it; Bob's shot meanwhile waits for it, and goes off once Ann's token comes
+    #    back unused (TokenIdleSeconds). Ann takes the token again; Bob's move meanwhile waits; Ann moves, so Bob's
+    #    move is dropped with a toast, and Bob, who holds the token then, moves again with a soldier that can move.
+    # 6. Ann takes the token and presses End Turn: she gives it back at once, and the turn goes on. Bob does the same,
+    #    and the host ends the XCOM turn. Both copies see the second turn begin with the same units and campaign.
+    # Through the turn, a hand-over to watching keeps each copy's soldier panel (@panelwatch).
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "0|@panelwatch 1500", "1|@waitloaded 2", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 6", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
+           "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate OverwatchShot alien",
+           "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
+           "1|@lookshot shooter:owner:1 confirm", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken", "1|@sendfp",
+           "1|@waitfp 600", "1|@move mover:owner:0 2", "1|@waitshared",
+           "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken", "1|@sharedready", "1|@waitshared",
+           "1|@sharedstate", "1|@sendfp",
+           "1|@waitturn 2", "1|@waitshared", "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "0|@panelwatch 1500", "1|@waitfp 600", "1|@waitshared",
+           "1|@clickmove exposed:owner:1 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate OverwatchShot alien",
+           "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
+           "1|@lookshot shooter:owner:0 confirm", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@move mover:owner:1 2", "1|@sendfp", "1|@waittoken", "1|@move mover:owner:1 2",
+           "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sharedready",
+           "1|@waitturn 2", "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
+    }, timeout=1800))
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    result.check({
+        "A": ["turn mode of this mission: shared", TURN_BEGINS, "commit allowed: player 0 took the free token:",
+              "shared turn: player 1 returned the token; the host runs the turn again",
+              "shared turn: player 0 returns the token (idle)", "shared turn: player 0 returns the token (acted)",
+              "shared turn: player 0 returns the token (ready)", "toast shown: Bob moves this soldier", ALL_READY],
+        "B": ["commit held: player 1 waits for the token (holder 0): StandardShot", "token returned (ready), grant",
+              "toast shown: Ann moves this soldier", "look-only input on at frame", "status line: Shared turn: Ann acts."],
+    }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE],
+               "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+       match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true"],
+              "B": [r"turn banner: SHARED TURN \(player 0\)",
+                    r"clickmove unit=\d+ returned=true kept=true moving=false"]},
+       also=grant_problems(a) + ready_problems(a) + look_problems(a, b) + kept_problems(b)
+       + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
+       + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
+       + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
+       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a))
+
+
+def test_shared_camera(play):
+    # A shot that the HUD confirms and the gate keeps or refuses leaves no camera behind. The HUD's confirm commits the
+    # targeting and leaves the shooter's targeting camera on the camera stack for the shot's visualization to remove;
+    # one left there outranks the look-at cameras of later visualizations, which then never arrive (the run
+    # 20261201-203343-test_shared_turn-gxi5cegt hung on Bob, who held the token, in a look-at of his shot).
+    # 1. Ann drops a trooper whose group reveals itself when XCOM meets it, 12 to 14 tiles out on a tile that a soldier
+    #    of each player sees and can shoot from: the concealed squad sees it, and it is too far to spot the squad. A
+    #    trooper dropped 4 tiles out spots the squad at once and reveals itself in the drop (run
+    #    20261201-212940-test_shared_camera-uwajqffd); one that only Ann's first soldier saw left Bob with no target
+    #    (run 20261201-215151-test_shared_camera-nfd5yai_).
+    # 2. Bob looks at the shot of one of his soldiers without confirming it, then confirms the shot of Ann's soldier at
+    #    the trooper through the HUD: the gate refuses it, and no targeting camera stays on Bob's camera stack
+    #    (@cameras). Bob first waits until his machine has the trooper: a harness drop is no action, so @waitshared and
+    #    @waitfp passed before the drop's frames came (run 20261201-223559-test_shared_camera-nzmxssqi). The look
+    #    closes the HUD's targeting before it selects the next soldier, as Escape does: a selection under the raised
+    #    HUD kept the first soldier's targeting, the confirm committed it, and its camera stayed on top of the stack
+    #    (run 20261201-230221-test_shared_turn-eylrza08, where Bob then hung as the holder in a look-at of his shot).
+    # 3. A soldier of Bob's shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
+    #    squad's concealment breaks and the trooper's group reveals itself; the concealment's look-at camera and the
+    #    reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches.
+    # 4. Ann drops a second such trooper 10 to 12 tiles out on a tile that no soldier sees and that sees no soldier,
+    #    and moves her last soldier to the nearest tile the trooper sees: its group reveals itself in her move, and Bob
+    #    watches the move and the reveal. A move next to the trooper ended on a roof out of its sight, and no reveal
+    #    came (run 20261201-222759-test_shared_camera-hzqh7cch). A watching machine's replay selects each soldier whose
+    #    move it shows (X2Action_MoveBegin), and the selection left the reveal's matinee without its camera, so the
+    #    reveal never ended (the run 20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal in Ann's move).
+    #    Both copies show each reveal to its end and hold the same units after it.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
+           "1|@dropunit AdvTrooperM1 alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared",
+           "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
+           "1|@waitunit shooter:owner:0 120", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0 confirm",
+           "1|@cameras", "1|@waitshared",
+           "1|@shoot owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
+    }, timeout=1200))
+    b = result.logs.get("B", "")
+    result.check({
+        "A": ["shared turn: player 1 returned the token; the host runs the turn again",
+              "commit allowed: player 0 took the free token: StandardMove"],
+        "B": ["kept action re-issued: ability", "token returned (acted), grant"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       also=camera_problems("B", b)
+       + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
+       + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
+       + move_reveal_problems(result.logs.get("A", "")) + show_wait_problems(result.logs.get("A", "")))
+
+
+def test_shared_alien_turn(play):
+    # The first shown wait of an XCOM turn covers the watcher's replay of the aliens' turn, which lasts about as long as
+    # that turn did on the host: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is.
+    # Ann drops six troopers whose groups reveal themselves, 10 to 12 tiles out where a soldier of each player sees
+    # them; both players press End Turn, and the six troopers act in the aliens' turn. Bob's replay of that turn
+    # outlasts ShownWaitSeconds (30): the host stops waiting and goes on, and Bob's replay ends by itself. Bob then
+    # takes the token and moves, and both copies hold the same units after his move.
+    drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 6
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared"] + drops
+        + ["1|@sharedready", "1|@waitturn 2", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@sharedready", "1|@waitturn 2", "1|@waitfp 600",
+           "1|@waitshared", "1|@move mover:owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
+           "1|@histinfo"],
+    }, timeout=1500))
+    shown = longest_show(result.logs.get("B", ""))
+    result.check({"A": [TURN_BEGINS, ALL_READY, "shared turn: stopped waiting after 30 s for players [1]"],
+                  "B": ["kept action re-issued: ability", "token returned (acted), grant"]},
+                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+                 also=([] if shown > 30 else [f"B: its longest replay took {shown:.1f} s, too short to outlast 30 s"])
+                 + same_units(result.logs, "AB", "StandardMove", "1"))
+
+
+def test_shared_hack(play):
+    # A guest's hack in a shared turn. Each soldier carries a Skulljack; Ann drops an ADVENT captain, and a soldier of
+    # Bob's skulljacks it. The skulljack is kept and goes out with the token. Its visualization opens the hacking
+    # screen on Bob's machine (X2Action_Hack), and the visualizer waits for that screen: Bob starts the hack, the
+    # screen submits FinalizeSKULLJACK, and only then does Bob return the token. Ann's machine shows the hack in its
+    # replay, where the hacking screen runs and closes by itself: Ann takes the turn back, and no hacking screen stays
+    # open on her machine. Both copies hold the same units after the hack.
+    equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6[:2] + equip + SQUAD6[2:] + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
+           "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
+           "1|@useability owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
+           "2|@hackscreen", "3|@hackscreen", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
+           "1|@sendfp", "1|@histinfo"],
+    }, timeout=1200))
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    started, returned = b.find("hackscreen: starting the hack"), b.find("token returned (acted), grant")
+    screens = re.findall(r"CoopHarness: screens (.*)", a)
+    result.check({
+        "A": ["actionwatch instance X2Action_Hack (",
+              "shared turn: player 1 returned the token; the host runs the turn again"],
+        "B": ["kept action re-issued: ability", "hackscreen: hack done, closing"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       match={"B": [r"useability SKULLJACKAbility source=\d+ "]},
+       also=([] if 0 <= started < returned else [f"B: the token went back at {returned}, the hack started at {started}"])
+       + ([] if screens and "UIHackingScreen" not in screens[-1] else [f"A: hacking screen after the hack: {screens[-1:]}"])
+       + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1") + show_wait_problems(a))
+
+
+def test_shared_solo_launch(play):
+    # Ann hosts co-op and launches a mission with no guest connected: the mission's history records the shared turn
+    # mode all the same (a guest may join it while it runs), and Ann plays it in a shared turn.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", SHARED, "1|@squad 4",
+              "1|@tagowners 0 0 0 0", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
+        + ["1|@waitmyturn", "1|@waitshared", "1|@move owner:0 3", "1|@waitshared", "1|@sharedstate", "1|@histinfo"],
+    }, timeout=900))
+    result.check({"A": ["turn mode of this mission: shared", TURN_BEGINS,
+                        "commit allowed: player 0 took the free token: StandardMove"]})
+
+
+def test_shared_holder_drop(play):
+    # Bob asks for the token and holds it; the runner kills his game before he acts. The host takes the turn back at
+    # once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves one of Bob's soldiers.
+    # Bob's game starts again, joins the running mission and watches it; his soldiers are his again, and he moves one in
+    # the same XCOM turn.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waittoast Bob dropped", "1|@waitshared",
+           "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", "1|@move owner:1 3", "1|@waitshared",
+           "1|@waittoast Bob is back", "1|@waitshared", "1|@sendfp", "1|@waitfp 900", "1|@waitshared",
+           "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@tokenrequest", "1|@waittoken", "0.5|@sharedstate"],
+    }, rejoin={
+        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitshared",
+              "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@ustate StandardMove 1",
+              "1|@histinfo"],
+    }, timeout=1800))
+    result.check({
+        "A": ["shared turn: player 1 left holding the token", "player 1 left holding the token: the host runs initiative",
+              "Take over now pressed", "player 1 watches the mission"],
+        "B1": ["token granted (grant", "token held: acting in the shared turn at frame"],
+        "B": ["loading the host's mission as a watcher:", "kept action re-issued: ability",
+              "token returned (acted), grant"],
+    }, forbid={"A": ["alien=0 lost=", NO_ACTIVE], "B1": ["Accessed None 'PRES'", NO_ACTIVE],
+               "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+       match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
+                    r"move unit=\d+ owner=1 .* submitted=true"]},
+       also=same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
+
+
+def test_shared_threeplayers(play):
+    # Three players, one soldier each. Player 1 (Bob) moves his soldier in the shared turn: the host relays his frames
+    # to player 2 (Cat) before it takes the turn back, Cat's status line names Bob while he acts, and all three copies
+    # hold the same units after the move.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
+              "1|@waitguests 2", "1|@waitloaded 2", "1|@hud", SHARED] + MISSION
+        + ["1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + guest(1)
+        + ["1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@move owner:1 4", "1|@waitshared", "1|@sendfp",
+           "1|@ustate StandardMove 1", "1|@histinfo"],
+        "C": ["1|@playername Cat"] + guest(2)
+        + ["1|@waitturn 1", "1|@waitline Bob acts", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+    }, timeout=1800))
+    result.check({
+        "A": ["shared turn: player 1 returned the token; the host runs the turn again"],
+        "B": ["kept action re-issued: ability", "token returned (acted), grant"],
+        "C": ["status line: Shared turn: Bob acts."],
+    }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["Accessed None 'PRES'", NO_ACTIVE], "C": ["Accessed None 'PRES'", NO_ACTIVE]},
+       also=same_units(result.logs, "ABC", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))

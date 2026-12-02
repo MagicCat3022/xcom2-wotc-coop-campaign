@@ -16,6 +16,7 @@ every co-op screen in the order you meet it, with a screenshot of each.
 
 **Contents:** [Install](#install) · [Start a co-op campaign](#start-a-co-op-campaign) ·
 [Share the soldiers](#share-the-soldiers) · [Missions](#missions) ·
+[Experimental: shared turns](#experimental-shared-turns) ·
 [On the Avenger](#on-the-avenger) · [When someone drops or leaves](#when-someone-drops-or-leaves) ·
 [Saves](#saves) · [Settings](#settings) · [Known limits](#known-limits) ·
 [Contributing](#contributing)
@@ -41,7 +42,7 @@ Run it again to update. [Installer options](#installer-options) has the rest.
 **Every player needs the same mods.** The host's game checks each friend's mod list when they
 join, and tells both of you which mods differ:
 
-<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install and enable the same mods as the host, and listing the mod the host lacks">
+<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install or turn off the listed mods, and listing the mod the host lacks">
 
 ## Start a co-op campaign
 
@@ -96,7 +97,7 @@ and the game tells you whose it is.
 While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
 line for each action:
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Tariq Hicks, and that soldier's flag reads SELECTED BY BOB">
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Rosana Vázquez, and that soldier's flag reads SELECTED BY BOB">
 
 **Talk without voice chat.** Press **H** (or click **Chat (H)**) to type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
@@ -106,10 +107,40 @@ when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. April Anderson, and Ann's cursor">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Lauren Edwards, and that soldier's flag reads SELECTED BY ANN">
 
 On the way back, each friend's screen shows how the mission went and what happened to their own
 soldiers: promoted, wounded, killed or captured.
+
+## Experimental: shared turns
+
+Shared turns are experimental and off by default. In a shared turn, all players act in the same
+XCOM turn, one action at a time, and the aliens move after it.
+
+To turn them on, the host sets `TurnMode=Shared` in the settings file (see [Settings](#settings))
+before launching a mission. Friends change nothing. A mission keeps the mode it was launched with,
+also when a save of it is loaded.
+
+The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
+with one of your own soldiers. If a friend is acting, your action waits and goes off when they
+finish, unless their action changed the mission: then the game drops your action and asks you to
+confirm it again. Press **End Turn** when you are done; the aliens move when every player has
+pressed it.
+
+Known limits:
+
+- Each action waits until every player's game has shown the last one. Expect a few seconds between
+  actions, and more with three or four players.
+- A player who has the turn and does nothing gives it back after 15 seconds; the others wait until
+  then.
+- Units without an owner are the host's: the VIP, the Templar's Ghost, a hacked robot, an alien
+  under mind control. A friend cannot act with them.
+- When the Chosen arrive in the middle of a turn, the turn starts again, and every player presses
+  End Turn again.
+- A save made during a shared turn does not keep whose action is next.
+- If a friend's game hangs while that friend has the turn, the shared turn stops for everyone. Only
+  that friend leaving the mission lets the others go on.
+- Automated tests play shared turns in single missions, not yet in whole campaigns.
 
 ## On the Avenger
 
@@ -139,7 +170,7 @@ or the soldier they are looking at:
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says that his turn starts over when he is back, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
+<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
@@ -180,6 +211,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | `bHostDecidesCampaign` | true | Friends need control for research, building and the Geoscape |
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |
 | `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window |
+| `TurnMode` | PerPlayer | `Shared` turns on [shared turns](#experimental-shared-turns) (experimental) |
 
 ## Known limits
 

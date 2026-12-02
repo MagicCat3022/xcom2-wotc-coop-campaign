@@ -1,0 +1,414 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopSharedSteps.uc
+//  PURPOSE: Harness commands for shared turns (tests/test_shared.py, CoopSharedTurn): the turn mode a host launches
+//           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, a look
+//           at another player's soldier through the HUD's targeting, and the camera stack. The waits @waitshared,
+//           @waittoken and @waitunit hold the harness's step list (CoopHarness.WaitKind). Unit specs as in
+//           CoopContentTests. Result lines use the 'CoopShared' tag.
+//---------------------------------------------------------------------------------------
+class CoopSharedSteps extends Actor;
+
+const DEFAULT_WAIT_SECONDS = 180;
+const LOOK_STEP_SECONDS = 1.5;
+
+var CoopHarness Harness;
+var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit' or 'LookShot'
+var string WaitSpec;    // @waitunit: the unit spec it waits for
+var float WaitLeft;
+var int LookPhase;      // @lookshot: 1 = targeting opened, 2 = confirm sent
+var float LookAt;       // @lookshot: WaitLeft when the next phase is due
+var int LookUnit, LookTarget, LookAbility, LookFrames;
+var bool bLookConfirm;
+
+// Returns false for commands this class does not know.
+static function bool Run(string Cmd)
+{
+	local array<string> Parts;
+	local CoopSharedSteps Steps;
+
+	Parts = SplitString(Cmd, " ", true);
+	if (Parts.Length == 0)
+	{
+		return false;
+	}
+	if (Parts[0] ~= "turnmode" && Parts.Length > 1)
+	{
+		// "@turnmode shared|perplayer": the turn mode this host writes into the missions it launches (CoopTactical.TurnMode)
+		class'CoopTactical'.default.TurnMode = (Parts[1] ~= "shared") ? "Shared" : "PerPlayer";
+		`log("turn mode set:" @ class'CoopTactical'.default.TurnMode,, 'CoopShared');
+	}
+	else if (Parts[0] ~= "sharedstate")
+	{
+		// "@sharedstate": the token as this machine knows it, and where its ruleset waits
+		`log(class'CoopSharedTurn'.static.Describe() @ "rules=" $ WhereRules(),, 'CoopShared');
+	}
+	else if (Parts[0] ~= "tokenrequest")
+	{
+		// "@tokenrequest": this player asks for the token without an action
+		`log("token request step by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
+		class'CoopSharedTurn'.static.RequestToken();
+	}
+	else if (Parts[0] ~= "sharedready")
+	{
+		// "@sharedready": this player presses End Turn in a shared turn (ready)
+		`log("ready step: End Turn returned" @ class'CoopHarness'.static.BoolStr(XComTacticalController(
+			class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopShared');
+	}
+	else if (Parts[0] ~= "waitshared")
+	{
+		// "@waitshared [S]": until a shared turn runs with the token free, nothing of this player's asked or kept, the
+		// last action shown everywhere, and this machine at its newest frame
+		EnsureSpawned().StartWait('SharedFree', Parts.Length > 1 ? float(Parts[1]) : float(DEFAULT_WAIT_SECONDS));
+	}
+	else if (Parts[0] ~= "waittoken")
+	{
+		// "@waittoken [S]": until this machine holds the token and its turn waits for the player's action
+		EnsureSpawned().StartWait('Token', Parts.Length > 1 ? float(Parts[1]) : float(DEFAULT_WAIT_SECONDS));
+	}
+	else if (Parts[0] ~= "waitunit" && Parts.Length > 1)
+	{
+		// "@waitunit SPEC [S]": until a unit matching SPEC exists on this machine. A harness drop is no action: its
+		// frames reach a guest with the next sync, after @waitshared and @waitfp on the guest may have passed.
+		Steps = EnsureSpawned();
+		Steps.WaitSpec = Parts[1];
+		Steps.StartWait('Unit', Parts.Length > 2 ? float(Parts[2]) : float(DEFAULT_WAIT_SECONDS));
+	}
+	else if (Parts[0] ~= "lookshot" && Parts.Length > 1)
+	{
+		// "@lookshot SPEC [confirm]": select that soldier (any player's), compute its standard shot's hit chance on the
+		// first target the game offers, open the HUD's targeting for it and read the hit chance it shows; "confirm"
+		// then confirms the shot as the HUD's fire button does
+		EnsureSpawned().StartLook(Parts[1], Parts.Length > 2 && Parts[2] ~= "confirm");
+	}
+	else if (Parts[0] ~= "clickmove" && Parts.Length > 2)
+	{
+		// "@clickmove SPEC N|TARGET|seenby:SHOOTER": move that soldier about N tiles, next to the TARGET unit as @moveto
+		// does, or to the nearest tile the SHOOTER unit sees (PathSeenBy), as a click on a tile does in a shared turn
+		// (CoopTacticalController.PerformPath), then tell whether the gate kept the move and the soldier counts as moving
+		ClickMove(Parts[1], Parts[2]);
+	}
+	else if (Parts[0] ~= "cameras")
+	{
+		// "@cameras": the camera stack and every unit's targeting camera (CoopTacticalRuleset.LogCameras)
+		if (Rules() != none)
+		{
+			Rules().LogCameras("@cameras");
+		}
+	}
+	else
+	{
+		return false;
+	}
+	return true;
+}
+
+static function CoopSharedSteps EnsureSpawned()
+{
+	local CoopSharedSteps Steps;
+	local WorldInfo World;
+
+	World = class'WorldInfo'.static.GetWorldInfo();
+	foreach World.AllActors(class'CoopSharedSteps', Steps)
+	{
+		return Steps;
+	}
+	return World.Spawn(class'CoopSharedSteps');
+}
+
+static function CoopTacticalRuleset Rules()
+{
+	return class'CoopSharedTurn'.static.Rules();
+}
+
+static function string WhereRules()
+{
+	return (Rules() != none) ? Rules().WhereWaiting() : "none";
+}
+
+static function ClickMove(string Spec, string Where)
+{
+	local XComGameState_Unit Unit, Target;
+	local XGUnit Vis;
+	local CoopTacticalController TC;
+	local array<TTile> Path;
+	local bool bResult;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
+	TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	if (Vis != none && string(int(Where)) == Where)
+	{
+		class'CoopContentTests'.static.PathOfLength(Unit, Vis, int(Where), Path);
+	}
+	else if (Vis != none && Left(Where, 7) ~= "seenby:")
+	{
+		Target = class'CoopContentTests'.static.FindUnit(Mid(Where, 7));
+		if (Target != none)
+		{
+			PathSeenBy(Unit, Vis, Target, Path);
+		}
+	}
+	else if (Vis != none)
+	{
+		Target = class'CoopContentTests'.static.FindUnit(Where);
+		if (Target != none)
+		{
+			class'CoopContentTests'.static.PathNear(Vis, Target, Path);
+		}
+	}
+	if (TC == none || Rules() == none || Path.Length < 2)
+	{
+		`log("clickmove failed: unit=" $ Spec $ "/" $ (Vis != none) @ "to=" $ Where @ "path=" $ Path.Length,, 'CoopShared');
+		return;
+	}
+	bResult = TC.SharedMove(Vis, Path, true);
+	`log("clickmove unit=" $ Unit.ObjectID @ "returned=" $ class'CoopHarness'.static.BoolStr(bResult)
+		@ "kept=" $ class'CoopHarness'.static.BoolStr(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == Unit.ObjectID)
+		@ "moving=" $ class'CoopHarness'.static.BoolStr(Vis.m_bIsMoving) @ "to=" $ Path[Path.Length - 1].X $ "," $ Path[Path.Length - 1].Y
+		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopHarness'.static.BoolStr(Unit.IsConcealed()),, 'CoopShared');
+}
+
+// Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile, within its sight radius
+// and with no peek at either end, as an overwatch shot needs (X2Condition_Visibility.bDisablePeeksOnMovement); empty when
+// Shooter sees none.
+static function PathSeenBy(XComGameState_Unit Unit, XGUnit Vis, XComGameState_Unit Shooter, out array<TTile> Path)
+{
+	local array<TTile> All;
+	local TTile Best, T;
+	local GameRulesCache_VisibilityInfo Info;
+	local int Score, BestScore;
+	local bool bFound;
+
+	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
+	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
+	BestScore = 1000000;
+	foreach All(T)
+	{
+		Score = Max(Abs(T.X - Unit.TileLocation.X), Abs(T.Y - Unit.TileLocation.Y)) * 10 + Abs(T.Z - Unit.TileLocation.Z);
+		if (Score == 0 || Score >= BestScore || !`XWORLD.CanSeeTileToTile(Shooter.TileLocation, T, Info) || !Info.bClearLOS
+			|| !Info.bVisibleDefaultToDefault || Info.DefaultTargetDist > Square(`METERSTOUNITS(Shooter.GetVisibilityRadius())))
+		{
+			continue;
+		}
+		Best = T;
+		BestScore = Score;
+		bFound = true;
+	}
+	if (bFound)
+	{
+		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
+	}
+}
+
+function StartWait(name Kind, float Seconds)
+{
+	Mode = Kind;
+	WaitLeft = Seconds;
+	Harness = class'CoopHarness'.static.EnsureSpawned(self);
+	Harness.WaitKind = Kind;
+	`log("wait" $ Locs(Kind) @ int(Seconds),, 'CoopShared');
+	SetTimer(0.5f, true, nameof(PollWait));
+}
+
+function PollWait()
+{
+	local bool bMet;
+
+	switch (Mode)
+	{
+	case 'SharedFree':
+		bMet = SharedFree();
+		break;
+	case 'Token':
+		bMet = class'CoopSharedTurn'.static.LocalHolds(Rules()) && Rules().AtDecisionPoint();
+		break;
+	case 'Unit':
+		bMet = class'CoopContentTests'.static.FindUnit(WaitSpec) != none;
+		break;
+	case 'LookShot':
+		bMet = LookStep();
+		break;
+	}
+	WaitLeft -= 0.5f;
+	if (bMet || WaitLeft <= 0)
+	{
+		ClearTimer(nameof(PollWait));
+		`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT") @ class'CoopSharedTurn'.static.Describe() @ "rules=" $ WhereRules(),, 'CoopHarness');
+		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
+		Harness.WaitKind = '';
+		Harness.ScheduleNext();
+	}
+}
+
+// The token is free, nothing of this player's is asked or kept, every guest has shown the last action (the host says so
+// only after its shown wait), and this machine runs or shows the newest frame.
+static function bool SharedFree()
+{
+	local CoopTacticalRuleset R;
+
+	R = Rules();
+	if (R == none || !class'CoopTactical'.static.SharedTurns() || !class'CoopSharedTurn'.default.bTurnActive
+		|| class'CoopSharedTurn'.default.Holder != class'CoopSharedTurn'.const.NOBODY
+		|| class'CoopSharedTurn'.default.Phase != class'CoopSharedTurn'.const.PHASE_FREE
+		|| class'CoopSharedTurn'.default.Queue.Length > 0 || class'CoopSharedTurn'.default.bRequested
+		|| class'CoopSharedTurn'.default.bPending)
+	{
+		return false;
+	}
+	if (class'CoopRole'.static.IsHost())
+	{
+		return class'CoopSharedTurn'.static.FreeForHost(R);
+	}
+	return R.IsInState('PerformingReplay') && R.CoopReplay().CurrentHistoryFrame >= class'CoopSharedTurn'.static.Frames() - 1
+		&& !class'XComGameStateVisualizationMgr'.static.VisualizerBusy();
+}
+
+// @lookshot, at once: the unit selected, its standard shot's hit chance on the first target the game offers (the call
+// the shot HUD makes), and the HUD's targeting opened for that shot.
+function StartLook(string Spec, bool bConfirm)
+{
+	local XComGameState_Unit Unit;
+	local XComTacticalController PC;
+	local GameRulesCache_Unit Cache;
+	local AvailableAction Action;
+	local XComGameState_Ability Ability;
+	local ShotBreakdown Breakdown;
+	local UITacticalHUD HUD;
+	local StateObjectReference TargetRef;
+	local bool bSelected, bFound;
+	local int Index;
+
+	bLookConfirm = bConfirm;
+	LookPhase = 0;
+	PC = XComTacticalController(GetALocalPlayerController());
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit == none || PC == none)
+	{
+		`log("lookshot failed: no unit matching" @ Spec,, 'CoopShared');
+		StartWait('LookShot', 0.5f);
+		return;
+	}
+	// A player closes the shot HUD (Escape) before selecting another soldier. The HUD selects an ability again only
+	// when its index changes, so a selection under the raised HUD keeps the last soldier's targeting, and a confirm then
+	// commits that soldier's targeting camera.
+	HUD = XComPresentationLayer(PC.Pres).GetTacticalHUD();
+	if (HUD != none && HUD.IsMenuRaised())
+	{
+		HUD.CancelTargetingAction();
+	}
+	bSelected = PC.Visualizer_SelectUnit(Unit);
+	if (`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
+	{
+		foreach Cache.AvailableActions(Action)
+		{
+			Ability = XComGameState_Ability(`XCOMHISTORY.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
+			if (Ability != none && Ability.GetMyTemplateName() == 'StandardShot' && Action.AvailableTargets.Length > 0)
+			{
+				bFound = true;
+				break;
+			}
+		}
+	}
+	if (!bFound)
+	{
+		`log("lookshot failed: unit" @ Unit.ObjectID @ "has no standard shot with a target (selected="
+			$ class'CoopHarness'.static.BoolStr(bSelected) $ ")",, 'CoopShared');
+		StartWait('LookShot', 0.5f);
+		return;
+	}
+	TargetRef = Action.AvailableTargets[0].PrimaryTarget;
+	class'XComGameState_Ability'.static.LookupShotBreakdown(Unit.GetReference(), TargetRef, Action.AbilityObjectRef, Breakdown);
+	LookUnit = Unit.ObjectID;
+	LookTarget = TargetRef.ObjectID;
+	LookAbility = Action.AbilityObjectRef.ObjectID;
+	LookFrames = class'CoopSharedTurn'.static.Frames();
+	`log("lookshot unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
+		@ "controller=" $ class'CoopSharedTurn'.static.ControllerOfUnit(Unit) @ "local=" $ class'CoopRole'.static.LocalSlot()
+		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected) @ "target=" $ TargetRef.ObjectID
+		@ "hit=" $ Breakdown.FinalHitChance @ "crit=" $ Breakdown.ResultTable[eHit_Crit] @ "frame=" $ (LookFrames - 1),, 'CoopShared');
+	Index = -1;
+	if (HUD != none && HUD.m_kAbilityHUD != none)
+	{
+		HUD.m_kAbilityHUD.UpdateAbilitiesArray();
+		Index = HUD.m_kAbilityHUD.GetAbilityIndexByName('StandardShot');
+		if (Index >= 0)
+		{
+			HUD.m_kAbilityHUD.DirectSelectAbility(Index);
+		}
+	}
+	`log("lookshot targeting index=" $ Index @ "raised=" $ class'CoopHarness'.static.BoolStr(HUD != none && HUD.IsMenuRaised())
+		@ "input=" $ PC.GetInputState(),, 'CoopShared');
+	LookPhase = 1;
+	StartWait('LookShot', 30.0f);
+	LookAt = WaitLeft - LOOK_STEP_SECONDS;
+}
+
+// @lookshot, then: the hit chance the HUD's reticle shows, and the confirm. True once done.
+function bool LookStep()
+{
+	local XComTacticalController PC;
+	local UITacticalHUD HUD;
+	local GameRulesCache_Unit Cache;
+	local AvailableAction Action;
+	local bool bFound, bResult, bRaised;
+	local int i, TargetIndex;
+
+	if (LookPhase == 0)
+	{
+		return true;
+	}
+	if (WaitLeft > LookAt)
+	{
+		return false;
+	}
+	PC = XComTacticalController(GetALocalPlayerController());
+	HUD = XComPresentationLayer(PC.Pres).GetTacticalHUD();
+	bRaised = HUD != none && HUD.IsMenuRaised();
+	if (LookPhase == 1)
+	{
+		`log("lookshot shown unit=" $ LookUnit @ "aim=" $ ((HUD != none) ? string(int(HUD.m_kTargetReticle.m_fAimPercentage * 100.0f + 0.5f)) : "none")
+			@ "raised=" $ class'CoopHarness'.static.BoolStr(bRaised)
+			@ "targeted=" $ ((bRaised && HUD.m_kAbilityHUD.TargetingMethod != none) ? string(HUD.m_kAbilityHUD.TargetingMethod.GetTargetedObjectID()) : "none"),, 'CoopShared');
+		if (!bLookConfirm)
+		{
+			return true;
+		}
+		LookFrames = class'CoopSharedTurn'.static.Frames();
+		if (bRaised)
+		{
+			bResult = HUD.m_kAbilityHUD.ConfirmAbility(HUD.m_kAbilityHUD.GetSelectedAction());
+			`log("lookshot confirm via=hud returned=" $ class'CoopHarness'.static.BoolStr(bResult),, 'CoopShared');
+		}
+		else if (`TACTICALRULES.GetGameRulesCache_Unit(class'CoopContentTests'.static.FindUnit("unit:" $ LookUnit).GetReference(), Cache))
+		{
+			foreach Cache.AvailableActions(Action)
+			{
+				if (Action.AbilityObjectRef.ObjectID == LookAbility)
+				{
+					bFound = true;
+					break;
+				}
+			}
+			TargetIndex = 0;
+			for (i = 0; bFound && i < Action.AvailableTargets.Length; i++)
+			{
+				if (Action.AvailableTargets[i].PrimaryTarget.ObjectID == LookTarget)
+				{
+					TargetIndex = i;
+				}
+			}
+			bResult = bFound && class'XComGameStateContext_Ability'.static.ActivateAbility(Action, TargetIndex);
+			`log("lookshot confirm via=ability returned=" $ class'CoopHarness'.static.BoolStr(bResult),, 'CoopShared');
+		}
+		LookPhase = 2;
+		LookAt = WaitLeft - LOOK_STEP_SECONDS;
+		return false;
+	}
+	`log("lookshot after confirm: frames before=" $ LookFrames @ "after=" $ class'CoopSharedTurn'.static.Frames()
+		@ class'CoopSharedTurn'.static.Describe(),, 'CoopShared');
+	return true;
+}
+
+defaultproperties
+{
+}

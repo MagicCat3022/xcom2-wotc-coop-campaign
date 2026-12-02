@@ -10,11 +10,12 @@ from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
+from tests.test_guide import toast_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_soak import completed_sends, mission_turns
-from tests.test_strategy import box_problems, fp_parts, screen_lookup_warnings, split_parts
+from tests.test_strategy import box_problems, fp_parts, rows_problems, screen_lookup_warnings, split_parts
 
 DATA = Path(__file__).parent / "data"
 # run 20261129-110046-test_desync_guestdoom, Launch-B.log line 1252
@@ -111,6 +112,39 @@ def test_box_that_changes_at_its_next_poll_is_reported():
     assert box_problems("B", excerpt("panel-box-late-B.log")) == [
         "B: baton=mine at 0080.78, the Control box changed at 0080.90",
         "B: baton=mine at 0096.74, the Control box changed at 0096.91"]
+
+
+# rows_problems (test_strategy): control-rows-A.log and -B.log hold the Control box and player panel lines of a passing
+# test_clips_control run, where the rows change with the box; control-rows-red-A.log and -B.log those of a run whose
+# CoopBatonPanel.RefreshAll left the rows to the panel's next poll, 0.46 s (A) and 0.40 s (B) after the box
+
+
+def test_rows_that_change_with_the_control_box_have_no_problems():
+    # break: count the box's first line as a change (the host's rows show its control 0.89 s after its box)
+    assert rows_problems("A", excerpt("control-rows-A.log")) + rows_problems("B", excerpt("control-rows-B.log")) == []
+
+
+def test_rows_that_change_at_the_panels_next_poll_are_reported():
+    # break: accept a rows line within half a second of the box
+    found = rows_problems("A", excerpt("control-rows-red-A.log")) + rows_problems("B", excerpt("control-rows-red-B.log"))
+    assert found == ["A: the Control box named Bob at 0063.37, the player panel at 0063.83",
+                     "B: the Control box named you at 0061.02, the player panel at 0061.42"]
+
+
+# toast_problems (test_guide): toast-box-A.log and toast-box-red-A.log hold the host's shot and toast lines of a
+# test_guide_drops run, the red one from a build that put a mission's toast under the wait box (drop-wait,
+# drop-takeover)
+
+
+def test_toasts_above_the_banner_are_clear_of_the_centre_band():
+    # break: a band that starts above UI y 158, the toast's bottom
+    assert toast_problems("A", excerpt("toast-box-A.log")) == []
+
+
+def test_toasts_under_the_wait_box_are_reported():
+    # break: a band from the screen's centre down (UI y 540)
+    assert toast_problems("A", excerpt("toast-box-red-A.log")) == [
+        "A: the toast at UI y 310 to 360 reaches into the screen's centre band, UI y 300 to 780"] * 2
 
 
 # RunResult.problems / check

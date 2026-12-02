@@ -182,8 +182,8 @@ function bool IsMyXComTurn()
 }
 
 // The XCom turn (the XCom player's turn count) in which one of this copy's XCom groups last began its turn, from the
-// history's group-begin frames (the other machines' turns arrive in their partial histories). 0 = none since the
-// start state.
+// history's group-begin frames (the other machines' turns arrive in their partial histories); with shared turns any
+// XCom group's (every player acts in it). 0 = none since the start state.
 static function int OwnGroupTurn()
 {
 	local XComGameStateHistory History;
@@ -204,8 +204,8 @@ static function int OwnGroupTurn()
 		}
 		foreach Frame.IterateByClassType(class'XComGameState_AIGroup', Group)
 		{
-			if (Group.TeamName == eTeam_XCom && Group.m_arrMembers.Length > 0
-				&& class'CoopTactical'.static.ControllerOfInitiative(Group) == class'CoopRole'.static.LocalSlot())
+			if (Group.TeamName == eTeam_XCom && Group.m_arrMembers.Length > 0 && (class'CoopTactical'.static.SharedTurns()
+				|| class'CoopTactical'.static.ControllerOfInitiative(Group) == class'CoopRole'.static.LocalSlot()))
 			{
 				return XComGameState_Player(History.GetGameStateForObjectID(Context.PlayerRef.ObjectID,, i)).PlayerTurnCount;
 			}
@@ -296,7 +296,7 @@ function PollWait()
 		bMet = Turn >= WaitArg;
 		if (bMet)
 		{
-			bTurnOver = !IsMyXComTurn();
+			bTurnOver = !IsMyXComTurn() && !class'CoopTactical'.static.SharedTurns();
 			`log("waitturn: this copy's group began its turn in XCom turn" @ Turn
 				$ (bTurnOver ? "; the game has ended it (none of its soldiers could act)" : ""),, 'CoopHarness');
 		}

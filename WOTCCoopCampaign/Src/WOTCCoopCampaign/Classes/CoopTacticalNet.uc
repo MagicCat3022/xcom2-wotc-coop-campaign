@@ -11,7 +11,7 @@
 //                    (BattleData.m_strMapCommand, as the MPLoadTacticalMap console command does)
 //           Handoff during the mission:
 //             partial history received -> "CoopHistoryAck" to the sender
-//             "CoopHistoryAck" -> ruleset.OnHistoryAck(); "CoopSwitchTurn"(slot, initiative, index, flags) -> ruleset.OnSwitchTurn
+//             "CoopHistoryAck"(slot) -> ruleset.OnHistoryAck(slot); "CoopSwitchTurn"(slot, initiative, index, flags) -> ruleset.OnSwitchTurn
 //           3-4 players (guests connect only to the host): the host waits for the mission ack of every guest that has yet
 //           to load the map, forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
 //           after every guest acknowledged the forwarded frames (a guest outside the mission with
@@ -801,7 +801,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			}
 			return;
 		}
-		Rules.OnHistoryAck();
+		Rules.OnHistoryAck(Slot);
 	}
 	else if (Command == "CoopKismet")
 	{
