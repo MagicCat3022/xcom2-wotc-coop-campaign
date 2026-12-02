@@ -54,6 +54,9 @@ var config int BatchFrames;
 var config bool bFlushScheduled;
 var config bool bGrantAfterFlush;     // a grant waits for a save to finish (GrantBaton)
 var config int GrantAfterFlushTo;     // the player that grant goes to
+var config int GrantAfterFlushKind;   // the request that grant answers (GrantBaton's Kind, SoldierID and Work)
+var config int GrantAfterFlushSoldier;
+var config int GrantAfterFlushWork;
 const BatchDelaySeconds = 0.2;
 
 // The holder's objects of the fingerprint's parts and their hashes (CoopFingerprint.ObjectIDs/ObjectHashes) as its
@@ -380,21 +383,20 @@ static function DeferRequest(int FromSlot, int Kind, int SoldierID, int Work)
 }
 
 // Gives control to player ToSlot, who asked with a request of Kind (REQUEST_ASK...) for SoldierID and Work. A scan on
-// this Geoscape stops, and both players get a toast that says why (CoopGeoWatch.ScanStopped).
+// this Geoscape stops as the grant goes out, and both players get a toast that says why (CoopGeoWatch.ScanStopped).
 static function GrantBaton(int ToSlot, optional int Kind, optional int SoldierID, optional int Work)
 {
 	local array<byte> Params;
 
-	if (class'CoopGeoWatch'.static.StopScan())
-	{
-		class'CoopGeoWatch'.static.ScanStopped(ToSlot, Kind, SoldierID, Work);
-	}
 	CommitClock(); // still the holder: the clock frame goes out before the grant
 	if (`ONLINEEVENTMGR.SaveInProgress())
 	{
 		// the last batch cannot go out during a save (see FlushBatch); grant once it has
 		default.bGrantAfterFlush = true;
 		default.GrantAfterFlushTo = ToSlot;
+		default.GrantAfterFlushKind = Kind;
+		default.GrantAfterFlushSoldier = SoldierID;
+		default.GrantAfterFlushWork = Work;
 		RescheduleFlush();
 		`log("baton grant waits for the save to finish",, 'CoopCampaign');
 		return;
@@ -405,9 +407,16 @@ static function GrantBaton(int ToSlot, optional int Kind, optional int SoldierID
 		// so the guest's wait (GrantResyncSeconds) never counts a hold
 		default.bGrantAfterFlush = true;
 		default.GrantAfterFlushTo = ToSlot;
+		default.GrantAfterFlushKind = Kind;
+		default.GrantAfterFlushSoldier = SoldierID;
+		default.GrantAfterFlushWork = Work;
 		RescheduleFlush();
 		`log("baton grant waits for the held batch",, 'CoopCampaign');
 		return;
+	}
+	if (class'CoopGeoWatch'.static.StopScan())
+	{
+		class'CoopGeoWatch'.static.ScanStopped(ToSlot, Kind, SoldierID, Work);
 	}
 	FlushBatch();
 	SetBaton(false);
@@ -674,7 +683,7 @@ static function FlushBatch()
 	if (default.bGrantAfterFlush)
 	{
 		default.bGrantAfterFlush = false;
-		GrantBaton(default.GrantAfterFlushTo); // flushes the batch itself before granting
+		GrantBaton(default.GrantAfterFlushTo, default.GrantAfterFlushKind, default.GrantAfterFlushSoldier, default.GrantAfterFlushWork); // flushes the batch itself before granting
 		return;
 	}
 	if (!IsConnected())
