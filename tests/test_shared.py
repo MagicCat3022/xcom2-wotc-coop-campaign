@@ -134,7 +134,7 @@ def holder_reveal_problems(text: str) -> list[str]:
 
 def move_reveal_problems(text: str) -> list[str]:
     """On Ann's machine an alien reveal comes after her move and before her next step: the reveal comes in her move."""
-    move = re.search(r"CoopContent: move unit=\d+ owner=0 ", text)
+    move = re.search(r"CoopShared: clickmove unit=\d+ returned=true ", text)
     if not move:
         return ["A: no move of Ann's soldier"]
     step = text.find("CoopHarness: step", move.end())
@@ -224,17 +224,19 @@ def test_shared_camera(play):
     # 3. A soldier of Bob's shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
     #    squad's concealment breaks and the trooper's group reveals itself; the concealment's look-at camera and the
     #    reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches.
-    # 4. Ann drops a second such trooper 10 to 12 tiles out on a tile no soldier sees, and moves her last soldier next
-    #    to it: its group reveals itself in her move, and Bob watches the move and the reveal. A watching machine's
-    #    replay selects each soldier whose move it shows (X2Action_MoveBegin), and the selection left the reveal's
-    #    matinee without its camera, so the reveal never ended (the run 20261201-203317-test_shared_turn-edt7imr1 hung
-    #    on Bob in a reveal in Ann's move). Both copies show each reveal to its end and hold the same units after it.
+    # 4. Ann drops a second such trooper 10 to 12 tiles out on a tile that no soldier sees and that sees no soldier,
+    #    and moves her last soldier to the nearest tile the trooper sees: its group reveals itself in her move, and Bob
+    #    watches the move and the reveal. A move next to the trooper ended on a roof out of its sight, and no reveal
+    #    came (run 20261201-222759-test_shared_camera-hzqh7cch). A watching machine's replay selects each soldier whose
+    #    move it shows (X2Action_MoveBegin), and the selection left the reveal's matinee without its camera, so the
+    #    reveal never ended (the run 20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal in Ann's move).
+    #    Both copies show each reveal to its end and hold the same units after it.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit AdvTrooperM1 alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared",
-           "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
+           "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
