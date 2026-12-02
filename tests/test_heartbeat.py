@@ -156,6 +156,23 @@ def test_heartbeat_stale_tactical_commands(play):
     }, forbid={"A": ["mission ended on player", "transfer to"]})
 
 
+def test_heartbeat_handoff_frozen(play):
+    # The guest hands its turn to the host, and its game freezes for 30 s once its frames are sent, before the host's ack
+    # is read. The host closes its connection. The guest wakes, its ack wait ends, and it sends its kismet state and
+    # its switch on the connection the host closed: the host ignores both (CoopTacticalNet.ReceiveKismet,
+    # ReceiveSwitchTurn), as it ignores a mission end. The guest leaves the connection, rejoins, and plays its turn again.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped",
+                                     "1|@waittoast is back", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitloading the host left", "1|@waitmyturn",
+                      "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
+    }, freezes=[("B", "B", "handoff: partial history sent", 30)], timeout=1500))
+    result.check({
+        "A": ["host: CoopKismet of player 1 ignored: its connection is not live",
+              "host: CoopSwitchTurn of player 1 ignored: its connection is not live"],
+    })
+
+
 def test_heartbeat_load_failed(play):
     # The host picks a save on the pause menu's Load screen and accepts the question about the lost progress: its game
     # announces the load to the guest. The save is cut in half and fails to read, so the load does not start; the host's
