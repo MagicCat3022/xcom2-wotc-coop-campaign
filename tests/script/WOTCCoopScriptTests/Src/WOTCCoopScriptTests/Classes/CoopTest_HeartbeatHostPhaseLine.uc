@@ -5,7 +5,7 @@ class CoopTest_HeartbeatHostPhaseLine extends CoopScriptTest;
 
 function Run()
 {
-	class'CoopTest_HeartbeatSilentHostLeft'.static.GuestWithSlot();
+	GuestWithSlot();
 	class'CoopStatusLine'.default.bTransferSave = false;
 	class'CoopStatusLine'.default.ProgressTotal = 0;
 	class'CoopDropWait'.static.Reset();

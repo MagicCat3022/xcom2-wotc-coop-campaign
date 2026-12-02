@@ -372,10 +372,37 @@ static function HeartbeatIdle()
 	class'CoopHeartbeat'.default.MyPhase = class'CoopHeartbeat'.const.PHASE_NONE;
 	class'CoopHeartbeat'.default.SentAt = 0;
 	class'CoopHeartbeat'.default.TickAt = 0;
+	class'CoopHeartbeat'.default.CoverPhase = 0;
+	class'CoopHeartbeat'.default.CoverAt = 0;
+	class'CoopHeartbeat'.default.bSendHeld = false;
 	class'CoopHeartbeat'.default.Slots.Length = 0;
 	class'CoopHeartbeat'.default.HeardAt.Length = 0;
 	class'CoopHeartbeat'.default.Phases.Length = 0;
 	class'CoopHeartbeat'.default.PhaseAt.Length = 0;
+}
+
+// A guest of the host "Ann", connected as player 1, nothing heard from the host yet.
+static function GuestWithSlot()
+{
+	HeartbeatIdle();
+	class'CoopRole'.default.LocalSlotOverride = -1;
+	class'CoopRole'.default.AssignedSlot = 1;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
+	class'CoopLink'.default.GuestHost = "127.0.0.1";
+	class'CoopLink'.default.HostPort = 0;
+	class'CoopLink'.default.bReconnecting = false;
+	class'CoopLink'.default.bTearDownPending = false;
+	class'CoopLink'.default.ReconnectSeconds = 600;
+	class'CoopRoster'.default.PlayerNames.Length = 0;
+	class'CoopRoster'.default.PlayerNames.AddItem("Ann");
+}
+
+// This game's last tick and last beat came Seconds earlier: its game was blocked since then
+static function AgeOwnGame(int Seconds)
+{
+	class'CoopHeartbeat'.default.TickAt = class'CoopDropWait'.static.Clock() - Seconds;
+	class'CoopHeartbeat'.default.SentAt = class'CoopDropWait'.static.Clock() - Seconds;
 }
 
 // Player Slot's "CoopBeat"(slot, phase), as its partner receives it

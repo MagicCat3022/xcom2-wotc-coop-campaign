@@ -114,7 +114,9 @@ Windows x64.
 - **Frozen games** (`CoopHeartbeat`, `CoopNarrativeMgr`): each game sends the others a beat
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
   the drop wait starts about 30 s after the freeze. A guest whose host is silent for 25 s
-  shows "The host left" and reconnects. A game tells the others before it blocks: a story
+  shows "The host left" and reconnects. A guest that wakes from a block it did not announce,
+  with its last beat 23 s old or more, leaves the connection and rejoins. A game tells the
+  others before it blocks: a story
   movie, a guest's map load or its apply of a history of 10 MB or more, and the host's load of
   a save from the pause menu. The others wait for it up to 240 s for a movie, 300 s for a load
   and 120 s for an apply. Meanwhile the guests' status line says "<host> is watching a
@@ -376,7 +378,9 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
 - A player whose network drops or whose game freezes is noticed after about 30 s
   (`CoopHeartbeat`). A game that blocks without telling the others first counts as frozen
   after 25 s; in the lab the host's send of a 62 MB history blocked it for 13 s and a save
-  for 9 s. The engine's connection timeout is 360 s (`Config/XComEngine.ini`), above the
+  for 9 s. A guest that wakes from such a block, with its last beat 23 s old or more, leaves
+  the connection itself and rejoins: the host has closed it or closes it before the guest's
+  next beat arrives. The engine's connection timeout is 360 s (`Config/XComEngine.ini`), above the
   longest story movie (212 s). Over direct IP a game that quits is noticed within about
   7 s, after the host's roll call.
 - Mods that replace `UINarrativeMgr` conflict with the announcement of story movies. Mods

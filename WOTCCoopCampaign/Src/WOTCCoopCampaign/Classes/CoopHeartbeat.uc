@@ -13,7 +13,9 @@
 //           that follows starts the drop wait (CoopDropWait). A guest whose host is gone leaves the connection and
 //           reconnects behind the "host left" screen (CoopLink.DropHost).
 //           A machine that was blocked itself heard nothing meanwhile: its partners' silence counts from its next
-//           tick (BLOCKED_SECONDS).
+//           tick (BLOCKED_SECONDS). A guest that wakes from a block it did not announce, with its last beat long
+//           enough ago that the host counts it as gone, drops the host and rejoins (CheckOwnBlock): what it sends
+//           on a connection the host closed reaches the host anyway. HostLive gates what a guest sends.
 //           The status line shows a partner's announced movie, and on a guest the host's load (Line).
 //           A plain Object (delegates on the network manager must not point at Actors); the state lives in class
 //           defaults.
@@ -26,6 +28,9 @@ const PHASE_LOADING = 2;
 const PHASE_APPLYING = 3;
 const ANNOUNCE_LEAD = 0.5;      // seconds: the network manager sends a queued command at its next tick
 const BLOCKED_SECONDS = 5;      // a gap this long between two ticks of this machine: its own game was blocked
+// a woken guest drops the host when its last beat is this much short of SilenceSeconds: both games count whole
+// seconds, and the first beat after the block leaves up to one tick later (CheckOwnBlock)
+const WAKE_MARGIN = 2;
 const LATE_BEAT_SECONDS = 6;    // a beat this long after the one before it goes to the log
 
 var config int BeatSeconds;
@@ -42,6 +47,9 @@ var config int MyPhase;          // what blocks this game now or next (PHASE_*)
 var config int MyPhaseAt;        // clock seconds when it began
 var config int SentAt;           // clock seconds of the last beat sent
 var config int TickAt;           // clock seconds of this machine's last tick; 0 = none yet
+var config int CoverPhase;       // the phase this game was in at the last check of its own block (CheckOwnBlock)
+var config int CoverAt;          // when CoverPhase began (Clock)
+var config bool bSendHeld;       // guest: the last HostLive was false (logs a change once)
 var config array<int> Slots;     // the partners heard: the host's guests, or a guest's host (slot 0)
 var config array<int> HeardAt;   // clock seconds of each partner's last beat
 var config array<int> Phases;    // each partner's announced phase
@@ -103,8 +111,11 @@ static function string PhaseName(int Phase)
 // This game blocks next for Phase. True when partners heard it: the caller gives the beat ANNOUNCE_LEAD to leave.
 static function bool Begin(int Phase)
 {
+	CheckOwnBlock();    // a block that just ended is judged before this phase can cover it
 	default.MyPhase = Phase;
 	default.MyPhaseAt = class'CoopDropWait'.static.Clock();
+	default.CoverPhase = Phase;
+	default.CoverAt = default.MyPhaseAt;
 	if (!HasPartners())
 	{
 		return false;
@@ -217,6 +228,8 @@ static function HostJoined()
 
 	i = Track(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	default.HeardAt[i] = class'CoopDropWait'.static.Clock();
+	default.TickAt = class'CoopDropWait'.static.Clock();    // the time without a host (the main menu) was no block
+	Send();    // the host counts this game's silence from its slot: SentAt starts here (CheckOwnBlock)
 }
 
 static function Forget(int Slot)
@@ -249,16 +262,34 @@ static function bool IsGone(int SinceBeat, int Phase, int SincePhase)
 	return SinceBeat > default.SilenceSeconds && (Phase == PHASE_NONE || SincePhase > Bound(Phase));
 }
 
-// CoopLink.Tick, every second.
-static function Tick()
+// This game's own block, judged by the first of Tick, HostLive and Begin to run after it. A game that was blocked
+// heard nothing meanwhile, so its partners' silence counts from now. A guest is the exception. If its block was not a
+// phase it announced (Covered), and its last beat left SilenceSeconds - WAKE_MARGIN ago or more, the host counts it
+// as gone and has closed its connection, or closes it before this game's next beat arrives. Then the guest leaves the
+// connection itself and rejoins: what it sends on a closed connection reaches the host anyway (run _4qvq_sy: commands
+// of a guest frozen 28 s came in up to 40 s after the host closed it). True when this game left.
+static function bool CheckOwnBlock()
 {
-	local int Now, Gap, i;
+	local int Now, Gap, Unsent, i;
 
 	Now = class'CoopDropWait'.static.Clock();
 	Gap = default.TickAt == 0 ? 0 : class'CoopDropWait'.static.Since(default.TickAt);
 	default.TickAt = Now;
 	if (Gap >= BLOCKED_SECONDS)
 	{
+		Unsent = class'CoopDropWait'.static.Since(default.SentAt);
+		if (OnGuest() && HasPartners()
+			&& default.Slots.Find(class'XComGameState_CoopCampaign'.const.SLOT_HOST) != INDEX_NONE
+			&& !Covered() && Unsent >= default.SilenceSeconds - WAKE_MARGIN
+			&& !class'CoopLink'.default.bReconnecting && !class'CoopLink'.default.bTearDownPending)
+		{
+			`log("heartbeat: this game was blocked for" @ Gap @ "s with no phase announced; the host heard nothing for"
+				@ Unsent @ "s: leaving the connection",, 'CoopHeartbeat');
+			Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+			default.CoverPhase = PHASE_NONE;
+			class'CoopLink'.static.DropHost();
+			return true;
+		}
 		for (i = 0; i < default.Slots.Length; i++)
 		{
 			default.HeardAt[i] = Now;
@@ -267,6 +298,28 @@ static function Tick()
 		{
 			`log("heartbeat: this game was blocked for" @ Gap @ "s: the partners' silence counts from now",, 'CoopHeartbeat');
 		}
+	}
+	default.CoverPhase = default.MyPhase;
+	default.CoverAt = default.MyPhaseAt;
+	return false;
+}
+
+// The block that just ended was a phase this game announced, within that phase's bound: the partners waited for it.
+// This mirrors the host's IsGone, which counts a busy partner as gone only past the bound.
+static function bool Covered()
+{
+	return default.CoverPhase != PHASE_NONE
+		&& class'CoopDropWait'.static.Since(default.CoverAt) <= Bound(default.CoverPhase);
+}
+
+// CoopLink.Tick, every second.
+static function Tick()
+{
+	local int Gap;
+
+	if (CheckOwnBlock())
+	{
+		return;
 	}
 	if (default.MyPhase != PHASE_NONE && class'CoopDropWait'.static.Since(default.MyPhaseAt) > Bound(default.MyPhase))
 	{

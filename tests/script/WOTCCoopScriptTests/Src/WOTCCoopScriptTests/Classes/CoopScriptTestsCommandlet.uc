@@ -211,4 +211,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_HeartbeatHostPhaseLine')
 	Tests.Add(class'CoopTest_HeartbeatOwnBlockForgiven')
 	Tests.Add(class'CoopTest_HeartbeatApplyAnnounced')
+	Tests.Add(class'CoopTest_HeartbeatWakeDropsHost')
+	Tests.Add(class'CoopTest_HeartbeatShortWakeKept')
+	Tests.Add(class'CoopTest_HeartbeatCoveredWakeKept')
+	Tests.Add(class'CoopTest_HeartbeatWakeBeginNoCover')
+	Tests.Add(class'CoopTest_HeartbeatRejoinNoFalseWake')
 }

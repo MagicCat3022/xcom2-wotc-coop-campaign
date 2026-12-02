@@ -15,6 +15,8 @@ from tests.test_strategy import GUEST, HOST
 # the host's line once a guest's drop wait starts in a mission, and a guest's line once it counts its host as gone
 DROP_WAIT = "guest slot 1 disconnected; its soldiers wait for it in the mission"
 HOST_LEFT = "mission loading: begin (the host left)"
+# a guest's line when it wakes from a block it did not announce and leaves the connection (CoopHeartbeat.CheckOwnBlock)
+WOKE_DROP = "with no phase announced; the host heard nothing for"
 # a beat heard after a silence of LATE_BEAT_SECONDS or more (CoopHeartbeat.Heard)
 BEAT_AGAIN = re.compile(r"heartbeat: player 1 beat again after (\d+) s")
 
@@ -36,9 +38,10 @@ def delay_problems(outdir, key: str, text: str, line: str, low: float, high: flo
 def test_heartbeat_guest_frozen(play):
     # The guest's game freezes for 40 s once it watches the host's first turn. The host hears no beat for 25 s, closes
     # the guest's connection, and its roll call starts the drop wait 5 s later: about 30 s after the freeze, while the
-    # guest is still frozen (@shot of the host's screen). The woken guest hears nothing more from the host, which sends
-    # nothing on a connection it closed: 25 s later it shows "The host left", leaves the mission map and rejoins the
-    # mission. The host says that it is back and hands it its turn in the round.
+    # guest is still frozen (@shot of the host's screen). The guest wakes after 40 s and leaves at once: its last beat
+    # left 40 s ago and it announced nothing, so the host has closed it (CoopHeartbeat.CheckOwnBlock). It shows "The
+    # host left", leaves the mission map and rejoins the mission. The host says that it is back and hands it its turn
+    # in the round.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waittoast dropped", "1|@shot",
                                      "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
@@ -49,10 +52,33 @@ def test_heartbeat_guest_frozen(play):
     print(f"screenshots: {result.shots}")
     result.check({
         "A": ["heartbeat: no word from player 1 for", DROP_WAIT, "player 1 is back and has loaded the mission after"],
-        "B": ["heartbeat: this game was blocked for", "heartbeat: no word from the host for", "guest: lost the host",
+        "B": ["heartbeat: this game was blocked for", WOKE_DROP, "guest: lost the host",
               HOST_LEFT, "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
-    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
-        also=delay_problems(result.outdir, "A", result.logs["A"], DROP_WAIT, 25, 40))
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'", "heartbeat: no word from the host"]},
+        also=delay_problems(result.outdir, "A", result.logs["A"], DROP_WAIT, 25, 40)
+        + delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 40, 50))
+
+
+def test_heartbeat_guest_frozen_rollcall(play):
+    # The guest's game freezes for 28 s once it watches the host's first turn. The host hears no beat for 25 s and
+    # closes the guest's connection; its roll call goes out on that connection and ends about 6 s later. The guest
+    # wakes during the roll call. It has sent no beat for 28 s and announced nothing, so it leaves the connection at
+    # once and rejoins (CoopHeartbeat.CheckOwnBlock). The host ignores an answer that comes on the closed connection
+    # (CoopRole.OnHere); the roll call ends with player 1 gone, and its soldiers wait for it until it is back.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waittoast dropped",
+                                     "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
+                                     "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitloading the host left", "1|@waitmyturn", "2|@endturn",
+                      "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
+    }, freezes=[("B", "A", "player 1 watches the mission", 28)], timeout=1500))
+    result.check({
+        "A": ["heartbeat: no word from player 1 for", DROP_WAIT,
+              "player 1 is back and has loaded the mission after"],
+        "B": [WOKE_DROP, HOST_LEFT, "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost="], "B": ["heartbeat: no word from the host"]},
+        also=delay_problems(result.outdir, "A", result.logs["A"], DROP_WAIT, 25, 40)
+        + delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 28, 38))
 
 
 def test_heartbeat_host_frozen(play):

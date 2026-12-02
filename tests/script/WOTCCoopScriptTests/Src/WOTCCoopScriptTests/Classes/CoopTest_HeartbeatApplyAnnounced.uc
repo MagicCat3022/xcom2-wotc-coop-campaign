@@ -9,7 +9,7 @@ function Run()
 	local CoopTestNet Net;
 	local CoopTacticalNet Listener;
 
-	class'CoopTest_HeartbeatSilentHostLeft'.static.GuestWithSlot();
+	GuestWithSlot();
 	Net = TestNet();
 	Listener = new class'CoopTacticalNet';
 	Listener.OnRemoteCommand("CoopHistoryMark", IntParams(Ints(7, 20000, 20000)));
