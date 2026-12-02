@@ -500,11 +500,11 @@ function DropQueuedBehaviorTrees()
 }
 
 // Taking the turn: each group told to scamper that has not scampered yet (XComGameState_AIGroup.bPendingScamper, which
-// its reveal clears) queues its scamper here, as XGAIPlayer.QueueScamperBehavior did on the machine that alerted it,
-// where it waited for the squad's concealment to break. QueueScamperBehavior first asks the unit's native CanScamper,
-// and through it no unit was queued on the host (run 20261202-072151-test_shared_kept_concealment-qhi86ivo); each member
-// that passes the group's own scamper test (XComGameState_AIGroup.CanScamper: alive, not incapacitated,
-// bTriggerRevealAI, not player-controlled) queues its scamper's behaviour tree directly.
+// its reveal clears) queues its scamper here, as XGAIPlayer.QueueScamperBehavior does on the machine that alerts it,
+// where it waits for the squad's concealment to break. A unit's native CanScamper, which QueueScamperBehavior asks
+// first, passes no unit on the host. Each member that passes the group's own scamper test (XComGameState_AIGroup.CanScamper:
+// alive, not incapacitated, bTriggerRevealAI, not panicked, not burrowed, not player-controlled) queues its scamper's
+// behaviour tree directly.
 function QueuePendingScampers()
 {
 	local X2AIBTBehaviorTree Trees;
@@ -527,8 +527,10 @@ function QueuePendingScampers()
 		foreach Group.m_arrMembers(Ref)
 		{
 			Unit = XComGameState_Unit(CachedHistory.GetGameStateForObjectID(Ref.ObjectID));
-			if (Unit == none || !Unit.IsAlive() || Unit.IsIncapacitated() || !Unit.bTriggerRevealAI || Unit.IsPlayerControlled()
-				|| Trees.IsQueued(Unit.ObjectID))
+			if (Unit == none || !Unit.IsAlive() || Unit.IsIncapacitated() || !Unit.bTriggerRevealAI || Unit.IsPanicked()
+				|| Unit.IsUnitAffectedByEffectName(class'X2AbilityTemplateManager'.default.PanickedName)
+				|| Unit.IsUnitAffectedByEffectName(class'X2AbilityTemplateManager'.default.BurrowedName)
+				|| Unit.IsPlayerControlled() || Trees.IsQueued(Unit.ObjectID))
 			{
 				Skipped @= string(Ref.ObjectID);
 				continue;
