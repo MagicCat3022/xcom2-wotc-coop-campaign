@@ -1,14 +1,16 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopBarracksTags.uc
 //  PURPOSE: Who owns each soldier, in the soldier lists (Barracks, squad picking...): a tag at the right end of the
-//           row ("HOST Ann", "P2 Bob": the owner's tag and short name) in the owner's colour, and the rows of other
-//           players' soldiers tinted in their colour (the host's rows stay as the game draws them).
+//           row's name column ("HOST Ann", "P2 Bob": the owner's tag and short name) in the owner's colour on a dark
+//           box (CoopOwnerTag), and the rows of other players' soldiers tinted in their colour (the host's rows stay
+//           as the game draws them).
 //           CoopHUDScreen calls Decorate twice a second; rows the list rebuilds are decorated again.
 //---------------------------------------------------------------------------------------
 class CoopBarracksTags extends Object config(CoopCampaign);
 
-const TAG_W = 200;
-const TAG_X = 340;     // row-relative: ends at the right of the name column
+const TAG_RIGHT = 540;    // row-relative: the right end of the name column
+const TAG_Y = 6;
+const BACK_ALPHA = 70;
 
 var config bool bLoggedSize;
 
@@ -47,8 +49,8 @@ static function Decorate()
 static function bool DecorateRow(UIPersonnel_ListItem Row)
 {
 	local XComGameState_Unit Unit;
-	local UIText Tag;
-	local UIPanel Tint;
+	local CoopOwnerTag Tag;
+	local UIPanel Tint, Back;
 	local int Owner;
 	local string HexColor, Label;
 	local float RowW, RowH;
@@ -89,15 +91,17 @@ static function bool DecorateRow(UIPersonnel_ListItem Row)
 		Tint.DisableNavigation();
 	}
 	// at the right end of the name column (the row's own width ran past the list: no tag showed, 2026-11-19)
-	Tag = Row.Spawn(class'UIText', Row);
-	Tag.InitText('CoopOwnerTag', "");
-	Tag.SetPosition(TAG_X, 6);
-	Tag.SetWidth(TAG_W);
-	Tag.SetHTMLText("<p align='RIGHT'><font size='16' color='#" $ HexColor $ "'><b>" $ Label $ "</b></font></p>");
+	Back = Row.Spawn(class'UIPanel', Row).InitPanel('CoopOwnerTagBack', class'UIUtilities_Controls'.const.MC_GenericPixel);
+	Back.SetColor("0x000000");
+	Back.SetAlpha(BACK_ALPHA);
+	Back.DisableNavigation();
+	Back.Hide();
+	Tag = Row.Spawn(class'CoopOwnerTag', Row);
+	Tag.InitOwnerTag(Back, "<font size='18' color='#" $ HexColor $ "'><b>" $ Label $ "</b></font>", TAG_RIGHT, TAG_Y);
 	if (!default.bLoggedSize)
 	{
 		default.bLoggedSize = true;
-		`log("barracks: row size" @ Row.Width $ "x" $ Row.Height @ "tag at" @ TAG_X,, 'CoopHUD');
+		`log("barracks: row size" @ Row.Width $ "x" $ Row.Height @ "tag ends at" @ TAG_RIGHT,, 'CoopHUD');
 	}
 	return true;
 }

@@ -22,3 +22,5 @@
 [2047.39] Error: Redscreen: Action X2Action_PlayMatinee Plot_SLM_Guerilla_MdObj_Overpass.TheWorld:PersistentLevel.X2Action_PlayMatinee_1 detected a time out, which will likely result in a hang! Use X2DebugVisualizers to inspect the visualization tree and locate the timed-out action.
 # 20261201-141230-test_dropwait_rejoin-2ld4asdw/Launch-B1.log line 1194
 [0052.24] CoopLoading: loading screen up: step 3: Loading the mission map / You join the mission automatically.
+# 20261201-201306-test_shared_turn-ynqkv8d0/Launch-B.log line 1624
+[0130.04] ScriptWarning: Accessed None 'ControllingUnitVisualizer'

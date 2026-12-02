@@ -38,6 +38,9 @@ FLYING = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ aven
 AVENGER_AUTOSAVE = "Avenger autosave: a guest's changes merged since the last autosave"
 # the guest's baton and its Control box: the box's lines in order with the baton's
 BOX_LINE = re.compile(r"^\[([\d.]+)\] CoopCampaign: (baton=mine|control box: )", re.M)
+# the holder the Control box names ("you" or a player's name, then the box's button, if any) and the player panel's rows
+HOLDER_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: control box: Control: (.+?)(?: \[[^\]\r\n]*\])?"
+                         r"|CoopHUD: co-op HUD rows: ([^\r\n]*))\r?$", re.M)
 
 
 def fp_parts(fp: str) -> tuple[str, dict[str, str]]:
@@ -76,6 +79,39 @@ def box_problems(tag: str, text: str) -> list[str]:
             mine = None
     found += [] if mine is None else [f"{tag}: baton=mine at {mine}, the Control box did not change"]
     return found + ([] if "baton=mine" in text else [f"{tag}: no baton=mine line"])
+
+
+def rows_give(rows: str, holder: str) -> bool:
+    """Whether a "co-op HUD rows:" line's row with "has control" is `holder` as the Control box names them: "you" (the
+    row marked "(you)") or the name after the row's tag ("HOST Ann connected has control - Looking around")."""
+    for row in rows.split(" | "):
+        head = row.split(" - ", 1)[0]
+        if head.endswith(" has control"):
+            return " (you) " in head if holder == "you" else head.split(" ", 1)[1].startswith(holder + " ")
+    return False
+
+
+def rows_problems(tag: str, text: str) -> list[str]:
+    """Each time a copy's Control box names a new holder ("control box: Control: Bob"), the player panel's next
+    "co-op HUD rows:" line that gives that holder control comes at the same log time: the rows change with the box
+    (CoopHUDScreen.ControlChanged), not at the panel's next poll half a second later."""
+    found, holder, change, changes = [], None, None, 0
+    for m in HOLDER_LINE.finditer(text):
+        if m[2] is not None:
+            if change is not None:
+                found.append(f"{tag}: the Control box named {change[1]} at {change[0]}, the player panel did not")
+                change = None
+            if holder is not None and m[2] != holder:
+                change = (m[1], m[2])
+                changes += 1
+            holder = m[2]
+        elif change is not None and rows_give(m[3], change[1]):
+            if m[1] != change[0]:
+                found.append(f"{tag}: the Control box named {change[1]} at {change[0]}, the player panel at {m[1]}")
+            change = None
+    if change is not None:
+        found.append(f"{tag}: the Control box named {change[1]} at {change[0]}, the player panel did not")
+    return found + ([] if changes else [f"{tag}: the Control box named no new holder"])
 
 
 def test_baton_objects(play):

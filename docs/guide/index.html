@@ -247,9 +247,10 @@ version."</p>
   <img src="img/mods-differ.png" width="1280" height="720" alt="The dialog Co-op: mods do not match, with the list of mods that differ">
   <figcaption>The guest has one mod the host lacks.</figcaption>
 </figure>
-<p>The host sees a toast with the guest's name: "Bob's mods differ: join refused".</p>
+<p>The host sees a toast with the guest's name: "Bob's mods differ: join refused". The refused guest does not show in
+the host's player list.</p>
 <figure>
-  <img src="img/mods-refused.png" width="1280" height="720" alt="The host's Avenger with the toast: Bob's mods differ: join refused">
+  <img src="img/mods-refused.png" width="1280" height="720" alt="The host's Avenger with the toast: Bob's mods differ: join refused, and the player list with the host only">
   <figcaption>The host's toast for the refused join.</figcaption>
 </figure>
 <div class="do">
@@ -308,11 +309,12 @@ A guest without control has the button <span class="ui">Ask for control</span>. 
 screen until the answer comes. <span class="ui">Cancel</span> closes the dialog and the screen.</p>
 <figure>
   <img src="img/geo-asking.png" width="1280" height="720" alt="The guest's Geoscape with the dialog: the host has control, asked for control, waiting for the answer, with Cancel">
-  <figcaption>The guest started a scan without control. A screen without control shows the same dialog.</figcaption>
+  <figcaption>The guest pressed the scan key on the Geoscape without control. The scan starts when control arrives.
+  A screen without control shows the same dialog.</figcaption>
 </figure>
 <p>The player with control sees <span class="ui">Hand over control?</span>.</p>
 <figure>
-  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control? with the buttons Keep control and Hand over control">
+  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control?: Bob asks for control of the Avenger, and the host can take it back at any time. Below, the buttons Keep control and Hand over control">
   <figcaption>The host's prompt.</figcaption>
 </figure>
 <div class="do">
@@ -401,7 +403,7 @@ player's name. A name longer than 24 characters ends in "...". The bar has three
 <p>While you follow, the Control box at the top right hides its control button and <span class="ui">Chat</span>.
 The follow bar has them.</p>
 <figure>
-  <img src="img/follow-research.png" width="1280" height="720" alt="The guest's research list as the host sees it, with the follow bar: Watching and the host's shortened name, Stop following, Ask for control and Chat">
+  <img src="img/follow-research.png" width="1280" height="720" alt="The host's research list as the following guest sees it, with the follow bar: Watching and the host's shortened name, Stop following, Ask for control and Chat">
   <figcaption>The guest follows the host into the research list. The host's name is shortened on the
   bar.</figcaption>
 </figure>
@@ -529,14 +531,15 @@ label. <span class="ui">YOUR TURN</span> shows for a few seconds when your turn 
 the banner names that player, for example <span class="ui">BOB'S TURN</span>, and stays up while they
 play.</p>
 <figure>
-  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the YOUR TURN banner under the SQUAD CONCEALED label, and the toast Bob is back">
-  <figcaption>The host's turn starts while the squad is concealed.</figcaption>
+  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the concealment icon at the top and the game's SQUAD CONCEALED label under it, with no toast and no banner">
+  <figcaption>The host's squad is concealed: the game's label shows for a few seconds. A toast covers it while the toast is up.</figcaption>
 </figure>
 <p>You select only your own soldiers. A tag next to each unit flag names the owner: HOST gold, P2 green, P3 pink,
-P4 orange. A click on another player's soldier shows a toast that names the player who moves it.</p>
+P4 orange. A click on another player's soldier shows a toast that names the player who moves it, and your own
+soldier stays selected. In a mission, toasts show at the top centre, above the turn banner.</p>
 <figure>
   <img src="img/soldier-click.png" width="1280" height="720" alt="The guest's mission with the toast: Ann moves this soldier on their turn">
-  <figcaption>The guest clicked one of the host's soldiers.</figcaption>
+  <figcaption>The guest clicked one of the host's soldiers. The guest's own soldier stays selected.</figcaption>
 </figure>
 
 <h3>Watching another player</h3>
@@ -611,8 +614,8 @@ itself.</p>
 </figure>
 
 <h3>A guest misses the launch</h3>
-<p>When a guest has not loaded the mission at the start, the host's game waits for it, up to 2 minutes. The box
-under the banner says so. On the host's screen the box has the button <span class="ui">Start without them</span>.</p>
+<p>When a guest has not loaded the mission at the start, the host's game waits for it, up to 2 minutes. A box at
+the top says so. On the host's screen the box has the button <span class="ui">Start without them</span>.</p>
 <figure>
   <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: the box Waiting for the guest to load the mission, with Start without them">
   <figcaption>The host's game waits for the guest.</figcaption>
@@ -645,8 +648,8 @@ itself, and the guests come back by themselves. After 10 minutes a guest's game 
 <!-- ============================================================ -->
 <h2 id="saves">8. Saves</h2>
 <p>Only the host saves the campaign, Ironman included. In a guest's pause menu, <span class="ui">Save Game</span>,
-<span class="ui">Load Game</span> and <span class="ui">Change Difficulty</span> are greyed out. Their tooltip says
-<span class="ui">In co-op only the host saves the campaign</span>.</p>
+<span class="ui">Load Game</span> and <span class="ui">Change Difficulty</span> are greyed out. With the mouse on one
+of them, a tooltip says <span class="ui">In co-op only the host saves the campaign</span>.</p>
 <figure>
   <img src="img/save-greyed.png" width="1280" height="720" alt="The guest's pause menu with Save Game, Load Game and Change Difficulty greyed out">
   <figcaption>The guest's pause menu.</figcaption>

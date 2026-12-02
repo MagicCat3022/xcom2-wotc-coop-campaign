@@ -1,13 +1,17 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopBatonPrompt.uc
 //  PURPOSE: The holder of the baton (control on the Avenger) is asked before a guest gets it: "Hand over control?
-//           Ann asks for control of the Avenger." A guest's request for one of its own soldiers comes here only while
-//           the handover would break the holder's work (CoopSession.HolderBusy), and says what the guest changes:
-//           "Bob asks for control of the Avenger to change Sgt. Hicks's loadout." A scan the handover stops is named
-//           too: the clock and the scan pause under the dialog, as under every screen over the Geoscape. Yes hands
-//           control over (once the holder's own edit screens are closed) and the scan stays stopped. No tells the
-//           asker, and the scan goes on. The host's take never comes here (CoopSession).
+//           Ann asks for control of the Avenger. You can take it back at any time." (a guest holder: "You can ask for
+//           it back later."). A guest's request for one of its own soldiers comes here only while the handover would
+//           break the holder's work (CoopSession.HolderBusy), and says what the guest changes: "Bob asks for control of
+//           the Avenger to change Sgt. Hicks's loadout." A scan the handover stops is named too: the clock and the scan
+//           pause under the dialog, as under every screen over the Geoscape. Yes hands control over (once the holder's
+//           own edit screens are closed) and the scan stays stopped. No tells the asker, and the scan goes on. The
+//           host's take never comes here (CoopSession).
 //           A request from another player while the prompt is up gets "CoopBatonBusy": that player asks again later.
+//           The game's dialog puts its two buttons at its left and right edges and is as wide as its widest text or
+//           the two buttons side by side (gfxDialogueBox, DialogueBox.realize): the buttons touch when the text is
+//           narrower than they are together, so the text has a second sentence.
 //---------------------------------------------------------------------------------------
 class CoopBatonPrompt extends Object config(CoopCampaign);
 
@@ -72,6 +76,7 @@ static function string Text(int FromSlot, int Kind, int SoldierID, int Work, boo
 	{
 		S @= "Handing it over stops your scan.";
 	}
+	S @= (class'CoopRole'.static.IsHost() ? "You can take it back at any time." : "You can ask for it back later.");
 	return S;
 }
 

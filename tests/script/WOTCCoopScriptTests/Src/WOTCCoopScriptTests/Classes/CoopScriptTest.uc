@@ -285,6 +285,53 @@ static function DropGuestInMission(int Slot)
 	RollCallUnanswered();
 }
 
+// The host in a shared XCom turn with the guests Watching connected and watching the mission; nobody holds the token,
+// waits for it or is ready.
+static function SharedTurnHost(array<int> Watching)
+{
+	local CoopDropWait Listener;
+	local int Slot;
+
+	HostInMission();
+	class'CoopRole'.default.ConnectedSlots = Watching;
+	Listener = new class'CoopDropWait';
+	foreach Watching(Slot)
+	{
+		Listener.OnRemoteCommand("CoopWatching", IntParam(Slot));
+	}
+	class'CoopSharedTurn'.static.Reset();
+	class'CoopSharedTurn'.default.bTurnActive = true;
+}
+
+// Player Me's guest machine in a shared XCom turn: it holds nothing, asks for nothing and keeps nothing.
+static function SharedTurnGuest(int Me)
+{
+	class'CoopLink'.default.GuestHost = "";
+	class'CoopRole'.default.LocalSlotOverride = Me;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopSharedTurn'.static.Reset();
+	class'CoopSharedTurn'.default.bTurnActive = true;
+}
+
+// The host's "CoopTokenState" in a running shared turn: Holder holds the token (-1: nobody), Queue waits for it, nobody
+// is ready.
+static function array<byte> TokenStateParams(int Holder, array<int> Queue)
+{
+	local array<byte> Params;
+	local int Slot;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(1, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Holder, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopSharedTurn'.const.PHASE_FREE, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Queue.Length, Params);
+	foreach Queue(Slot)
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
+	}
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(0, Params);
+	return Params;
+}
+
 // The host before any guest's hello in this process: no guest connected, no connection closed, no roll call, no mission
 // running and no server closed for a mission's build or its return, the mod check off. WaitForGuestsSeconds 120.
 static function HostBeforeHellos()

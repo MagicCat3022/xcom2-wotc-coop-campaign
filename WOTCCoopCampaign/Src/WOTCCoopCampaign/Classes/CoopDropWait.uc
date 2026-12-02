@@ -38,7 +38,6 @@ const PHASE_LAUNCH = 3;          // launch wait
 const KIND_LAUNCH = 1;
 const KIND_DROP = 2;
 
-const NOTE_TURN_LOST = 1;        // the guest dropped in its own turn: the turn starts over from the hand-over when it is back
 const NOTE_TURN_RESTARTS = 2;    // that guest is back: its turn starts again now
 const NOTE_TAKEN = 3;            // the host pressed Take over now
 const NOTE_TIMEOUT = 4;          // the drop wait reached its time limit
@@ -389,10 +388,12 @@ static function Back(int Slot)
 }
 
 // CoopLink.HostLoadedGame, host: a save made inside a mission was loaded. Its guests reconnect and load the mission;
-// the guests whose groups are in the turn order are awaited.
+// the guests whose groups are in the turn order are awaited, and with shared turns (one XCom group) the guests who
+// own a living XCom soldier.
 static function AwaitSoldierOwners(int Seconds)
 {
 	local XComGameState_BattleData BattleData;
+	local XComGameState_Unit Unit;
 	local StateObjectReference Ref;
 	local array<int> Slots;
 	local int Slot;
@@ -408,6 +409,17 @@ static function AwaitSoldierOwners(int Seconds)
 		if (ValidSlot(Slot) && Slots.Find(Slot) == INDEX_NONE)
 		{
 			Slots.AddItem(Slot);
+		}
+	}
+	if (class'CoopTactical'.static.SharedTurns())
+	{
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			Slot = class'CoopOwnership'.static.OwnerOf(Unit);
+			if (Unit.GetTeam() == eTeam_XCom && Unit.IsAlive() && !Unit.bRemovedFromPlay && ValidSlot(Slot) && Slots.Find(Slot) == INDEX_NONE)
+			{
+				Slots.AddItem(Slot);
+			}
 		}
 	}
 	AwaitMissionGuests(Slots, Seconds);
@@ -614,10 +626,6 @@ static function ShowNote(int Kind, int Slot)
 	{
 		class'CoopRoster'.static.PlayerNews(Slot, Name @ "dropped");
 	}
-	else if (Kind == NOTE_TURN_LOST && !bMine)
-	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "dropped. Their turn starts over when they are back.");
-	}
 	else if (Kind == NOTE_BACK && !bMine)
 	{
 		class'CoopRoster'.static.PlayerNews(Slot, Name @ "is back");
@@ -641,7 +649,7 @@ static function ShowNote(int Kind, int Slot)
 }
 
 // Guest: its ruleset watches the mission it loaded (CoopTacticalRuleset.PerformingReplay). The host answers with the
-// turn in progress (CoopTurnBanner.SendRunningTurn).
+// turn in progress (CoopTurnBanner.SendRunningTurn) and, with shared turns, the token's state (CoopSharedTurn.Broadcast).
 static function SendWatching()
 {
 	local array<byte> Params;
@@ -667,6 +675,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			default.Watching[Slot] = 1;
 			`log("player" @ Slot @ "watches the mission",, 'CoopDropWait');
 			class'CoopTurnBanner'.static.SendRunningTurn(Slot);
+			if (class'CoopTactical'.static.SharedTurns())
+			{
+				class'CoopSharedTurn'.static.Broadcast();
+			}
 		}
 	}
 	else if (Command == "CoopDropNote")

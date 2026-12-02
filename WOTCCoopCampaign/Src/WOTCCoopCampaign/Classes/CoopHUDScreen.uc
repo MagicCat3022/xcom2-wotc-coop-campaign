@@ -5,7 +5,9 @@
 //               in their colour, their connection state (CoopRoster) and, on the Avenger, what they are doing
 //               (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and its
 //               Players button hides and shows it (the choice is saved);
-//             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back;
+//             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back; in a mission
+//               in one spot above the turn banner, clear of the soldier the camera centres, the ability bar and the
+//               shot HUD;
 //             - in a mission, the turn banner and under it what the player whose turn it is does (CoopPresence):
 //               a line ("Ann is aiming at ... with ...") and their units' abilities as they use them
 //               (CoopTurnBannerPanel), a marker in their colour on the tile under their cursor and a tag over the
@@ -28,8 +30,14 @@ const ROW_H = 27;
 const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
-const TOAST_Y = 190;
-const TOAST_Y_MISSION = 360;   // under the turn banner, the presence line and the wait box
+const TOAST_Y = 190;           // off a mission
+const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCEALED label (UI y 125-153), between its
+                               // icon (to 110) and the turn banner (CoopTurnBannerPanel.BANNER_Y); the banner's column
+                               // under it reaches the flag of the soldier the camera centres
+const SQUAD_BUTTON_STEP = 38;  // the height one loadout button takes in the squad view
+const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
+const SQUAD_FIT_ROOM = 8;      // the least room for the fit check: the last line's descenders reach up to 5 under the
+                               // text's height, and the box's border is 3 high
 const PLAYERS_BUTTON_Y = -36;  // the Players button, over the panel's right end
 const TOAST_SECONDS = 4.0;
 
@@ -37,7 +45,7 @@ var UIBGBox BG, ToastBG, SquadBG;
 var UIText Header, Rows, ToastText, MarkerText, UnitTag, SquadText;
 var string SquadShown, ToastNow;
 var UIPanel MarkerDot;
-var UIPanel PlayerPanel, ToastPanel;
+var UIPanel PlayerPanel, ToastHolder, ToastPanel;
 var UIButton PlayersButton;
 var string PanelState;
 var string Shown, LineShown, MarkerShown;
@@ -82,7 +90,7 @@ static function Ensure()
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
-	local UIPanel PanelHolder, ToastHolder;
+	local UIPanel PanelHolder;
 
 	super.InitScreen(InitController, InitMovie, InitName);
 	// the panel and the toast slide (CoopMotion) inside anchored holders
@@ -302,13 +310,8 @@ static function string StateColor(int PState)
 	return "828282";
 }
 
-// The rows are built with if/else only: with nested string ternaries the local row came out without its state
-// and the others without their activity (avengerfeed 2026-11-18, compiled by the SDK's UCC).
 simulated function Refresh()
 {
-	local string S, Plain, Line, StateText, Activity, NameText;
-	local int Slot, Count, Players, PState, MySlot, ControlSlot;
-
 	ShowNextToast();
 	ShowStatus();
 	if (XComHeadquartersGame(WorldInfo.Game) != none)
@@ -316,6 +319,28 @@ simulated function Refresh()
 		class'CoopBarracksTags'.static.Decorate();
 		ShowSquadView();
 	}
+	ShowRows();
+}
+
+// Control changed hands (CoopBatonPanel.RefreshAll): every panel's rows say who has control at once, as the Control
+// box does.
+static function ControlChanged()
+{
+	local CoopHUDScreen HUD;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
+	{
+		HUD.ShowRows();
+	}
+}
+
+// The rows are built with if/else only: with nested string ternaries the local row came out without its state
+// and the others without their activity (avengerfeed 2026-11-18, compiled by the SDK's UCC).
+simulated function ShowRows()
+{
+	local string S, Plain, Line, StateText, Activity, NameText;
+	local int Slot, Count, Players, PState, MySlot, ControlSlot;
+
 	if (PanelWanted())
 	{
 		MySlot = class'CoopRoster'.static.MySlot();
@@ -489,9 +514,14 @@ simulated function ShowPlayers(bool bRows)
 	{
 		class'CoopMotion'.static.SlideIn(PlayerPanel);
 	}
-	else
+	else if (Now == "hidden by its button" || Now == "none")
 	{
 		class'CoopMotion'.static.SlideOut(PlayerPanel);
+	}
+	else
+	{
+		// a screen opens over it: the panel goes at once, with its Players button and the game's own Avenger HUD
+		class'CoopMotion'.static.HideNow(PlayerPanel);
 	}
 	if (Now != PanelState)
 	{
@@ -523,7 +553,7 @@ simulated function ShowSquadView()
 	local UIScreen Top;
 	local UIButton Button;
 	local string S, Key;
-	local int i, Lines, Buttons;
+	local int i, Buttons;
 
 	S = "";
 	Buttons = 0;
@@ -546,9 +576,13 @@ simulated function ShowSquadView()
 		return;
 	}
 	SquadShown = Key;
-	foreach SquadButtons(Button)
+	for (i = 0; i < SquadButtons.Length; i++)
 	{
-		Button.Hide();
+		if (SquadButtons[i] != none)
+		{
+			SquadButtons[i].Hide();
+		}
+		SquadButtonUnits[i] = 0;
 	}
 	if (S == "")
 	{
@@ -557,7 +591,6 @@ simulated function ShowSquadView()
 		return;
 	}
 	ParseStringIntoArray(S, Parts, "|", false);
-	Lines = Parts.Length - 1;
 	S = "<font size='16' color='#9ACBCB'><b>" $ Caps(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
 		$ " IS PICKING THE SQUAD</b></font><br/><font size='20' color='#FFFFFF'><b>" $ Parts[0] $ "</b></font>";
 	for (i = 1; i < Parts.Length; i++)
@@ -572,13 +605,12 @@ simulated function ShowSquadView()
 		}
 		Button = SquadButton(i);
 		Button.SetText("Change" @ class'CoopActivity'.static.SoldierWork(Own[i], class'CoopActivity'.const.WORK_LOADOUT));
-		Button.SetPosition(54, 250 + 66 + Lines * 25 + Buttons * 38);
 		Button.Show();
 		SquadButtonUnits[i] = Own[i];
 		Buttons++;
 	}
-	SquadText.SetHTMLText(S);
-	SquadBG.SetHeight(66 + Lines * 25 + (Buttons > 0 ? Buttons * 38 + 8 : 0));
+	SquadText.SetHTMLText(S, FitSquadBox);
+	FitSquadBox();
 	SquadBG.Show();
 	SquadText.Show();
 	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Buttons,, 'CoopHUD');
@@ -617,6 +649,41 @@ simulated function OnSquadLoadoutClicked(UIButton Button)
 	`HQPRES.UIArmory_Loadout(UnitRef);
 }
 
+// The squad view's loadout buttons stand under its text's last line, and its box ends under the last button, however
+// many lines the text has.
+simulated function FitSquadBox()
+{
+	local float Bottom;
+	local int i;
+
+	Bottom = SquadText.Y + SquadText.Height;
+	for (i = 0; i < SquadButtons.Length; i++)
+	{
+		if (SquadButtonUnits[i] > 0)
+		{
+			SquadButtons[i].SetPosition(54, Bottom);
+			Bottom += SQUAD_BUTTON_STEP;
+		}
+	}
+	SquadBG.SetHeight(Bottom - SquadBG.Y + SQUAD_PAD);
+}
+
+// "fits" while the squad view's last line, its descenders too, ends above its box's border; else where each ends. For
+// the shots (CoopContentTests.LogDrawnControls).
+simulated function string SquadFitText()
+{
+	if (!SquadText.TextSizeRealized)
+	{
+		return "the text has no size yet";
+	}
+	if (SquadText.Y + SquadText.Height + SQUAD_FIT_ROOM > SquadBG.Y + SquadBG.Height)
+	{
+		return "the text ends at" @ int(SquadText.Y + SquadText.Height) $ ", less than" @ SQUAD_FIT_ROOM
+			@ "above the box's end at" @ int(SquadBG.Y + SquadBG.Height);
+	}
+	return "fits";
+}
+
 // The wait box: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it there.
 simulated function ShowStatus()
 {
@@ -629,6 +696,17 @@ simulated function ShowStatus()
 		S = "";
 	}
 	WaitPanel.ShowLines(S, TurnBanner != none ? TurnBanner.BottomY() : class'CoopWaitPanel'.const.STATUS_Y);
+}
+
+// The toast's box on screen, "UI y TOP to BOTTOM, x LEFT to RIGHT of the centre", for the shots
+// (CoopContentTests.LogDrawnControls).
+simulated function string ToastBoxText()
+{
+	local int Top;
+
+	Top = int(ToastHolder.Y + ToastPanel.Y + ToastBG.Y);
+	return "UI y" @ Top @ "to" @ Top + int(ToastBG.Height) $ ", x" @ int(ToastBG.X) @ "to" @ int(ToastBG.X + ToastBG.Width)
+		@ "of the centre";
 }
 
 // A toast's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.

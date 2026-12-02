@@ -57,6 +57,19 @@ FEED = drawn(r"CoopFeedText\d", "CoopHUDScreen", "")
 FOLLOW = drawn("CoopFollowButton", "CoopHUDScreen", "Follow ")
 BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
+# UI y of the screen's centre band: the camera centres the selected soldier on the screen's centre (540), and its flag
+# floats up to UI y 320 in the guide's mission shots. A toast there hides that soldier's flag or the soldier.
+CENTRE_BAND = (300, 780)
+
+
+def toast_problems(where: str, text: str) -> list[str]:
+    """Each toast box in `text` (LogDrawnControls' CoopToastBox lines) that reaches into CENTRE_BAND."""
+    found = []
+    for top, bottom in re.findall(r"shot: drawn CoopToastBox on CoopHUDScreen: UI y (-?\d+) to (-?\d+)", text):
+        if int(top) < CENTRE_BAND[1] and int(bottom) > CENTRE_BAND[0]:
+            found.append(f"{where}: the toast at UI y {top} to {bottom} reaches into the screen's centre band, UI y "
+                         f"{CENTRE_BAND[0]} to {CENTRE_BAND[1]}")
+    return found
 
 
 class Shots:
@@ -92,15 +105,20 @@ class Shots:
 
     def problems(self, result: RunResult) -> list[str]:
         """Each shot's `shows` patterns it does not draw and its `hides` patterns it draws, from the lines its process
-        logged after that @shot (CoopContentTests.LogDrawn) up to the next one. A restarted or rejoined copy's first
-        process ("B1") logs before its second ("B")."""
+        logged after that @shot (CoopContentTests.LogDrawn) up to the next one, and each shot's toast in the screen's
+        centre band (toast_problems). A restarted or rejoined copy's first process ("B1") logs before its second
+        ("B")."""
         found = []
+        blocks = {tag: (result.logs.get(f"{tag}1", "") + result.logs.get(tag, "")).split("CoopContent: shot taken")[1:]
+                  for tag in self.labels}
         for tag, label, shows, hides in self.want:
-            blocks = (result.logs.get(f"{tag}1", "") + result.logs.get(tag, "")).split("CoopContent: shot taken")[1:]
             n = self.labels[tag].index(label)
-            text = blocks[n] if n < len(blocks) else ""
+            text = blocks[tag][n] if n < len(blocks[tag]) else ""
             found += [f"{tag} {label}: draws nothing like {p!r}" for p in shows if not re.search(p, text)]
             found += [f"{tag} {label}: draws {p!r}" for p in hides if re.search(p, text)]
+        for tag, labels in self.labels.items():
+            for label, text in zip(labels, blocks[tag]):
+                found += toast_problems(f"{tag} {label}", text)
         return found
 
 
@@ -139,7 +157,7 @@ def test_guide_hosting(play):
     # host name opens the warning with an example. An address nobody answers at shows the joining screen with its
     # no-answer hint after 20 s; with a give-up of 30 s the join then ends with the no-answer dialog. Then the guest
     # joins the host through the box, and the host refuses it for the extra mod: the guest's dialog lists the mod, and
-    # the host's toast names the guest.
+    # the host's toast names the guest, whose name stays out of the host's player panel.
     shot = Shots()
     host_button = drawn("CoopHostButton", "UIAvengerHUD", "")
     host_screen = "CoopHostScreen"
@@ -161,7 +179,9 @@ def test_guide_hosting(play):
            "1|@closescreen CoopHostScreen",
            shot("A", "host-address", 2, shows=(host_button + "Host address",), hides=(r"shot: drawn CoopHost\w+ on CoopHostScreen",)),
            "1|@waitrefused", "1|@waittoast mods differ: join refused",
-           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ: join refused",)),
+           # the refused guest is no player of the campaign: no row in the host's panel
+           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ: join refused", ROWS + r"HOST +Ann"),
+                hides=(ROWS + ".*P2",)),
            "1|@waitguests 0", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "30|@menurebuild",
               shot("B", "main-menu", 8, shows=(drawn("CoopJoinButton", "UIFinalShell", "JOIN CO-OP"),)),
@@ -192,7 +212,8 @@ def test_guide_hosting(play):
            shot("B", "mods-differ", 2, shows=(
                DIALOG + "Co-op: mods do not match",
                drawn("DialogText", "UIDialogueBox",
-                     rf".*CoopSync \(tools/coopsync in the mod's repository\).*You have, the host lacks:.*{EXTRA_MOD}"))),
+                     r"Install or turn off the listed mods, then restart the game and join again\. CoopSync "
+                     rf"\(tools/coopsync in the mod's repository\).*You have, the host lacks:.*{EXTRA_MOD}"))),
            "1|@dialogcancel", "1|@netinfo"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900, **PLAYER_VIEW))
     result.check({
@@ -214,8 +235,12 @@ def test_guide_campaign(play):
     # control there, so the host launches only after its answer. The guest's game dies during the launch, after the
     # shot of its loading screen (it may reach the host's mission for a moment first), so its soldiers wait the launch
     # wait.
-    # Round 1: the launch wait's box shows under the host's YOUR TURN. The host presses Start without them and plays
-    # the guest's soldiers; then the guest starts again and joins the running mission as a watcher.
+    # Round 1: the launch wait's box shows under the host's YOUR TURN. A test toast shows above the banner while YOUR
+    # TURN and the box show (toast-spot), and again once the host's soldier panel and ability bar are up (toast-hud; it
+    # waits for its toast, as the host can show "Bob dropped" first when the guest reached the mission): the toast's
+    # spot in a mission, checked by eye (clear of the selected soldier's flag, the ability bar and the shot HUD) and by
+    # each shot's toast box (toast_problems). The host presses Start without them and plays the guest's soldiers; then
+    # the guest starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
     # under it shows the guest's selected soldier, then the guest selects the soldier it reloads with, and the box names
@@ -254,17 +279,23 @@ def test_guide_campaign(play):
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                "1|@waittactical", "1|@missionstart",
                # round 1: the host's turn with the launch wait's box, then the guest's soldiers
-               "1|@waitbanner YOUR TURN", "1|@waitmyturn",
+               "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
+               shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
+                                                 WAIT + "Waiting for Bob to load the mission")),
+               "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
+               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", WAIT + "Waiting for Bob to load the mission"),
+                    hides=(BANNER,)),
                shot("A", "launch-wait", 5, shows=(
                    WAIT + r"Waiting for Bob to load the mission\. You take over in \d+:\d\d\.",
-                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER,)),
+                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER, TOAST)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
                shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",),
                     hides=(WAIT,)),
                "2|@endturn", "1|@waitmyturn", "2|@endturn",
-               # round 2: the host's own soldiers, once the guest watches; then the guest's turn
-               "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2",
-               "3|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1), "3|@move owner:0 4", "2|@endturn",
+               # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
+               # the toast that the guest is back to go
+               "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back",
+               "5|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitbanner selected",
                shot("A", "watch", 0.5, shows=(BANNER + "BOB'S TURN", PRESENCE + r"Bob has .+ selected")),
@@ -325,22 +356,23 @@ def test_guide_campaign(play):
 def test_guide_drops(play):
     # The guest's (Bob's) game dies in its own turn and starts again: the host (Ann) waits for it in one box with Take
     # over now, presses the button while the guest loads the mission, and plays its soldiers in round 1. The host
-    # conceals its squad at its round-2 YOUR TURN, which shows under the SQUAD CONCEALED label. Then the host saves and
-    # quits: the guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen (the co-op
-    # tag), loads the newest save and hosts again by itself; the guest rejoins and plays its turn.
+    # conceals its squad at its round-2 YOUR TURN. The "Bob is back" toast (4 s) covers the SQUAD CONCEALED label, which
+    # the HUD draws for a few seconds from the concealment, so the host conceals after the toast has gone. Then the host
+    # saves and quits: the guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen
+    # (the co-op tag), loads the newest save and hosts again by itself; the guest rejoins and plays its turn.
     shot = Shots()
     take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
-        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped. Their turn starts over",
+        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped",
         shot("A", "drop-wait", 0.5, shows=(
-            TOAST + r"Bob dropped\. Their turn starts over when they are back\.",
+            TOAST + r"Bob dropped(?!\.)",
             WAIT + r"Waiting for Bob to reconnect\. You take over in \d+:\d\d\.", take_over)),
         "1|@waitline is loading the mission",
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading the mission\. You take over in \d+:\d\d\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast until",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",)),
-        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "0.1|@conceal",
-        shot("A", "turn-host", 1, shows=(BANNER + "YOUR TURN",)),
+        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "4.5|@conceal",
+        shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange",
@@ -432,7 +464,8 @@ def test_guide_squad_lend(play):
     guest = [NAME_STEP["B"]] + GUEST + [
         "1|@waitfp 600",
         shot("B", "squad-view", 2, shows=(
-            drawn("CoopSquadText", "CoopHUDScreen", r"\S"), loadout_button + "Change .+'s loadout"),
+            drawn("CoopSquadText", "CoopHUDScreen", r"\S"), drawn("CoopSquadBoxFit", "CoopHUDScreen", "fits"),
+            loadout_button + "Change .+'s loadout"),
             hides=(drawn(r"CoopSquadLoadout[12]", "CoopHUDScreen", ""),)),
         "1|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
         "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
