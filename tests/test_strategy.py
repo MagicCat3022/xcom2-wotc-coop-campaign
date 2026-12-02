@@ -729,7 +729,7 @@ def test_soldier_request(play):
     result = play(Scenario({
         "A": ["1|@playername Ann"] + SCAN_HOST
         + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "3|@scankey", "1|@waitprompt",
-           "1|@batonanswer no", "1|@waitscanning 60", "1|@signal", "1|@time", "1|@time", "1|@waitprompt",
+           "1|@batonanswer no", "1|@time", "1|@time", "1|@waitscanning 60", "1|@signal", "1|@waitprompt",
            "1|@batonanswer yes", "1|@waitnobaton", "1|@waitfp 300", "1|@batonreq", "1|@waitbaton", "2|@closescreen UIStrategyMap", "2|@screens", "1|@sendfp",
            NEXT_PART,
            "1|@waitnobaton", "3|@open research", "2|@screens", "1|@waitbaton", "2|@screens",
