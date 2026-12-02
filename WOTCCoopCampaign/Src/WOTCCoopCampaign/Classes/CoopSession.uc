@@ -1043,16 +1043,25 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		else if (bHost && default.HolderSlot != class'XComGameState_CoopCampaign'.const.SLOT_HOST && default.HolderSlot != FromSlot
 			&& class'CoopRole'.default.ConnectedSlots.Find(default.HolderSlot) != INDEX_NONE)
 		{
-			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(FromSlot, Params);
-			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
-			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.HolderSlot, Params);
-			if (Kind == REQUEST_SOLDIER)
+			if (class'CoopSquadLend'.static.Lending())
 			{
-				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(SoldierID, Params);
-				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Work, Params);
+				// the lent guest passes control to the host only: another player asks again after the lend
+				AnswerRequest("CoopBatonBusy", FromSlot, class'CoopSquadLend'.default.LendTo);
+				`log("baton request of player" @ FromSlot @ "waits: control is lent to player" @ class'CoopSquadLend'.default.LendTo,, 'CoopCampaign');
 			}
-			`XCOMNETMANAGER.SendRemoteCommand("CoopBatonRequest", Params);
-			`log("baton request of player" @ FromSlot @ "passed on to player" @ default.HolderSlot,, 'CoopCampaign');
+			else
+			{
+				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(FromSlot, Params);
+				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Kind, Params);
+				class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.HolderSlot, Params);
+				if (Kind == REQUEST_SOLDIER)
+				{
+					class'XComGameStateNetworkManager'.static.AddCommandParam_Int(SoldierID, Params);
+					class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Work, Params);
+				}
+				`XCOMNETMANAGER.SendRemoteCommand("CoopBatonRequest", Params);
+				`log("baton request of player" @ FromSlot @ "passed on to player" @ default.HolderSlot,, 'CoopCampaign');
+			}
 		}
 		else if (bHost || FromSlot == class'XComGameState_CoopCampaign'.const.SLOT_HOST || ToSlot == MySlot)
 		{
