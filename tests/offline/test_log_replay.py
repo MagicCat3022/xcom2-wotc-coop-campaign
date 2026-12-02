@@ -10,6 +10,7 @@ from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
+from tests.test_guide import toast_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
@@ -128,6 +129,22 @@ def test_rows_that_change_at_the_panels_next_poll_are_reported():
     found = rows_problems("A", excerpt("control-rows-red-A.log")) + rows_problems("B", excerpt("control-rows-red-B.log"))
     assert found == ["A: the Control box named Bob at 0063.37, the player panel at 0063.83",
                      "B: the Control box named you at 0061.02, the player panel at 0061.42"]
+
+
+# toast_problems (test_guide): toast-box-A.log and toast-box-red-A.log hold the host's shot and toast lines of a
+# test_guide_drops run, the red one from a build that put a mission's toast under the wait box (drop-wait,
+# drop-takeover)
+
+
+def test_toasts_above_the_banner_are_clear_of_the_centre_band():
+    # break: a band that starts above UI y 158, the toast's bottom
+    assert toast_problems("A", excerpt("toast-box-A.log")) == []
+
+
+def test_toasts_under_the_wait_box_are_reported():
+    # break: a band from the screen's centre down (UI y 540)
+    assert toast_problems("A", excerpt("toast-box-red-A.log")) == [
+        "A: the toast at UI y 310 to 360 reaches into the screen's centre band, UI y 300 to 780"] * 2
 
 
 # RunResult.problems / check
