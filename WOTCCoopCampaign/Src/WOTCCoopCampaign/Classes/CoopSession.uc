@@ -1045,8 +1045,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			if (class'CoopSquadLend'.static.Lending())
 			{
-				// the lent guest passes control to the host only: another player asks again after the lend
-				AnswerRequest("CoopBatonBusy", FromSlot, class'CoopSquadLend'.default.LendTo);
+				// the lent guest passes control to the host only: the host's request for it comes first
+				AnswerRequest("CoopBatonBusy", FromSlot, class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 				`log("baton request of player" @ FromSlot @ "waits: control is lent to player" @ class'CoopSquadLend'.default.LendTo,, 'CoopCampaign');
 			}
 			else
