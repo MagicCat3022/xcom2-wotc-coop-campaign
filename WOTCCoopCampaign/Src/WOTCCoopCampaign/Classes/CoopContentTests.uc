@@ -2355,7 +2355,7 @@ static function LogUnitStatesAfter(string AbilityName, string Slot)
 		{
 			continue;
 		}
-		`log("ustate" @ AbilityName @ Slot @ "unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam())
+		`log("ustate" @ AbilityName @ Slot @ "unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 			@ "tile=" $ TileStr(Unit.TileLocation) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP)) $ "/" $ int(Unit.GetMaxStat(eStat_HP))
 			@ "alive=" $ class'CoopHarness'.static.BoolStr(Unit.IsAlive()) @ "ap=" $ Unit.ActionPoints.Length
 			@ "removed=" $ class'CoopHarness'.static.BoolStr(Unit.bRemovedFromPlay),, 'CoopContent');

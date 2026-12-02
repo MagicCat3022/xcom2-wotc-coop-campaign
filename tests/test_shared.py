@@ -438,6 +438,18 @@ def test_shared_kept_concealment(play):
        + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
 
 
+def domination_problems(a: str, b: str) -> list[str]:
+    """The trooper that Bob's soldier dominated went to player 1 on Bob's machine, and Ann's last units show it as an
+    XCom unit of player 1."""
+    given = re.search(r"unit (\d+) AdvTrooperM1 goes to player 1 with an ability of unit \d+", b)
+    if not given:
+        return ["B: no unit went to player 1 with the domination"]
+    mine = re.compile(rf"unit={given.group(1)} team=eteam_xcom owner=1 ", re.I)
+    if any(mine.match(line) for line in last_ustate(a, "*", "any")):
+        return []
+    return [f"A: unit {given.group(1)} is not an XCom unit of player 1 in its last units"]
+
+
 def test_shared_hack(play):
     # A guest's hack in a shared turn. Each soldier carries a Skulljack; Ann drops an ADVENT captain, and a soldier of
     # Bob's skulljacks it (a soldier with the ability: @equip can refuse a soldier's utility slot). The skulljack is
@@ -446,31 +458,41 @@ def test_shared_hack(play):
     # FinalizeSKULLJACK, and only then does Bob return the token. Ann's machine runs X2Action_SKULLJACK in its replay,
     # where the hacking screen starts the hack and closes by itself: Ann takes the turn back, and no hacking screen
     # stays open on her machine. Both copies hold the same units after the hack.
+    # Then Ann drops a trooper, and Bob takes the token and dominates it with a soldier (the ability is granted at the
+    # step): the trooper becomes an XCom unit, and the AbilityActivated listener gives it to Bob's slot on his machine
+    # (CoopOwnership.InheritOwners). Both copies hold the same units, owners included, after the domination.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6[:2] + equip + SQUAD6[2:] + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
+           "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
+           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
            "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
            "2|@hackscreen", "3|@hackscreen", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
-           "1|@sendfp", "1|@histinfo"],
-    }, timeout=1200))
+           "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken",
+           "1|@useability owner:1 Domination newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any", "1|@sendfp",
+           "1|@histinfo"],
+    }, timeout=1500))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     started, returned = b.find("hackscreen: starting the hack"), b.find("token returned (acted), grant")
     screens = re.findall(r"CoopHarness: screens (.*)", a)
     result.check({
         "A": ["actionwatch saw action X2Action_SKULLJACK (",
               "shared turn: player 1 returned the token; the host runs the turn again"],
-        "B": ["kept action re-issued: ability", "hackscreen: hack done, closing"],
+        "B": ["kept action re-issued: ability", "hackscreen: hack done, closing",
+              "goes to player 1 with an ability of unit"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
-       match={"B": [r"useability SKULLJACKAbility source=\d+ "]},
+       match={"B": [r"useability SKULLJACKAbility source=\d+ ", r"useability Domination source=\d+ .*submitted=true",
+                    r"unit \d+ AdvTrooperM1 goes to player 1 with an ability of unit \d+"]},
        also=([] if 0 <= started < returned else [f"B: the token went back at {returned}, the hack started at {started}"])
        + ([] if screens and "UIHackingScreen" not in screens[-1] else [f"A: hacking screen after the hack: {screens[-1:]}"])
-       + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1") + show_wait_problems(a))
+       + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1") + same_units(result.logs, "AB", "*", "any")
+       + domination_problems(a, b) + show_wait_problems(a))
 
 
 def test_shared_solo_launch(play):
