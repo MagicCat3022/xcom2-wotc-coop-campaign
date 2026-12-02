@@ -5,8 +5,9 @@
 //           The holder, while its Geoscape is open, sends its clock every second ("CoopGeoTime": time of day, day,
 //           month, year, time scale). A watcher keeps its own Geoscape paused (time scale 0, so it advances nothing
 //           and writes no game state: XGGeoscape.Tick then only refreshes the visuals) and sets its clock and the
-//           Earth's day/night to the holder's. What changes on the map (missions, scans finished) reaches it with the
-//           holder's merges as before.
+//           Earth's day/night to the holder's (WatchTime): the history's clock, or the holder's last clock when that
+//           is fresh and later. What changes on the map (missions, scans finished) reaches it with the holder's merges
+//           as before.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopGeoWatch extends Object config(CoopCampaign);
@@ -19,6 +20,8 @@ var config float HostScale;
 var config int HostAt;          // clock seconds of the last host time (CoopMissionLoading.ClockSeconds)
 var config bool bWatching;      // for the log: this guest is watching
 var config bool bHolderFlying;  // HostTick: the Avenger flew at the last tick on the holder
+
+const FRESH_SECONDS = 2;        // a holder's clock is fresh this long after it arrives: the holder sends one each second
 
 static function Init()
 {
@@ -105,6 +108,7 @@ static function HostTick()
 static function GuestTick()
 {
 	local XGGeoscape Geo;
+	local XComGameState_GameTime TimeState;
 	local bool bWatch;
 
 	Init();
@@ -125,23 +129,65 @@ static function GuestTick()
 		return;
 	}
 	Geo = `GAME.GetGeoscape();
-	if (Geo == none)
+	TimeState = XComGameState_GameTime(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_GameTime', true));
+	if (Geo == none || TimeState == none)
 	{
 		return;
 	}
 	HoldClock();
-	if (default.bHaveHostTime)
+	Geo.m_kDateTime = WatchTime(Geo.m_kDateTime, TimeState.CurrentTime);
+	`STRATEGYRULES.GameTime = Geo.m_kDateTime;
+	if (`EARTH != none)
 	{
-		Geo.m_kDateTime.m_fTime = default.HostTime;
-		Geo.m_kDateTime.m_iDay = default.HostDay;
-		Geo.m_kDateTime.m_iMonth = default.HostMonth;
-		Geo.m_kDateTime.m_iYear = default.HostYear;
-		`STRATEGYRULES.GameTime = Geo.m_kDateTime;
-		if (`EARTH != none)
+		`EARTH.SetTime(Geo.m_kDateTime);
+	}
+}
+
+// The clock a watcher shows (GuestTick). History is the clock in the history: the holder writes it as its Geoscape
+// pauses and as it gives control away (CoopSession.CommitClock). Between its pauses the holder's clock runs ahead of
+// the history, and only "CoopGeoTime" carries it: the holder's last clock counts while it is fresh and later. Once
+// the holder's Geoscape closes or control moves, no clock comes, and the last one goes stale. Shown is the clock this
+// watcher shows: the result is never earlier.
+static function TDateTime WatchTime(TDateTime Shown, TDateTime History)
+{
+	local TDateTime Time, Sent;
+
+	Time = History;
+	if (default.bHaveHostTime && class'CoopResync'.static.SecondsSince(default.HostAt) <= FRESH_SECONDS)
+	{
+		Sent.m_fTime = default.HostTime;
+		Sent.m_iDay = default.HostDay;
+		Sent.m_iMonth = default.HostMonth;
+		Sent.m_iYear = default.HostYear;
+		if (Earlier(Time, Sent))
 		{
-			`EARTH.SetTime(Geo.m_kDateTime);
+			Time = Sent;
 		}
 	}
+	if (Earlier(Time, Shown))
+	{
+		Time = Shown;
+	}
+	return Time;
+}
+
+// True when A is before B, to the fraction of a second (X2StrategyGameRulesetDataStructures.LessThan stops at the
+// second).
+static function bool Earlier(TDateTime A, TDateTime B)
+{
+	if (A.m_iYear != B.m_iYear)
+	{
+		return A.m_iYear < B.m_iYear;
+	}
+	if (A.m_iMonth != B.m_iMonth)
+	{
+		return A.m_iMonth < B.m_iMonth;
+	}
+	if (A.m_iDay != B.m_iDay)
+	{
+		return A.m_iDay < B.m_iDay;
+	}
+	return A.m_fTime < B.m_fTime;
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)

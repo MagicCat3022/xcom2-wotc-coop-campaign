@@ -185,6 +185,50 @@ def test_clock(play):
     })
 
 
+# @time: the history's clock, then the Geoscape's, the clock this copy shows and runs (year, month, day, seconds)
+CLOCKS = re.compile(r"CoopHarness: time history=(\d+)-(\d+)-(\d+)\+(\d+)s rules=\S+ geoscape=(\d+)-(\d+)-(\d+)\+(\d+)s")
+
+
+def clock_back_problems(tag: str, log: str, lines: int) -> list[str]:
+    """At least `lines` @time lines of the copy, and at each one the history's and the Geoscape's clock are no
+    earlier than at the line before."""
+    times = [(tuple(map(int, m.groups()[:4])), tuple(map(int, m.groups()[4:]))) for m in CLOCKS.finditer(log)]
+    print(f"{tag} clocks (history, geoscape): {times}")
+    found = [] if len(times) >= lines else [f"{tag}: {len(times)} @time lines, not {lines}"]
+    for (history, geo), (next_history, next_geo) in zip(times, times[1:]):
+        if next_history < history:
+            found.append(f"{tag}: the history's clock went back from {history} to {next_history}")
+        if next_geo < geo:
+            found.append(f"{tag}: the Geoscape's clock went back from {geo} to {next_geo}")
+    return found
+
+
+def test_watch_clock(play):
+    # A watcher's clock once the holder's Geoscape is closed. The guest gets control, scans on its Geoscape while the
+    # host watches it (the guest sends its clock, "CoopGeoTime"), goes back to the Avenger and gives control back. The
+    # host scans days on. The guest asks for control again from the Avenger and gets it, while the host stays on its
+    # Geoscape and watches; the guest's Geoscape stays closed. Then the guest gives control back, and the host's
+    # Geoscape pauses, which writes its clock into the history. On both copies neither clock ever goes back.
+    result = play(Scenario({
+        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
+                                   "1|@geoscape", "2|@dismiss", "1|@time", "1|@sendfp", "1|@waitprompt",
+                                   "1|@batonanswer yes", "1|@waitnobaton", "2|@time", "1|@waitbaton", "2|@time",
+                                   "1|@scan", "6|@pause", "2|@dismiss", "1|@time", "1|@sendfp", "1|@waitprompt",
+                                   "1|@batonanswer yes", "1|@waitnobaton", "2|@time", "2|@time", "1|@waitbaton",
+                                   "2|@time", "1|@pause", "1|@time", "1|@sendfp", "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["1|@waitfp 300", "1|@time", "1|@ask", "1|@waitbaton", "1|@geoscape", "2|@scan",
+                                    "4|@pause", "1|@time", "1|@dismiss", "1|@hud", "1|@grant", "1|@waitnobaton",
+                                    "1|@waitfp 300", "1|@time", "1|@ask", "1|@waitbaton", "2|@time", "4|@grant",
+                                    "1|@waitnobaton", "1|@waitfp 300", "1|@time", "1|@histinfo"],
+    }, timeout=900))
+    result.check({
+        "A": ["geoscape: host clock received", "geoscape: watching the Geoscape of the player in control",
+              "baton prompt answered: hand it over"],
+        "B": ["baton=mine"],
+    }, also=clock_back_problems("A", result.logs.get("A", ""), 8)
+        + clock_back_problems("B", result.logs.get("B", ""), 5))
+
+
 def test_avenger_autosave(play):
     # The guest takes the baton and gives the campaign an engineer. The host closes the campaign's opening alerts first,
     # before the guest asks: an open edit screen holds the baton back. The opening can stack two UIAlerts or put a debug
