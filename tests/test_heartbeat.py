@@ -6,6 +6,7 @@ Each game sends its partners a beat every 2 s, and a partner silent for 25 s is 
 frozen guest's connection, and its roll call starts the drop wait 5 s later; a guest whose host froze shows "The host
 left" and reconnects. A game that announced a map load is waited for up to the load's bound (300 s).
 """
+import json
 import re
 
 from coopkit import fixtures
@@ -157,9 +158,13 @@ def test_heartbeat_load_failed(play):
     # hold the guest for 300 s. The first play saves a campaign and cuts the save.
     saved = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@histinfo"]}, timeout=600))
     folder = fixtures.store(saved, "A", "loadfail", {"missions": 0})
-    save = folder / fixtures.load("loadfail")["file"]
+    info = fixtures.load("loadfail")
+    save = folder / info["file"]
     data = save.read_bytes()
     save.write_bytes(data[:len(data) // 2])
+    # the cut save must not pass for a usable one: coopkit.scriptunit reads every fixture whose fp_format is current
+    info["fp_format"] = 0
+    (folder / fixtures.INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     result = play(Scenario({
         "A": HOST + ["1|@pausemenu", "1|@pausepick Load Game", "1|@loadscreenpick save_Fixture loadfail", "1|@dialogok",
                      "3|@dialogok", "3|@dialogok", "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp"],
