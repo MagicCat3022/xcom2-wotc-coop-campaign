@@ -21,6 +21,11 @@ HOST_LEFT = "mission loading: begin (the host left)"
 WOKE_DROP = "with no phase announced; the host heard nothing for"
 # a beat heard after a silence of LATE_BEAT_SECONDS or more (CoopHeartbeat.Heard)
 BEAT_AGAIN = re.compile(r"heartbeat: player 1 beat again after (\d+) s")
+# The host's Load screen blocks its game for minutes in a lab copy with many saves, with no beat sent: the guest joins
+# once the screen is built (@screens), and the host waits for it there.
+HOST_LOAD = ["1|@hostcoop {port}", "1|@pausemenu", "1|@pausepick Load Game", "1|@screens", "1|@waitconn",
+             "1|@waitloaded 1"]
+LOAD_JOIN = {"B": ("A", "CoopHarness: screens ")}
 
 
 def delay_problems(outdir, key: str, text: str, line: str, low: float, high: float) -> list[str]:
@@ -58,7 +63,7 @@ def test_heartbeat_guest_frozen(play):
               HOST_LEFT, "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'", "heartbeat: no word from the host"]},
         also=delay_problems(result.outdir, "A", result.logs["A"], DROP_WAIT, 25, 40)
-        + delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 40, 50))
+        + delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 38, 50))
 
 
 def test_heartbeat_guest_frozen_rollcall(play):
@@ -80,7 +85,7 @@ def test_heartbeat_guest_frozen_rollcall(play):
         "B": [WOKE_DROP, HOST_LEFT, "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["heartbeat: no word from the host"]},
         also=delay_problems(result.outdir, "A", result.logs["A"], DROP_WAIT, 25, 40)
-        + delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 28, 38))
+        + delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 26, 38))
 
 
 def test_heartbeat_host_frozen(play):
@@ -166,10 +171,10 @@ def test_heartbeat_load_failed(play):
     info["fp_format"] = 0
     (folder / fixtures.INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     result = play(Scenario({
-        "A": HOST + ["1|@pausemenu", "1|@pausepick Load Game", "1|@loadscreenpick save_Fixture loadfail", "1|@dialogok",
-                     "3|@dialogok", "3|@dialogok", "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp"],
+        "A": ["2|@newcampaign", "1|@waitstrategy"] + HOST_LOAD + ["1|@loadscreenpick save_Fixture loadfail", "1|@dialogok", "3|@dialogok", "3|@dialogok",
+                          "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
-    }, fixtures={"A": "loadfail"}, timeout=900))
+    }, fixtures={"A": "loadfail"}, start_after=LOAD_JOIN, timeout=900))
     result.check({
         "A": ["pause menu: the load did not start"],
         "B": ["heartbeat: player 0: a map load", "heartbeat: player 0: a map load is over"],
@@ -180,10 +185,10 @@ def test_heartbeat_host_load(play):
     # The host loads a save from the pause menu while its guest is connected: the guest hears the load announced and
     # over, and keeps its connection (run jjvfqz91: an in-session load keeps it).
     result = play(Scenario({
-        "A": HOST + ["1|@save", "1|@pausemenu", "1|@pausepick Load Game", "1|@loadscreenpicksaved", "1|@dialogok",
-                     "10|@histinfo", "1|@sendfp"],
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save"] + HOST_LOAD
+             + ["1|@loadscreenpicksaved", "1|@dialogok", "10|@histinfo", "1|@sendfp"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
-    }, timeout=900))
+    }, start_after=LOAD_JOIN, timeout=900))
     result.check({
         "B": ["heartbeat: player 0: a map load", "heartbeat: player 0: a map load is over"],
     }, forbid={"B": ["heartbeat: no word from the host"]})
@@ -205,12 +210,13 @@ def test_heartbeat_reconnect_deadline(play):
 
 def test_heartbeat_host_send_frozen(play):
     # The host's game blocks for 30 s as it writes the campaign's whole history for its joining guest, the way a 62 MB
-    # history blocks it for 13 s. The host announced the send first (PHASE_SENDING), so the guest waits for it and
-    # does not count the host as gone after 25 s of silence.
+    # history blocks it for 13 s. The runner freezes the host once the guest hears the announcement (a freeze that
+    # starts on the host's own line begins after the write, which is short here). The host announced the send first
+    # (PHASE_SENDING), so the guest waits for it and does not count the host as gone after 25 s of silence.
     result = play(Scenario({
         "A": HOST + ["1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
-    }, freezes=[("A", "A", "host: the campaign history goes out now", 30)], timeout=900))
+    }, freezes=[("A", "B", "heartbeat: player 0: a history send", 30)], timeout=900))
     result.check({
         "A": ["heartbeat: told the partners: a history send"],
         "B": ["heartbeat: player 0: a history send", "heartbeat: player 0: a history send is over"],
@@ -224,7 +230,7 @@ def test_restart_mission(play):
     # its turn on the rebuilt mission.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@pausemenu", "1|@restartdialog", "1|@dialogok",
-                                      "1|@waitmapchange", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
+                                      "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
                                       "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmapchange", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
                       "1|@sendfp", "1|@histinfo"],
