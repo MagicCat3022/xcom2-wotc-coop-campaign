@@ -1,7 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTestNet.uc
 //  PURPOSE: The network of a script test that checks what the mod sends (CoopScriptTest.TestNet): it keeps each
-//           remote command instead of sending it.
+//           remote command instead of sending it, and counts merge states instead of sending them. A guest's test
+//           sets bClientConnection for a connection to the host.
 //---------------------------------------------------------------------------------------
 class CoopTestNet extends XComGameStateNetworkManager;
 
@@ -12,6 +13,18 @@ struct SentCommand
 };
 
 var array<SentCommand> Sent;
+var int MergesSent;
+var bool bClientConnection;
+
+function bool HasClientConnection()
+{
+	return bClientConnection;
+}
+
+function SendMergeGameState(XComGameState GameState)
+{
+	MergesSent++;
+}
 
 function SendRemoteCommand(string Command, array<byte> RawParams)
 {

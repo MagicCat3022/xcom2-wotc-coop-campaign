@@ -576,6 +576,32 @@ def test_guestdies_launch(play, dies):
               "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=also + wait_toast_problems("A", result.logs["A"]))
 
 
+def test_missionjoin_return(play):
+    # The guest's game dies on the main menu while the host builds a mission, and starts again once the host has
+    # started without it: the restarted game joins the running mission as a watcher, its first campaign in that
+    # process. The host wins and goes back to the Avenger. At the host's close for the return the guest keeps no
+    # control, and back on the Avenger with the host's campaign it sends no batch: the host merges nothing from it.
+    # The guest of runs 20261201-181853-test_guide_campaign-xglb_tvi and 20261202-041851-test_guide_campaign-ufxe3yal
+    # took control at that close, and its batch put the finished mission back into the host's XComHQ.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back", "2|@endturn",
+           "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@markloaded",
+           "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss", "20|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitmapchange"],
+    }, rejoin={
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+    }, start_after={"B": ("A", "the host pressed Start without them after")}, timeout=1500))
+    result.check({
+        "A": ["host: player 1 joined the running mission: sending the mission history",
+              "host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]"],
+        "B": ["loading the host's mission as a watcher:",
+              "connection closed: the host left; this copy of the campaign is no longer shared",
+              "entering Avenger as mirror"],
+    }, forbid={"A": ["received merge state"],
+               "B": ["baton=mine", "sent batch of", "Accessed None 'PRES'"]})
+
+
 def test_guestrestart(play):
     # Three players. Each guest remembers its slot with this host (@remember writes XComCoopGuest.ini the way a
     # join does, so the first slots do not depend on which guest connects first). The host gives soldier 0 to

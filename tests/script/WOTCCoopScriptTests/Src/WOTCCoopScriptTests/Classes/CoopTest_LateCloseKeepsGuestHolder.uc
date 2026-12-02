@@ -13,7 +13,6 @@ function Run()
 	local CoopJoin Join;
 
 	Session = new class'CoopSession';
-	class'CoopSession'.default.bMirrorClient = false;
 
 	// over Steam: player 1's Steam session closed
 	NetMgr = TestNet();

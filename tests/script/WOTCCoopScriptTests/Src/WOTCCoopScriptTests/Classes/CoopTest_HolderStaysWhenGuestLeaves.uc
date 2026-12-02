@@ -10,7 +10,6 @@ function Run()
 
 	TestNet();
 	Session = new class'CoopSession';
-	class'CoopSession'.default.bMirrorClient = false;
 	BatonPlayers(0, Ints(1, 2, 3));
 	class'CoopSession'.default.HolderSlot = 2;
 
