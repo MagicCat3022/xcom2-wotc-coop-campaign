@@ -151,14 +151,22 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 }
 
 // A beat of the player in Slot. The host hears only the guests it counts as connected: a guest it dropped is heard
-// again once its hello gives it its slot back.
+// again once its hello gives it its slot back. A beat of a guest it does not count as connected goes to the log: a
+// game that wakes after its drop sends on the connection the host closed.
 static function Heard(int Slot, int Phase)
 {
 	local int i, Gap;
 
-	if (OnGuest() ? Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST
-		: class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+	if (OnGuest())
 	{
+		if (Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		{
+			return;
+		}
+	}
+	else if (class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+	{
+		`log("heartbeat: ignored a beat of player" @ Slot $ ": no connection of this game holds its slot",, 'CoopHeartbeat');
 		return;
 	}
 	i = Track(Slot);
