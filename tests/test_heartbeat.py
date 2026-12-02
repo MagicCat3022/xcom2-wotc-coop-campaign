@@ -23,8 +23,7 @@ WOKE_DROP = "with no phase announced; the host heard nothing for"
 BEAT_AGAIN = re.compile(r"heartbeat: player 1 beat again after (\d+) s")
 # The host's Load screen blocks its game for minutes in a lab copy with many saves, with no beat sent: the guest joins
 # once the screen is built (@screens), and the host waits for it there.
-HOST_LOAD = ["1|@hostcoop {port}", "1|@pausemenu", "1|@pausepick Load Game", "1|@screens", "1|@waitconn",
-             "1|@waitloaded 1"]
+HOST_LOAD = ["1|@pausemenu", "1|@pausepick Load Game", "1|@screens", "1|@waitconn", "1|@waitloaded 1"]
 LOAD_JOIN = {"B": ("A", "CoopHarness: screens ")}
 
 
@@ -171,8 +170,9 @@ def test_heartbeat_load_failed(play):
     info["fp_format"] = 0
     (folder / fixtures.INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy"] + HOST_LOAD + ["1|@loadscreenpick save_Fixture loadfail", "1|@dialogok", "3|@dialogok", "3|@dialogok",
-                          "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp", "1|@histinfo"],
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}"] + HOST_LOAD
+             + ["1|@loadscreenpick save_Fixture loadfail", "1|@dialogok", "3|@dialogok", "3|@dialogok",
+                "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
     }, fixtures={"A": "loadfail"}, start_after=LOAD_JOIN, timeout=900))
     result.check({
@@ -185,7 +185,7 @@ def test_heartbeat_host_load(play):
     # The host loads a save from the pause menu while its guest is connected: the guest hears the load announced and
     # over, and keeps its connection (run jjvfqz91: an in-session load keeps it).
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save"] + HOST_LOAD
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@save"] + HOST_LOAD
              + ["1|@loadscreenpicksaved", "1|@dialogok", "30|@histinfo", "1|@sendfp"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
     }, start_after=LOAD_JOIN, timeout=900))
