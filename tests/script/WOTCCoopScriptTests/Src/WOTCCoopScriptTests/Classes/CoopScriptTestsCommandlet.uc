@@ -190,4 +190,12 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostMenuKeepsReconnect')
 	Tests.Add(class'CoopTest_HostQuitEndsSession')
 	Tests.Add(class'CoopTest_MenuStatusReconnect')
+	Tests.Add(class'CoopTest_HeartbeatSilentGuestDropped')
+	Tests.Add(class'CoopTest_HeartbeatAnnouncedGuestKept')
+	Tests.Add(class'CoopTest_HeartbeatPhaseBound')
+	Tests.Add(class'CoopTest_HeartbeatBusyHoldsRollCall')
+	Tests.Add(class'CoopTest_HeartbeatSilentHostLeft')
+	Tests.Add(class'CoopTest_HeartbeatHostPhaseLine')
+	Tests.Add(class'CoopTest_HeartbeatOwnBlockForgiven')
+	Tests.Add(class'CoopTest_HeartbeatApplyAnnounced')
 }
