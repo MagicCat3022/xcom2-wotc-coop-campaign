@@ -32,6 +32,8 @@ const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
 const TOAST_Y = 190;           // off a mission; in a mission in the top-centre column (PlaceToast)
 const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
+const SQUAD_FIT_ROOM = 8;      // the least room for the fit check: the last line's descenders reach up to 5 under the
+                               // text's height, and the box's border is 3 high
 const PLAYERS_BUTTON_Y = -36;  // the Players button, over the panel's right end
 const TOAST_SECONDS = 4.0;
 
@@ -573,17 +575,18 @@ simulated function FitSquadBox()
 	SquadBG.SetHeight(SquadText.Y - SquadBG.Y + SquadText.Height + SQUAD_PAD);
 }
 
-// "fits" while the squad view's text ends inside its box; else where each ends. For the shots
-// (CoopContentTests.LogDrawnControls).
+// "fits" while the squad view's last line, its descenders too, ends above its box's border; else where each ends. For
+// the shots (CoopContentTests.LogDrawnControls).
 simulated function string SquadFitText()
 {
 	if (!SquadText.TextSizeRealized)
 	{
 		return "the text has no size yet";
 	}
-	if (SquadText.Y + SquadText.Height > SquadBG.Y + SquadBG.Height)
+	if (SquadText.Y + SquadText.Height + SQUAD_FIT_ROOM > SquadBG.Y + SquadBG.Height)
 	{
-		return "the text ends at" @ int(SquadText.Y + SquadText.Height) $ ", the box at" @ int(SquadBG.Y + SquadBG.Height);
+		return "the text ends at" @ int(SquadText.Y + SquadText.Height) $ ", less than" @ SQUAD_FIT_ROOM
+			@ "above the box's end at" @ int(SquadBG.Y + SquadBG.Height);
 	}
 	return "fits";
 }
