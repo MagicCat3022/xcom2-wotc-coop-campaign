@@ -242,10 +242,12 @@ without the token, could still submit a state during a shared turn, and their ga
 
 **6. Look-only control.** `CoopTacticalController.Visualizer_SelectUnit` lets any player select any
 XCOM soldier. A watcher whose replay has reached the newest frame, with an idle visualizer, gets the
-active-unit input state: it opens the ability bar and the target picker and sees hit chances. New
-frames close the target picker and take the input back until they are shown. The gate in 5 refuses
-a confirm by a non-owner, and by an owner without the token, whose request it queues. Hit chances
-are current because each action reaches every machine before the next one starts.
+active-unit input state: it opens the ability bar and the target picker and sees hit chances. That
+input needs a selected soldier, and the watch's begin clears the selection (`CoopWatchHUD`), so the
+watcher selects its last soldier again, or one of its player's (`CoopTacticalController.LookOnly`).
+New frames close the target picker and take the input back until they are shown. The gate in 5
+refuses a confirm by a non-owner, and by an owner without the token, whose request it queues. Hit
+chances are current because each action reaches every machine before the next one starts.
 
 **7. End of turn.** End Turn marks the player ready (`CoopReady`); a player who acts again is no
 longer ready. A ready holder gives the token back at its next decision point, so nothing it set off
