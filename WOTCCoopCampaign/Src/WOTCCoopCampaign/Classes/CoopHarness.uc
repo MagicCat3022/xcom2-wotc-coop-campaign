@@ -664,7 +664,7 @@ function RunHarnessCommand(string Cmd)
 		// host: exactly N guests are on the Avenger with the current campaign (0: every guest has left), now or at any
 		// moment since the step began (CoopRole.GuestsReached).
 		// "@waitguests 0 600": a longer wait, for a guest that vanished without closing its connection (the host
-		// notices only after InitialConnectTimeout, XComEngine.ini)
+		// notices it after CoopHeartbeat's silence, or the engine's InitialConnectTimeout)
 		class'CoopRole'.default.LeaveCounts = 0;
 		StartWait('Guests', int(Mid(Cmd, 11)));
 		if (InStr(Mid(Cmd, 11), " ") != -1)

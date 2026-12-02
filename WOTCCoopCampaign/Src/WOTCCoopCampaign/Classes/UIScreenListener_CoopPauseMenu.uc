@@ -10,6 +10,9 @@
 //           screen. The exit closes the connection 0.15 s after the answer (UIPauseMenu.ExitGameDialogueCallback),
 //           time for the word to leave; the quit ends the game in the same call, so the listener holds it for
 //           QUIT_DELAY.
+//           A load from the menu's Load screen (UILoadGame's "lost progress" question) keeps the connection: the
+//           host's game loads the save while its guests wait. The listener announces the load to them first
+//           (CoopHeartbeat) and holds it for QUIT_DELAY.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopPauseMenu extends UIScreenListener;
 
@@ -27,6 +30,7 @@ event OnInit(UIScreen Screen)
 event OnLoseFocus(UIScreen Screen)
 {
 	local UIPauseMenu Menu;
+	local UILoadGame LoadScreen;
 	local UIDialogueBox Box;
 	local int Last;
 
@@ -48,6 +52,14 @@ event OnLoseFocus(UIScreen Screen)
 	else if (Box.m_arrData[Last].strTitle == Menu.m_kQuitGameDialogue_title)
 	{
 		Box.m_arrData[Last].fnCallback = OnQuitAnswer;
+	}
+	else
+	{
+		LoadScreen = UILoadGame(Screen.Movie.Pres.ScreenStack.GetScreen(class'UILoadGame'));
+		if (LoadScreen != none && Box.m_arrData[Last].strTitle == LoadScreen.m_strLostProgressTitle)
+		{
+			Box.m_arrData[Last].fnCallback = OnLoadAnswer;
+		}
 	}
 }
 
@@ -80,6 +92,24 @@ function OnQuitAnswer(name Action)
 function QuitNow()
 {
 	UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).QuitGameDialogueCallback('eUIAction_Accept');
+}
+
+function OnLoadAnswer(name Action)
+{
+	local UILoadGame LoadScreen;
+
+	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	if (Action != 'eUIAction_Accept' || !class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING))
+	{
+		LoadScreen.ProgressCheckCallback(Action);
+		return;
+	}
+	LoadScreen.SetTimer(QUIT_DELAY, false, nameof(LoadNow), self);
+}
+
+function LoadNow()
+{
+	UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame')).ProgressCheckCallback('eUIAction_Accept');
 }
 
 defaultproperties

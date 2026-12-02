@@ -148,8 +148,11 @@ simulated function Refresh()
 	}
 	S = "";
 	Hint.SetHTMLText(Centered(class'CoopMissionLoading'.static.Hint(), 18, "828282", false));
-	NoAnswer.SetHTMLText(Centered(class'CoopMissionLoading'.static.NoAnswerLine(), 20,
-		class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false));
+	// the warning when there is one, else the host's movie or load (CoopHeartbeat): the guest can be connected while
+	// the host plays the movie that follows a mission
+	P = class'CoopMissionLoading'.static.NoAnswerLine();
+	NoAnswer.SetHTMLText(P != "" ? Centered(P, 20, class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false)
+		: Centered(class'CoopHeartbeat'.static.Line(), 20, "BFBFBF", false));
 	P = class'CoopMissionLoading'.static.StopLabel();
 	if (P == "")
 	{

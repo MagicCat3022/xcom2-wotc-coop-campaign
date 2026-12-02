@@ -67,6 +67,7 @@ static function Init()
 	class'CoopTurnBanner'.static.Init();
 	class'CoopDropWait'.static.Init();
 	class'CoopLeaving'.static.Init();
+	class'CoopHeartbeat'.static.Init();
 	class'CoopSteamJoin'.static.Init();    // only when bSteamInvites
 	class'CoopMirrorKeeper'.static.Init();    // before the first connection builds its mirrors
 	Join = new class'CoopJoin';
@@ -245,7 +246,7 @@ static function WaitForRollCall(int Nonce, int Want)
 // CoopRole.RollCallDone, host: the hellos that waited for the roll call get their slots, the claimed slot when its
 // holder did not answer, else a free one. A mods answer that came during the wait applies now.
 // A holder that did not answer hangs or died. Its connection stays in the network manager's list until the engine's
-// time-out (InitialConnectTimeout, 180 s), and the host holds every history while it does (AllConnectionsApproved), so
+// time-out (InitialConnectTimeout, 360 s), and the host holds every history while it does (AllConnectionsApproved), so
 // the host closes every connection whose entry holds the nonce of the holder's hello.
 static function RollCallEnded()
 {

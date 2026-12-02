@@ -203,6 +203,7 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 		class'CoopRoster'.default.LoadingSince[Slot] = 0;
 	}
 	class'CoopDropWait'.static.SlotJoined(Slot);
+	class'CoopHeartbeat'.static.Reset(Slot);
 	if (ConnectionIdx >= 0)
 	{
 		while (default.ConnectionSlots.Length <= ConnectionIdx)
@@ -339,7 +340,8 @@ static function bool GuestsReached(int Count)
 // loads. The roll call does not end while a guest that has not answered loads, and it ends RollCallSeconds after the
 // load at the earliest. A game that crashed or hangs in a load keeps its loading flag, so the roll call waits at most
 // RollCallLoadSeconds from the load's start; the guest then counts as silent. A guest whose own connection closed
-// (ClosedSlots) gets no wait: it cannot answer.
+// (ClosedSlots) gets no wait: it cannot answer. A guest whose game announced a movie, a load or a large apply
+// (CoopHeartbeat.Busy) cannot answer before its end either: the roll call waits for it up to that phase's bound.
 // The end is set RollCallSeconds ahead (RollCall, and each wait here), and the 1 s timer reads it seconds later, long
 // before Since would fold it (12 h).
 static function Tick()
@@ -352,8 +354,16 @@ static function Tick()
 	}
 	foreach default.ConnectedSlots(Slot)
 	{
-		if (default.RollReplies.Find(Slot) != INDEX_NONE || default.ClosedSlots.Find(Slot) != INDEX_NONE
-			|| Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0)
+		if (default.RollReplies.Find(Slot) != INDEX_NONE || default.ClosedSlots.Find(Slot) != INDEX_NONE)
+		{
+			continue;
+		}
+		if (class'CoopHeartbeat'.static.Busy(Slot))
+		{
+			default.RollUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.RollCallSeconds;
+			return;
+		}
+		if (Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0)
 		{
 			continue;
 		}

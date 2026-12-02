@@ -403,6 +403,7 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 {
 	local XComGameStateVisualizationMgr VisMgr;
 
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_APPLYING);
 	if (class'CoopJoin'.static.RefusedHere())
 	{
 		`log("history ignored: this join's mods differ from the host's",, 'CoopHandoff');
@@ -541,6 +542,7 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 {
 	local CoopTacticalRuleset Rules;
 
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_APPLYING);
 	if (class'CoopJoin'.static.RefusedHere())
 	{
 		`log("partial history ignored: this join's mods differ from the host's",, 'CoopHandoff');
@@ -663,7 +665,15 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (RawParams.Length >= 8)
 		{
 			i = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-			class'CoopStatusLine'.static.NoteProgress(i, class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+			Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+			class'CoopStatusLine'.static.NoteProgress(i, Index);
+			// the last batch of a large transfer: the engine applies the history once its last piece is in, and its
+			// game blocks meanwhile (24 s for 62 MB in run 20261129-201009-test_lategame_size[64]). This mark is
+			// handled before the apply: its answer reached the host before the apply's end in that run.
+			if (i >= Index && Index >= class'CoopHeartbeat'.default.ApplyAnnouncePieces)
+			{
+				class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_APPLYING);
+			}
 		}
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Mark, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.IsGuest()
