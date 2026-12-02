@@ -361,6 +361,22 @@ def test_guide_drops(play):
         also=shot.save(result) + shot.problems(result))
 
 
+def test_guide_cutscene(play):
+    # Ann hosts, Bob joins, and Ann wins the first mission. Back on the Avenger, the first mission's story movie waits
+    # for Bob to reconnect; while it plays, Bob's loading screen names it. The run keeps its cutscenes.
+    shot = Shots()
+    host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
+        "1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission", "1|@waitloaded 3", "2|@dismiss",
+        "1|@sendfp", "1|@histinfo"]
+    guest = [NAME_STEP["B"]] + GUEST + [
+        "1|@waittactical", "1|@waitline is watching a cutscene",
+        shot("B", "cutscene-wait", 3, shows=(drawn("CoopLoadingNoAnswer", "CoopLoadingScreen",
+                                                   r"Ann is watching a cutscene\."),)),
+        "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"]
+    result = play(Scenario({"A": host, "B": guest}, timeout=1500, cutscenes=True, **PLAYER_VIEW))
+    result.check(also=shot.save(result) + shot.problems(result))
+
+
 def test_guide_avenger_hud(play):
     # The co-op HUD on the Avenger; Ann hosts, Bob joins. The guest hides the player panel with its Players button and
     # shows it again; the host's panel hides over the Armory. The guest asks for control: the prompt opens on the host,
