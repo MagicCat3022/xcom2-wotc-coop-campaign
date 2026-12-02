@@ -130,14 +130,34 @@ class Lease:
     port: int
 
 
-def kill_copies(copies) -> None:
-    """Kill every game process running from these copies (a runner that died can leave them behind)."""
+def kill_copies(copies) -> int:
+    """Kill every game process running from these copies (a runner that died can leave them behind). Returns how
+    many it killed."""
     roots = [str(c.install).lower() + os.sep for c in copies]
+    killed = 0
     for p in psutil.process_iter(["name", "exe"]):
         exe = (p.info["exe"] or "").lower()
         if p.info["name"] and p.info["name"].lower() == "xcom2.exe" and any(exe.startswith(r) for r in roots):
             p.kill()
             p.wait(10)
+            killed += 1
+    return killed
+
+
+def _kill_orphans() -> int:
+    """Kill the game copies of every pair no process holds: a runner killed mid-run leaves its copies running, and
+    their commit keeps every lease waiting for memory (run 20261202-093059-test_threeplayers, cancelled: its copy C
+    held 4.8 GB until 10:30). Returns how many it killed."""
+    killed = 0
+    for i, dirs in enumerate(PAIRS):
+        lk = lock(f"pair-{i}")
+        if not lk.try_acquire():
+            continue
+        try:
+            killed += kill_copies([Copy("", workspace() / d / "XCom2-WarOfTheChosen", 0) for d in dirs])
+        finally:
+            lk.release()
+    return killed
 
 
 POLL_SECONDS = 2
@@ -187,8 +207,10 @@ def _memory_wait(ticket: "Ticket", pairs: list[int]) -> str:
                 with suppress(psutil.Error):
                     charged += p.memory_info().private
         starting += max(0.0, min(holder.count, 2) * COPY_COMMIT_GB - charged / 2**30)
-    free = _free_commit_gb() - starting
     need = ticket.count * COPY_COMMIT_GB + SPARE_COMMIT_GB
+    free = _free_commit_gb() - starting
+    if free < need and _kill_orphans():
+        free = _free_commit_gb() - starting
     if free >= need:
         return ""
     return (f"waiting for memory: {free:.0f} GB of commit free (another lease's loading copies counted), "
