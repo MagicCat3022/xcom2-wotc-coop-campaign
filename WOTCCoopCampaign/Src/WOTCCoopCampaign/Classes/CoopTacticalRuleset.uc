@@ -62,6 +62,7 @@ var int SubmitDepth;                   // submissions running inside one another
 var XComGameStateContext_Ability PendingContext;   // shared turns: the action this machine's player confirmed without the token
 var bool bPendingLatent;               // it came through LatentSubmitGameStateContext
 var int GateStops;                     // shared turns: submissions the gate kept or refused (CoopTacticalController.SharedMove)
+var array<X2Action> TimedOutLogged;    // visualization actions whose time-out this machine logged (LogTimedOutActions)
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence. With shared turns: this
 // machine holds the token.
@@ -132,6 +133,81 @@ simulated event PostBeginPlay()
 		class'CoopSharedTurn'.static.Init();
 		class'CoopSharedTurn'.static.Reset();
 		SetTimer(0.1f, true, nameof(SharedTick));
+		SetTimer(1.0f, true, nameof(LogTimedOutActions));
+	}
+}
+
+// A visualization action that times out ("detected a time out, which will likely result in a hang") is logged once, with
+// the cameras that can hold it: an action that waits for its camera to arrive or to run its time waits for good while a
+// camera of a higher priority stays on top of the camera stack (X2CameraStack.UpdateCameras updates only the active
+// camera and those marked UpdateWhenInactive).
+function LogTimedOutActions()
+{
+	local X2Action Action;
+	local X2Action_CameraLookAt LookAt;
+	local X2Action_PlayMatinee Matinee;
+	local SeqAct_Interp Interp;
+	local string Extra;
+	local bool bFound;
+
+	foreach AllActors(class'X2Action', Action)
+	{
+		if (!Action.IsInState('Executing') || !Action.IsTimedOut() || TimedOutLogged.Find(Action) != INDEX_NONE)
+		{
+			continue;
+		}
+		TimedOutLogged.AddItem(Action);
+		bFound = true;
+		Extra = "";
+		LookAt = X2Action_CameraLookAt(Action);
+		if (LookAt != none)
+		{
+			Extra = " camera=" $ ((LookAt.GetCamera() != none) ? (LookAt.GetCamera().Name @ "priority=" $ int(LookAt.GetCamera().Priority)
+				@ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(LookAt.GetCamera()))) : "none");
+		}
+		Matinee = X2Action_PlayMatinee(Action);
+		if (Matinee != none)
+		{
+			Extra = " matinees=" $ Matinee.Matinees.Length;
+			foreach Matinee.Matinees(Interp)
+			{
+				Extra @= Interp.Name $ ":playing=" $ class'CoopHarness'.static.BoolStr(Interp.bIsPlaying);
+			}
+		}
+		`log("visualization action timed out:" @ Action.Name @ "on frame" @ Action.CurrentHistoryIndex @ "state=" $ GetStateName() $ Extra,, 'CoopTactical');
+	}
+	if (bFound)
+	{
+		LogCameras("a visualization action timed out");
+	}
+}
+
+// The camera stack, bottom to top (X2CameraStack logs it), and every unit's targeting camera.
+function LogCameras(string Why)
+{
+	local XGUnit Unit;
+	local XGPlayer AIPlayer;
+	local int Count;
+
+	`log("cameras (" $ Why $ "): the stack follows as ScriptLog lines",, 'CoopTactical');
+	`CAMERASTACK.DEBUGPrintCameraStack();
+	foreach AllActors(class'XGUnit', Unit)
+	{
+		if (Unit.TargetingCamera != none)
+		{
+			Count++;
+			`log("targeting camera of unit" @ Unit.ObjectID $ ":" @ Unit.TargetingCamera.Name @ "priority=" $ int(Unit.TargetingCamera.Priority)
+				@ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(Unit.TargetingCamera)),, 'CoopTactical');
+		}
+	}
+	`log("targeting cameras:" @ Count,, 'CoopTactical');
+	if (XGBattle_SP(`BATTLE) != none)
+	{
+		AIPlayer = XGBattle_SP(`BATTLE).GetAIPlayer();
+	}
+	if (AIPlayer != none && AIPlayer.AssociatedCamera != none)
+	{
+		`log("AI player camera:" @ AIPlayer.AssociatedCamera.Name @ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(AIPlayer.AssociatedCamera)),, 'CoopTactical');
 	}
 }
 

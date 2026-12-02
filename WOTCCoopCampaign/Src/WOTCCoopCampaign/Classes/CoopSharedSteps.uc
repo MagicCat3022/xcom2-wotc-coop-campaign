@@ -1,10 +1,10 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSharedSteps.uc
 //  PURPOSE: Harness commands for shared turns (tests/test_shared.py, CoopSharedTurn): the turn mode a host launches
-//           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, and a look
-//           at another player's soldier through the HUD's targeting. The waits @waitshared and @waittoken hold the
-//           harness's step list (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines use the
-//           'CoopShared' tag.
+//           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, a look
+//           at another player's soldier through the HUD's targeting, and the camera stack. The waits @waitshared and
+//           @waittoken hold the harness's step list (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result
+//           lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -76,6 +76,14 @@ static function bool Run(string Cmd)
 		// click on a tile does in a shared turn (CoopTacticalController.PerformPath), then tell whether the gate kept the
 		// move and the soldier counts as moving
 		ClickMove(Parts[1], Parts[2]);
+	}
+	else if (Parts[0] ~= "cameras")
+	{
+		// "@cameras": the camera stack and every unit's targeting camera (CoopTacticalRuleset.LogCameras)
+		if (Rules() != none)
+		{
+			Rules().LogCameras("@cameras");
+		}
 	}
 	else
 	{
