@@ -513,7 +513,8 @@ def test_shared_solo_launch(play):
         + ["1|@waitmyturn", "1|@waitshared", "1|@move owner:0 3", "1|@waitshared", "1|@sharedstate", "1|@histinfo"],
     }, timeout=900))
     result.check({"A": ["turn mode of this mission: shared", TURN_BEGINS,
-                        "commit allowed: player 0 took the free token: StandardMove"]})
+                        "commit allowed: player 0 took the free token: StandardMove"]},
+                 forbid={"A": ["shared turn: stopped waiting after"]})
 
 
 def race_problems(text: str) -> list[str]:
@@ -556,7 +557,8 @@ def test_shared_holder_drop(play):
         "B1": ["token granted (grant", "token held: acting in the shared turn at frame"],
         "B": ["loading the host's mission as a watcher:", "kept action re-issued: ability",
               "token returned (acted), grant"],
-    }, forbid={"A": ["alien=0 lost=", NO_ACTIVE, "is player 1's soldier, this is player 0"],
+    }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE,
+                     "is player 1's soldier, this is player 0"],
                "B1": ["Accessed None 'PRES'", NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
                     r"move unit=\d+ owner=1 .* submitted=true"]},
