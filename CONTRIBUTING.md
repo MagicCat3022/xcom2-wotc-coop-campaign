@@ -311,7 +311,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
   `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
-  The bot does nothing when its step list is empty (normal play).
+  The bot does nothing when its step list is empty (normal play). A step never runs the console's `set`
+  command: after it, the game refuses to join a co-op game for the rest of its process ("Console commands
+  were used which are disallowed in netplay").
 - The bot logs one `CoopTest: {json}` line per event (ready, step, wait, hist, cutscene, done). A run
   checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
   chain, every expected line, and equal campaign fingerprints at the end. Logs of every run

@@ -51,13 +51,6 @@ function bool Run(string Cmd)
 	{
 		LogTags();
 	}
-	else if (Cmd ~= "fullxp")
-	{
-		// "@fullxp": the game's full XP system on (X2ExperienceConfig.bUseFullXpSystem, a const value that no ini line
-		// sets: the console's set command writes it), as a mod that turns it on does; "fullxp=true" when it took
-		GetALocalPlayerController().ConsoleCommand("set X2ExperienceConfig bUseFullXpSystem true");
-		`log("fullxp=" $ class'CoopHarness'.static.BoolStr(class'X2ExperienceConfig'.default.bUseFullXpSystem),, 'CoopExp');
-	}
 	else if (Left(Cmd, 10) ~= "pastkills ")
 	{
 		// "@pastkills SPEC N" (strategy): SPEC's soldier gets N kills on its record from before the mission, as the
