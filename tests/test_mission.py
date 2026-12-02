@@ -464,6 +464,29 @@ def test_squad_lend(play):
            else ["A: no lend dialog over Squad Select"]))
 
 
+def test_squad_takeback(play):
+    # The host presses Take control back while the guest changes its soldier's loadout (CoopSquadLend). The guest
+    # equips another item in the soldier's first utility slot and waits with the loadout open; the host, once it has
+    # that change, presses the dialog's button. The guest's loadout closes, control comes back with the change, and the
+    # host's Squad Select shows the soldier with the items it holds (@squadshown before the lend and after). The copies
+    # agree.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@waitfp 300", "1|@cancelwait", "1|@waitbaton",
+           "2|@squadshown", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waitfp 600", "3|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip", "1|@sendfp",
+           "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
+    }, timeout=900))
+    a = result.logs.get("A", "")
+    result.check({
+        "A": ["squad select: control lent to player 1", "squad select: dialog up: Bob is changing",
+              "squad select: the host takes control back from player 1", "squad select: control back from player 1"],
+        "B": ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout",
+              "squad select: the host takes control back"],
+    }, forbid={"A": ["baton prompt: player 1 asks"]}, also=lend_problems(a))
+
+
 def test_squad_others(play):
     # A guest's soldier screens refuse the soldiers of other players while the host picks the squad, in two parts:
     # 1. the guest opens the loadout of the host's soldier in squad slot 1: the screen closes, and the guest asks for
