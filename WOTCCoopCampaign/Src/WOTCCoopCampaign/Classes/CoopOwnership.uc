@@ -3,7 +3,7 @@
 //  PURPOSE: Which player slot owns a soldier. Stored on the unit as the unit value
 //           'CoopOwnerSlot' (cleanup never), so it travels into and out of missions with the
 //           unit and is saved with it. No value = nobody owns the soldier yet.
-//           Writes must happen on the baton holder (strategy) or the host (tactical).
+//           Writes must happen on the baton holder (strategy), or in a mission on the machine that runs the rules.
 //---------------------------------------------------------------------------------------
 class CoopOwnership extends Object;
 
@@ -53,4 +53,39 @@ static function int ClaimForSquadSlot(XComGameState NewGameState, XComGameState_
 		SetOwner(Unit, SlotOwner);
 	}
 	return OwnerOf(Unit);
+}
+
+// The units that a frame of an ability of unit SourceID, already in the history, made XCom units and that have no
+// owner: a unit the ability created (the Templar's Ghost) or took control of (a dominated alien, a hacked robot). Each
+// goes to the owner of the ability's user, in NewGameState. Returns how many.
+static function int InheritOwners(XComGameState Frame, int SourceID, XComGameState NewGameState)
+{
+	local XComGameStateHistory History;
+	local XComGameState_Unit Unit, Before, Source;
+	local int SourceOwner, Count;
+
+	History = `XCOMHISTORY;
+	Source = XComGameState_Unit(History.GetGameStateForObjectID(SourceID, , Frame.HistoryIndex));
+	SourceOwner = OwnerOf(Source);
+	if (SourceOwner == NO_OWNER)
+	{
+		return 0;
+	}
+	foreach Frame.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.ObjectID == Source.ObjectID || Unit.GetTeam() != eTeam_XCom || OwnerOf(Unit) != NO_OWNER)
+		{
+			continue;
+		}
+		Before = XComGameState_Unit(History.GetGameStateForObjectID(Unit.ObjectID, , Frame.HistoryIndex - 1));
+		if (Before != none && Before.GetTeam() == eTeam_XCom)
+		{
+			continue;
+		}
+		Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+		SetOwner(Unit, SourceOwner);
+		Count++;
+		`log("unit" @ Unit.ObjectID @ Unit.GetMyTemplateName() @ "goes to player" @ SourceOwner @ "with an ability of unit" @ SourceID,, 'CoopTactical');
+	}
+	return Count;
 }

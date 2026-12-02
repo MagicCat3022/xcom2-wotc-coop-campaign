@@ -295,8 +295,11 @@ ends it as a guest's turn ends it in `PerPlayer` (`CoopGuestEndedMission`); evac
 transfer to the next map runs through `GuestTransfer`. Kismet counts mission timers at the XCOM
 turn's start, on the host, and its state travels with every grant and release. Units created
 mid-mission (reinforcements, Avenger defence soldiers, a rescued VIP) join the single XCom group at
-the next XCOM turn start. An owned soldier stays its owner's; a unit without an owner (a VIP, an
-alien a player mind-controls) is the host's. A mind-controlled soldier is on the alien team.
+the next XCOM turn start. An owned soldier stays its owner's. A unit that an ability makes an XCom
+unit (the Templar's Ghost, a hacked robot, a dominated or mind-controlled alien) goes to the owner
+of the ability's user, in a frame of its own on the machine that ran the ability
+(`CoopOwnership.InheritOwners`); this holds in `PerPlayer` too. Any other unit without an owner (a
+VIP) is the host's. A mind-controlled soldier is on the alien team.
 
 **10. Risks, and what the first version leaves out.**
 
@@ -305,8 +308,7 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
   its whole history to each other guest, so the cost grows with the number of players. Expect
   seconds between actions.
 - An idle holder holds up the others for up to `TokenIdleSeconds`.
-- A unit without an owner belongs to the host: the VIP, the Templar's Ghost, a hacked robot, a unit
-  under Domination, an alien a player mind-controls. A guest cannot act with it.
+- A unit without an owner, such as the VIP, belongs to the host. A guest cannot act with it.
 - No button asks for the token without an action, and no game menu sets the mode: the host edits
   the ini.
 - The look-only HUD on a watcher runs the game's targeting while the replay manager is in a replay,

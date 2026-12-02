@@ -2,7 +2,8 @@
 //  FILE:    X2EventListener_CoopCampaign.uc
 //  PURPOSE: Tactical start: the host writes the turn mode into the mission's history and, for per-player
 //           turns, splits the XCom initiative group by owner (CoopTactical), in a frame of its own right
-//           after begin play is submitted. Only when the campaign has a co-op object.
+//           after begin play is submitted. Units an ability makes XCom units go to the owner of its user.
+//           Only when the campaign has a co-op object.
 //---------------------------------------------------------------------------------------
 class X2EventListener_CoopCampaign extends X2EventListener;
 
@@ -23,6 +24,7 @@ static function X2EventListenerTemplate CreateSplitTemplate()
 	Template.AddEvent('OnTacticalBeginPlay', OnTacticalBeginPlay);
 	Template.AddEvent('PlayerTurnBegun', OnPlayerTurnBegun);
 	Template.AddEvent('UnitDied', OnUnitDied);
+	Template.AddEvent('AbilityActivated', OnAbilityActivated);
 	return Template;
 }
 
@@ -52,6 +54,30 @@ static protected function EventListenerReturn OnUnitDied(Object EventData, Objec
 	}
 	`log("unit died id=" $ Unit.ObjectID @ Unit.GetMyTemplateName() @ "team=" $ Unit.GetTeam()
 		@ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ Cause,, 'CoopContent');
+	return ELR_NoInterrupt;
+}
+
+// An ability's frame, on the machine that ran it: the units it made XCom units without an owner go to the owner of
+// its user (CoopOwnership.InheritOwners), in a frame of their own.
+static protected function EventListenerReturn OnAbilityActivated(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
+{
+	local XComGameState NewGameState;
+	local XComGameStateContext_Ability Context;
+
+	Context = (GameState != none) ? XComGameStateContext_Ability(GameState.GetContext()) : none;
+	if (Context == none || class'XComGameState_CoopCampaign'.static.Get() == none)
+	{
+		return ELR_NoInterrupt;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: units an ability made XCom units to its user's owner");
+	if (class'CoopOwnership'.static.InheritOwners(GameState, Context.InputContext.SourceObject.ObjectID, NewGameState) > 0)
+	{
+		`TACTICALRULES.SubmitGameState(NewGameState);
+	}
+	else
+	{
+		`XCOMHISTORY.CleanupPendingGameState(NewGameState);
+	}
 	return ELR_NoInterrupt;
 }
 

@@ -43,4 +43,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_ReturnReportBleedingOut')
 	Tests.Add(class'CoopTest_ReturnReportRankedUp')
 	Tests.Add(class'CoopTest_ReturnReportDiesWhenCaptured')
+	Tests.Add(class'CoopTest_NewUnitTakesSourceOwner')
 }

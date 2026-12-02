@@ -133,8 +133,8 @@ Known limits:
   actions, and more with three or four players.
 - A player who has the turn and does nothing gives it back after 15 seconds; the others wait until
   then.
-- Units without an owner are the host's: the VIP, the Templar's Ghost, a hacked robot, an alien
-  under mind control. A friend cannot act with them.
+- The Templar's Ghost, a hacked robot and an alien under mind control belong to the player whose
+  soldier made them. Units that join without an owner, such as the VIP, are the host's.
 - When the Chosen arrive in the middle of a turn, the turn starts again, and every player presses
   End Turn again.
 - A save made during a shared turn does not keep whose action is next.
