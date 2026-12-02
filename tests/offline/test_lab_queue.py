@@ -32,13 +32,27 @@ def take(ticket: lab.Ticket) -> list[int]:
     return pairs
 
 
-def test_a_two_copy_run_takes_a_free_pair_while_a_newly_queued_three_copy_run_waits(queue):
-    queue(3, queued_seconds_ago=60)
+def lease_pair(pair: int) -> None:
+    """A live run holds `pair`: its record, as a running lease writes it."""
+    t = lab.Ticket(f"{time.time_ns():020d}-{os.getpid()}", (0, 1), 2, "running", os.getpid(),
+                   psutil.Process().create_time())
+    lab._write(lab._locks() / f"pair-{pair}.json", t)
+
+
+def test_a_two_copy_run_takes_the_free_pair_while_a_three_copy_run_waits_for_the_leased_one(queue):
+    lease_pair(1)
+    queue(3, queued_seconds_ago=9 * 60)
     assert take(queue(2, queued_seconds_ago=0)) == [0]
 
 
 def test_a_three_copy_run_queued_over_ten_minutes_ago_keeps_two_copy_runs_behind_it(queue):
+    lease_pair(1)
     queue(3, queued_seconds_ago=11 * 60)
+    assert take(queue(2, queued_seconds_ago=0)) == []
+
+
+def test_a_three_copy_run_that_could_start_now_keeps_its_turn(queue):
+    queue(3, queued_seconds_ago=60)
     assert take(queue(2, queued_seconds_ago=0)) == []
 
 
