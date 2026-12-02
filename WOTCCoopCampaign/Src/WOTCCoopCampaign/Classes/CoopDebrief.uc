@@ -25,7 +25,8 @@
 //           XComHQ.MissionRef), the summary and the status line say that the guest waits for the host (WaitText).
 //           The summary stays unread until the guest closes it (bUnread): the Avenger reloads when any player joins,
 //           rejoins or resyncs (CoopEnterAvenger has no slot filter), and the reload shows an unread summary again
-//           while the history's BattleData is still the summary's mission (Arm).
+//           while the history's BattleData is still the summary's mission (Arm). A guest that leaves the session forgets
+//           the unread summary (Forget): another campaign can reuse the mission's ObjectID.
 //           A plain Object; the summary lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopDebrief extends Object config(CoopCampaign);
@@ -84,6 +85,15 @@ static function GuestOnAvenger()
 static function Closed()
 {
 	default.bUnread = false;
+}
+
+// This guest's session ends (CoopLink.GuestStop, GuestGaveUp, a join to another host, CoopLeaving.HostQuit): the
+// summary it had not closed is of a campaign it has left. A new campaign can reuse the mission's ObjectID, so the
+// mission goes too.
+static function Forget()
+{
+	default.bUnread = false;
+	default.Mission = 0;
 }
 
 // Each second (CoopLink.Tick): shows the summary once the Avenger's base view is on top.
