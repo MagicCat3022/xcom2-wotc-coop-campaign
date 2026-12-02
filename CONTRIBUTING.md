@@ -144,11 +144,13 @@ to `Shared` only. `PerPlayer` runs the code paths it ran before.
 
 **1. The setting.** The host's `XComCoopCampaign.ini` decides; a guest's own value does not count.
 As the mission starts, the host writes the mode into the mission's history
-(`XComGameState_CoopCampaign.TurnMode`, in the frame that splits the XCom group in `PerPlayer`).
-Every guest reads the mode from the history it loads the mission from, also a guest that rejoins,
-and a mid-mission save keeps it. A remote command would not do: it can overtake the history, and a
-rejoining guest would miss it. Players see the mode at each XCOM turn: the turn banner reads
-"SHARED TURN" on every machine, and the status line names who acts and who is ready.
+(`XComGameState_CoopCampaign.TurnMode`, in the frame that splits the XCom group in `PerPlayer`). It
+writes it for every mission of a co-op campaign, also for one launched with no guest connected: a
+guest may join that mission while it runs. Every guest reads the mode from the history it loads the
+mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
+do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
+XCOM turn: the turn banner reads "SHARED TURN" on every machine, and the status line names who acts
+and who is ready.
 
 **2. One XCom group, run by the host.** The host does not split the XCom group at the start. At each
 XCOM turn start it moves soldiers that joined in another XCom group into the main one
@@ -164,16 +166,29 @@ and one authority keeps one place that ends the turn.
   they reach it, one entry per player. The host handles remote commands one at a time, so of two
   requests sent at the same moment the first to arrive goes first. A player already in the queue
   keeps its place.
+- A request ends when its player gets the token or presses End Turn, and when the host's queue
+  drops it: the queue drops a guest that does not watch the mission (`CoopTokenRefused`), and a new
+  initiative empties it. Each change of the token, the queue or the ready marks goes to the guests
+  as `CoopTokenState`, and so does the state when a guest starts to watch the mission
+  (`CoopWatching`).
 - The host grants the token once it is free (4) to the first player in the queue. A grant to a
   guest is a turn hand-over: the host sends the frames the guest lacks as a partial history, waits
   for the guest's `CoopHistoryAck`, sends its kismet state and `CoopTokenGrant`(slot, initiative,
   index, epoch), then watches that guest.
-- The new holder re-issues the confirmed action through the game's `ActivateAbility`, with a
-  fresh hit roll on its own machine. An action that is no longer possible (its target died) is
-  dropped with a toast, and the token comes back.
-- The token comes back after one action. It also comes back when the holder starts no action
-  within `TokenIdleSeconds` (15) of the grant, when the holder presses End Turn, and when none of
-  the XCOM soldiers has an action left.
+- The host's player also takes the free token with an action of its own when nobody waits for it,
+  every guest has every frame and has shown the last action, and the host's loop waits at its
+  decision point (`CoopSharedTurn.FreeForHost`).
+- A machine keeps the action its player confirmed without the token as the player confirmed it:
+  the ability's context, with its path and waypoints, its target, its area and its hit roll. Once
+  the token comes, it submits that context unchanged, but only when no frame arrived since the
+  confirm. Otherwise it drops the action and shows "The mission changed: confirm your action
+  again"; the player, who holds the token then, confirms again.
+- The token comes back after one action. The holder has acted once the gate lets its player's
+  action through (`bActed`); the frames the take-over adds do not count, and they go back with the
+  action. The token also comes back when the holder starts no action within `TokenIdleSeconds` (15)
+  of the grant, when the holder presses End Turn, and when none of the soldiers its player moves
+  has an action left. The holder gives it back at its next decision point (4). An action its player
+  confirms after acting asks for the token again once the holder has given it back.
 - A player confirms an action once, as in single player, and nobody holds the token while only
   looking.
 
@@ -185,18 +200,23 @@ before that point, on the acting machine.
 
 - A guest that holds the token sends its partial history to the host at that point, waits for the
   ack, sends its kismet state and `CoopTokenRelease`, and watches again (`TurnPhase_CoopLeaseReturn`).
-- The host relays those frames to the other guests as it relays a turn's frames today (a whole
-  history), waits for their acks, and takes the turn back as it does today (`RequestPauseReplay`,
-  `EndReplay`, `TurnPhase_UnitActions`) without beginning the initiative again.
-- After the host's own action, the host sends its partial history to every guest and waits for
-  the acks.
+- The host relays those frames to the other guests as it relays a turn's frames in `PerPlayer` (a
+  whole history), waits for their acks, and takes the turn back as at a hand-over
+  (`RequestPauseReplay`, `EndReplay`, `TurnPhase_UnitActions`) without beginning the initiative
+  again.
+- After the host's own action, the host sends its partial history to every guest and waits for each
+  guest's ack by slot (`SyncAckSlots`); a guest that leaves drops out of the wait. The host keeps the
+  history length it sent, and frames added after the send go out in another send before the next
+  grant.
 - Then the host sends `CoopShowQuery`(epoch). Each watching guest answers `CoopShown`(epoch) once
   its replay has reached the newest frame and its visualizer is idle. The token comes free when
   every watching guest has answered, or after `ShownWaitSeconds` (30), which logs whom it stopped
   waiting for.
 - Nothing reloads between watching and acting: a machine watches in `PerformingReplay` and acts in
-  `TurnPhase_UnitActions`, as at a hand-over today. A grant is a hand-over that skips
-  `BeginInitiativeTurn`; a release is a hand-over back.
+  `TurnPhase_UnitActions`, as at a hand-over in `PerPlayer`. A grant is a hand-over that skips
+  `BeginInitiativeTurn`; a release is a hand-over back. The receiver resumes at the initiative the
+  command names; when the command's index gives another initiative in its turn order, it looks the
+  initiative up by its ID.
 
 **5. Determinism.** Every roll happens on the acting machine and reaches the others as a result in
 the history. A watcher stays in the replay while it looks, and the game's ruleset refuses state
@@ -206,8 +226,13 @@ without the token, could still submit a state during a shared turn, and their ga
 - A confirmed ability (the HUD's confirm, a path click, a hotkey, a harness step):
   `CoopTacticalRuleset.SubmitGameStateContext`, `SubmitGameStateContexts` and
   `LatentSubmitGameStateContext` refuse an XCom unit's player-input ability at the start of an event
-  chain unless this machine holds the token and the unit's player plays here. The HUD rolls the hit
-  as it builds the context, before the submission; a refused context and its roll are discarded.
+  chain unless this machine holds the token and the unit's player plays here. What the AI chooses
+  for the unit its behaviour tree runs or queues (a panicked soldier) passes. The HUD rolls the hit
+  as it builds the context, before the submission. A refused context of another player's soldier
+  and its roll are discarded; a context kept for the token keeps its roll (3).
+- A click on a tile: `CoopTacticalController.PerformPath` marks the soldier as moving only for a
+  move the gate lets through. Only the end of a move's visualization clears that mark, so a kept or
+  refused move that set it would lock the soldier's moves.
 - End Turn: `CoopTacticalController.PerformEndTurn` marks the player ready and submits nothing.
 - Selection, the ability bar, the target picker and the shot HUD only read state.
 - Screens that write state as they open (hacking) open only after a confirmed ability. Saves stay
@@ -223,40 +248,53 @@ a confirm by a non-owner, and by an owner without the token, whose request it qu
 are current because each action reaches every machine before the next one starts.
 
 **7. End of turn.** End Turn marks the player ready (`CoopReady`); a player who acts again is no
-longer ready. A player whose soldiers have no action left counts as ready. Once the token is free
-and every connected player is ready, the host ends the XCOM turn with the game's own end of turn. A
-guest whose drop or launch wait runs counts as not ready. The game's loop ends the turn by itself
-once no XCOM soldier has an action left. The aliens' turn runs on the host as today.
+longer ready. A ready holder gives the token back at its next decision point, so nothing it set off
+is still in flight when its frames go out. A player whose soldiers have no action left counts as
+ready. Once the token is free and every connected player is ready, the host ends the XCOM turn with
+the game's own end of turn. A guest whose drop or launch wait runs counts as not ready. The game's
+loop ends the turn by itself once no XCOM soldier has an action left. The aliens' turn runs on the
+host as in `PerPlayer`.
 
 **8. Drops.** When the holder's connection closes, the host takes the turn back at once, as when a
-guest leaves in its turn today; that action is lost. The token comes free and the dropped player
-leaves the queue. Its soldiers follow `CoopDropWait`: its wait holds the end of the turn (7), the
-host can press Take over now, and after the wait the host plays them (`CoopRole.ControllerOf`). A
-rejoining guest loads the mission as a watcher through the existing path, then asks for the token
-like any player.
+guest leaves in its turn in `PerPlayer`; that action is lost. The token comes free and the dropped
+player leaves the queue. Its soldiers follow `CoopDropWait`: its wait holds the end of the turn (7),
+the host can press Take over now, and after the wait the host plays them (`CoopRole.ControllerOf`).
+A rejoining guest loads the mission as a watcher through the existing path, gets the token's state
+when it starts to watch, then asks for the token like any player.
 
 **9. Start, end, evac, timers and new units.** The host plays from the first turn; a guest asks for
 the token once it watches the mission (`CoopWatching`). An action that ends the mission on a guest
-ends it as a guest's turn ends it today (`CoopGuestEndedMission`); evac is an action; a transfer to
-the next map runs through `GuestTransfer`. Kismet counts mission timers at the XCOM turn's start, on
-the host, and its state travels with every grant and release. Units created mid-mission
-(reinforcements, Avenger defence soldiers, a rescued VIP) join the single XCom group at the next
-XCOM turn start. An owned soldier stays its owner's; a unit without an owner (a VIP, an alien a
-player mind-controls) is the host's. A mind-controlled soldier is on the alien team.
+ends it as a guest's turn ends it in `PerPlayer` (`CoopGuestEndedMission`); evac is an action; a
+transfer to the next map runs through `GuestTransfer`. Kismet counts mission timers at the XCOM
+turn's start, on the host, and its state travels with every grant and release. Units created
+mid-mission (reinforcements, Avenger defence soldiers, a rescued VIP) join the single XCom group at
+the next XCOM turn start. An owned soldier stays its owner's; a unit without an owner (a VIP, an
+alien a player mind-controls) is the host's. A mind-controlled soldier is on the alien team.
 
 **10. Risks, and what the first version leaves out.**
 
 - Every action of a guest costs a round trip before and after it: partial history, ack, kismet,
-  grant or release, the shown answers. With 3-4 players each guest action also costs a
-  whole-history relay. Expect seconds between actions.
+  grant or release, the shown answers. With 3-4 players each guest action also costs a relay of
+  its whole history to each other guest, so the cost grows with the number of players. Expect
+  seconds between actions.
 - An idle holder holds up the others for up to `TokenIdleSeconds`.
-- A guest cannot act with a unit that has no owner, such as an alien it mind-controls.
+- A unit without an owner belongs to the host: the VIP, the Templar's Ghost, a hacked robot, a unit
+  under Domination, an alien a player mind-controls. A guest cannot act with it.
 - No button asks for the token without an action, and no game menu sets the mode: the host edits
   the ini.
 - The look-only HUD on a watcher runs the game's targeting while the replay manager is in a replay,
   a combination the game never runs.
 - The token, the queue and the ready marks live on the host only; a mid-turn save keeps none of
   them, and a loaded save starts the turn with the token free.
+- The gate counts only context submissions as an event chain. A player-input ability that a
+  listener submits inside a chain of raw `SubmitGameState` or `SubmitGameStates` calls counts as a
+  new player action, and the gate refuses it on a machine without the token. No base-game case is
+  known; a mod can hit it.
+- A new initiative in the middle of the XCOM turn (a Chosen's activation, the Juggernaut sitrep, a
+  second XCom group) begins the shared turn again: the ready marks clear, the banner shows again,
+  and the players press End Turn again.
+- A rejoining guest acknowledges histories only once it is on the mission map, so every grant
+  waits until its load ends.
 
 ## Settings
 
