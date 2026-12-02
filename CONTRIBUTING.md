@@ -233,6 +233,11 @@ without the token, could still submit a state during a shared turn, and their ga
 - A click on a tile: `CoopTacticalController.PerformPath` marks the soldier as moving only for a
   move the gate lets through. Only the end of a move's visualization clears that mark, so a kept or
   refused move that set it would lock the soldier's moves.
+- The HUD's confirm of a shot: the HUD commits its targeting before the submission and leaves the
+  shooter's targeting camera on the camera stack for the shot's visualization to remove. The gate
+  removes that camera, and ends the shooter's aim, when it keeps or refuses the shot. A camera left
+  there outranks the look-at cameras of later visualizations (a shot's, an alien reveal's), and
+  the stack updates only its active camera, so those visualizations wait for good.
 - End Turn: `CoopTacticalController.PerformEndTurn` marks the player ready and submits nothing.
 - Selection, the ability bar, the target picker and the shot HUD only read state.
 - Screens that write state as they open (hacking) open only after a confirmed ability. Saves stay

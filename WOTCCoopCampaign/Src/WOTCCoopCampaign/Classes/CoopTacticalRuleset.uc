@@ -255,6 +255,7 @@ function bool SharedGate(XComGameStateContext Context, optional bool bLatent)
 	local XComGameStateContext_Ability AbilityContext;
 	local XComGameState_Unit Unit;
 	local XComGameState_Ability Ability;
+	local XGUnit Visualizer;
 
 	AbilityContext = XComGameStateContext_Ability(Context);
 	if (AbilityContext == none || SubmitDepth > 0 || Context.bNetworkAdded || BuildingLatentGameState || IsDoingLatentSubmission()
@@ -274,6 +275,17 @@ function bool SharedGate(XComGameStateContext Context, optional bool bLatent)
 		return true;
 	}
 	GateStops++;
+	// The HUD's confirm commits its targeting before this submission, and leaves the shooter's targeting camera on the
+	// camera stack and the shooter aiming for the shot's visualization to end (X2TargetingMethod_OverTheShoulder.Committed,
+	// X2Action_RemoveTargetingCamera, X2Action_EnterCover). A kept or refused action has no visualization now: its camera
+	// would stay on top of the stack, and the look-at cameras of every later visualization would wait under it for good
+	// (X2CameraStack updates only its active camera).
+	Visualizer = XGUnit(Unit.GetVisualizer());
+	if (Visualizer != none)
+	{
+		class'X2Action_RemoveTargetingCamera'.static.RemoveTargetingCamera(Visualizer);
+		Visualizer.IdleStateMachine.bTargeting = false;
+	}
 	return false;
 }
 
