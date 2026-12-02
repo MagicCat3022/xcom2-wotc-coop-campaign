@@ -145,3 +145,26 @@ def test_debrief_three(play):
         + [f"{key}: the summary's owners {sorted(o.values())}, expected 0, 1, 2" for key, o in owners.items()
            if sorted(o.values()) != ["0", "1", "2"]]
         + ([] if owners["B"] == owners["C"] else [f"the guests' owners differ: B {owners['B']}, C {owners['C']}"]))
+
+
+def test_debrief_reload(play):
+    # Two soldiers, one each (@tagowners 0 1). The host wins and stops at its after-action report; B's summary is up
+    # and unread. Player C then joins: the host sends the campaign to every guest, and B's Avenger reloads (CoopEnterAvenger
+    # has no slot filter). B's summary comes back while B has not closed it. C, who joined after the return, gets none.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + ["1|@players 3", "1|@squad 2", "1|@tagowners 0 1",
+                                         "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2"] + AFTER_ACTION_STOP + ["1|@waitloaded 3", "1|@waitguests 2"] + HOST_END,
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitstrategy", f"1|@waitscreen {SUMMARY} 300",
+           "1|@waitmapchange", "1|@waitstrategy", f"1|@waitscreen {SUMMARY} 300", "5|@clickui CoopDebriefClose",
+           "1|@waitlinegone mission summary", "1|@waitfp 600", "1|@histinfo"],
+        "C": ["1|@remember 127.0.0.1 {port} 2", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+              "1|@waitfp 600", "1|@histinfo"],
+    }, start_after={"C": ("B", "debrief: summary up with")}, timeout=1800))
+    shown = result.logs.get("B", "").count("debrief: summary up with 2 soldiers")
+    result.check({
+        "B": ["debrief: closed by the player"], "C": ["entering the Avenger with the host's campaign"],
+    }, forbid={"C": ["debrief: summary up"]},
+        also=summary_problems(result, "B")
+        + ([] if shown == 2 else [f"B: the summary came up {shown} times, expected 2 (before and after C's join)"]))

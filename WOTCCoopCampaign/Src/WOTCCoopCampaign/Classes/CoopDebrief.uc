@@ -23,6 +23,9 @@
 //               KIA, where the after-action report says CAPTURED: the game counts it dead (XComHQ.DeadCrew).
 //           Until the host's post-mission screens end (XComHQPresentationLayer.ExitPostMissionSequence clears
 //           XComHQ.MissionRef), the summary and the status line say that the guest waits for the host (WaitText).
+//           The summary stays unread until the guest closes it (bUnread): the Avenger reloads when any player joins,
+//           rejoins or resyncs (CoopEnterAvenger has no slot filter), and the reload shows an unread summary again
+//           while the history's BattleData is still the summary's mission (Arm).
 //           A plain Object; the summary lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopDebrief extends Object config(CoopCampaign);
@@ -45,10 +48,23 @@ struct CoopDebriefSoldier
 var config bool bPending;   // guest: back from a mission; the summary is read once the Avenger is up
 var config bool bToShow;    // guest: the summary is read and waits for the Avenger's base view
 var config bool bWaiting;   // guest: the host is still in its post-mission screens
+var config bool bUnread;    // guest: the summary was read and the player has not closed it
+var config int Mission;     // the BattleData's ObjectID of the summary's mission
 var config string MissionName;
 var config int Result;      // CoopMissionReport.RESULT_*
 var config array<CoopDebriefSoldier> Soldiers;
 var config array<string> Rewards, GoodNews, BadNews;    // the rewards recap: rewards, and its good and bad effects
+
+// Guest, the host's campaign just received (CoopTacticalNet.EnterAvengerAsGuest): the summary is read on the Avenger
+// that opens after a return, and after a reload while the player has not closed the summary of the current mission.
+static function Arm(bool bReturn)
+{
+	local XComGameState_BattleData BattleData;
+
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
+	default.bPending = bReturn || (default.bUnread && BattleData != none && BattleData.ObjectID == default.Mission);
+	default.bToShow = false;
+}
 
 // Guest, its Avenger up with the host's campaign (CoopHUDScreen.Ensure): after a mission, reads the summary.
 static function GuestOnAvenger()
@@ -61,6 +77,13 @@ static function GuestOnAvenger()
 	Read();
 	default.bWaiting = true;
 	default.bToShow = true;
+	default.bUnread = true;
+}
+
+// The player closed the summary (CoopDebriefScreen.CloseSummary).
+static function Closed()
+{
+	default.bUnread = false;
 }
 
 // Each second (CoopLink.Tick): shows the summary once the Avenger's base view is on top.
@@ -102,6 +125,7 @@ static function ReadFrom(int StrategyStart)
 
 	History = `XCOMHISTORY;
 	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	default.Mission = BattleData.ObjectID;
 	default.MissionName = BattleData.m_strOpName;
 	default.Result = class'CoopMissionReport'.static.ResultOf(BattleData);
 	default.Soldiers.Length = 0;
