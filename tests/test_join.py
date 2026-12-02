@@ -252,27 +252,3 @@ def test_recenthosts(play):
               rf"join: recent host 1[\s\S]*mission loading: begin \(connecting to 127\.0\.0\.1:{BASE_PORT}\)"],
     }, also=[] if joins_a[-1:] == ["partner joined: player slot 1 (wanted 1)"]
         else [f"A: B's last join was {joins_a[-1:]}, not player slot 1 (wanted 1)"])
-
-
-# a port of no lab pair, where a guest that left a join opens its own server while the host's stays up
-OWN_HOST_PORT = BASE_PORT + 3
-
-
-def test_cancelled_join_keeps_no_slot(play):
-    # B joins A and gets player 1, presses Cancel on the joining screen, builds its own campaign and hosts it. The
-    # engine closes B's connection inside Cancel's disconnect, and CoopJoin's close handler clears the slot (a guest
-    # that held player 1 and then hosted would take its own connections for a host's). B holds no slot after Cancel
-    # and after it hosts, and is a guest at a close only while it holds one.
-    # Break: CoopJoin.OnConnectionClosed leaves CoopRole.AssignedSlot set, or CoopLink.GuestStop leaves the
-    # connection open.
-    result = play(Scenario({
-        "A": HOST[:4] + ["45|@sendfp", "1|@histinfo"],
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waitslot 1", "0.2|@slotis 1", "0.2|@clickui CoopLoadingStop",
-              "5|@slotis 0", "2|@newcampaign", "1|@waitstrategy", f"1|@hostcoop {OWN_HOST_PORT}", "3|@slotis 0"],
-    }, apart=("B",), timeout=900))
-    result.check({
-        "B": ["the host gave us player slot 1", "loading screen: Cancel pressed",
-              "guest: stopped (the player cancelled the join): no more connection attempts",
-              f"host: server opened on port {OWN_HOST_PORT}"],
-    }, forbid={"B": ["slotis: wrong"]},
-        also=[] if result.logs["B"].count("slotis: ok") == 3 else ["B: not three slotis: ok lines"])

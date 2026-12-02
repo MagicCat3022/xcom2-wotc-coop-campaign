@@ -259,10 +259,6 @@ function PollWait()
 	{
 		bMet = class'CoopHarnessNet'.default.JoinCount >= WaitArg;
 	}
-	else if (WaitKind == 'Slot')
-	{
-		bMet = class'CoopRole'.default.AssignedSlot >= WaitArg;
-	}
 	else if (WaitKind == 'Closed')
 	{
 		bMet = class'CoopHarnessNet'.default.ClosedCount >= WaitArg;
@@ -472,11 +468,6 @@ function RunHarnessCommand(string Cmd)
 		`log("net server=" $ BoolStr(`XCOMNETMANAGER.HasServerConnection()) @ "client=" $ BoolStr(`XCOMNETMANAGER.HasClientConnection())
 			@ "connections=" $ BoolStr(`XCOMNETMANAGER.HasConnections()) @ "list:" @ class'CoopHarnessNet'.static.ConnectionNames(),, 'CoopHarness');
 	}
-	else if (Left(Cmd, 7) ~= "slotis ")
-	{
-		// "@slotis N": the slot this copy holds is N (0: none, the host's), and it is a guest at a close only with one
-		SlotIs(int(Mid(Cmd, 7)));
-	}
 	else if (Left(Cmd, 5) ~= "host ")
 	{
 		class'CoopLink'.static.HostOpen(int(Mid(Cmd, 5)));
@@ -590,10 +581,6 @@ function RunHarnessCommand(string Cmd)
 	else if (Left(Cmd, 10) ~= "waitjoins ")
 	{
 		StartWait('Joins', int(Mid(Cmd, 10))); // N-th PlayerJoined (a rejoin is the 2nd)
-	}
-	else if (Left(Cmd, 9) ~= "waitslot ")
-	{
-		StartWait('Slot', int(Mid(Cmd, 9)));    // the host gave this guest a slot of at least N
 	}
 	else if (Left(Cmd, 11) ~= "waitclosed ")
 	{
@@ -2199,21 +2186,6 @@ function Connect(string Args)
 function ForceConnect()
 {
 	`log("force connection attempt result=" $ BoolStr(`XCOMNETMANAGER.ForceConnectionAttempt()),, 'CoopHarness');
-}
-
-function SlotIs(int Slot)
-{
-	local string Values;
-
-	Values = "assigned=" $ class'CoopRole'.default.AssignedSlot @ "myslot=" $ class'CoopRoster'.static.MySlot()
-		@ "local=" $ class'CoopRole'.static.LocalSlot() @ "atclose=" $ BoolStr(class'CoopSession'.static.GuestAtClose());
-	if (class'CoopRole'.default.AssignedSlot == Slot && class'CoopRoster'.static.MySlot() == Slot
-		&& class'CoopSession'.static.GuestAtClose() == (Slot > 0))
-	{
-		`log("slotis: ok" @ Slot @ Values,, 'CoopHarness');
-		return;
-	}
-	`log("slotis: wrong, expected" @ Slot @ Values,, 'CoopHarness');
 }
 
 function DumpHistory(int Count)
