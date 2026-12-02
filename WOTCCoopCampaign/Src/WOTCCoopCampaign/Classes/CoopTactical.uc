@@ -16,12 +16,18 @@ class CoopTactical extends Object config(CoopCampaign);
 var config bool bSplitXComGroupAtStart;
 var config bool bHandoff;                // CoopTacticalRuleset hands turns between machines
 var config bool bEnterMissionWatching;   // guest: the next mission map loads in replay (set by CoopTacticalNet, cleared on entry)
-var config string TurnMode;              // host: "PerPlayer" or "Shared", written into each new mission's history
+var config string TurnMode;              // host: "PerPlayer" or "Shared" until the host's Mission turns button saves one
+
+// The host's turn mode: the Mission turns button's saved choice (CoopHostSettings), else TurnMode.
+static function string TurnModeName()
+{
+	return class'CoopHostSettings'.default.TurnMode != "" ? class'CoopHostSettings'.default.TurnMode : default.TurnMode;
+}
 
 // The turn mode the host writes into a new mission's history (X2EventListener_CoopCampaign.OnTacticalBeginPlay).
 static function int ConfiguredTurnMode()
 {
-	return (default.TurnMode ~= "Shared") ? class'XComGameState_CoopCampaign'.const.TURNS_SHARED : class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER;
+	return (TurnModeName() ~= "Shared") ? class'XComGameState_CoopCampaign'.const.TURNS_SHARED : class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER;
 }
 
 // The mission in play runs shared turns: the mode in the mission's history, so every machine reads the host's choice.

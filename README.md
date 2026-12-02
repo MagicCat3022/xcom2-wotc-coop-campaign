@@ -117,9 +117,10 @@ soldiers: promoted, wounded, killed or captured.
 Shared turns are experimental and off by default. In a shared turn, all players act in the same
 XCOM turn, one action at a time, and the aliens move after it.
 
-To turn them on, the host sets `TurnMode=Shared` in the settings file (see [Settings](#settings))
-before launching a mission. Friends change nothing. A mission keeps the mode it was launched with,
-also when a save of it is loaded.
+To turn them on, the host clicks **Host co-op** on the Avenger and then **Mission turns** before
+launching a mission. The button switches between turns for each player and shared turns, and the
+game remembers the choice. Friends change nothing: their loading screen names the mode. A mission
+keeps the mode it was launched with, also when a save of it is loaded.
 
 The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
 with one of your own soldiers. If a friend is acting, your action waits: a message names who acts,
@@ -212,7 +213,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | `bHostDecidesCampaign` | true | Friends need control for research, building and the Geoscape |
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |
 | `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window |
-| `TurnMode` | PerPlayer | `Shared` turns on [shared turns](#experimental-shared-turns) (experimental) |
+| `TurnMode` | PerPlayer | `Shared` turns on [shared turns](#experimental-shared-turns) (experimental); the host's **Mission turns** button overrides it |
 
 ## Known limits
 

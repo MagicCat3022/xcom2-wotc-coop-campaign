@@ -34,8 +34,10 @@ static function bool Run(string Cmd)
 	}
 	if (Parts[0] ~= "turnmode" && Parts.Length > 1)
 	{
-		// "@turnmode shared|perplayer": the turn mode this host writes into the missions it launches (CoopTactical.TurnMode)
+		// "@turnmode shared|perplayer": the turn mode this host writes into the missions it launches (CoopTactical.TurnMode;
+		// the step drops a saved choice of the Mission turns button for this game)
 		class'CoopTactical'.default.TurnMode = (Parts[1] ~= "shared") ? "Shared" : "PerPlayer";
+		class'CoopHostSettings'.default.TurnMode = "";
 		`log("turn mode set:" @ class'CoopTactical'.default.TurnMode,, 'CoopShared');
 	}
 	else if (Parts[0] ~= "sharedstate")

@@ -233,6 +233,8 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     # the hosts and slots a guest remembers (CoopGuestMemory): each run starts with none, so a guest's first hello asks
     # for no slot unless a step remembers one (@remember), whichever runs used the copy before
     (copy.game / "Config" / "XComCoopGuest.ini").unlink(missing_ok=True)
+    # the host's Mission turns choice (CoopHostSettings): each run starts with the mod's TurnMode
+    (copy.game / "Config" / "XComCoopHost.ini").unlink(missing_ok=True)
     write_steps(copy, steps, cutscenes)
     graphics = LOW_GRAPHICS
     if normal_graphics:

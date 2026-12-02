@@ -435,6 +435,23 @@ def test_shared_solo_launch(play):
                         "commit allowed: player 0 took the free token: StandardMove"]})
 
 
+def test_shared_turns_button(play):
+    # Ann hosts with the Host co-op button and clicks Mission turns in the hosting dialog (@shot): the missions she
+    # launches run shared turns. Bob's loading screen names the mode the host sent, and the mission Ann launches
+    # records shared turns.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@port {port}", "1|@clickui CoopHostButton",
+              "1|@clickui CoopHostTurns", "2|@shot", "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1"]
+        + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@sharedstate", "1|@sendfp",
+                            "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
+                                         "1|@sharedstate", "1|@histinfo"],
+    }, timeout=900))
+    print(f"screenshots: {result.shots}")
+    result.check({"A": ["host dialog: mission turns Shared", "turn mode of this mission: shared", TURN_BEGINS],
+                  "B": ["mission loading: turn mode Shared"]})
+
+
 def test_shared_holder_drop(play):
     # Bob asks for the token and holds it; the runner kills his game before he acts. The host takes the turn back at
     # once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves one of Bob's soldiers.
