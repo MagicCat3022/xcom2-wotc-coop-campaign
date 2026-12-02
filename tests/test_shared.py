@@ -310,24 +310,26 @@ def test_shared_alien_turn(play):
     # that turn did on the host: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is,
     # 9.6 s in the run 20261202-011651-test_shared_alien_turn-wr9l6_ix. Ann drops three troopers whose groups reveal
     # themselves where a soldier of each player can shoot them; both players press End Turn, and the troopers act in
-    # the aliens' turn. Bob's game runs at a quarter of its speed until he has the frames of that turn, so his replay
-    # outlasts ShownWaitSeconds (30): his replay reports its progress, and the host waits until he has shown the turn.
-    # Bob then takes the token and moves, and both copies hold the same units after his move.
+    # the aliens' turn. Bob's game runs at a twentieth of its speed from after the drops until he has shown that turn,
+    # so his replay outlasts ShownWaitSeconds (30): at a quarter, an aliens' turn of 3 s on the host took Bob 19 s (run
+    # 20261202-024203-test_shared_alien_turn-sx731i6z). His replay reports its progress, and the host waits until he
+    # has shown the turn; the host's cap is 1200 s here. Bob then takes the token and moves, and both copies hold the
+    # same units after his move.
     drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared"] + drops
-        + ["1|@sharedready", "1|@waitturn 2", "1|@waitshared", "1|@sendfp",
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@sharedlimits cap 1200", "1|@waitshared"] + drops
+        + ["1|@sendfp", "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@slomo 0.25", "1|@sharedready", "1|@waitturn 2",
-           "1|@waitfp 900", "1|@slomo 1", "1|@waitshared", "1|@move mover:owner:1 2", "1|@waitshared",
-           "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
-    }, timeout=1800))
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@slomo 0.05", "1|@sharedready",
+           "1|@waitturn 2", "1|@waitfp 900", "1|@waitshared 900", "1|@slomo 1", "1|@move mover:owner:1 2",
+           "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+    }, timeout=2700))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     shown = longest_show(b)
     result.check({"A": [TURN_BEGINS, ALL_READY],
-                  "B": ["game speed 0.25", "kept action re-issued: ability", "token returned (acted), grant"]},
+                  "B": ["game speed 0.05", "kept action re-issued: ability", "token returned (acted), grant"]},
                  forbid={"A": [NO_ACTIVE, "shared turn: stopped waiting after"],
                          "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
                  match={"B": [r"show progress: frame \d+ of \d+ hung=false"]},
