@@ -438,12 +438,13 @@ def test_squad_lend(play):
     # and the host's Squad Select waits under a dialog that names the change. The host asks for control back once the
     # guest has it; the guest's loadout holds it until the guest closes the screen. The guest equips another item in
     # the soldier's first utility slot and closes the loadout: control comes back with the change, and the host's
-    # Squad Select shows the soldier with the items it holds (@squadshown before the lend and after). The copies
-    # agree, and the host launches the mission with the guest in it.
+    # Squad Select shows the soldier with the items it holds (@squadshown before the lend and after; a debug red screen
+    # over Squad Select, which the lend dialog's warnings can raise, closes first: Squad Select refreshes when it gets
+    # the focus back). The copies agree, and the host launches the mission with the guest in it.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@screens", "1|@waitbaton", "2|@squadshown", "1|@sendfp",
-           "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
+        + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@screens", "1|@waitbaton", "1|@closescreen UIRedScreen",
+           "2|@squadshown", "1|@sendfp", "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
            "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waitfp 600", "3|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
