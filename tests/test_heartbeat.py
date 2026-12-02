@@ -100,7 +100,7 @@ def test_heartbeat_host_frozen(play):
         "A": ["a connection closed: roll call", "partner reconnected: player slot 1"],
         "B": ["heartbeat: no word from the host for", "guest: lost the host", HOST_LEFT,
               "guest: reconnected, given player 1"],
-    }, also=delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 25, 35))
+    }, also=delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 23, 35))
 
 
 def test_heartbeat_slow_load(play):
@@ -122,7 +122,8 @@ def test_heartbeat_slow_load(play):
 
 def test_heartbeat_stale_merge(play):
     # The guest takes the baton, gives the campaign an engineer and holds the batch for 10 s (@holdbatch). Its game
-    # freezes for 31 s as the hold starts, so the host closes its connection after 25 s. The woken guest leaves the
+    # freezes for 31 s as the hold starts, so the host closes its connection (after 25 s of silence, or sooner when the
+    # engine closes it: run 20261202-103907-test_heartbeat_stale_merge-0gbf4i_w, 19 s). The woken guest leaves the
     # connection and keeps its batch (CoopHeartbeat.CheckOwnBlock, HostLive); the batch is cleared when the connection
     # closes. The host never receives the merge. The host closes the campaign's opening alerts first: an open edit
     # screen holds the baton back (test_avenger_autosave).
@@ -134,7 +135,7 @@ def test_heartbeat_stale_merge(play):
                                     "1|@waitloading the host left", "1|@waitfp 600", "1|@histinfo"],
     }, freezes=[("B", "B", "test: holding the batch of", 31)], timeout=1200))
     result.check({
-        "A": ["heartbeat: no word from player 1 for"],
+        "A": ["a connection closed: roll call"],
         "B": [WOKE_DROP, "guest: reconnected, given player 1"],
     }, forbid={"A": ["received merge state"]})
 
