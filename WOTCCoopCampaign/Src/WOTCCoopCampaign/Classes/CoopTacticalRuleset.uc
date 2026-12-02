@@ -465,7 +465,6 @@ function OnGuestDisconnected(int Slot)
 		{
 			`log("player" @ Slot @ "left during its turn: the turn waits for it and starts again from the hand-over (initiative"
 				@ HandedInitiativeID $ ")",, 'CoopHandoff');
-			class'CoopDropWait'.static.Note(class'CoopDropWait'.const.NOTE_TURN_LOST, Slot);
 			return;
 		}
 		TakeTurnBack("player" @ Slot @ "left during its turn");

@@ -21,7 +21,7 @@ from PIL import Image, ImageChops
 from coopkit.runner import RunResult, Scenario
 from tests.test_guide import CLOSE_ALERTS, PLAYER_VIEW, first_pair  # noqa: F401 (first_pair: an autouse fixture)
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, rows_problems
 
 pytestmark = pytest.mark.guide
 
@@ -209,7 +209,8 @@ def write_gif(frames: list[tuple[Path, float]], gif: Gif, out: Path) -> list[str
 def test_clips_control(play):
     # On the Avenger Bob asks for control (the Control box's Ask for control button, which then reads Asked...); Ann's
     # game asks her (Hand over control?) and she hands it over; Bob's toast says he has control. Both copies film; the
-    # GIF cuts from Bob's screen to Ann's and back. Bob asks once his toast "Connected to Ann's game" has gone.
+    # GIF cuts from Bob's screen to Ann's and back. Bob asks once his toast "Connected to Ann's game" has gone. On both
+    # copies the player panel's rows say who has control as the Control box changes (rows_problems).
     film = Films()
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", film("A", "control-host", 20),
@@ -226,7 +227,8 @@ def test_clips_control(play):
                      Cut("control-guest", ("toast shown: You have control", -0.2),
                          ("toast shown: You have control", 2.0))),
                      # the right of the Avenger: the Control box, the toast, the player panel and the dialog
-                     crop=(300, 0, 980, 551), hold=1.0)]))
+                     crop=(300, 0, 980, 551), hold=1.0)])
+                 + rows_problems("A", result.logs.get("A", "")) + rows_problems("B", result.logs.get("B", "")))
 
 
 def test_clips_mission(play):
@@ -237,7 +239,7 @@ def test_clips_mission(play):
     film = Films()
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
         "1|@waitmyturn", "1|@waitloaded 2", film("A", "mission-host", 45), "3|@endturn",
-        "1|@waittoast dropped. Their turn starts over", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
+        "1|@waittoast dropped", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
         film("B", "launch-guest", 60, fps=4, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
@@ -254,7 +256,9 @@ def test_clips_mission(play):
                          # Bob's turn up to his ping, which the next GIF shows
                          Cut("mission-host", ("cmd=@endturn", -1.0), ("ping from player 1", -0.3)),)),
                      Gif("ping-chat", (
-                         Cut("mission-host", ("ping from player 1", -1.0), (f"chat Player 2: {CHAT}", 3.0)),),
+                         # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping
+                         # would show it longer than its six seconds
+                         Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
                          # the banner, the soldiers and the chat line at the bottom right
                          crop=(360, 80, 920, 517)),
                      Gif("drop-takeover", (
@@ -263,4 +267,6 @@ def test_clips_mission(play):
                          # take-over toast (4 s on screen), once Bob's soldier moves.
                          Cut("mission-host", ("Take over now pressed", 0.5),
                              ("toast shown: You play Bob's soldiers", 3.6), fps=5)),
-                         crop=(240, 60, 800, 450), width=800)]))
+                         # the toast, the banner and the wait box under it at the top, the soldiers in the middle;
+                         # the objectives at the top left (up to x 333) stay out whole
+                         crop=(340, 60, 600, 450), width=800)]))

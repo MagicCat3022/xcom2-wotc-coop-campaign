@@ -71,6 +71,11 @@ static function bool Run(string Cmd)
 		// a fixed line for the runner to find at a point in the step list
 		`log("mark" @ Mid(Cmd, 5),, 'CoopContent');
 	}
+	else if (Left(Cmd, 6) ~= "toast ")
+	{
+		// "@toast TEXT": a toast on this copy's co-op HUD (CoopRoster.Toast), to see the toast's spot in a shot
+		class'CoopRoster'.static.Toast(Mid(Cmd, 6));
+	}
 	else if (Cmd ~= "captured")
 	{
 		LogCaptured();
@@ -1536,14 +1541,17 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
-// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game") and whether the follow bar's text and buttons
-// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText).
+// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), whether the squad view's text fits its box
+// (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText) and where the toast's box is (CoopToastBox: "UI y 108 to 158,
+// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
 	local UIInputDialogue Input;
 	local UIListItemString Item;
 	local CoopFollowBar Bar;
+	local CoopHUDScreen HUD;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
 	{
@@ -1572,6 +1580,17 @@ static function LogDrawnControls()
 		if (Drawn(Bar))
 		{
 			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
+	{
+		if (Drawn(HUD.SquadText))
+		{
+			LogText('CoopSquadBoxFit', HUD, HUD.SquadFitText());
+		}
+		if (Drawn(HUD.ToastText))
+		{
+			LogText('CoopToastBox', HUD, HUD.ToastBoxText());
 		}
 	}
 }

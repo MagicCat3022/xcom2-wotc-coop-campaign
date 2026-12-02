@@ -207,7 +207,7 @@ static function JoinRefused(int Slot, string Diff)
 {
 	if (Slot < default.PlayerNames.Length && default.PlayerNames[Slot] != "")
 	{
-		Toast(RefusalText(Slot, Diff));
+		Toast(RefusalText(DisplayName(Slot), Diff));
 		return;
 	}
 	default.RefusedSlot = Slot;
@@ -215,14 +215,14 @@ static function JoinRefused(int Slot, string Diff)
 	default.RefusedDiff = Diff;
 }
 
-// The host's refusal toast: "Ann's mods differ: join refused", and when Ann runs another build of this mod, both builds,
-// Ann's first: "... (co-op mod version 1a2b3c4d, yours 5e6f7a8b)".
-static function string RefusalText(int Slot, string Diff)
+// The host's refusal toast for the guest PlayerText: "Ann's mods differ: join refused", and when Ann runs another
+// build of this mod, both builds, Ann's first: "... (co-op mod version 1a2b3c4d, yours 5e6f7a8b)".
+static function string RefusalText(string PlayerText, string Diff)
 {
 	local array<string> HostHas, GuestHas;
 	local string Text, HostBuild, GuestBuild;
 
-	Text = DisplayName(Slot) $ "'s mods differ: join refused";
+	Text = PlayerText $ "'s mods differ: join refused";
 	class'CoopJoin'.static.SplitDiff(Diff, HostHas, GuestHas);
 	HostBuild = class'CoopJoin'.static.TakeBuild(HostHas);
 	GuestBuild = class'CoopJoin'.static.TakeBuild(GuestHas);
@@ -499,16 +499,19 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		PlayerText = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
-		SetName(Slot, PlayerText, true);
+		// the name of a guest refused a moment ago goes into the refusal's toast only: kept, it would list the guest
+		// in the player panel as a player who left, and the Load screen would name it among the campaign's players
 		if (!GuestSide() && default.RefusedSlot > 0 && Slot == default.RefusedSlot)
 		{
 			default.RefusedSlot = 0;
 			Now = class'CoopMissionLoading'.static.ClockSeconds();
 			if (Now - default.RefusedAt <= RESEND_SECONDS && Now >= default.RefusedAt)
 			{
-				Toast(RefusalText(Slot, default.RefusedDiff));
+				Toast(RefusalText(PlayerText, default.RefusedDiff));
+				return;
 			}
 		}
+		SetName(Slot, PlayerText, true);
 		return;
 	}
 	if (Command != "CoopRoster" || !GuestSide())

@@ -2,8 +2,9 @@
 //  FILE:    CoopSquadView.uc
 //  PURPOSE: Guests watch the host pick the squad. Squad Select stays the host's screen (the mission launch is built
 //           around the host); while it is open the host sends, every 2 s and on each change, the mission's name and
-//           the soldiers in the squad with their owners ("CoopSquadView"). CoopHUDScreen shows it on the guests'
-//           Avenger as a panel until the host leaves Squad Select.
+//           the soldiers in the squad with their owners, numbered left to right as the host's screen shows them
+//           ("CoopSquadView"). CoopHUDScreen shows it on the guests' Avenger as a panel until the host leaves Squad
+//           Select.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopSquadView extends Object config(CoopCampaign);
@@ -53,12 +54,19 @@ static function HostTick()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_Unit Unit;
+	local UISquadSelect SquadSelect;
 	local array<byte> Params;
+	local array<int> Order;
 	local string S, Owner;
 	local int i, Slot, Now;
 
 	if (!class'CoopRole'.static.IsHost() || !class'CoopSession'.static.IsConnected() || `HQPRES == none
-		|| `HQPRES.ScreenStack == none || `HQPRES.ScreenStack.GetFirstInstanceOf(class'UISquadSelect') == none)
+		|| `HQPRES.ScreenStack == none)
+	{
+		return;
+	}
+	SquadSelect = UISquadSelect(`HQPRES.ScreenStack.GetFirstInstanceOf(class'UISquadSelect'));
+	if (SquadSelect == none)
 	{
 		return;
 	}
@@ -69,9 +77,10 @@ static function HostTick()
 		return;
 	}
 	S = Repl(MissionName(XComHQ), "|", "/");
-	for (i = 0; i < XComHQ.Squad.Length; i++)
+	Order = class'UIScreenListener_CoopSquadAssign'.static.ShownOrder(SquadSelect, XComHQ.Squad.Length);
+	for (i = 0; i < Order.Length; i++)
 	{
-		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.Squad[i].ObjectID));
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.Squad[Order[i]].ObjectID));
 		if (Unit == none)
 		{
 			S $= "|" $ (i + 1) $ ". (empty)";
