@@ -1,0 +1,245 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopDebriefScreen.uc
+//  PURPOSE: The mission summary on a guest's Avenger after a mission (CoopDebrief has the data): the mission's name
+//           and result, one row per soldier of the squad (name, class, missions and career kills; its player in the
+//           player's colour; the mission's kills, "-" when the host's count lacks the soldier; status with the days to
+//           heal; promotion), the rewards, and a line that says whether the host is still in its own mission summary.
+//           Close, Escape, Enter, right-click and the pad's A and B close it; the status line then carries the wait
+//           (CoopDebrief.StatusLine). Pushed on the screen stack by CoopDebrief.Tick.
+//---------------------------------------------------------------------------------------
+class CoopDebriefScreen extends UIScreen;
+
+const BOX_X = 210;
+const BOX_W = 1500;
+const HEAD_H = 160;          // title, mission line and column heads
+const ROWS_H = 432;          // the rows' space at most: 6 rows of 72 px, more rows get less
+const ROW_H = 72;
+const FOOT_H = 230;          // rewards (up to 4 lines), status line and button
+const CLOSE_W = 180;
+const COL_SOLDIER = 40;
+const COL_PLAYER = 600;
+const COL_KILLS = 820;
+const COL_STATUS = 960;
+const COL_PROMOTION = 1230;
+
+var int BoxY, RowH;
+var UIText Footer;
+var string FooterShown;
+
+simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
+{
+	local UIPanel Fill;
+	local UIButton CloseButton;
+	local int i, Y, BoxH;
+
+	super.InitScreen(InitController, InitMovie, InitName);
+	RowH = Min(ROW_H, ROWS_H / Max(1, class'CoopDebrief'.default.Soldiers.Length));
+	BoxH = HEAD_H + RowH * class'CoopDebrief'.default.Soldiers.Length + FOOT_H;
+	BoxY = (class'UIMovie'.default.UI_RES_Y - BoxH) / 2;
+
+	Fill = Spawn(class'UIPanel', self).InitPanel('CoopDebriefFill', class'UIUtilities_Controls'.const.MC_GenericPixel);
+	Fill.SetPosition(0, 0);
+	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
+	Fill.SetColor("000000");
+	Fill.SetAlpha(70);
+	Spawn(class'UIBGBox', self).InitBG('CoopDebriefBox', BOX_X, BoxY, BOX_W, BoxH, eUIState_Normal);
+
+	AddText('CoopDebriefTitle', 0, 22, BOX_W, class'CoopLoadingScreen'.static.Centered("MISSION SUMMARY", 32, "9ACBCB", true));
+	AddText('CoopDebriefMission', 0, 70, BOX_W, class'CoopLoadingScreen'.static.Centered(MissionLine(), 24, "FFFFFF", true));
+	Y = 120;
+	AddText('CoopDebriefHeadSoldier', COL_SOLDIER, Y, 520, Head("SOLDIER"));
+	AddText('CoopDebriefHeadPlayer', COL_PLAYER, Y, 200, Head("PLAYER"));
+	AddText('CoopDebriefHeadKills', COL_KILLS, Y, 120, Head("KILLS"));
+	AddText('CoopDebriefHeadStatus', COL_STATUS, Y, 250, Head("STATUS"));
+	AddText('CoopDebriefHeadPromotion', COL_PROMOTION, Y, 240, Head("PROMOTION"));
+	AddRule('CoopDebriefRuleTop', HEAD_H - 6);
+	for (i = 0; i < class'CoopDebrief'.default.Soldiers.Length; i++)
+	{
+		AddRow(i, HEAD_H + i * RowH);
+	}
+	Y = HEAD_H + RowH * class'CoopDebrief'.default.Soldiers.Length;
+	AddRule('CoopDebriefRuleBottom', Y + 4);
+	AddText('CoopDebriefRewards', COL_SOLDIER, Y + 20, BOX_W - 2 * COL_SOLDIER, RewardsText());
+	Footer = AddText('CoopDebriefWait', COL_SOLDIER, Y + 152, BOX_W - CLOSE_W - 3 * COL_SOLDIER, "");
+
+	CloseButton = Spawn(class'UIButton', self);
+	CloseButton.SetResizeToText(false);
+	CloseButton.InitButton('CoopDebriefClose', "Close", OnCloseClicked);
+	CloseButton.SetWidth(CLOSE_W);
+	CloseButton.SetPosition(BOX_X + BOX_W - CLOSE_W - COL_SOLDIER, BoxY + Y + 148);
+
+	Refresh();
+	SetTimer(0.5f, true, nameof(Refresh));
+	`log("debrief: summary up with" @ class'CoopDebrief'.default.Soldiers.Length @ "soldiers",, 'CoopDebrief');
+}
+
+simulated function UIText AddText(name TextName, int X, int Y, int W, string Html)
+{
+	local UIText T;
+
+	T = Spawn(class'UIText', self).InitText(TextName);
+	T.SetPosition(BOX_X + X, BoxY + Y);
+	T.SetWidth(W);
+	T.SetHTMLText(Html);
+	return T;
+}
+
+// A thin line across the box
+simulated function AddRule(name RuleName, int Y)
+{
+	local UIPanel Rule;
+
+	Rule = Spawn(class'UIPanel', self).InitPanel(RuleName, class'UIUtilities_Controls'.const.MC_GenericPixel);
+	Rule.SetPosition(BOX_X + COL_SOLDIER, BoxY + Y);
+	Rule.SetSize(BOX_W - 2 * COL_SOLDIER, 2);
+	Rule.SetColor("9ACBCB");
+	Rule.SetAlpha(30);
+}
+
+// Soldier I's row at Y: a bar in its player's colour, then the cells
+simulated function AddRow(int I, int Y)
+{
+	local CoopDebrief.CoopDebriefSoldier S;
+	local UIPanel Bar;
+	local string Color, Detail;
+
+	S = class'CoopDebrief'.default.Soldiers[I];
+	Color = class'CoopUnitFlag'.static.OwnerColor(S.Owner);
+	Bar = Spawn(class'UIPanel', self).InitPanel(name("CoopDebriefBar" $ I), class'UIUtilities_Controls'.const.MC_GenericPixel);
+	Bar.SetPosition(BOX_X + COL_SOLDIER - 16, BoxY + Y + 8);
+	Bar.SetSize(5, RowH - 16);
+	Bar.SetColor(Color);
+	Detail = S.ClassName $ (S.ClassName == "" ? "" : ", ") $ S.Missions @ (S.Missions == 1 ? "mission" : "missions")
+		$ "," @ S.Kills @ (S.Kills == 1 ? "kill" : "kills");
+	AddText(name("CoopDebriefSoldier" $ I), COL_SOLDIER, Y + 6, 540, Font(Escape(S.Name), 22, "FFFFFF", true)
+		$ (RowH >= 56 ? "<br/>" $ Font(Escape(Detail), 16, "9A9A9A", false) : ""));
+	AddText(name("CoopDebriefPlayer" $ I), COL_PLAYER, Y + 8, 200,
+		Font(Escape(class'CoopRoster'.static.ShortName(S.Owner)), 20, Color, true));
+	AddText(name("CoopDebriefKills" $ I), COL_KILLS, Y + 8, 120, Font(KillsText(S), 22,
+		S.MissionKills > 0 ? "FFFFFF" : "9A9A9A", true));
+	AddText(name("CoopDebriefStatus" $ I), COL_STATUS, Y + 8, 260, Font(Escape(S.Status), 20, StatusColor(S), true)
+		$ (S.Days > 0 ? Font("  " $ S.Days @ class'UIUtilities_Text'.static.GetDaysString(S.Days), 18, "BFBFBF", false) : ""));
+	AddText(name("CoopDebriefPromotion" $ I), COL_PROMOTION, Y + 8, 240,
+		Font(Escape(S.Promotion), 20, class'UIUtilities_Colors'.const.PERK_HTML_COLOR, true));
+}
+
+// The kills cell: the kills in the mission, "-" when they are not known (never the career kills)
+static function string KillsText(CoopDebrief.CoopDebriefSoldier S)
+{
+	return S.MissionKills < 0 ? "-" : string(S.MissionKills);
+}
+
+static function string StatusColor(CoopDebrief.CoopDebriefSoldier S)
+{
+	if (S.Status == class'UIAfterAction_ListItem'.default.m_strActive)
+	{
+		return class'UIUtilities_Colors'.const.GOOD_HTML_COLOR;
+	}
+	if (S.Status == class'UIAfterAction_ListItem'.default.m_strKIA || S.Status == class'UIAfterAction_ListItem'.default.m_strMIA)
+	{
+		return class'UIUtilities_Colors'.const.BAD_HTML_COLOR;
+	}
+	return class'UIUtilities_Colors'.const.WARNING_HTML_COLOR;
+}
+
+// "Operation Iron Wolf: Mission successful", the result in green or red
+static function string MissionLine()
+{
+	local string Result;
+
+	Result = class'CoopMissionReport'.static.ResultText(class'CoopDebrief'.default.Result);
+	Result = "<font color='#" $ (class'CoopDebrief'.default.Result == class'CoopMissionReport'.const.RESULT_SUCCESS
+		? class'UIUtilities_Colors'.const.GOOD_HTML_COLOR : class'UIUtilities_Colors'.const.BAD_HTML_COLOR) $ "'>" $ Result $ "</font>";
+	if (class'CoopDebrief'.default.MissionName == "")
+	{
+		return Result;
+	}
+	return Escape(class'CoopDebrief'.default.MissionName) $ ":" @ Result;
+}
+
+static function string RewardsText()
+{
+	local string S;
+
+	S = Font("REWARDS", 16, "9A9A9A", true) $ "<br/>";
+	if (class'CoopDebrief'.default.Rewards.Length + class'CoopDebrief'.default.GoodNews.Length
+		+ class'CoopDebrief'.default.BadNews.Length == 0)
+	{
+		return S $ Font("None", 20, "BFBFBF", false);
+	}
+	S $= Font(Escape(class'CoopDebrief'.static.JoinList(class'CoopDebrief'.default.Rewards, ",  ")), 20, "FFFFFF", false);
+	if (class'CoopDebrief'.default.GoodNews.Length > 0)
+	{
+		S $= "<br/>" $ Font(Escape(class'CoopDebrief'.static.JoinList(class'CoopDebrief'.default.GoodNews, ",  ")), 18,
+			class'UIUtilities_Colors'.const.GOOD_HTML_COLOR, false);
+	}
+	if (class'CoopDebrief'.default.BadNews.Length > 0)
+	{
+		S $= "<br/>" $ Font(Escape(class'CoopDebrief'.static.JoinList(class'CoopDebrief'.default.BadNews, ",  ")), 18,
+			class'UIUtilities_Colors'.const.BAD_HTML_COLOR, false);
+	}
+	return S;
+}
+
+static function string Head(string Text)
+{
+	return Font(Text, 16, "9A9A9A", true);
+}
+
+static function string Font(string Text, int Size, string HexColor, bool bBold)
+{
+	return "<font size='" $ Size $ "' color='#" $ HexColor $ "'>" $ (bBold ? "<b>" : "") $ Text $ (bBold ? "</b>" : "") $ "</font>";
+}
+
+static function string Escape(string Text)
+{
+	return class'CoopChat'.static.Escape(Text);
+}
+
+// The footer: the host's wait (CoopDebrief.WaitText), or that it is back
+simulated function Refresh()
+{
+	local string Text;
+
+	Text = class'CoopDebrief'.static.WaitText();
+	if (Text == "")
+	{
+		Text = class'CoopChat'.static.Escape(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
+			@ "is back on the Avenger.";
+	}
+	if (Text != FooterShown)
+	{
+		FooterShown = Text;
+		Footer.SetHTMLText(Font(Text, 20, "9ACBCB", false));
+	}
+}
+
+simulated function OnCloseClicked(UIButton Button)
+{
+	CloseSummary();
+}
+
+simulated function CloseSummary()
+{
+	`log("debrief: closed by the player",, 'CoopDebrief');
+	CloseScreen();
+}
+
+simulated function bool OnUnrealCommand(int cmd, int arg)
+{
+	if (CheckInputIsReleaseOrDirectionRepeat(cmd, arg)
+		&& (cmd == class'UIUtilities_Input'.const.FXS_KEY_ESCAPE || cmd == class'UIUtilities_Input'.const.FXS_BUTTON_B
+			|| cmd == class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN || cmd == class'UIUtilities_Input'.const.FXS_KEY_ENTER
+			|| cmd == class'UIUtilities_Input'.const.FXS_BUTTON_A))
+	{
+		CloseSummary();
+		return true;
+	}
+	return super.OnUnrealCommand(cmd, arg);
+}
+
+defaultproperties
+{
+	InputState = eInputState_Consume;
+	bConsumeMouseEvents = true;
+}

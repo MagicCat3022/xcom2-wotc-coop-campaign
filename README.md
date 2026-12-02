@@ -113,8 +113,11 @@ When the host launches a mission, friends see it load step by step and join by t
 
 <img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Lauren Edwards, and that soldier's flag reads SELECTED BY ANN">
 
-On the way back, each friend's screen shows how the mission went and what happened to their own
-soldiers: promoted, wounded, killed or captured.
+On the way back, each friend's screen shows how the mission went. Back on the Avenger, each friend
+gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
+promotions, deaths and captures, and the rewards:
+
+<img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY panel: Operation Blessed Saga: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 5 Days with Promoted to Squaddie, and KIA. Below them the reward 162 Supplies, the line Waiting for Ann to finish the mission summary, and Close">
 
 ## Experimental: shared turns
 

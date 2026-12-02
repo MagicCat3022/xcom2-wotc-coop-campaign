@@ -21,7 +21,6 @@ function Run()
 	class'CoopRole'.default.RollToken = 0;
 	class'CoopRoster'.default.LiveConnections = 1;
 	class'CoopRoster'.default.JoiningConnections = 0;
-	class'CoopSession'.default.bMirrorClient = false;
 	class'CoopSession'.default.bHasBaton = false;
 	class'CoopTacticalNet'.default.RelayAckSlots.Length = 0;
 	class'CoopTacticalNet'.default.MissionAckSlots.Length = 0;

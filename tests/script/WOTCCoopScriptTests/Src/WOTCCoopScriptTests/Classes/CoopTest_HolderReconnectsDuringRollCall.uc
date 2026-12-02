@@ -23,7 +23,6 @@ function Run()
 	Connect(Join, 21);
 	Hello(21, 2);
 	BatonPlayers(0, Ints(1, 2));
-	class'CoopSession'.default.bMirrorClient = false;
 	class'CoopSession'.default.HolderSlot = 1;
 
 	EngineCloses(0);
