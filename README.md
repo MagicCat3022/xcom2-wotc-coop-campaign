@@ -131,15 +131,18 @@ keeps the mode it was launched with, also when a save of it is loaded.
 
 The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
 with one of your own soldiers. If a friend is acting, your action waits: a message names who acts,
-and the line says that your action goes out with the turn. It goes off when they finish, unless
+and the line says that your action goes out with the token. It goes off when they finish, unless
 their action changed the mission: then the game drops your action and asks you to confirm it
 again. A waiting action cannot be cancelled. Press **End Turn** when you are done; the aliens move
 when every player has pressed it.
 
+<img src="docs/media/shared-turn.gif" width="800" alt="Bob's mission in a shared turn: the SHARED TURN banner over the line Shared turn: anyone may act. Bob confirms a shot while Ann acts: his toast says Waiting for the token: Ann is acting, and his line reads Shared turn: Ann acts. Your action is next. Your confirmed action goes out with the token. Once Ann is done, the shot goes off and the line reads Shared turn: you act. Later the line reads Shared turn: anyone may act. Ready: Ann.">
+
 Known limits:
 
-- Each action waits until every player's game has shown the last one. Expect a few seconds between
-  actions, and more with three or four players.
+- With two players, friends watch an action while it plays, and the next action can follow within about
+  a second. With three or four players, expect a few seconds between actions, about 5 seconds after a
+  move.
 - A player who has the turn and does nothing gives it back after 15 seconds; the others wait until
   then.
 - The Templar's Ghost, a hacked robot and an alien under mind control belong to the player whose

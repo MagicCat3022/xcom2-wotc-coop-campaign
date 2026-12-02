@@ -253,6 +253,13 @@ def panel_problems(key: str, text: str) -> list[str]:
 
 
 def test_shared_turn(play):
+    run_shared_turn(play)
+
+
+def run_shared_turn(play, film=None, after=lambda result: [], **view):
+    # The scenario of test_shared_turn. `film` (tests/test_clips.py's Films) makes Bob's copy film the turn's start, his
+    # kept shot and the ready marks; `view` are Scenario's options for the shots (PLAYER_VIEW); `after` returns the
+    # problems of what the caller makes of the run.
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
     #    6 tiles out goes on overwatch (no token: it is an alien's). Both drops are "seen": a tile where a soldier of
@@ -278,6 +285,9 @@ def test_shared_turn(play):
     # 6. Ann takes the token and presses End Turn: she gives it back at once, and the turn goes on. Bob does the same,
     #    and the host ends the XCOM turn. Both copies see the second turn begin with the same units and campaign.
     # Through the turn, a hand-over to watching keeps each copy's soldier panel (@panelwatch).
+    def filming(tag: str, label: str, seconds: float, fps: float) -> list[str]:
+        return [film(tag, label, seconds, fps)] if film else []
+
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "0|@panelwatch 1500", "1|@waitloaded 2", "1|@waitshared",
@@ -295,19 +305,19 @@ def test_shared_turn(play):
            "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken", "1|@sharedready", "1|@waitshared",
            "1|@sharedstate", "1|@sendfp",
            "1|@waitturn 2", "1|@waitshared", "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
-        "B": [NAME_STEP["B"]] + GUEST
+        "B": [NAME_STEP["B"]] + GUEST + filming("B", "shared-start", 50, 4)
         + ["1|@waittactical", "1|@waitturn 1", "0|@panelwatch 1500", "1|@waitfp 600", "1|@waitshared",
            "1|@clickmove exposed:owner:1 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate OverwatchShot alien",
            "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
            "1|@lookshot shooter:owner:0 confirm", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600"] + filming("B", "shared-queued", 25, 5) + ["1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@move mover:owner:1 2", "1|@sendfp", "1|@waittoken", "1|@move mover:owner:1 2",
-           "1|@waitshared", "1|@sendfp",
+           "1|@waitshared", "1|@sendfp"] + filming("B", "shared-ready", 20, 5) + [
            "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sharedready",
            "1|@waitturn 2", "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
-    }, timeout=1800))
+    }, timeout=1800, **view))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     result.check({
         "A": ["turn mode of this mission: shared", TURN_BEGINS,
@@ -327,7 +337,7 @@ def test_shared_turn(play):
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
-       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a))
+       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a) + after(result))
 
 
 def test_shared_camera(play):
