@@ -1,0 +1,9 @@
+# copied from lab run 20261201-212835-test_clips_control-4n1i9bwt/Launch-A.log: the lines matching /CoopCampaign: (baton=|control box: )|CoopHUD: co-op HUD rows: /
+[0052.47] CoopCampaign: baton=mine
+[0052.47] CoopCampaign: control box: Control: you
+[0053.36] CoopHUD: co-op HUD rows: HOST Ann (you) connected has control - Looking around the Avenger | P2 Bob connected
+[0058.36] CoopHUD: co-op HUD rows: HOST Ann (you) connected has control - Looking around the Avenger | P2 Bob loading
+[0065.36] CoopHUD: co-op HUD rows: HOST Ann (you) connected has control - Looking around the Avenger | P2 Bob connected - Looking around the Avenger
+[0076.51] CoopCampaign: baton=partner
+[0076.51] CoopCampaign: control box: Control: Bob [Take control]
+[0076.51] CoopHUD: co-op HUD rows: HOST Ann (you) connected - Looking around the Avenger | P2 Bob connected has control - Looking around the Avenger

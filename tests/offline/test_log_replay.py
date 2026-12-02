@@ -113,9 +113,14 @@ def test_box_that_changes_at_its_next_poll_is_reported():
         "B: baton=mine at 0096.74, the Control box changed at 0096.91"]
 
 
-# rows_problems (test_strategy): control-rows-red-A.log and -B.log hold the Control box and player panel lines of a
-# test_clips_control run whose CoopBatonPanel.RefreshAll left the rows to the panel's next poll, 0.46 s (A) and 0.40 s
-# (B) after the box
+# rows_problems (test_strategy): control-rows-A.log and -B.log hold the Control box and player panel lines of a passing
+# test_clips_control run, where the rows change with the box; control-rows-red-A.log and -B.log those of a run whose
+# CoopBatonPanel.RefreshAll left the rows to the panel's next poll, 0.46 s (A) and 0.40 s (B) after the box
+
+
+def test_rows_that_change_with_the_control_box_have_no_problems():
+    # break: count the box's first line as a change (the host's rows show its control 0.89 s after its box)
+    assert rows_problems("A", excerpt("control-rows-A.log")) + rows_problems("B", excerpt("control-rows-B.log")) == []
 
 
 def test_rows_that_change_at_the_panels_next_poll_are_reported():
