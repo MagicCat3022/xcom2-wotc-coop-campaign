@@ -174,6 +174,7 @@ def test_guide_hosting(play):
                drawn("CoopHostLines", host_screen, r"Friends click JOIN CO-OP on the main menu .*Same network: "
                      r"192\.168\.1\.20:7778Tailscale: .*Internet: "),
                copy_button + "Copy same-network address",
+               drawn("CoopHostTurns", host_screen, "Mission turns: each player"),
                drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
                drawn("CoopHostClose", host_screen, "Close"))),
            "1|@closescreen CoopHostScreen",
