@@ -174,7 +174,8 @@ function LogTimedOutActions()
 				Extra @= Interp.Name $ ":playing=" $ class'CoopHarness'.static.BoolStr(Interp.bIsPlaying);
 			}
 		}
-		`log("visualization action timed out:" @ Action.Name @ "on frame" @ Action.CurrentHistoryIndex @ "state=" $ GetStateName() $ Extra,, 'CoopTactical');
+		`log("visualization action timed out:" @ Action.Name @ "on frame" @ Action.CurrentHistoryIndex @ "state=" $ GetStateName()
+			@ "newunit=" $ class'CoopHarness'.static.BoolStr(Action.bNewUnitSelected) $ Extra,, 'CoopTactical');
 	}
 	if (bFound)
 	{

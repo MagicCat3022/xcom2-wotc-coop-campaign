@@ -254,6 +254,11 @@ New frames close the target picker and take the input back until they are shown.
 refuses a confirm by a non-owner, and by an owner without the token, whose request it queues. Hit
 chances are current because each action reaches every machine before the next one starts.
 
+A watcher takes no selection that its replay makes while it shows frames: the replay selects each
+XCOM soldier whose move it shows (`X2Action_MoveBegin`). A selection marks every action of the
+current and pending visualization blocks as interrupted by a new unit, and an alien reveal so
+marked plays its matinee without the camera that advances it, so the reveal never ends.
+
 **7. End of turn.** End Turn marks the player ready (`CoopReady`); a player who acts again is no
 longer ready. A ready holder gives the token back at its next decision point, so nothing it set off
 is still in flight when its frames go out. A player whose soldiers have no action left counts as

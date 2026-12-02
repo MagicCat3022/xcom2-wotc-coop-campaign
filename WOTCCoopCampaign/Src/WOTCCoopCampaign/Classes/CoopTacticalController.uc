@@ -102,6 +102,7 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 {
 	local int UnitOwner, Controller;
 	local XComGameState_AIGroup Group;
+	local CoopTacticalRuleset R;
 
 	if (default.bGateSelection && SelectedUnit != none && SelectedUnit.GetTeam() == eTeam_XCom && class'CoopRole'.static.CoopActive()
 		&& !class'CoopTactical'.static.SharedTurns())
@@ -131,6 +132,17 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 			}
 			return false;
 		}
+	}
+	// A machine that watches a replay takes no selection the visualizer makes (X2Action_MoveBegin selects each XCom
+	// soldier whose move it shows). A selection marks every action of the current and pending visualization blocks as
+	// one a new unit interrupts (XComGameStateVisualizationMgr.HandleNewUnitSelection); a matinee action so marked
+	// plays without its camera, the only thing that advances its matinee, and the visualizer waits for it for good
+	// (X2Action_PlayMatinee, X2Action_RevealAIBegin).
+	R = CoopTacticalRuleset(`TACTICALRULES);
+	if (SelectedUnit != none && R != none && R.ShownFrame() >= 0 && class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
+	{
+		`log("select skipped while watching: unit=" $ SelectedUnit.ObjectID,, 'CoopTactical');
+		return false;
 	}
 	if (!super.Visualizer_SelectUnit(SelectedUnit))
 	{

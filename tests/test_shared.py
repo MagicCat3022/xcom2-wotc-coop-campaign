@@ -132,6 +132,16 @@ def holder_reveal_problems(text: str) -> list[str]:
     return [] if 0 <= kept < reveal else [f"B: the first reveal at offset {reveal}, Bob's kept action at {kept}"]
 
 
+def move_reveal_problems(text: str) -> list[str]:
+    """On Ann's machine an alien reveal comes after her move and before her next step: the reveal comes in her move."""
+    move = re.search(r"CoopContent: move unit=\d+ owner=0 ", text)
+    if not move:
+        return ["A: no move of Ann's soldier"]
+    step = text.find("CoopHarness: step", move.end())
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (", move.end())
+    return [] if 0 <= reveal < step else [f"A: no reveal in Ann's move (reveal at {reveal}, next step at {step})"]
+
+
 def test_shared_turn(play):
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
@@ -214,15 +224,17 @@ def test_shared_camera(play):
     # 3. A soldier of Bob's shoots the trooper: the shot is kept and goes out with the token. In Bob's action the
     #    squad's concealment breaks and the trooper's group reveals itself; the concealment's look-at camera and the
     #    reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches.
-    # 4. Ann drops a second such trooper 5 tiles out, where it spots the squad and reveals itself, and shoots it; Bob
-    #    watches the reveal (the run 20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal he watched).
-    #    Both copies show each reveal to its end and hold the same units after it.
+    # 4. Ann drops a second such trooper 10 to 12 tiles out on a tile no soldier sees, and moves her last soldier next
+    #    to it: its group reveals itself in her move, and Bob watches the move and the reveal. A watching machine's
+    #    replay selects each soldier whose move it shows (X2Action_MoveBegin), and the selection left the reveal's
+    #    matinee without its camera, so the reveal never ended (the run 20261201-203317-test_shared_turn-edt7imr1 hung
+    #    on Bob in a reveal in Ann's move). Both copies show each reveal to its end and hold the same units after it.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit AdvTrooperM1 alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 5 scamper", "1|@waitshared",
-           "1|@useability shooter:owner:0 StandardShot newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
+           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared",
+           "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
@@ -233,13 +245,14 @@ def test_shared_camera(play):
     b = result.logs.get("B", "")
     result.check({
         "A": ["shared turn: player 1 returned the token; the host runs the turn again",
-              "commit allowed: player 0 took the free token: StandardShot"],
+              "commit allowed: player 0 took the free token: StandardMove"],
         "B": ["kept action re-issued: ability", "token returned (acted), grant"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
        also=camera_problems("B", b)
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
-       + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b))
+       + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
+       + move_reveal_problems(result.logs.get("A", "")))
 
 
 def test_shared_solo_launch(play):
