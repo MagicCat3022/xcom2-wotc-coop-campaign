@@ -339,6 +339,11 @@ static function bool UnitMatches(XComGameState_Unit Unit, string Spec)
 		return Unit.IsSoldier() && Unit.GetTeam() == eTeam_XCom && !Unit.IsMindControlled()
 			&& class'CoopOwnership'.static.OwnerOf(Unit) == int(Mid(Spec, 6));
 	}
+	if (Left(Spec, 9) ~= "noshadow:")
+	{
+		// a unit of SPEC without a Reaper's Shadow, whose attacks always break the squad's concealment
+		return !Unit.bHasSuperConcealment && UnitMatches(Unit, Mid(Spec, 9));
+	}
 	if (Spec ~= "mc")
 	{
 		return Unit.IsMindControlled();

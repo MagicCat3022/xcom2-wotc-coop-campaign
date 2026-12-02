@@ -1202,7 +1202,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (default.bLease && Value == default.LeaseEpoch && !default.bRecalled)
 		{
 			default.bRecalled = true;
-			`log("token recalled by the host (grant" @ Value $ ")",, 'CoopShared');
+			`log("token recalled by the host (grant" @ Value $ "): the rules wait in" @ ((Rules() != none) ? Rules().WhereWaiting() : "none"),, 'CoopShared');
 		}
 	}
 	else if (Command == "CoopTokenGrant")

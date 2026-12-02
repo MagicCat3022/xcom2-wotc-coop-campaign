@@ -208,6 +208,11 @@ Actions"), the visualizer is idle, no latent submission runs and the AI behaviou
 Interrupts, reaction fire, overwatch shots, reveals and scamper, kismet and its cinematics all run
 before that point, on the acting machine.
 
+- A scamper that waits for the squad's concealment to break does not hold that point. An attack
+  that keeps the squad's concealment, such as a Reaper's shot from Shadow, alerts its target's
+  group, and the game queues the group's scamper until the concealment breaks; meanwhile the player
+  acts. A machine drops that queue as it starts to watch, and the machine that takes the turn
+  queues the scamper of each group that has yet to scamper (`bPendingScamper`) again.
 - A guest that holds the token sends its partial history to the host at that point, waits for the
   ack, sends its kismet state and `CoopTokenRelease`, and watches again (`TurnPhase_CoopLeaseReturn`).
 - The host relays those frames to the other guests as it relays a turn's frames in `PerPlayer` (a

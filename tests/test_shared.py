@@ -389,6 +389,47 @@ def test_shared_holder_hang(play):
                  + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(result.logs.get("A", "")))
 
 
+def shot_reveal_problems(text: str) -> list[str]:
+    """On Ann's machine an alien reveal comes after her shot: the reveal comes in her shot."""
+    shot = text.find("CoopContent: shoot unit=")
+    reveal = text.find("actionwatch instance X2Action_RevealAIBegin (", shot)
+    return [] if 0 <= shot < reveal else [f"A: no reveal after Ann's shot (shot at {shot}, reveal at {reveal})"]
+
+
+def test_shared_kept_concealment(play):
+    # An attack that keeps the squad's concealment alerts its target, whose group queues its scamper; the scamper waits
+    # until the squad's concealment breaks, and the game lets the player act meanwhile. Bob's shot from a Reaper's
+    # Shadow did so: his turn never came to a decision point, he kept the token, and the host's recall did not free it
+    # (run 20261202-032642-test_shared_camera-wdvkwlzl). Ann conceals the squad and drops a Muton that a soldier of each
+    # player sees. Bob takes the token, and his soldier's attack alerts the Muton while the squad stays concealed
+    # (@keptalert). Bob does nothing more: the token goes back to the host after TokenIdleSeconds (15), and Bob drops
+    # the queued scamper as he watches again. The host queues the Muton's pending scamper as it takes the turn back.
+    # Ann's shot breaks the squad's concealment, and the Muton's group reveals itself in her shot on both machines.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900", "1|@conceal", "1|@waitshared",
+           "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp", "1|@waitfp 600",
+           "1|@waitshared 300", "1|@sharedstate", "1|@shoot noshadow:owner:0", "1|@waitshared", "1|@ustate * any",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
+           "1|@waitunit newest:Muton 120", "1|@tokenrequest", "1|@waittoken", "1|@keptalert newest:Muton owner:1",
+           "1|@sharedstate", "1|@waitshared 300", "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@ustate * any",
+           "1|@histinfo"],
+    }, timeout=1500))
+    a = result.logs.get("A", "")
+    result.check({
+        "A": ["shared turn: player 1 returned the token; the host runs the turn again"],
+        "B": ["watching: dropped 1 queued behaviour trees"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+"],
+              "B": [r"keptalert: unit \d+ alerted by unit \d+ queued=1 concealmentwait=true squadconcealed=true",
+                    r"token returned \((acted|idle)\), grant"]},
+       also=shot_reveal_problems(a) + reveal_problems(result.logs, "AB", 1)
+       + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
+
+
 def test_shared_hack(play):
     # A guest's hack in a shared turn. Each soldier carries a Skulljack; Ann drops an ADVENT captain, and a soldier of
     # Bob's skulljacks it (a soldier with the ability: @equip can refuse a soldier's utility slot). The skulljack is

@@ -3,9 +3,9 @@
 //  PURPOSE: Harness commands for shared turns (tests/test_shared.py, CoopSharedTurn): the turn mode a host launches
 //           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, a look
 //           at another player's soldier through the HUD's targeting, the camera stack, the token's time limits, a
-//           frame whose visualization hangs on one player's machine, and the game's speed. The waits @waitshared,
-//           @waittoken and @waitunit hold the harness's step list (CoopHarness.WaitKind). Unit specs as in
-//           CoopContentTests. Result lines use the 'CoopShared' tag.
+//           frame whose visualization hangs on one player's machine, an alert that keeps the squad's concealment, and
+//           the game's speed. The waits @waitshared, @waittoken and @waitunit hold the harness's step list
+//           (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -109,6 +109,13 @@ static function bool Run(string Cmd)
 		// "@hangvis SLOT": a frame whose visualization never ends by itself on player SLOT's machine (CoopHangAction)
 		HangFrame(int(Parts[1]));
 	}
+	else if (Parts[0] ~= "keptalert" && Parts.Length > 2)
+	{
+		// "@keptalert SPEC BY": unit BY's attack alerts unit SPEC and the squad stays concealed, as when a Reaper's shot
+		// from Shadow keeps its concealment (XComGameState_Unit.OnAbilityActivated): SPEC's group queues its scamper,
+		// which waits until the squad's concealment breaks
+		KeptAlert(Parts[1], Parts[2]);
+	}
 	else if (Parts[0] ~= "slomo" && Parts.Length > 1)
 	{
 		// "@slomo F": this machine's game runs at F times its speed (GameInfo.SetGameSpeed, the slomo cheat)
@@ -173,6 +180,25 @@ static function HangFrame(int Slot)
 	NewGameState.ModifyStateObject(class'XComGameState_BattleData', BattleData.ObjectID);
 	`log("hangvis: frame" @ `XCOMHISTORY.GetNumGameStates() @ "hangs on player" @ Slot $ "'s machine, submitted="
 		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
+}
+
+static function KeptAlert(string Spec, string By)
+{
+	local XComGameState_Unit Target, Source;
+	local X2AIBTBehaviorTree Trees;
+
+	Target = class'CoopContentTests'.static.FindUnit(Spec);
+	Source = class'CoopContentTests'.static.FindUnit(By);
+	if (Target == none || Source == none)
+	{
+		`log("keptalert failed: unit=" $ Spec $ "/" $ (Target != none) @ "by=" $ By $ "/" $ (Source != none),, 'CoopShared');
+		return;
+	}
+	class'XComGameState_Unit'.static.UnitAGainsKnowledgeOfUnitB(Target, Source, `XCOMHISTORY.GetGameStateFromHistory(-1), eAC_TakingFire, false);
+	Trees = `BEHAVIORTREEMGR;
+	`log("keptalert: unit" @ Target.ObjectID @ "alerted by unit" @ Source.ObjectID @ "queued=" $ Trees.ActiveBTQueue.Length
+		@ "concealmentwait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment)
+		@ "squadconcealed=" $ class'CoopHarness'.static.BoolStr(Trees.XComPlayerIsConcealed()),, 'CoopShared');
 }
 
 static function CoopTacticalRuleset Rules()
