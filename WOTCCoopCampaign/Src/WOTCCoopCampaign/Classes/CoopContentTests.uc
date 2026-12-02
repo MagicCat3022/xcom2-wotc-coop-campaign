@@ -399,6 +399,19 @@ static function XComGameState_Unit FindUnit(string Spec)
 		}
 		return Newest;
 	}
+	// "shooter:SPEC": the matching unit with the highest ObjectID that can take a standard shot at a target now
+	if (Left(Spec, 8) ~= "shooter:")
+	{
+		Inner = Mid(Spec, 8);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (UnitMatches(Unit, Inner) && (Newest == none || Unit.ObjectID > Newest.ObjectID) && CanShoot(Unit))
+			{
+				Newest = Unit;
+			}
+		}
+		return Newest;
+	}
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 	{
 		if (UnitMatches(Unit, Spec))
@@ -407,6 +420,28 @@ static function XComGameState_Unit FindUnit(string Spec)
 		}
 	}
 	return none;
+}
+
+static function bool CanShoot(XComGameState_Unit Unit)
+{
+	local GameRulesCache_Unit Cache;
+	local AvailableAction Action;
+	local XComGameState_Ability Ability;
+
+	if (!`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
+	{
+		return false;
+	}
+	foreach Cache.AvailableActions(Action)
+	{
+		Ability = XComGameState_Ability(`XCOMHISTORY.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
+		if (Ability != none && Ability.GetMyTemplateName() == 'StandardShot' && Action.AvailableCode == 'AA_Success'
+			&& Action.AvailableTargets.Length > 0)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // "@trysel SPEC": can this machine select that unit now (the selection gate plus the game's own rules)?
