@@ -1,5 +1,5 @@
 // Player 1's game hangs, the player starts the game again, and it claims slot 1. The hung game's connection stays in
-// the network manager's list until the engine's time-out (180 s), and the host holds every history while it does. Both
+// the network manager's list until the engine's time-out (InitialConnectTimeout), and the host holds every history while it does. Both
 // games log in with the same name; with its hello each sent its join nonce as an engine sync point, which the host's
 // engine wrote into its connection's entry. A connection that never logged in closes first, so the later entries move
 // up. The roll call finds the hung game silent: the host closes the hung game's connection, and the restarted game's

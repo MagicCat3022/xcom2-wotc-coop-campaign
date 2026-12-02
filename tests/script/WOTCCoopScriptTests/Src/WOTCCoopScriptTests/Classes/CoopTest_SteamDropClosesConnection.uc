@@ -1,4 +1,4 @@
-// A guest killed over Steam sockets keeps its engine connection for InitialConnectTimeout (180 s), and the host holds
+// A guest killed over Steam sockets keeps its engine connection for InitialConnectTimeout, and the host holds
 // histories and merges for every connection in the list. Once the guest's Steam session is closed and the roll call
 // finds it gone, the host closes that guest's connection: the connection delegates run for its entry, and the entry
 // leaves the list. The other guest's connection stays.

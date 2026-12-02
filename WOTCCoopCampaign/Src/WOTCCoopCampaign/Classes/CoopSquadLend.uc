@@ -113,12 +113,13 @@ function OnTakeBack()
 	ShowLock();
 }
 
-// Host, CoopSession: a grant was acknowledged. The guest has the lent control: ask for it back, which its soldier
+// Host, CoopSession: a grant was acknowledged (an ack from a guest that is not live is not one: its game is not counted).
+// The guest has the lent control: ask for it back, which its soldier
 // screen holds until it closes. Asked earlier, the guest would not hold control yet and answer "CoopBatonNotMine".
 static function Acked()
 {
 	if (!default.bLent || default.bAskedBack || class'CoopSession'.default.bHasBaton
-		|| class'CoopSession'.default.HolderSlot != default.LendTo)
+		|| class'CoopSession'.default.HolderSlot != default.LendTo || !class'CoopRole'.static.LiveGuest(default.LendTo))
 	{
 		return;
 	}

@@ -176,6 +176,23 @@ static function HostClose()
 	`log("host: server closed to switch" @ (default.bHostSteam ? "from Steam sockets" : "from direct IP"),, 'CoopLink');
 }
 
+// Host (UIScreenListener_CoopPauseMenu.OnRestartAnswer): Restart Mission builds the mission again. A mission built with
+// a connection open is a multiplayer one (see the top of this file), so the server closes as for a launch and reopens
+// at the first turn.
+static function HostCloseForRestart()
+{
+	local XComGameState_BattleData BattleData;
+
+	if (class'CoopRole'.static.IsGuest())
+	{
+		return;    // HostCloseForMission would reset a guest's mission state
+	}
+	`log("host: Restart Mission: the server closes while the mission is built again",, 'CoopLink');
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	HostCloseForMission(class'X2DownloadableContentInfo_WOTCCoopCampaign'.static.MissionLabel(
+		XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(BattleData.m_iMissionID))));
+}
+
 // X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
 // travel follows.
 static function HostCloseForMission(optional string MissionName)
@@ -500,6 +517,7 @@ static function GuestLostHost(int Slot)
 {
 	local int HostKind;
 
+	class'CoopHeartbeat'.static.Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);    // its beats came on this connection
 	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the
 	// connection, unless the host has not answered yet (bJoinRetry tries again)
 	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive() && !default.bJoinRetry)
@@ -536,6 +554,19 @@ static function GuestLostHost(int Slot)
 		class'CoopMissionLoading'.static.BeginHostLeft(HostKind == class'CoopLeaving'.const.KIND_MENU);
 	}
 	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting for" @ int(default.ReconnectSeconds) @ "s as player" @ default.WantSlot,, 'CoopLink');
+}
+
+// Guest: the host counts as lost (CoopHeartbeat, or the no-history watchdog in Tick). The teardown in Tick closes the
+// connection, and CoopJoin's close handler runs GuestLostHost. Not GuestLostHost from here: it does nothing before a
+// co-op campaign is active, which a guest on the main menu waiting for its first campaign does not have yet
+// (joinwatchdog 2026-11-17: no reconnect followed).
+static function DropHost()
+{
+	default.JoinedAt = 0;
+	default.bReconnecting = true;
+	default.bTearDownPending = true;
+	default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
+	class'CoopLinkTimer'.static.Ensure();
 }
 
 // CoopHeadquartersController, guest on the Avenger: the game reports the lost connection after CoopJoin's
@@ -593,6 +624,7 @@ static function GuestJoined(int Slot)
 {
 	default.bJoinRetry = false;
 	default.JoinedAt = Now();
+	class'CoopHeartbeat'.static.HostJoined();
 	default.bHistorySinceJoin = false;
 	if (default.bReconnecting)
 	{
@@ -627,15 +659,17 @@ static function GuestStopTrying()
 }
 
 // The host did not come back within ReconnectSeconds: this guest's session with it is over, and so is the mission
-// summary it had not closed (CoopDebrief.Forget).
+// summary it had not closed (GuestStop, CoopDebrief.Forget). The deadline holds with an attempt under way too: an
+// attempt at a host that does not answer stays open for the engine's InitialConnectTimeout (360 s), and connects if the
+// host comes back meanwhile (run q7xf2h67 gave up 739 s after the drop with ReconnectSeconds 600).
 static function GuestGaveUp()
 {
+	`log("guest: gave up reconnecting to" @ default.GuestHost @ "after" @ int(default.ReconnectSeconds) @ "s"
+		$ (`XCOMNETMANAGER.HasClientConnection() ? "; the attempt under way closes" : ""),, 'CoopLink');
 	default.bReconnecting = false;
-	class'CoopDebrief'.static.Forget();
-	class'CoopMissionLoading'.static.End("gave up reconnecting");
-	`log("guest: gave up reconnecting to" @ default.GuestHost,, 'CoopLink');
 	class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
 		$ ". Join again when the host is back.");
+	GuestStop("gave up reconnecting");
 }
 
 // ---------------------------------------------------------------- timer (CoopLinkTimer, every second)
@@ -646,6 +680,7 @@ static function Tick()
 	class'CoopRole'.static.DropStrangers();
 	class'CoopActivity'.static.Tick();
 	class'CoopRoster'.static.Tick();
+	class'CoopHeartbeat'.static.Tick();
 	class'CoopSteamJoin'.static.HostTick();
 	class'CoopGeoWatch'.static.HostTick();
 	if (class'CoopSession'.static.IsConnected())
@@ -692,6 +727,7 @@ static function Tick()
 	{
 		class'CoopTacticalNet'.static.ResendHandoff();
 	}
+	class'CoopTacticalNet'.static.SendAnnounced();
 	class'CoopRole'.static.Tick();
 	class'CoopDropWait'.static.Tick();
 	class'CoopAutosaveMgr'.static.AvengerTick();
@@ -745,36 +781,34 @@ static function Tick()
 		`XCOMNETMANAGER.ForceConnectionAttempt();
 		return;
 	}
-	if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection())
+	if (default.bReconnecting && ReconnectLeft() < 0)
 	{
-		if (ReconnectLeft() < 0)
-		{
-			GuestGaveUp();
-		}
-		else if (int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
-		{
-			TryConnect();
-		}
+		GuestGaveUp();
+	}
+	else if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection()
+		&& int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
+	{
+		TryConnect();
 	}
 	// A guest that rejoined on the main menu seconds before the host closed the connection to build a mission got
 	// its slot, never saw the close, and sat there "connected" without a history until the host quit (chosenassault
 	// 2026-11-16: slot at 188 s, the host's close at 193 s, the guest's connection stayed up for 190 s). With no
-	// history within JoinNoHistorySeconds of the slot, treat the host as lost and reconnect.
+	// history within JoinNoHistorySeconds of the slot, treat the host as lost and reconnect. The time the host
+	// announced its game blocked (a movie, CoopHeartbeat) does not count.
+	if (default.JoinedAt > 0 && class'CoopHeartbeat'.static.Busy(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
+	{
+		default.JoinedAt = Now();
+	}
 	if (default.JoinedAt > 0 && !default.bHistorySinceJoin && !default.bReconnecting && class'CoopRole'.static.IsGuest()
 		&& !class'CoopSession'.static.InTactical() && `XCOMNETMANAGER.HasClientConnection()
 		&& Now() - default.JoinedAt > default.JoinNoHistorySeconds)
 	{
 		`log("guest: no history" @ int(Now() - default.JoinedAt) @ "s since the slot or the last history batch: reconnecting",, 'CoopLink');
-		default.JoinedAt = 0;
-		// not GuestLostHost: it does nothing before a co-op campaign is active, which a guest on the main menu
-		// waiting for its first campaign does not have yet (joinwatchdog 2026-11-17: no reconnect followed)
-		default.bReconnecting = true;
-		default.bTearDownPending = true;
-		default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
+		DropHost();
 		return;
 	}
 	// the deadline counts with an attempt under way too: an attempt at an address nobody answers stays open for the
-	// engine's InitialConnectTimeout (180 s) before it fails
+	// engine's InitialConnectTimeout (360 s) before it fails
 	if (default.bJoinRetry && !default.bReconnecting)
 	{
 		if (class'CoopDropWait'.static.Since(int(default.JoinRetryUntil)) > 0)

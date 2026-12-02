@@ -14,7 +14,7 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import psutil
@@ -97,7 +97,11 @@ class Scenario:
     whole_lab: the run leases both pairs (coopkit.lab.lease), so no other run plays meanwhile. A run that may open
     Steam's overlay needs it: every game of the Steam account pauses while the overlay is open (run
     20261130-092714-steamprobe_invite paused the other pair's two copies for 51 s). Its timeout counts from the lease,
-    not from the launch, so it bounds how long the run holds the lab."""
+    not from the launch, so it bounds how long the run holds the lab.
+    freezes: (copy tag, other copy tag, line, seconds) per freeze. Once the other copy's process logs the line, the
+    runner suspends the copy's game process for that many seconds, through the handle it started it with
+    (game.suspend: a game that hangs, with its socket open), then resumes it. Each freeze writes what it did to
+    Freeze-<n>.log in the run's folder (freeze_times reads it)."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -116,6 +120,7 @@ class Scenario:
     normal_graphics: bool = False
     player_menu: bool = False
     whole_lab: bool = False
+    freezes: list[tuple[str, str, str, float]] = field(default_factory=list)
 
 
 @dataclass
@@ -413,6 +418,84 @@ class _Stranger(threading.Thread):
             self.sock.close()
 
 
+class _Freeze(threading.Thread):
+    """One of Scenario.freezes. It reads the other copy's log as it grows, every 50 ms."""
+
+    def __init__(self, tag: str, watched, procs: dict, line: str, seconds: float, record: Path):
+        super().__init__(daemon=True)
+        self.tag = tag
+        self.watched = watched
+        self.procs = procs
+        self.line = line.encode("utf-8")
+        self.seconds = seconds
+        self.record = record
+        self._done = threading.Event()
+
+    def note(self, what: str) -> None:
+        with self.record.open("a", encoding="utf-8") as f:
+            f.write(f"{datetime.now().isoformat()} {what}\n")
+
+    def run(self) -> None:
+        offset, carry = 0, b""
+        while not self._done.wait(0.05):
+            try:
+                with self.watched.log.open("rb") as f:
+                    if f.seek(0, os.SEEK_END) < offset:
+                        offset, carry = 0, b""    # a launch retry wrote a new log
+                    f.seek(offset)
+                    chunk = f.read()
+            except FileNotFoundError:
+                continue
+            offset += len(chunk)
+            data = carry + chunk
+            if self.line in data:
+                break
+            carry = data[-len(self.line):]
+        else:
+            return
+        proc = self.procs[self.tag]
+        game.suspend(proc)
+        self.note(f"suspended {self.tag} (pid {proc.pid}) for {self.seconds:g} s")
+        # the run's end (stop) resumes it early: a suspended game cannot exit
+        self._done.wait(self.seconds)
+        game.resume(proc)
+        self.note(f"resumed {self.tag}")
+
+    def stop(self) -> None:
+        self._done.set()
+        if self.ident is not None:
+            self.join()
+
+
+FREEZE_LINE = re.compile(r"^(\S+) (suspended|resumed) ", re.M)
+
+
+def freeze_times(outdir: Path, n: int = 1) -> tuple[datetime | None, datetime | None]:
+    """When freeze n of a run suspended its game, and when it resumed it (None: it did not)."""
+    path = outdir / f"Freeze-{n}.log"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    found = {what: datetime.fromisoformat(at) for at, what in FREEZE_LINE.findall(text)}
+    return found.get("suspended"), found.get("resumed")
+
+
+WORLD_AT = re.compile(r"^\[(\d+\.\d+)\] Log: Bringing World \S+ up for play \(\d+\) at (\d{4}\.\d\d\.\d\d-\d\d\.\d\d\.\d\d)",
+                      re.M)
+
+
+def wall_time(text: str, needle: str) -> datetime | None:
+    """When a log's first line holding needle was written, to the second: the engine logs the wall clock with each
+    map it brings up, and every line the seconds since its start."""
+    at = text.find(needle)
+    if at < 0:
+        return None
+    stamp = re.search(r"\[(\d+\.\d+)\]", text[text.rfind("\n", 0, at) + 1:at + len(needle)])
+    anchors = [(float(o), datetime.strptime(w, "%Y.%m.%d-%H.%M.%S")) for o, w in WORLD_AT.findall(text)]
+    if stamp is None or not anchors:
+        return None
+    offset, clock = anchors[0]
+    return clock + timedelta(seconds=float(stamp.group(1)) - offset)
+
+
 def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     tags = sorted(scenario.steps)
     if tags != list(TAGS[: len(tags)]):
@@ -454,6 +537,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         peaks.start()
         strangers = [_Stranger(copies[tag], held.port, opened, closed, outdir / f"Stranger-{n}.log")
                      for n, (tag, opened, closed) in enumerate(scenario.strangers, 1)]
+        freezes = [_Freeze(tag, copies[other], procs, line, seconds, outdir / f"Freeze-{n}.log")
+                   for n, (tag, other, line, seconds) in enumerate(scenario.freezes, 1)]
         try:
             # before the fixtures go in: clearing after them would delete the saves the scenario loads
             for c in copies.values():
@@ -463,8 +548,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
                              scenario.extra_mods.get(tag, []), scenario.normal_graphics)
-            for stranger in strangers:    # after prepare has removed the last run's logs
-                stranger.start()
+            for watcher in strangers + freezes:    # after prepare has removed the last run's logs
+                watcher.start()
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
             # running process once it is done, "restart" waits for it to exit, "first" starts the copy)
             second = {tag: (steps, "rejoin") for tag, steps in scenario.rejoin.items()}
@@ -517,6 +602,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
             # game's exit can log more (a guest's disconnect in its host's log).
             for tag, c in copies.items():
                 logs[tag] = game.read_log(c)
+            for freeze in freezes:    # first: a suspended game cannot exit
+                freeze.stop()
             ended = game.end_games(list(procs.values()))
             killed_at_end = tuple(tag for tag, p in procs.items() if p in ended)
             peak_mb = peaks.stop()

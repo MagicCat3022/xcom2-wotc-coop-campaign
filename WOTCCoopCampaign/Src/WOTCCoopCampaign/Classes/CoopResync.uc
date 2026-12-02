@@ -390,6 +390,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Text = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 		if (!class'CoopRole'.static.IsGuest())
 		{
+			if (!class'CoopRole'.static.LiveGuest(Slot))
+			{
+				`log("resync request from player" @ Slot @ "ignored: its connection is not live",, 'CoopCampaign');
+				return;
+			}
 			`log("resync request from player" @ Slot $ ":" @ Text,, 'CoopCampaign');
 			Start();
 		}

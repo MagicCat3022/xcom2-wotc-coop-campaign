@@ -3,9 +3,10 @@
 //  PURPOSE: Test runs only: the narrative manager CoopCutsceneSkip puts in place of the game's. A narrative
 //           moment's movie (eNarrMoment_Bink) starts without UIPlayMovie's wait for its end, which blocks the
 //           game for the movie's whole length, so CoopCutsceneSkip can stop it at its next poll. The
-//           conversation then ends as after the movie (EndCurrentConversation runs its completion callback).
+//           conversation then ends as after the movie (EndCurrentConversation runs its completion callback). Such a
+//           movie blocks nothing, so CoopNarrativeMgr announces none.
 //---------------------------------------------------------------------------------------
-class CoopCutsceneNarrativeMgr extends UINarrativeMgr;
+class CoopCutsceneNarrativeMgr extends CoopNarrativeMgr;
 
 simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 {

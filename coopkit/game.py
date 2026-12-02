@@ -348,6 +348,21 @@ def stop(proc: subprocess.Popen) -> None:
         proc.wait(30)
 
 
+_ntdll = ctypes.WinDLL("ntdll")
+_ntdll.NtSuspendProcess.argtypes = [w.HANDLE]
+_ntdll.NtResumeProcess.argtypes = [w.HANDLE]
+
+
+def suspend(proc: subprocess.Popen) -> None:
+    """Stop every thread of a game this runner started, through its own handle of the process, as a game that hangs
+    or a PC that sleeps: no frame, no packet, and its socket stays open."""
+    _ntdll.NtSuspendProcess(int(proc._handle))
+
+
+def resume(proc: subprocess.Popen) -> None:
+    _ntdll.NtResumeProcess(int(proc._handle))
+
+
 def end_games(procs: list[subprocess.Popen]) -> list[subprocess.Popen]:
     """Ask each running game to exit, as its window's close button does (taskkill without /F sends WM_CLOSE), and
     kill those still running QUIT_SECONDS later. A game killed while it writes a file leaves the file cut

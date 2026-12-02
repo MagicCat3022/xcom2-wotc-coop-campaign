@@ -293,6 +293,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Kind = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		SoldierID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Work = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (class'CoopRole'.static.IsHost() && !class'CoopRole'.static.LiveGuest(Giver))
+		{
+			`log("geoscape: the scan notice of player" @ Giver @ "ignored: its connection is not live",, 'CoopGeo');
+			return;
+		}
 		if (Receiver == class'CoopRoster'.static.MySlot())
 		{
 			`log("geoscape: player" @ Giver $ "'s scan stopped as control comes here",, 'CoopGeo');

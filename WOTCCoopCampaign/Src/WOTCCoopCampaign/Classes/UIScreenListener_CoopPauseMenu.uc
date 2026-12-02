@@ -10,6 +10,12 @@
 //           screen. The exit closes the connection 0.15 s after the answer (UIPauseMenu.ExitGameDialogueCallback),
 //           time for the word to leave; the quit ends the game in the same call, so the listener holds it for
 //           QUIT_DELAY.
+//           Restart Mission (the menu's question) closes the host's server first, as a mission launch does
+//           (CoopLink.HostCloseForRestart): a mission built with a connection open has no aliens.
+//           A load from the menu's Load screen (UILoadGame's "lost progress" question) keeps the connection: the
+//           host's game loads the save while its guests wait. The listener announces the load to them first
+//           (CoopHeartbeat) and holds it for QUIT_DELAY. A load that does not start (the player cancels the version
+//           or DLC question, refuses an out-of-date save, or the save fails to read) ends that phase (WatchLoad).
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopPauseMenu extends UIScreenListener;
 
@@ -27,6 +33,7 @@ event OnInit(UIScreen Screen)
 event OnLoseFocus(UIScreen Screen)
 {
 	local UIPauseMenu Menu;
+	local UILoadGame LoadScreen;
 	local UIDialogueBox Box;
 	local int Last;
 
@@ -48,6 +55,18 @@ event OnLoseFocus(UIScreen Screen)
 	else if (Box.m_arrData[Last].strTitle == Menu.m_kQuitGameDialogue_title)
 	{
 		Box.m_arrData[Last].fnCallback = OnQuitAnswer;
+	}
+	else if (Box.m_arrData[Last].strTitle == Menu.m_sRestartConfirm_title || Box.m_arrData[Last].strTitle == Menu.m_sRestartLadderConfirm_title)
+	{
+		Box.m_arrData[Last].fnCallback = OnRestartAnswer;
+	}
+	else
+	{
+		LoadScreen = UILoadGame(Screen.Movie.Pres.ScreenStack.GetScreen(class'UILoadGame'));
+		if (LoadScreen != none && Box.m_arrData[Last].strTitle == LoadScreen.m_strLostProgressTitle)
+		{
+			Box.m_arrData[Last].fnCallback = OnLoadAnswer;
+		}
 	}
 }
 
@@ -80,6 +99,67 @@ function OnQuitAnswer(name Action)
 function QuitNow()
 {
 	UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).QuitGameDialogueCallback('eUIAction_Accept');
+}
+
+// Restart Mission rebuilds the mission: the host closes the server first, as for a launch (CoopLink.HostCloseForRestart).
+// The menu's own callback restores the narrative counters and restarts the level.
+function OnRestartAnswer(name Action)
+{
+	if (Action == 'eUIAction_Accept')
+	{
+		class'CoopLink'.static.HostCloseForRestart();
+	}
+	UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).RestartMissionDialgoueCallback(Action);
+}
+
+function OnLoadAnswer(name Action)
+{
+	local UILoadGame LoadScreen;
+
+	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	if (Action != 'eUIAction_Accept' || !class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING))
+	{
+		LoadScreen.ProgressCheckCallback(Action);
+		if (Action == 'eUIAction_Accept')
+		{
+			LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
+		}
+		return;
+	}
+	LoadScreen.SetTimer(QUIT_DELAY, false, nameof(LoadNow), self);
+}
+
+function LoadNow()
+{
+	local UILoadGame LoadScreen;
+
+	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	LoadScreen.ProgressCheckCallback('eUIAction_Accept');
+	LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
+}
+
+// The load announced to the partners has not started, or did not finish: the player cancelled the version or DLC
+// question, refused an out-of-date save, or the save failed to read. The phase ends, and the next pick asks again.
+// While the load runs (m_bLoadInProgress) or the screen asks about the save, the watch goes on. A load that succeeds
+// pops this screen.
+function WatchLoad()
+{
+	local UILoadGame LoadScreen;
+
+	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	if (LoadScreen == none || class'CoopHeartbeat'.default.MyPhase != class'CoopHeartbeat'.const.PHASE_LOADING)
+	{
+		return;
+	}
+	if (LoadScreen.m_bLoadInProgress
+		|| (LoadScreen.m_bPlayerHasConfirmedLosingProgress && LoadScreen.Movie.Pres.Get2DMovie().DialogBox.m_arrData.Length > 0))
+	{
+		LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
+		return;
+	}
+	`log("pause menu: the load did not start: telling the partners",, 'CoopRules');
+	LoadScreen.m_bPlayerHasConfirmedLosingProgress = false;
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_LOADING);
 }
 
 defaultproperties

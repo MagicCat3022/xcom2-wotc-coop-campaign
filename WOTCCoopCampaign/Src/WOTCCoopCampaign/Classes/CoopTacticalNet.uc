@@ -11,7 +11,7 @@
 //                    (BattleData.m_strMapCommand, as the MPLoadTacticalMap console command does)
 //           Handoff during the mission:
 //             partial history received -> "CoopHistoryAck" to the sender
-//             "CoopHistoryAck"(slot) -> ruleset.OnHistoryAck(slot); "CoopSwitchTurn"(slot, initiative, index, flags) -> ruleset.OnSwitchTurn
+//             "CoopHistoryAck"(slot) -> ruleset.OnHistoryAck(slot); "CoopSwitchTurn"(sender, slot, initiative, index, flags) -> ruleset.OnSwitchTurn
 //           3-4 players (guests connect only to the host): the host waits for the mission ack of every guest that has yet
 //           to load the map, forwards a guest's partial history to all guests, and forwards a guest-to-guest switch only
 //           after every guest acknowledged the forwarded frames (a guest outside the mission with
@@ -37,6 +37,10 @@ var config array<int> RelayAckSlots;      // host: a guest's partial history was
 var config int PendingSwitchSlot;      // host: a guest's "CoopSwitchTurn" waiting until the relay is acknowledged (-1 = none)
 var config int PendingSwitchInitiative, PendingSwitchIndex, PendingSwitchFlags;   // the rest of that switch
 var config string HeldSend;            // host: "campaign" or "mission" waiting for CoopJoin.AllConnectionsApproved ("" = none)
+var config array<string> AnnouncedKinds;   // host: whole-history sends told to the partners, still to go (SendAnnounced)
+var config float AnnouncedAt;              // when the first of them was told (CoopLink.Now)
+var config bool bWrote;                    // host: a whole history went out on this map (WroteAgo)
+var config float WroteAt;                  // CoopLink.Now of that write
 var config int TestAckHoldSeconds;    // test hook (@holdack): the next partial history's ack waits this long
 var config bool bTestMissingMap;     // test hook (@missingmap): the next mission loaded as a watcher names a map no game has
 var config int HeldAckDueAt;          // wall clock that held ack goes out (CoopMissionLoading.ClockSeconds; 0 = none)
@@ -66,27 +70,45 @@ static function Send(string Command)
 }
 
 // "your turn" for the machine playing TargetSlot (every connection receives it).
-// It names the initiative (object id, turn-order index, interrupt flags) that machine begins.
+// It names the initiative (object id, turn-order index, interrupt flags) that machine begins, and the sender's slot.
 static function SendSwitchTurn(int TargetSlot, int InitiativeID, int Index, int Flags)
 {
 	local array<byte> Params;
 
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(TargetSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(TargetSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(InitiativeID, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Index, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Flags, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSwitchTurn", Params);
 }
 
-// Guest, the mission ended on its turn: the loss type of the end (X2TacticalGameRuleset.EndBattle sets it on the
-// machine that ends the battle), ahead of the frames.
-static function SendMissionEnd(UICombatLoseType LoseType, bool bPromptForRestart)
+// A machine's turn frames go out (a partial history), after Command if one is given. A guest whose host may count it
+// as gone sends nothing and gets false (CoopHeartbeat.HostLive): its caller waits and tries again. The caller logs and
+// hands the queue to the pacer (CoopHistoryPacer.TakeOver).
+static function bool SendTurnFrames(string Command, optional array<byte> Params)
+{
+	if (!class'CoopHeartbeat'.static.HostLive())
+	{
+		return false;
+	}
+	if (Command != "")
+	{
+		`XCOMNETMANAGER.SendRemoteCommand(Command, Params);
+	}
+	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	return true;
+}
+
+// Guest, the mission ended on its turn: the sender's slot and the loss type of the end (X2TacticalGameRuleset.EndBattle
+// sets it on the machine that ends the battle), ahead of the frames.
+static function array<byte> MissionEndParams(UICombatLoseType LoseType, bool bPromptForRestart)
 {
 	local array<byte> Params;
 
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(LoseType, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bPromptForRestart ? 1 : 0, Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopMissionEnd", Params);
+	return Params;
 }
 
 // CoopLink.Tick, host: forward the frames a guest sent to every guest.
@@ -98,8 +120,7 @@ static function SendMissionEnd(UICombatLoseType LoseType, bool bPromptForRestart
 static function SendRelay()
 {
 	default.bRelayPending = false;
-	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
-	class'CoopHistoryPacer'.static.TakeOver();
+	Announce("relay");
 	`log("relayed the history (" $ `XCOMHISTORY.GetNumGameStates() @ "frames) to" @ default.RelayAckSlots.Length @ "guests",, 'CoopHandoff');
 }
 
@@ -120,8 +141,7 @@ static function ResendHandoff()
 		return;
 	}
 	Rules.AcksNeeded = class'CoopRole'.default.ConnectedSlots.Length;
-	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
-	class'CoopHistoryPacer'.static.TakeOver();
+	Announce("handoff");
 	`log("handoff: sent the whole history (" $ `XCOMHISTORY.GetNumGameStates() @ "frames) in place of the dropped partial one,"
 		@ "waiting for" @ Rules.AcksNeeded @ "acks",, 'CoopHandoff');
 }
@@ -151,6 +171,91 @@ static function HostSendCampaign()
 // whole history. A guest's history survives its trip through the main menu.
 static function SendWhole(string Kind)
 {
+	Announce(Kind);
+}
+
+// Host: a whole history goes out once the partners heard that this game blocks for it (PHASE_SENDING), ANNOUNCE_LEAD
+// later. A send blocks the game while it is written: 13 s for 62 MB in the lab. With no partners it goes at once.
+static function Announce(string Kind)
+{
+	if (default.AnnouncedKinds.Length == 0 && !class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_SENDING))
+	{
+		WriteHistory(Kind);
+		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_SENDING);    // Begin set it with no partner to tell
+		return;
+	}
+	if (default.AnnouncedKinds.Length == 0)
+	{
+		default.AnnouncedAt = class'CoopLink'.static.Now();
+	}
+	if (default.AnnouncedKinds.Find(Kind) == INDEX_NONE)
+	{
+		default.AnnouncedKinds.AddItem(Kind);
+	}
+	class'CoopLinkTimer'.static.Ensure();
+}
+
+// Host, from CoopLink.Tick: the announced sends go out once the beat had time to leave. bNow: they go out now, for a
+// block that starts before the next tick (CoopNarrativeMgr: a story movie blocks the game, and the sends would wait
+// behind it).
+static function SendAnnounced(optional bool bNow)
+{
+	local float Waited;
+	local array<string> Kinds;
+	local string Kind;
+
+	if (default.AnnouncedKinds.Length == 0)
+	{
+		return;
+	}
+	Waited = class'CoopLink'.static.Now() - default.AnnouncedAt;
+	if (!bNow && Waited >= 0 && Waited < class'CoopHeartbeat'.const.ANNOUNCE_LEAD)
+	{
+		return;
+	}
+	Kinds = default.AnnouncedKinds;
+	default.AnnouncedKinds.Length = 0;
+	foreach Kinds(Kind)
+	{
+		if ((Kind == "campaign" || Kind == "mission") && HoldSend(Kind))
+		{
+			continue;    // held again until every connection is an approved guest
+		}
+		WriteHistory(Kind);
+	}
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_SENDING);
+}
+
+// Seconds since a whole history went out on this map; 999 when none did. A command sent in the same moment can miss the
+// guest, which starts to apply the history (a story movie's announcement: CoopNarrativeMgr).
+static function float WroteAgo()
+{
+	local float Ago;
+
+	if (!default.bWrote)
+	{
+		return 999.0;
+	}
+	Ago = class'CoopLink'.static.Now() - default.WroteAt;
+	if (Ago < 0.0)
+	{
+		return 999.0;
+	}
+	return Ago;
+}
+
+// Host: the whole history goes out now; the game blocks while the engine writes it
+static function WriteHistory(string Kind)
+{
+	default.bWrote = true;
+	default.WroteAt = class'CoopLink'.static.Now();
+	`log("host: the" @ Kind @ "history goes out now",, 'CoopTacticalNet');
+	if (Kind == "relay" || Kind == "handoff")
+	{
+		`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+		class'CoopHistoryPacer'.static.TakeOver();
+		return;
+	}
 	class'CoopSession'.static.SweepInPlace(true);
 	if (class'CoopLink'.default.bPartialResend && class'CoopLink'.default.WholeSendCount > 0)
 	{
@@ -403,6 +508,7 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 {
 	local XComGameStateVisualizationMgr VisMgr;
 
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_APPLYING);
 	if (class'CoopJoin'.static.RefusedHere())
 	{
 		`log("history ignored: this join's mods differ from the host's",, 'CoopHandoff');
@@ -527,6 +633,18 @@ static function ForwardSwitch(int Slot, int InitiativeID, int Index, int Flags, 
 // mission's frames any more, and a list left waiting would take the guests' acks of the next mission's first handoff.
 static function ForgetRelay()
 {
+	local string Kind, Kinds;
+
+	if (default.AnnouncedKinds.Length > 0)
+	{
+		foreach default.AnnouncedKinds(Kind)
+		{
+			Kinds @= Kind;
+		}
+		`log("host: the announced" $ Kinds @ "history send is dropped: the connection closes",, 'CoopHandoff');
+		default.AnnouncedKinds.Length = 0;
+		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_SENDING);
+	}
 	if (default.RelayAckSlots.Length > 0 || default.bRelayPending || default.PendingSwitchSlot >= 0)
 	{
 		`log("host: relay dropped with the connection: acks missing" @ class'CoopLink'.static.SlotList(default.RelayAckSlots)
@@ -541,6 +659,7 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 {
 	local CoopTacticalRuleset Rules;
 
+	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_APPLYING);
 	if (class'CoopJoin'.static.RefusedHere())
 	{
 		`log("partial history ignored: this join's mods differ from the host's",, 'CoopHandoff');
@@ -664,7 +783,15 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (RawParams.Length >= 8)
 		{
 			i = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-			class'CoopStatusLine'.static.NoteProgress(i, class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+			Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+			class'CoopStatusLine'.static.NoteProgress(i, Index);
+			// the last batch of a large transfer: the engine applies the history once its last piece is in, and its
+			// game blocks meanwhile (24 s for 62 MB in run 20261129-201009-test_lategame_size[64]). This mark is
+			// handled before the apply: its answer reached the host before the apply's end in that run.
+			if (i >= Index && Index >= class'CoopHeartbeat'.default.ApplyAnnouncePieces)
+			{
+				class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_APPLYING);
+			}
 		}
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Mark, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.IsGuest()
@@ -798,42 +925,83 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopKismet")
 	{
-		class'CoopTacticalKismet'.static.Receive(RawParams);
+		ReceiveKismet(RawParams);
 	}
 	else if (Command == "CoopMissionEnd")
 	{
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (!class'CoopRole'.static.LiveGuest(Slot))
+		{
+			`log("host:" @ Command @ "of player" @ Slot @ "ignored: its connection is not live",, 'CoopHandoff');
+			return;
+		}
 		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Rules.OnRemoteMissionEnd(UICombatLoseType(Index), Flags != 0);
 	}
 	else if (Command == "CoopTransfer")
 	{
+		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (!class'CoopRole'.static.LiveGuest(Slot))
+		{
+			`log("host:" @ Command @ "of player" @ Slot @ "ignored: its connection is not live",, 'CoopHandoff');
+			return;
+		}
 		Rules.OnRemoteTransfer(RawParams);
 	}
 	else if (Command == "CoopSwitchTurn")
 	{
-		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		InitiativeID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		if (!class'CoopRole'.static.IsGuest() && Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-		{
-			// a guest handed over to another guest: forward the switch once every guest has the frames
-			if (default.RelayAckSlots.Length > 0)
-			{
-				default.PendingSwitchSlot = Slot;
-				default.PendingSwitchInitiative = InitiativeID;
-				default.PendingSwitchIndex = Index;
-				default.PendingSwitchFlags = Flags;
-			}
-			else
-			{
-				ForwardSwitch(Slot, InitiativeID, Index, Flags, "switch from a guest");
-			}
-			return;
-		}
-		Rules.OnSwitchTurn(Slot, InitiativeID, Index, Flags);
+		ReceiveSwitchTurn(RawParams, Rules);
 	}
+}
+
+// "CoopSwitchTurn"(sender, slot, initiative, index, flags). The host ignores the switch of a guest that is not live.
+// Rules is the tactical ruleset; none only in a script test.
+static function ReceiveSwitchTurn(array<byte> RawParams, CoopTacticalRuleset Rules)
+{
+	local int Sender, Slot, InitiativeID, Index, Flags;
+
+	Sender = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	InitiativeID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Flags = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	if (!class'CoopRole'.static.IsGuest() && !class'CoopRole'.static.LiveGuest(Sender))
+	{
+		`log("host: CoopSwitchTurn of player" @ Sender @ "ignored: its connection is not live",, 'CoopHandoff');
+		return;
+	}
+	if (!class'CoopRole'.static.IsGuest() && Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+	{
+		// a guest handed over to another guest: forward the switch once every guest has the frames
+		if (default.RelayAckSlots.Length > 0)
+		{
+			default.PendingSwitchSlot = Slot;
+			default.PendingSwitchInitiative = InitiativeID;
+			default.PendingSwitchIndex = Index;
+			default.PendingSwitchFlags = Flags;
+		}
+		else
+		{
+			ForwardSwitch(Slot, InitiativeID, Index, Flags, "switch from a guest");
+		}
+		return;
+	}
+	Rules.OnSwitchTurn(Slot, InitiativeID, Index, Flags);
+}
+
+// "CoopKismet"(sender, total, offset, ints...). The host ignores the state of a guest that is not live.
+static function ReceiveKismet(array<byte> RawParams)
+{
+	local int Sender;
+
+	Sender = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	if (!class'CoopRole'.static.IsGuest() && !class'CoopRole'.static.LiveGuest(Sender))
+	{
+		`log("host: CoopKismet of player" @ Sender @ "ignored: its connection is not live",, 'CoopHandoff');
+		return;
+	}
+	class'CoopTacticalKismet'.static.Receive(RawParams);
 }
 
 // Guest: open the Avenger with the campaign history just received (what the test harness's @mirror does).

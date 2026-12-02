@@ -10,12 +10,12 @@ function Run()
 	Net = TestNet();
 	Session = new class'CoopSession';
 	BatonPlayers(2);
-	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(1, 1));
+	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(1, 1, 0));
 	Expect(!class'CoopSession'.default.bHasBaton && !class'CoopSession'.default.bGrantPending,
 		"player 2 took the grant to player 1");
 	ExpectInt("commands player 2 sent", Net.Sent.Length, 0);
 
 	BatonPlayers(1);
-	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(1, 1));
+	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(1, 1, 0));
 	Expect(class'CoopSession'.default.bHasBaton, "player 1 did not take its grant");
 }

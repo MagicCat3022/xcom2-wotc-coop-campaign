@@ -21,7 +21,7 @@ function Run()
 		class'CoopSession'.default.BatchObjects.Length, 0);
 	class'CoopSession'.default.LastRemoteFrameTime = -100;    // the giver's batch came in a while ago
 
-	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 0));
+	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 0, 1));
 	Expect(class'CoopSession'.default.bHasBaton, "the host did not take its grant");
 	ExpectInts("objects in the host's next batch", class'CoopSession'.default.BatchObjects, Ints(Changed.ObjectID));
 }

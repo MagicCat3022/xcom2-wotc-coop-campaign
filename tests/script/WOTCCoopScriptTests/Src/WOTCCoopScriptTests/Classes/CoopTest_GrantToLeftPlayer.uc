@@ -13,7 +13,7 @@ function Run()
 	BatonPlayers(0, Ints(1));
 	class'CoopSession'.default.HolderSlot = 1;
 
-	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 2));
+	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 2, 1));
 	Expect(class'CoopSession'.default.bHasBaton, "the host does not hold control");
 	ExpectInt("grants passed on", Net.Count("CoopBatonGrant"), 0);
 	ExpectInt("\"CoopBatonTaken\" sent", Net.Count("CoopBatonTaken"), 1);

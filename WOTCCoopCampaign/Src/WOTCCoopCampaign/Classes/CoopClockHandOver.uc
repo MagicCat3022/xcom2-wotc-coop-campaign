@@ -144,19 +144,31 @@ function GuestHandOver()
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
+	local int Mission, Slot;
+
 	if ((Command != "CoopForcedMission" && Command != "CoopForcedLoss") || class'CoopRoster'.static.GuestSide())
 	{
 		return;
 	}
 	if (Command == "CoopForcedMission")
 	{
-		default.PendingMission = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Mission = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	}
+	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	if (!class'CoopRole'.static.LiveGuest(Slot))
+	{
+		`log("host:" @ Command @ "of player" @ Slot @ "ignored: its connection is not live",, 'CoopCampaign');
+		return;
+	}
+	if (Command == "CoopForcedMission")
+	{
+		default.PendingMission = Mission;
 	}
 	else
 	{
 		default.bPendingLoss = true;
 	}
-	default.PendingFrom = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	default.PendingFrom = Slot;
 	default.bEnteringMap = false;
 	default.WaitingFor = '';
 	`log("host: player" @ default.PendingFrom @ "handed over" @ (default.bPendingLoss ? "the campaign's loss" : "the forced mission " $ default.PendingMission)

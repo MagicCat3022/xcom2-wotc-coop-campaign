@@ -167,6 +167,14 @@ def scenario_problems(n: int, sc: dict, sdk) -> list[str]:
             found.append(f"{at}: copy {tag} starts after copy {other}, which has no steps")
         if why := line_problem(line):
             found.append(f"{at}: copy {tag} starts after {other} logs {line!r}: {why}")
+    for tag, other, line, seconds in sc["freezes"]:
+        for named in (tag, other):
+            if named not in sc["steps"]:
+                found.append(f"{at}: a freeze names copy {named}, which has no steps")
+        if why := line_problem(line):
+            found.append(f"{at}: copy {tag} freezes once {other} logs {line!r}: {why}")
+        if seconds <= 0:
+            found.append(f"{at}: copy {tag} freezes for {seconds} s")
     if sc["end_on"]:
         tag, line = sc["end_on"]
         if tag not in sc["steps"]:

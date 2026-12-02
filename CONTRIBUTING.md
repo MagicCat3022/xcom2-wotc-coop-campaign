@@ -132,6 +132,27 @@ Windows x64.
   the host picks **Quit to Desktop**, the guest goes to the main menu with "<host> ended the
   session". A host crash shows "The host left" with a countdown, and the guest reconnects by
   itself once the host loads the latest save (`CoopLeaving`, `CoopMissionLoading`).
+- **Frozen games** (`CoopHeartbeat`, `CoopNarrativeMgr`): each game sends the others a beat
+  every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
+  the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
+  comes from a slot whose connection it closed. A guest whose host is silent for 25 s
+  shows "The host left" and reconnects. A guest that wakes from a block it did not announce,
+  with its last beat 23 s old or more, leaves the connection and rejoins. A guest that has
+  not heard its host for 23 s or more sends no changes, baton grants or turn frames until it
+  hears the host again (`CoopHeartbeat.HostLive`): the host applies them before the mod sees
+  them, also on a connection it closed. The host in turn ignores the commands of a guest slot
+  that is not live (`CoopRole.LiveGuest`: connected, and its connection not closed by the
+  heartbeat): baton requests and grants, resync requests, clock hand-overs, mission ends,
+  transfers, load and watch notes, and the shared turn's commands. A game tells the
+  others before it blocks: a story
+  movie, a guest's map load or its apply of a history of 10 MB or more, the host's load of
+  a save from the pause menu, and the host's send of a whole history to its guests. The
+  others wait for it up to 240 s for a movie, 300 s for a load, 120 s for an apply and 120 s
+  for a send (`SendingSeconds`). Each whole send waits 0.5 to 1.5 s for its beat. A host load that does not start (the player cancels the question,
+  or the save fails to read) ends its announcement after about 1 s. Meanwhile the guests' status line says "<host> is watching a
+  cutscene." or "<host> is loading.", and the host's says "<guest> is watching a cutscene.".
+  Back on the Avenger after a mission, the host's next story movie waits up to 20 s for the
+  mission's guests to reconnect, so that they are told about it.
 - **A guest leaves a mission** from the pause menu: the host plays its soldiers at once,
   with no wait, until it is back.
 - **Stuck loading screens:** the launch and return screens show **Stop waiting** after 2
@@ -151,7 +172,9 @@ Windows x64.
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
   the host's mission summary.
 - **Mission start and end:** the connection closes while a map loads and reopens when
-  everyone is back (`CoopLink`).
+  everyone is back (`CoopLink`). The host's **Restart Mission** on the pause menu closes it
+  the same way: a mission built with a connection open has no aliens
+  (`CoopLink.HostCloseForRestart`).
 - **Saves:** host only, mid-mission and Ironman included (`CoopAutosaveMgr`,
   `CoopSaveGate`). In a mission the host autosaves at the start of every XCom turn. On the
   Avenger it also autosaves once a guest's changes have merged, at most once a minute
@@ -377,8 +400,9 @@ is on the alien team.
 | Key | Default | What it does |
 |---|---|---|
 | `CoopLink.DefaultPort` | 7778 | Port the host listens on |
-| `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect, and how long a dropped guest's turn waits for it |
+| `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect (an attempt under way closes at the deadline), and how long a dropped guest's turn waits for it |
 | `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for guests after a map load, and how long a guest's soldiers wait for it to load the mission |
+| `CoopHeartbeat.SilenceSeconds` | 25 | How long a game hears nothing from another game before it counts that game as gone |
 | `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |
 | `CoopLink.bAutoHostOnLoad` | true | Loading a co-op save opens the server |
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
@@ -402,8 +426,8 @@ is on the alien team.
   click in Steam, the host's Steam lobby with a second account, and Steam between two PCs
   are untested. A Steam invite takes one friend (the game's Steam lobby holds two
   players); a group of 3 or 4 hosts by address.
-- A guest whose game quits over Steam is noticed after about 50-65 s, or after 180 s with
-  a large campaign.
+- Over Steam a guest whose game quits closes no connection: the host notices it when its
+  beats stop, after about 30 s (`CoopHeartbeat`). This is untested over Steam.
 - A guest goes through the main menu during a mission launch (covered by the loading
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
@@ -416,18 +440,26 @@ is on the alien team.
   soldiers until the host gives it some. This also happens to a player whose old game
   still answers after a restart. An old game that hangs or crashed misses the roll call:
   the host closes its connection, and the restarted game gets its slot back. If the old
-  game was loading a map, the host waits for its load and 5 s more, but stops waiting for
-  the load 30 s after it started: the restarted game can wait up to about 35 s for its
-  slot.
+  game said that it loads a map or plays a movie (`CoopHeartbeat`), it keeps its slot through
+  every roll call and holds no one up. Only a restarted game that claims its slot waits for
+  it, up to the phase's bound (300 s for a load) from its start, and 5 s more. If the old
+  game's connection closed, the host does not wait.
 - A resync reloads the Avenger on every guest, also on guests still in sync: the engine
   sends a history to every connection. An edit screen open on such a guest closes.
-- A player whose network drops or whose game freezes is noticed after 180 s. The mod raises
-  the engine's connection timeout from 60 s (`Config/XComEngine.ini`), because the host's
-  game blocks for 98 s while it plays the movie after the first mission. Over direct IP a
-  game that quits is noticed within about 7 s, after the host's roll call. While another
-  player loads a map, the roll call waits for that player's answer, at most about 35 s from
-  the start of its load.
-- Mods that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
+- A player whose network drops or whose game freezes is noticed after about 30 s
+  (`CoopHeartbeat`). A game that blocks without telling the others first counts as frozen
+  after 25 s; in the lab a save blocked it for 9 s (the host announces its whole-history
+  sends, which blocked it for 13 s at 62 MB). A guest that wakes from such a block, with its last beat 23 s old or more, leaves
+  the connection itself and rejoins: the host has closed it or closes it before the guest's
+  next beat arrives. The engine's connection timeout is 360 s (`Config/XComEngine.ini`), above the
+  longest story movie (212 s); the host's engine has closed a frozen guest's connection 18 to
+  23 s after the freeze, before the heartbeat did (cause not known), and the host handles that
+  close as any other. The heartbeat measures a game's own block with the PC's time of day: a
+  clock that jumps by an hour (daylight saving) makes every guest drop the host once, or hides a
+  freeze for an hour. Over direct IP a game that quits is noticed within about
+  7 s, after the host's roll call.
+- Mods that replace `UINarrativeMgr` conflict with the announcement of story movies. Mods
+  that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
   `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that replace
   `UIStrategyMapItem_Region`, `UIStrategyMapItem_POI`, `UIStrategyMapItem_BlackMarket`,
   `UIStrategyMapItem_ResourceCache`, `UIStrategyMapItem_ResistanceHQ`, `UIScanButton`,
@@ -443,9 +475,11 @@ is on the alien team.
   the host's campaign (a resync).
 - The campaign fingerprint that finds out-of-sync copies covers finished research, not
   research or other projects in progress.
-- With 3 or 4 players, a slot claim while the slot's live player applies a large history
-  or plays a story movie (no load in progress) can miss that player's roll call answer:
-  the claimant then gets the slot, and the live player joins again as a new player.
+- With 3 or 4 players, a slot claim while the slot's live player applies a history of less
+  than about 10 MB (no load in progress) can miss that player's roll
+  call answer: such an apply blocks its game for up to about 6 s, and the game does not
+  announce it (`CoopHeartbeat`). The claimant then gets the slot, and the live player joins
+  again as a new player.
 
 ## Build
 
@@ -559,9 +593,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   after the movie. The bot also stops the movies the game lets no player skip, such as the final
   mission's end movie, which plays while the Avenger loads.
   Each skip logs `cutscene skipped <name> after <s> s`. `Scenario(cutscenes=True)` keeps the cutscenes, for
-  a test of what a cutscene does to the run: `test_missionend` (the guest's connection outlasts the
-  host's 98 s movie) and `test_soak40` (a real campaign). In normal play nothing is
-  skipped: only the harness file a test run writes sets `bSkipCutscenes`.
+  a test of what a cutscene does to the run: `test_missionend` (the host's 98 s movie waits for the
+  guest to reconnect, and the guest's status line names it) and `test_soak40` (a real campaign). In
+  normal play nothing is skipped: only the harness file a test run writes sets `bSkipCutscenes`.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, a report of the heap check (below), an engine line that came before a hang
   every time (`coopkit.runner.HANG`: the time-out of `X2Action_PlayMatinee` or

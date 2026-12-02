@@ -1160,6 +1160,58 @@ static function string Describe()
 		@ "frames=" $ Frames();
 }
 
+// Host: a command of the shared turn from guest Slot (RawParams: what follows the slot). A slot whose connection is
+// not live is ignored (CoopRole.LiveGuest). R is the tactical ruleset; none only in a script test.
+static function HostCommand(string Command, int Slot, array<byte> RawParams, CoopTacticalRuleset R)
+{
+	local int Value, Index;
+
+	if (!class'CoopRole'.static.LiveGuest(Slot))
+	{
+		`log("shared turn:" @ Command @ "of player" @ Slot @ "ignored: its connection is not live",, 'CoopShared');
+		return;
+	}
+	if (Command == "CoopTokenRequest")
+	{
+		if (!TakeRequest(Slot))
+		{
+			SendSlotCommand("CoopTokenRefused", Slot);
+		}
+		Broadcast();
+	}
+	else if (Command == "CoopTokenRelease")
+	{
+		Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (default.Holder != Slot || Value != default.Epoch || R == none || !R.IsInState('PerformingReplay'))
+		{
+			`log("shared turn: release by player" @ Slot @ "of grant" @ Value @ "ignored (holder" @ default.Holder
+				@ "grant" @ default.Epoch $ ")",, 'CoopShared');
+			return;
+		}
+		`log("shared turn: player" @ Slot @ "returns the token (grant" @ Value $ ")",, 'CoopShared');
+		default.ReleasedSlot = Slot;
+	}
+	else if (Command == "CoopShown")
+	{
+		Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (Value == default.ShowEpoch)
+		{
+			default.ShownMissing.RemoveItem(Slot);
+		}
+	}
+	else if (Command == "CoopShowProgress")
+	{
+		Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		TakeProgress(Slot, Value, Index, class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0);
+	}
+	else if (Command == "CoopReady")
+	{
+		MarkReady(Slot);
+		Broadcast();
+	}
+}
+
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local CoopTacticalRuleset R;
@@ -1178,45 +1230,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	if (class'CoopRole'.static.IsHost())
 	{
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		if (Command == "CoopTokenRequest")
-		{
-			if (!TakeRequest(Slot))
-			{
-				SendSlotCommand("CoopTokenRefused", Slot);
-			}
-			Broadcast();
-		}
-		else if (Command == "CoopTokenRelease")
-		{
-			Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-			if (default.Holder != Slot || Value != default.Epoch || !R.IsInState('PerformingReplay'))
-			{
-				`log("shared turn: release by player" @ Slot @ "of grant" @ Value @ "ignored (holder" @ default.Holder
-					@ "grant" @ default.Epoch $ ")",, 'CoopShared');
-				return;
-			}
-			`log("shared turn: player" @ Slot @ "returns the token (grant" @ Value $ ")",, 'CoopShared');
-			default.ReleasedSlot = Slot;
-		}
-		else if (Command == "CoopShown")
-		{
-			Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-			if (Value == default.ShowEpoch)
-			{
-				default.ShownMissing.RemoveItem(Slot);
-			}
-		}
-		else if (Command == "CoopShowProgress")
-		{
-			Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-			Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-			TakeProgress(Slot, Value, Index, class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0);
-		}
-		else if (Command == "CoopReady")
-		{
-			MarkReady(Slot);
-			Broadcast();
-		}
+		HostCommand(Command, Slot, RawParams, R);
 		return;
 	}
 	if (Command == "CoopTokenState")

@@ -119,6 +119,22 @@ function ScheduleNext(optional bool bResume)
 	SetTimer(Delay, false, nameof(RunNext));
 }
 
+// "@sendcmd CoopMissionEnd 2 0 0": sends the remote command with those int params, as a game with another slot would
+function SendCmd(string Args)
+{
+	local array<string> Parts;
+	local array<byte> Params;
+	local int i;
+
+	Parts = SplitString(Args, " ", true);
+	for (i = 1; i < Parts.Length; i++)
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(int(Parts[i]), Params);
+	}
+	`XCOMNETMANAGER.SendRemoteCommand(Parts[0], Params);
+	`log("sendcmd" @ Args,, 'CoopHarness');
+}
+
 function RunNext()
 {
 	local string Cmd;
@@ -702,7 +718,7 @@ function RunHarnessCommand(string Cmd)
 		// host: exactly N guests are on the Avenger with the current campaign (0: every guest has left), now or at any
 		// moment since the step began (CoopRole.GuestsReached).
 		// "@waitguests 0 600": a longer wait, for a guest that vanished without closing its connection (the host
-		// notices only after InitialConnectTimeout, XComEngine.ini)
+		// notices it after CoopHeartbeat's silence, or the engine's InitialConnectTimeout)
 		class'CoopRole'.default.LeaveCounts = 0;
 		StartWait('Guests', int(Mid(Cmd, 11)));
 		if (InStr(Mid(Cmd, 11), " ") != -1)
@@ -791,6 +807,17 @@ function RunHarnessCommand(string Cmd)
 		// (CoopTacticalNet.TestAckHoldSeconds)
 		class'CoopTacticalNet'.default.TestAckHoldSeconds = int(Mid(Cmd, 8));
 		`log("holdack" @ class'CoopTacticalNet'.default.TestAckHoldSeconds,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 10) ~= "holdbatch ")
+	{
+		// "@holdbatch 10": the next batch of this guest's changes waits 10 s before it goes out
+		// (CoopSession.TestBatchHoldSeconds)
+		class'CoopSession'.default.TestBatchHoldSeconds = int(Mid(Cmd, 10));
+		`log("holdbatch" @ class'CoopSession'.default.TestBatchHoldSeconds,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 8) ~= "sendcmd ")
+	{
+		SendCmd(Mid(Cmd, 8));
 	}
 	else if (Cmd ~= "missingmap")
 	{
@@ -1023,6 +1050,31 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "loadscreenpick")
 	{
 		LoadScreenPick("");
+	}
+	else if (Cmd ~= "restartdialog")
+	{
+		// the pause menu's Restart Mission, as a click on its entry
+		if (UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')) != none)
+		{
+			UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).RestartMissionDialogue();
+			`log("restartdialog",, 'CoopHarness');
+		}
+		else
+		{
+			`log("restartdialog: no pause menu",, 'CoopHarness');
+		}
+	}
+	else if (Cmd ~= "loadscreenpicksaved")
+	{
+		// a click on the entry of the newest file this process saved (@save)
+		if (default.SavedFiles.Length > 0)
+		{
+			LoadScreenPick(default.SavedFiles[default.SavedFiles.Length - 1]);
+		}
+		else
+		{
+			`log("loadscreenpicksaved: this process saved nothing",, 'CoopHarness');
+		}
 	}
 	else if (Left(Cmd, 15) ~= "loadscreenpick ")
 	{

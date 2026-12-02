@@ -380,6 +380,7 @@ static function Send()
 	for (Offset = 0; Offset < Packed.Length || Offset == 0; Offset += CHUNK)
 	{
 		Params.Length = 0;
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Packed.Length, Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Offset, Params);
 		for (i = Offset; i < Min(Packed.Length, Offset + CHUNK); ++i)
@@ -393,7 +394,8 @@ static function Send()
 		@ "latent actions running (" $ LatentClasses @ ")",, 'CoopHandoff');
 }
 
-// "CoopKismet"(total, offset, ints...): applied once every chunk is in.
+// "CoopKismet"(total, offset, ints...), after its sender's slot (CoopTacticalNet.ReceiveKismet): applied once every
+// chunk is in.
 static function Receive(array<byte> Params)
 {
 	local int Total, Offset, i;

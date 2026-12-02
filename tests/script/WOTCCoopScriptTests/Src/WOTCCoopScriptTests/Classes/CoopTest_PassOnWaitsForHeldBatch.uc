@@ -15,7 +15,7 @@ function Run()
 	class'CoopSession'.default.HolderSlot = 1;
 	class'CoopTacticalNet'.default.CampaignAckSlots = Ints(1);
 
-	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 2));
+	Session.OnRemoteCommand("CoopBatonGrant", GrantParams(2, 2, 1));
 	ExpectInt("grants passed on under the hold", Net.Count("CoopBatonGrant"), 0);
 
 	class'CoopTacticalNet'.default.CampaignAckSlots.Length = 0;

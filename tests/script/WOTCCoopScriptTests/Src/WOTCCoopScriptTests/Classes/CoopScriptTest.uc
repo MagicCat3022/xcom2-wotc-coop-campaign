@@ -177,6 +177,12 @@ static function BatonPlayers(int Me, optional array<int> Connected)
 	class'CoopRole'.default.LocalSlotOverride = Me;
 	class'CoopRole'.default.AssignedSlot = 0;
 	class'CoopRole'.default.ConnectedSlots = Connected;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
+	class'CoopLink'.default.bReconnecting = false;
+	class'CoopLink'.default.bTearDownPending = false;
+	HeartbeatIdle();    // no host heard: a guest's sends go out (CoopHeartbeat.HostLive)
+	class'CoopSession'.default.TestBatchHoldSeconds = 0;
+	class'CoopSession'.default.BatchHeldUntil = 0;
 	class'CoopRoster'.default.HoldSince = 0;
 	class'CoopRoster'.default.Toasts.Length = 0;
 	class'CoopTacticalNet'.default.CampaignAckSlots.Length = 0;
@@ -195,8 +201,8 @@ static function BatonPlayers(int Me, optional array<int> Connected)
 	class'CoopSession'.default.LastRemoteFrameTime = -100;    // no remote frame lately: a grant that caught up is taken
 }
 
-// "CoopBatonGrant" number Epoch to player ToSlot, from a holder whose campaign is this history
-static function array<byte> GrantParams(int Epoch, int ToSlot)
+// "CoopBatonGrant" number Epoch to player ToSlot, from player Giver, a holder whose campaign is this history
+static function array<byte> GrantParams(int Epoch, int ToSlot, int Giver)
 {
 	local array<byte> Params;
 
@@ -204,6 +210,7 @@ static function array<byte> GrantParams(int Epoch, int ToSlot)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopSession'.static.Fingerprint(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopSession'.static.MaxObjectID(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Giver, Params);
 	return Params;
 }
 
@@ -289,6 +296,7 @@ static function HostInMission()
 	class'CoopLink'.default.ReconnectSeconds = 600;
 	class'CoopLink'.default.WaitForGuestsSeconds = 120;
 	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
 	class'CoopRoster'.default.LoadingFlags.Length = 0;
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 	class'CoopRoster'.default.Toasts.Length = 0;
@@ -382,13 +390,15 @@ static function array<byte> TokenStateParams(int Holder, array<int> Queue, optio
 }
 
 // The host before any guest's hello in this process: no guest connected, no connection closed, no roll call, no mission
-// running and no server closed for a mission's build or its return, the mod check off. WaitForGuestsSeconds 120.
+// running and no server closed for a mission's build or its return, the mod check off, no partner heard
+// (HeartbeatIdle). WaitForGuestsSeconds 120.
 static function HostBeforeHellos()
 {
 	class'CoopLink'.default.GuestHost = "";
 	class'CoopRole'.default.LocalSlotOverride = -1;
 	class'CoopRole'.default.AssignedSlot = 0;
 	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
 	class'CoopRole'.default.RollToken = 0;
 	class'CoopJoin'.default.bGateJoinOnMods = false;
 	class'CoopJoin'.default.HelloNonces.Length = 0;
@@ -412,6 +422,115 @@ static function HostBeforeHellos()
 	class'CoopLink'.default.TestHoldJoinSends = 0;
 	class'CoopLink'.default.WaitForGuestsSeconds = 120;
 	class'CoopDropWait'.static.Reset();
+	HeartbeatIdle();
+}
+
+// No partner heard and nothing announced, with the ini's settings: a beat every 2 s, a partner gone after 25 s of
+// silence, movies bound at 240 s, loads at 300 s, applies at 120 s.
+static function HeartbeatIdle()
+{
+	class'CoopHeartbeat'.default.BeatSeconds = 2;
+	class'CoopHeartbeat'.default.SilenceSeconds = 25;
+	class'CoopHeartbeat'.default.CutsceneSeconds = 240;
+	class'CoopHeartbeat'.default.LoadingSeconds = 300;
+	class'CoopHeartbeat'.default.ApplyingSeconds = 120;
+	class'CoopHeartbeat'.default.SendingSeconds = 120;
+	class'CoopTacticalNet'.default.AnnouncedKinds.Length = 0;
+	class'CoopTacticalNet'.default.bWrote = false;
+	class'CoopTacticalNet'.default.AnnouncedAt = 0;
+	class'CoopHeartbeat'.default.ApplyAnnouncePieces = 16384;
+	class'CoopHeartbeat'.default.MyPhase = class'CoopHeartbeat'.const.PHASE_NONE;
+	class'CoopHeartbeat'.default.SentAt = 0;
+	class'CoopHeartbeat'.default.TickAt = 0;
+	class'CoopHeartbeat'.default.CoverPhase = 0;
+	class'CoopHeartbeat'.default.CoverAt = 0;
+	class'CoopHeartbeat'.default.bSendHeld = false;
+	class'CoopHeartbeat'.default.Slots.Length = 0;
+	class'CoopHeartbeat'.default.HeardAt.Length = 0;
+	class'CoopHeartbeat'.default.Phases.Length = 0;
+	class'CoopHeartbeat'.default.PhaseAt.Length = 0;
+}
+
+// A guest of the host "Ann", connected as player 1, nothing heard from the host yet.
+static function GuestWithSlot()
+{
+	HeartbeatIdle();
+	class'CoopRole'.default.LocalSlotOverride = -1;
+	class'CoopRole'.default.AssignedSlot = 1;
+	class'CoopRole'.default.ConnectedSlots.Length = 0;
+	class'CoopRole'.default.ClosedSlots.Length = 0;
+	class'CoopLink'.default.GuestHost = "127.0.0.1";
+	class'CoopLink'.default.HostPort = 0;
+	class'CoopLink'.default.bReconnecting = false;
+	class'CoopLink'.default.bTearDownPending = false;
+	class'CoopLink'.default.ReconnectSeconds = 600;
+	class'CoopRoster'.default.PlayerNames.Length = 0;
+	class'CoopRoster'.default.PlayerNames.AddItem("Ann");
+}
+
+// This game's last tick and last beat came Seconds earlier: its game was blocked since then
+static function AgeOwnGame(int Seconds)
+{
+	class'CoopHeartbeat'.default.TickAt = class'CoopDropWait'.static.Clock() - Seconds;
+	class'CoopHeartbeat'.default.SentAt = class'CoopDropWait'.static.Clock() - Seconds;
+}
+
+// Player Slot's "CoopBeat"(slot, phase), as its partner receives it
+static function Beat(int Slot, int Phase)
+{
+	local CoopHeartbeat Listener;
+
+	Listener = new class'CoopHeartbeat';
+	Listener.OnRemoteCommand("CoopBeat", IntParams(Ints(Slot, Phase)));
+}
+
+// Player Slot's last beat, and the start of the phase it announced, came Seconds earlier
+static function AgeBeat(int Slot, int Seconds)
+{
+	local int i;
+
+	i = class'CoopHeartbeat'.default.Slots.Find(Slot);
+	class'CoopHeartbeat'.default.HeardAt[i] -= Seconds;
+	class'CoopHeartbeat'.default.PhaseAt[i] -= Seconds;
+}
+
+// The host on the Avenger with players 1 and 2 connected (join nonces 11 and 12), each heard just now. A roll call
+// gives the guests RollCallSeconds 5, and a loading guest RollCallLoadSeconds 30.
+function HostWithTwoGuests()
+{
+	local XComGameState Frame;
+	local XComGameState_CoopCampaign Coop;
+	local CoopJoin Join;
+
+	HostRuleset();
+	HostBeforeHellos();
+	class'CoopLink'.default.bHostSteam = false;
+	class'CoopRole'.default.RollCallSeconds = 5;
+	class'CoopRole'.default.RollCallLoadSeconds = 30;
+	class'CoopRoster'.default.LoadingFlags.Length = 0;
+	Frame = NewFrame();
+	Coop = XComGameState_CoopCampaign(Frame.CreateNewStateObject(class'XComGameState_CoopCampaign'));
+	Coop.PlayerCount = 3;
+	Submit(Frame);
+	Join = new class'CoopJoin';
+	`XCOMNETMANAGER.AddNotifyConnectionClosedDelegate(Join.OnConnectionClosed);
+	Connect(Join, 11);
+	Hello(11, 1);
+	Connect(Join, 12);
+	Hello(12, 2);
+}
+
+// Guest Slot's "CoopHere" to the roll call running
+static function AnswerRollCall(int Slot)
+{
+	class'CoopRole'.static.OnHere(IntParams(Ints(class'CoopRole'.default.RollToken, Slot)));
+}
+
+// The roll call's time is up at the host's next tick, in place of waiting RollCallSeconds
+static function RollCallTimeUp()
+{
+	class'CoopRole'.default.RollUntil -= class'CoopRole'.default.RollCallSeconds + 1;
+	class'CoopRole'.static.Tick();
 }
 
 // A guest's "CoopHello"(nonce, wanted slot), as the host receives it

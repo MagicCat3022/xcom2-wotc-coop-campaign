@@ -203,6 +203,7 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 		class'CoopRoster'.default.LoadingSince[Slot] = 0;
 	}
 	class'CoopDropWait'.static.SlotJoined(Slot);
+	class'CoopHeartbeat'.static.Reset(Slot);
 	if (ConnectionIdx >= 0)
 	{
 		while (default.ConnectionSlots.Length <= ConnectionIdx)
@@ -211,6 +212,14 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 		}
 		default.ConnectionSlots[ConnectionIdx] = Slot;
 	}
+}
+
+// Host: a guest slot this game still hears. A slot is not live once its connection closed, also while the roll call
+// that followed the close runs (ClosedSlots): what still comes from that slot was sent by a game the host no longer
+// counts. The engine gives a command no connection, so each handler checks the slot the command carries.
+static function bool LiveGuest(int Slot)
+{
+	return Slot > 0 && default.ConnectedSlots.Find(Slot) != INDEX_NONE && default.ClosedSlots.Find(Slot) == INDEX_NONE;
 }
 
 // Host: a connection closed; Slot is the slot of the hello whose nonce the closed entry holds as its mark
@@ -276,10 +285,17 @@ static function OnHere(array<byte> RawParams)
 
 	Token = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-	if (!IsGuest() && Token == default.RollToken && default.RollReplies.Find(Slot) == INDEX_NONE)
+	if (IsGuest() || Token != default.RollToken || default.RollReplies.Find(Slot) != INDEX_NONE)
 	{
-		default.RollReplies.AddItem(Slot);
+		return;
 	}
+	// the roll call goes out on a connection it closed too: an answer from that slot is a game this one no longer hears
+	if (default.ClosedSlots.Find(Slot) != INDEX_NONE)
+	{
+		`log("roll call" @ Token $ ": ignored player" @ Slot $ "'s answer: its connection closed",, 'CoopRole');
+		return;
+	}
+	default.RollReplies.AddItem(Slot);
 }
 
 // Host: a guest that said hello during a running roll call is there (it may have reconnected after the roll
@@ -339,7 +355,10 @@ static function bool GuestsReached(int Count)
 // loads. The roll call does not end while a guest that has not answered loads, and it ends RollCallSeconds after the
 // load at the earliest. A game that crashed or hangs in a load keeps its loading flag, so the roll call waits at most
 // RollCallLoadSeconds from the load's start; the guest then counts as silent. A guest whose own connection closed
-// (ClosedSlots) gets no wait: it cannot answer.
+// (ClosedSlots) gets no wait: it cannot answer. A guest whose game announced a movie, a load or a large apply
+// (CoopHeartbeat.Busy) cannot answer before its end either, and keeps its slot: no one waits for it, and the heartbeat
+// judges it by its phase's bound (RollCallDone). Only a restarted game that claims its slot (CoopJoin.WaitWants) waits
+// for it, up to that bound.
 // The end is set RollCallSeconds ahead (RollCall, and each wait here), and the 1 s timer reads it seconds later, long
 // before Since would fold it (12 h).
 static function Tick()
@@ -352,8 +371,20 @@ static function Tick()
 	}
 	foreach default.ConnectedSlots(Slot)
 	{
-		if (default.RollReplies.Find(Slot) != INDEX_NONE || default.ClosedSlots.Find(Slot) != INDEX_NONE
-			|| Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0)
+		if (default.RollReplies.Find(Slot) != INDEX_NONE || default.ClosedSlots.Find(Slot) != INDEX_NONE)
+		{
+			continue;
+		}
+		if (class'CoopHeartbeat'.static.Busy(Slot))
+		{
+			if (class'CoopJoin'.default.WaitWants.Find(Slot) == INDEX_NONE)
+			{
+				continue;
+			}
+			default.RollUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.RollCallSeconds;
+			return;
+		}
+		if (Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0)
 		{
 			continue;
 		}
@@ -371,17 +402,26 @@ static function Tick()
 // The roll call's time is up. Hellos that waited for it get their slots after the gone guests left.
 static function RollCallDone()
 {
-	local array<int> Gone;
+	local array<int> Gone, Closed;
 	local int Slot;
 
 	default.RollToken = 0;
+	Closed = default.ClosedSlots;
 	default.ClosedSlots.Length = 0;
 	foreach default.ConnectedSlots(Slot)
 	{
-		if (default.RollReplies.Find(Slot) == INDEX_NONE)
+		if (default.RollReplies.Find(Slot) != INDEX_NONE)
 		{
-			Gone.AddItem(Slot);
+			continue;
 		}
+		if (Closed.Find(Slot) == INDEX_NONE && class'CoopHeartbeat'.static.Busy(Slot))
+		{
+			`log("roll call: player" @ Slot @ "did not answer and stays: no word for"
+				@ class'CoopHeartbeat'.static.Silence(class'CoopHeartbeat'.default.Slots.Find(Slot))
+				$ "; the heartbeat waits for it",, 'CoopRole');
+			continue;
+		}
+		Gone.AddItem(Slot);
 	}
 	foreach Gone(Slot)
 	{

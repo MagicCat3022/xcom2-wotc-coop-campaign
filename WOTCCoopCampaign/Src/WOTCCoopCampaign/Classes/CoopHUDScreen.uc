@@ -81,6 +81,11 @@ static function Ensure()
 	HUD.InitScreen(XComPlayerController(Pres.Owner), Pres.Get2DMovie());
 	Pres.Get2DMovie().LoadScreen(HUD);
 	`log("co-op HUD loaded on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName(),, 'CoopHUD');
+	// the map this game loaded is up; the main menu is no load's end, only where a guest's trips start
+	if (XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+	{
+		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_LOADING);
+	}
 	// a guest on the Avenger or in a mission: the map it loaded is up (the host's panel stops saying "loading").
 	// Back from a mission, the summary reads the host's campaign first: the host holds its later frames until then.
 	if (class'CoopRoster'.static.GuestSide() && XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)

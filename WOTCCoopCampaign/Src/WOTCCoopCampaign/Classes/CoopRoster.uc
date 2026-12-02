@@ -475,6 +475,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		if (!GuestSide() && Slot > 0 && Slot < MAX_PLAYERS)
 		{
+			if (!class'CoopRole'.static.LiveGuest(Slot))
+			{
+				`log("player" @ Slot $ "'s" @ Command @ "ignored: its connection is not live",, 'CoopRoster');
+				return;
+			}
 			if (Command == "CoopLoading")
 			{
 				MarkLoading(Slot);
@@ -682,7 +687,9 @@ static function bool HoldMerges()
 	return true;
 }
 
-// Guest: about to load a map (bLoading) or done loading one, for the host's panel ("loading").
+// Guest: about to load a map (bLoading) or done loading one, for the host's panel ("loading"). The load's start is also
+// a heartbeat phase: the host does not take the loading game's silence for a crash (CoopHeartbeat). The map command
+// that follows travels at the engine's next tick, after the network manager sent both.
 static function GuestLoading(bool bLoading)
 {
 	local array<byte> Params;
@@ -694,6 +701,10 @@ static function GuestLoading(bool bLoading)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MySlot(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand(bLoading ? "CoopLoading" : "CoopLoaded", Params);
 	`log("told the host:" @ (bLoading ? "loading a map" : "map loaded"),, 'CoopRoster');
+	if (bLoading)
+	{
+		class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING);
+	}
 }
 
 // The guest itself lost or found the host (CoopLink), for its own toasts.

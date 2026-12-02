@@ -583,6 +583,14 @@ says so.</p>
   <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS RETURNING TO THE AVENGER, Mission successful, The host is loading the Avenger">
   <figcaption>The guest's loading screen after the mission.</figcaption>
 </figure>
+<p>After some missions the host's game plays a story movie, such as the one after the first mission. The host's game
+waits up to 20 seconds for the guests to reconnect first. While the movie plays, the guest's box says
+<span class="ui">Ann is watching a cutscene.</span>, with the host's name. The host's game goes on once the movie
+ends.</p>
+<figure>
+  <img src="img/cutscene-wait.png" width="1280" height="720" alt="The guest's Avenger with the box Ann is watching a cutscene">
+  <figcaption>The host watches the movie after the first mission.</figcaption>
+</figure>
 <div class="do">
 <p><b>What you do:</b> guests wait and click nothing. The game opens the Avenger by itself.</p>
 </div>
@@ -612,7 +620,7 @@ finishes its after-action screens, the line at the top of the screen says that y
 <p>When a guest's game drops, a toast says so, and the guest's turn starts again from its start. The moves the guest
 made before the drop are lost. The turn waits for the guest, up to 10 minutes. One box under the banner says whom
 the game waits for and when the host takes over. On the host's screen the box has the button
-<span class="ui">Take over now</span>.</p>
+<span class="ui">Take over now</span>. A guest's game that freezes counts as dropped after about 30 seconds.</p>
 <figure>
   <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: the toast that the guest dropped, and the box Waiting for the guest to reconnect with Take over now">
   <figcaption>The host waits for the guest.</figcaption>
@@ -654,7 +662,8 @@ turn.</p>
 
 <h3>The host leaves</h3>
 <p>When the host's game closes, each guest's game shows <span class="ui">THE HOST LEFT</span> and keeps reconnecting
-for 10 minutes. The screen says when the game stops trying.</p>
+for 10 minutes. A host's game that freezes counts as closed after about 30 seconds. The screen says when the game
+stops trying.</p>
 <figure>
   <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen: THE HOST LEFT, waiting for the host to load the latest save, with Stop waiting">
   <figcaption>The guest waits for the host.</figcaption>
@@ -683,6 +692,8 @@ joined it.</p>
   <img src="img/load-screen.png" width="1280" height="720" alt="The host's Load screen with the CO-OP tag on the co-op saves">
   <figcaption>The host's Load screen.</figcaption>
 </figure>
+<p>When the host loads a save from the pause menu, the guests' screen says <span class="ui">Ann is loading.</span>,
+with the host's name, until the host's game has loaded it.</p>
 <div class="do">
 <p><b>What you do:</b> the host loads a co-op save as usual. The game hosts again by itself, and guests join or
 reconnect.</p>
@@ -762,6 +773,11 @@ reconnect.</p>
     <td><span class="ui">THE HOST LEFT</span></td>
     <td>The host starts the game again and loads the latest save. Guests reconnect by themselves within 10
       minutes. <span class="ui">Stop waiting</span> shows the main menu at once.</td>
+  </tr>
+  <tr>
+    <td>A player's name and <span class="ui">is watching a cutscene.</span> or
+      <span class="ui">is loading.</span></td>
+    <td>Wait. That player's game plays a story movie or loads a map, and the session goes on after it.</td>
   </tr>
   <tr>
     <td><span class="ui">The mission map did not load</span> on the loading screen.</td>

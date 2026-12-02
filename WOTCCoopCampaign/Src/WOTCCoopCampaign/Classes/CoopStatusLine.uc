@@ -69,6 +69,7 @@ static function string Text()
 		return HostLeftLine();
 	}
 	S = class'CoopDropWait'.static.Lines();
+	Add(S, class'CoopHeartbeat'.static.Line());
 	Add(S, ProgressLine());
 	Add(S, AvengerWaitLine());
 	Add(S, class'CoopDebrief'.static.StatusLine());
