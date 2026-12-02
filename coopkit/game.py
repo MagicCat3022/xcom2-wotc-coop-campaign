@@ -245,6 +245,15 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
 PHOTOBOOTH_CAMPAIGN = re.compile(rb"\\Photobooth\\Campaign_(\d+)\\")
 
 
+def clear_saves(copy: Copy) -> None:
+    """Delete the copy's saves (SaveData\\save_*), keeping its profile. Saves pile up over runs, and the Load screen
+    reads them all: with 1,668 saves (3.7 GB) it blocked the game over 100 s and the copy crashed there (runs
+    20261202-104513-test_heartbeat_load_failed-x4gg5thi, 20261202-104730-test_heartbeat_host_load-fh88v_or).
+    A run needs only its own saves and its fixtures, which the runner installs after this."""
+    for save in (copy.game / "SaveData").glob("save_*"):
+        save.unlink()
+
+
 def drop_cut_photobooth(copy: Copy) -> None:
     """Move the copy's PhotoboothData.x2 aside when its content names fewer campaigns than its header counts (the u32
     at byte 12). A game killed while it writes the file leaves it cut, and every later start of that copy hangs after
