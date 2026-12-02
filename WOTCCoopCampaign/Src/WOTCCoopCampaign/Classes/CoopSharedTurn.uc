@@ -24,7 +24,7 @@ const PHASE_START = 4;    // host: the shared turn began; its first frames have 
 const NOBODY = -1;
 
 var config int TokenIdleSeconds;    // a holder who starts no action in this time returns the token
-var config int ShownWaitSeconds;    // the longest the host waits for a guest to show an action
+var config int ShownWaitSeconds;    // the longest the host waits for a guest to show an action, or the aliens' turn
 
 var config bool bInited;
 // host
@@ -1094,5 +1094,5 @@ static function TakeState(out array<byte> RawParams)
 defaultproperties
 {
 	TokenIdleSeconds=15
-	ShownWaitSeconds=30
+	ShownWaitSeconds=120
 }

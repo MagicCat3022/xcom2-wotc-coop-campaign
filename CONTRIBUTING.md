@@ -210,8 +210,9 @@ before that point, on the acting machine.
   grant.
 - Then the host sends `CoopShowQuery`(epoch). Each watching guest answers `CoopShown`(epoch) once
   its replay has reached the newest frame and its visualizer is idle. The token comes free when
-  every watching guest has answered, or after `ShownWaitSeconds` (30), which logs whom it stopped
-  waiting for.
+  every watching guest has answered, or after `ShownWaitSeconds` (120), which logs whom it stopped
+  waiting for. The first wait of an XCOM turn covers the guest's replay of the aliens' turn, which
+  lasts about as long as that turn did on the host.
 - Nothing reloads between watching and acting: a machine watches in `PerformingReplay` and acts in
   `TurnPhase_UnitActions`, as at a hand-over in `PerPlayer`. A grant is a hand-over that skips
   `BeginInitiativeTurn`; a release is a hand-over back. The receiver resumes at the initiative the
@@ -322,7 +323,7 @@ alien a player mind-controls) is the host's. A mind-controlled soldier is on the
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
 | `CoopTactical.TurnMode` | PerPlayer | `Shared`: one XCOM turn for all players, one action at a time (host; "Shared turns") |
 | `CoopSharedTurn.TokenIdleSeconds` | 15 | A player who holds the token and starts no action in this time gives it back |
-| `CoopSharedTurn.ShownWaitSeconds` | 30 | The longest the host waits for a guest to show an action before the next one starts |
+| `CoopSharedTurn.ShownWaitSeconds` | 120 | The longest the host waits for a guest to show an action, or the aliens' turn at the start of an XCOM turn, before the next action starts |
 | `CoopTacticalController.bGateSelection` | true | Players select only their own soldiers |
 | `CoopGuestRights.bHostDecidesCampaign` | true | Guests manage only their soldiers |
 | `CoopJoin.bGateJoinOnMods` | true | The host refuses a guest whose mod list differs |
