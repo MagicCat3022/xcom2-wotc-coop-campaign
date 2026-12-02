@@ -4,7 +4,7 @@
 // a soldier on its after-action report before it sends the campaign: a Squaddie promoted there reads "Promoted to
 // Corporal". A rookie with no kill reads no promotion. Runs with the game's templates (rank names,
 // CoopTemplateTests).
-// Break: CoopDebrief.SoldierOf drops the rule for a soldier the host promoted (its rank above the mission start's), or
+// Break: CoopDebrief.SoldierOf drops the rule for a soldier the host promoted (its rank above the strategy start's), or
 // names the current rank of a soldier that can rank up.
 class CoopTest_DebriefPromotion extends CoopScriptTest;
 
@@ -13,7 +13,7 @@ function Run()
 	local XComGameState Frame;
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_Unit Ann, Bo, Cy, Alien;
-	local int MissionStart, StrategyStart;
+	local int StrategyStart;
 
 	// Template tests run before the editor has a world (CoopTemplateTests).
 	StartInPlay(class'XComGameState_HeadquartersXCom');
@@ -29,7 +29,6 @@ function Run()
 	XComHQ.Squad.AddItem(Bo.GetReference());
 	XComHQ.Squad.AddItem(Cy.GetReference());
 	Submit(Frame);
-	MissionStart = LastFrame();
 
 	Frame = NewFrame();
 	Ann = ChangeUnit(Frame, Ann);
@@ -43,7 +42,7 @@ function Run()
 	ChangeUnit(Frame, Bo).RankUpSoldier(Frame);
 	Submit(Frame);
 
-	class'CoopDebrief'.static.ReadFrom(StrategyStart, MissionStart);
+	class'CoopDebrief'.static.ReadFrom(StrategyStart);
 	ExpectStr("the rookie's promotion", DebriefSoldier("Ann").Promotion, "Promoted to Squaddie");
 	ExpectStr("the promotion the host gave", DebriefSoldier("Bo").Promotion, "Promoted to Corporal");
 	ExpectStr("the promotion of a rookie with no kill", DebriefSoldier("Cy").Promotion, "");

@@ -28,6 +28,6 @@ function Run()
 	Heal.ProjectPointsRemaining = 4900;
 	Submit(Frame);
 
-	class'CoopDebrief'.static.ReadFrom(LastFrame(), -1);
+	class'CoopDebrief'.static.ReadFrom(LastFrame());
 	ExpectInt("the days to heal", DebriefSoldier("Ann").Days, 3);
 }

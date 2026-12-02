@@ -14,7 +14,7 @@ function Run()
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_BattleData Battle;
 	local XComGameState_Unit Ann, Bo, Cy, Vip;
-	local int MissionStart, StrategyStart;
+	local int StrategyStart;
 
 	// Template tests run before the editor has a world (CoopTemplateTests).
 	StartInPlay(class'XComGameState_HeadquartersXCom');
@@ -35,7 +35,6 @@ function Run()
 	Battle.m_strOpName = "Operation Test";
 	Battle.bLocalPlayerWon = false;
 	Submit(Frame);
-	MissionStart = LastFrame();
 
 	Frame = NewFrame();
 	ChangeUnit(Frame, Ann).SetCurrentStat(eStat_HP, 0);
@@ -49,7 +48,7 @@ function Run()
 	XComHQ.Squad.AddItem(Cy.GetReference());
 	Submit(Frame);
 
-	class'CoopDebrief'.static.ReadFrom(StrategyStart, MissionStart);
+	class'CoopDebrief'.static.ReadFrom(StrategyStart);
 	ExpectStr("the summary's soldiers", DebriefRows(), "Rk. Ann Lee 1 KIA / Rk. Bo Lee 1 CAPTURED / Rk. Cy Lee 0 ACTIVE");
 	ExpectText("the summary's mission line", class'CoopDebriefScreen'.static.MissionLine(), "Operation Test: ");
 	ExpectText("the summary's mission line", class'CoopDebriefScreen'.static.MissionLine(), "Mission failed");

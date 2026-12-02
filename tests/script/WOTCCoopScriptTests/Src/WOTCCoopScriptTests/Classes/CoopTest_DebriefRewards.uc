@@ -32,7 +32,7 @@ function Run()
 	ResHQ.RecapGlobalEffectsBad.Length = 0;
 	Submit(Frame);
 
-	class'CoopDebrief'.static.ReadFrom(StrategyStart, -1);
+	class'CoopDebrief'.static.ReadFrom(StrategyStart);
 	ExpectStr("the rewards", class'CoopDebrief'.static.JoinList(class'CoopDebrief'.default.Rewards, " | "), "Supplies +50");
 	ExpectStr("the good news", class'CoopDebrief'.static.JoinList(class'CoopDebrief'.default.GoodNews, " | "), "Contact made");
 	ExpectStr("the bad news", class'CoopDebrief'.static.JoinList(class'CoopDebrief'.default.BadNews, " | "), "Avatar Project +1");

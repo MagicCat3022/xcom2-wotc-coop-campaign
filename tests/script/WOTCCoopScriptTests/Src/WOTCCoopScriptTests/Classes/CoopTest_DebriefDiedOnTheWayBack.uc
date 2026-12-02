@@ -13,7 +13,7 @@ function Run()
 	local XComGameState Frame;
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_Unit Ann, Bo, Cy;
-	local int MissionStart, StrategyStart;
+	local int StrategyStart;
 
 	// Template tests run before the editor has a world (CoopTemplateTests).
 	StartInPlay(class'XComGameState_HeadquartersXCom');
@@ -27,7 +27,6 @@ function Run()
 	XComHQ.Squad.AddItem(Bo.GetReference());
 	XComHQ.Squad.AddItem(Cy.GetReference());
 	Submit(Frame);
-	MissionStart = LastFrame();
 
 	// bleeding out keeps 1 HP (X2StatusEffects.BleedingOutEffectAdded)
 	Frame = NewFrame();
@@ -44,6 +43,6 @@ function Run()
 	ChangeUnit(Frame, Bo).SetCurrentStat(eStat_HP, 0);
 	Submit(Frame);
 
-	class'CoopDebrief'.static.ReadFrom(StrategyStart, MissionStart);
+	class'CoopDebrief'.static.ReadFrom(StrategyStart);
 	ExpectStr("the summary's soldiers", DebriefRows(), "Rk. Ann Lee 1 KIA / Rk. Bo Lee 1 KIA / Rk. Cy Lee 1 CAPTURED");
 }

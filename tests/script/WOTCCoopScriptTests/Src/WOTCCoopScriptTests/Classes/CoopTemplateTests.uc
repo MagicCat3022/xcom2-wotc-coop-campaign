@@ -45,4 +45,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_DebriefPromotion')
 	Tests.Add(class'CoopTest_DebriefHealDays')
 	Tests.Add(class'CoopTest_DebriefRewards')
+	Tests.Add(class'CoopTest_MissionKillsHost')
 }

@@ -2,10 +2,10 @@
 //  FILE:    CoopDebriefScreen.uc
 //  PURPOSE: The mission summary on a guest's Avenger after a mission (CoopDebrief has the data): the mission's name
 //           and result, one row per soldier of the squad (name, class, missions and career kills; its player in the
-//           player's colour; the mission's kills; status with the days to heal; promotion), the rewards, and a line
-//           that says whether the host is still in its own mission summary. Close, Escape, Enter, right-click and
-//           the pad's A and B close it; the status line then carries the wait (CoopDebrief.StatusLine).
-//           Pushed on the screen stack by CoopDebrief.Tick.
+//           player's colour; the mission's kills, "-" when the host's count lacks the soldier; status with the days to
+//           heal; promotion), the rewards, and a line that says whether the host is still in its own mission summary.
+//           Close, Escape, Enter, right-click and the pad's A and B close it; the status line then carries the wait
+//           (CoopDebrief.StatusLine). Pushed on the screen stack by CoopDebrief.Tick.
 //---------------------------------------------------------------------------------------
 class CoopDebriefScreen extends UIScreen;
 
@@ -115,12 +115,18 @@ simulated function AddRow(int I, int Y)
 		$ (RowH >= 56 ? "<br/>" $ Font(Escape(Detail), 16, "9A9A9A", false) : ""));
 	AddText(name("CoopDebriefPlayer" $ I), COL_PLAYER, Y + 8, 200,
 		Font(Escape(class'CoopRoster'.static.ShortName(S.Owner)), 20, Color, true));
-	AddText(name("CoopDebriefKills" $ I), COL_KILLS, Y + 8, 120, Font(string(S.MissionKills), 22,
+	AddText(name("CoopDebriefKills" $ I), COL_KILLS, Y + 8, 120, Font(KillsText(S), 22,
 		S.MissionKills > 0 ? "FFFFFF" : "9A9A9A", true));
 	AddText(name("CoopDebriefStatus" $ I), COL_STATUS, Y + 8, 260, Font(Escape(S.Status), 20, StatusColor(S), true)
 		$ (S.Days > 0 ? Font("  " $ S.Days @ class'UIUtilities_Text'.static.GetDaysString(S.Days), 18, "BFBFBF", false) : ""));
 	AddText(name("CoopDebriefPromotion" $ I), COL_PROMOTION, Y + 8, 240,
 		Font(Escape(S.Promotion), 20, class'UIUtilities_Colors'.const.PERK_HTML_COLOR, true));
+}
+
+// The kills cell: the kills in the mission, "-" when they are not known (never the career kills)
+static function string KillsText(CoopDebrief.CoopDebriefSoldier S)
+{
+	return S.MissionKills < 0 ? "-" : string(S.MissionKills);
 }
 
 static function string StatusColor(CoopDebrief.CoopDebriefSoldier S)

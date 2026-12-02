@@ -121,9 +121,11 @@ Windows x64.
   the result (successful, failed, aborted). On the Avenger it gets a summary of the whole squad
   from the host's campaign: each soldier's player, status with the days to heal, promotion,
   kills in the mission and career kills, and the rewards. Each line reads as the host's
-  after-action report; a captured soldier that the way back killed reads KIA. Until the host's
-  post-mission screens end, the summary, and the status line once the guest closes it, say
-  that the guest waits for the host.
+  after-action report; a captured soldier that the way back killed reads KIA. The kills in the
+  mission are the host's count, sent with the result at the mission's end (the campaign after
+  the return holds nothing of the mission's start); a soldier missing from that count shows a
+  dash. Until the host's post-mission screens end, the summary, and the status line once the
+  guest closes it, say that the guest waits for the host.
 - **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
   the host's mission summary.

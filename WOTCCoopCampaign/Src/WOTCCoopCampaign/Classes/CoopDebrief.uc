@@ -1,17 +1,22 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopDebrief.uc
-//  PURPOSE: The mission summary a guest gets after a mission. The host's game runs the after-action screens alone
-//           (CoopMissionReport), and the host's campaign, which the guest gets on its way back, holds everything they
-//           show: the whole squad with each soldier's player, kills, promotion, wounds with the days to heal, deaths
-//           and captures, and the mission's result and rewards. The guest reads them once its Avenger is up and
-//           before the host's later frames merge (CoopHUDScreen.Ensure, before CoopRoster.GuestLoading), and shows
-//           them (CoopDebriefScreen) once the Avenger's base view is on top of the screen stack (Tick): a screen
-//           pushed under that view would stay hidden. Each soldier's line reads as the after-action report's
-//           (UIAfterAction_ListItem.UpdateData) at the same moment of the campaign:
+//  PURPOSE: The mission summary a guest gets after a mission. The host's game runs the after-action screens alone,
+//           and the host's campaign, which the guest gets on its way back, holds what they show: the whole squad
+//           with each soldier's player, career kills, promotion, wounds with the days to heal, deaths and captures,
+//           and the mission's result and rewards. The kills in the mission come from the host's report instead
+//           (CoopMissionReport). The guest reads them once its Avenger is up and before the host's later frames
+//           merge (CoopHUDScreen.Ensure, before CoopRoster.GuestLoading), and shows them (CoopDebriefScreen) once
+//           the Avenger's base view is on top of the screen stack (Tick): a screen pushed under that view would stay
+//           hidden. Each soldier's line reads as the after-action report's (UIAfterAction_ListItem.UpdateData) at the
+//           same moment of the campaign:
 //             - the squad is XComHQ's at the strategy start the return made: the host's Continue on the after-action
 //               report takes the dead and the captured out of the squad, and the way back takes out the soldiers a
 //               mission provides;
-//             - the promotion follows CleanupTacticalMission, which gives the mission's XP and clears bRankedUp;
+//             - the promotion follows CleanupTacticalMission, which gives the mission's XP and clears bRankedUp; a
+//               soldier's rank at the strategy start is its rank before the mission (ranks change only on the Avenger);
+//             - the kills in the mission are the host's count, sent with the result (CoopMissionReport): the history
+//               after the return holds nothing of the mission's start. A soldier the count lacks shows none, never
+//               its career kills;
 //             - the days to heal count from the history's game time, the strategy layer's clock on the Avenger;
 //             - a captured soldier the way back killed (XComGameStateContext_StrategyGameRule
 //               .SquadTacticalToStrategyTransfer: a template that dies when captured, or one still bleeding out) reads
@@ -34,7 +39,7 @@ struct CoopDebriefSoldier
 	var string Promotion;   // "Promoted to Corporal", "New ability to choose"; "" = none
 	var int Kills;          // career kills, as the after-action report counts them
 	var int Missions;
-	var int MissionKills;   // kills in this mission, every part of it
+	var int MissionKills;   // kills in this mission, every part of it, as the host counted them; -1 = not known
 };
 
 var config bool bPending;   // guest: back from a mission; the summary is read once the Avenger is up
@@ -81,23 +86,19 @@ static function Tick()
 // The summary, from this machine's history: the last mission, back on the Avenger at the history's strategy start
 static function Read()
 {
-	local int StrategyStart, MissionStart;
-
-	StrategyStart = `XCOMHISTORY.FindStartStateIndex();
-	MissionStart = MissionStartIndex(StrategyStart);
-	`log("debrief: the mission from frame" @ MissionStart @ "to the strategy start at frame" @ StrategyStart,, 'CoopDebrief');
-	ReadFrom(StrategyStart, MissionStart);
+	ReadFrom(`XCOMHISTORY.FindStartStateIndex());
 }
 
-// The summary of the mission that started at the history index MissionStart (-1 = not in the history), back on the
-// Avenger at the history index StrategyStart
-static function ReadFrom(int StrategyStart, int MissionStart)
+// The summary of the last mission, back on the Avenger at the history index StrategyStart
+static function ReadFrom(int StrategyStart)
 {
 	local XComGameStateHistory History;
 	local XComGameState_HeadquartersXCom XComHQ;
 	local XComGameState_BattleData BattleData;
 	local XComGameState_Unit Unit;
 	local StateObjectReference Ref;
+	local CoopDebriefSoldier S;
+	local string Unknown;
 
 	History = `XCOMHISTORY;
 	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
@@ -111,42 +112,26 @@ static function ReadFrom(int StrategyStart, int MissionStart)
 		Unit = XComGameState_Unit(History.GetGameStateForObjectID(Ref.ObjectID));
 		if (Unit != none && !Unit.bMissionProvided)
 		{
-			default.Soldiers.AddItem(SoldierOf(Unit, MissionStart));
+			S = SoldierOf(Unit, StrategyStart, BattleData.ObjectID);
+			default.Soldiers.AddItem(S);
+			if (S.MissionKills < 0)
+			{
+				Unknown $= (Unknown == "" ? "" : " ") $ S.UnitID;
+			}
 		}
+	}
+	if (Unknown != "")
+	{
+		`log("debrief: no kills in the mission for units" @ Unknown $ ": the host's report is of mission"
+			@ class'CoopMissionReport'.default.Mission $ ", this one is" @ BattleData.ObjectID,, 'CoopDebrief');
 	}
 	ReadRecap(StrategyStart);
 	LogSummary();
 }
 
-// The history index of the mission's first start state: the first tactical start after the strategy start before
-// Before. A mission that continues on another map (BattleData.DirectTransferInfo) has a tactical start per map and no
-// strategy start between them. -1 = none. The history's context iterators stop at the newest start state
-// (XComGameStateHistory.IterateContextsByClassType), so this walks the frames.
-static function int MissionStartIndex(int Before)
-{
-	local XComGameStateHistory History;
-	local XComGameState Frame;
-	local int Index, Found;
-
-	History = `XCOMHISTORY;
-	Found = -1;
-	for (Index = Before - 1; Index >= 0; --Index)
-	{
-		Frame = History.GetGameStateFromHistory(Index);
-		if (Frame == none || !Frame.GetContext().IsStartState())
-		{
-			continue;
-		}
-		if (XComGameStateContext_TacticalGameRule(Frame.GetContext()) == none)
-		{
-			break;
-		}
-		Found = Index;
-	}
-	return Found;
-}
-
-static function CoopDebriefSoldier SoldierOf(XComGameState_Unit Unit, int MissionStart)
+// A soldier's line. Mission: the mission's BattleData (its ObjectID names the host's report). The soldier at the
+// strategy start has its rank from before the mission.
+static function CoopDebriefSoldier SoldierOf(XComGameState_Unit Unit, int StrategyStart, int Mission)
 {
 	local CoopDebriefSoldier S;
 	local XComGameState_Unit Before;
@@ -158,11 +143,8 @@ static function CoopDebriefSoldier SoldierOf(XComGameState_Unit Unit, int Missio
 	S.Owner = class'CoopOwnership'.static.OwnerOf(Unit);
 	S.Kills = Unit.GetNumKills();
 	S.Missions = Unit.GetNumMissions();
-	if (MissionStart >= 0)
-	{
-		Before = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Unit.ObjectID, eReturnType_Reference, MissionStart));
-	}
-	S.MissionKills = S.Kills - (Before == none ? 0 : Before.GetNumKills());
+	S.MissionKills = class'CoopMissionReport'.static.MissionKillsFor(Unit.ObjectID, Mission);
+	Before = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Unit.ObjectID, eReturnType_Reference, StrategyStart));
 	if (!Unit.IsAlive())
 	{
 		S.Status = class'UIAfterAction_ListItem'.default.m_strKIA;
