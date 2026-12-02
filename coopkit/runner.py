@@ -455,6 +455,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
         strangers = [_Stranger(copies[tag], held.port, opened, closed, outdir / f"Stranger-{n}.log")
                      for n, (tag, opened, closed) in enumerate(scenario.strangers, 1)]
         try:
+            for c in copies.values():
+                game.clear_saves(c)
             for tag, fixture in scenario.fixtures.items():
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
