@@ -3,7 +3,7 @@
 //  PURPOSE: The network of a script test that checks what the mod sends (CoopScriptTest.TestNet): it keeps each
 //           remote command instead of sending it, and counts merge states instead of sending them. A guest's test
 //           sets bClientConnection for a connection to the host. A connection attempt (CreateClient) succeeds and
-//           goes nowhere.
+//           goes nowhere, and Disconnect closes the client connection for every close delegate.
 //---------------------------------------------------------------------------------------
 class CoopTestNet extends XComGameStateNetworkManager;
 
@@ -21,6 +21,23 @@ var bool bClientConnection;
 function bool CreateClient(URL InURL, out String Error)
 {
 	return true;
+}
+
+// The engine closes the client connection inside Disconnect and runs every close delegate before it returns (run
+// 20261202-091049-test_cancelled_join_keeps_no_slot, B's log at the Cancel click)
+function Disconnect()
+{
+	local delegate<OnNotifyConnectionClosed> Closed;
+
+	bClientConnection = false;
+	foreach NotifyConnectionClosedDelegates(Closed)
+	{
+		Closed(0);
+	}
+}
+
+function ResetConnectionData()
+{
 }
 
 function bool HasClientConnection()
