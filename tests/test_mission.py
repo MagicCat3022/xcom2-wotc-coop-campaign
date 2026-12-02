@@ -413,14 +413,16 @@ def test_missionend(play):
     # mission end; it closes the connection for the return, reopens it on the Avenger and sends the campaign;
     # the guest leaves the mission map for the main menu, reconnects and enters the Avenger with it. After the
     # loot screen the host plays the first mission's 98 s movie (CIN_TP_WelcomeResistance), which blocks its
-    # game. The movie waits for the mission's guest to reconnect (CoopNarrativeMgr), and the host tells it about the
-    # movie before it starts: the guest's status line names it, and neither game takes the other's silence for a
+    # game. The guest's game freezes for 22 s once the host is back on the Avenger, so it reconnects after the
+    # movie would start (8 s after the host's return in run 20261129-162821-test_missionend-u1ad2iit, 20 s in run
+    # 20261201-235757-test_missionend-vo4_o6ww): the movie waits for it (CoopNarrativeMgr). The host tells it about
+    # the movie before it starts: the guest's status line names it, and neither game takes the other's silence for a
     # freeze (CoopHeartbeat). The scenario keeps its cutscenes for that movie.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-    }, timeout=1200, cutscenes=True))
+    }, freezes=[("B", "A", "host: back on the Avenger; the server reopens in", 22)], timeout=1200, cutscenes=True))
     # the engine logs the movie's played and full length; a skipped movie would leave the timeout check untested
     played = [float(s) for s in re.findall(r"Movie Finished Event: CIN_TP_WelcomeResistance, ([\d.]+),",
                                            result.logs["A"])]
