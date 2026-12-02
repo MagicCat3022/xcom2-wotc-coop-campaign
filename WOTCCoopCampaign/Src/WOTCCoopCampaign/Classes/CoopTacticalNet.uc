@@ -843,9 +843,8 @@ static function EnterAvengerAsGuest()
 	class'CoopSession'.default.bEnterAsMirror = true;
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_LOADING, "loading the Avenger");
 	class'CoopRoster'.static.GuestLoading(true);
-	// the way back from a mission: the mission summary opens on the Avenger (CoopDebrief)
-	class'CoopDebrief'.default.bPending = class'CoopMissionLoading'.default.bActive && class'CoopMissionLoading'.default.bReturn;
-	class'CoopDebrief'.default.bToShow = false;
+	// the way back from a mission, or a reload with the summary unread: the mission summary opens on the Avenger (CoopDebrief)
+	class'CoopDebrief'.static.Arm(class'CoopMissionLoading'.default.bActive && class'CoopMissionLoading'.default.bReturn);
 	class'CoopMissionLoading'.static.End((class'CoopMissionLoading'.default.bReturn || class'CoopMissionLoading'.default.bJoin)
 		? "the game's loading screen takes over" : "the host sent the campaign instead");
 	`log("entering the Avenger with the host's campaign",, 'CoopHandoff');

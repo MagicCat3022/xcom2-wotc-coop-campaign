@@ -15,6 +15,15 @@ class CoopActivity extends Object config(CoopCampaign);
 const RESEND_SECONDS = 10;
 const MAX_PLAYERS = 4;
 
+// What a guest's soldier request changes (CoopEditGate, CoopSession.REQUEST_SOLDIER): the request carries a code, and the
+// texts of the holder and of the toasts name it (SoldierWork).
+const WORK_GEAR = 0;
+const WORK_LOADOUT = 1;
+const WORK_ABILITIES = 2;
+const WORK_UPGRADES = 3;
+const WORK_PCS = 4;
+const WORK_APPEARANCE = 5;
+
 var config bool bInited;
 var config string LocalShown;          // our activity as last sent
 var config bool bLocalEditing;         // our edit screen state as last sent
@@ -96,6 +105,37 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIFacilityGrid') || Screen.IsA('UIAvengerHUD'))
 	                                                 return "Looking around the Avenger";
 	return "";
+}
+
+static function int WorkCode(UIScreen Screen)
+{
+	if (Screen.IsA('UIArmory_Loadout'))              return WORK_LOADOUT;
+	if (Screen.IsA('UIArmory_Promotion') || Screen.IsA('UIArmory_PromotionHero') || Screen.IsA('UIArmory_PromotionPsiOp'))
+	                                                 return WORK_ABILITIES;
+	if (Screen.IsA('UIArmory_WeaponUpgrade'))        return WORK_UPGRADES;
+	if (Screen.IsA('UIArmory_Implants') || Screen.IsA('UIInventory_Implants'))
+	                                                 return WORK_PCS;
+	if (Screen.IsA('UICustomize'))                   return WORK_APPEARANCE;
+	return WORK_GEAR;
+}
+
+// "Sgt. Hicks's loadout": the soldier and what Code changes of it.
+static function string SoldierWork(int SoldierID, int Code)
+{
+	local XComGameState_Unit Unit;
+	local string S;
+
+	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(SoldierID));
+	S = (Unit != none ? Unit.GetName(eNameType_RankLast) : "a soldier") $ "'s";
+	switch (Code)
+	{
+	case WORK_LOADOUT:    return S @ "loadout";
+	case WORK_ABILITIES:  return S @ "abilities";
+	case WORK_UPGRADES:   return S @ "weapon upgrades";
+	case WORK_PCS:        return S @ "PCS";
+	case WORK_APPEARANCE: return S @ "appearance";
+	}
+	return S @ "gear";
 }
 
 static function string LocalText()

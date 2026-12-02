@@ -17,7 +17,7 @@ function Run()
 	XComHQ.MissionRef.ObjectID = 7;
 	Submit(Frame);
 	ExpectStr("the wait while the host has its mission", class'CoopDebrief'.static.HostWait(),
-		"Waiting for Ann to finish the mission summary.");
+		"Waiting for Ann to finish reviewing the mission.");
 
 	SetMission(XComHQ, 0);
 	ExpectStr("the wait once the host's mission is cleared", class'CoopDebrief'.static.HostWait(), "");

@@ -86,6 +86,7 @@ static function int TakeHostKind()
 static function HostQuit()
 {
 	default.EndedBy = class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	class'CoopDebrief'.static.Forget();
 	`log("the host quit the game: no reconnect",, 'CoopLeaving');
 }
 

@@ -8,7 +8,12 @@ itself), so no other run may play meanwhile.
 
 Leases go first come, first served: a waiting lease keeps a ticket in <workspace>\\locks\\queue and takes a pair
 only when no older ticket that could use that pair waits, and only when the machine has the commit memory for its
-copies. While <workspace>\\locks\\HOLD exists, no lease starts; the leases already running go on. A hold whose
+copies. Two exceptions fill a pair that would stand idle. While an older lease of 3-4 copies waits for a leased
+pair, a one-pair lease may take the free pair before it, up to BACKFILL_SECONDS after that older lease queued;
+after that, the older lease blocks every younger one until both pairs are free. While both pairs are free but the
+older lease waits for memory, a one-pair lease that fits may start: no run ends to give it the memory, so blocking
+would only stall the lab until the user's own programs free some. While <workspace>\\locks\\HOLD exists, no
+lease starts; the leases already running go on. A hold whose
 reason starts with "legacy:" stops only clients without the memory check (coopkit before 975d532).
 
   uv run python -m coopkit.lab status            # leased pairs and their runs, waiting tickets, the hold
@@ -125,14 +130,34 @@ class Lease:
     port: int
 
 
-def kill_copies(copies) -> None:
-    """Kill every game process running from these copies (a runner that died can leave them behind)."""
+def kill_copies(copies) -> int:
+    """Kill every game process running from these copies (a runner that died can leave them behind). Returns how
+    many it killed."""
     roots = [str(c.install).lower() + os.sep for c in copies]
+    killed = 0
     for p in psutil.process_iter(["name", "exe"]):
         exe = (p.info["exe"] or "").lower()
         if p.info["name"] and p.info["name"].lower() == "xcom2.exe" and any(exe.startswith(r) for r in roots):
             p.kill()
             p.wait(10)
+            killed += 1
+    return killed
+
+
+def _kill_orphans() -> int:
+    """Kill the game copies of every pair no process holds: a runner killed mid-run leaves its copies running, and
+    their commit keeps every lease waiting for memory (run 20261202-093059-test_threeplayers, cancelled: its copy C
+    held 4.8 GB until 10:30). Returns how many it killed."""
+    killed = 0
+    for i, dirs in enumerate(PAIRS):
+        lk = lock(f"pair-{i}")
+        if not lk.try_acquire():
+            continue
+        try:
+            killed += kill_copies([Copy("", workspace() / d / "XCom2-WarOfTheChosen", 0) for d in dirs])
+        finally:
+            lk.release()
+    return killed
 
 
 POLL_SECONDS = 2
@@ -144,6 +169,9 @@ MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "4"))
 # commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
 # other programs on the machine, not only itself
 SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "8"))
+# how long a lease that needs both pairs lets younger one-pair leases take a free pair before it; the bound keeps
+# a stream of one-pair runs from holding it back forever
+BACKFILL_SECONDS = 600
 LEGACY_HOLD = "legacy:"
 
 
@@ -179,8 +207,10 @@ def _memory_wait(ticket: "Ticket", pairs: list[int]) -> str:
                 with suppress(psutil.Error):
                     charged += p.memory_info().private
         starting += max(0.0, min(holder.count, 2) * COPY_COMMIT_GB - charged / 2**30)
-    free = _free_commit_gb() - starting
     need = ticket.count * COPY_COMMIT_GB + SPARE_COMMIT_GB
+    free = _free_commit_gb() - starting
+    if free < need and _kill_orphans():
+        free = _free_commit_gb() - starting
     if free >= need:
         return ""
     return (f"waiting for memory: {free:.0f} GB of commit free (another lease's loading copies counted), "
@@ -272,7 +302,20 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
     hold = hold_text()
     if hold is not None and not hold.startswith(LEGACY_HOLD):
         return [], [], f"waiting: the lab is on hold: {hold}"
-    older = [t for t in waiting() if t.id < ticket.id]
+    # A ticket of 3-4 copies needs both pairs. While a pair is leased it cannot start, so a one-pair ticket may take
+    # the free pair before it; with both pairs free it starts now and keeps its turn, unless the machine lacks the
+    # memory for it. A whole-lab ticket of 1-2 copies reads as a one-pair one and keeps blocking, since older
+    # clients read the ticket files and refuse a field they do not know.
+    leased = any(t is not None and t.alive() for t in (_read(_locks() / f"pair-{i}.json") for i in range(len(PAIRS))))
+
+    def passable(t: Ticket) -> bool:
+        if len(options[0]) != 1 or t.count <= 2:
+            return False
+        if leased:
+            return time.time() - int(t.id.split("-")[0]) / 1e9 < BACKFILL_SECONDS
+        return _memory_wait(t, [0, 1]) != ""
+
+    older = [t for t in waiting() if t.id < ticket.id and not passable(t)]
     why = []
     for pairs in options:
         behind = [(i, t) for i in pairs for t in older if i in t.pairs]

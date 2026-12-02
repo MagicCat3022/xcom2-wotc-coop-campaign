@@ -222,6 +222,7 @@ simulated function OnCloseClicked(UIButton Button)
 simulated function CloseSummary()
 {
 	`log("debrief: closed by the player",, 'CoopDebrief');
+	class'CoopDebrief'.static.Closed();
 	CloseScreen();
 }
 

@@ -84,9 +84,13 @@ In Squad Select the host decides which player gets each squad slot:
 
 <img src="docs/media/squad-select.png" width="340" alt="Squad Select with the Slot 1 and Player: HOST Ann buttons, and the line 1 Ann, 2 Ann, 3 Bob, 4 Bob">
 
-The soldier list tags each soldier with its player. Friends watch the squad as the host picks it:
+The soldier list tags each soldier with its player. Friends watch the squad as the host picks it,
+and change the loadouts of their own soldiers in it with the **Change** buttons:
 
-<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel Ann is picking the squad, listing the mission and four soldiers with their players, and the player list showing Ann picking the squad">
+<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel Ann is picking the squad, listing the mission and four soldiers with their players and the buttons Change Rk. Mabaso's loadout and Change Sq. Barta's loadout, and the player list showing Ann picking the squad">
+
+The host's Squad Select waits while a friend changes a loadout, and shows the change when the
+friend closes the screen. **Take control back** on the host's dialog closes the friend's screen.
 
 ## Missions
 
@@ -113,7 +117,7 @@ On the way back, each friend's screen shows how the mission went. Back on the Av
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
 promotions, deaths and captures, and the rewards:
 
-<img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY panel: Operation Blessed Saga: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 5 Days with Promoted to Squaddie, and KIA. Below them the reward 162 Supplies, the line Waiting for Ann to finish the mission summary, and Close">
+<img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY panel: Operation Silent Blade: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 4 Days with Promoted to Squaddie, and KIA. Below them the reward 132 Supplies, the line Waiting for Ann to finish reviewing the mission, and Close">
 
 ## Experimental: shared turns
 
@@ -150,7 +154,12 @@ Known limits:
 ## On the Avenger
 
 The host has control of the Avenger: research, building, the Geoscape and launching missions.
-Friends look around freely and manage their own soldiers without asking.
+Friends look around freely, and a soldier's overview needs no control. A friend who opens a screen that changes one of
+their own soldiers, such as the loadout, gets control at once. When the player with control scans the Geoscape or has a
+screen open that changes the campaign, that player answers first, and the question names the soldier. The scan waits
+while the question is open and goes on if that player keeps control. While that player answers one friend, another
+friend's request gets no question: the friend is told to ask again in a moment. A scan stops when control moves on, and
+a toast tells both players why.
 
 **Players** shows who is in the game, what each player is doing, and who has control. To build
 or research yourself, click **Ask for control**:

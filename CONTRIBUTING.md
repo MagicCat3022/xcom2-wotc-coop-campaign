@@ -19,16 +19,37 @@ Windows x64.
 - **Control of the Avenger** (`CoopSession` baton, `CoopEditGate`, `CoopGuestRights`,
   `CoopBatonPrompt`): the host has it from the start. A guest that asks (button, or by
   opening an edit screen) gets it when the holder answers Yes; the host can always take
-  it back. Guests edit their own soldiers without asking. With control a guest may do
-  everything the host can except launch missions. A Geoscape action of a guest without
+  it back. A guest's screen of one of its own soldiers (Armory screens, customization, PCS)
+  makes a soldier request (`CoopSession.REQUEST_SOLDIER`): the holder hands control over at
+  once, unless it scans, has an edit screen open, launches, flies the Avenger or has a
+  prompt up (`CoopSession.HolderBusy`). Then the holder's prompt names the soldier and the
+  change, and the scan the hand-over stops. The scan pauses under the prompt, as under every
+  dialog over the Geoscape (`XComStrategyMap.OnLoseFocus`). Keep control starts it again
+  (`CoopGeoWatch.ResumeScan`). With control a guest may do everything the
+  host can except launch missions. A Geoscape action of a guest without
   control (a flight, a scan, Make Contact, or a Launch when `bHostDecidesCampaign` is off)
   asks first and runs once the guest has control. The Barracks, the memorial and a
-  soldier's overview are open to everyone. With 3 or 4 players a guest asks the guest that
-  has control, which gets the same prompt; a second request while that prompt is open gets
-  "<holder> is answering <asker>'s request. Ask again in a moment."
+  soldier's overview are open to everyone. A guest's soldier screen of another player's
+  soldier closes, also after its next or previous soldier button. With 3 or 4 players a
+  guest asks the guest that has control, which gets the same prompt; a second request
+  while that prompt is open gets "<holder> is answering <asker>'s request. Ask again in a
+  moment."
+- **Why control moved:** a scan that stops because control leaves gives both players a
+  toast with the cause, for example "Your scan stopped: Bob has control for Sgt. Hicks's
+  loadout" (`CoopGeoWatch.ScanStopped`). When the host's take waits for a guest's edit
+  screen, the guest's toast says so, and the host's wait dialog says what the guest does.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
   (`CoopGeoWatch`) and see the squad the host is picking, with the mission name
   (`CoopSquadView`).
+- **Loadouts in the squad** (`CoopSquadLend`): the guests' squad panel has a button for
+  each of their own soldiers in the squad, which opens that soldier's loadout. The host's
+  Squad Select lends control for it at once and waits under a dialog that names the change,
+  with **Take control back**. The host asks for control back as soon as the guest has it;
+  the guest's screen holds it until it closes, and Squad Select then draws the squad again
+  from the history. **Take control back** closes the guest's screens. Another guest's
+  request during the lend gets "busy" and names the host, whose request for control comes
+  first; the host does not pass it on. A guest that gets control while the host picks the
+  squad keeps its Geoscape clock paused (`CoopGeoWatch.SquadPicked`).
 - **One editor at a time:** a machine without the baton cannot create game state objects
   (`CoopStrategyRuleset`), otherwise two machines would hand out the same ObjectID.
 - **Out-of-sync copies heal** (`CoopResync`): a guest whose campaign fingerprint differs

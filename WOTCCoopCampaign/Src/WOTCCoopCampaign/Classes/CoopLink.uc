@@ -383,6 +383,10 @@ static function HostSendMissionOnce()
 
 static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 {
+	if (Host != default.GuestHost || Port != default.GuestPort || bSteam != default.bGuestSteam)
+	{
+		class'CoopDebrief'.static.Forget();    // another host's campaign: no summary of the last one
+	}
 	default.GuestHost = Host;
 	default.GuestPort = Port;
 	default.bGuestSteam = bSteam;
@@ -412,6 +416,7 @@ static function GuestStop(string Why)
 	default.bForcePending = false;
 	default.JoinedAt = 0;
 	default.GuestHost = "";    // first: the connection's close below starts no reconnect (GuestLostHost)
+	class'CoopDebrief'.static.Forget();
 	class'CoopMissionLoading'.static.End(Why);
 	if (`XCOMNETMANAGER.HasClientConnection())
 	{
@@ -621,6 +626,18 @@ static function GuestStopTrying()
 	default.bJoinRetry = false;
 }
 
+// The host did not come back within ReconnectSeconds: this guest's session with it is over, and so is the mission
+// summary it had not closed (CoopDebrief.Forget).
+static function GuestGaveUp()
+{
+	default.bReconnecting = false;
+	class'CoopDebrief'.static.Forget();
+	class'CoopMissionLoading'.static.End("gave up reconnecting");
+	`log("guest: gave up reconnecting to" @ default.GuestHost,, 'CoopLink');
+	class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
+		$ ". Join again when the host is back.");
+}
+
 // ---------------------------------------------------------------- timer (CoopLinkTimer, every second)
 
 static function Tick()
@@ -732,11 +749,7 @@ static function Tick()
 	{
 		if (ReconnectLeft() < 0)
 		{
-			default.bReconnecting = false;
-			class'CoopMissionLoading'.static.End("gave up reconnecting");
-			`log("guest: gave up reconnecting to" @ default.GuestHost,, 'CoopLink');
-			class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
-				$ ". Join again when the host is back.");
+			GuestGaveUp();
 		}
 		else if (int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
 		{
