@@ -263,7 +263,7 @@ def test_clips_mission(play):
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
         film("B", "launch-guest", 60, fps=4, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
-        "2.5|@presskey H", f"0.5|@inputaccept {CHAT}", "4|@groups"]
+        "2.5|@presskey H", f"0.5|@chatsend {CHAT}", "4|@groups"]
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1500,
                            **PLAYER_VIEW))
     result.check({"A": ["ping from player 1 (Ping: Bob)", f"chat Player 2: {CHAT}", "Take over now pressed"]},
@@ -279,7 +279,7 @@ def test_clips_mission(play):
                          # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping
                          # would show it longer than its six seconds
                          Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
-                         # the banner, the soldiers and the chat line at the bottom right
+                         # the banner, the soldiers and the chat window at the left
                          crop=(360, 80, 920, 517)),
                      Gif("drop-takeover", (
                          Cut("mission-host", ("toast: Bob dropped", -0.5), ("Take over now pressed", 0.4)),

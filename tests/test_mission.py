@@ -68,6 +68,8 @@ PING_CUES = r"ping CoopPing1_\d+ marker=GoHere_Destination at .* sound=TacticalU
 PING_ARROW_REMOVED = r"ping CoopPing1_\d+ on screen: arrow removed"
 # the soldier panel of a shot in the copy's own turn, with the soldier it selected
 OWN_SOLDIER = r"shot: drawn SoldierInfo on UITacticalHUD: (?!\(no soldier\))\S"
+# the chat window in a shot: the game's own on a guest in a mission, ours on the host and on the Avenger
+CHAT_WINDOW_SHOWN = r"shot: shown (UIMultiplayerChatManager|CoopChatWindow) in the modal movie"
 # what a copy's shot shows while it watches the other player's turn: that turn's banner, the mission's Chat button and
 # the objectives, and none of the soldier panel, its weapon and its perks (CoopWatchHUD)
 WATCH_HUD = [r"shot: drawn CoopMissionChat on UITacticalHUD: Chat", r"shot: drawn Objectives on UITacticalHUD: \d+ lines"]
@@ -200,7 +202,7 @@ def test_mission(play):
            "1|@clicksoldier owner:0",
            "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat offscreen:alien",
            "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@clickui CoopMissionChat",
-           f"1|@inputaccept {CHAT}", "2.5|@shot",
+           f"1|@chatsend {CHAT}", "2.5|@shot",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
     result.check({

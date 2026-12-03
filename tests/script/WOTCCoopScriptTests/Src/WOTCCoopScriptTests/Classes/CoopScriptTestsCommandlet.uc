@@ -269,4 +269,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_WatchClockFreshness')
 	Tests.Add(class'CoopTest_SinceUnsetIsNever')
 	Tests.Add(class'CoopTest_ClockMidnightIsNotNever')
+	Tests.Add(class'CoopTest_ChatLineNames')
+	Tests.Add(class'CoopTest_ChatOneWindow')
+	Tests.Add(class'CoopTest_ChatRelay')
+	Tests.Add(class'CoopTest_FlagTagPollNewFlag')
+	Tests.Add(class'CoopTest_FlagTagOwnerToShow')
 }

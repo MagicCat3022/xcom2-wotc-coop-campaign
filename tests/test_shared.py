@@ -531,14 +531,19 @@ def test_shared_kept_concealment(play):
 
 
 def domination_problems(a: str, b: str) -> list[str]:
-    """The trooper that Bob's soldier dominated went to player 1 on Bob's machine, and Ann's machine has it as an XCom
-    unit of player 1 (her @unitsnow)."""
+    """The trooper that Bob's soldier dominated went to player 1 on Bob's machine, Ann's machine has it as an XCom
+    unit of player 1 (her @unitsnow), and its flag shows Bob's tag, P2, on both machines (the flag check of
+    UIScreenListener_CoopUnitFlag, up to a second after the trooper changed sides; the @shot at the end shows it)."""
     given = re.search(r"unit (\d+) AdvTrooperM1 goes to player 1 with an ability of unit \d+", b)
     if not given:
         return ["B: no unit went to player 1 with the domination"]
-    if re.search(rf"unitnow unit={given.group(1)} owner=1 ", a[a.rfind("unitsnow begin"):]):
-        return []
-    return [f"A: unit {given.group(1)} is not an XCom unit of player 1 in its last @unitsnow"]
+    found = []
+    if not re.search(rf"unitnow unit={given.group(1)} owner=1 ", a[a.rfind("unitsnow begin"):]):
+        found.append(f"A: unit {given.group(1)} is not an XCom unit of player 1 in its last @unitsnow")
+    for tag, text in (("A", a), ("B", b)):
+        if not re.search(rf"CoopFlags: flag unit={given.group(1)} owner=1 label=P2", text):
+            found.append(f"{tag}: the flag of the dominated unit {given.group(1)} never got Bob's tag")
+    return found
 
 
 def test_shared_hack(play):
@@ -552,7 +557,8 @@ def test_shared_hack(play):
     # Then Ann drops a trooper, and Bob takes the token and dominates it with a soldier (the ability is granted at the
     # step): the trooper becomes an XCom unit, and the AbilityActivated listener gives it to Bob's slot on his machine
     # (CoopOwnership.InheritOwners). Both copies hold the same units after the domination, and Ann's has the trooper as
-    # Bob's.
+    # Bob's. Each copy shows the trooper's flag with Bob's tag (P2) in its last @shot: the flag check of the unit flag
+    # listener, which has no other test of a flag that changes sides.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6[:2] + equip + SQUAD6[2:] + LAUNCH
@@ -560,14 +566,14 @@ def test_shared_hack(play):
            "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
            "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@unitsnow", "1|@histinfo"],
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@unitsnow", "2|@shot", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
            "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
            "2|@hackscreen", "3|@hackscreen", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
            "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken",
            "1|@useability owner:1 Domination newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any", "1|@sendfp",
-           "1|@histinfo"],
+           "2|@shot", "1|@histinfo"],
     }, timeout=1500))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     started, returned = b.find("hackscreen: starting the hack"), b.find("token returned (acted), grant")
