@@ -6,6 +6,7 @@ broken version chain, harness wait timeout), and equal campaign fingerprints at 
 "@sendfp" / "@waitfp": the waiting copy goes on once its campaign fingerprint equals the sender's.
 """
 import re
+from pathlib import Path
 
 import pytest
 
@@ -791,6 +792,43 @@ SCAN_HOST = ["2|@newcampaign", "1|@waitstrategy", "15|@screens", "1|@closescreen
              "1|@closescreen UIAlert", "2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud",
              "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
 
+# A game event (a new mission site, say) can open an alert on the host's Geoscape while the guest's second request is on
+# its way: the alert stops the scan, the host is no longer busy, hands the request over without a prompt, and the host's
+# @waitprompt times out (run 20261202-232458: the alert came 1 s after the signal and the request 1.6 s after it). The
+# date of such an event depends on the campaign, so the run is played again, on a new campaign, to check the prompt:
+# at most SCAN_ATTEMPTS runs, and only after a stop whose log shows that alert.
+SCAN_ATTEMPTS = 3
+
+
+def alert_stopped_scan(log: str) -> bool:
+    """A's log shows an alert over the Geoscape between its signal and the request it handed over without a prompt
+    (no prompt for that request came first)."""
+    signal = log.find("CoopHarness: signal sent")
+    if signal < 0:
+        return False
+    handed = log.find("nothing here needs control", signal)
+    prompt = log.find("baton prompt: player 1 asks", signal)
+    return handed >= 0 and (prompt < 0 or prompt > handed) and "player panel: hidden over UIAlert" in log[signal:handed]
+
+
+def stopped_log(stopped: RunStopped) -> str:
+    """The log of the copy a stopped run names in its message ("log: PATH"), empty when there is none."""
+    found = re.search(r"log: (.+)$", str(stopped), re.M)
+    path = Path(found.group(1).strip()) if found else None
+    return path.read_text(encoding="utf-8", errors="replace") if path and path.is_file() else ""
+
+
+def play_scan(play, scenario: Scenario):
+    """play(scenario), again after a stop that an alert on the host's scan caused (alert_stopped_scan on the stopped
+    copy's log); any other stop, and the stop of the last attempt, is raised."""
+    for attempt in range(1, SCAN_ATTEMPTS + 1):
+        try:
+            return play(scenario)
+        except RunStopped as stopped:
+            if attempt == SCAN_ATTEMPTS or not alert_stopped_scan(stopped_log(stopped)):
+                raise
+            print(f"attempt {attempt}: an alert stopped the host's scan before the request, playing the test again")
+
 
 def test_soldier_request(play):
     # A guest's screen for one of its own soldiers (CoopSession.REQUEST_SOLDIER), two parts in one campaign:
@@ -806,7 +844,8 @@ def test_soldier_request(play):
     #    at once, without a prompt. The host opens research, an edit screen, which takes control back: the guest's
     #    customization holds control, the guest's toast says that control goes when the screen closes, and the host's
     #    wait dialog says what the guest does. The guest closes the customization, and the host gets control.
-    result = play(Scenario({
+    # A game alert over the host's scan before the second request (see play_scan) plays the test again.
+    result = play_scan(play, Scenario({
         "A": ["1|@playername Ann"] + SCAN_HOST
         + ["1|@give 0 1", "1|@dismiss", "1|@screens", "1|@geoscape", "1|@scanlength 10", "3|@scankey", "1|@waitprompt",
            "1|@batonanswer no", "1|@time", "1|@time", "1|@waitscanning 60", "1|@signal", "1|@waitprompt",
@@ -816,7 +855,7 @@ def test_soldier_request(play):
            "1|@closescreen UIChooseResearch", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@playername Bob"] + GUEST
         + ["1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap", "2|@loadout 0",
-           "1|@waittoast kept control", "1|@waitsignal 120", "1|@loadout 0", "1|@waitbaton",
+           "1|@waittoast kept control", "1|@waitsignal 120", "0|@loadout 0", "1|@waitbaton",
            "3|@closescreen UIArmory_Loadout", "1|@sendfp", "1|@waitnobaton",
            "1|@waitfp 300", NEXT_PART,
            "1|@fopen armory 0", "2|@fopen customize", "1|@waitbaton", "1|@waitgrantreq",

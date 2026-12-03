@@ -179,9 +179,10 @@ HOST_STREAMED = "CoopShared: shared turn: streamed frames up to"
 HOST_RETURN = "CoopShared: shared turn: player 0 returns the token (acted)"
 GRANT_TO_GUEST = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn: token granted to player 1 \(grant (\d+)\)")
 PARTIAL_RECEIVED = re.compile(r"\[(\d+\.\d+)\] CoopHandoff: partial history received")
-# the shortest action of a guest in the kept runs lasted 2.1 s; the first chain of a streamed action reaches the host
-# about 0.3 s after the commit, and an unstreamed one 0.06 s before the return
-STREAM_LEAD_SECONDS = 1.0
+# the shortest action of a guest in the kept runs is a 2-tile move, which takes 1.23-1.30 s to play on the guest; the
+# first chain of a streamed action leaves the guest 0.13-0.16 s after the commit and lands on the host 0.14-0.40 s later,
+# so its lead before the return was 0.69 s at the least; frames sent only with the return come 0.02-0.13 s before it
+STREAM_LEAD_SECONDS = 0.4
 
 
 def stream_problems(text: str) -> list[str]:
