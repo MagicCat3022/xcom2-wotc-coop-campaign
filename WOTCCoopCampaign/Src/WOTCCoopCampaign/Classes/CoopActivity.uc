@@ -138,6 +138,13 @@ static function string SoldierWork(int SoldierID, int Code)
 	return S @ "gear";
 }
 
+// A story movie plays above whatever screen was last on top (the post-mission loot screen, say): while this game plays
+// one, that says more than the screens do.
+static function string PhaseText(int Phase)
+{
+	return Phase == class'CoopHeartbeat'.const.PHASE_CUTSCENE ? "Watching a cutscene" : "";
+}
+
 static function string LocalText()
 {
 	local XComPresentationLayerBase Pres;
@@ -151,6 +158,10 @@ static function string LocalText()
 	if (class'CoopFollow'.static.IsFollowing())
 	{
 		return "Watching" @ class'CoopRoster'.static.DisplayName(class'CoopFollow'.default.FollowSlot);
+	}
+	if (PhaseText(class'CoopHeartbeat'.default.MyPhase) != "")
+	{
+		return PhaseText(class'CoopHeartbeat'.default.MyPhase);
 	}
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
 	if (Pres == none || Pres.ScreenStack == none)

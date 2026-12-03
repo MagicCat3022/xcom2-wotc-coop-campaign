@@ -15,6 +15,7 @@ const MAX_ROWS = 4;           // lines shown at once; a new line pushes the olde
 const LINE_SECONDS = 8.0;
 const FEED_X = 40;
 const FEED_Y = 560;
+const SQUAD_GAP = 12;         // between the squad view's box (CoopHUDScreen) and the feed under it
 const ROW_W = 640;
 const ROW_CHARS = 70;         // characters on one line of a row
 const ROW_LINE_H = 22;
@@ -29,6 +30,14 @@ var array<UIBGBox> RowBoxes;
 var array<int> RowHeights;
 var array<float> RowUntil;
 var array<int> Order;             // the rows that show a line, oldest first
+
+// The feed's top: FEED_Y, or SQUAD_GAP under the squad view's box when that ends lower (SquadBottom, 0 for no box). The
+// guest's squad view and this feed show together on the Avenger's map; a tall squad view must not cover the Follow
+// button or the first row.
+static function int TopFor(int SquadBottom)
+{
+	return Max(FEED_Y, SquadBottom + SQUAD_GAP);
+}
 
 simulated function CoopAvengerFeedPanel InitFeed()
 {
