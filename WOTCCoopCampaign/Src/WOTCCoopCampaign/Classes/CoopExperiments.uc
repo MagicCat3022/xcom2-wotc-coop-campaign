@@ -515,6 +515,19 @@ function MakeRoster()
 	`log("roster maxSquad=" $ Size @ Coop.Describe(),, 'CoopExp');
 }
 
+// Gives the campaign one of the Guerrilla Tactics School's squad size unlocks, at no cost.
+function UnlockSquadSize(XComGameState_HeadquartersXCom XComHQ, XComGameState NewGameState, name UnlockName)
+{
+	local X2SoldierUnlockTemplate Unlock;
+
+	Unlock = X2SoldierUnlockTemplate(class'X2StrategyElementTemplateManager'.static.GetStrategyElementTemplateManager().FindStrategyElementTemplate(UnlockName));
+	if (Unlock != none)
+	{
+		XComHQ.AddSoldierUnlockTemplate(NewGameState, Unlock, true);
+	}
+}
+
+// "@squad N": the first N soldiers that can go on a mission make the squad (the unlocks of a squad over 4 included).
 function FillSquad(int Count)
 {
 	local XComGameState NewGameState;
@@ -524,6 +537,15 @@ function FillSquad(int Count)
 
 	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop experiment: fill squad");
 	XComHQ = XComGameState_HeadquartersXCom(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', `XCOMHQ.ObjectID));
+	// a squad over the usual size needs the Guerrilla Tactics School's squad size unlocks, or Squad Select cuts it back
+	if (Count > class'X2StrategyGameRulesetDataStructures'.default.m_iMaxSoldiersOnMission)
+	{
+		UnlockSquadSize(XComHQ, NewGameState, 'SquadSizeIUnlock');
+	}
+	if (Count > class'X2StrategyGameRulesetDataStructures'.default.m_iMaxSoldiersOnMission + 1)
+	{
+		UnlockSquadSize(XComHQ, NewGameState, 'SquadSizeIIUnlock');
+	}
 	XComHQ.Squad.Length = 0;
 	Soldiers = XComHQ.GetSoldiers();
 	foreach Soldiers(Unit)
