@@ -3,18 +3,17 @@
 //  PURPOSE: The Avenger HUD's host button (UIScreenListener_CoopMenu, not for a guest). "Host co-op" hosts for
 //           direct IP and opens the hosting dialog (CoopHostScreen). Once this game hosts, the button reads
 //           "Host address" and opens the dialog again. It checks the server each second, since a load or a
-//           mission's return opens the server without a click.
+//           mission's return opens the server without a click. It stands under the co-op bar (CoopBatonPanel), and
+//           under the player panel docked there while that shows (CoopHUDScreen.HostButtonY).
 //---------------------------------------------------------------------------------------
 class CoopHostButton extends UIButton;
-
-const BUTTON_Y = 110;    // under the Control box (CoopBatonPanel, UI y 62-102)
 
 simulated function CoopHostButton InitHostButton()
 {
 	InitButton('CoopHostButton', Label(), OnHostClicked);
 	AnchorTopRight();
 	OnSizeRealized = PlaceButton;
-	SetY(BUTTON_Y);
+	SetY(class'CoopHUDScreen'.static.HostButtonY(self));
 	SetTimer(1.0, true, nameof(Refresh));
 	return self;
 }
@@ -42,6 +41,10 @@ simulated function Refresh()
 	if (Text != Label())
 	{
 		SetText(Label());
+	}
+	if (Y != class'CoopHUDScreen'.static.HostButtonY(self))
+	{
+		SetY(class'CoopHUDScreen'.static.HostButtonY(self));
 	}
 }
 

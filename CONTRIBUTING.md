@@ -84,7 +84,17 @@ Windows x64.
 
 - **Player panel** (`CoopHUDScreen`, `CoopRoster`): every player's Steam name in their
   colour, slot, connection state (connected, loading, reconnecting, left) and what they are
-  doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects.
+  doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects. On the Avenger
+  the panel is a drawer docked under the co-op bar (`CoopBatonPanel`: control text, Ask, Follow,
+  Players, Chat), at least as wide as the drawer; the bar and the drawer hide while the player
+  follows another one (`CoopFollowBar`), and the Host address button stands under the drawer.
+- **Avenger feed** (`CoopAvengerFeed`): what the player with control does goes to the others as
+  one line per action (one per soldier for a burst of loadout changes), shown as banners of the
+  game's notices (`Pres.NotifyBanner`, the stack at the bottom left) once the notices' Flash side
+  runs; until then the lines wait, at most three show at once.
+- **Armory owner button** (`UIScreenListener_CoopOwnerButton`): under the menu list. It takes the
+  mouse only: `UIArmory.OnUnrealCommand` handles Enter, Space and the pad's A (`OnAccept`) before
+  any control the mod adds to the screen.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
@@ -96,10 +106,13 @@ Windows x64.
   fonts. A header's clip drops a text sent before it exists and keeps its own copy of it, so the header shows
   "undefined": pass the text when the header is made, and send later changes through `SetHeaderText`.
 - **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopPing`, `CoopPingMark`,
-  `CoopWatchHUD`): a turn banner, the active player's cursor marker and selected soldier, a short
+  `CoopWatchHUD`, `CoopTurnCounter`): a turn banner that goes after a few seconds, the turn on the
+  mission HUD's second counter (the label, who watches, and the shared turn's players still to
+  finish or the XCom turn number; hidden in the aliens' turn; set only once the counter's Flash side
+  runs), the active player's cursor marker and selected soldier, a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
-  watches another player's turn keeps the banner, the Chat button and the objectives; the soldier
+  watches another player's turn keeps the turn counter, the Chat button and the objectives; the soldier
   panel, its weapon and its perks stay hidden until the player's own turn. A guest that joins a
   running mission gets the banner of the turn in progress and its HUD without the intro fades.
 
@@ -213,7 +226,8 @@ writes it for every mission of a co-op campaign, also for one launched with no g
 guest may join that mission while it runs. Every guest reads the mode from the history it loads the
 mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
 do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
-XCOM turn: the turn banner reads "SHARED TURN" on every machine, and the status line under it names
+XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine (the counter's
+number is the players who have not pressed End Turn), and the status line under the banner names
 who acts and who is ready, with no label of its own. While nobody holds the token it says when the
 last action goes to the players or they watch it (`CoopSharedTurn.TokenLine`); only after that may
 anyone act, and a player who has not pressed End Turn then reads "End Turn when you are done." A

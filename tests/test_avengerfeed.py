@@ -1,6 +1,6 @@
-"""The Avenger feed with two copies (CoopAvengerFeed, CoopAvengerFeedPanel). The player in control opens Engineering,
-equips one soldier twice inside the loadout window, starts research and builds an item. The other copy logs and draws
-one line for each action. Then the guest takes control and the host gets the guest's lines the same way.
+"""The Avenger feed with two copies (CoopAvengerFeed). The player in control opens Engineering, equips one soldier twice
+inside the loadout window, starts research and builds an item. The other copy logs one line for each action and shows it
+as a banner of the game's notices (CoopAvengerFeed.ShowWaiting). Then the guest takes control and the host gets the guest's lines the same way.
 """
 import re
 
@@ -12,8 +12,8 @@ FROM = re.compile(r"CoopAvengerFeed: feed from player (\d+): ([^\r\n]+)")
 # one line per action: the two loadout changes of one soldier, the research, the item
 KINDS = {"equip": re.compile(r" equipped .+ with .+ and "), "research": re.compile(r" started research on "),
          "build": re.compile(r" built ")}
-# the watcher's checks: the lines (CoopFeedSteps), drawn on its HUD
-WATCH = ["1|@waitfeed 3", "0.5|@shot"]
+# the watcher's checks: the lines (CoopFeedSteps), drawn as notices once the HUD's timer has handed them over
+WATCH = ["1|@waitfeed 3", "2|@shot"]
 
 
 def hold(tech: str, soldier: int) -> list[str]:
@@ -39,7 +39,7 @@ def part_problems(part: dict[str, str], holder: str, watcher: str, holder_slot: 
         count = received.count((str(holder_slot), line))
         if count != 1:
             found.append(f"{watcher}: received {line!r} {count} times from player {holder_slot}, expected once")
-        if not re.search(rf"CoopContent: shot: drawn CoopFeedText\d on CoopHUDScreen: {re.escape(line)}\r?$",
+        if not re.search(rf"CoopContent: shot: drawn EventNotice on UIEventNotices: {re.escape(line)}\r?$",
                          part[watcher], re.M):
             found.append(f"{watcher}: the shot does not show {line!r}")
     if len(received) != len(sent):

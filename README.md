@@ -75,7 +75,8 @@ The rule lets anyone on the internet reach the game's port, so turn it off when 
 
 ## Share the soldiers
 
-The host gives each soldier to a player with the **Owner** button on the Armory soldier screen.
+The host gives each soldier to a player with the **Owner** button on the Armory soldier screen,
+under the menu list. Click it with the mouse; it takes no key or controller button.
 That player then edits the soldier, picks its gear and plays it in missions.
 
 <img src="docs/media/armory-owner.png" width="396" alt="The Armory soldier screen with the Owner: HOST Ann button above the soldier's stats">
@@ -95,7 +96,8 @@ friend closes the screen. **Take control back** on the host's dialog closes the 
 ## Missions
 
 Everyone takes their own turn: the host first, then each friend, then the aliens. A banner names
-the player whose turn it is. You select and move only your own soldiers; click a friend's soldier
+the player whose turn it is for a few seconds; the turn counter under the mission timer keeps the
+name on screen, with the XCom turn number (it hides in the aliens' turn). You select and move only your own soldiers; click a friend's soldier
 and the game tells you whose it is.
 
 While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
@@ -129,7 +131,8 @@ launching a mission. The button switches between turns for each player and share
 game remembers the choice. Friends change nothing: their loading screen names the mode. A mission
 keeps the mode it was launched with, also when a save of it is loaded.
 
-The banner reads **SHARED TURN**, and a line under it says who acts and who is ready. Confirm an
+The banner reads **SHARED TURN**, and a line under it says who acts and who is ready. The turn
+counter reads SHARED TURN too, with the number of players who have not pressed End Turn. Confirm an
 action with one of your own soldiers. If a friend is acting, your action waits: the line reads
 "Waiting for Ann to finish. Your action goes next." It goes off when they finish, unless their
 action changed the mission: then the game drops your action and asks you to confirm it again. A
@@ -167,8 +170,9 @@ while the question is open and goes on if that player keeps control. While that 
 friend's request gets no question: the friend is told to ask again in a moment. A scan stops when control moves on, and
 a toast tells both players why.
 
-**Players** shows who is in the game, what each player is doing, and who has control. To build
-or research yourself, click **Ask for control**:
+The bar at the top right shows who has control and holds the buttons **Ask for control**, **Follow**,
+**Players** and **Chat**. **Players** opens the list under the bar: who is in the game, what each
+player is doing, and who has control. To build or research yourself, click **Ask for control**:
 
 <img src="docs/media/players.png" width="350" alt="The Control: Ann box with Ask for control and Chat, and the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected, Looking around the Avenger">
 
@@ -179,8 +183,11 @@ The player with control gets the question and answers it:
 The host can always take control back. With three or four players, a friend asks whoever has
 control at the moment.
 
+What the player with control does shows as notices at the bottom left, one line for each action.
+
 **Follow** puts you on the same screens as the player with control, so you see the research list
-or the soldier they are looking at:
+or the soldier they are looking at. The button is in the bar while a friend has control and you look
+around the Avenger; the bar hides while you follow:
 
 <img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the bar Watching and the host's shortened name, Stop following, Ask for control and Chat">
 

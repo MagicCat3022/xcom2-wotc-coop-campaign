@@ -133,7 +133,7 @@ hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
   the example address 192.168.1.20:7778.</figcaption>
 </figure>
 <p>After <span class="ui">Close</span>, the button at the top right reads <span class="ui">Host address</span> and
-opens the dialog again. The Control box shows above it, and the <span class="ui">Players</span> button below it.</p>
+opens the dialog again. The co-op bar shows above it, and the player panel hangs under the bar.</p>
 <figure>
   <img src="img/host-address.png" width="1280" height="720" alt="The host's Avenger with the Host address button, the Players button with the player panel, and the Control box with Control: you and Chat">
   <figcaption>The host's Avenger after <span class="ui">Close</span>.</figcaption>
@@ -295,8 +295,10 @@ another screen is open. Toasts at the top say when a player joins, leaves or com
   <img src="img/players-shown.png" width="1280" height="720" alt="The guest's Avenger with the toast Connected to Ann's game, the Control box, the Players (2) button and the CO-OP PLAYERS panel">
   <figcaption>The guest's Avenger right after the join.</figcaption>
 </figure>
-<p>The <span class="ui">Players</span> button above the panel hides and shows the panel. The button shows the
-number of players. The game keeps your choice.</p>
+<p>On the Avenger the panel hangs under the co-op bar at the top right, and the <span class="ui">Players</span>
+button in the bar hides and shows it. The button shows the number of players. The game keeps your choice. On the
+Geoscape and the main menu the button stands over the panel. The panel and the bar hide while you follow another
+player.</p>
 <figure>
   <img src="img/players-hidden.png" width="1280" height="720" alt="The guest's Avenger with the Players (2) button and no player panel">
   <figcaption>The guest hid the panel.</figcaption>
@@ -305,9 +307,9 @@ number of players. The game keeps your choice.</p>
 <h3>Control of the Avenger</h3>
 <p>One player at a time has control of the Avenger. The host has it at the start. You need control to change the
 campaign: research, building, staff, the Black Market, covert actions, the Resistance Ring.</p>
-<p>The Control box at the top right says who has control: <span class="ui">Control: you</span> or
-<span class="ui">Control:</span> and the player's name. The box also holds the <span class="ui">Chat</span> button.
-A guest without control has the button <span class="ui">Ask for control</span>. After a click, the button reads
+<p>The co-op bar at the top right says who has control: <span class="ui">Control: you</span> or
+<span class="ui">Control:</span> and the player's name. The bar also holds the <span class="ui">Players</span> and
+<span class="ui">Chat</span> buttons. A guest without control has the button <span class="ui">Ask for control</span>. After a click, the button reads
 <span class="ui">Asked...</span> until the answer comes.</p>
 <p>Without control, a screen that changes the campaign also asks the player with control. A dialog covers the
 screen until the answer comes. <span class="ui">Cancel</span> closes the dialog and the screen.</p>
@@ -383,15 +385,16 @@ buttons close the screen too when they reach another player's soldier.</p>
 control asks for control first, with the dialog above. The action runs once control arrives.</p>
 
 <h3>The Avenger feed</h3>
-<p>While another player has control, the feed at the left says what that player does, one line for each
-action, for example "Ann started research on Alien Biotech". Each line shows for 8 seconds. Up to four lines show at
-once. The feed shows on the Avenger and the Geoscape.</p>
-<p>Above the feed, the <span class="ui">Follow</span> button names the player with control, for example
+<p>While another player has control, the game's notices at the bottom left say what that player does, one line for
+each action, for example "Ann started research on Alien Biotech". A burst of loadout changes to one soldier makes one
+line. Each notice shows for 10 seconds, and up to three show at once. The notices show on the Avenger and the
+Geoscape.</p>
+<p>In the co-op bar, the <span class="ui">Follow</span> button names the player with control, for example
 <span class="ui">Follow Ann</span>. It shows while you look around the Avenger with no screen open. A click starts
 following that player: see <a href="#follow">Following another player</a>.</p>
 <figure>
   <img src="img/feed-live.png" width="1280" height="720" alt="The guest's Avenger with the Follow button and, under it, the feed line: the host started research on Alien Biotech">
-  <figcaption>The guest's feed after the host started research.</figcaption>
+  <figcaption>The guest's notices and co-op bar after the host started research.</figcaption>
 </figure>
 
 <h3 id="follow">Following another player</h3>
@@ -401,13 +404,13 @@ player's name. A name longer than 24 characters ends in "...". The bar has three
 <ul>
   <li><span class="ui">Stop following</span> closes the mirrored screens. You look around the Avenger
     yourself again.</li>
-  <li>The control button works like the one in the Control box. It reads <span class="ui">Ask for control</span>
+  <li>The control button works like the one in the co-op bar. It reads <span class="ui">Ask for control</span>
     on a guest and <span class="ui">Take control</span> on the host. You keep following until control arrives. After
     a No, you still follow.</li>
   <li><span class="ui">Chat</span> opens the chat box. No mirrored screen opens over it.</li>
 </ul>
-<p>While you follow, the Control box at the top right hides its control button and <span class="ui">Chat</span>.
-The follow bar has them.</p>
+<p>While you follow, the co-op bar at the top right and the player panel hide. The follow bar has the control
+button and <span class="ui">Chat</span>.</p>
 <figure>
   <img src="img/follow-research.png" width="1280" height="720" alt="The host's research list as the following guest sees it, with the follow bar: Watching and the host's shortened name, Stop following, Ask for control and Chat">
   <figcaption>The guest follows the host into the research list. The host's name is shortened on the
@@ -440,7 +443,7 @@ input until you stop following: click <span class="ui">Stop following</span> on 
 dialog.</p>
 
 <h3>Chat</h3>
-<p>Click <span class="ui">Chat</span> in the Control box, type a line of up to 120 characters, and press Enter. In a
+<p>Click <span class="ui">Chat</span> in the co-op bar, type a line of up to 120 characters, and press Enter. In a
 mission, click <span class="ui">Chat (H)</span> at the bottom left, or press <kbd>H</kbd>. Every player sees the line
 as "name: text" in the sender's colour.</p>
 <figure>
@@ -460,8 +463,9 @@ as "name: text" in the sender's colour.</p>
 <h3>Soldiers and owners</h3>
 <p>Each soldier belongs to one player, and in a mission you play only your own soldiers. The host gives soldiers
 on the Armory soldier screen: each click on <span class="ui">Owner</span> gives the soldier to the next player, then
-to nobody, then to the host again. The button names the owner by tag and name, for example
-<span class="ui">Owner: P2 Bob</span>. Guests see the owner but cannot change it.</p>
+to nobody, then to the host again. The button stands under the menu list. It names the owner by tag and name, for
+example <span class="ui">Owner: P2 Bob</span>. Guests see the owner but cannot change it. The button takes the
+mouse only: Enter, Space and the controller's A button act on the menu list.</p>
 <figure>
   <img src="img/armory-owner.png" width="1280" height="720" alt="The host's Armory soldier screen with the Owner button">
   <figcaption>The <span class="ui">Owner</span> button on the host's Armory soldier screen.</figcaption>
@@ -534,8 +538,12 @@ steps. Under this screen the guest's game goes through the main menu and joins t
 <p>Each player has a turn of their own: the host's soldiers move first, then each guest's soldiers, then the aliens.
 A banner at the top centre says whose turn it is. It sits under the game's <span class="ui">SQUAD CONCEALED</span>
 label. <span class="ui">YOUR TURN</span> shows for a few seconds when your turn starts. During another player's turn,
-the banner names that player, for example <span class="ui">BOB'S TURN</span>, and stays up while they
-play.</p>
+the banner names that player, for example <span class="ui">BOB'S TURN</span>, and goes after a few seconds too.</p>
+<p>The turn stays on the game's second turn counter, under the mission timer at the top right. It reads
+<span class="ui">YOUR TURN</span> with the names of the players who watch, or <span class="ui">BOB'S TURN</span> with
+<span class="ui">You watch</span>, and the XCom turn number. In a shared turn it reads
+<span class="ui">SHARED TURN</span> and <span class="ui">to finish</span>, and the number is how many players have not
+pressed End Turn. The counter hides in the aliens' turn.</p>
 <figure>
   <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the concealment icon at the top and the game's SQUAD CONCEALED label under it, with no toast and no banner">
   <figcaption>The host's squad is concealed: the game's label shows for a few seconds. A toast covers it while the toast is up.</figcaption>
@@ -549,7 +557,7 @@ soldier stays selected. In a mission, toasts show at the top centre, above the t
 </figure>
 
 <h3>Watching another player</h3>
-<p>During another player's turn, a box under the banner says what that player does: the soldier they selected, a
+<p>During another player's turn, a box at the top centre says what that player does: the soldier they selected, a
 move they plan, or an ability they aim. For each ability they use, a second line shows the soldier and the ability
 for 4 seconds. Moves get no line. Their cursor shows on the map with their name. Your soldier panel, weapon and perks
 stay hidden while you watch, and show your soldier again when your turn starts.</p>
@@ -582,8 +590,8 @@ says so.</p>
 <h3 id="shared">Shared turns (experimental)</h3>
 <p>With shared turns, all players act in the same XCOM turn, one action at a time, and the aliens move after it. The
 host switches them on with <span class="ui">Mission turns</span> in the hosting dialog before it launches a mission;
-each guest's loading screen names the mode. The banner reads <span class="ui">SHARED TURN</span> on every screen,
-and the line under it names who acts and who is ready.</p>
+each guest's loading screen names the mode. The banner and the turn counter read <span class="ui">SHARED TURN</span>
+on every screen, and the line under the banner names who acts and who is ready.</p>
 <figure>
   <img src="img/shared-turn-start.png" width="1280" height="720" alt="The guest's mission at the start of a shared turn: the SHARED TURN banner and, under it, the line Anyone may act. End Turn when you are done.">
   <figcaption>The guest's screen at the start of a shared turn.</figcaption>

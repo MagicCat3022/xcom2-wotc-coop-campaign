@@ -47,15 +47,16 @@ def drawn(panel: str, screen: str, text: str) -> str:
 ROWS = drawn("CoopHUDRows", "CoopHUDScreen", "")
 CONTROL = drawn("CoopBatonLabel", "UIAvengerHUD", "")
 CHAT = drawn("CoopChatButton", "UIAvengerHUD", "Chat")
-PLAYERS = drawn("CoopPlayersButton", "CoopHUDScreen", "")
+PLAYERS = drawn("CoopPlayersButton", "UIAvengerHUD", "")
 TOAST = drawn("CoopToastText", "CoopHUDScreen", "")
 BANNER = drawn("CoopTurnBannerText", "CoopHUDScreen", "")
 PRESENCE = drawn("CoopLineText", "CoopHUDScreen", "")
 WAIT = drawn("CoopWaitText", "CoopHUDScreen", "")
 LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
 STOP = drawn("CoopLoadingStop", "CoopLoadingScreen", "")
-FEED = drawn(r"CoopFeedText\d", "CoopHUDScreen", "")
-FOLLOW = drawn("CoopFollowButton", "CoopHUDScreen", "Follow ")
+COUNTER = drawn("CoopTurnCounter", "UISpecialMissionHUD", "")
+FEED = drawn("EventNotice", "UIEventNotices", "")
+FOLLOW = drawn("CoopFollowButton", "UIAvengerHUD", "Follow ")
 BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
 # UI y of the screen's centre band: the camera centres the selected soldier on the screen's centre (540), and its flag
@@ -287,9 +288,11 @@ def test_guide_campaign(play):
                # round 1: the host's turn with the launch wait's box, then the guest's soldiers
                "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
                shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
+                                                 COUNTER + r"YOUR TURN / Bob watches / \d+",
                                                  WAIT + "Waiting for Bob to load the mission")),
                "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
-               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", WAIT + "Waiting for Bob to load the mission"),
+               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN / Bob watches / \d+",
+                                                 WAIT + "Waiting for Bob to load the mission"),
                     hides=(BANNER,)),
                shot("A", "launch-wait", 5, shows=(
                    WAIT + r"Waiting for Bob to load the mission\. You take over in \d+:\d\d\.",
@@ -304,7 +307,8 @@ def test_guide_campaign(play):
                "5|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitbanner selected",
-               shot("A", "watch", 0.5, shows=(BANNER + "BOB'S TURN", PRESENCE + r"Bob has .+ selected")),
+               shot("A", "watch", 0.5, shows=(COUNTER + r"BOB'S TURN / You watch / \d+", PRESENCE + r"Bob has .+ selected"),
+                    hides=(BANNER,)),
                "1|@waitbanner Reload", shot("A", "watch-feed", 0.3, shows=(
                    PRESENCE + r"Bob (?:has|is planning a move with) (.+?)(?: selected)? / Bob: \1 - Reload",)),
                "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
@@ -337,7 +341,8 @@ def test_guide_campaign(play):
               "1|@waitfp 600", "1|@ask", "1|@waitmapchange",
               shot("B", "launch-loading", 8, shows=(LOADING + "THE HOST IS LAUNCHING A MISSION",))])
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
-               shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", drawn("CoopMissionChat", "UITacticalHUD", r"Chat \(H\)"))),
+               shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / \d+",
+                                                  drawn("CoopMissionChat", "UITacticalHUD", r"Chat \(H\)"))),
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
                shot("B", "soldier-click", 0.5, shows=(TOAST + "Ann moves this soldier on their turn",)),
                "2|@move owner:1 4", "1|@presskey H",
@@ -430,9 +435,9 @@ def test_guide_avenger_hud(play):
     # shows it again; the host's panel hides over the Armory. The guest asks for control: the prompt opens on the host,
     # which hands control over, and the guest's toast says it has control. The guest opens research; the host takes
     # control, which waits for the guest's research screen to close. Each Control box holds the Chat button. The host
-    # starts research: the guest's feed shows the line under its Follow button. The guest's pause menu pauses its
-    # world: the feed, the Follow button and the player panel hide at once, and the HUD's GeoTick waits until the menu
-    # closes.
+    # starts research: the guest's notices show the line, and its co-op bar has a Follow button. The guest's pause menu
+    # pauses its world: the bar, the Follow button and the player panel hide at once, and the HUD's GeoTick waits until
+    # the menu closes.
     shot = Shots()
     you_have_control = TOAST + "You have control"
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
@@ -458,10 +463,10 @@ def test_guide_avenger_hud(play):
         "1|@open research", "1|@waitgrantreq",
         shot("B", "control-asked", 1, shows=(CONTROL + ".+ takes control when you close this screen",)),
         "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1",
-        shot("B", "feed-live", 1, shows=(FEED + "Ann started research on ", FOLLOW + "Ann", CONTROL)),
+        shot("B", "feed-live", 2.5, shows=(FEED + "Ann started research on ", FOLLOW + "Ann", CONTROL)),
         "1|@pausemenu", "1|@geoticks",
         shot("B", "pause-hides", 1, shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
-             hides=(FEED, FOLLOW, ROWS, PLAYERS, CONTROL, r"shot: drawn CoopChatButton ", r"shot: drawn CoopBatonAsk ")),
+             hides=(FOLLOW, ROWS, PLAYERS, CONTROL, r"shot: drawn CoopChatButton ", r"shot: drawn CoopBatonAsk ")),
         "2|@geoticks", "1|@closescreen UIPauseMenu", "1|@geoticks", "1|@waitfp", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     ticks = re.findall(r"CoopHarness: geo ticks: (\d+) paused=(\w+)", result.logs.get("B", ""))
@@ -484,8 +489,8 @@ def test_guide_avenger_hud(play):
 def test_guide_squad_lend(play):
     # A guest changes its own soldier's loadout in the squad the host picks (test_squad_lend's steps); Ann hosts, Bob
     # joins. The squad has six soldiers, three each (Squad Size II): the guest's squad panel lists the squad, with a
-    # loadout button for each of the guest's three, and the Avenger feed's Follow button stays under its box
-    # (CoopAvengerFeedPanel.TopFor). A click on the first button opens that soldier's loadout, and the host's Squad Select waits under the lend dialog with Take control
+    # loadout button for each of the guest's three, and the co-op bar's Follow button shows. A click on the first
+    # button opens that soldier's loadout, and the host's Squad Select waits under the lend dialog with Take control
     # back. The guest equips another utility item and closes the loadout: control goes back to the host.
     shot = Shots()
     loadout_button = drawn(r"CoopSquadLoadout\d", "CoopHUDScreen", "")
@@ -499,7 +504,7 @@ def test_guide_squad_lend(play):
         "1|@waitfp 600",
         shot("B", "squad-view", 2, shows=(
             drawn("CoopSquadText", "CoopHUDScreen", r"\S"), drawn("CoopSquadBoxFit", "CoopHUDScreen", "fits"),
-            drawn("CoopFeedClearsSquad", "CoopHUDScreen", "clear"), FOLLOW + ".+",
+            FOLLOW + ".+",
             loadout_button + "Change .+'s loadout"),
             hides=(drawn(r"CoopSquadLoadout[123]", "CoopHUDScreen", ""),)),
         "1|@clickui CoopSquadLoadout4", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
@@ -511,7 +516,7 @@ def test_guide_squad_lend(play):
 
 def test_guide_follow(play):
     # Follow mode (test_follow's steps). The host plays with the longest name Steam allows and starts research: the
-    # guest's feed shows the line under its "Follow <name>" button, and the guest clicks the button. The host opens the
+    # guest's notices show the line, its co-op bar has a "Follow <name>" button, and the guest clicks the button. The host opens the
     # research list over the Laboratory and selects a row; the guest shows the same list under the follow bar, which
     # shortens the name and holds the guest's control button and Chat while the Control box hides its own. The host
     # opens a soldier in the Armory and then customization, which follow mode does not mirror: the guest stays on the
@@ -519,7 +524,7 @@ def test_guide_follow(play):
     # host's No it still follows; after the Yes following ends.
     shot = Shots()
     # Shots keeps the labels in the order the copy runs its shots
-    button = shot("B", "follow-button", 1, shows=(FEED + ".+ started research on ", FOLLOW))
+    button = shot("B", "follow-button", 2.5, shows=(FEED + ".+ started research on ", FOLLOW))
     research = shot("B", "follow-research", 2, shows=(
         BAR + re.escape(f"Watching {SHORT_NAME}"), drawn("CoopFollowStop", "CoopHUDScreen", "Stop following"),
         drawn("CoopFollowTake", "CoopHUDScreen", "Ask for control"), drawn("CoopFollowChat", "CoopHUDScreen", "Chat"),
