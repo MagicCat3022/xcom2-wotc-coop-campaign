@@ -284,7 +284,7 @@ def test_clips_mission(play):
         "1|@waittoast dropped", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
-        film("B", "launch-guest", 60, fps=4, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
+        film("B", "launch-guest", 60, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
         "2.5|@presskey H", f"0.5|@chatsend {CHAT}", "4|@groups"]
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1500,
                            **PLAYER_VIEW))

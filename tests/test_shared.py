@@ -288,8 +288,8 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
     # 6. Ann takes the token and presses End Turn: she gives it back at once, and the turn goes on. Bob does the same,
     #    and the host ends the XCOM turn. Both copies see the second turn begin with the same units and campaign.
     # Through the turn, a hand-over to watching keeps each copy's soldier panel (@panelwatch).
-    def filming(tag: str, label: str, seconds: float, fps: float) -> list[str]:
-        return [film(tag, label, seconds, fps)] if film else []
+    def filming(tag: str, label: str, seconds: float) -> list[str]:
+        return [film(tag, label, seconds)] if film else []
 
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
@@ -308,16 +308,16 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
            "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken", "1|@sharedready", "1|@waitshared",
            "1|@sharedstate", "1|@sendfp",
            "1|@waitturn 2", "1|@waitshared", "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
-        "B": [NAME_STEP["B"]] + GUEST + filming("B", "shared-start", 50, 4)
+        "B": [NAME_STEP["B"]] + GUEST + filming("B", "shared-start", 50)
         + ["1|@waittactical", "1|@waitturn 1", "0|@panelwatch 1500", "1|@waitfp 600", "1|@waitshared", "0.5|@shot",
            "1|@clickmove exposed:owner:1 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate OverwatchShot alien",
            "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
            "1|@lookshot shooter:owner:0 confirm", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600"] + filming("B", "shared-queued", 25, 5) + ["1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600"] + filming("B", "shared-queued", 25) + ["1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@move mover:owner:1 2", "1|@sendfp", "1|@waittoken", "1|@move mover:owner:1 2",
-           "1|@waitshared", "1|@sendfp"] + filming("B", "shared-ready", 20, 5) + [
+           "1|@waitshared", "1|@sendfp"] + filming("B", "shared-ready", 20) + [
            "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sharedready",
            "1|@waitturn 2", "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
     }, timeout=1800, **view))
