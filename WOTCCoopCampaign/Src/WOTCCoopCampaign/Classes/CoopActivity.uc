@@ -310,7 +310,7 @@ static function RelayCutscenes()
 	{
 		if (Slot > 0 && Slot < default.SlotText.Length && default.SlotText[Slot] == PhaseText(class'CoopHeartbeat'.const.PHASE_CUTSCENE)
 			&& class'CoopHeartbeat'.static.InCutscene(Slot)
-			&& class'CoopMissionLoading'.static.ClockSeconds() - default.SlotAt[Slot] >= RESEND_SECONDS)
+			&& class'CoopDropWait'.static.Since(default.SlotAt[Slot]) >= RESEND_SECONDS)
 		{
 			Note(Slot, default.SlotText[Slot], default.SlotEditing[Slot] != 0, default.SlotControl[Slot] != 0);
 			Send(Slot, default.SlotText[Slot], default.SlotEditing[Slot] != 0, default.SlotControl[Slot] != 0);
