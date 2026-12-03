@@ -1,123 +1,127 @@
-# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-B.log: the lines matching /CoopContent: shot/ (edited by hand, the six "drawn CoopBatonLabel" lines are out, since the co-op bar hides while its player follows (CoopBatonPanel.Refresh); the next lab run of test_follow replaces this copy)
-[0060.59] CoopContent: shot taken
-[0060.59] CoopContent: shot: shown UIFacility_Labs in the 2D movie
-[0060.59] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0060.59] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0060.59] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0060.59] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0060.59] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0060.59] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0060.59] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0060.59] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0060.59] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0060.59] CoopContent: shot: shown UIChooseResearch in the 3D movie
-[0060.59] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIChooseResearch(shown) | cinematic=false
-[0060.59] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
-[0060.59] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
-[0060.59] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
-[0060.59] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
-[0060.59] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
-[0060.59] CoopContent: shot: drawn SelectedItem on UIChooseResearch: Experimental Weapons
-[0068.25] CoopContent: shot taken
-[0068.25] CoopContent: shot: shown UIFacility_Labs in the 2D movie
-[0068.25] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0068.25] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0068.25] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0068.25] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0068.25] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0068.25] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0068.25] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0068.25] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0068.25] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0068.25] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | cinematic=false
-[0068.25] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
-[0068.25] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
-[0068.25] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
-[0068.25] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
-[0068.25] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
-[0068.25] CoopContent: shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory
-[0068.25] CoopContent: shot: drawn StaffSlots on UIFacility_Labs: STAFF / 2 slots
-[0068.25] CoopContent: shot: drawn UpgradeButton on UIFacility_Labs: UPGRADE
-[0129.78] CoopContent: shot taken
-[0129.78] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0129.78] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0129.78] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0129.78] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0129.78] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0129.78] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0129.78] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0129.78] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0129.78] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0129.78] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
-[0129.78] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0129.78] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
-[0129.78] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
-[0129.78] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
-[0129.78] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
-[0129.78] CoopContent: shot: drawn CoopOwnerButton on UIArmory_MainMenu: Owner: nobody
-[0129.78] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: PERSONAL COMBAT SIMS
-[0129.78] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: SOLDIER BONDS
-[0129.78] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
-[0129.78] CoopContent: shot: drawn SelectedItem on UIArmory_MainMenu: CUSTOMIZE
-[0129.78] CoopContent: shot: drawn SoldierHeader on UIArmory_MainMenu: Sqr. SPARK-001
-[0144.76] CoopContent: shot taken
-[0144.76] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0144.76] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0144.76] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0144.76] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0144.76] CoopContent: shot: shown UIEventNotices in the 2D movie
-[0144.76] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0144.76] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0144.76] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0144.76] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0144.76] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0144.76] CoopContent: shot: shown UIArmory_Loadout in the 3D movie
-[0144.76] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(shown) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_Loadout(shown) UIMouseGuard_RotatePawn(hidden) UIArmory_MainMenu(hidden) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0144.76] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
-[0144.76] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
-[0144.76] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
-[0144.76] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
-[0144.76] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
-[0144.76] CoopContent: shot: drawn SelectedItem on UIArmory_Loadout: Helix Rail-Cannon
-[0144.76] CoopContent: shot: drawn SoldierHeader on UIArmory_Loadout: Sqr. SPARK-001
-[0198.58] CoopContent: shot taken
-[0198.58] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0198.58] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0198.58] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0198.58] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0198.58] CoopContent: shot: shown UIEventNotices in the 2D movie
-[0198.58] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0198.58] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0198.58] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0198.58] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0198.58] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0198.58] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
-[0198.58] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(shown) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0198.58] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext... - Customizing a soldier
-[0198.58] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
-[0198.58] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
-[0198.58] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
-[0198.58] CoopContent: shot: drawn CoopOwnerButton on UIArmory_MainMenu: Owner: nobody
-[0198.58] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: PERSONAL COMBAT SIMS
-[0198.58] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: SOLDIER BONDS
-[0198.58] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
-[0198.58] CoopContent: shot: drawn SelectedItem on UIArmory_MainMenu: CUSTOMIZE
-[0198.58] CoopContent: shot: drawn SoldierHeader on UIArmory_MainMenu: Sqr. SPARK-001
-[0289.89] CoopContent: shot taken
-[0289.89] CoopContent: shot: shown CoopHUDScreen in the 2D movie
-[0289.89] CoopContent: shot: shown UIAvengerHUD in the 2D movie
-[0289.89] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
-[0289.89] CoopContent: shot: shown UIDebugInfo in the 2D movie
-[0289.89] CoopContent: shot: shown UITooltipMgr in the 2D movie
-[0289.89] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
-[0289.89] CoopContent: shot: shown UIMessageMgr in the 2D movie
-[0289.89] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
-[0289.89] CoopContent: shot: shown UIMessageMgr in the modal movie
-[0289.89] CoopContent: shot: shown UIInventory_BuildItems in the 3D movie
-[0289.89] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIInventory_BuildItems(shown) | cinematic=false
-[0289.89] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
-[0289.89] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
-[0289.89] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
-[0289.89] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
-[0289.89] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
-[0289.89] CoopContent: shot: drawn SelectedItem on UIInventory_BuildItems: Celestial Gauntlets [TEMPLAR UPGRADE]
+# copied from lab run 20261202-221247-test_follow-xozpzzcy/Launch-B.log: the lines matching /CoopContent: shot/
+[0068.44] CoopContent: shot taken
+[0068.44] CoopContent: shot: shown UIFacility_Labs in the 2D movie
+[0068.44] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0068.44] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0068.44] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0068.44] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0068.44] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0068.44] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0068.44] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0068.44] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0068.44] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0068.44] CoopContent: shot: shown UIChooseResearch in the 3D movie
+[0068.44] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: CoopChatWindow(hidden) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIChooseResearch(shown) | cinematic=false
+[0068.44] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
+[0068.44] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
+[0068.44] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
+[0068.44] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
+[0068.45] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
+[0068.45] CoopContent: shot: drawn SelectedItem on UIChooseResearch: Experimental Weapons
+[0068.45] CoopContent: shot: drawn AvengerCap on UIAvengerHUD: visible
+[0077.11] CoopContent: shot taken
+[0077.11] CoopContent: shot: shown UIFacility_Labs in the 2D movie
+[0077.11] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0077.11] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0077.11] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0077.11] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0077.11] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0077.11] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0077.11] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0077.11] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0077.11] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0077.11] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: CoopChatWindow(hidden) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | cinematic=false
+[0077.11] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
+[0077.11] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
+[0077.11] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
+[0077.11] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
+[0077.11] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
+[0077.11] CoopContent: shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory
+[0077.11] CoopContent: shot: drawn StaffSlots on UIFacility_Labs: STAFF / 2 slots
+[0077.11] CoopContent: shot: drawn UpgradeButton on UIFacility_Labs: UPGRADE
+[0077.11] CoopContent: shot: drawn AvengerCap on UIAvengerHUD: visible
+[0139.67] CoopContent: shot taken
+[0139.67] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0139.67] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0139.67] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0139.67] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0139.67] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0139.67] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0139.67] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0139.67] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0139.67] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0139.67] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
+[0139.67] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: CoopChatWindow(hidden) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
+[0139.67] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
+[0139.67] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
+[0139.67] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
+[0139.67] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
+[0139.67] CoopContent: shot: drawn CoopOwnerButton on UIArmory_MainMenu: Owner: nobody
+[0139.67] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: PERSONAL COMBAT SIMS
+[0139.67] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: SOLDIER BONDS
+[0139.67] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
+[0139.67] CoopContent: shot: drawn SelectedItem on UIArmory_MainMenu: CUSTOMIZE
+[0139.67] CoopContent: shot: drawn SoldierHeader on UIArmory_MainMenu: Sqr. SPARK-001
+[0139.67] CoopContent: shot: drawn AvengerCap on UIAvengerHUD: visible
+[0154.67] CoopContent: shot taken
+[0154.67] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0154.67] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0154.67] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0154.67] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0154.67] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0154.67] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0154.67] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0154.67] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0154.67] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0154.67] CoopContent: shot: shown UIArmory_Loadout in the 3D movie
+[0154.67] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: CoopChatWindow(hidden) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_Loadout(shown) UIMouseGuard_RotatePawn(hidden) UIArmory_MainMenu(hidden) UIMouseGuard_RotatePawn(hidden) | cinematic=false
+[0154.67] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
+[0154.67] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
+[0154.67] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
+[0154.67] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
+[0154.67] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
+[0154.67] CoopContent: shot: drawn SelectedItem on UIArmory_Loadout: Helix Rail-Cannon
+[0154.67] CoopContent: shot: drawn SoldierHeader on UIArmory_Loadout: Sqr. SPARK-001
+[0154.67] CoopContent: shot: drawn AvengerCap on UIAvengerHUD: visible
+[0208.28] CoopContent: shot taken
+[0208.28] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0208.28] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0208.28] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0208.28] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0208.28] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0208.28] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0208.28] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0208.28] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0208.28] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0208.28] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
+[0208.28] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: CoopChatWindow(hidden) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
+[0208.28] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext... - Customizing a soldier
+[0208.28] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
+[0208.28] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
+[0208.28] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
+[0208.28] CoopContent: shot: drawn CoopOwnerButton on UIArmory_MainMenu: Owner: nobody
+[0208.28] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: PERSONAL COMBAT SIMS
+[0208.28] CoopContent: shot: drawn DisabledItem on UIArmory_MainMenu: SOLDIER BONDS
+[0208.28] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
+[0208.28] CoopContent: shot: drawn SelectedItem on UIArmory_MainMenu: CUSTOMIZE
+[0208.28] CoopContent: shot: drawn SoldierHeader on UIArmory_MainMenu: Sqr. SPARK-001
+[0208.28] CoopContent: shot: drawn AvengerCap on UIAvengerHUD: visible
+[0297.74] CoopContent: shot taken
+[0297.74] CoopContent: shot: shown CoopHUDScreen in the 2D movie
+[0297.74] CoopContent: shot: shown UIAvengerHUD in the 2D movie
+[0297.74] CoopContent: shot: shown UIWorldMessageMgr in the 2D movie
+[0297.74] CoopContent: shot: shown UIDebugInfo in the 2D movie
+[0297.74] CoopContent: shot: shown UITooltipMgr in the 2D movie
+[0297.74] CoopContent: shot: shown UIAnchoredMessageMgr in the 2D movie
+[0297.74] CoopContent: shot: shown UIMessageMgr in the 2D movie
+[0297.74] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
+[0297.74] CoopContent: shot: shown UIMessageMgr in the modal movie
+[0297.74] CoopContent: shot: shown UIInventory_BuildItems in the 3D movie
+[0297.74] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: CoopChatWindow(hidden) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIInventory_BuildItems(shown) | cinematic=false
+[0297.74] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
+[0297.74] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
+[0297.74] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
+[0297.74] CoopContent: shot: drawn CoopFollowChat on CoopHUDScreen: Chat
+[0297.74] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits
+[0297.74] CoopContent: shot: drawn SelectedItem on UIInventory_BuildItems: Celestial Gauntlets [TEMPLAR UPGRADE]
+[0297.74] CoopContent: shot: drawn AvengerCap on UIAvengerHUD: visible
