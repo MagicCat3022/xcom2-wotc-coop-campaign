@@ -661,15 +661,20 @@ def test_shared_threeplayers(play):
     # a shot at the same captain. Bob's hack kills the captain: two chains of frames, the hack and its finalize. Cat's
     # shot waits on a target that has changed, so it is dropped and she would confirm again (CoopSharedTurn.KeptChanged).
     # The host relays the history to Cat once, after Bob returned the token and not while he holds it, and the three
-    # copies hold the same units after the finalize. Cat's shot needs a target she sees ("seen"), and her soldier has an
-    # action left after its move; Bob's soldier has none after the hack.
+    # copies hold the same units after the finalize. Setup the game's steps can fix: the captain stands where Bob's
+    # soldier, after its move, sees it from a tile it can still reach ("seen reach:owner:1"), so his one-action
+    # skulljack has a target; "seen" also puts it in Cat's sight. Bob's move is 4 tiles and Cat's 2, so Cat's short path
+    # is unlikely to meet the tile Bob ends on. No step waits on another player's confirm (a guest's status line shows
+    # only its own place in the queue), so Cat confirms her shot 8 s after the token goes to Ann: Bob confirms within
+    # about 1 s, and Ann gives the token back by herself after 15 s.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(3)]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
               "1|@waitguests 2", "1|@waitloaded 2", "1|@hud", SHARED] + MISSION[:2] + equip + MISSION[2:]
         + ["1|@waitshared", "1|@sendfp", "1|@tokenrequest", "1|@waittoken", "1|@waitfp 600", "1|@waitshared",
            "1|@ustate StandardMove 1", "1|@ustate StandardMove 2",
-           "1|@dropunit AdvCaptainM1 alien 3 seen", "1|@waitshared", "1|@sendfp", "1|@tokenrequest", "1|@waittoken",
+           "1|@dropunit AdvCaptainM1 alien 3 seen reach:owner:1", "1|@waitshared", "1|@sendfp", "1|@tokenrequest",
+           "1|@waittoken",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest(1)
         + ["1|@waitturn 1", "1|@waitfp 600", "1|@waitline Ann acts", "1|@move owner:1 4", "1|@waitshared", "1|@sendfp",
@@ -678,8 +683,8 @@ def test_shared_threeplayers(play):
            "1|@waitscreen UIHackingScreen 120", "2|@hackscreen", "3|@hackscreen", "1|@waitshared",
            "1|@ustate FinalizeSKULLJACK 1", "1|@sendfp", "1|@histinfo"],
         "C": ["1|@playername Cat"] + guest(2)
-        + ["1|@waitturn 1", "1|@waitline Ann acts", "4|@move owner:2 4", "1|@waitshared", "1|@ustate StandardMove 1",
-           "1|@ustate StandardMove 2", "1|@waitline Ann acts", "4|@shoot owner:2", "1|@waitline Bob to finish",
+        + ["1|@waitturn 1", "1|@waitline Ann acts", "4|@move owner:2 2", "1|@waitshared", "1|@ustate StandardMove 1",
+           "1|@ustate StandardMove 2", "1|@waitline Ann acts", "8|@shoot owner:2", "1|@waitline Bob to finish",
            "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
     }, timeout=1800))
     result.check({
