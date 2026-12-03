@@ -163,6 +163,7 @@ static function HostLoadedGame(string Where)
 static function HostClose()
 {
 	class'CoopChat'.static.Reset();
+	class'CoopAvengerFeed'.static.Reset();
 	default.bReopenAfterReturn = false;
 	default.bCampaignWait = false;
 	if (default.bHostSteam)
@@ -430,6 +431,7 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 static function GuestStop(string Why)
 {
 	class'CoopChat'.static.Reset();
+	class'CoopAvengerFeed'.static.Reset();
 	default.bJoinRetry = false;
 	default.bReconnecting = false;
 	default.bForcePending = false;

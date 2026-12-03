@@ -329,7 +329,7 @@ def test_dropwait_rejoin(play):
               "loading screen up: step 3: Loading the mission map / You join the mission automatically."],
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
-       match={"A": [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: .+'S TURN", r"toast shown: .+ is back",
+       match={"A": [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: .+'S TURN", r"toast shown: .+ is back",
                     # the drop's toast names the guest only; the box says how long the turn waits
                     r"toast shown: .+ dropped(?!\.)",
                     r"shot: drawn CoopLineText on CoopHUDScreen: .+ has .+ selected",
@@ -369,11 +369,13 @@ def test_dropwait_takeover(play):
               "turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn",
               "chat Player 2: hello from player 2", "sound: Play_MenuOpenSmall"],
         "B": ["switch turn received: taking over initiative", "turn banner: YOUR TURN (player 1)",
+              "loading the host's mission as a watcher:",
               "test: holding the partial history ack 6 s", "presskey H runs: CoopChat", "chat input opened",
               "chatsend typed=hello from player 2 press=true release=false open=false"],
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
                "B": ["Accessed None 'PRES'", "Your turn starts again"]},
-       match={"A": [GUEST_GROUP_ACTIVE.format(0),
+       # the counter names the guest while it loads the mission: it watches all the same
+       match={"A": [GUEST_GROUP_ACTIVE.format(0), r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: YOUR TURN / .+ / \d+",
                     r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back",
                     r"toast shown: .+ is back"],
               "B": [GUEST_GROUP_ACTIVE.format(1), GUEST_WINDOW_SHOWN]},

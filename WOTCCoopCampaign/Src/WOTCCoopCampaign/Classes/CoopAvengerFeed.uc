@@ -8,13 +8,16 @@
 //           their versions one frame before name the action. The loadout changes of one soldier within
 //           LOADOUT_SECONDS make one line, sent when that time is up (Tick). Lines of finished work name "XCOM".
 //           "CoopAvengerFeed"(slot, line) goes to the others; the host passes a guest's line on to the other guests.
-//           CoopAvengerFeedPanel draws the lines this machine receives.
+//           The lines this machine receives wait in Waiting and go to the game's own notices (Pres.NotifyBanner, the
+//           stack at the bottom left of the Avenger) once those can show them (ShowWaiting). CoopHUDScreen's timer
+//           drives both that and Tick on the Avenger's map.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopAvengerFeed extends Object config(CoopCampaign);
 
 const LOADOUT_SECONDS = 3.0;
-const MAX_WAITING = 8;    // received lines kept for the panel; the oldest goes first
+const MAX_WAITING = 8;    // received lines kept for the notices; the oldest goes first
+const MAX_NOTICES = 3;    // notices on screen at once: each is 88 UI px high and stays 10 s, so more would climb off the screen
 
 struct PendingLoadout
 {
@@ -27,7 +30,7 @@ struct PendingLoadout
 
 var config bool bInited;
 var config array<PendingLoadout> Pending;
-var config array<string> Waiting;      // received lines the panel has not taken yet, oldest first
+var config array<string> Waiting;      // received lines the notices have not taken yet, oldest first
 var config int Received;               // lines received since the game started (harness: @waitfeed)
 
 static function Init()
@@ -181,7 +184,7 @@ static function array<string> TakeDue(float Now)
 	return Lines;
 }
 
-// CoopAvengerFeedPanel's timer: the loadout lines whose time is up go out.
+// CoopHUDScreen's timer: the loadout lines whose time is up go out.
 static function Tick(float Now)
 {
 	local array<string> Lines;
@@ -195,6 +198,53 @@ static function Tick(float Now)
 	foreach Lines(Line)
 	{
 		Emit(Line);
+	}
+}
+
+// A session ended (the guest stopped, the host closed its server, the main menu opened): the lines that waited for the
+// notices and the loadouts not yet sent belong to it.
+static function Reset()
+{
+	default.Waiting.Length = 0;
+	default.Pending.Length = 0;
+}
+
+// None where no player runs (a commandlet).
+static function XComPresentationLayerBase LocalPres()
+{
+	local XComPlayerController Controller;
+
+	Controller = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	return Controller != none ? Controller.Pres : none;
+}
+
+// The game's notices can show a line now: the presentation layer runs, the notices' Flash side is up and active (a
+// room screen, the Armory or a mirrored follow screen over the room grid deactivates them: they show a new banner
+// then and never time it out), no loading overlay is up, and fewer than MAX_NOTICES show.
+static function bool NoticesReady()
+{
+	local XComPresentationLayerBase Pres;
+
+	Pres = LocalPres();
+	return Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none && Pres.m_kEventNotices.bIsInited
+		&& Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
+		&& Pres.m_kEventNotices.Notices.Length < MAX_NOTICES;
+}
+
+// CoopHUDScreen's timer: the lines that wait go to the game's notices, oldest first, while it can show them. The
+// staff icon marks a line of the other players' work.
+static function ShowWaiting()
+{
+	local XComPresentationLayerBase Pres;
+	local string Line;
+
+	while (default.Waiting.Length > 0 && NoticesReady())
+	{
+		Pres = LocalPres();
+		Line = default.Waiting[0];
+		default.Waiting.Remove(0, 1);
+		Pres.NotifyBanner(Line, class'UIUtilities_Image'.const.EventQueue_Staff);
+		`log("feed shown:" @ Line,, 'CoopAvengerFeed');
 	}
 }
 

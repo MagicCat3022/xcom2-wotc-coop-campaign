@@ -3,17 +3,22 @@
 //  PURPOSE: The mod's always-on layer for co-op information, one per map:
 //             - the player panel (main menu, Avenger, Geoscape): every player by name, after their tag (HOST, P2...)
 //               in their colour, their connection state (CoopRoster) and, on the Avenger, what they are doing
-//               (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and its
-//               Players button hides and shows it (the choice is saved);
+//               (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and the
+//               Players button hides and shows it (the choice is saved). On the Avenger the panel is a drawer
+//               docked flush under the co-op bar (CoopBatonPanel), whose Players button it has; on the main menu and
+//               the Geoscape it has a button of its own; it also hides while this player follows another one;
 //             - toasts (every map): a short banner when a player joins, leaves, reconnects or comes back; in a mission
 //               in one spot above the turn banner, clear of the soldier the camera centres, the ability bar and the
 //               shot HUD;
-//             - in a mission, the turn banner and under it what the player whose turn it is does (CoopPresence):
+//             - in a mission, the turn banner (a few seconds; the turn stays on the game's second turn counter,
+//               CoopTurnCounter) and under it what the player whose turn it is does (CoopPresence):
 //               a line ("Ann is aiming at ... with ...") and their units' abilities as they use them
 //               (CoopTurnBannerPanel), a marker in their colour on the tile under their cursor and a tag over the
 //               soldier they selected;
 //             - what this machine waits for (CoopStatusLine, CoopWaitPanel), every map but under the loading overlay;
-//               in a mission the host's buttons that end a guest's wait (CoopDropWait).
+//               in a mission the host's buttons that end a guest's wait (CoopDropWait);
+//             - on the Avenger, the follow bar (CoopFollowBar) and the timer that sends this player's loadout lines and
+//               puts the lines of the other players on the game's notices (CoopAvengerFeed).
 //           Loaded into the 2D movie the way the game loads its message managers (UIMovie_2D.OnInit: InitScreen +
 //           LoadScreen), not pushed on the screen stack: a pushed screen takes the focus and the screen under it
 //           (the Avenger HUD) hides itself (UIScreen.bHideOnLoseFocus). So it never takes the focus and stays up
@@ -25,7 +30,8 @@ class CoopHUDScreen extends UIScreen config(CoopCampaign);
 var config bool bHideDebugRedScreens;   // the game's debug red screens off (test copies a person plays)
 
 const PANEL_W = 500;
-const PANEL_Y = 250;
+const PANEL_Y = 250;           // the panel off the Avenger, with its own Players button
+const HOST_GAP = 8;            // between the docked drawer and the Host address button under it
 const ROW_H = 27;
 const TOAST_W = 640;
 const TOAST_W_LONG = 960;
@@ -39,16 +45,19 @@ const SQUAD_BUTTON_STEP = 38;  // the height one loadout button takes in the squ
 const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
 const SQUAD_FIT_ROOM = 8;      // the least room for the fit check: the last line's descenders reach up to 5 under the
                                // text's height, and the box's border is 3 high
-const PLAYERS_BUTTON_Y = -36;  // the Players button, over the panel's right end
+const PLAYERS_BUTTON_Y = -36;  // the panel's own Players button, over its right end
 const TOAST_SECONDS = 4.0;
 
 var UIBGBox BG, ToastBG, SquadBG;
 var UIText Header, Rows, ToastText, MarkerText, UnitTag, SquadText;
 var string SquadShown, ToastNow;
 var UIPanel MarkerDot;
-var UIPanel PlayerPanel, ToastHolder, ToastPanel;
+var UIPanel PanelHolder, PlayerPanel, ToastHolder, ToastPanel;
 var UIButton PlayersButton;
 var string PanelState;
+var string BarPlayers;                 // the Players button's text on the co-op bar ("" = the bar shows none)
+var int PlayerCount;
+var bool bDocked;                      // the panel sits under the co-op bar, not at PANEL_Y
 var string Shown, LineShown, MarkerShown;
 var float ToastUntil, FeedUntil;
 var int NewsSlot;                      // the player whose news (CoopRoster.PlayerNews) the toast on screen is (-1: not news)
@@ -56,7 +65,6 @@ var string FeedShown;
 var int FeedShownSlot;
 var int PresenceTicks;
 var int GeoTicks;                      // GeoTick calls on this map, for the test harness
-var CoopAvengerFeedPanel FeedPanel;
 var CoopTurnBannerPanel TurnBanner;
 var CoopWaitPanel WaitPanel;
 var array<UIButton> SquadButtons;      // the squad panel's loadout buttons, by squad slot (CoopSquadLend)
@@ -98,13 +106,11 @@ static function Ensure()
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
-	local UIPanel PanelHolder;
-
 	super.InitScreen(InitController, InitMovie, InitName);
 	// the panel and the toast slide (CoopMotion) inside anchored holders
 	PanelHolder = Spawn(class'UIPanel', self).InitPanel('CoopHUDPanelHolder');
 	PanelHolder.AnchorTopRight();
-	PanelHolder.SetPosition(-PANEL_W - class'CoopBatonPanel'.const.EdgeGap, PANEL_Y);    // right end under the Control box's
+	PlaceHolder(false);
 	PlayerPanel = Spawn(class'UIPanel', PanelHolder).InitPanel('CoopHUDPanel');
 	BG = Spawn(class'UIBGBox', PlayerPanel);
 	BG.InitBG('CoopHUDBox', 0, 0, PANEL_W, 80, eUIState_Normal);
@@ -117,7 +123,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Rows.SetPosition(12, 34);
 	Rows.SetWidth(PANEL_W - 24);
 	PlayersButton = Spawn(class'UIButton', PanelHolder);
-	PlayersButton.InitButton('CoopPlayersButton', "", OnPlayersClicked);
+	PlayersButton.InitButton('CoopMenuPlayersButton', "", OnPlayersClicked);
 	PlayersButton.OnSizeRealized = PlacePlayersButton;
 	PlayersButton.SetY(PLAYERS_BUTTON_Y);
 
@@ -170,8 +176,37 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	else if (XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		SetTimer(0.1f, true, nameof(GeoTick));
-		FeedPanel = Spawn(class'CoopAvengerFeedPanel', self).InitFeed();
+		Spawn(class'CoopFollowBar', self).InitFollowBar();
+		class'CoopAvengerFeed'.static.Init();
+		class'CoopFollow'.static.Init();
 	}
+}
+
+// The panel's right end lines up with the co-op bar's (CoopBatonPanel); docked, its top is the bar's bottom.
+simulated function PlaceHolder(bool bDock)
+{
+	bDocked = bDock;
+	PanelHolder.SetPosition(-PANEL_W - class'CoopBatonPanel'.const.EdgeGap, bDock ? DockY() : PANEL_Y);
+}
+
+static function int DockY()
+{
+	return class'CoopBatonPanel'.const.PanelY + class'CoopBatonPanel'.const.PanelHeight;
+}
+
+// The UI y where the Host address button stands: under the docked drawer while it shows, else under the bar.
+static function int HostButtonY(Actor AnyActor)
+{
+	local CoopHUDScreen HUD;
+
+	foreach AnyActor.AllActors(class'CoopHUDScreen', HUD)
+	{
+		if (HUD.bDocked && HUD.PanelState == "shown")
+		{
+			return DockY() + int(HUD.BG.Height) + HOST_GAP;
+		}
+	}
+	return DockY() + HOST_GAP;
 }
 
 // The game's 'AbilityActivated' event on this map (the screen lives as long as the map), for CoopPresence's feed.
@@ -322,10 +357,16 @@ simulated function Refresh()
 {
 	ShowNextToast();
 	ShowStatus();
-	if (XComHeadquartersGame(WorldInfo.Game) != none)
+	if (class'CoopSession'.static.InTactical())
+	{
+		class'CoopTurnCounter'.static.Apply();
+	}
+	else if (XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		class'CoopBarracksTags'.static.Decorate();
 		ShowSquadView();
+		class'CoopAvengerFeed'.static.Tick(WorldInfo.RealTimeSeconds);
+		class'CoopAvengerFeed'.static.ShowWaiting();
 	}
 	ShowRows();
 }
@@ -435,11 +476,18 @@ simulated function ShowRows()
 			Header.SetHTMLText("<font size='16' color='#9ACBCB'><b>CO-OP PLAYERS</b></font>");
 			Rows.SetHTMLText("<font size='19'>" $ S $ "</font>");
 			BG.SetHeight(44 + Count * ROW_H);
-			PlayersButton.SetText("Players (" $ Players $ ")");
+			PlayerCount = Players;
+			PlayersButton.SetText(PlayersText());
 			`log("co-op HUD rows:" @ Plain,, 'CoopHUD');
 		}
 	}
 	ShowPlayers(S != "");
+}
+
+// The Players button's text, on the panel and on the co-op bar.
+simulated function string PlayersText()
+{
+	return "Players (" $ PlayerCount $ ")";
 }
 
 // The screens the co-op panels show over: the Avenger (its HUD and room grid), the Geoscape and the main menu.
@@ -450,7 +498,7 @@ static function bool ShowsOver(class<UIScreen> Top)
 		|| ClassIsChildOf(Top, class'UIStrategyMap') || ClassIsChildOf(Top, class'UIShell');
 }
 
-// The screen the co-op panels (the player panel, the Avenger feed and its Follow button) show over: the top screen,
+// The screen the co-op panels (the player panel and the Players button of the co-op bar) show over: the top screen,
 // mouse guards and debug red screens not counted, when ShowsOver accepts it; none under the loading overlay.
 static function UIScreen PanelScreen(UIScreenStack Stack)
 {
@@ -478,10 +526,6 @@ static function ScreensChanged(UIScreen Screen)
 	foreach Screen.AllActors(class'CoopHUDScreen', HUD)
 	{
 		HUD.ShowPlayers(HUD.Shown != "");
-		if (HUD.FeedPanel != none)
-		{
-			HUD.FeedPanel.SetVisible(PanelScreen(HUD.Movie.Pres.ScreenStack) != none);
-		}
 		if (XComHeadquartersGame(HUD.WorldInfo.Game) != none)
 		{
 			HUD.ShowSquadView();
@@ -489,22 +533,31 @@ static function ScreensChanged(UIScreen Screen)
 	}
 	foreach Screen.AllActors(class'CoopBatonPanel', Baton)
 	{
-		Baton.SetVisible(class'CoopSession'.static.IsConnected() && !class'CoopBatonPanel'.static.HiddenOver(Baton.Movie.Pres.ScreenStack));
+		Baton.Refresh();
 	}
 }
 
-// The panel with rows and its Players button show over PanelScreen; the panel itself only while the button has not
-// hidden it.
+// The panel with rows and a Players button show over PanelScreen; the panel itself only while the button has not
+// hidden it. On the Avenger (not the Geoscape) the panel docks under the co-op bar and the bar has the button; a
+// player who follows another has neither.
 simulated function ShowPlayers(bool bRows)
 {
-	local UIScreen Top;
+	local UIScreen Top, Blocker;
+	local CoopHostButton HostButton;
 	local string Now;
+	local bool bDock;
 
+	Top = PanelScreen(Movie.Pres.ScreenStack);
+	bDock = Top != none && XComHeadquartersGame(WorldInfo.Game) != none && !Top.IsA('UIStrategyMap');
 	if (!bRows)
 	{
 		Now = "none";
 	}
-	else if (PanelScreen(Movie.Pres.ScreenStack) != none)
+	else if (bDock && class'CoopFollow'.static.IsFollowing())
+	{
+		Now = "hidden while following";
+	}
+	else if (Top != none)
 	{
 		Now = class'CoopHUDSettings'.default.bPlayersHidden ? "hidden by its button" : "shown";
 	}
@@ -514,10 +567,15 @@ simulated function ShowPlayers(bool bRows)
 	}
 	else
 	{
-		Top = class'CoopMissionLoading'.static.TopScreen(Movie.Pres.ScreenStack);
-		Now = "hidden over" @ (Top == none ? "no screen" : string(Top.Class.Name));
+		Blocker = class'CoopMissionLoading'.static.TopScreen(Movie.Pres.ScreenStack);
+		Now = "hidden over" @ (Blocker == none ? "no screen" : string(Blocker.Class.Name));
 	}
-	PlayersButton.SetVisible(Now == "shown" || Now == "hidden by its button");
+	if (bDock != bDocked && Top != none)
+	{
+		PlaceHolder(bDock);
+	}
+	PlayersButton.SetVisible(!bDock && (Now == "shown" || Now == "hidden by its button"));
+	BarPlayers = (bDock && (Now == "shown" || Now == "hidden by its button")) ? PlayersText() : "";
 	if (Now == "shown")
 	{
 		class'CoopMotion'.static.SlideIn(PlayerPanel);
@@ -536,6 +594,10 @@ simulated function ShowPlayers(bool bRows)
 		PanelState = Now;
 		`log("player panel:" @ Now,, 'CoopHUD');
 	}
+	foreach AllActors(class'CoopHostButton', HostButton)
+	{
+		HostButton.Refresh();    // it stands under the drawer: not for up to a second under it as the drawer slides in
+	}
 }
 
 simulated function PlacePlayersButton()
@@ -545,10 +607,33 @@ simulated function PlacePlayersButton()
 
 simulated function OnPlayersClicked(UIButton Button)
 {
+	TogglePlayers(self);
+}
+
+// The Players button, on the panel or on the co-op bar: the panel hides or shows.
+static function TogglePlayers(Actor AnyActor)
+{
+	local CoopHUDScreen HUD;
+
 	class'CoopHUDSettings'.default.bPlayersHidden = !class'CoopHUDSettings'.default.bPlayersHidden;
 	class'CoopHUDSettings'.static.StaticSaveConfig();
 	`log("Players button pressed: panel" @ (class'CoopHUDSettings'.default.bPlayersHidden ? "hidden" : "shown"),, 'CoopHUD');
-	ShowPlayers(Shown != "");
+	foreach AnyActor.AllActors(class'CoopHUDScreen', HUD)
+	{
+		HUD.ShowPlayers(HUD.Shown != "");
+	}
+}
+
+// The Players button's text on the co-op bar, "" when the bar shows none.
+static function string BarPlayersText(Actor AnyActor)
+{
+	local CoopHUDScreen HUD;
+
+	foreach AnyActor.AllActors(class'CoopHUDScreen', HUD)
+	{
+		return HUD.BarPlayers;
+	}
+	return "";
 }
 
 // A guest on the Avenger while the host picks the squad (CoopSquadView): the mission and the squad so far, over the
@@ -596,7 +681,6 @@ simulated function ShowSquadView()
 	{
 		SquadBG.Hide();
 		SquadText.Hide();
-		MoveFeed(0);
 		return;
 	}
 	ParseStringIntoArray(S, Parts, "|", false);
@@ -675,16 +759,6 @@ simulated function FitSquadBox()
 		}
 	}
 	SquadBG.SetHeight(SquadBoxBottom(int(Bottom), Count) - SquadBG.Y);
-	MoveFeed(int(SquadBG.Y + SquadBG.Height));
-}
-
-// The Avenger feed stays under the squad view's box (SquadBottom, 0 when there is none).
-simulated function MoveFeed(int SquadBottom)
-{
-	if (FeedPanel != none)
-	{
-		FeedPanel.SetY(class'CoopAvengerFeedPanel'.static.TopFor(SquadBottom));
-	}
 }
 
 // The UI y where the squad view's box ends: its text ends at TextBottom, and each of Buttons loadout buttons takes a step.

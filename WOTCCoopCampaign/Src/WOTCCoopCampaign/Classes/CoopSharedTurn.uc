@@ -47,6 +47,8 @@ var config int Phase;
 var config int Epoch;               // counts grants; a release names its grant's
 var config array<int> Queue;        // slots waiting for the token, in the order their requests came
 var config array<int> ReadySlots;   // slots whose player pressed End Turn in this turn
+var config int Remaining;           // the players the turn waits for (Waited; guests: as the last "CoopTokenState" said)
+var config int SentRemaining;       // host: Remaining as the last "CoopTokenState" said
 var config array<int> ShownMissing; // guests whose "CoopShown" for ShowEpoch is missing
 var config array<int> SyncAckSlots; // guests whose "CoopHistoryAck" for the last send is missing
 var config int ShowEpoch;
@@ -118,6 +120,8 @@ static function Reset()
 	default.Phase = PHASE_FREE;
 	default.Queue.Length = 0;
 	default.ReadySlots.Length = 0;
+	default.Remaining = 0;
+	default.SentRemaining = 0;
 	default.ShownMissing.Length = 0;
 	default.SyncAckSlots.Length = 0;
 	default.SentFrames = 0;
@@ -426,6 +430,10 @@ static function HostStep(CoopTacticalRuleset R)
 	if (!default.bTurnActive || !R.AtDecisionPoint())
 	{
 		return;    // an action, what it set off and their visualization still run
+	}
+	if (Waited() != default.SentRemaining)
+	{
+		Broadcast();    // the guests' counters follow a soldier that spent its last action
 	}
 	if (default.Holder == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 	{
@@ -755,25 +763,39 @@ static function TakeBack(CoopTacticalRuleset R, string Why)
 // whose drop or launch wait runs is not.
 static function bool AllReady()
 {
-	local array<int> Slots;
+	return Waited() == 0;
+}
+
+// Host: the players the shared turn waits for: each guest whose drop or launch wait runs, and each player who has not
+// pressed End Turn and has a soldier that can act.
+static function int Waited()
+{
+	local array<int> Slots, Waiting;
 	local int Slot;
 
 	for (Slot = 1; Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS; Slot++)
 	{
 		if (class'CoopDropWait'.static.IsAwaited(Slot))
 		{
-			return false;
+			Waiting.AddItem(Slot);
 		}
 	}
 	Slots = Players();
 	foreach Slots(Slot)
 	{
-		if (default.ReadySlots.Find(Slot) == INDEX_NONE && HasActions(Slot))
+		if (Waiting.Find(Slot) == INDEX_NONE && default.ReadySlots.Find(Slot) == INDEX_NONE && HasActions(Slot))
 		{
-			return false;
+			Waiting.AddItem(Slot);
 		}
 	}
-	return true;
+	return Waiting.Length;
+}
+
+// The players the shared turn waits for, for the counter on the mission HUD: the host counts them; a guest has the
+// host's count from its last "CoopTokenState".
+static function int StillToFinish()
+{
+	return class'CoopRole'.static.IsHost() ? Waited() : default.Remaining;
 }
 
 // One of the XCom soldiers the player moves can act.
@@ -827,7 +849,7 @@ static function GrantFailed(int Slot)
 	Broadcast();
 }
 
-// "CoopTokenState"(active, holder, phase, queue..., ready...) to every guest.
+// "CoopTokenState"(active, holder, phase, queue..., ready..., waited-for count) to every guest.
 static function Broadcast()
 {
 	local array<byte> Params;
@@ -850,6 +872,8 @@ static function Broadcast()
 	{
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	}
+	default.SentRemaining = default.bTurnActive ? Waited() : 0;
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.SentRemaining, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopTokenState", Params);
 }
 
@@ -1547,7 +1571,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 }
 
-// Guest, "CoopTokenState"(active, holder, phase, queue..., ready...). A request that the host's queue named once and
+// Guest, "CoopTokenState"(active, holder, phase, queue..., ready..., waited-for count). A request that the host's queue named once and
 // no longer names, while this guest does not hold the token, is over: the guest pressed End Turn, or the host emptied
 // the queue as a new initiative began. A state the host sent before the request reached it does not name it yet.
 static function TakeState(out array<byte> RawParams)
@@ -1569,6 +1593,7 @@ static function TakeState(out array<byte> RawParams)
 	{
 		default.ReadySlots.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
 	}
+	default.Remaining = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Me = class'CoopRole'.static.LocalSlot();
 	if (!default.bTurnActive && (default.bRequested || default.bPending))
 	{

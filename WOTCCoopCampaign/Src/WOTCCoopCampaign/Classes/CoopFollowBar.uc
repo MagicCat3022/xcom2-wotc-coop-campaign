@@ -2,12 +2,12 @@
 //  FILE:    CoopFollowBar.uc
 //  PURPOSE: While this player follows another one (CoopFollow), the bar at the top of the Avenger: "Watching <name>",
 //           what that player has open when no screen here mirrors it, the "Stop following" button, the control
-//           button (CoopBatonPanel's ask button, which hides while following) and the Chat button. The box is as
-//           wide as its text and buttons; the name is the short one (CoopRoster.ShortName). Hidden otherwise. Its
-//           timer drives both sides of follow mode (CoopFollow.HolderTick, FollowerTick).
-//           A child of CoopHUDScreen on the Avenger's map (CoopAvengerFeedPanel spawns it). That screen is not on
-//           the screen stack, so the follower's input lock leaves the bar alone; while following, the screen also
-//           draws above every other one, so the mirrored screens cannot cover the buttons.
+//           button (the one CoopBatonPanel's co-op bar has) and the Chat button. The co-op bar hides while this bar
+//           shows. The box is as wide as its text and buttons; the name is the short one (CoopRoster.ShortName).
+//           Hidden otherwise. Its timer drives both sides of follow mode (CoopFollow.HolderTick, FollowerTick).
+//           A child of CoopHUDScreen on the Avenger's map. That screen is not on the screen stack, so the follower's
+//           input lock leaves the bar alone; while following, the screen also draws above every other one, so the
+//           mirrored screens cannot cover the buttons.
 //---------------------------------------------------------------------------------------
 class CoopFollowBar extends UIPanel;
 

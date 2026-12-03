@@ -3,7 +3,8 @@
 //  PURPOSE: In co-op missions every player sees whose turn it is: a box at the top of the screen
 //           (CoopTurnBannerPanel, on CoopHUDScreen) shows "YOUR TURN" on the machine whose player's soldiers now
 //           act, with the game's XCOM turn sound, and "ANN'S TURN" (that player's short name, CoopRoster.ShortName)
-//           on the others, in that player's flag color. The machine that begins an XCom
+//           on the others, in that player's flag color. Every box goes after a few seconds; the turn stays on the
+//           game's second turn counter under the mission timer (CoopTurnCounter). The machine that begins an XCom
 //           initiative announces it (CoopTacticalRuleset) with "CoopTurnOf"(slot); the host passes
 //           a guest's announcement on to the other guests (guests connect only to the host). A guest that enters a
 //           running mission came after its turn's "CoopTurnOf": the host answers its "CoopWatching" (CoopDropWait)
@@ -24,6 +25,7 @@ var config int LastLocalSlot;  // the player whose turn this machine announced l
 var config int PendingSlot;    // the banner that came before CoopHUDScreen loaded (NO_PENDING = none)
 var config string PendingMap;  // the map it came on
 var config int ShownSlot;      // the player whose turn banner this machine showed last (-1 = none: an enemy turn)
+var config string ShownMap;    // the map it was shown on
 
 static function Init()
 {
@@ -39,6 +41,13 @@ static function Init()
 	default.PendingSlot = NO_PENDING;
 	Banner = new class'CoopTurnBanner';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Banner.OnRemoteCommand);
+}
+
+// CoopTacticalRuleset: a mission began, or began again: the turn the last attempt showed is not this one's.
+static function ForgetShown()
+{
+	default.ShownSlot = -1;
+	default.ShownMap = "";
 }
 
 // CoopTacticalRuleset: this machine just began an initiative entry.
@@ -133,8 +142,8 @@ static function string TurnText(int Slot)
 	return Caps(class'CoopRoster'.static.ShortName(Slot)) $ "'S TURN";
 }
 
-// The banner's player is this machine's, or it is a shared turn: the XCOM turn sound plays, and the banner goes after a
-// few seconds.
+// The banner's player is this machine's, or it is a shared turn: the XCOM turn sound plays and the box shows in this
+// player's color.
 static function bool OwnTurn(int Slot)
 {
 	return Slot == class'CoopRole'.static.LocalSlot() || class'CoopTactical'.static.SharedTurns();
@@ -147,12 +156,14 @@ static function Show(int Slot)
 
 	World = class'WorldInfo'.static.GetWorldInfo();
 	default.ShownSlot = Slot;
+	default.ShownMap = World.GetMapName();
 	`log("turn banner:" @ (Slot < 0 ? "(hidden: enemy turn)" : TurnText(Slot)) @ "(player" @ Slot $ ")",, 'CoopBanner');
 	if (Slot >= 0 && OwnTurn(Slot))
 	{
 		World.PlayAkEvent(AkEvent(DynamicLoadObject(TURN_SOUND, class'AkEvent')));
 		`log("turn banner sound:" @ TURN_SOUND,, 'CoopBanner');
 	}
+	class'CoopTurnCounter'.static.Apply();
 	foreach World.AllActors(class'CoopHUDScreen', HUD)
 	{
 		if (HUD.TurnBanner != none)
@@ -185,9 +196,8 @@ static function Draw(CoopTurnBannerPanel Panel, int Slot)
 		return;
 	}
 	Panel.BannerSlot = Slot;
-	// another player's turn stays up while they play; "YOUR TURN" and "SHARED TURN" go after a few seconds
-	Panel.ShowText(TurnText(Slot), class'CoopUnitFlag'.static.OwnerColor(OwnTurn(Slot) ? class'CoopRole'.static.LocalSlot() : Slot), !OwnTurn(Slot));
-	`log("turn banner shown: stays=" $ !OwnTurn(Slot),, 'CoopBanner');
+	Panel.ShowText(TurnText(Slot), class'CoopUnitFlag'.static.OwnerColor(OwnTurn(Slot) ? class'CoopRole'.static.LocalSlot() : Slot));
+	`log("turn banner shown",, 'CoopBanner');
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)

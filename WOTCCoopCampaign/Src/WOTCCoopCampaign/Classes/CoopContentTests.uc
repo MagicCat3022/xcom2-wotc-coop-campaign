@@ -1451,7 +1451,8 @@ static function GoToObjective(string Spec)
 // spot on screen=true: Ping: Bob"), its marker if the renderer drew it in the last 0.3 s ("shot: drawn
 // CoopPingMarker on the map: Ping: Bob") and each arrow of the mission HUD's shown arrows that points at a mark
 // ("shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob") or at an actor gone since ("...: (no target)"), and
-// the mission HUD's own parts drawn (LogDrawnTacticalHUD).
+// the mission HUD's own parts drawn (LogDrawnTacticalHUD), the turn counter ("shot: drawn CoopTurnCounter on
+// UISpecialMissionHUD: BOB'S TURN / You watch / 2") and each banner of the game's notices drawn (LogDrawnNotices).
 static function LogDrawn()
 {
 	local XComPresentationLayerBase Pres;
@@ -1545,6 +1546,45 @@ static function LogDrawn()
 	LogDrawnSelection();
 	LogDrawnRoom();
 	LogDrawnTacticalHUD();
+	LogDrawnCounter();
+	LogDrawnNotices();
+}
+
+// The second counter of the mission HUD, the turn counter (CoopTurnCounter): "label / line / dial". The counter's own
+// script copy of its texts; what the Flash clip shows is the shot's to prove.
+static function LogDrawnCounter()
+{
+	local UISpecialMissionHUD_TurnCounter Counter;
+
+	Counter = class'CoopTurnCounter'.static.Widget();
+	if (Counter != none && Drawn(Counter))
+	{
+		LogText('CoopTurnCounter', Counter.Screen, class'CoopTurnCounter'.static.Describe(Counter.m_sLabel, Counter.m_sSubLabel,
+			int(Counter.m_sCounter)));
+	}
+}
+
+// Each banner of the game's notices drawn ("shot: drawn EventNotice on UIEventNotices: Kim equipped ..."): the Avenger
+// feed (CoopAvengerFeed.ShowWaiting) shows there.
+static function LogDrawnNotices()
+{
+	local XComPresentationLayerBase Pres;
+	local UIEventNotices Notices;
+	local int i;
+
+	Pres = class'CoopAvengerFeed'.static.LocalPres();
+	Notices = Pres != none ? Pres.m_kEventNotices : none;
+	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))
+	{
+		return;
+	}
+	for (i = 0; i < Notices.Notices.Length; i++)
+	{
+		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none && Drawn(Notices.Notices[i].ListItem))
+		{
+			LogText('EventNotice', Notices, Notices.Notices[i].DisplayString);
+		}
+	}
 }
 
 // The mission HUD's parts a screenshot shows: the objective list ("shot: drawn Objectives on UITacticalHUD: 3 lines"),
@@ -1598,8 +1638,7 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 // (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
 // fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), whether the squad view's text fits its box
 // (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText) and where the toast's box is (CoopToastBox: "UI y 108 to 158,
-// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText) and whether the Avenger feed starts under the squad view's
-// box (CoopFeedClearsSquad: "clear", CoopHUDScreen.MoveFeed).
+// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
@@ -1650,11 +1689,6 @@ static function LogDrawnControls()
 		if (Drawn(HUD.SquadText))
 		{
 			LogText('CoopSquadBoxFit', HUD, HUD.SquadFitText());
-			if (HUD.FeedPanel != none)
-			{
-				LogText('CoopFeedClearsSquad', HUD, HUD.FeedPanel.Y >= HUD.SquadBG.Y + HUD.SquadBG.Height ? "clear" : "the feed starts at "
-					$ int(HUD.FeedPanel.Y) $ ", under the squad box's end at " $ int(HUD.SquadBG.Y + HUD.SquadBG.Height));
-			}
 		}
 		if (Drawn(HUD.ToastText))
 		{

@@ -1,4 +1,4 @@
-# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-B.log: the lines matching /CoopContent: shot/
+# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-B.log: the lines matching /CoopContent: shot/ (edited by hand, the six "drawn CoopBatonLabel" lines are out, since the co-op bar hides while its player follows (CoopBatonPanel.Refresh); the next lab run of test_follow replaces this copy)
 [0060.59] CoopContent: shot taken
 [0060.59] CoopContent: shot: shown UIFacility_Labs in the 2D movie
 [0060.59] CoopContent: shot: shown CoopHUDScreen in the 2D movie
@@ -12,7 +12,6 @@
 [0060.59] CoopContent: shot: shown UIMessageMgr in the modal movie
 [0060.59] CoopContent: shot: shown UIChooseResearch in the 3D movie
 [0060.59] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIChooseResearch(shown) | cinematic=false
-[0060.59] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten Extraordinaire
 [0060.59] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
 [0060.59] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
 [0060.59] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
@@ -31,7 +30,6 @@
 [0068.25] CoopContent: shot: shown UIAnchoredMessageMgr in the modal movie
 [0068.25] CoopContent: shot: shown UIMessageMgr in the modal movie
 [0068.25] CoopContent: shot: screens UIFacility_Labs(shown) CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | cinematic=false
-[0068.25] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten Extraordinaire
 [0068.25] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
 [0068.25] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
 [0068.25] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
@@ -52,7 +50,6 @@
 [0129.78] CoopContent: shot: shown UIMessageMgr in the modal movie
 [0129.78] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
 [0129.78] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0129.78] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten Extraordinaire
 [0129.78] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
 [0129.78] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
 [0129.78] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
@@ -76,7 +73,6 @@
 [0144.76] CoopContent: shot: shown UIMessageMgr in the modal movie
 [0144.76] CoopContent: shot: shown UIArmory_Loadout in the 3D movie
 [0144.76] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(shown) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_Loadout(shown) UIMouseGuard_RotatePawn(hidden) UIArmory_MainMenu(hidden) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0144.76] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten Extraordinaire
 [0144.76] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
 [0144.76] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
 [0144.76] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
@@ -97,7 +93,6 @@
 [0198.58] CoopContent: shot: shown UIMessageMgr in the modal movie
 [0198.58] CoopContent: shot: shown UIArmory_MainMenu in the 3D movie
 [0198.58] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(shown) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIArmory_MainMenu(shown) UIMouseGuard_RotatePawn(hidden) | cinematic=false
-[0198.58] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten Extraordinaire
 [0198.58] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext... - Customizing a soldier
 [0198.58] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
 [0198.58] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control
@@ -120,7 +115,6 @@
 [0289.89] CoopContent: shot: shown UIMessageMgr in the modal movie
 [0289.89] CoopContent: shot: shown UIInventory_BuildItems in the 3D movie
 [0289.89] CoopContent: shot: screens CoopHUDScreen(shown) UIFacilityGrid(hidden) UIAvengerHUD(shown) UIWorldMessageMgr(shown) UIDebugInfo(shown) UIEventNotices(hidden) UIMouseCursor(hidden) UITooltipMgr(shown) UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | modal: UIDialogueBox(hidden) UINarrativeCommLink(hidden) UIAnchoredMessageMgr(shown) UIMessageMgr(shown) | 3D: UIInventory_BuildItems(shown) | cinematic=false
-[0289.89] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten Extraordinaire
 [0289.89] CoopContent: shot: drawn CoopFollowBarText on CoopHUDScreen: Watching Meowster's Kitten Ext...
 [0289.89] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following
 [0289.89] CoopContent: shot: drawn CoopFollowTake on CoopHUDScreen: Ask for control

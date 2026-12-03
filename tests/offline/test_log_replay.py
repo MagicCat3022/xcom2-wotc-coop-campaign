@@ -649,17 +649,18 @@ def test_follower_bar_that_sticks_out_of_its_box_is_reported():
         "B: its shot on UIArmory_MainMenu does not draw 'drawn CoopFollowBarFit on CoopHUDScreen: fits'"]
 
 
-def test_follower_shot_with_the_control_box_buttons_is_reported():
-    # B's Control box draws Ask for control and Chat over the research list, as in runs 20261130-153153 and
-    # 20261130-171505. break: leave out the check of the Control box's buttons
-    label = ("[0060.59] CoopContent: shot: drawn CoopBatonLabel on UIAvengerHUD: Control: Meowster's Kitten "
-             "Extraordinaire\r\n")
-    follower = excerpt("follow-shots-B.log").replace(label, label
-        + "[0060.59] CoopContent: shot: drawn CoopBatonAsk on UIAvengerHUD: Ask for control\r\n"
-        + "[0060.59] CoopContent: shot: drawn CoopChatButton on UIAvengerHUD: Chat\r\n")
+def test_follower_shot_with_the_co_op_bar_is_reported():
+    # B's co-op bar draws its text and the buttons Ask for control, Follow, Players and Chat over the research list,
+    # as the Control box drew Ask for control and Chat in runs 20261130-153153 and 20261130-171505 (the bar hides
+    # while its player follows). break: leave out the check of the bar's parts
+    taken = "[0060.59] CoopContent: shot taken\r\n"
+    bar = ("UIAvengerHUD: Control: Meowster's Kitten Extraordinaire", "UIAvengerHUD: Ask for control",
+           "UIAvengerHUD: Follow Ann", "UIAvengerHUD: Players (2)", "UIAvengerHUD: Chat")
+    names = ("CoopBatonLabel", "CoopBatonAsk", "CoopFollowButton", "CoopPlayersButton", "CoopChatButton")
+    lines = [f"[0060.59] CoopContent: shot: drawn {name} on {text}\r\n" for name, text in zip(names, bar)]
+    follower = excerpt("follow-shots-B.log").replace(taken, taken + "".join(lines))
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
-        "B: its shot on UIChooseResearch draws 'drawn CoopBatonAsk on UIAvengerHUD: Ask for control'",
-        "B: its shot on UIChooseResearch draws 'drawn CoopChatButton on UIAvengerHUD: Chat'"]
+        f"B: its shot on UIChooseResearch draws {line[len('[0060.59] CoopContent: shot: '):].rstrip()!r}" for line in lines]
 
 
 # control_problems (test_follow): follow-control-A.log and follow-control-B.log hold the lines the checks read from run

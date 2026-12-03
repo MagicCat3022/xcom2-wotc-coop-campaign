@@ -252,6 +252,9 @@ def panel_problems(key: str, text: str) -> list[str]:
     return [f"{key}: the soldier panel hid while watching at {hidden}"] if hidden else []
 
 
+COUNTER_SHARED = r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: SHARED TURN / to finish / [12]"
+
+
 def test_shared_turn(play):
     run_shared_turn(play)
 
@@ -290,7 +293,7 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
 
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
-        + ["1|@waitmyturn", "0|@panelwatch 1500", "1|@waitloaded 2", "1|@waitshared",
+        + ["1|@waitmyturn", "0|@panelwatch 1500", "1|@waitloaded 2", "1|@waitshared", "0.5|@shot",
            "1|@dropunit AdvTrooperM1 alien 4 seen", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
            "1|@dropunit AdvTrooperM1 alien 6 seen", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
            "1|@waitshared", "1|@sendfp",
@@ -306,7 +309,7 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
            "1|@sharedstate", "1|@sendfp",
            "1|@waitturn 2", "1|@waitshared", "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST + filming("B", "shared-start", 50, 4)
-        + ["1|@waittactical", "1|@waitturn 1", "0|@panelwatch 1500", "1|@waitfp 600", "1|@waitshared",
+        + ["1|@waittactical", "1|@waitturn 1", "0|@panelwatch 1500", "1|@waitfp 600", "1|@waitshared", "0.5|@shot",
            "1|@clickmove exposed:owner:1 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@ustate OverwatchShot alien",
            "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp",
@@ -331,9 +334,11 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE],
                "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE, "toast shown: Waiting for",
                      "status line: Shared turn"]},
-       match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true"],
+       # the shot at the turn's start: the counter on the mission HUD shows the players the turn waits for
+       match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true",
+                    COUNTER_SHARED],
               "B": [r"turn banner: SHARED TURN \(player 0\)",
-                    r"clickmove unit=\d+ returned=true kept=true moving=false"]},
+                    r"clickmove unit=\d+ returned=true kept=true moving=false", COUNTER_SHARED]},
        also=grant_problems(a) + ready_problems(a) + look_problems(a, b) + kept_problems(b)
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")

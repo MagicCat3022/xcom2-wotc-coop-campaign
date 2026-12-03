@@ -846,6 +846,34 @@ static function Redraw(UIScreenStack Stack)
 	}
 }
 
+// The camera a room moves to: the facility screen's own camera, else the room's.
+static function LookAtRoom(int MapIndex, int Holder)
+{
+	local XComGameState_HeadquartersRoom Room;
+	local XComGameState_FacilityXCom Facility;
+	local string Tag;
+
+	Room = `XCOMHQ.GetRoom(MapIndex);
+	if (Room == none)
+	{
+		return;
+	}
+	Facility = Room.GetFacility();
+	if (Facility != none && Facility.GetMyTemplate().UIFacilityClass != none)
+	{
+		Tag = Facility.GetMyTemplate().UIFacilityClass.default.CameraTag;
+	}
+	if (Tag != "")
+	{
+		`HQPRES.CAMLookAtNamedLocation(Tag, `HQINTERPTIME);
+	}
+	else
+	{
+		`HQPRES.CAMLookAtRoom(Room, `HQINTERPTIME);
+	}
+	`log("follow: camera to room" @ MapIndex @ "(" $ (Facility != none ? Facility.GetMyTemplate().DisplayName : "no facility") $ ") of player" @ Holder,, 'CoopFollow');
+}
+
 // The camera turns to the holder's room while no mirrored room screen sets it, and back to the whole Avenger.
 static function CameraTick(UIScreenStack Stack)
 {
@@ -866,7 +894,7 @@ static function CameraTick(UIScreenStack Stack)
 	}
 	if (Room >= 0)
 	{
-		class'CoopAvengerFeedPanel'.static.LookAtRoom(Room, default.FollowSlot);
+		LookAtRoom(Room, default.FollowSlot);
 	}
 	else
 	{

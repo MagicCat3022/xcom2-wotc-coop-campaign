@@ -32,6 +32,7 @@ event OnInit(UIScreen Screen)
 	if (Shell != none)
 	{
 		class'CoopChat'.static.Reset();   // no session reaches the main menu with lines or an open request waiting
+		class'CoopAvengerFeed'.static.Reset();
 		AddJoinItem(Shell);
 		// the shell builds its bar again (UpdateMenu: UIFinalShell after a login or the challenge data) and drops
 		// every item it did not create
