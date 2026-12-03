@@ -1,0 +1,24 @@
+# copied from lab run 20261202-231132-test_shared_turn-56l5njkc/Launch-A.log: the lines matching /CoopShared: (commit allowed: player 0 |shared turn: (streamed frames up to|player 0 returns the token \(acted\)|token granted to player 1|player 1 returns the token))|CoopHandoff: partial history received/
+[0083.36] CoopShared: commit allowed: player 0 took the free token: StandardShot of unit 411
+[0083.50] CoopShared: shared turn: streamed frames up to 587 to 1 guests
+[0087.95] CoopShared: shared turn: player 0 returns the token (acted)
+[0101.35] CoopShared: shared turn: token granted to player 1 (grant 2)
+[0101.95] CoopHandoff: partial history received frames=675 shown=603 current=674
+[0121.92] CoopShared: shared turn: player 1 returns the token (grant 2)
+[0128.40] CoopShared: commit allowed: player 0 took the free token: StandardMove of unit 423
+[0128.51] CoopShared: shared turn: streamed frames up to 693 to 1 guests
+[0132.35] CoopShared: shared turn: player 0 returns the token (acted)
+[0137.45] CoopShared: shared turn: token granted to player 1 (grant 4)
+[0137.85] CoopHandoff: partial history received frames=701 shown=693 current=700
+[0139.72] CoopShared: shared turn: player 1 returns the token (grant 4)
+[0191.65] CoopShared: shared turn: token granted to player 1 (grant 6)
+[0192.28] CoopHandoff: partial history received frames=724 shown=715 current=723
+[0200.63] CoopShared: shared turn: player 1 returns the token (grant 6)
+[0211.46] CoopShared: commit allowed: player 0 holds the token: StandardMove of unit 423
+[0211.62] CoopShared: shared turn: streamed frames up to 732 to 1 guests
+[0213.37] CoopShared: shared turn: player 0 returns the token (acted)
+[0213.96] CoopShared: shared turn: token granted to player 1 (grant 8)
+[0215.96] CoopHandoff: partial history received frames=738 shown=732 current=737
+[0216.65] CoopShared: shared turn: player 1 returns the token (grant 8)
+[0229.96] CoopShared: shared turn: token granted to player 1 (grant 10)
+[0232.52] CoopShared: shared turn: player 1 returns the token (grant 10)

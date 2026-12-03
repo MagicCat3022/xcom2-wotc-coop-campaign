@@ -1,0 +1,21 @@
+# copied from lab run 20261202-140854-test_shared_turn-jf1zz9s0/Launch-A.log: the lines matching /CoopShared: (commit allowed: player 0 |shared turn: (streamed frames up to|player 0 returns the token \(acted\)|token granted to player 1|player 1 returns the token))|CoopHandoff: partial history received/
+[0082.58] CoopShared: commit allowed: player 0 took the free token: StandardShot of unit 410
+[0086.89] CoopShared: shared turn: player 0 returns the token (acted)
+[0102.99] CoopShared: shared turn: token granted to player 1 (grant 2)
+[0110.41] CoopHandoff: partial history received frames=611 shown=601 current=610
+[0110.43] CoopShared: shared turn: player 1 returns the token (grant 2)
+[0119.60] CoopShared: commit allowed: player 0 took the free token: StandardMove of unit 422
+[0122.89] CoopShared: shared turn: player 0 returns the token (acted)
+[0130.99] CoopShared: shared turn: token granted to player 1 (grant 4)
+[0133.51] CoopHandoff: partial history received frames=636 shown=626 current=635
+[0133.53] CoopShared: shared turn: player 1 returns the token (grant 4)
+[0186.79] CoopShared: shared turn: token granted to player 1 (grant 6)
+[0192.11] CoopHandoff: partial history received frames=658 shown=648 current=657
+[0192.13] CoopShared: shared turn: player 1 returns the token (grant 6)
+[0205.14] CoopShared: commit allowed: player 0 holds the token: StandardMove of unit 422
+[0207.28] CoopShared: shared turn: player 0 returns the token (acted)
+[0209.69] CoopShared: shared turn: token granted to player 1 (grant 8)
+[0213.32] CoopHandoff: partial history received frames=676 shown=666 current=675
+[0213.34] CoopShared: shared turn: player 1 returns the token (grant 8)
+[0227.59] CoopShared: shared turn: token granted to player 1 (grant 10)
+[0230.05] CoopShared: shared turn: player 1 returns the token (grant 10)

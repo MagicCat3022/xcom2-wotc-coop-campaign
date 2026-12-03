@@ -1,0 +1,10 @@
+# copied from lab run 20261202-132416-test_soldier_request-z18bl7yo/Launch-A.log: the lines matching /CoopHarness: signal sent|player panel: hidden over|nothing here needs control|baton prompt: player 1 asks/
+[0099.67] CoopCampaign: baton prompt: player 1 asks for control for soldier 409 while this Geoscape scans
+[0099.67] CoopHUD: player panel: hidden over UIDialogueBox
+[0108.12] CoopHarness: signal sent
+[0109.65] CoopCampaign: baton prompt: player 1 asks for control for soldier 409 while this Geoscape scans
+[0109.65] CoopHUD: player panel: hidden over UIDialogueBox
+[0128.65] CoopCampaign: baton request of player 1 for its soldier 409: nothing here needs control, handed over
+[0132.23] CoopHUD: player panel: hidden over UIChooseResearch
+[0132.23] CoopHUD: player panel: hidden over UIProgressDialogue
+[0138.68] CoopHUD: player panel: hidden over UIChooseResearch
