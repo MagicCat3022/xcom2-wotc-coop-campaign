@@ -969,34 +969,7 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 	{
 		RequestToken();
 	}
-	HeldToast();
 	return false;
-}
-
-// The cue of an action kept for the token ("" when the token is free and no show runs: the request gets it at once):
-// who acts now, or that the other games still show the last action.
-static function string HeldText()
-{
-	if (default.Holder != NOBODY && default.Holder != class'CoopRole'.static.LocalSlot())
-	{
-		return "Waiting for the token:" @ class'CoopRoster'.static.ShortName(default.Holder) @ "is acting";
-	}
-	if (default.Holder == NOBODY && default.Phase == PHASE_FREE)
-	{
-		return "";
-	}
-	return "Waiting for the token: the other games show the last action";
-}
-
-static function HeldToast()
-{
-	local string Text;
-
-	Text = HeldText();
-	if (Text != "" && class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE)
-	{
-		class'CoopRoster'.static.Toast(Text);
-	}
 }
 
 static function NotYourSoldier(int Mover)
@@ -1189,40 +1162,54 @@ static function string StatusText()
 }
 
 // The status line of player Me in a running shared turn: who acts, or, while nobody holds the token, whether the turn's
-// first frames or the last action go to the players, or the players watch the last action.
+// first frames or the last action go to the players, or the players watch the last action. A player with an action in
+// line hears when it goes. It starts with no label: the banner already says "SHARED TURN".
 static function string TokenLine(int Me)
 {
-	local string Ready, Doing;
-	local int Slot;
+	local string Ready, Doing, Hint, Line;
+	local int Slot, Place;
+	local bool bWaiting;
 
 	foreach default.ReadySlots(Slot)
 	{
 		Ready $= (Ready == "" ? "" : ", ") $ (Slot == Me ? "you" : class'CoopRoster'.static.ShortName(Slot));
 	}
-	if (default.Holder != NOBODY)
+	Place = default.Queue.Find(Me);
+	bWaiting = default.Holder != Me && (Place != INDEX_NONE || default.bPending);
+	if (default.Holder == Me)
 	{
-		Doing = (default.Holder == Me) ? "you act." : class'CoopRoster'.static.ShortName(default.Holder) @ "acts.";
+		Doing = "You act.";
+	}
+	else if (default.Holder != NOBODY)
+	{
+		Doing = bWaiting ? "Waiting for" @ class'CoopRoster'.static.ShortName(default.Holder) @ "to finish."
+			: class'CoopRoster'.static.ShortName(default.Holder) @ "acts.";
 	}
 	else if (default.Phase == PHASE_START)
 	{
-		Doing = "the new turn goes to the players.";
+		Doing = "The new turn goes to the players.";
 	}
 	else if (default.Phase == PHASE_SYNC)
 	{
-		Doing = "the last action goes to the players.";
+		Doing = "The last action goes to the players.";
 	}
 	else if (default.Phase == PHASE_SHOWN)
 	{
-		Doing = "the players watch the last action.";
+		Doing = "The players watch the last action.";
 	}
 	else
 	{
-		Doing = "anyone may act.";
+		Doing = "Anyone may act.";
 	}
-	return "Shared turn:" @ Doing
-		$ (default.Queue.Find(Me) != INDEX_NONE ? " Your action is next." : "")
-		$ (default.bPending ? " Your confirmed action goes out with the token." : "")
-		$ (Ready != "" ? " Ready:" @ Ready $ "." : "");
+	if (default.ReadySlots.Find(Me) == INDEX_NONE && (default.Holder == Me || (default.Holder == NOBODY && default.Phase == PHASE_FREE)))
+	{
+		Hint = " End Turn when you are done.";
+	}
+	if (bWaiting)
+	{
+		Line = (Place > 0) ? " Your action goes after the other waiting players." : " Your action goes next.";
+	}
+	return Doing $ Hint $ Line $ (Ready != "" ? " Ready:" @ Ready $ "." : "");
 }
 
 // One line with the token's state on this machine, for the test logs (@sharedstate).

@@ -129,14 +129,14 @@ launching a mission. The button switches between turns for each player and share
 game remembers the choice. Friends change nothing: their loading screen names the mode. A mission
 keeps the mode it was launched with, also when a save of it is loaded.
 
-The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
-with one of your own soldiers. If a friend is acting, your action waits: a message names who acts,
-and the line says that your action goes out with the token. It goes off when they finish, unless
-their action changed the mission: then the game drops your action and asks you to confirm it
-again. A waiting action cannot be cancelled. Press **End Turn** when you are done; the aliens move
-when every player has pressed it.
+The banner reads **SHARED TURN**, and a line under it says who acts and who is ready. Confirm an
+action with one of your own soldiers. If a friend is acting, your action waits: the line reads
+"Waiting for Ann to finish. Your action goes next." It goes off when they finish, unless their
+action changed the mission: then the game drops your action and asks you to confirm it again. A
+waiting action cannot be cancelled. Press **End Turn** when you are done, as the line says; the
+aliens move when every player has pressed it.
 
-<img src="docs/media/shared-turn.gif" width="800" alt="Bob's mission in a shared turn: the SHARED TURN banner over the line Shared turn: anyone may act. Bob confirms a shot while Ann acts: his toast says Waiting for the token: Ann is acting, and his line reads Shared turn: Ann acts. Your action is next. Your confirmed action goes out with the token. Once Ann is done, the shot goes off and the line reads Shared turn: you act. Later the line reads Shared turn: anyone may act. Ready: Ann.">
+<img src="docs/media/shared-turn.gif" width="800" alt="Bob's mission in a shared turn: the SHARED TURN banner over the line Anyone may act. End Turn when you are done. Bob confirms a shot while Ann acts, and his line reads Waiting for Ann to finish. Your action goes next. Once Ann is done, the shot goes off and the line reads You act. End Turn when you are done. Ready: Ann.">
 
 Known limits:
 
