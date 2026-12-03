@@ -97,6 +97,22 @@ Windows x64.
   watches another player's turn keeps the banner, the Chat button and the objectives; the soldier
   panel, its weapon and its perks stay hidden until the player's own turn. A guest that joins a
   running mission gets the banner of the turn in progress and its HUD without the intro fades.
+- **Chat** (`CoopChat`, `CoopChatWindow`, `CoopChatKeys`): the game's multiplayer chat window
+  (`UIMultiplayerChatManager`) shows the chat on the Avenger and in missions, for two to four
+  players. A line goes out as `CoopChat`(slot, text) and each machine shows the roster's name
+  for the slot in the player's colour, never the Steam name; the host forwards a guest's line
+  to the other guests. Each machine has one window: the game builds one for a guest in a
+  mission (a second one crashes the screen), and `CoopChat.GetWindow` spawns a `CoopChatWindow`
+  only where there is none, for the host and the Avenger. It sits in the modal movie and not on
+  the screen stack. The Chat buttons and the key H (`CoopChat` console command in
+  `XComInput.ini`) open its input row; Enter sends and Escape closes. `CoopChatKeys` gives a
+  guest's own window the same Enter handling. The input row types through the raw input
+  handler, which does not depend on the stack; on the Avenger that follows from the SDK's
+  script and has not been tried in a game.
+- **Owner tags on unit flags** (`CoopUnitFlag`, `CoopFlagTag`, `UIScreenListener_CoopUnitFlag`):
+  a "HOST" or "P2" tag next to each XCom unit's flag. No class replaces `UIUnitFlag`: a screen
+  listener checks the flag manager's flags once a second, so a new flag or a new owner shows
+  within a second.
 
 **Connections and saves**
 
@@ -476,8 +492,7 @@ is on the alien team.
   freeze for an hour. Over direct IP a game that quits is noticed within about
   7 s, after the host's roll call.
 - Mods that replace `UINarrativeMgr` conflict with the announcement of story movies. Mods
-  that replace `UIUnitFlag` conflict with the owner tags. Mods that replace
-  `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that replace
+  that replace `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that replace
   `UIStrategyMapItem_Region`, `UIStrategyMapItem_POI`, `UIStrategyMapItem_BlackMarket`,
   `UIStrategyMapItem_ResourceCache`, `UIStrategyMapItem_ResistanceHQ`, `UIScanButton`,
   `UIStrategyMapItem3D`, `UIStrategyMapItemAnim3D` or `UIStrategyMap_MissionIcon` conflict
