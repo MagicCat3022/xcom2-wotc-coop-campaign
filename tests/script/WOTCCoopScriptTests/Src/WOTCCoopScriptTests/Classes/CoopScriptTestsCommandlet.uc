@@ -169,6 +169,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedShowWaitOnProgress')
 	Tests.Add(class'CoopTest_SharedHungReportNoProgress')
 	Tests.Add(class'CoopTest_SharedStatusDuringShow')
+	Tests.Add(class'CoopTest_SharedKeptActionFollowsQueue')
+	Tests.Add(class'CoopTest_SharedHostCountsKeptActions')
 	Tests.Add(class'CoopTest_SharedStreamWaitsForAck')
 	Tests.Add(class'CoopTest_SharedGuestStreamOneInFlight')
 	Tests.Add(class'CoopTest_SharedRelayWaitsForRelease')

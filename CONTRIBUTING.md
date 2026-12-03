@@ -244,8 +244,15 @@ and one authority keeps one place that ends the turn.
 - A machine keeps the action its player confirmed without the token as the player confirmed it:
   the ability's context, with its path and waypoints, its target, its area and its hit roll. Once
   the token comes, it submits that context unchanged, but only when no frame arrived since the
-  confirm. Otherwise it drops the action and shows "The mission changed: confirm your action
-  again"; the player, who holds the token then, confirms again.
+  confirm, except the frames of kept actions that fired first. Two players who queue during one
+  action (3-4 players) both go off: when a guest returns the token after a kept action
+  (`CoopTokenRelease` names it), or the host's player ends one, the host sends the frames of that
+  action as `CoopTokenKept`(slot, from, to) to every guest, and a machine moves its confirm mark
+  past a range that starts at the mark (`CoopSharedTurn.PendingMark`). A queue's order means the
+  first action was confirmed before the second, so its player knew it was coming. Any other frame
+  (the holder's own action after the grant, an alien's reveal before the first range, a frame
+  between ranges) drops the action and shows "The mission changed: confirm your action again"; the
+  player, who holds the token then, confirms again.
 - The token comes back after one action. The holder has acted once the gate lets its player's
   action through (`bActed`); the frames the take-over adds do not count, and they go back with the
   action. The token also comes back when the holder starts no action within `TokenIdleSeconds` (15)

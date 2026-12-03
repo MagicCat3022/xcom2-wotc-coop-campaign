@@ -18,6 +18,8 @@
 //           release (a guest) or the decision point (the host) ends the action and sends the frames not streamed yet.
 //           Every machine: an ability its player confirms without the token is refused by the ruleset's submission
 //           gate (MayCommit), kept here, and re-issued once the token comes (FirePending).
+//           It stands while no frame came since the confirm but those of kept actions that fired first (the host tells every
+//           machine each one's frames: "CoopTokenKept"); any other frame, also a fresh action of the holder, drops it.
 //           A plain Object: its state lives in class defaults (config only so the defaults may be written).
 //---------------------------------------------------------------------------------------
 class CoopSharedTurn extends Object config(CoopCampaign);
@@ -81,6 +83,11 @@ var config bool bPending;
 var config int PendingAbility, PendingSource, PendingTarget;
 var config int PendingFrames;       // the history length when the player confirmed it
 var config int StreamedFrames;      // guest holder: the history length of its last send to the host while it acted
+var config bool bFiredKept;         // this machine's last action came from a kept action (FirePending re-issued it)
+// the frames of kept actions that fired, in the order they ended (every machine: the host sends each as "CoopTokenKept")
+var config array<int> KeptFrom, KeptTo;     // an action's frames are history lengths From up to To
+var config bool bReleasedKept;      // host: the guest that returned the token fired a kept action
+var config int LeaseFrom;           // host: the history length when the token went to a guest
 
 static function Init()
 {
@@ -125,6 +132,11 @@ static function Reset()
 	default.KnownReady = "";
 	default.bPending = false;
 	default.StreamedFrames = 0;
+	default.bFiredKept = false;
+	default.bReleasedKept = false;
+	default.LeaseFrom = 0;
+	default.KeptFrom.Length = 0;
+	default.KeptTo.Length = 0;
 	class'CoopTacticalNet'.default.bRelayDeferred = false;
 }
 
@@ -288,6 +300,8 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.Holder = NOBODY;
 		default.Phase = PHASE_START;
 		default.Queue.Length = 0;
+		default.KeptFrom.Length = 0;
+		default.KeptTo.Length = 0;
 		EndLocalRequest("the turn began again");
 		default.ReadySlots.Length = 0;
 		default.bReady = false;
@@ -317,6 +331,7 @@ static function GrantLocal()
 	default.GrantedAt = Now();
 	default.FramesAtGrant = Frames();
 	default.bActed = false;
+	default.bFiredKept = false;
 	default.bReady = false;
 	default.ReadySlots.RemoveItem(default.Holder);
 	default.bRequested = false;
@@ -331,6 +346,10 @@ static function ReleaseLocal(string Why)
 	default.Holder = NOBODY;
 	default.Phase = PHASE_FREE;
 	default.bDirty = true;
+	if (default.bFiredKept)
+	{
+		AnnounceKept(class'XComGameState_CoopCampaign'.const.SLOT_HOST, default.FramesAtGrant, Frames());
+	}
 	`log("shared turn: player 0 returns the token (" $ Why $ ")",, 'CoopShared');
 	if (default.bPending)
 	{
@@ -524,6 +543,8 @@ static function HostStep(CoopTacticalRuleset R)
 		default.ReadySlots.RemoveItem(Next);
 		default.bDirty = true;
 		default.LeaseOutAt = Now();
+		default.LeaseFrom = Frames();
+		default.bReleasedKept = false;
 		`log("shared turn: token granted to player" @ Next @ "(grant" @ default.Epoch $ ")",, 'CoopShared');
 		R.LeaseOut(Next, default.Epoch);
 	}
@@ -711,6 +732,7 @@ static function HostWatchTick(CoopTacticalRuleset R)
 
 static function TakeBack(CoopTacticalRuleset R, string Why)
 {
+	AnnounceReleased(default.ReleasedSlot, Frames());
 	default.Holder = NOBODY;
 	default.Phase = PHASE_FREE;
 	default.ReleasedSlot = NOBODY;
@@ -921,6 +943,7 @@ static function SendRelease()
 	default.bRecalled = false;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.LeaseEpoch, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.bFiredKept ? 1 : 0, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopTokenRelease", Params);
 	`log("token returned (" $ default.LeaseEnd $ "), grant" @ default.LeaseEpoch,, 'CoopShared');
 	if (default.bPending)
@@ -997,8 +1020,7 @@ static function KeepPending(XComGameStateContext_Ability Context, CoopTacticalRu
 }
 
 // The kept action, now that this machine holds the token. It goes out unchanged only while the mission is as the
-// player saw it: no frame arrived since the confirm. Otherwise it is dropped, and the player, who still holds the
-// token, confirms again.
+// player saw it (KeptStands). Otherwise it is dropped, and the player, who still holds the token, confirms again.
 static function FirePending(CoopTacticalRuleset R)
 {
 	local XComGameStateContext_Ability Context;
@@ -1006,7 +1028,7 @@ static function FirePending(CoopTacticalRuleset R)
 	default.bPending = false;
 	Context = R.PendingContext;
 	R.PendingContext = none;
-	if (Context == none || default.FramesAtGrant != default.PendingFrames)
+	if (Context == none || !KeptStands())
 	{
 		`log("kept action dropped: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "(confirmed at frame"
 			@ (default.PendingFrames - 1) $ ", the token came at frame" @ (default.FramesAtGrant - 1) $ ")",, 'CoopShared');
@@ -1014,7 +1036,13 @@ static function FirePending(CoopTacticalRuleset R)
 		default.GrantedAt = Now();
 		return;
 	}
+	if (PendingMark() != default.PendingFrames)
+	{
+		`log("kept action follows queued actions: confirmed at frame" @ (default.PendingFrames - 1) $ ", their frames end at frame"
+			@ (PendingMark() - 1),, 'CoopShared');
+	}
 	`log("kept action re-issued: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "on" @ default.PendingTarget,, 'CoopShared');
+	default.bFiredKept = true;
 	if (R.bPendingLatent)
 	{
 		R.LatentSubmitGameStateContext(Context);
@@ -1023,6 +1051,82 @@ static function FirePending(CoopTacticalRuleset R)
 	{
 		R.SubmitGameStateContext(Context);
 	}
+}
+
+// The history length the mission had for the player's confirm: the length when it was made, moved past the frames of
+// every kept action that fired right after it. A kept action was confirmed before this one, as the queue's order says,
+// so the player knew it was coming; a frame that is not one of them, or an action the player chose after the others
+// had begun, is a change the player did not see.
+static function int PendingMark()
+{
+	local int Mark, i;
+
+	Mark = default.PendingFrames;
+	for (i = 0; i < default.KeptFrom.Length; i++)
+	{
+		if (default.KeptFrom[i] == Mark)
+		{
+			Mark = default.KeptTo[i];
+		}
+	}
+	return Mark;
+}
+
+// No frame came between the confirm and the grant but those of kept actions that fired first.
+static function bool KeptStands()
+{
+	return default.FramesAtGrant == PendingMark();
+}
+
+// Frames From up to To belong to a kept action of player Slot that fired. The host sends them to the guests.
+static function AnnounceKept(int Slot, int From, int To)
+{
+	local array<byte> Params;
+
+	if (To <= From)
+	{
+		return;
+	}
+	default.KeptFrom.AddItem(From);
+	default.KeptTo.AddItem(To);
+	`log("shared turn: kept action of player" @ Slot @ "went from frame" @ From @ "to frame" @ (To - 1),, 'CoopShared');
+	if (class'CoopRole'.static.IsHost() && `XCOMNETMANAGER.HasConnections())
+	{
+		Params = KeptParams(Slot, From, To);
+		`XCOMNETMANAGER.SendRemoteCommand("CoopTokenKept", Params);
+	}
+}
+
+// "CoopTokenKept"(slot, from, to)
+static function array<byte> KeptParams(int Slot, int From, int To)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(From, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(To, Params);
+	return Params;
+}
+
+// Guest, "CoopTokenKept": the frames of a kept action that fired.
+static function TakeKept(out array<byte> RawParams)
+{
+	local int From;
+
+	class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	From = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	default.KeptFrom.AddItem(From);
+	default.KeptTo.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+}
+
+// Host: guest Slot returned the token, and the history now ends at To. When its action was a kept one, its frames count.
+static function AnnounceReleased(int Slot, int To)
+{
+	if (Slot != NOBODY && default.bReleasedKept)
+	{
+		AnnounceKept(Slot, default.LeaseFrom, To);
+	}
+	default.bReleasedKept = false;
 }
 
 // This machine's player asks for the token.
@@ -1244,6 +1348,7 @@ static function HostCommand(string Command, int Slot, array<byte> RawParams, Coo
 	else if (Command == "CoopTokenRelease")
 	{
 		Value = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Index = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		if (default.Holder != Slot || Value != default.Epoch || R == none || !R.IsInState('PerformingReplay'))
 		{
 			`log("shared turn: release by player" @ Slot @ "of grant" @ Value @ "ignored (holder" @ default.Holder
@@ -1251,6 +1356,7 @@ static function HostCommand(string Command, int Slot, array<byte> RawParams, Coo
 			return;
 		}
 		`log("shared turn: player" @ Slot @ "returns the token (grant" @ Value $ ")",, 'CoopShared');
+		default.bReleasedKept = Index != 0;
 		default.ReleasedSlot = Slot;
 		class'CoopTacticalNet'.static.ReleaseRelay();
 	}
@@ -1301,6 +1407,11 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		TakeState(RawParams);
 		return;
 	}
+	if (Command == "CoopTokenKept")
+	{
+		TakeKept(RawParams);
+		return;
+	}
 	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	if (Command == "CoopShowQuery")
 	{
@@ -1336,6 +1447,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		default.LeaseEnd = "";
 		default.FramesAtGrant = Frames();    // the frames this machine's take-over adds go back with its action
 		default.bActed = false;
+		default.bFiredKept = false;
 		default.bRecalled = false;
 		`log("token granted (grant" @ Value $ "): taking the turn at initiative" @ InitiativeID @ "index" @ Index,, 'CoopShared');
 		R.TakeLease(InitiativeID, Index);
@@ -1380,6 +1492,8 @@ static function TakeState(out array<byte> RawParams)
 	if (!default.bTurnActive)
 	{
 		default.bReady = false;
+		default.KeptFrom.Length = 0;
+		default.KeptTo.Length = 0;
 	}
 }
 
