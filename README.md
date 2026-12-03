@@ -140,7 +140,17 @@ action changed the mission: then the game drops your action and asks you to conf
 waiting action cannot be cancelled. Press **End Turn** when you are done, as the line says; the
 aliens move when every player has pressed it.
 
-<img src="docs/media/shared-turn.gif" width="800" alt="Bob's mission in a shared turn: the SHARED TURN banner over the line Anyone may act. End Turn when you are done. Bob confirms a shot while Ann acts, and his line reads Waiting for Ann to finish. Your action goes next. Once Ann is done, the shot goes off and the line reads You act. End Turn when you are done. Ready: Ann.">
+Bob's screen at the start of the turn:
+
+<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the SHARED TURN banner over the line Anyone may act. End Turn when you are done., with his soldiers below">
+
+Bob confirms a shot while Ann acts:
+
+<img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: the line reads Ann acts. Bob confirms a shot, and the line reads Waiting for Ann to finish. Your action goes next. Once Ann is done, the camera moves to Bob's soldier, the shot goes off and the line reads You act. End Turn when you are done.">
+
+Ann presses End Turn:
+
+<img src="docs/media/shared-ready.gif" width="880" alt="Bob's mission in a shared turn: the line reads Ann acts. After Ann presses End Turn it reads Anyone may act. End Turn when you are done. Ready: Ann., then You act. End Turn when you are done. Ready: Ann.">
 
 Known limits:
 
@@ -198,7 +208,11 @@ around the Avenger; the bar hides while you follow:
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
+<img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect. You take over in 10:00 appears with the Take over now button. The host presses it and the banner changes to YOUR TURN">
+
+Once you press it, you play their soldiers:
+
+<img src="docs/media/drop-takeover.gif" width="880" alt="The host's mission after Take over now: the toast You play Bob's soldiers until they are back above the banner YOUR TURN, and the host moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
