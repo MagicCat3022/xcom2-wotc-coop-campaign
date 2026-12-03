@@ -302,11 +302,12 @@ def ask_problems(follower_part: str, follower: str) -> list[str]:
 
 
 def chat_problems(holder_log: str, follower_log: str, holder: str, follower: str) -> list[str]:
-    """The follower opened the chat from its follow bar while it followed: the chat's text input took the focus and
-    the mouse with the stack's input gate open, and its line (CHAT_LINE) reached both copies."""
+    """The follower opened the chat from its follow bar while it followed: the chat window's input row opened and
+    had the mouse while the stack's input gate stayed shut (the row types through the raw input), and its line
+    (CHAT_LINE) reached both copies."""
     found = []
     opened = CHAT_INPUT.findall(follower_log)
-    if opened != ["CoopFollow: follow: chat input focused=true mouse=true gate=false following=true"]:
+    if opened != ["CoopFollow: follow: chat input open=true mouse=true gate=true following=true"]:
         found.append(f"{follower}: its chat input while it followed: {opened}")
     found += [f"{tag}: no chat line {CHAT_LINE!r}" for tag, log in ((holder, holder_log), (follower, follower_log))
               if not re.search(rf"CoopChat: chat [^\r\n]*: {CHAT_LINE}\r*$", log, re.M)]
@@ -362,7 +363,7 @@ SHOTS = [("UIChooseResearch", ["SelectedItem"]), ("UIFacility_Labs", []), ("UIAr
          ("UIArmory_Loadout", ["SelectedItem", "SoldierHeader"]), ("UIArmory_MainMenu", [], "UICustomize_SparkMenu"),
          ("UIInventory_BuildItems", ["SelectedItem"])]
 # the guest's chat from its follow bar while it follows (chat_problems)
-CHAT = ["1|@followbar chat", "1|@followinput", f"1|@inputaccept {CHAT_LINE}"]
+CHAT = ["1|@followbar chat", "1|@followinput", f"1|@chatsend {CHAT_LINE}"]
 
 
 def screen(key: str, top: str, *changes: str) -> list[tuple]:
@@ -496,7 +497,7 @@ def test_follow(play):
               "follow: frames history=", "follow: redraw UIArmory_Loadout objects=", STOPPED,
               "follow: click test top=UIArmory_Loadout before=", "follow: key test top=UIChooseResearch before=",
               f"CoopContent: mark {CUSTOMIZE_MARK}", "CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: ",
-              "CoopFollow: follow: chat input focused=", "CoopFollow: roomclick Laboratory top=",
+              "CoopFollow: follow: chat input open=", "CoopFollow: roomclick Laboratory top=",
               "CoopFollow: followbar take clicked following=", "CoopCampaign: baton request: the holder said no"],
     }, also=follow_problems(result.logs) + control_problems(result.logs)
             + shot_problems(result.logs["A"], result.logs["B"], "A", "B"))

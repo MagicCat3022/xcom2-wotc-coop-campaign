@@ -109,6 +109,9 @@ REOPENED = ("host: mission built, server reopened", "host: back on the Avenger: 
 PING_SOUND = "sound=TacticalUI_Waypoint playing="
 
 
+CHAT_LINE = "Bob in the mission"
+
+
 def test_threeplayers(play):
     # A campaign hosted the way players host one: Host co-op, two guests join (player 2 first), and nobody sets the
     # number of players. The host gives soldier 4 to player 3 on the Armory's Owner button and Squad Select's Slot 1,
@@ -117,7 +120,8 @@ def test_threeplayers(play):
     # mission build and the return, and each guest asks for its own slot when it comes back. B tries to reconnect every
     # 45 s and C every 3 s, so C says hello first after a reopen. Player 2 pings one of its soldiers in its turn: the
     # host forwards the ping to both guests, and each guest plays the ping's sound once (the sender ignores its own
-    # ping coming back).
+    # ping coming back). Player 2 then says a line: every machine logs it once, the sender too (it ignores its own
+    # line coming back).
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
               "1|@hud"] + OWNER_CLICKS
@@ -126,8 +130,8 @@ def test_threeplayers(play):
                 "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 2", "2|@endturn",
                 "1|@passturns", "1|@waitpostmission", "1|@waitguests 2", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@reconnectinterval 45", "1|@waittactical",
-              "1|@waitmyturn", "1|@pingat owner:1", "2|@endturn", "1|@passturns", "1|@waitstrategy", "1|@waitfp 600",
-              "1|@histinfo"],
+              "1|@waitmyturn", "1|@pingat owner:1", "1|@say Bob in the mission", "2|@endturn", "1|@passturns",
+              "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
         "C": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waittactical", "1|@waitmyturn",
               "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600", "1|@ownerof 4", "1|@histinfo"],
     }, start_after={"C": ("B", "the host gave us player slot 1")}, timeout=2400))
@@ -146,6 +150,9 @@ def test_threeplayers(play):
              if (count := result.logs[key].count(line)) != 2]
        + [f"{key}: the ping's sound {count} times, not once" for key in ("B", "C")
           if (count := result.logs[key].count(PING_SOUND)) != 1]
+       # the host forwards player 2's line to both guests, its sender too, which drops the copy that comes back
+       + [f"{key}: the line {CHAT_LINE!r} {count} times in its log, not once" for key in ("A", "B", "C")
+          if (count := len(re.findall(rf"chat Player 2: {CHAT_LINE}", result.logs[key]))) != 1]
        + ([] if "2" in first else [f"A: the first hellos after the reopens came from slots {first}: C never said "
                                    "hello first, so the run did not test a claim of slot 2 with slot 1 free"]))
 

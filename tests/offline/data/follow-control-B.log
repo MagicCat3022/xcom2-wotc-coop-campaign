@@ -1,8 +1,8 @@
-# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-B.log: the lines matching /CoopContent: mark next part|CoopFollow: followbar |CoopCampaign: baton request: |CoopFollow: follow: (started|stopped|chat input)|CoopChat: chat |CoopFollow: roomclick /, and each "ScriptWarning: Accessed None" line whose function is in UIArmory_Loadout with the two lines after it
+# copied from lab run 20261130-164740-test_follow-gng2n0eg/Launch-B.log: the lines matching /CoopContent: mark next part|CoopFollow: followbar |CoopCampaign: baton request: |CoopFollow: follow: (started|stopped|chat input)|CoopChat: chat |CoopFollow: roomclick /, and each "ScriptWarning: Accessed None" line whose function is in UIArmory_Loadout with the two lines after it The chat input line was edited by hand for the chat window's log format (open=true, gate=true); replace it with the line of the next test_follow run.
 [0036.50] CoopFollow: follow: started following player 0
 [0040.51] CoopContent: mark next part
 [0130.78] CoopFollow: followbar chat clicked following=true
-[0131.78] CoopFollow: follow: chat input focused=true mouse=true gate=false following=true
+[0131.78] CoopFollow: follow: chat input open=true mouse=true gate=true following=true
 [0132.79] CoopChat: chat Player 2: Watching along
 [0134.33] ScriptWarning: Accessed None 'ActiveList'
 	UIArmory_Loadout Avenger_Root.TheWorld:PersistentLevel.UIArmory_Loadout_0

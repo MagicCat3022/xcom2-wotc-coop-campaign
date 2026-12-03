@@ -105,7 +105,7 @@ line for each action:
 
 <img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Rosana Vázquez, and that soldier's flag reads SELECTED BY BOB">
 
-**Talk without voice chat.** Press **H** (or click **Chat (H)**) to type a message, and
+**Talk without voice chat.** Press **H** (or click **Chat (H)**) to open the chat window and type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
 when it is off screen:
 
@@ -254,7 +254,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 - With three or four players, other players see a friend's Avenger changes when control passes
   on, not while that friend works.
 - Mods that replace the same parts of the game as this mod don't work with it: mission turns, aim
-  and suppression, unit flags, the Geoscape's map items and scan button, autosaves, and the
+  and suppression, the Geoscape's map items and scan button, autosaves, and the
   Avenger's game setup. The full list is in `Config\XComEngine.ini` in the mod's folder.
 
 ## Reference

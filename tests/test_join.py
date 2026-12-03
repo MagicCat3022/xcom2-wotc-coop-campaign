@@ -19,9 +19,9 @@ def test_join(play):
     })).check({
         "A": ["partner joined: player slot 1 (wanted 0)", "checking mods before sending the campaign",
               "peer says lists match=true", "mods match: sending the campaign history",
-              "chat Player 2: hello from player 2"],
+              "chat Player 2: hello from player 2", "chat line shown in CoopChatWindow"],
         "B": ["the host gave us player slot 1", "compare received=", "match=true", "entering Avenger as mirror",
-              "chat Host: hello from the host", "in sync"],
+              "chat Host: hello from the host", "in sync", "chat line shown in CoopChatWindow"],
     })
 
 
@@ -118,8 +118,8 @@ def test_join_noanswer(play):
     # with that text. The box's buttons read Cancel and Join (@shot) and take mouse clicks (@inputclick): Join with
     # that text opens the warning again, Cancel closes the box. An address nobody answers at shows the joining screen,
     # after 20 s with a hint, and its Cancel ends the attempts. With a give-up of 15 s, the next such join ends by
-    # itself with a dialog. Then the guest joins the host through the same box. On the Avenger its chat box reads
-    # Cancel and Send (@shot), and a click on Cancel closes it.
+    # itself with a dialog. Then the guest joins the host through the same box. On the Avenger its Chat button opens
+    # the chat window's input row (@shot), and Escape closes it (@chatclose).
     result = play(Scenario({
         "A": HOST + ["3|@sendfp", "1|@histinfo"],
         "B": ["30|@menurebuild", "8|@shot"] + OPEN_ADDRESS_BOX
@@ -130,7 +130,7 @@ def test_join_noanswer(play):
         + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host", "1|@shot", "1|@dialogcancel",
            "1|@joinretryseconds 300"] + OPEN_ADDRESS_BOX
         + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitstrategy", "3|@clickui CoopChatButton", "2|@shot",
-           "1|@inputclick 0", "1|@waitfp", "1|@histinfo"],
+           "1|@chatclose", "1|@waitfp", "1|@histinfo"],
     }, timeout=900))
     print(f"screenshots: {result.shots}")
     b = result.logs.get("B", "")
@@ -147,7 +147,7 @@ def test_join_noanswer(play):
           r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"], []),
         ([], [loading]),
         ([r"shot: drawn DialogTitle on UIDialogueBox: Co-op: no answer from the host"], [loading]),
-        ([r"shot: drawn InputTitle on UIInputDialogue: Co-op chat"], []),
+        ([r"shot: shown CoopChatWindow in the modal movie"], []),
     ])
     bad = "join: not an IPv4 address: host.example.com"
     if b.count(bad) != 2:
@@ -168,7 +168,7 @@ def test_join_noanswer(play):
               f"join: no answer dialog: The host at {NO_ANSWER} did not answer in 0:15. Check the address, the port "
               "forward, or Tailscale, then join again.",
               "guest: stopped (no answer from the host): no more connection attempts", "entering Avenger as mirror",
-              "inputclick 0 open=false title=Co-op chat"],
+              "chat input opened", "chatclose press=true release=false open=false"],
     }, also=also)
 
 

@@ -8,7 +8,7 @@
 //           @followclick        a left click on a list row or button of the top mirrored screen (ClickTarget)
 //           @followkey          Enter, A and Escape, pressed and released, through the game's input
 //           @followbar stop|take|chat  a left click on a bar button, as the mouse sends it
-//           @followinput        the chat's text input: whether it has the focus and the mouse, and the stack's gate
+//           @followinput        the chat window's input row: whether it is open, has the mouse, and the stack's gate
 //           @roomclick R        a left click on the room of facility template R in the Avenger view, as the mouse
 //                               sends it; logs the top screen after it
 //           @playername N       this copy's player name becomes N, from the main menu on and after map changes
@@ -164,17 +164,18 @@ static function BarClick(string Which)
 static function LogChatInput()
 {
 	local UIScreenStack Stack;
-	local UIScreen Input;
+	local UIMultiplayerChatManager Chat;
 
 	Stack = class'CoopFollow'.static.FollowStack();
-	Input = Stack != none ? class'CoopChat'.static.InputScreen(Stack) : none;
-	if (Input == none)
+	Chat = class'CoopChat'.static.Find();
+	if (Stack == none || !class'CoopChat'.static.IsOpen(Chat))
 	{
 		`log("follow: chat input failed: not open",, 'CoopFollow');
 		return;
 	}
-	`log("follow: chat input focused=" $ class'CoopHarness'.static.BoolStr(Input.bIsFocused)
-		@ "mouse=" $ class'CoopHarness'.static.BoolStr(Input.bIsFocused || Input.bProcessMouseEventsIfNotFocused)
+	// the row takes the mouse through its movie and the keys through the raw input: the stack's gate stays shut
+	`log("follow: chat input open=" $ class'CoopHarness'.static.BoolStr(class'CoopChat'.static.IsOpen(Chat))
+		@ "mouse=" $ class'CoopHarness'.static.BoolStr(Chat.bIsFocused || Chat.bProcessMouseEventsIfNotFocused)
 		@ "gate=" $ class'CoopHarness'.static.BoolStr(Stack.IsInputBlocked)
 		@ "following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
 }

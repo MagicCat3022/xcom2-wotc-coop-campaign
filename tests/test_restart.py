@@ -12,7 +12,7 @@ import struct
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_mission import LAUNCH, NAME_STEP, SQUAD, vis_problems
+from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, second_window_problems, vis_problems
 from tests.test_strategy import GUEST, HOST
 
 # the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
@@ -357,7 +357,7 @@ def test_dropwait_takeover(play):
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={
         "B": ["1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups",
-              "1|@presskey H", "1|@inputaccept hello from player 2", "0.5|@shot",
+              "1|@presskey H", "1|@chatsend hello from player 2", "0.5|@shot",
               "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     print(f"screenshots: {result.shots}")
@@ -369,14 +369,17 @@ def test_dropwait_takeover(play):
               "turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn",
               "chat Player 2: hello from player 2", "sound: Play_MenuOpenSmall"],
         "B": ["switch turn received: taking over initiative", "turn banner: YOUR TURN (player 1)",
-              "test: holding the partial history ack 6 s", "presskey H runs: CoopChat",
-              "shot: shown UIEventNotices in the 2D movie"],
+              "test: holding the partial history ack 6 s", "presskey H runs: CoopChat", "chat input opened",
+              "chatsend typed=hello from player 2 press=true release=false open=false"],
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
                "B": ["Accessed None 'PRES'", "Your turn starts again"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0),
                     r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back",
                     r"toast shown: .+ is back"],
-              "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=wait_toast_problems("A", result.logs["A"]))
+              "B": [GUEST_GROUP_ACTIVE.format(1), GUEST_WINDOW_SHOWN]},
+       # the rejoined guest chats in the game's window: a second one crashes the screen
+       also=wait_toast_problems("A", result.logs["A"])
+       + second_window_problems("B", result.logs["B"], "loading the host's mission as a watcher:"))
 
 
 def test_dropwait_toasts(play):

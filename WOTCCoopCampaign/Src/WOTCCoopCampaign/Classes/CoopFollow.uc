@@ -10,8 +10,8 @@
 //           here (CoopSession.AppliedBatch), so a screen never shows a state this copy does not have yet.
 //           The follower (Start, Stop) brings the screens it opened (Shown) in step with the latest chain (Plan,
 //           NextChange), redraws them after each merge (Merged), keeps every screen of its stack from taking input
-//           (Lock) except the chat's text input, and turns the camera to the holder's room when no mirrored room
-//           screen does (CameraTick).
+//           (Lock; the chat window is not on the stack, its keys come from the raw input), and turns the camera to
+//           the holder's room when no mirrored room screen does (CameraTick).
 //           Screens pushed while the follower opens or selects are mirrored (IsMirrored): CoopEditGate does not
 //           count them as edits. CoopFollowBar's timer drives both sides.
 //           A plain Object; the state lives in class defaults (they survive map changes).
@@ -543,8 +543,8 @@ static function FollowerTick()
 	}
 	DropClosed(Stack);
 	Redraw(Stack);
-	// while the chat's text input is open, no mirrored screen opens over it
-	for (Steps = 0; Steps < MAX_STEPS && class'CoopChat'.static.InputScreen(Stack) == none; Steps++)
+	// while the chat's input row is open, no mirrored screen opens
+	for (Steps = 0; Steps < MAX_STEPS && !class'CoopChat'.static.IsTyping(); Steps++)
 	{
 		Change = NextChange(Index);
 		if (Change == 'Wait')
@@ -904,24 +904,23 @@ static function CameraTick(UIScreenStack Stack)
 	default.CameraRoom = Room;
 }
 
-// Every screen of the stack but the mod's own and the chat's text input loses the focus and the mouse (the first
-// flags of each are kept for Unlock), and the stack takes no input. While the chat's text input has the focus
-// (FocusScreen), the stack takes input: the text input consumes every key there. Runs each tick: screens the game or
-// the mirrored screens push get locked too.
+// Every screen of the stack but the mod's own loses the focus and the mouse (the first flags of each are kept for
+// Unlock), and the stack takes no input. The chat window needs none of it: it is not on the stack, its keys come from
+// the raw input and its row from its movie. Runs each tick: screens the game or the mirrored screens push get locked
+// too.
 static function Lock(UIScreenStack Stack)
 {
-	local UIScreen Screen, Chat;
+	local UIScreen Screen;
 
 	if (!default.bGateSaved)
 	{
 		default.bGateSaved = true;
 		default.bGateWas = Stack.IsInputBlocked;
 	}
-	Chat = class'CoopChat'.static.InputScreen(Stack);
-	Stack.IsInputBlocked = Chat == none || FocusScreen(Stack) != Chat;
+	Stack.IsInputBlocked = true;
 	foreach Stack.Screens(Screen)
 	{
-		if (Screen == none || Screen == Chat || IsOwnScreen(Screen))
+		if (Screen == none || IsOwnScreen(Screen))
 		{
 			continue;
 		}

@@ -181,5 +181,5 @@ simulated function OnTakeClicked(UIButton Button)
 
 simulated function OnChatClicked(UIButton Button)
 {
-	class'CoopChat'.static.OpenInput();
+	class'CoopChat'.static.Open();
 }
