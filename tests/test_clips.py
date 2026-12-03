@@ -300,13 +300,14 @@ SHARED_GIF = Gif("shared-turn", (
     # the banner and the line "anyone may act"
     Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2), fps=3),
     # Bob confirms a shot while Ann holds the token: his line says that it waits
-    Cut("shared-queued", ("commit held: player 1 waits for the token", -0.8), (QUEUED_LINE, 2.5)),
+    Cut("shared-queued", ("commit held: player 1 waits for the token", -0.8), (QUEUED_LINE, 2.5), fps=4),
     # Ann's token comes back unused after TokenIdleSeconds
-    Cut("shared-queued", (QUEUED_LINE, 2.5), (GOES_OFF, -1.0), speed=6),
-    # Bob's shot goes off; the camera moves, so these frames are the GIF's largest
-    Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 3.5), fps=4),
+    Cut("shared-queued", (QUEUED_LINE, 2.5), (GOES_OFF, -1.0), speed=6, fps=5),
+    # Bob's shot goes off; the camera moves, so these frames are the GIF's largest (the cut's length and rate keep the
+    # GIF under MAX_GIF_BYTES: 5.5 MB at 4 shots a second for 4.5 s, run 20261202-200152-test_clips_shared_turn)
+    Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 2.0), fps=3),
     # Ann pressed End Turn
-    Cut("shared-ready", (READY, -0.5), ("You act. End Turn when you are done. Ready: Ann.", 0.6))),
+    Cut("shared-ready", (READY, -0.5), ("You act. End Turn when you are done. Ready: Ann.", 0.6), fps=4)),
     # the banner, the line and the player box at the top, the soldiers under them
     crop=(240, 10, 800, 450), width=800)
 SHARED_STILLS = (Still("shared-turn-start", "shared-start", (SHARED_BANNER, 2.7)),
