@@ -90,6 +90,11 @@ Windows x64.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
   host is launching <mission>" with the steps, from the launch until the guest is in the
   mission, and the same on the way back to the Avenger.
+- **Panel style** (`CoopPanelStyle`): the hosting dialog, the join screen, the mission summary, the loading screen
+  and the mods screen (`CoopModsScreen`, which a refused join shows) draw the game's framed panel (`UIBGBox` with
+  `MC_X2Background`, its `LibID` set before `InitBG`), a `UIX2PanelHeader`, shaded rows and the game's title and body
+  fonts. A header's clip drops a text sent before it exists and keeps its own copy of it, so the header shows
+  "undefined": pass the text when the header is made, and send later changes through `SetHeaderText`.
 - **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopPing`, `CoopPingMark`,
   `CoopWatchHUD`): a turn banner, the active player's cursor marker and selected soldier, a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
