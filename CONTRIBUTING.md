@@ -253,7 +253,14 @@ and one authority keeps one place that ends the turn.
   first action was confirmed before the second, so its player knew it was coming. Any other frame
   (the holder's own action after the grant, an alien's reveal before the first range, a frame
   between ranges) drops the action and shows "The mission changed: confirm your action again"; the
-  player, who holds the token then, confirms again.
+  player, who holds the token then, confirms again. Frames of kept actions that fired first still
+  change the action: it is built on its soldier, its targets and its path, with the hit roll of the
+  confirm, and the game's `Validate` checks only the ability and the primary target (an action that
+  fails it builds nothing and says nothing). After such frames the action goes out only if none of
+  them holds a state of its soldier, its primary target or its area's targets, or of a unit on a
+  tile of its path, and `Validate` passes (`CoopSharedTurn.KeptGoesOut`, `KeptChanged`); otherwise it
+  is dropped as above. Destroyed cover is not a unit and does not count. The kept mark
+  (`bFiredKept`) is set only when the gate lets the re-issued action through (`bFiring`).
 - The token comes back after one action. The holder has acted once the gate lets its player's
   action through (`bActed`); the frames the take-over adds do not count, and they go back with the
   action. The token also comes back when the holder starts no action within `TokenIdleSeconds` (15)

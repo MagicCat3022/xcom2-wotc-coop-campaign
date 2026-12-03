@@ -19,7 +19,9 @@
 //           Every machine: an ability its player confirms without the token is refused by the ruleset's submission
 //           gate (MayCommit), kept here, and re-issued once the token comes (FirePending).
 //           It stands while no frame came since the confirm but those of kept actions that fired first (the host tells every
-//           machine each one's frames: "CoopTokenKept"); any other frame, also a fresh action of the holder, drops it.
+//           machine each one's frames: "CoopTokenKept"); any other frame, also a fresh action of the holder, drops it. After
+//           such frames it goes out only if none of them holds a state of its soldier or targets or a unit on its path, and
+//           the game's Validate passes (KeptGoesOut); otherwise it is dropped and the player confirms again.
 //           A plain Object: its state lives in class defaults (config only so the defaults may be written).
 //---------------------------------------------------------------------------------------
 class CoopSharedTurn extends Object config(CoopCampaign);
@@ -83,7 +85,8 @@ var config bool bPending;
 var config int PendingAbility, PendingSource, PendingTarget;
 var config int PendingFrames;       // the history length when the player confirmed it
 var config int StreamedFrames;      // guest holder: the history length of its last send to the host while it acted
-var config bool bFiredKept;         // this machine's last action came from a kept action (FirePending re-issued it)
+var config bool bFiredKept;         // this machine's last action came from a kept action the gate let through
+var config bool bFiring;            // FirePending is submitting a kept action (the gate then sets bFiredKept)
 // the frames of kept actions that fired, in the order they ended (every machine: the host sends each as "CoopTokenKept")
 var config array<int> KeptFrom, KeptTo;     // an action's frames are history lengths From up to To
 var config bool bReleasedKept;      // host: the guest that returned the token fired a kept action
@@ -137,6 +140,7 @@ static function Reset()
 	default.bPending = false;
 	default.StreamedFrames = 0;
 	default.bFiredKept = false;
+	default.bFiring = false;
 	default.bReleasedKept = false;
 	default.LeaseFrom = 0;
 	default.KeptFrom.Length = 0;
@@ -979,6 +983,7 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 	if (LocalHolds(R) && !default.bActed)
 	{
 		default.bActed = true;
+		default.bFiredKept = default.bFiring;     // the gate let a kept action through: its frames follow
 		`log("commit allowed: player" @ Me @ "holds the token:" @ Context.InputContext.AbilityTemplateName @ "of unit" @ Unit.ObjectID,, 'CoopShared');
 		return true;
 	}
@@ -1024,7 +1029,8 @@ static function KeepPending(XComGameStateContext_Ability Context, CoopTacticalRu
 }
 
 // The kept action, now that this machine holds the token. It goes out unchanged only while the mission is as the
-// player saw it (KeptStands). Otherwise it is dropped, and the player, who still holds the token, confirms again.
+// player saw it (KeptStands) and, when kept actions of other players came first, only while they left it as the action
+// needs it (KeptGoesOut). Otherwise it is dropped, and the player, who still holds the token, confirms again.
 static function FirePending(CoopTacticalRuleset R)
 {
 	local XComGameStateContext_Ability Context;
@@ -1034,19 +1040,21 @@ static function FirePending(CoopTacticalRuleset R)
 	R.PendingContext = none;
 	if (Context == none || !KeptStands())
 	{
-		`log("kept action dropped: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "(confirmed at frame"
-			@ (default.PendingFrames - 1) $ ", the token came at frame" @ (default.FramesAtGrant - 1) $ ")",, 'CoopShared');
-		class'CoopRoster'.static.Toast("The mission changed: confirm your action again");
-		default.GrantedAt = Now();
+		DropPending();
 		return;
 	}
 	if (PendingMark() != default.PendingFrames)
 	{
 		`log("kept action follows queued actions: confirmed at frame" @ (default.PendingFrames - 1) $ ", their frames end at frame"
 			@ (PendingMark() - 1),, 'CoopShared');
+		if (!KeptGoesOut(Context))
+		{
+			DropPending();
+			return;
+		}
 	}
 	`log("kept action re-issued: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "on" @ default.PendingTarget,, 'CoopShared');
-	default.bFiredKept = true;
+	default.bFiring = true;
 	if (R.bPendingLatent)
 	{
 		R.LatentSubmitGameStateContext(Context);
@@ -1055,6 +1063,83 @@ static function FirePending(CoopTacticalRuleset R)
 	{
 		R.SubmitGameStateContext(Context);
 	}
+	default.bFiring = false;
+}
+
+static function DropPending()
+{
+	`log("kept action dropped: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "(confirmed at frame"
+		@ (default.PendingFrames - 1) $ ", the token came at frame" @ (default.FramesAtGrant - 1) $ ")",, 'CoopShared');
+	class'CoopRoster'.static.Toast("The mission changed: confirm your action again");
+	default.GrantedAt = Now();
+}
+
+// A kept action that follows the frames of other kept actions goes out only when those left it as the player built it:
+// the ability's context holds the hit roll, the path and the targets of the confirm, and the game's own check
+// (Validate) looks at the ability and the primary target only. Then the action may be submitted.
+static function bool KeptGoesOut(XComGameStateContext_Ability Context)
+{
+	if (KeptChanged(Context))
+	{
+		return false;
+	}
+	if (!Context.Validate())
+	{
+		`log("kept action invalid after queued actions: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource,, 'CoopShared');
+		return false;
+	}
+	return true;
+}
+
+// A frame from the confirm up to the grant holds a state of the action's soldier or of a target (the primary one or
+// those in its area), or a unit on a tile of the action's path: another player's action changed what the player
+// aimed at or where the soldier goes. A cover that another action destroyed is not a unit, and does not count.
+static function bool KeptChanged(XComGameStateContext_Ability Context)
+{
+	local XComGameState Frame;
+	local XComGameState_Unit Unit;
+	local array<int> Aimed;
+	local StateObjectReference Ref;
+	local PathingInputData Path;
+	local TTile Tile;
+	local int Index, Id;
+
+	Aimed.AddItem(Context.InputContext.SourceObject.ObjectID);
+	if (Context.InputContext.PrimaryTarget.ObjectID != 0)
+	{
+		Aimed.AddItem(Context.InputContext.PrimaryTarget.ObjectID);
+	}
+	foreach Context.InputContext.MultiTargets(Ref)
+	{
+		Aimed.AddItem(Ref.ObjectID);
+	}
+	for (Index = default.PendingFrames; Index < default.FramesAtGrant; Index++)
+	{
+		Frame = `XCOMHISTORY.GetGameStateFromHistory(Index);
+		foreach Aimed(Id)
+		{
+			if (Frame.GetGameStateForObjectID(Id) != none)
+			{
+				`log("kept action changed by queued actions: object" @ Id @ "has a state in frame" @ Index,, 'CoopShared');
+				return true;
+			}
+		}
+		foreach Frame.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			foreach Context.InputContext.MovementPaths(Path)
+			{
+				foreach Path.MovementTiles(Tile)
+				{
+					if (Unit.TileLocation.X == Tile.X && Unit.TileLocation.Y == Tile.Y && Unit.TileLocation.Z == Tile.Z)
+					{
+						`log("kept action changed by queued actions: unit" @ Unit.ObjectID @ "stands on its path in frame" @ Index,, 'CoopShared');
+						return true;
+					}
+				}
+			}
+		}
+	}
+	return false;
 }
 
 // The history length the mission had for the player's confirm: the length when it was made, moved past the frames of
