@@ -18,3 +18,17 @@ m_strAnother="another player"
 
 [CoopSaveGate]
 m_strHostSaves="In co-op only the host saves the campaign"
+
+[CoopSharedTurn]
+m_strYouAct="You act."
+m_strActs="%NAME acts."
+m_strWaitFor="Waiting for %NAME to finish."
+m_strStart="The new turn goes to the players."
+m_strSync="The last action goes to the players."
+m_strShown="The players watch the last action."
+m_strFree="Anyone may act."
+m_strEndHint="End Turn when you are done."
+m_strGoesNext="Your action goes next."
+m_strGoesAfter="Your action goes after the other waiting players."
+m_strReady="Ready: %NAME."
+m_strYou="you"

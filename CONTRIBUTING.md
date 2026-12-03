@@ -213,7 +213,8 @@ who acts and who is ready, with no label of its own. While nobody holds the toke
 last action goes to the players or they watch it (`CoopSharedTurn.TokenLine`); only after that may
 anyone act, and a player who has not pressed End Turn then reads "End Turn when you are done." A
 player with an action in line reads "Waiting for Ann to finish. Your action goes next." (the status
-line is the only cue: no toast repeats it).
+line is the only cue: no toast repeats it). The words live in one place, the `[CoopSharedTurn]`
+section of `Localization\WOTCCoopCampaign.int`; `TokenLine` only picks and joins them.
 
 **2. One XCom group, run by the host.** The host does not split the XCom group at the start. At each
 XCOM turn start it moves soldiers that joined in another XCom group into the main one

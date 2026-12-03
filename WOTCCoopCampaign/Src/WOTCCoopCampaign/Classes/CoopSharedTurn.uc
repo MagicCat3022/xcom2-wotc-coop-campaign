@@ -89,6 +89,10 @@ var config array<int> KeptFrom, KeptTo;     // an action's frames are history le
 var config bool bReleasedKept;      // host: the guest that returned the token fired a kept action
 var config int LeaseFrom;           // host: the history length when the token went to a guest
 
+// The status line's wording, all of it in Localization\WOTCCoopCampaign.int ([CoopSharedTurn]): %NAME is a player's name.
+var localized string m_strYouAct, m_strActs, m_strWaitFor, m_strStart, m_strSync, m_strShown, m_strFree;
+var localized string m_strEndHint, m_strGoesNext, m_strGoesAfter, m_strReady, m_strYou;
+
 static function Init()
 {
 	local CoopSharedTurn Listener;
@@ -1267,53 +1271,57 @@ static function string StatusText()
 
 // The status line of player Me in a running shared turn: who acts, or, while nobody holds the token, whether the turn's
 // first frames or the last action go to the players, or the players watch the last action. A player with an action in
-// line hears when it goes. It starts with no label: the banner already says "SHARED TURN".
+// line hears when it goes. It starts with no label: the banner already says "SHARED TURN". The words are the m_str
+// strings of this class.
 static function string TokenLine(int Me)
 {
-	local string Ready, Doing, Hint, Line;
+	local string Ready, Line;
 	local int Slot, Place;
 	local bool bWaiting;
 
 	foreach default.ReadySlots(Slot)
 	{
-		Ready $= (Ready == "" ? "" : ", ") $ (Slot == Me ? "you" : class'CoopRoster'.static.ShortName(Slot));
+		Ready $= (Ready == "" ? "" : ", ") $ (Slot == Me ? default.m_strYou : class'CoopRoster'.static.ShortName(Slot));
 	}
 	Place = default.Queue.Find(Me);
 	bWaiting = default.Holder != Me && (Place != INDEX_NONE || default.bPending);
 	if (default.Holder == Me)
 	{
-		Doing = "You act.";
+		Line = default.m_strYouAct;
 	}
 	else if (default.Holder != NOBODY)
 	{
-		Doing = bWaiting ? "Waiting for" @ class'CoopRoster'.static.ShortName(default.Holder) @ "to finish."
-			: class'CoopRoster'.static.ShortName(default.Holder) @ "acts.";
+		Line = Repl(bWaiting ? default.m_strWaitFor : default.m_strActs, "%NAME", class'CoopRoster'.static.ShortName(default.Holder));
 	}
 	else if (default.Phase == PHASE_START)
 	{
-		Doing = "The new turn goes to the players.";
+		Line = default.m_strStart;
 	}
 	else if (default.Phase == PHASE_SYNC)
 	{
-		Doing = "The last action goes to the players.";
+		Line = default.m_strSync;
 	}
 	else if (default.Phase == PHASE_SHOWN)
 	{
-		Doing = "The players watch the last action.";
+		Line = default.m_strShown;
 	}
 	else
 	{
-		Doing = "Anyone may act.";
+		Line = default.m_strFree;
 	}
 	if (default.ReadySlots.Find(Me) == INDEX_NONE && (default.Holder == Me || (default.Holder == NOBODY && default.Phase == PHASE_FREE)))
 	{
-		Hint = " End Turn when you are done.";
+		Line @= default.m_strEndHint;
 	}
 	if (bWaiting)
 	{
-		Line = (Place > 0) ? " Your action goes after the other waiting players." : " Your action goes next.";
+		Line @= (Place > 0) ? default.m_strGoesAfter : default.m_strGoesNext;
 	}
-	return Doing $ Hint $ Line $ (Ready != "" ? " Ready:" @ Ready $ "." : "");
+	if (Ready != "")
+	{
+		Line @= Repl(default.m_strReady, "%NAME", Ready);
+	}
+	return Line;
 }
 
 // One line with the token's state on this machine, for the test logs (@sharedstate).
