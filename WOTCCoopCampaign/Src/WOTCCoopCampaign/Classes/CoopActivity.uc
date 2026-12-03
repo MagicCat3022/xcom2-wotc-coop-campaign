@@ -5,7 +5,7 @@
 //           sends "CoopActivity"(slot, text, editing, control) when that changes and every 10 s (for players who
 //           join later); editing is 1 while the player has an edit screen open (CoopEditGate), control is 1 while
 //           the player holds control of the Avenger (CoopSession.bHasBaton). The host passes a guest's activity on to
-//           the other guests. CoopHUDScreen shows it; the host's Avenger autosave waits while a guest edits
+//           the other guests, and says it again for a guest whose game plays a story movie. CoopHUDScreen shows it; the host's Avenger autosave waits while a guest edits
 //           (CoopAutosaveMgr); the Control box names the player with control (CoopBatonPanel); a follower follows the
 //           player with control (CoopFollow).
 //           A plain Object; the state lives in class defaults (they survive map changes).
@@ -222,6 +222,7 @@ static function Tick()
 		return;
 	}
 	Init();
+	RelayCutscenes();
 	Text = LocalText();
 	if (Text == "")
 	{
@@ -287,11 +288,34 @@ static function string TextOf(int Slot)
 		return "";
 	}
 	Age = class'CoopMissionLoading'.static.ClockSeconds() - default.SlotAt[Slot];
-	if (Age >= 0 && Age <= 3 * RESEND_SECONDS)
+	if ((Age >= 0 && Age <= 3 * RESEND_SECONDS)
+		|| (default.SlotText[Slot] == PhaseText(class'CoopHeartbeat'.const.PHASE_CUTSCENE) && class'CoopHeartbeat'.static.InCutscene(Slot)))
 	{
-		return default.SlotText[Slot];
+		return default.SlotText[Slot];    // a movie blocks the player's game, which cannot send news until it ends
 	}
 	return "";
+}
+
+// Host: a guest whose game plays a story movie cannot send its activity again; the host says it again for the guest, to
+// the other guests, which hear no phase of a guest.
+static function RelayCutscenes()
+{
+	local int Slot;
+
+	if (class'CoopRole'.static.IsGuest() || class'CoopRole'.default.ConnectedSlots.Length < 2)
+	{
+		return;
+	}
+	foreach class'CoopRole'.default.ConnectedSlots(Slot)
+	{
+		if (Slot > 0 && Slot < default.SlotText.Length && default.SlotText[Slot] == PhaseText(class'CoopHeartbeat'.const.PHASE_CUTSCENE)
+			&& class'CoopHeartbeat'.static.InCutscene(Slot)
+			&& class'CoopMissionLoading'.static.ClockSeconds() - default.SlotAt[Slot] >= RESEND_SECONDS)
+		{
+			Note(Slot, default.SlotText[Slot], default.SlotEditing[Slot] != 0, default.SlotControl[Slot] != 0);
+			Send(Slot, default.SlotText[Slot], default.SlotEditing[Slot] != 0, default.SlotControl[Slot] != 0);
+		}
+	}
 }
 
 // Host: a connected guest has an edit screen open, as its last activity (not stale) said.
