@@ -201,6 +201,14 @@ static function Tick(float Now)
 	}
 }
 
+// A session ended (the guest stopped, the host closed its server, the main menu opened): the lines that waited for the
+// notices and the loadouts not yet sent belong to it.
+static function Reset()
+{
+	default.Waiting.Length = 0;
+	default.Pending.Length = 0;
+}
+
 // None where no player runs (a commandlet).
 static function XComPresentationLayerBase LocalPres()
 {
@@ -210,15 +218,17 @@ static function XComPresentationLayerBase LocalPres()
 	return Controller != none ? Controller.Pres : none;
 }
 
-// The game's notices can show a line now: the presentation layer runs, the notices' Flash side is up, no loading
-// overlay is, and fewer than MAX_NOTICES show.
+// The game's notices can show a line now: the presentation layer runs, the notices' Flash side is up and active (a
+// room screen, the Armory or a mirrored follow screen over the room grid deactivates them: they show a new banner
+// then and never time it out), no loading overlay is up, and fewer than MAX_NOTICES show.
 static function bool NoticesReady()
 {
 	local XComPresentationLayerBase Pres;
 
 	Pres = LocalPres();
 	return Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none && Pres.m_kEventNotices.bIsInited
-		&& !class'CoopMissionLoading'.default.bActive && Pres.m_kEventNotices.Notices.Length < MAX_NOTICES;
+		&& Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
+		&& Pres.m_kEventNotices.Notices.Length < MAX_NOTICES;
 }
 
 // CoopHUDScreen's timer: the lines that wait go to the game's notices, oldest first, while it can show them. The

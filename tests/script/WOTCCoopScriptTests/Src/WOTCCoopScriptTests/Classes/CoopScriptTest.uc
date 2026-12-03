@@ -371,8 +371,8 @@ static function SharedTurnGuest(int Me)
 }
 
 // The host's "CoopTokenState" in a running shared turn: Holder holds the token (-1: nobody), Queue waits for it, the host
-// is in Phase (CoopSharedTurn.PHASE_FREE when left out), nobody is ready.
-static function array<byte> TokenStateParams(int Holder, array<int> Queue, optional int Phase)
+// is in Phase (CoopSharedTurn.PHASE_FREE when left out), nobody is ready, the turn waits for Left players.
+static function array<byte> TokenStateParams(int Holder, array<int> Queue, optional int Phase, optional int Left)
 {
 	local array<byte> Params;
 	local int Slot;
@@ -386,6 +386,7 @@ static function array<byte> TokenStateParams(int Holder, array<int> Queue, optio
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	}
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(0, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Left, Params);
 	return Params;
 }
 

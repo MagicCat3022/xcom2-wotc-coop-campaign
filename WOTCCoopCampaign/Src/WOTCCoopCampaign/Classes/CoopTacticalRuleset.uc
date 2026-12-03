@@ -134,6 +134,7 @@ simulated event PostBeginPlay()
 	{
 		class'CoopSharedTurn'.static.Init();
 		class'CoopSharedTurn'.static.Reset();
+		class'CoopTurnBanner'.static.ForgetShown();
 		SetTimer(0.1f, true, nameof(SharedTick));
 		SetTimer(1.0f, true, nameof(LogTimedOutActions));
 	}

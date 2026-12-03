@@ -91,7 +91,9 @@ Windows x64.
 - **Avenger feed** (`CoopAvengerFeed`): what the player with control does goes to the others as
   one line per action (one per soldier for a burst of loadout changes), shown as banners of the
   game's notices (`Pres.NotifyBanner`, the stack at the bottom left) once the notices' Flash side
-  runs; until then the lines wait, at most three show at once.
+  runs and they are active (a room screen over the grid deactivates them, and they never time a banner
+  out then); until then the lines wait, at most three show at once. A session's end drops them
+  (`CoopAvengerFeed.Reset`).
 - **Armory owner button** (`UIScreenListener_CoopOwnerButton`): under the menu list. It takes the
   mouse only: `UIArmory.OnUnrealCommand` handles Enter, Space and the pad's A (`OnAccept`) before
   any control the mod adds to the screen.
@@ -249,7 +251,8 @@ guest may join that mission while it runs. Every guest reads the mode from the h
 mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
 do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
 XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine (the counter's
-number is the players who have not pressed End Turn), and the status line under the banner names
+number is the players the turn waits for, `CoopSharedTurn.Waited`: those who have not pressed End Turn and
+have a soldier that can act, and a guest the host waits for; the host sends the count with `CoopTokenState`), and the status line under the banner names
 who acts and who is ready, with no label of its own. While nobody holds the token it says when the
 last action goes to the players or they watch it (`CoopSharedTurn.TokenLine`); only after that may
 anyone act, and a player who has not pressed End Turn then reads "End Turn when you are done." A

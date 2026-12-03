@@ -43,6 +43,13 @@ static function Init()
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Banner.OnRemoteCommand);
 }
 
+// CoopTacticalRuleset: a mission began, or began again: the turn the last attempt showed is not this one's.
+static function ForgetShown()
+{
+	default.ShownSlot = -1;
+	default.ShownMap = "";
+}
+
 // CoopTacticalRuleset: this machine just began an initiative entry.
 static function OnLocalInitiativeBegun(XComGameState_BaseObject Entry)
 {

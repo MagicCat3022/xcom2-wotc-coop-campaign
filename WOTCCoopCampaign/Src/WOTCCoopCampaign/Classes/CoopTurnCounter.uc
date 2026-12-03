@@ -6,7 +6,7 @@
 //             label  "YOUR TURN", "ANN'S TURN" or "SHARED TURN" (CoopTurnBanner.TurnText)
 //             line   in a turn of one player: "Bob watches" under YOUR TURN, "You watch" under another's turn;
 //                    in a shared turn: "to finish"
-//             dial   in a shared turn, the players who have not pressed End Turn; else the XCom turn number
+//             dial   in a shared turn, the players the turn still waits for (CoopSharedTurn.Waited); else the XCom turn number
 //           The counter hides in the enemy turns. The shared turn's own status line (who acts, who is ready,
 //           CoopSharedTurn.StatusText) stays in the wait box of CoopStatusLine and is not drawn here.
 //           CoopTurnBanner.Show and CoopHUDScreen's timer call Apply. The widget takes no call before its
@@ -28,7 +28,17 @@ static function string Clean(string Text)
 	return Repl(Repl(Repl(Text, "<", ""), ">", ""), "&", "");
 }
 
-// The short names of the connected players but this machine's own.
+// The player is in the session: connected, or loading the mission or on the way back, who are watching all the same.
+static function bool Present(int Slot)
+{
+	local int Mode;
+
+	Mode = class'CoopRoster'.static.StateOf(Slot);
+	return Mode == class'CoopRoster'.const.PS_CONNECTED || Mode == class'CoopRoster'.const.PS_LOADING
+		|| Mode == class'CoopRoster'.const.PS_RECONNECTING;
+}
+
+// The short names of the players in the session but this machine's own.
 static function array<string> Others()
 {
 	local array<string> Names;
@@ -37,29 +47,12 @@ static function array<string> Others()
 	Me = class'CoopRole'.static.LocalSlot();
 	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
 	{
-		if (Slot != Me && class'CoopRoster'.static.StateOf(Slot) == class'CoopRoster'.const.PS_CONNECTED)
+		if (Slot != Me && Present(Slot))
 		{
 			Names.AddItem(Clean(class'CoopRoster'.static.ShortName(Slot)));
 		}
 	}
 	return Names;
-}
-
-// The connected players, this machine's too, whose End Turn the shared turn still waits for.
-static function int StillToFinish()
-{
-	local int Slot, Me, Count;
-
-	Me = class'CoopRole'.static.LocalSlot();
-	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
-	{
-		if ((Slot == Me || class'CoopRoster'.static.StateOf(Slot) == class'CoopRoster'.const.PS_CONNECTED)
-			&& class'CoopSharedTurn'.default.ReadySlots.Find(Slot) == INDEX_NONE)
-		{
-			Count++;
-		}
-	}
-	return Count;
 }
 
 // The XCom player's turn count: the turn the XCom side is in (a shared turn has one XCom group; otherwise every
@@ -113,7 +106,7 @@ static function string LineText(int Slot, bool bShared)
 // The dial: the players still to finish in a running shared turn, else the XCom turn.
 static function int Dial(bool bShared)
 {
-	return (bShared && class'CoopSharedTurn'.default.bTurnActive) ? StillToFinish() : XComTurn();
+	return (bShared && class'CoopSharedTurn'.default.bTurnActive) ? class'CoopSharedTurn'.static.StillToFinish() : XComTurn();
 }
 
 // The counter's three texts as the shot's log line shows them.

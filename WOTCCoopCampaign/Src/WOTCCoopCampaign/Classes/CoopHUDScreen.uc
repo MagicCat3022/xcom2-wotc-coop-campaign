@@ -543,6 +543,7 @@ static function ScreensChanged(UIScreen Screen)
 simulated function ShowPlayers(bool bRows)
 {
 	local UIScreen Top, Blocker;
+	local CoopHostButton HostButton;
 	local string Now;
 	local bool bDock;
 
@@ -592,6 +593,10 @@ simulated function ShowPlayers(bool bRows)
 	{
 		PanelState = Now;
 		`log("player panel:" @ Now,, 'CoopHUD');
+	}
+	foreach AllActors(class'CoopHostButton', HostButton)
+	{
+		HostButton.Refresh();    // it stands under the drawer: not for up to a second under it as the drawer slides in
 	}
 }
 

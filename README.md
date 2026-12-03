@@ -132,7 +132,8 @@ game remembers the choice. Friends change nothing: their loading screen names th
 keeps the mode it was launched with, also when a save of it is loaded.
 
 The banner reads **SHARED TURN**, and a line under it says who acts and who is ready. The turn
-counter reads SHARED TURN too, with the number of players who have not pressed End Turn. Confirm an
+counter reads SHARED TURN too, with the number of players the turn still waits for: those who have not pressed End Turn and have a
+soldier that can act. Confirm an
 action with one of your own soldiers. If a friend is acting, your action waits: the line reads
 "Waiting for Ann to finish. Your action goes next." It goes off when they finish, unless their
 action changed the mission: then the game drops your action and asks you to confirm it again. A
