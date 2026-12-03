@@ -1,7 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopDebriefScreen.uc
-//  PURPOSE: The mission summary on a guest's Avenger after a mission (CoopDebrief has the data): the mission's name
-//           and result, one row per soldier of the squad (name, class, missions and career kills; its player in the
+//  PURPOSE: The mission summary on a guest's Avenger after a mission (CoopDebrief has the data), in the game's framed
+//           panel with a panel header (CoopPanelStyle): the mission's name and result, one row per soldier of the squad
+//           (every other row shaded) (name, class, missions and career kills; its player in the
 //           player's colour; the mission's kills, "-" when the host's count lacks the soldier; status with the days to
 //           heal; promotion), the rewards, and a line that says whether the host is still in its own mission summary.
 //           Close, Escape, Enter, right-click and the pad's A and B close it; the status line then carries the wait
@@ -11,7 +12,7 @@ class CoopDebriefScreen extends UIScreen;
 
 const BOX_X = 210;
 const BOX_W = 1500;
-const HEAD_H = 160;          // title, mission line and column heads
+const HEAD_H = 176;          // header, mission line and column heads
 const ROWS_H = 432;          // the rows' space at most: 6 rows of 72 px, more rows get less
 const ROW_H = 72;
 const FOOT_H = 230;          // rewards (up to 4 lines), status line and button
@@ -42,11 +43,10 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
 	Fill.SetColor("000000");
 	Fill.SetAlpha(70);
-	Spawn(class'UIBGBox', self).InitBG('CoopDebriefBox', BOX_X, BoxY, BOX_W, BoxH, eUIState_Normal);
-
-	AddText('CoopDebriefTitle', 0, 22, BOX_W, class'CoopLoadingScreen'.static.Centered("MISSION SUMMARY", 32, "9ACBCB", true));
-	AddText('CoopDebriefMission', 0, 70, BOX_W, class'CoopLoadingScreen'.static.Centered(MissionLine(), 24, "FFFFFF", true));
-	Y = 120;
+	class'CoopPanelStyle'.static.Frame(self, 'CoopDebriefBox', BOX_X, BoxY, BOX_W, BoxH);
+	class'CoopPanelStyle'.static.Header(self, 'CoopDebriefTitle', "MISSION SUMMARY", "", BOX_X + COL_SOLDIER, BoxY + 16, BOX_W - 2 * COL_SOLDIER);
+	AddText('CoopDebriefMission', COL_SOLDIER, 92, BOX_W - 2 * COL_SOLDIER, Font(MissionLine(), 24, "FFFFFF", true));
+	Y = 134;
 	AddText('CoopDebriefHeadSoldier', COL_SOLDIER, Y, 520, Head("SOLDIER"));
 	AddText('CoopDebriefHeadPlayer', COL_PLAYER, Y, 200, Head("PLAYER"));
 	AddText('CoopDebriefHeadKills', COL_KILLS, Y, 120, Head("KILLS"));
@@ -105,6 +105,11 @@ simulated function AddRow(int I, int Y)
 
 	S = class'CoopDebrief'.default.Soldiers[I];
 	Color = class'CoopUnitFlag'.static.OwnerColor(S.Owner);
+	if (I % 2 == 0)
+	{
+		class'CoopPanelStyle'.static.ShadeRow(self, name("CoopDebriefShade" $ I), BOX_X + COL_SOLDIER - 24, BoxY + Y,
+			BOX_W - 2 * COL_SOLDIER + 48, RowH);
+	}
 	Bar = Spawn(class'UIPanel', self).InitPanel(name("CoopDebriefBar" $ I), class'UIUtilities_Controls'.const.MC_GenericPixel);
 	Bar.SetPosition(BOX_X + COL_SOLDIER - 16, BoxY + Y + 8);
 	Bar.SetSize(5, RowH - 16);
@@ -186,9 +191,10 @@ static function string Head(string Text)
 	return Font(Text, 16, "9A9A9A", true);
 }
 
+// Text in the game's body font, or its title font when bBold, at Size and in HexColor.
 static function string Font(string Text, int Size, string HexColor, bool bBold)
 {
-	return "<font size='" $ Size $ "' color='#" $ HexColor $ "'>" $ (bBold ? "<b>" : "") $ Text $ (bBold ? "</b>" : "") $ "</font>";
+	return class'CoopPanelStyle'.static.Styled(Text, Size, HexColor, bBold);
 }
 
 static function string Escape(string Text)
