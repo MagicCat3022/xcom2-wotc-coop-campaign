@@ -6,7 +6,7 @@ the same Avenger, everyone commands their own soldiers, and each player takes th
 missions.
 </p>
 
-<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the BOB'S TURN banner, a box saying Bob has Rk. Rishi Dutta selected and that Rishi Dutta used Reload, Bob's cursor on the map, and Bob's chat line: Moving up on the left"></p>
+<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the turn box BOB'S TURN, You watch, a box saying Bob has Rk. Sergey Ilyushin selected and that Bob used Reload, and Bob's chat line Moving up on the left at the left edge"></p>
 
 Works with XCOM 2: War of the Chosen on Steam for Windows. Early testing: friends have played
 it together, and automated tests play long campaigns, but expect rough edges.
@@ -79,7 +79,7 @@ The host gives each soldier to a player with the **Owner** button on the Armory 
 under the menu list. Click it with the mouse; it takes no key or controller button.
 That player then edits the soldier, picks its gear and plays it in missions.
 
-<img src="docs/media/armory-owner.png" width="396" alt="The Armory soldier screen with the Owner: HOST Ann button above the soldier's stats">
+<img src="docs/media/armory-owner.png" width="290" alt="The end of the Armory soldier menu, with Dismiss and the help text, and the button Owner: HOST Ann under it">
 
 In Squad Select the host decides which player gets each squad slot:
 
@@ -88,7 +88,7 @@ In Squad Select the host decides which player gets each squad slot:
 The soldier list tags each soldier with its player. Friends watch the squad as the host picks it,
 and change the loadouts of their own soldiers in it with the **Change** buttons:
 
-<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel Ann is picking the squad, listing the mission and four soldiers with their players and the buttons Change Rk. Mabaso's loadout and Change Sq. Barta's loadout, and the player list showing Ann picking the squad">
+<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel Ann is picking the squad, listing the mission and six soldiers with their players and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout, and at the top right the co-op bar and the player list showing Ann picking the squad">
 
 The host's Squad Select waits while a friend changes a loadout, and shows the change when the
 friend closes the screen. **Take control back** on the host's dialog closes the friend's screen.
@@ -119,7 +119,7 @@ On the way back, each friend's screen shows how the mission went. Back on the Av
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
 promotions, deaths and captures, and the rewards:
 
-<img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY panel: Operation Silent Blade: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 4 Days with Promoted to Squaddie, and KIA. Below them the reward 132 Supplies, the line Waiting for Ann to finish reviewing the mission, and Close">
+<img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY dialog: Operation Spectral Stranger: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 5 Days with Promoted to Squaddie, and KIA. Below them the reward 150 Supplies, the line Waiting for Ann to finish reviewing the mission, and Close">
 
 ## Experimental: shared turns
 
@@ -175,7 +175,7 @@ The bar at the top right shows who has control and holds the buttons **Ask for c
 **Players** and **Chat**. **Players** opens the list under the bar: who is in the game, what each
 player is doing, and who has control. To build or research yourself, click **Ask for control**:
 
-<img src="docs/media/players.png" width="350" alt="The Control: Ann box with Ask for control and Chat, and the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected, Looking around the Avenger">
+<img src="docs/media/players.png" width="530" alt="The co-op bar: Control: Ann, Ask for control, Follow Ann, Players (2) and Chat, and under it the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected, Looking around the Avenger">
 
 The player with control gets the question and answers it:
 
@@ -188,9 +188,9 @@ What the player with control does shows as notices at the bottom left, one line 
 
 **Follow** puts you on the same screens as the player with control, so you see the research list
 or the soldier they are looking at. The button is in the bar while a friend has control and you look
-around the Avenger; the bar hides while you follow:
+around the Avenger. While you follow, the co-op bar hides and a follow bar with **Stop following** takes its place:
 
-<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the bar Watching and the host's shortened name, Stop following, Ask for control and Chat">
+<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the follow bar over the list: Watching and the host's shortened name, Stop following, Ask for control and Chat">
 
 ## When someone drops or leaves
 

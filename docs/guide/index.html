@@ -219,7 +219,7 @@ text.</p>
 <p>The join screen covers the menu from the moment you confirm. It shows the address your game connects to, the
 steps, and how much of the campaign has arrived.</p>
 <figure>
-  <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN screen while the campaign arrives, with Cancel">
+  <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN dialog: Hosted by Ann, the step Connecting to 127.0.0.1:7778 done, Receiving the campaign (1.2 of 4.4 MB) running with a progress bar, Loading the Avenger waiting, Waiting 1:12, and Cancel">
   <figcaption>The join screen while the host's campaign arrives.</figcaption>
 </figure>
 <p>When the host has not answered after 20 seconds, a yellow line says what to check: the address, the port
@@ -314,13 +314,13 @@ campaign: research, building, staff, the Black Market, covert actions, the Resis
 <p>Without control, a screen that changes the campaign also asks the player with control. A dialog covers the
 screen until the answer comes. <span class="ui">Cancel</span> closes the dialog and the screen.</p>
 <figure>
-  <img src="img/geo-asking.png" width="1280" height="720" alt="The guest's Geoscape with the dialog: the host has control, asked for control, waiting for the answer, with Cancel">
+  <img src="img/geo-asking.png" width="1280" height="720" alt="The guest's Geoscape with the dialog ANN HAS CONTROL: Asked Ann for control. Waiting for the answer, and Cancel. In the co-op bar at the top right the Asked... button is greyed">
   <figcaption>The guest pressed the scan key on the Geoscape without control. The scan starts when control arrives.
   A screen without control shows the same dialog.</figcaption>
 </figure>
 <p>The player with control sees <span class="ui">Hand over control?</span>.</p>
 <figure>
-  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's dialog Hand over control?: Bob asks for control of the Avenger, and the host can take it back at any time. Below, the buttons Keep control and Hand over control">
+  <img src="img/baton-prompt.png" width="1280" height="720" alt="The host's Avenger with the dialog Hand over control?: Bob asks for control of the Avenger. You can take it back at any time. Below, the buttons Keep control and Hand over control">
   <figcaption>The host's prompt.</figcaption>
 </figure>
 <div class="do">
@@ -333,31 +333,31 @@ control, and the screen that asked closes.</p>
   <img src="img/baton-kept.png" width="1280" height="720" alt="The guest's Avenger with the toast: the host kept control">
   <figcaption>The host kept control.</figcaption>
 </figure>
-<p>After <span class="ui">Hand over control</span>, the asker's Control box reads, for example,
+<p>After <span class="ui">Hand over control</span>, the asker's co-op bar reads, for example,
 <span class="ui">Ann hands you control...</span> until control arrives. Then the toast
-<span class="ui">You have control</span> shows, and the box reads <span class="ui">Control: you</span>.</p>
+<span class="ui">You have control</span> shows, and the bar reads <span class="ui">Control: you</span>.</p>
 <figure>
   <img src="img/control-arrives.png" width="1280" height="720" alt="The guest's Avenger with the toast You have control and the Control box Control: you">
   <figcaption>Control arrives on the guest's Avenger.</figcaption>
 </figure>
-<p>While a guest has control, the host's Control box has the button <span class="ui">Take control</span>. The host
+<p>While a guest has control, the host's co-op bar has the button <span class="ui">Take control</span>. The host
 takes control back at any time and gets no question. The button then reads
 <span class="ui">Taking control...</span>.</p>
 <figure>
-  <img src="img/control-take.png" width="1280" height="720" alt="The host's Control box: Control: and the guest's name, Take control, and Chat">
-  <figcaption>The host's Control box while the guest has control.</figcaption>
+  <img src="img/control-take.png" width="1280" height="720" alt="The host's co-op bar while the guest has control: Control: Bob, Take control, Follow Bob, Players (2) and Chat. The CO-OP PLAYERS panel under it shows Bob has control and is choosing research">
+  <figcaption>The host's co-op bar while the guest has control.</figcaption>
 </figure>
-<p>When the guest has a screen open, the hand-over waits for it. The guest's Control box and a toast say that the host
+<p>When the guest has a screen open, the hand-over waits for it. The guest's co-op bar and a toast say that the host
 takes control when the guest closes the screen.</p>
 <figure>
-  <img src="img/control-asked.png" width="1280" height="720" alt="The guest's research screen with the line: the host takes control when you close this screen">
+  <img src="img/control-asked.png" width="1280" height="720" alt="The guest's research list CHOOSE NEW RESEARCH with the toast Ann takes control when you close this screen. The same text stands in the co-op bar at the top right, next to Chat">
   <figcaption>The host takes control back while the guest's research screen is open.</figcaption>
 </figure>
-<p>The host's Control box says that the guest hands over control after closing their screen. When the host opened a
+<p>The host's co-op bar says that the guest hands over control after closing their screen. When the host opened a
 screen that needs control, the host's wait dialog says what the guest does, for example
 <span class="ui">Bob: Customizing a soldier. Control comes to you when Bob closes the screen.</span></p>
 <figure>
-  <img src="img/control-deferred.png" width="1280" height="720" alt="The host's Avenger with the line: the guest hands over control after closing their screen">
+  <img src="img/control-deferred.png" width="1280" height="720" alt="The host's Avenger with the co-op bar reading Bob hands over control after closing their screen, then Follow Bob, Players (2) and Chat. The CO-OP PLAYERS panel shows Bob has control and is choosing research">
   <figcaption>The host's Avenger while the hand-over waits.</figcaption>
 </figure>
 <div class="do">
@@ -393,7 +393,7 @@ Geoscape.</p>
 <span class="ui">Follow Ann</span>. It shows while you look around the Avenger with no screen open. A click starts
 following that player: see <a href="#follow">Following another player</a>.</p>
 <figure>
-  <img src="img/feed-live.png" width="1280" height="720" alt="The guest's Avenger with the Follow button and, under it, the feed line: the host started research on Alien Biotech">
+  <img src="img/feed-live.png" width="1280" height="720" alt="The guest's Avenger with the notice Ann started research on Alien Biotech at the left edge. At the top right the co-op bar: Control: Ann, Ask for control, Follow Ann, Players (2) and Chat, with the CO-OP PLAYERS panel under it">
   <figcaption>The guest's notices and co-op bar after the host started research.</figcaption>
 </figure>
 
@@ -412,7 +412,7 @@ player's name. A name longer than 24 characters ends in "...". The bar has three
 <p>While you follow, the co-op bar at the top right and the player panel hide. The follow bar has the control
 button and <span class="ui">Chat</span>.</p>
 <figure>
-  <img src="img/follow-research.png" width="1280" height="720" alt="The host's research list as the following guest sees it, with the follow bar: Watching and the host's shortened name, Stop following, Ask for control and Chat">
+  <img src="img/follow-research.png" width="1280" height="720" alt="The host's research list as the following guest sees it, with Experimental Weapons selected. The follow bar over the list reads Watching and the host's shortened name, then Stop following, Ask for control and Chat">
   <figcaption>The guest follows the host into the research list. The host's name is shortened on the
   bar.</figcaption>
 </figure>
@@ -425,13 +425,13 @@ player leaves the room, the camera shows the whole Avenger again.</p>
 mirrored screen, and the bar says what the player does, for example
 <span class="ui">Watching Ann - Customizing a soldier</span>.</p>
 <figure>
-  <img src="img/follow-customize.png" width="1280" height="720" alt="The guest's Armory soldier menu with the follow bar: Watching the host - Customizing a soldier">
+  <img src="img/follow-customize.png" width="1280" height="720" alt="The guest's Armory soldier menu for Rk. Simone Martine, with the follow bar above it: Watching, the host's shortened name and Customizing a soldier, then Stop following, Ask for control and Chat">
   <figcaption>The host customizes a soldier. The guest stays on the soldier's Armory menu.</figcaption>
 </figure>
 <p>Following ends by itself when control arrives, when the connection closes, when you leave the Avenger, or when
 a mission starts. A toast says why.</p>
 <figure>
-  <img src="img/follow-kept.png" width="1280" height="720" alt="The guest's Avenger with the toast that the host kept control, and the follow bar still showing">
+  <img src="img/follow-kept.png" width="1280" height="720" alt="The guest's Avenger with the follow bar at the top: Watching, the host's shortened name, Stop following, Ask for control and Chat. Under it the toast with the host's name and kept control">
   <figcaption>The host said no to the guest's Ask for control. The guest still follows.</figcaption>
 </figure>
 <div class="do">
@@ -448,15 +448,15 @@ up to 120 characters and press Enter. Escape closes the row. In a mission, click
 bottom left, or press <kbd>H</kbd>. Every player sees the line in the chat window as "name: text" in the sender's
 colour.</p>
 <figure>
-  <img src="img/chat-input.png" width="1280" height="720" alt="The Co-op chat box with the Cancel and Send buttons over the host's Avenger">
-  <figcaption>The host opens the chat box.</figcaption>
+  <img src="img/chat-input.png" width="1280" height="720" alt="The host's Avenger with the chat window open at the left edge: a thin input line and two small buttons, one with a text icon and one with a speaker icon">
+  <figcaption>The host opens the chat window.</figcaption>
 </figure>
 <figure>
-  <img src="img/chat-received.png" width="1280" height="720" alt="The guest's Avenger with the host's chat line at the left">
+  <img src="img/chat-received.png" width="1280" height="720" alt="The guest's Avenger with the host's chat line at the left edge: Ann: Squad is ready - launching soon">
   <figcaption>The guest sees the line.</figcaption>
 </figure>
 <figure>
-  <img src="img/chat-mission.png" width="1280" height="720" alt="The guest's mission with its chat line at the right">
+  <img src="img/chat-mission.png" width="1280" height="720" alt="The guest's mission: the chat line Bob: Moving up on the left at the left edge, the button Chat (H) below it, and at the top right the turn box YOUR TURN, Ann watches">
   <figcaption>In a mission, the guest pressed <kbd>H</kbd> and sent a line. <span class="ui">Chat (H)</span> shows
   above the soldier's name.</figcaption>
 </figure>
@@ -468,13 +468,13 @@ to nobody, then to the host again. The button stands under the menu list. It nam
 example <span class="ui">Owner: P2 Bob</span>. Guests see the owner but cannot change it. The button takes the
 mouse only: Enter, Space and the controller's A button act on the menu list.</p>
 <figure>
-  <img src="img/armory-owner.png" width="1280" height="720" alt="The host's Armory soldier screen with the Owner button">
-  <figcaption>The <span class="ui">Owner</span> button on the host's Armory soldier screen.</figcaption>
+  <img src="img/armory-owner.png" width="1280" height="720" alt="The host's Armory soldier screen: the soldier menu ends with Dismiss and its help text, and the button Owner: HOST Ann stands under it. The fading chat line Ann: Squad is ready - launching soon crosses the menu at the left">
+  <figcaption>The <span class="ui">Owner</span> button under the menu list on the host's Armory soldier screen.</figcaption>
 </figure>
 <p>The soldier list shows each soldier's owner next to the name. Other players' soldiers have their player's
 colour.</p>
 <figure>
-  <img src="img/barracks.png" width="1280" height="720" alt="The guest's soldier list with the owner tags">
+  <img src="img/barracks.png" width="1280" height="720" alt="The guest's soldier list: the SOLDIERS table with the tag P2 Bob on Boltos Cazzaks' row and the tag HOST Ann on Masahiro Endo's row, and the guest's co-op bar at the top right">
   <figcaption>The guest's soldier list.</figcaption>
 </figure>
 
@@ -502,22 +502,22 @@ slot to the next player. The line below the buttons names the player of each slo
 <span class="ui">1 Ann · 2 Ann · 3 Bob · 4 Bob</span>. Each name has its player's colour, and the picked slot is
 bold.</p>
 <figure>
-  <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select with the Slot and Player buttons below the rewards, and the line of slots">
+  <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select: under the rewards the buttons Slot 1 and Player: HOST Ann, and the line 1 Ann · 2 Ann · 3 Bob · 4 Bob">
   <figcaption>The host's Squad Select.</figcaption>
 </figure>
 <p>Guests see the squad the host picks, with the mission's name. Below the list, each of the guest's own soldiers in
-the squad has a button, for example <span class="ui">Change Rk. Mabaso's loadout</span>. The buttons show on the
+the squad has a button, for example <span class="ui">Change Sq. Martin's loadout</span>. The buttons show on the
 Avenger, not on the Geoscape or while you follow a player. A guest's Launch button on a mission screen is greyed out:
 <span class="ui">Only the host launches missions</span>.</p>
 <figure>
-  <img src="img/squad-view.png" width="1280" height="720" alt="The guest's Avenger with the panel: the host is picking the squad, and a loadout button for each of the guest's two soldiers">
+  <img src="img/squad-view.png" width="1280" height="720" alt="The guest's Avenger with the panel ANN IS PICKING THE SQUAD: the mission Operation Little Mist - Sabotage Transmitter, six soldiers with their players, and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout. At the top right the co-op bar and the player panel with Ann picking the squad. At the bottom left the notice Ann sent the Avenger to Operation Little Mist">
   <figcaption>The guest watches the host pick the squad.</figcaption>
 </figure>
 <p>The button opens the soldier's loadout, and the guest gets control at once. The host's Squad Select waits under a
-dialog that names the change, for example <span class="ui">Bob is changing Rk. Mabaso's loadout</span>. When the
+dialog that names the change, for example <span class="ui">Bob is changing Sq. Martin's loadout</span>. When the
 guest closes the loadout, control goes back to the host, and Squad Select shows the change.</p>
 <figure>
-  <img src="img/squad-lend.png" width="1280" height="720" alt="The host's Squad Select under the dialog: the guest is changing a soldier's loadout, with Take control back">
+  <img src="img/squad-lend.png" width="1280" height="720" alt="The host's Squad Select under the dialog BOB IS CHANGING SQ. MARTIN'S LOADOUT: Squad Select shows the change when Bob closes the screen, with the button Take control back. The co-op bar at the top right reads Bob hands over control after closing their screen">
   <figcaption>The host's Squad Select while the guest changes a loadout.</figcaption>
 </figure>
 <div class="do">
@@ -527,7 +527,7 @@ guest closes the loadout, control goes back to the host, and Squad Select shows 
 <p>When the host launches, each guest's game shows <span class="ui">THE HOST IS LAUNCHING A MISSION</span> with the
 steps. Under this screen the guest's game goes through the main menu and joins the mission by itself.</p>
 <figure>
-  <img src="img/launch-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS LAUNCHING A MISSION">
+  <img src="img/launch-loading.png" width="1280" height="720" alt="The guest's loading screen THE HOST IS LAUNCHING A MISSION: Operation Unceasing Fist - Sabotage Transmitter, the steps The host is building the mission, Rejoining the host and receiving the mission and Loading the mission map, and Waiting 0:13">
   <figcaption>The guest's loading screen during the launch.</figcaption>
 </figure>
 <div class="do">
@@ -546,14 +546,14 @@ the banner names that player, for example <span class="ui">BOB'S TURN</span>, an
 <span class="ui">SHARED TURN</span> and <span class="ui">to finish</span>, and the number is how many players the turn still waits for: those who have not
 pressed End Turn and have a soldier that can act. The counter hides in the aliens' turn.</p>
 <figure>
-  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the concealment icon at the top and the game's SQUAD CONCEALED label under it, with no toast and no banner">
+  <img src="img/turn-host.png" width="1280" height="720" alt="The host's mission with the concealment icon at the top, the game's SQUAD CONCEALED label under it, the unit flags with the tag HOST, and at the right the turn box YOUR TURN, Bob watches. No toast and no banner">
   <figcaption>The host's squad is concealed: the game's label shows for a few seconds. A toast covers it while the toast is up.</figcaption>
 </figure>
 <p>You select only your own soldiers. A tag next to each unit flag names the owner: HOST gold, P2 green, P3 pink,
 P4 orange. A click on another player's soldier shows a toast that names the player who moves it, and your own
 soldier stays selected. In a mission, toasts show at the top centre, above the turn banner.</p>
 <figure>
-  <img src="img/soldier-click.png" width="1280" height="720" alt="The guest's mission with the toast: Ann moves this soldier on their turn">
+  <img src="img/soldier-click.png" width="1280" height="720" alt="The guest's mission with the toast Ann moves this soldier on their turn, and at the top right the turn box YOUR TURN, Ann watches">
   <figcaption>The guest clicked one of the host's soldiers. The guest's own soldier stays selected.</figcaption>
 </figure>
 
@@ -563,9 +563,9 @@ move they plan, or an ability they aim. For each ability they use, a second line
 for 4 seconds. Moves get no line. Their cursor shows on the map with their name. Your soldier panel, weapon and perks
 stay hidden while you watch, and show your soldier again when your turn starts.</p>
 <figure>
-  <img src="img/watch-feed.png" width="1280" height="720" alt="The host watches the guest's turn: the BOB'S TURN banner, the box with the guest's selected soldier and its Reload, the guest's cursor, and the guest's chat line">
+  <img src="img/watch-feed.png" width="1280" height="720" alt="The host watches the guest's turn: the turn box BOB'S TURN, You watch, a box at the top centre saying Bob has Rk. Sergey Ilyushin selected and Bob: Rk. Sergey Ilyushin - Reload, and the guest's chat line Bob: Moving up on the left at the left edge">
   <figcaption>The host watches the guest's turn. The guest selected a soldier and used Reload. The guest's chat
-  line shows at the right.</figcaption>
+  line shows at the left.</figcaption>
 </figure>
 
 <h3>Pings</h3>
@@ -573,7 +573,7 @@ stay hidden while you watch, and show your soldier again when your turn starts.<
 names the player, and an arrow at the edge of the screen points to the tile while it is off screen. Every player
 hears the game's waypoint sound when the ping shows. A player's next ping replaces their last one.</p>
 <figure>
-  <img src="img/ping.png" width="1280" height="720" alt="A ping on the map: the label Ping: Ann over the yellow ring that marks the tile">
+  <img src="img/ping.png" width="1280" height="720" alt="A ping on the map: the label Ping: Ann with a yellow exclamation mark, next to the ring that marks the tile">
   <figcaption>The host's ping: the label and the ring on the tile.</figcaption>
 </figure>
 
@@ -581,7 +581,7 @@ hears the game's waypoint sound when the ping shows. A player's next ping replac
 <p>When you end your turn, the next player's PC takes over. When that takes more than two seconds, a box at the top
 says so.</p>
 <figure>
-  <img src="img/handing.png" width="1280" height="720" alt="The host's mission with the box: Handing the turn to the guest">
+  <img src="img/handing.png" width="1280" height="720" alt="The host's mission with the box Handing the turn to Bob... at the top centre, and at the right the turn box YOUR TURN, Bob watches">
   <figcaption>The host's game hands the turn to the guest.</figcaption>
 </figure>
 <div class="do">
@@ -594,7 +594,7 @@ host switches them on with <span class="ui">Mission turns</span> in the hosting 
 each guest's loading screen names the mode. The banner and the turn counter read <span class="ui">SHARED TURN</span>
 on every screen, and the line under the banner names who acts and who is ready.</p>
 <figure>
-  <img src="img/shared-turn-start.png" width="1280" height="720" alt="The guest's mission at the start of a shared turn: the SHARED TURN banner and, under it, the line Anyone may act. End Turn when you are done.">
+  <img src="img/shared-turn-start.png" width="1280" height="720" alt="The guest's mission at the start of a shared turn: the SHARED TURN banner and, under it, the line Anyone may act. End Turn when you are done. At the right the turn box reads SHARED TURN, to finish, 2">
   <figcaption>The guest's screen at the start of a shared turn.</figcaption>
 </figure>
 <p>You confirm an action with one of your own soldiers. While another player acts, your action waits, and the line
@@ -622,7 +622,7 @@ about a second. With three or four players, expect a few seconds between actions
 <p>When the mission ends, the host's game goes back to the Avenger first. Each guest's game shows
 <span class="ui">THE HOST IS RETURNING TO THE AVENGER</span> and follows by itself.</p>
 <figure>
-  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen: THE HOST IS RETURNING TO THE AVENGER, Mission successful, The host is loading the Avenger">
+  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen THE HOST IS RETURNING TO THE AVENGER: Mission successful, the step The host is loading the Avenger, and Waiting 0:12">
   <figcaption>The guest's loading screen after the mission.</figcaption>
 </figure>
 <p>After some missions the host's game plays a story movie, such as the one after the first mission. The host's game
@@ -630,7 +630,7 @@ waits up to 20 seconds for the guests to reconnect first. While the movie plays,
 <span class="ui">Ann is watching a cutscene.</span>, with the host's name. The host's game goes on once the movie
 ends.</p>
 <figure>
-  <img src="img/cutscene-wait.png" width="1280" height="720" alt="The guest's Avenger with the box Ann is watching a cutscene">
+  <img src="img/cutscene-wait.png" width="1280" height="720" alt="The guest's Avenger with the box Ann is watching a cutscene. Waiting for Ann to finish reviewing the mission. The player panel says Watching a cutscene next to Ann">
   <figcaption>The host watches the movie after the first mission.</figcaption>
 </figure>
 <div class="do">
@@ -643,7 +643,7 @@ guest gets a summary of its own: the mission's result, and one row per soldier o
 player, its kills in the mission, its status with the days to heal, and its promotion. The rewards follow under the
 rows. A line at the bottom says whether the host is still in its own after-action screens.</p>
 <figure>
-  <img src="img/debrief.png" width="1280" height="720" alt="The guest's Avenger with the MISSION SUMMARY panel: Operation Silent Blade: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 4 Days with Promoted to Squaddie, and KIA. Below them the reward 132 Supplies, the line Waiting for Ann to finish reviewing the mission, and Close">
+  <img src="img/debrief.png" width="1280" height="720" alt="The guest's Avenger with the MISSION SUMMARY dialog: Operation Spectral Stranger: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 5 Days with Promoted to Squaddie, and KIA. Below them the reward 150 Supplies, the line Waiting for Ann to finish reviewing the mission, and Close">
   <figcaption>A guest's mission summary while the host is still in its after-action report.</figcaption>
 </figure>
 <figure>
@@ -660,18 +660,18 @@ finishes its after-action screens, the line at the top of the screen says that y
 
 <h3>A guest drops during a mission</h3>
 <p>When a guest's game drops, a toast says so, and the guest's turn starts again from its start. The moves the guest
-made before the drop are lost. The turn waits for the guest, up to 10 minutes. One box under the banner says whom
+made before the drop are lost. The turn waits for the guest, up to 10 minutes. One box at the top centre says whom
 the game waits for and when the host takes over. On the host's screen the box has the button
 <span class="ui">Take over now</span>. A guest's game that freezes counts as dropped after about 30 seconds.</p>
 <figure>
-  <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: the toast that the guest dropped, and the box Waiting for the guest to reconnect with Take over now">
+  <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: the toast Bob dropped, and under it the box Waiting for Bob to reconnect. You take over in 9:59, with Take over now. The turn box reads BOB'S TURN, You watch">
   <figcaption>The host waits for the guest.</figcaption>
 </figure>
 <p>The guest's game reconnects by itself and loads the running mission. The box then says that the guest is loading
 the mission. A guest whose game crashed starts it again and joins the host from
 <span class="ui">JOIN CO-OP</span>; the host gives back the old slot.</p>
 <figure>
-  <img src="img/drop-loading.png" width="1280" height="720" alt="The host's mission: the box says that the guest is loading the mission, with Take over now">
+  <img src="img/drop-loading.png" width="1280" height="720" alt="The host's mission: the box Bob is loading the mission. You take over in 9:50, with Take over now">
   <figcaption>The guest is back and loads the mission.</figcaption>
 </figure>
 <div class="do">
@@ -680,7 +680,7 @@ The guest gets its soldiers back at its next turn after it is back. After 10 min
 itself.</p>
 </div>
 <figure>
-  <img src="img/drop-takeover.png" width="1280" height="720" alt="The host's mission after Take over now: YOUR TURN and the toast You play the guest's soldiers until they are back">
+  <img src="img/drop-takeover.png" width="1280" height="720" alt="The host's mission after Take over now: the toast You play Bob's soldiers until they are back, the banner YOUR TURN, and the turn box YOUR TURN, Bob watches">
   <figcaption>The host plays the guest's soldiers.</figcaption>
 </figure>
 
@@ -688,13 +688,13 @@ itself.</p>
 <p>When a guest has not loaded the mission at the start, the host's game waits for it, up to 2 minutes. A box at
 the top says so. On the host's screen the box has the button <span class="ui">Start without them</span>.</p>
 <figure>
-  <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: the box Waiting for the guest to load the mission, with Start without them">
+  <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: the box Waiting for Bob to load the mission. You take over in 1:40, with Start without them">
   <figcaption>The host's game waits for the guest.</figcaption>
 </figure>
 <p>After a click on <span class="ui">Start without them</span>, or after 2 minutes, the host plays the guest's
 soldiers until the guest is back. A toast says so.</p>
 <figure>
-  <img src="img/launch-started.png" width="1280" height="720" alt="The host's mission with the toast: You play the guest's soldiers until they are back">
+  <img src="img/launch-started.png" width="1280" height="720" alt="The host's mission with the toast You play Bob's soldiers until they are back">
   <figcaption>The host clicked <span class="ui">Start without them</span>.</figcaption>
 </figure>
 <div class="do">
@@ -707,7 +707,7 @@ turn.</p>
 for 10 minutes. A host's game that freezes counts as closed after about 30 seconds. The screen says when the game
 stops trying.</p>
 <figure>
-  <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen: THE HOST LEFT, waiting for the host to load the latest save, with Stop waiting">
+  <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen THE HOST LEFT: Waiting for the host to load the latest save, the step Reconnecting to the host, Your game stops trying in 9:50, You rejoin the game automatically, and Stop waiting">
   <figcaption>The guest waits for the host.</figcaption>
 </figure>
 <div class="do">
@@ -731,7 +731,7 @@ each XCOM turn. On the Avenger it also saves after a guest's changes, at most on
 <p>The Load screen tags each save of a co-op campaign with <span class="ui">CO-OP</span> and the players who
 joined it.</p>
 <figure>
-  <img src="img/load-screen.png" width="1280" height="720" alt="The host's Load screen with the CO-OP tag on the co-op saves">
+  <img src="img/load-screen.png" width="1280" height="720" alt="The host's Load Game screen with three saves, each tagged CO-OP with Bob: the autosaves of Mission 1 turn 2 and turn 1, and a manual save, Save 2">
   <figcaption>The host's Load screen.</figcaption>
 </figure>
 <p>When the host loads a save from the pause menu, the guests' screen says <span class="ui">Ann is loading.</span>,
@@ -775,7 +775,7 @@ reconnect.</p>
       close the screen.</td>
   </tr>
   <tr>
-    <td>The Control box says that a player hands over control after closing their screen.</td>
+    <td>The co-op bar says that a player hands over control after closing their screen.</td>
     <td>Wait. Control moves once that player closes the screen.</td>
   </tr>
   <tr>
