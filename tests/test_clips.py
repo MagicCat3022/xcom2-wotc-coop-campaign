@@ -260,8 +260,8 @@ MISSION_GIFS = (
         # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping would show it
         # longer than its six seconds
         Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
-        # the banner, the soldiers and the chat window at the left
-        crop=(360, 80, 920, 517)),
+        # the banner, the soldiers and the chat line at the left edge
+        crop=(0, 70, 860, 484)),
     # the toast, the banner and the wait box under it at the top, the soldiers in the middle; the objectives at the top
     # left (up to x 333) stay out whole
     Gif("drop-wait", (Cut("mission-host", ("toast: Bob dropped", -0.5), ("Take over now pressed", 0.4)),),
