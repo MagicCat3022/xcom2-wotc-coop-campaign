@@ -1,0 +1,5 @@
+# copied from lab run 20261203-093132-test_guide_avenger_hud-tjvc10f6, Launch-B.log: the first two shots' lines matching /CoopContent: (shot taken|shot: drawn CoopToast(Box|Text) )/
+[0051.79] CoopContent: shot taken
+[0051.79] CoopContent: shot: drawn CoopToastText on CoopHUDScreen: Connected to Ann's game
+[0051.79] CoopContent: shot: drawn CoopToastBox on CoopHUDScreen: UI y 190 to 240, x -360 to 280 of the centre
+[0053.79] CoopContent: shot taken

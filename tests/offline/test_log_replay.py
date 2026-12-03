@@ -159,8 +159,8 @@ def test_an_avenger_toast_over_the_player_list_is_reported():
 
 
 def test_an_avenger_toast_left_of_the_player_list_is_clear():
-    # break: the list's left edge under 280
-    assert toast_problems("B", "shot: drawn CoopToastBox on CoopHUDScreen: UI y 190 to 240, x -360 to 280 of the centre") == []
+    # toast-box-avenger-clear-B.log: the same toast placed left of the list. break: the list's left edge under 280
+    assert toast_problems("B", excerpt("toast-box-avenger-clear-B.log")) == []
 
 
 # RunResult.problems / check
