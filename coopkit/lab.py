@@ -161,9 +161,10 @@ def _kill_orphans() -> int:
 
 
 POLL_SECONDS = 2
-# commit charge of a copy: 7-8 GB measured on the Avenger with a normal campaign, up to 12 GB with a 12 MB one;
-# COOP_COPY_COMMIT_GB overrides
-COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "10"))
+# commit charge of a copy: peak private memory per copy measured 4.6-5.1 GB in 3-player runs and up to 8.4 GB in the
+# guide and capture runs (each run's memory.csv); SPARE_COMMIT_GB covers a copy over this. COOP_COPY_COMMIT_GB
+# overrides
+COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "8"))
 # copies running at once across every lease: both pairs. COOP_MAX_COPIES raises or lowers it.
 MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "4"))
 # commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
