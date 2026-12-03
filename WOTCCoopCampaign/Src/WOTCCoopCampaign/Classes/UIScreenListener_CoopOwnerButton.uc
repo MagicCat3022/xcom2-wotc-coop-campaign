@@ -4,9 +4,14 @@
 //           Each click gives the soldier to the next player slot of the campaign, then to
 //           nobody, then to the host again (CoopHostActions.GiveSoldier, one ordinary frame).
 //           Guests see who owns the soldier but cannot change it. Only once the campaign has
-//           a co-op object.
+//           a co-op object. The button stands under the menu list's panel, at the left edge, clear of the soldier's
+//           stat card and of the Control box. It takes the mouse only: UIArmory handles Enter, Space and the pad's
+//           A itself (OnAccept) before any control the mod adds to the screen could.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopOwnerButton extends UIScreenListener;
+
+const BUTTON_X = 190;    // the list panel's left edge and the panel's bottom, in UI px at 1920x1080
+const BUTTON_Y = 745;
 
 event OnInit(UIScreen Screen)
 {
@@ -18,8 +23,8 @@ event OnInit(UIScreen Screen)
 	}
 	Button = Screen.Spawn(class'UIButton', Screen);
 	Button.InitButton('CoopOwnerButton', Label(UIArmory(Screen)), OnClicked);
-	Button.AnchorTopRight();
-	Button.SetPosition(-330, 110);
+	Button.AnchorTopLeft();
+	Button.SetPosition(BUTTON_X, BUTTON_Y);
 	if (!class'CoopRole'.static.IsHost())
 	{
 		Button.SetDisabled(true);
