@@ -5,7 +5,8 @@
 //             Avenger HUD, not for a guest: "Host co-op", "Host address" once hosting (CoopHostButton), and the status
 //             line;
 //             mission HUD (UITacticalHUD) of a co-op campaign: "Chat (H)" at the bottom left, with the key the input
-//             settings bind to the chat (XComInput.ini); it opens the chat box as the key does.
+//             settings bind to the chat (XComInput.ini); it opens the chat window's input row as the key does, and a
+//             guest's chat window (the game built it before the HUD) takes the co-op keys (CoopChat.Prepare).
 //           A guest whose Avenger or mission HUD opens has reached the host's campaign: the Join co-op screen lists
 //           that host from then on (CoopGuestMemory). The main menu and both HUDs make CoopSaveWatch hear the saves
 //           the game writes; the main menu opens before any campaign, so the first save of a process is heard too.
@@ -50,6 +51,8 @@ event OnInit(UIScreen Screen)
 			Screen.Spawn(class'CoopHostButton', Screen).InitHostButton();
 		}
 		AddStatus(Screen, -720, 210, false);
+		// the chat window waits for the connection and the presentation, then stays ready
+		Screen.SetTimer(1.0f, true, nameof(WarmAvengerChat), self);
 	}
 	else if (UITacticalHUD(Screen) != none)
 	{
@@ -60,7 +63,26 @@ event OnInit(UIScreen Screen)
 		if (class'CoopRole'.static.CoopActive())
 		{
 			AddMissionChat(Screen);
+			Screen.SetTimer(1.0f, true, nameof(WarmMissionChat), self);
 		}
+	}
+}
+
+// The chat window gets ready once the campaign is co-op and connected (CoopChat.Warm), then the HUD's timer ends.
+function WarmAvengerChat()
+{
+	if (class'CoopRole'.static.CoopActive() && class'CoopSession'.static.IsConnected() && class'CoopChat'.static.Warm()
+		&& `HQPRES.m_kAvengerHUD != none)
+	{
+		`HQPRES.m_kAvengerHUD.ClearTimer(nameof(WarmAvengerChat), self);
+	}
+}
+
+function WarmMissionChat()
+{
+	if (class'CoopSession'.static.IsConnected() && class'CoopChat'.static.Warm() && `PRES.m_kTacticalHUD != none)
+	{
+		`PRES.m_kTacticalHUD.ClearTimer(nameof(WarmMissionChat), self);
 	}
 }
 
@@ -154,7 +176,7 @@ function OnJoinClicked(UIButton Button)
 
 function OnChatClicked(UIButton Button)
 {
-	class'CoopChat'.static.OpenInput();
+	class'CoopChat'.static.Open();
 }
 
 defaultproperties

@@ -436,6 +436,10 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopTurnBannerPanel'.static.Shown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
+	else if (WaitKind == 'ChatSend')
+	{
+		bMet = class'CoopChat'.static.SendIfOpen(WaitText);
+	}
 	else if (WaitKind == 'Shot')
 	{
 		// a red screen at each poll: at the wait's end the shot shows the screen as it is (its LogDrawn lines say what)
@@ -1010,6 +1014,21 @@ function RunHarnessCommand(string Cmd)
 	else if (Left(Cmd, 12) ~= "inputaccept ")
 	{
 		InputAccept(Mid(Cmd, 12));
+	}
+	else if (Left(Cmd, 9) ~= "chatsend ")
+	{
+		// Enter in the chat window's open input row with this text (typing in Flash is not possible from script);
+		// waits for the row to open, as the window may still be loading
+		WaitText = Mid(Cmd, 9);
+		StartWait('ChatSend', 0);
+	}
+	else if (Cmd ~= "chatclose")
+	{
+		// Escape in the chat window's open input row
+		if (!class'CoopChat'.static.CloseIfOpen())
+		{
+			`log("chatclose: no chat input open",, 'CoopHarness');
+		}
 	}
 	else if (Left(Cmd, 11) ~= "inputclick ")
 	{

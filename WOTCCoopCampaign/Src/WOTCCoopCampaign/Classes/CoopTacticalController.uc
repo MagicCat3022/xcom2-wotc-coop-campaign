@@ -531,12 +531,12 @@ exec function CoopPing()
 	class'CoopPing'.static.SendPing(`XWORLD.GetPositionFromTileCoordinates(Tile));
 }
 
-// Console command: "CoopChat" opens the chat input; "CoopChat some text" sends the text directly.
+// Console command: "CoopChat" opens the chat window's input row (the key H); "CoopChat some text" sends the text directly.
 exec function CoopChat(optional string Text)
 {
 	if (Text == "")
 	{
-		class'CoopChat'.static.OpenInput();
+		class'CoopChat'.static.Open();
 	}
 	else
 	{
