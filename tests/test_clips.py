@@ -35,7 +35,9 @@ BEGINS = re.compile(r"CoopFilm: film (\d+) begins")
 MAX_FRAME_SECONDS = 0.4
 # the README shows a GIF at most this wide
 WIDTH = 880
-MAX_GIF_BYTES = 4 * 2**20
+# GitHub shows a GIF of this size in a README; a longer one is split into one GIF a scene
+MAX_GIF_BYTES = 10 * 2**20
+MAX_GIF_SECONDS = 15
 # a GIF's pixel keeps the colour it showed while no channel of the shot moves more than this many levels (of 255) from
 # it: the game's frame-to-frame shimmer on a dark map then redraws no part of the GIF, which stays a fraction of the
 # size it has with every shot's own colours (ping-chat of run 20261201-183802-test_clips_mission: 1.6 MB against 8.3 MB)
@@ -61,14 +63,13 @@ class Film:
 
 @dataclass(frozen=True)
 class Cut:
-    """The frames of a film from `start` to `end`: each a (text, seconds) mark of Film.time, or None for the film's
-    first or last frame. speed: how much faster than real time the GIF plays them; fps: at most this many of them a
-    second of the GIF (None: every one)."""
+    """The frames of a film from `start` to `end`, each shown as long as the film took to the next shot: each a (text,
+    seconds) mark of Film.time, or None for the film's first or last frame. speed: how much faster than real time the
+    GIF plays them (a long wait)."""
     film: str
     start: tuple[str, float] | None = None
     end: tuple[str, float] | None = None
     speed: float = 1.0
-    fps: float | None = None
 
 
 @dataclass(frozen=True)
@@ -155,16 +156,8 @@ class Films:
                     continue
                 gaps = [b - a for (a, _), (b, _) in zip(shots, shots[1:])]
                 typical = statistics.median(gaps) if gaps else 0.1
-                at = due = 0.0
                 for (_, path), gap in zip(shots, gaps + [typical]):
-                    seconds = min(gap, MAX_FRAME_SECONDS * cut.speed) / cut.speed
-                    if cut.fps and at > 0 and at < due - 0.005:
-                        # a frame shows on until the next one kept
-                        frames[-1] = (frames[-1][0], frames[-1][1] + seconds)
-                    else:
-                        frames.append((path, seconds))
-                        due = max(due + 1 / cut.fps, at) if cut.fps else 0.0
-                    at += seconds
+                    frames.append((path, min(gap, MAX_FRAME_SECONDS * cut.speed) / cut.speed))
             if not frames:
                 continue
             frames[-1] = (frames[-1][0], frames[-1][1] + gif.hold)
@@ -172,10 +165,13 @@ class Films:
             problems += write_gif(frames, gif, out)
             if out.exists():
                 size = out.stat().st_size
-                print(f"{gif.label}: {out}: {len(frames)} frames, {sum(s for _, s in frames):.1f} s, "
+                length = sum(s for _, s in frames)
+                print(f"{gif.label}: {out}: {len(frames)} frames, {length:.1f} s, {len(frames) / length:.1f} fps, "
                       f"{size / 2**20:.2f} MB")
                 if size > MAX_GIF_BYTES:
                     problems.append(f"{gif.label}: {size / 2**20:.2f} MB, more than {MAX_GIF_BYTES / 2**20:.0f} MB")
+                if length > MAX_GIF_SECONDS:
+                    problems.append(f"{gif.label}: {length:.1f} s, more than {MAX_GIF_SECONDS:.0f} s: split it")
         guide = result.outdir / "guide"
         guide.mkdir(exist_ok=True)
         for still in stills:
@@ -226,6 +222,14 @@ def write_gif(frames: list[tuple[Path, float]], gif: Gif, out: Path) -> list[str
     return [f"{out.name}: ffmpeg failed: {done.stderr.strip()}"] if done.returncode else []
 
 
+CONTROL_GIFS = (Gif("ask-control", (
+    Cut("control-guest", ("cmd=@ask", -1.2), ("cmd=@ask", 1.0)),
+    Cut("control-host", ("baton prompt: player 1 asks for control", 0), ("baton prompt answered: hand it over", 0.3)),
+    Cut("control-guest", ("toast shown: You have control", -0.2), ("toast shown: You have control", 2.0))),
+    # the right of the Avenger: the Control box, the toast, the player panel and the dialog
+    crop=(300, 0, 980, 551), hold=1.0),)
+
+
 def test_clips_control(play):
     # On the Avenger Bob asks for control (the Control box's Ask for control button, which then reads Asked...); Ann's
     # game asks her (Hand over control?) and she hands it over; Bob's toast says he has control. Both copies film; the
@@ -240,15 +244,33 @@ def test_clips_control(play):
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     result.check({"A": ["baton prompt: player 1 asks for control", "baton prompt answered: hand it over"],
                   "B": ["toast shown: You have control"]},
-                 also=film.save(result, [Gif("ask-control", (
-                     Cut("control-guest", ("cmd=@ask", -1.2), ("cmd=@ask", 1.0)),
-                     Cut("control-host", ("baton prompt: player 1 asks for control", 0),
-                         ("baton prompt answered: hand it over", 0.3)),
-                     Cut("control-guest", ("toast shown: You have control", -0.2),
-                         ("toast shown: You have control", 2.0))),
-                     # the right of the Avenger: the Control box, the toast, the player panel and the dialog
-                     crop=(300, 0, 980, 551), hold=1.0)])
+                 also=film.save(result, list(CONTROL_GIFS))
                  + rows_problems("A", result.logs.get("A", "")) + rows_problems("B", result.logs.get("B", "")))
+
+
+MISSION_GIFS = (
+    Gif("launch-loading", (
+        # the guest's map shows once it watches the mission
+        Cut("launch-guest", ("mission loading: begin", -0.5), ("watching from frame", 0), speed=3),
+        Cut("launch-guest", ("watching from frame", 0), ("watching from frame", 2.5)))),
+    Gif("turn-handover", (
+        # Bob's turn up to his ping, which the next GIF shows
+        Cut("mission-host", ("cmd=@endturn", -1.0), ("ping from player 1", -0.3)),)),
+    Gif("ping-chat", (
+        # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping would show it
+        # longer than its six seconds
+        Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
+        # the banner, the soldiers and the chat line at the left edge
+        crop=(0, 70, 860, 484)),
+    # the toast, the banner and the wait box under it at the top, the soldiers in the middle; the objectives at the top
+    # left (up to x 333) stay out whole
+    Gif("drop-wait", (Cut("mission-host", ("toast: Bob dropped", -0.5), ("Take over now pressed", 0.4)),),
+        crop=(340, 60, 600, 450)),
+    # the camera moves the whole time: its frames are the largest. The GIF ends on the take-over toast (4 s on
+    # screen), once Bob's soldier moves.
+    Gif("drop-takeover", (
+        Cut("mission-host", ("Take over now pressed", 0.5), ("toast shown: You play Bob's soldiers", 3.6)),),
+        crop=(340, 60, 600, 450)))
 
 
 def test_clips_mission(play):
@@ -262,54 +284,34 @@ def test_clips_mission(play):
         "1|@waittoast dropped", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
-        film("B", "launch-guest", 60, fps=4, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
+        film("B", "launch-guest", 60, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
         "2.5|@presskey H", f"0.5|@chatsend {CHAT}", "4|@groups"]
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1500,
                            **PLAYER_VIEW))
     result.check({"A": ["ping from player 1 (Ping: Bob)", f"chat Player 2: {CHAT}", "Take over now pressed"]},
-                 also=film.save(result, [
-                     Gif("launch-loading", (
-                         # the guest's map shows once it watches the mission
-                         Cut("launch-guest", ("mission loading: begin", -0.5), ("watching from frame", 0), speed=3),
-                         Cut("launch-guest", ("watching from frame", 0), ("watching from frame", 2.5)))),
-                     Gif("turn-handover", (
-                         # Bob's turn up to his ping, which the next GIF shows
-                         Cut("mission-host", ("cmd=@endturn", -1.0), ("ping from player 1", -0.3)),)),
-                     Gif("ping-chat", (
-                         # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping
-                         # would show it longer than its six seconds
-                         Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
-                         # the banner, the soldiers and the chat window at the left
-                         crop=(360, 80, 920, 517)),
-                     Gif("drop-takeover", (
-                         Cut("mission-host", ("toast: Bob dropped", -0.5), ("Take over now pressed", 0.4)),
-                         # the camera moves the whole time: its frames are the GIF's largest. The GIF ends on the
-                         # take-over toast (4 s on screen), once Bob's soldier moves.
-                         Cut("mission-host", ("Take over now pressed", 0.5),
-                             ("toast shown: You play Bob's soldiers", 3.6), fps=5)),
-                         # the toast, the banner and the wait box under it at the top, the soldiers in the middle;
-                         # the objectives at the top left (up to x 333) stay out whole
-                         crop=(340, 60, 600, 450), width=800)]))
+                 also=film.save(result, list(MISSION_GIFS)))
 
 
 SHARED_BANNER = "turn banner: SHARED TURN (player 0)"
 QUEUED_LINE = "status line: Waiting for Ann to finish. Your action goes next."
 GOES_OFF = "kept action re-issued"
 READY = "Anyone may act. End Turn when you are done. Ready: Ann."
-SHARED_GIF = Gif("shared-turn", (
+# the banner, the line and the player box at the top, the soldiers under them
+SHARED_CROP = (240, 10, 800, 450)
+SHARED_GIFS = (
     # the banner and the line "anyone may act"
-    Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2), fps=3),
-    # Bob confirms a shot while Ann holds the token: his line says that it waits
-    Cut("shared-queued", ("commit held: player 1 waits for the token", -0.8), (QUEUED_LINE, 2.5), fps=4),
-    # Ann's token comes back unused after TokenIdleSeconds
-    Cut("shared-queued", (QUEUED_LINE, 2.5), (GOES_OFF, -1.0), speed=6, fps=5),
-    # Bob's shot goes off; the camera moves, so these frames are the GIF's largest (the cut's length and rate keep the
-    # GIF under MAX_GIF_BYTES: 5.5 MB at 4 shots a second for 4.5 s, run 20261202-200152-test_clips_shared_turn)
-    Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 2.0), fps=3),
+    Gif("shared-start", (Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2)),), crop=SHARED_CROP),
+    Gif("shared-queued", (
+        # Bob confirms a shot while Ann holds the token: his line says that it waits
+        Cut("shared-queued", ("commit held: player 1 waits for the token", -0.8), (QUEUED_LINE, 2.5)),
+        # Ann's token comes back unused after TokenIdleSeconds
+        Cut("shared-queued", (QUEUED_LINE, 2.5), (GOES_OFF, -1.0), speed=6),
+        # Bob's shot goes off; the camera moves, so these frames are the GIF's largest
+        Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 2.0))), crop=SHARED_CROP),
     # Ann pressed End Turn
-    Cut("shared-ready", (READY, -0.5), ("You act. End Turn when you are done. Ready: Ann.", 0.6), fps=4)),
-    # the banner, the line and the player box at the top, the soldiers under them
-    crop=(240, 10, 800, 450), width=800)
+    Gif("shared-ready", (
+        Cut("shared-ready", (READY, -0.5), ("You act. End Turn when you are done. Ready: Ann.", 0.6)),),
+        crop=SHARED_CROP))
 SHARED_STILLS = (Still("shared-turn-start", "shared-start", (SHARED_BANNER, 2.7)),
                  Still("shared-turn-queued", "shared-queued", (QUEUED_LINE, 1.5)))
 
@@ -318,7 +320,7 @@ def test_clips_shared_turn(play):
     # test_shared_turn's steps (run_shared_turn) with Bob's copy filming three moments, on the player's view. At the
     # turn's start Bob sees the SHARED TURN banner and the line "Anyone may act. End Turn when you are done." While
     # Ann holds the token Bob confirms a shot: his line says that Ann has to finish and that his action goes next, and
-    # it goes off once Ann gives the token back. After Ann presses End Turn, Bob's line says that she is ready. The GIF
-    # holds all three; the guide gets two stills.
+    # it goes off once Ann gives the token back. After Ann presses End Turn, Bob's line says that she is ready. Each
+    # moment is a GIF; the guide gets two stills.
     film = Films()
-    run_shared_turn(play, film, lambda result: film.save(result, [SHARED_GIF], SHARED_STILLS), **PLAYER_VIEW)
+    run_shared_turn(play, film, lambda result: film.save(result, list(SHARED_GIFS), SHARED_STILLS), **PLAYER_VIEW)

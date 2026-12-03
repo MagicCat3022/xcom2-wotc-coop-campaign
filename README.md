@@ -103,17 +103,17 @@ and the game tells you whose it is.
 While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
 line for each action:
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn, and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Rosana Vázquez, and that soldier's flag reads SELECTED BY BOB">
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Emily Gibson, and that soldier's flag reads SELECTED BY BOB">
 
 **Talk without voice chat.** Press **H** (or click **Chat (H)**) to open the chat window and type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
 when it is off screen:
 
-<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping appears next to one of Ann's soldiers, a yellow marker on the tile with the label Ping: Bob, then Bob's chat line Moving up on the left at the bottom right">
+<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping appears next to one of Ann's soldiers, a yellow marker on the tile with the label Ping: Bob, then Bob's chat line Bob: Moving up on the left shows at the left edge">
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger, then THE HOST IS LAUNCHING A MISSION with the mission name and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Lauren Edwards, and that soldier's flag reads SELECTED BY ANN">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the bar Control: Ann, then THE HOST IS LAUNCHING A MISSION with the mission name Operation Poisoned Jester and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Igor Malakhov, and that soldier's flag reads SELECTED BY ANN">
 
 On the way back, each friend's screen shows how the mission went. Back on the Avenger, each friend
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
@@ -140,7 +140,17 @@ action changed the mission: then the game drops your action and asks you to conf
 waiting action cannot be cancelled. Press **End Turn** when you are done, as the line says; the
 aliens move when every player has pressed it.
 
-<img src="docs/media/shared-turn.gif" width="800" alt="Bob's mission in a shared turn: the SHARED TURN banner over the line Anyone may act. End Turn when you are done. Bob confirms a shot while Ann acts, and his line reads Waiting for Ann to finish. Your action goes next. Once Ann is done, the shot goes off and the line reads You act. End Turn when you are done. Ready: Ann.">
+Bob's screen at the start of the turn:
+
+<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the SHARED TURN banner under the squad's REVEALED marker, over the line Anyone may act. End Turn when you are done., with his four soldiers below">
+
+Bob confirms a shot while Ann acts:
+
+<img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: the lines read Ann is planning a move with Rk. Shen Chen and Ann acts. Bob confirms a shot, and the line reads Waiting for Ann to finish. Your action goes next. Once Ann is done, the camera moves to Bob's soldier, the shot goes off and the line reads You act. End Turn when you are done.">
+
+Ann presses End Turn:
+
+<img src="docs/media/shared-ready.gif" width="880" alt="Bob's mission in a shared turn: the lines read Ann is planning a move with Rk. Olga Petrova and Ann acts, then Anyone may act. End Turn when you are done. Ready: Ann., then You act. End Turn when you are done. Ready: Ann.">
 
 Known limits:
 
@@ -179,7 +189,7 @@ player is doing, and who has control. To build or research yourself, click **Ask
 
 The player with control gets the question and answers it:
 
-<img src="docs/media/ask-control.gif" width="880" alt="Bob clicks Ask for control, which then reads Asked... Ann gets the dialog Hand over control? with the buttons Keep control and Hand over control, and clicks Hand over control. Bob's Control box reads Control: you, and his toast says You have control">
+<img src="docs/media/ask-control.gif" width="880" alt="Bob clicks Ask for control in the bar beside Follow Ann, Players and Chat; the button then reads Asked... Ann gets the dialog Hand over control? with the buttons Keep control and Hand over control, and clicks Hand over control. Bob's bar reads Control: you, and his toast says You have control">
 
 The host can always take control back. With three or four players, a friend asks whoever has
 control at the moment.
@@ -198,7 +208,11 @@ around the Avenger. While you follow, the co-op bar hides and a follow bar with 
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-takeover.gif" width="800" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect appears with Take over now. The host presses it, gets YOUR TURN and the toast You play Bob's soldiers until they are back, and moves one of Bob's soldiers">
+<img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect. You take over in 10:00 appears with the Take over now button. The host presses it and the banner changes to YOUR TURN">
+
+Once you press it, you play their soldiers:
+
+<img src="docs/media/drop-takeover.gif" width="880" alt="The host's mission after Take over now: the toast You play Bob's soldiers until they are back above the banner YOUR TURN, and the host moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
