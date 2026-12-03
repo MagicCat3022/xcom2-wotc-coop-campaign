@@ -162,6 +162,7 @@ static function HostLoadedGame(string Where)
 // server now, end the Steam session that goes with a Steam server, and drop a reopen that waits.
 static function HostClose()
 {
+	class'CoopChat'.static.Reset();
 	default.bReopenAfterReturn = false;
 	default.bCampaignWait = false;
 	if (default.bHostSteam)
@@ -428,6 +429,7 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 // way to the main menu (StartQuietLeave) is under way.
 static function GuestStop(string Why)
 {
+	class'CoopChat'.static.Reset();
 	default.bJoinRetry = false;
 	default.bReconnecting = false;
 	default.bForcePending = false;

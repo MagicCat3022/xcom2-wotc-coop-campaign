@@ -1,15 +1,19 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopUnitFlag.uc
-//  PURPOSE: Unit flags (the name and health bar over each unit) show which player a soldier
-//           belongs to in a co-op campaign: a short tag in that player's color next to the flag
-//           ("HOST", "P2", "P3", "P4"). Replaces UIUnitFlag (ModClassOverrides); the flag manager
-//           spawns one per unit. Updated whenever the flag updates from the unit's state, so a
-//           soldier given to another player shows the new owner.
+//  PURPOSE: Unit flags (the name and health bar over each unit) show which player a soldier belongs to in a co-op
+//           campaign: a short tag in that player's color next to the flag ("HOST", "P2", "P3", "P4"). The tag is a
+//           child of the flag (CoopFlagTag), so it moves with it.
+//           No class replaces UIUnitFlag, so the mod works beside mods that do (Additional Icons, Unit Flag
+//           Extended). UIScreenListener_CoopUnitFlag calls TagAll once a second: every flag of the flag manager, the
+//           ones created since the last call too, shows its unit's owner, so a soldier given to another player, a
+//           hacked robot (CoopOwnership.InheritOwners) or a unit of a received history shows the new owner within a
+//           second. The flag manager's own updates reach no listener.
+//           The colors and labels are also the other co-op screens' (the HUD, the chat, the debrief, the squad).
+//           A plain Object.
 //---------------------------------------------------------------------------------------
-class CoopUnitFlag extends UIUnitFlag;
+class CoopUnitFlag extends Object;
 
-var UIText CoopOwnerText;
-var int CoopShownOwner;
+const TAG_NAME = 'CoopOwnerTag';
 
 static function string OwnerLabel(int Slot)
 {
@@ -28,52 +32,101 @@ static function string OwnerColor(int Slot)
 	}
 }
 
-simulated function UpdateFromUnitState(XComGameState_Unit NewUnitState, bool bInitialUpdate = false, bool bForceUpdate = false)
+// The slot whose tag a unit's flag shows: the owner of an XCom unit in a co-op campaign; no owner for everything else.
+static function int OwnerToShow(bool bCoop, ETeam Team, int Owner)
 {
-	super.UpdateFromUnitState(NewUnitState, bInitialUpdate, bForceUpdate);
-	RealizeCoopOwner(NewUnitState);
+	return (bCoop && Team == eTeam_XCom) ? Owner : class'CoopOwnership'.const.NO_OWNER;
 }
 
-simulated function RealizeCoopOwner(XComGameState_Unit Unit)
+// The flags (by index) whose tag differs from the slot they should show. A flag without a tag shows no owner, so a
+// new flag of an owned unit is on the list.
+static function array<int> Stale(array<int> Shown, array<int> Wanted)
 {
-	local int SlotOwner;
+	local array<int> Changed;
+	local int i;
 
-	if (!bIsInited || Unit == none)
+	for (i = 0; i < Shown.Length && i < Wanted.Length; i++)
 	{
-		return;
-	}
-	SlotOwner = class'CoopOwnership'.const.NO_OWNER;
-	if (class'CoopRole'.static.CoopActive() && Unit.GetTeam() == eTeam_XCom)
-	{
-		SlotOwner = class'CoopOwnership'.static.OwnerOf(Unit);
-	}
-	if (SlotOwner == CoopShownOwner)
-	{
-		return;
-	}
-	CoopShownOwner = SlotOwner;
-	if (SlotOwner < 0)
-	{
-		if (CoopOwnerText != none)
+		if (Shown[i] != Wanted[i])
 		{
-			CoopOwnerText.Hide();
+			Changed.AddItem(i);
+		}
+	}
+	return Changed;
+}
+
+// Brings every flag of the manager's tags to its unit's owner; the number of flags it changed. Skips a flag whose
+// Flash clip has not loaded (a tag cannot be a child of it yet) or whose unit is not in the history.
+static function int TagAll(UIUnitFlagManager Manager)
+{
+	local array<UIUnitFlag> Flags;
+	local array<int> Shown, Wanted, Changed;
+	local UIUnitFlag Flag;
+	local XComGameState_Unit Unit;
+	local bool bCoop;
+	local int i;
+
+	if (Manager == none)
+	{
+		return 0;
+	}
+	bCoop = class'CoopRole'.static.CoopActive();
+	foreach Manager.m_arrFlags(Flag)
+	{
+		if (Flag == none || !Flag.bIsInited)
+		{
+			continue;
+		}
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Flag.StoredObjectID));
+		if (Unit == none)
+		{
+			continue;
+		}
+		Flags.AddItem(Flag);
+		Shown.AddItem(ShownOwner(Flag));
+		Wanted.AddItem(OwnerToShow(bCoop, Unit.GetTeam(), class'CoopOwnership'.static.OwnerOf(Unit)));
+	}
+	Changed = Stale(Shown, Wanted);
+	for (i = 0; i < Changed.Length; i++)
+	{
+		Retag(Flags[Changed[i]], Wanted[Changed[i]]);
+	}
+	return Changed.Length;
+}
+
+// The slot the flag's tag shows now; no owner while it has no tag or its tag is hidden.
+static function int ShownOwner(UIUnitFlag Flag)
+{
+	local CoopFlagTag Tag;
+
+	Tag = CoopFlagTag(Flag.GetChildByName(TAG_NAME, false));
+	return Tag != none ? Tag.ShownOwner : class'CoopOwnership'.const.NO_OWNER;
+}
+
+static function Retag(UIUnitFlag Flag, int Slot)
+{
+	local CoopFlagTag Tag;
+
+	Tag = CoopFlagTag(Flag.GetChildByName(TAG_NAME, false));
+	if (Slot < 0)
+	{
+		if (Tag != none)
+		{
+			Tag.ShownOwner = Slot;
+			Tag.Hide();
 		}
 		return;
 	}
-	if (CoopOwnerText == none)
+	if (Tag == none)
 	{
-		CoopOwnerText = Spawn(class'UIText', self);
-		CoopOwnerText.InitText('CoopOwnerTag');
+		Tag = Flag.Spawn(class'CoopFlagTag', Flag);
+		Tag.InitText(TAG_NAME);
 		// left of the rank icon, level with the health bar (checked on screenshots at 960x540)
-		CoopOwnerText.SetPosition(-70, -40);
-		CoopOwnerText.SetWidth(66);
+		Tag.SetPosition(-70, -40);
+		Tag.SetWidth(66);
 	}
-	CoopOwnerText.SetHTMLText("<p align='right'><font size='22' color='#" $ OwnerColor(SlotOwner) $ "'><b>" $ OwnerLabel(SlotOwner) $ "</b></font></p>");
-	CoopOwnerText.Show();
-	`log("flag unit=" $ Unit.ObjectID @ "owner=" $ SlotOwner @ "label=" $ OwnerLabel(SlotOwner),, 'CoopFlags');
-}
-
-defaultproperties
-{
-	CoopShownOwner = -2
+	Tag.ShownOwner = Slot;
+	Tag.SetHTMLText("<p align='right'><font size='22' color='#" $ OwnerColor(Slot) $ "'><b>" $ OwnerLabel(Slot) $ "</b></font></p>");
+	Tag.Show();
+	`log("flag unit=" $ Flag.StoredObjectID @ "owner=" $ Slot @ "label=" $ OwnerLabel(Slot),, 'CoopFlags');
 }

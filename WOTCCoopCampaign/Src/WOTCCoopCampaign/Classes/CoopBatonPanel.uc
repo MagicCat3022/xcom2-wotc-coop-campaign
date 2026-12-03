@@ -207,7 +207,7 @@ simulated function OnAskClicked(UIButton Button)
 
 simulated function OnChatClicked(UIButton Button)
 {
-	class'CoopChat'.static.OpenInput();
+	class'CoopChat'.static.Open();
 }
 
 // The panel of the current HUD, for the test harness.
