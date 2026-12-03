@@ -128,14 +128,14 @@ line asks for your Wi-Fi or Ethernet address, and <span class="ui">Copy address<
 <span class="ui">Shared (experimental): everyone acts in one turn</span>. <span class="ui">Close</span> closes the dialog; the game keeps
 hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The HOSTING CO-OP dialog in a framed panel: Waiting for players, three shaded rows with the same-network address 192.168.1.20:7778, Tailscale and internet, the button Mission turns: each player with the line Each player: the players take their turns one after another, and the buttons Copy same-network address, Invite a Steam friend and Close">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The HOSTING CO-OP dialog in a framed panel with the line Friends click JOIN CO-OP on the main menu and enter one of these addresses. Under it: Waiting for players, three shaded rows with the same-network address 192.168.1.20:7778, Tailscale and internet, the button Mission turns: each player with the line Each player: the players take their turns one after another, and the buttons Copy same-network address, Invite a Steam friend and Close">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. The <span class="ui">Same network</span> line shows
   the example address 192.168.1.20:7778.</figcaption>
 </figure>
 <p>After <span class="ui">Close</span>, the button at the top right reads <span class="ui">Host address</span> and
-opens the dialog again. The co-op bar shows above it, and the player panel hangs under the bar.</p>
+opens the dialog again. The co-op bar shows above it. When the player panel is open, it hangs between the bar and the button.</p>
 <figure>
-  <img src="img/host-address.png" width="1280" height="720" alt="The host's Avenger with the Host address button, the Players button with the player panel, and the Control box with Control: you and Chat">
+  <img src="img/host-address.png" width="1280" height="720" alt="The host's Avenger with the co-op bar Control: you, Players (1) and Chat, the CO-OP PLAYERS panel with HOST Ann (you) connected, has control, Looking around the Avenger, and the Host address button under the panel">
   <figcaption>The host's Avenger after <span class="ui">Close</span>.</figcaption>
 </figure>
 <div class="do">
@@ -191,7 +191,7 @@ through it, so the router needs no open port, and only your friends reach the ga
 address and date. A host you joined by a Steam invite shows <span class="ui">Steam</span> instead of an address.
 When you have joined no host yet, the address box opens at once.</p>
 <figure>
-  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box with one recent host: Ann, her address and the date she was last joined, then the Enter an address and Cancel buttons">
+  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box in a framed panel with the line Click a host you joined before, or enter an address: one recent host, Ann, her address 127.0.0.1:7778 and the date she was last joined, then the Enter an address and Cancel buttons">
   <figcaption>The <span class="ui">JOIN CO-OP</span> box with one recent host.</figcaption>
 </figure>
 <div class="do">
@@ -201,7 +201,7 @@ When you have joined no host yet, the address box opens at once.</p>
 
 <h3>Enter an address</h3>
 <figure>
-  <img src="img/join-address.png" width="1280" height="720" alt="The address box Host address (IP or IP:port) with the Cancel and Join buttons">
+  <img src="img/join-address.png" width="1280" height="720" alt="The address box Host address (IP or IP:port) with an empty text field and the Cancel and Join buttons">
   <figcaption>The address box.</figcaption>
 </figure>
 <div class="do">
@@ -211,7 +211,7 @@ When you have joined no host yet, the address box opens at once.</p>
 <p>Text that is not an IP address opens a warning with an example. Close it, and the box opens again with your
 text.</p>
 <figure>
-  <img src="img/join-bad-address.png" width="1280" height="720" alt="The warning: That is not an IP address, with an example address">
+  <img src="img/join-bad-address.png" width="1280" height="720" alt="The warning Host address: That is not an IP address. Example: 192.168.1.20:7778, with the button OK">
   <figcaption>The warning after a host name instead of an IP address.</figcaption>
 </figure>
 
@@ -225,13 +225,13 @@ steps, and how much of the campaign has arrived.</p>
 <p>When the host has not answered after 20 seconds, a yellow line says what to check: the address, the port
 forward, or Tailscale. For a join over Steam, the line says that the host may need to send the invite again.</p>
 <figure>
-  <img src="img/join-noanswer.png" width="1280" height="720" alt="The join screen: Connecting to the address, the time waited, the yellow line No answer yet, and Cancel">
+  <img src="img/join-noanswer.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN dialog: the step Connecting to 127.0.0.1:7990 running, Receiving the campaign and Loading the Avenger waiting, Waiting 0:24, the yellow line No answer yet. Check the address, the port forward, or Tailscale., the line You enter the Avenger automatically., and Cancel">
   <figcaption>The join screen after 24 seconds with no answer.</figcaption>
 </figure>
 <p>After 5 minutes with no answer, your game stops trying. The dialog
 <span class="ui">Co-op: no answer from the host</span> says what to check.</p>
 <figure>
-  <img src="img/join-gaveup.png" width="1280" height="720" alt="The dialog Co-op: no answer from the host over the main menu: the host at the address did not answer in 0:30, with what to check">
+  <img src="img/join-gaveup.png" width="1280" height="720" alt="The dialog Co-op: no answer from the host over the main menu: The host at 127.0.0.1:7990 did not answer in 0:30. Check the address, the port forward, or Tailscale, then join again. With the button OK">
   <figcaption>The dialog after your game stops trying. The test run set the limit to 30 seconds, so the dialog says
   0:30.</figcaption>
 </figure>
@@ -248,13 +248,13 @@ with the names in red. Each list shows at most 10 mods, then "and N more". When 
 mod, a line above the lists names both builds: "Co-op mod versions differ. Yours: X. Host's: Y. Install the host's
 version."</p>
 <figure>
-  <img src="img/mods-differ.png" width="1280" height="720" alt="The window MODS DO NOT MATCH with its text in white, then the list You have, the host lacks: with the mod CoopDummyMod in red, and the button OK">
+  <img src="img/mods-differ.png" width="1280" height="720" alt="The window MODS DO NOT MATCH in a framed panel: Your game and the host's game need the same mods, then the lines to install or turn off the listed mods, restart the game and join again, and the line about CoopSync. Under them the list You have, the host lacks: with the mod CoopDummyMod in red, and the button OK">
   <figcaption>The guest has one mod the host lacks.</figcaption>
 </figure>
 <p>The host sees a toast with the guest's name: "Bob's mods differ: join refused". The refused guest does not show in
 the host's player list.</p>
 <figure>
-  <img src="img/mods-refused.png" width="1280" height="720" alt="The host's Avenger with the toast: Bob's mods differ: join refused, and the player list with the host only">
+  <img src="img/mods-refused.png" width="1280" height="720" alt="The host's Avenger with the toast Bob's mods differ: join refused at the top centre. At the right the co-op bar with Players (1) and the CO-OP PLAYERS panel that lists only HOST Ann">
   <figcaption>The host's toast for the refused join.</figcaption>
 </figure>
 <div class="do">
