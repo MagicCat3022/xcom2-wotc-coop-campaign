@@ -151,6 +151,18 @@ def test_toasts_under_the_wait_box_are_reported():
         "A: the toast at UI y 310 to 360 reaches into the screen's centre band, UI y 300 to 780"] * 2
 
 
+def test_an_avenger_toast_over_the_player_list_is_reported():
+    # toast-box-avenger-B.log: a centred 640-wide toast on the Avenger, over the list's left edge at UI x 295.
+    # break: compare the toast's left end instead of its right
+    assert toast_problems("B", excerpt("toast-box-avenger-B.log")) == [
+        "B: the toast ends at UI x 320 of the centre, over the player list from 295"]
+
+
+def test_an_avenger_toast_left_of_the_player_list_is_clear():
+    # break: the list's left edge under 280
+    assert toast_problems("B", "shot: drawn CoopToastBox on CoopHUDScreen: UI y 190 to 240, x -360 to 280 of the centre") == []
+
+
 # RunResult.problems / check
 
 

@@ -36,6 +36,7 @@ const ROW_H = 27;
 const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
+const TOAST_PANEL_GAP = 15;    // off a mission, between the toast's right end and the player list
 const TOAST_Y = 190;           // off a mission
 const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCEALED label (UI y 125-153), between its
                                // icon (to 110) and the turn banner (CoopTurnBannerPanel.BANNER_Y); the banner's column
@@ -821,7 +822,7 @@ simulated function ShowNextToast()
 {
 	local string Text;
 	local bool bLong;
-	local int W;
+	local int W, X;
 
 	if (ToastUntil > 0 && WorldInfo.RealTimeSeconds < ToastUntil)
 	{
@@ -846,10 +847,16 @@ simulated function ShowNextToast()
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
 	bLong = Len(Text) > TOAST_LONG_CHARS;
 	W = bLong ? TOAST_W_LONG : TOAST_W;
+	X = -W / 2;
+	if (!class'CoopSession'.static.InTactical())
+	{
+		// off a mission the player list hangs at the top right, level with the toast: the toast's right end stays left of it
+		X = Min(X, class'UIMovie'.default.UI_RES_X / 2 - PANEL_W - class'CoopBatonPanel'.const.EdgeGap - TOAST_PANEL_GAP - W);
+	}
 	ToastBG.SetSize(W, 50);
-	ToastBG.SetX(-W / 2);
+	ToastBG.SetX(X);
 	ToastText.SetWidth(W);
-	ToastText.SetPosition(-W / 2, bLong ? 12 : 9);
+	ToastText.SetPosition(X, bLong ? 12 : 9);
 	ToastText.SetHTMLText(ToastHtml(Text, bLong));
 	class'CoopMotion'.static.SlideIn(ToastPanel);
 	ToastUntil = WorldInfo.RealTimeSeconds + TOAST_SECONDS;
