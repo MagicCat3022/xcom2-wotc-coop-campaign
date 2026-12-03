@@ -174,7 +174,7 @@ def test_guide_hosting(play):
                      r"HOSTING CO-OP / Friends click JOIN CO-OP on the main menu and enter one of these addresses\."),
                drawn("CoopHostJoined", host_screen, "Waiting for players"),
                # the address ends its row, with no ", or your Wi-Fi"
-               drawn(r"CoopHostRow\d", host_screen, r"(?m)Same network: 192\.168\.1\.20:7778\s*$"),
+               drawn(r"CoopHostRow\d", host_screen, r"Same network: 192\.168\.1\.20:7778\s*(?:\n|$)"),
                drawn(r"CoopHostRow\d", host_screen, "Tailscale: "), drawn(r"CoopHostRow\d", host_screen, "Internet: "),
                copy_button + "Copy same-network address",
                drawn("CoopHostTurns", host_screen, "Mission turns: each player"),

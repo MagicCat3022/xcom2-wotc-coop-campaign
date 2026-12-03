@@ -371,7 +371,7 @@ def test_dropwait_takeover(play):
         "B": ["switch turn received: taking over initiative", "turn banner: YOUR TURN (player 1)",
               "loading the host's mission as a watcher:",
               "test: holding the partial history ack 6 s", "presskey H runs: CoopChat", "chat input opened",
-              "chatsend typed=hello from player 2 press=true release=false open=false"],
+              "chatsend field=tfInput.text typed=hello from player 2 press=true release=false open=false"],
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
                "B": ["Accessed None 'PRES'", "Your turn starts again"]},
        # the counter names the guest while it loads the mission: it watches all the same

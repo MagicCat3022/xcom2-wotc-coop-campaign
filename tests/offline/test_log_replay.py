@@ -6,6 +6,8 @@ Every test names its break: the change to the code under test that turns it red.
 import re
 from pathlib import Path
 
+import pytest
+
 from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_endgame import counts_down, kismet_counters
@@ -14,8 +16,10 @@ from tests.test_guide import toast_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
+from tests.test_shared import STREAM_LEAD_SECONDS, stream_problems
 from tests.test_soak import completed_sends, mission_turns
-from tests.test_strategy import box_problems, fp_parts, rows_problems, screen_lookup_warnings, split_parts
+from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, play_scan, rows_problems,
+                                 screen_lookup_warnings, split_parts)
 
 DATA = Path(__file__).parent / "data"
 # run 20261129-110046-test_desync_guestdoom, Launch-B.log line 1252
@@ -717,3 +721,91 @@ def test_script_warning_from_a_follow_class_is_reported():
     logs = follow_logs("follow-control")
     logs["A"] += excerpt("follow-warning-A.log")
     assert control_problems(logs) == ["A: accessed None in CoopFollowArmory:Read"]
+
+
+def test_guest_frames_that_came_0_69_s_before_the_return_pass_the_stream_check():
+    # sharedturn-stream-A.log, run 20261202-231132: grant 8 was a 2-tile move; its frames reached the host 0.69 s before
+    # the guest returned the token, the shortest lead of a streamed run. break: STREAM_LEAD_SECONDS back at 1.0
+    assert STREAM_LEAD_SECONDS == 0.4
+    assert stream_problems(excerpt("sharedturn-stream-A.log")) == []
+
+
+def test_frames_sent_only_with_the_return_are_reported_by_the_stream_check():
+    # sharedturn-prestream-A.log, run 20261202-140854, from before the frames were streamed: the host sent none while it
+    # acted and each guest grant's frames came 0.02 s before its return. break: STREAM_LEAD_SECONDS above 0.69 passes
+    # the streamed run, one below 0.02 passes this one
+    found = stream_problems(excerpt("sharedturn-prestream-A.log"))
+    assert [p for p in found if "the host streamed no frames" in p]
+    assert [p for p in found if p.startswith("A: grant 2:") and "0.02 s before its return" in p]
+    assert [p for p in found if p.startswith("A: grant 8:") and "0.02 s before its return" in p]
+
+
+def test_alert_over_the_scan_before_the_second_request_is_found():
+    # soldierrequest-alert-A.log, run 20261202-232458: the alert came 1 s after the signal, and the request after it
+    # was handed over without a prompt. break: look for the alert anywhere in the log, or never
+    assert alert_stopped_scan(excerpt("soldierrequest-alert-A.log"))
+
+
+def test_second_request_that_got_its_prompt_is_not_an_alert_stop():
+    # soldierrequest-prompt-A.log, run 20261202-132416: the prompt came, and the handover without one is part 2's.
+    # break: end the window at the last "nothing here needs control" instead of the first
+    assert not alert_stopped_scan(excerpt("soldierrequest-prompt-A.log"))
+
+
+def stopped_by(tmp_path: Path, data: str | None, name: str = "Launch-A.log") -> runner.RunStopped:
+    log = tmp_path / name
+    if data is not None:
+        log.write_bytes(excerpt(data).encode("utf-8"))
+    return runner.RunStopped(f"test_soldier_request: stopped at the first failure: A: a wait timed out\n  log: {log}")
+
+
+def test_run_stopped_by_an_alert_on_the_scan_is_played_again(tmp_path):
+    # break: play_scan raises the first stop, so the prompt goes unchecked on that run
+    runs = []
+
+    def play(scenario):
+        runs.append(scenario)
+        if len(runs) == 1:
+            raise stopped_by(tmp_path, "soldierrequest-alert-A.log")
+        return "played"
+
+    assert play_scan(play, "scenario") == "played"
+    assert runs == ["scenario", "scenario"]
+
+
+def test_run_stopped_for_another_reason_is_raised_at_once(tmp_path):
+    # the same stop, with a log that shows the prompt. break: play again after every stop
+    runs = []
+
+    def play(scenario):
+        runs.append(scenario)
+        raise stopped_by(tmp_path, "soldierrequest-prompt-A.log")
+
+    with pytest.raises(runner.RunStopped):
+        play_scan(play, "scenario")
+    assert len(runs) == 1
+
+
+def test_run_stopped_without_a_readable_log_is_raised_at_once(tmp_path):
+    runs = []
+
+    def play(scenario):
+        runs.append(scenario)
+        raise stopped_by(tmp_path, None)
+
+    with pytest.raises(runner.RunStopped):
+        play_scan(play, "scenario")
+    assert len(runs) == 1
+
+
+def test_alerts_on_every_attempt_end_in_the_last_stop(tmp_path):
+    # break: no bound on the attempts, or the last stop is swallowed
+    runs = []
+
+    def play(scenario):
+        runs.append(scenario)
+        raise stopped_by(tmp_path, "soldierrequest-alert-A.log")
+
+    with pytest.raises(runner.RunStopped):
+        play_scan(play, "scenario")
+    assert len(runs) == SCAN_ATTEMPTS

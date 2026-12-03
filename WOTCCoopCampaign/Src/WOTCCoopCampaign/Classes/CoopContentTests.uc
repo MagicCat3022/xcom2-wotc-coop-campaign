@@ -170,8 +170,9 @@ static function bool Run(string Cmd)
 	else if (Cmd ~= "hackscreen")
 	{
 		// "@hackscreen": on an open hacking screen, start the hack with the selected reward (as Enter does), or,
-		// once it has started, close it (as the key press after the result does)
-		DriveHackScreen();
+		// once it has started, close it as the key press after the result does: it waits until the game's hack
+		// action takes input and presses until the screen is gone (CoopHackSteps)
+		class'CoopHackSteps'.static.Press(class'WorldInfo'.static.GetWorldInfo());
 	}
 	else if (Cmd ~= "evacstate")
 	{
@@ -1912,35 +1913,6 @@ static function string PlainText(string Html)
 		Open = InStr(Html, "<");
 	}
 	return Repl(Repl(Repl(Out $ Html, "&gt;", ">"), "&lt;", "<"), "&amp;", "&");
-}
-
-static function DriveHackScreen()
-{
-	local UIScreen Screen;
-	local UIHackingScreen Hack;
-
-	foreach `SCREENSTACK.Screens(Screen)
-	{
-		Hack = UIHackingScreen(Screen);
-		if (Hack != none)
-		{
-			break;
-		}
-	}
-	if (Hack == none)
-	{
-		`log("hackscreen: not open",, 'CoopContent');
-	}
-	else if (!Hack.m_hackStarted)
-	{
-		`log("hackscreen: starting the hack, reward option=" $ Hack.SelectedHackRewardOption,, 'CoopContent');
-		Hack.InitiateHack();
-	}
-	else
-	{
-		`log("hackscreen: hack done, closing (waiting for input=" $ class'CoopHarness'.static.BoolStr(Hack.bWaitingForInput) $ ")",, 'CoopContent');
-		Hack.HackEnded();
-	}
 }
 
 static function LogEvacState()
