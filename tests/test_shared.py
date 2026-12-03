@@ -326,10 +326,11 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
               "shared turn: player 0 returns the token (idle)", "shared turn: player 0 returns the token (acted)",
               "shared turn: player 0 returns the token (ready)", "toast shown: Bob moves this soldier", ALL_READY],
         "B": ["commit held: player 1 waits for the token (holder 0): StandardShot", "token returned (ready), grant",
-              "toast shown: Ann moves this soldier", "look-only input on at frame", "status line: Shared turn: Ann acts.",
-              "toast shown: Waiting for the token: Ann is acting"],
+              "toast shown: Ann moves this soldier", "look-only input on at frame", "status line: Ann acts.",
+              "status line: Waiting for Ann to finish. Your action goes next."],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE],
-               "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+               "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE, "toast shown: Waiting for",
+                     "status line: Shared turn"]},
        match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true"],
               "B": [r"turn banner: SHARED TURN \(player 0\)",
                     r"clickmove unit=\d+ returned=true kept=true moving=false"]},
@@ -652,33 +653,52 @@ def test_shared_holder_drop(play):
 
 
 def test_shared_threeplayers(play):
-    # Three players, one soldier each. Player 1 (Bob) moves his soldier in the shared turn: the host relays his frames
-    # to player 2 (Cat) before it takes the turn back, Cat's status line names Bob while he acts, and all three copies
-    # hold the same units after the move. Then Ann drops a captain and Bob skulljacks it: two chains of frames, the
-    # hack and its finalize. The host relays the history to Cat once, after Bob returned the token and not while he
-    # holds it, and the three copies hold the same units after the finalize.
+    # Three players, one soldier each. Ann holds the token without acting; Bob, then Cat confirm a move each, so both
+    # actions wait (double queue). When Ann gives the token back, Bob's action goes off, and Cat's goes off after it:
+    # the frames of Bob's queued action do not drop it (CoopSharedTurn.PendingMark). The host relays Bob's frames to
+    # Cat before it takes the turn back, Cat's status line names who she waits for, and all three copies hold the same
+    # units after both moves. Then Ann drops a captain and holds the token again; Bob confirms a skulljack, then Cat
+    # a shot at the same captain. Bob's hack kills the captain: two chains of frames, the hack and its finalize. Cat's
+    # shot waits on a target that has changed, so it is dropped and she would confirm again (CoopSharedTurn.KeptChanged).
+    # The host relays the history to Cat once, after Bob returned the token and not while he holds it, and the three
+    # copies hold the same units after the finalize. Setup the game's steps can fix: the captain stands where Bob's
+    # soldier, after its move, sees it from a tile it can still reach ("seen reach:owner:1"), so his one-action
+    # skulljack has a target; "seen" also puts it in Cat's sight. Bob's move is 4 tiles and Cat's 2, so Cat's short path
+    # is unlikely to meet the tile Bob ends on. No step waits on another player's confirm (a guest's status line shows
+    # only its own place in the queue), so Cat confirms her shot 8 s after the token goes to Ann: Bob confirms within
+    # about 1 s, and Ann gives the token back by herself after 15 s.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(3)]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
               "1|@waitguests 2", "1|@waitloaded 2", "1|@hud", SHARED] + MISSION[:2] + equip + MISSION[2:]
-        + ["1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1",
-           "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@waitshared",
-           "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
+        + ["1|@waitshared", "1|@sendfp", "1|@tokenrequest", "1|@waittoken", "1|@waitfp 600", "1|@waitshared",
+           "1|@ustate StandardMove 1", "1|@ustate StandardMove 2",
+           "1|@dropunit AdvCaptainM1 alien 3 seen reach:owner:1", "1|@waitshared", "1|@sendfp", "1|@tokenrequest",
+           "1|@waittoken",
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest(1)
-        + ["1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@move owner:1 4", "1|@waitshared", "1|@sendfp",
-           "1|@ustate StandardMove 1", "1|@waitfp 600", "1|@waitshared",
+        + ["1|@waitturn 1", "1|@waitfp 600", "1|@waitline Ann acts", "1|@move owner:1 4", "1|@waitshared", "1|@sendfp",
+           "1|@ustate StandardMove 1", "1|@ustate StandardMove 2", "1|@waitfp 600", "1|@waitline Ann acts",
            "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1",
            "1|@waitscreen UIHackingScreen 120", "2|@hackscreen", "3|@hackscreen", "1|@waitshared",
            "1|@ustate FinalizeSKULLJACK 1", "1|@sendfp", "1|@histinfo"],
         "C": ["1|@playername Cat"] + guest(2)
-        + ["1|@waitturn 1", "1|@waitline Bob acts", "1|@waitshared", "1|@ustate StandardMove 1",
-           "1|@waitline Bob acts", "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
+        + ["1|@waitturn 1", "1|@waitline Ann acts", "4|@move owner:2 2", "1|@waitshared", "1|@ustate StandardMove 1",
+           "1|@ustate StandardMove 2", "1|@waitline Ann acts", "8|@shoot owner:2", "1|@waitline Bob to finish",
+           "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
     }, timeout=1800))
     result.check({
-        "A": ["shared turn: player 1 returned the token; the host runs the turn again"],
-        "B": ["kept action re-issued: ability", "token returned (acted), grant"],
-        "C": ["status line: Shared turn: Bob acts."],
+        "A": ["shared turn: player 1 returned the token; the host runs the turn again",
+              "shared turn: kept action of player 1 went from frame", "shared turn: kept action of player 2 went from frame"],
+        "B": ["kept action re-issued: ability", "token returned (acted), grant",
+              "status line: Waiting for Ann to finish. Your action goes next."],
+        "C": ["status line: Waiting for Ann to finish. Your action goes after the other waiting players.",
+              "status line: Waiting for Bob to finish. Your action goes next.", "kept action follows queued actions",
+              "kept action re-issued: ability", "kept action dropped",
+              "kept action changed by queued actions", "toast shown: The mission changed: confirm your action again"],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE],
-               "B": ["Accessed None 'PRES'", NO_ACTIVE], "C": ["Accessed None 'PRES'", NO_ACTIVE]},
-       also=same_units(result.logs, "ABC", "StandardMove", "1") + same_units(result.logs, "ABC", "FinalizeSKULLJACK", "1")
+               "B": ["Accessed None 'PRES'", NO_ACTIVE],
+               "C": ["Accessed None 'PRES'", NO_ACTIVE, "status line: Shared turn", "toast shown: Waiting for"]},
+       also=same_units(result.logs, "ABC", "StandardMove", "1") + same_units(result.logs, "ABC", "StandardMove", "2")
+       + same_units(result.logs, "ABC", "FinalizeSKULLJACK", "1")
        + show_wait_problems(result.logs.get("A", "")) + relay_problems(result.logs.get("A", "")))

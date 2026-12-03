@@ -14,6 +14,8 @@ The run loads every script package from that build's Script folder: an engine in
 SDK's script folder and the editor's mod folder, so a build of another checkout after this one's changes nothing this
 run loads. The fixtures (<workspace>\\fixtures) stored with the mod's fingerprint format go to the template tests as
 histories: a save without its header is the history file the engine reads (XComGameStateHistory.ReadHistoryFromFile).
+The mod's .int file is staged under the run's own Localization\\INT and listed in its ini, so the `localized` strings of
+the mod's classes hold their text.
 The tests log "ScriptUnit: RUN <name>", then PASS, FAIL or SKIP per test, and "ScriptUnit: done" at the end.
 A native assert ends the process early: the test that was running fails with the engine's error, and the tests
 after it did not run.
@@ -24,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -46,6 +49,7 @@ ENGINE_INI = """
 [Core.System]
 -ScriptPaths=..\\..\\%GAME%Game\\Script
 +ScriptPaths={script}
++LocalizationPaths={localization}
 
 [UnrealEd.EditorEngine]
 -EditPackages=OnlineSubsystemPC
@@ -178,7 +182,11 @@ def run(names: list[str] | tuple[str, ...] = (), templates: bool = False) -> Res
         engine_ini.unlink(missing_ok=True)    # the engine writes it from DefaultEngine.ini
         log.unlink(missing_ok=True)
         ini = (sdk / "XComGame" / "Config" / "DefaultEngine.ini").read_text(encoding="utf-8", errors="replace")
-        ini += ENGINE_INI.format(script=script)
+        # the engine reads <localization path>\INT\<package>.int: the mod's own file, staged under an INT folder
+        localization = work / "Localization"
+        (localization / "INT").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / MOD / "Localization" / f"{MOD}.int", localization / "INT" / f"{MOD}.int")
+        ini += ENGINE_INI.format(script=script, localization=localization)
         if templates:
             # the editor loads non-native packages at its start; listed in EditPackages or ModEditPackages instead,
             # they stop it ("Scripts are outdated")

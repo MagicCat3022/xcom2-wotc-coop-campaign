@@ -208,9 +208,13 @@ writes it for every mission of a co-op campaign, also for one launched with no g
 guest may join that mission while it runs. Every guest reads the mode from the history it loads the
 mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
 do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
-XCOM turn: the turn banner reads "SHARED TURN" on every machine, and the status line names who acts
-and who is ready. While nobody holds the token it says when the last action goes to the players or
-they watch it (`CoopSharedTurn.TokenLine`); only after that may anyone act.
+XCOM turn: the turn banner reads "SHARED TURN" on every machine, and the status line under it names
+who acts and who is ready, with no label of its own. While nobody holds the token it says when the
+last action goes to the players or they watch it (`CoopSharedTurn.TokenLine`); only after that may
+anyone act, and a player who has not pressed End Turn then reads "End Turn when you are done." A
+player with an action in line reads "Waiting for Ann to finish. Your action goes next." (the status
+line is the only cue: no toast repeats it). The words live in one place, the `[CoopSharedTurn]`
+section of `Localization\WOTCCoopCampaign.int`; `TokenLine` only picks and joins them.
 
 **2. One XCom group, run by the host.** The host does not split the XCom group at the start. At each
 XCOM turn start it moves soldiers that joined in another XCom group into the main one
@@ -241,8 +245,22 @@ and one authority keeps one place that ends the turn.
 - A machine keeps the action its player confirmed without the token as the player confirmed it:
   the ability's context, with its path and waypoints, its target, its area and its hit roll. Once
   the token comes, it submits that context unchanged, but only when no frame arrived since the
-  confirm. Otherwise it drops the action and shows "The mission changed: confirm your action
-  again"; the player, who holds the token then, confirms again.
+  confirm, except the frames of kept actions that fired first. Two players who queue during one
+  action (3-4 players) both go off: when a guest returns the token after a kept action
+  (`CoopTokenRelease` names it), or the host's player ends one, the host sends the frames of that
+  action as `CoopTokenKept`(slot, from, to) to every guest, and a machine moves its confirm mark
+  past a range that starts at the mark (`CoopSharedTurn.PendingMark`). A queue's order means the
+  first action was confirmed before the second, so its player knew it was coming. Any other frame
+  (the holder's own action after the grant, an alien's reveal before the first range, a frame
+  between ranges) drops the action and shows "The mission changed: confirm your action again"; the
+  player, who holds the token then, confirms again. Frames of kept actions that fired first still
+  change the action: it is built on its soldier, its targets and its path, with the hit roll of the
+  confirm, and the game's `Validate` checks only the ability and the primary target (an action that
+  fails it builds nothing and says nothing). After such frames the action goes out only if none of
+  them holds a state of its soldier, its primary target or its area's targets, or of a unit on a
+  tile of its path, and `Validate` passes (`CoopSharedTurn.KeptGoesOut`, `KeptChanged`); otherwise it
+  is dropped as above. Destroyed cover is not a unit and does not count. The kept mark
+  (`bFiredKept`) is set only when the gate lets the re-issued action through (`bFiring`).
 - The token comes back after one action. The holder has acted once the gate lets its player's
   action through (`bActed`); the frames the take-over adds do not count, and they go back with the
   action. The token also comes back when the holder starts no action within `TokenIdleSeconds` (15)
