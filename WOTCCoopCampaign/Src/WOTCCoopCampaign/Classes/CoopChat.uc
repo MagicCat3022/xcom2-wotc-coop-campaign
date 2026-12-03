@@ -6,8 +6,12 @@
 //           sound. With 3-4 players the host forwards a guest's line to the other guests.
 //           One window per machine (two would crash the screen: each adds a raw input handler, and removing one that
 //           is not the last added is a red screen). GetWindow finds the window that exists, and spawns a
-//           CoopChatWindow only where there is none. A guest in a mission has the game's own window: it keeps it and
-//           takes its Enter and Escape keys (TakeKeys, CoopChatKeys), so its line goes out under the co-op name.
+//           CoopChatWindow only where there is none and the UI is ready (a screen loaded earlier never shows). A guest
+//           in a mission has the game's own window: it keeps it and takes its Enter and Escape keys (TakeKeys,
+//           CoopChatKeys), so its line goes out under the co-op name.
+//           A window takes text and keys once its Flash clip has loaded (bIsInited); before that the game's own calls
+//           are dropped. Lines and an open request that come earlier wait here (Waiting, bOpenWhenReady), and Flush
+//           hands them to the window when it has loaded (CoopChatWindow.OnInit; Warm for the game's window).
 //           Opened from the Chat button in the Control box (CoopBatonPanel), the follow bar's Chat button
 //           (CoopFollowBar), the mission's Chat button (UIScreenListener_CoopMenu) or, in a mission, the key H
 //           (XComInput.ini), which runs the console command CoopChat (CoopTacticalController). Open opens the
@@ -18,7 +22,11 @@ class CoopChat extends Object config(CoopCampaign);
 
 const MAX_CHARS = 120;
 
-var config bool bInited;   // config only so the default may be written
+const MAX_WAITING = 30;
+
+var config bool bInited;                // config only so the default may be written
+var config array<string> Waiting;       // Flash HTML lines for a window that has not loaded yet
+var config bool bOpenWhenReady;         // an open request that came before the window had loaded
 
 static function Init()
 {
@@ -33,10 +41,35 @@ static function Init()
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Chat.OnRemoteCommand);
 }
 
-// A machine with no window needs one; with one, it does not (a second window crashes the screen).
-static function bool NeedsWindow(int Existing)
+// A machine with no window needs one once the UI is ready for screens; with one, it does not (a second window
+// crashes the screen).
+static function bool NeedsWindow(int Existing, bool bUiReady)
 {
-	return Existing <= 0;
+	return Existing <= 0 && bUiReady;
+}
+
+// The row takes keys and text only when the window's Flash clip has loaded and the row is open: the game's OpenChat
+// sets m_bIsActive even when the clip is not there to show it.
+static function bool RowOpen(bool bLoaded, bool bActive)
+{
+	return bLoaded && bActive;
+}
+
+// Whether a line is this machine's own, which the host forwarded back to it.
+static function bool IsOwnLine(int Slot, int LocalSlot)
+{
+	return Slot == LocalSlot;
+}
+
+// The lines waiting for a window: the newest MAX_WAITING.
+static function array<string> Queued(array<string> Lines, string Html)
+{
+	Lines.AddItem(Html);
+	while (Lines.Length > MAX_WAITING)
+	{
+		Lines.Remove(0, 1);
+	}
+	return Lines;
 }
 
 // The window the game built is not ours: its keys send the Steam name until TakeKeys.
@@ -67,21 +100,19 @@ static function UIMultiplayerChatManager Find()
 }
 
 // The window to use: the one that exists, else a new CoopChatWindow in the modal movie, which is not on the screen
-// stack (a pushed screen takes the HUD's focus). None when the layer has no presentation yet.
+// stack (a pushed screen takes the HUD's focus). None while there is none and the UI is not ready for a screen (a
+// guest's mission builds the game's window before that: the caller asks again). The window may not have loaded yet
+// (bIsInited).
 static function UIMultiplayerChatManager GetWindow()
 {
 	local UIMultiplayerChatManager Chat;
 	local XComPresentationLayerBase Pres;
 
 	Chat = Find();
-	if (!NeedsWindow(Chat != none ? 1 : 0))
+	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
+	if (Pres == none || !NeedsWindow(Chat != none ? 1 : 0, Pres.IsPresentationLayerReady()) || Pres.GetModalMovie() == none)
 	{
 		return Chat;
-	}
-	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
-	if (Pres == none || Pres.GetModalMovie() == none)
-	{
-		return none;
 	}
 	Chat = Pres.Spawn(class'CoopChatWindow', Pres);
 	Chat.InitScreen(XComPlayerController(Pres.Owner), Pres.GetModalMovie());
@@ -92,27 +123,41 @@ static function UIMultiplayerChatManager GetWindow()
 
 // Gets the window ready before anyone clicks Chat, so the first click opens the row at once: a guest's window, which
 // the game built before the HUD, gets the co-op keys (so the game's J key sends under the co-op name too), and a machine
-// with no window gets a new one. False while the presentation is not ready for a screen; the caller asks again.
+// with no window gets a new one. False until a window has loaded; the caller asks again.
 static function bool Warm()
 {
 	local UIMultiplayerChatManager Chat;
-	local XComPresentationLayerBase Pres;
 
-	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
-	if (Pres == none || !Pres.IsPresentationLayerReady())
+	Chat = GetWindow();
+	if (Chat == none || !Chat.bIsInited)
 	{
 		return false;
-	}
-	Chat = Find();
-	if (Chat == none)
-	{
-		return GetWindow() != none;
 	}
 	if (NeedsKeys(CoopChatWindow(Chat) != none))
 	{
 		TakeKeys(Chat);
 	}
+	Flush(Chat);
 	return true;
+}
+
+// The lines and the open request that waited for a window that has now loaded.
+static function Flush(UIMultiplayerChatManager Chat)
+{
+	local array<string> Lines;
+	local string Line;
+
+	Lines = default.Waiting;
+	default.Waiting.Length = 0;
+	foreach Lines(Line)
+	{
+		Append(Chat, Line);
+	}
+	if (default.bOpenWhenReady)
+	{
+		default.bOpenWhenReady = false;
+		Open();
+	}
 }
 
 // The window's Enter and Escape keys are the raw input's handler. A text input dialog (UIInputDialogue) sets that
@@ -144,16 +189,17 @@ static function TakeKeys(UIMultiplayerChatManager Chat)
 	}
 }
 
-// The window's input row opens: the player types and presses Enter. Opens at once, or as soon as a new window has
-// loaded.
+// The window's input row opens: the player types and presses Enter. Opens at once; while there is no window or it has
+// not loaded, the request waits for it (Flush).
 static function Open()
 {
 	local UIMultiplayerChatManager Chat;
 
 	Chat = GetWindow();
-	if (Chat == none)
+	if (Chat == none || !Chat.bIsInited)
 	{
-		`log("chat: no window to open",, 'CoopChat');
+		default.bOpenWhenReady = true;
+		`log("chat input requested: the window has not loaded",, 'CoopChat');
 		return;
 	}
 	TakeKeys(Chat);
@@ -164,13 +210,15 @@ static function Open()
 	}
 }
 
-// The input row is open: the player is typing a line.
+// The window's row is open: the player is typing a line.
+static function bool IsOpen(UIMultiplayerChatManager Chat)
+{
+	return Chat != none && RowOpen(Chat.bIsInited, Chat.m_bIsActive);
+}
+
 static function bool IsTyping()
 {
-	local UIMultiplayerChatManager Chat;
-
-	Chat = Find();
-	return Chat != none && Chat.m_bIsActive;
+	return IsOpen(Find());
 }
 
 // Enter in the window's row: the typed line goes out as the co-op chat's, and the row closes.
@@ -180,34 +228,50 @@ static function Submit(UIMultiplayerChatManager Chat, string Text)
 	Say(Text);
 }
 
-// Test harness (@chatsend): Enter with this text in the open row; false while no row is open.
-static function bool SendIfOpen(string Text)
+// Test harness (@chatsend): the text goes into the open row's field and Enter reaches the input's raw handler as
+// the engine sends it, so the window's own handler (or CoopChatKeys on the game's window) sends the line. False
+// while no row is open.
+static function bool HarnessSend(string Text)
 {
 	local UIMultiplayerChatManager Chat;
+	local string Typed;
 
 	Chat = Find();
-	if (Chat == none || !Chat.m_bIsActive)
+	if (!IsOpen(Chat))
 	{
 		return false;
 	}
-	`log("chatsend" @ Text,, 'CoopChat');
-	Submit(Chat, Text);
+	Chat.Movie.SetVariableString(Chat.MCPath $ ".tfInput.text", Text);
+	Typed = Chat.AS_GetInputText();
+	`log("chatsend typed=" $ Typed @ RawKey(Chat, 'Enter') @ "open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
 	return true;
 }
 
-// Test harness (@chatclose): Escape in the open row; false while no row is open.
-static function bool CloseIfOpen()
+// Test harness (@chatclose): Escape reaches the raw handler as the engine sends it. False while no row is open.
+static function bool HarnessClose()
 {
 	local UIMultiplayerChatManager Chat;
 
 	Chat = Find();
-	if (Chat == none || !Chat.m_bIsActive)
+	if (!IsOpen(Chat))
 	{
 		return false;
 	}
-	Chat.CloseChat();
-	`log("chat input closed",, 'CoopChat');
+	`log("chatclose" @ RawKey(Chat, 'Escape') @ "open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
 	return true;
+}
+
+// A key press and its release sent to the input's raw handler, as the engine sends them (ActionMask 1 and 32): what
+// each returned (true: the handler took the key).
+static function string RawKey(UIMultiplayerChatManager Chat, Name Key)
+{
+	local XComInputBase Input;
+	local bool bPress, bRelease;
+
+	Input = XComInputBase(Chat.PC.PlayerInput);
+	bPress = Input.RawInputListener(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS, false, false, false);
+	bRelease = Input.RawInputListener(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE, false, false, false);
+	return "press=" $ class'CoopHarness'.static.BoolStr(bPress) @ "release=" $ class'CoopHarness'.static.BoolStr(bRelease);
 }
 
 static function Say(string Text)
@@ -239,19 +303,20 @@ static function Show(int Slot, string Text)
 	Line = class'CoopRoster'.static.SlotLabel(Slot) $ ":" @ Text;
 	`log("chat" @ Line,, 'CoopChat');
 	Chat = GetWindow();
-	if (Chat == none)
+	if (Chat == none || !Chat.bIsInited)
 	{
-		`log("chat: no window to show the line",, 'CoopChat');
+		default.Waiting = Queued(default.Waiting, LineHtml(Slot, Text));
+		`log("chat: the line waits for the window",, 'CoopChat');
 		return;
 	}
-	if (CoopChatWindow(Chat) != none)
-	{
-		CoopChatWindow(Chat).AddHtml(LineHtml(Slot, Text));
-	}
-	else
-	{
-		Chat.AS_AppendText(LineHtml(Slot, Text));
-	}
+	Flush(Chat);
+	Append(Chat, LineHtml(Slot, Text));
+}
+
+static function Append(UIMultiplayerChatManager Chat, string Html)
+{
+	Chat.AS_AppendText(Html);
+	`log("chat line shown in" @ Chat.Class.Name,, 'CoopChat');
 }
 
 // A line of the log: the player's co-op name, from the roster, in the player's colour.
@@ -283,6 +348,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Text = Left(class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams), MAX_CHARS);
+	if (IsOwnLine(Slot, class'CoopRole'.static.LocalSlot()))
+	{
+		return;   // this player's own line, forwarded back by the host: shown when it was sent
+	}
 	Show(Slot, Text);
 	class'CoopHUDScreen'.static.PlayUISound("Play_MenuOpenSmall");
 	if (RelayWanted(class'CoopRole'.static.IsGuest(), class'CoopRole'.default.ConnectedSlots.Length))

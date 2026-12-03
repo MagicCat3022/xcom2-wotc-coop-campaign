@@ -55,6 +55,12 @@ CYCLED = "cmd=@cyclesoldier owner:0"
 CLICKED = "cmd=@clicksoldier owner:0"
 CLICK_TOAST = "toast: Ann moves this soldier on their turn"
 CHAT = "Squad two moving"
+# the guest's chat in the first frames of its mission HUD, and the host's line that comes in them: the guest's window is
+# the game's, built before the HUD (the keys and the lines wait for its Flash clip), and the host's is ours
+EARLY_CHAT = "Ready when you are"
+HOST_CHAT = "Over to you"
+# every line that reaches the guest's window shows in it: Ann's, the guest's two and the host's
+GUEST_LINES_SHOWN = r"(chat line shown in UIMultiplayerChatManager[\s\S]*){4}"
 # the guest's ping in a shot's lines (CoopContentTests.LogDrawn): its label, marker, arrow and whether its tile is on
 # screen
 PING_LABEL = "shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob"
@@ -69,7 +75,8 @@ PING_ARROW_REMOVED = r"ping CoopPing1_\d+ on screen: arrow removed"
 # the soldier panel of a shot in the copy's own turn, with the soldier it selected
 OWN_SOLDIER = r"shot: drawn SoldierInfo on UITacticalHUD: (?!\(no soldier\))\S"
 # the chat window in a shot: the game's own on a guest in a mission, ours on the host and on the Avenger
-CHAT_WINDOW_SHOWN = r"shot: shown (UIMultiplayerChatManager|CoopChatWindow) in the modal movie"
+GUEST_WINDOW_SHOWN = r"shot: shown UIMultiplayerChatManager in the modal movie"
+HOST_WINDOW_SHOWN = r"shot: shown CoopChatWindow in the modal movie"
 # what a copy's shot shows while it watches the other player's turn: that turn's banner, the mission's Chat button and
 # the objectives, and none of the soldier panel, its weapon and its perks (CoopWatchHUD)
 WATCH_HUD = [r"shot: drawn CoopMissionChat on UITacticalHUD: Chat", r"shot: drawn Objectives on UITacticalHUD: \d+ lines"]
@@ -192,11 +199,11 @@ def test_mission(play):
     # guest's shot before its pings).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
-        + ["0|@panelwatch 900", "1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "1|CoopPing", "7|@endturn",
-           "1|@waitbanner BOB'S TURN", "1|@shot", "1|@waitmyturn", "1|@groups", "2|@endturn",
+        + ["0|@panelwatch 900", "1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "0.1|@say Ann is here", "1|CoopPing", "7|@endturn",
+           "1|@waitbanner BOB'S TURN", "1|@shot", "1|@presskey H", f"1|@chatsend {HOST_CHAT}", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@coverwatch 900", "1|@waittactical", "0|@panelwatch 900", "1|@waitwatching", "0|@shot",
+        + ["1|@coverwatch 900", "1|@waittactical", "0|@panelwatch 900", "0|@presskey H", f"1|@chatsend {EARLY_CHAT}", "1|@waitwatching", "0|@shot",
            "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0",
            "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
@@ -210,6 +217,8 @@ def test_mission(play):
               "guest has the mission history: telling it to load the map", "split moved=2",
               "turn banner: YOUR TURN (player 0)", "handoff: switch sent, watching player 1",
               "turn banner: BOB'S TURN (player 1)", "ping from player 1 (Ping: Bob)", f"chat Player 2: {CHAT}",
+              f"chat Player 2: {EARLY_CHAT}", "chat window created in the modal movie",
+              f"chatsend typed={HOST_CHAT} press=true release=false open=false",
               "index 3 flags 0", "player team=eTeam_Alien turns=1", "player team=eTeam_XCom turns=2"],
         "B": ["guest: leaving the Avenger now", "guest: reconnected, given player 1",
               "history received outside a mission: visualization of its frames turned off on this map",
@@ -217,9 +226,14 @@ def test_mission(play):
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
               "ping from player 0 (Ping: Ann)",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
-              "turn banner: ANN'S TURN (player 0)"],
-    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
-       match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED]},
+              "turn banner: ANN'S TURN (player 0)", "chat Host: Ann is here", f"chat Host: {HOST_CHAT}",
+              "chat input opened", f"chatsend typed={CHAT} press=true release=false open=false",
+              f"chatsend typed={EARLY_CHAT} press=true release=false open=false"],
+    }, forbid={"A": ["alien=0 lost="],
+               # a second window beside the game's crashes the screen: the guest only ever has the game's
+               "B": ["Accessed None 'PRES'", "chat window created in the modal movie",
+                     "shot: shown CoopChatWindow in the modal movie"]},
+       match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + cover_problems("B", result.logs.get("B", ""))
        + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
@@ -232,7 +246,7 @@ def test_mission(play):
            ([re.escape(PING_LABEL), re.escape(PING_MARKER), re.escape(PING_ON_SCREEN)], [PING_ARROW]),
            ([re.escape(PING_ARROW), re.escape(PING_OFF_SCREEN)], [PING_MARKER, PING_ON_SCREEN]),
            ([re.escape(PING_LABEL), re.escape(PING_ON_SCREEN)], [PING_ARROW, PING_OFF_SCREEN]),
-           ([], [PING_LABEL, PING_MARKER, "shot: drawn CoopPingArrow", PING_ON_SCREEN, PING_OFF_SCREEN])]))
+           ([GUEST_WINDOW_SHOWN], [PING_LABEL, PING_MARKER, "shot: drawn CoopPingArrow", PING_ON_SCREEN, PING_OFF_SCREEN])]))
 
 
 def test_turn_out_of_actions(play):

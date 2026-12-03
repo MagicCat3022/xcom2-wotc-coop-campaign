@@ -4,7 +4,7 @@
 //           mission (UIMultiplayerChatManager, XComPresentationLayer.UIAbilityHUD). Its own Enter sends "ChatMsg" with
 //           the Steam name, and the host has no window that listens. This object stands in for the window's raw input
 //           handler (CoopChat.TakeKeys): Enter sends the typed line through CoopChat.Submit, Escape and the right
-//           mouse button close the row, as the window's own handler does. The window itself stays the game's, in the
+//           mouse button close the row, as the window's own handler does, and only while the row is open (CoopChat.IsOpen). The window itself stays the game's, in the
 //           game's stack, so the game closes it with the mission's HUD.
 //           A plain Object; the input's RawInputListener holds it.
 //---------------------------------------------------------------------------------------
@@ -14,9 +14,9 @@ var UIMultiplayerChatManager Chat;
 
 function bool OnRawKey(Name Key, int ActionMask, bool bCtrl, bool bAlt, bool bShift)
 {
-	if (Chat == none || !Chat.m_bIsActive)
+	if (!class'CoopChat'.static.IsOpen(Chat))
 	{
-		return false;
+		return false;   // a window whose clip has not loaded has no row, whatever its m_bIsActive says
 	}
 	if (Key == 'Enter')
 	{

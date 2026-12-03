@@ -12,7 +12,7 @@ import struct
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_mission import CHAT_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, vis_problems
+from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, vis_problems
 from tests.test_strategy import GUEST, HOST
 
 # the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
@@ -369,13 +369,15 @@ def test_dropwait_takeover(play):
               "turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn",
               "chat Player 2: hello from player 2", "sound: Play_MenuOpenSmall"],
         "B": ["switch turn received: taking over initiative", "turn banner: YOUR TURN (player 1)",
-              "test: holding the partial history ack 6 s", "presskey H runs: CoopChat", "chat input opened"],
+              "test: holding the partial history ack 6 s", "presskey H runs: CoopChat", "chat input opened",
+              "chatsend typed=hello from player 2 press=true release=false open=false"],
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
-               "B": ["Accessed None 'PRES'", "Your turn starts again"]},
+               # the rejoined guest chats in the game's window: a second one crashes the screen
+               "B": ["Accessed None 'PRES'", "Your turn starts again", "chat window created in the modal movie"]},
        match={"A": [GUEST_GROUP_ACTIVE.format(0),
                     r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back",
                     r"toast shown: .+ is back"],
-              "B": [GUEST_GROUP_ACTIVE.format(1), CHAT_WINDOW_SHOWN]}, also=wait_toast_problems("A", result.logs["A"]))
+              "B": [GUEST_GROUP_ACTIVE.format(1), GUEST_WINDOW_SHOWN]}, also=wait_toast_problems("A", result.logs["A"]))
 
 
 def test_dropwait_toasts(play):

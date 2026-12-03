@@ -6,7 +6,7 @@
 //             line;
 //             mission HUD (UITacticalHUD) of a co-op campaign: "Chat (H)" at the bottom left, with the key the input
 //             settings bind to the chat (XComInput.ini); it opens the chat window's input row as the key does, and a
-//             guest's chat window (the game built it before the HUD) takes the co-op keys (CoopChat.Prepare).
+//             guest's chat window (the game built it before the HUD) takes the co-op keys (CoopChat.Warm).
 //           A guest whose Avenger or mission HUD opens has reached the host's campaign: the Join co-op screen lists
 //           that host from then on (CoopGuestMemory). The main menu and both HUDs make CoopSaveWatch hear the saves
 //           the game writes; the main menu opens before any campaign, so the first save of a process is heard too.

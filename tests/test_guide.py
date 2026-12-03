@@ -16,7 +16,7 @@ import pytest
 from coopkit.runner import RunResult, Scenario
 from tests.test_follow import CUSTOMIZE, LONG_NAME, SHORT_NAME, SOLDIER, lockstep
 from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
-from tests.test_mission import CHAT_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, SQUAD
+from tests.test_mission import GUEST_WINDOW_SHOWN, HOST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, SQUAD
 from tests.test_strategy import BATON_RULES, GUEST, HOST
 
 pytestmark = pytest.mark.guide
@@ -267,7 +267,7 @@ def test_guide_campaign(play):
                "6|@batonanswer no", "1|@waitprompt", "6|@batonanswer yes", "6|@batonreq", "1|@waitbaton",
                # chat and soldier owners, once the toast "You have control" (4 s) has gone
                "5|@clickui CoopChatButton",
-               shot("A", "chat-input", 2, shows=(CHAT_WINDOW_SHOWN,), hides=(TOAST,)),
+               shot("A", "chat-input", 2, shows=(HOST_WINDOW_SHOWN,), hides=(TOAST,)),
                "1|@chatsend Squad is ready - launching soon", "3|@armory 0",
                shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerButton", "UIArmory_MainMenu", "Owner: HOST Ann"),)), "1|@hud",
                # the guest's scan; then the Geoscape, where the host opens the mission
@@ -336,7 +336,7 @@ def test_guide_campaign(play):
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
                shot("B", "soldier-click", 0.5, shows=(TOAST + "Ann moves this soldier on their turn",)),
                "2|@move owner:1 4", "1|@presskey H",
-               f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(CHAT_WINDOW_SHOWN,)),
+               f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
                shot("B", "return-loading", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",)),
                "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "5|@clickui CoopDebriefClose",

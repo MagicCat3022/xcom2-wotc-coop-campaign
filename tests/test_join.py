@@ -167,7 +167,7 @@ def test_join_noanswer(play):
               f"join: no answer dialog: The host at {NO_ANSWER} did not answer in 0:15. Check the address, the port "
               "forward, or Tailscale, then join again.",
               "guest: stopped (no answer from the host): no more connection attempts", "entering Avenger as mirror",
-              "chat input opened", "chat input closed"],
+              "chat input opened", "chatclose press=true release=false open=false"],
     }, also=also)
 
 

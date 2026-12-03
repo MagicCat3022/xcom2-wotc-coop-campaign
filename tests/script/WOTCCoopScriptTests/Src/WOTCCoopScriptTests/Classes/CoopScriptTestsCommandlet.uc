@@ -272,6 +272,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_ChatLineNames')
 	Tests.Add(class'CoopTest_ChatOneWindow')
 	Tests.Add(class'CoopTest_ChatRelay')
+	Tests.Add(class'CoopTest_ChatRowNeedsLoadedWindow')
+	Tests.Add(class'CoopTest_ChatLinesWait')
+	Tests.Add(class'CoopTest_ChatOwnLineIgnored')
 	Tests.Add(class'CoopTest_FlagTagPollNewFlag')
 	Tests.Add(class'CoopTest_FlagTagOwnerToShow')
 }

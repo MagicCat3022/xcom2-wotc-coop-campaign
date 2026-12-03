@@ -168,13 +168,13 @@ static function LogChatInput()
 
 	Stack = class'CoopFollow'.static.FollowStack();
 	Chat = class'CoopChat'.static.Find();
-	if (Stack == none || Chat == none || !Chat.m_bIsActive)
+	if (Stack == none || !class'CoopChat'.static.IsOpen(Chat))
 	{
 		`log("follow: chat input failed: not open",, 'CoopFollow');
 		return;
 	}
 	// the row takes the mouse through its movie and the keys through the raw input: the stack's gate stays shut
-	`log("follow: chat input open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive)
+	`log("follow: chat input open=" $ class'CoopHarness'.static.BoolStr(class'CoopChat'.static.IsOpen(Chat))
 		@ "mouse=" $ class'CoopHarness'.static.BoolStr(Chat.bIsFocused || Chat.bProcessMouseEventsIfNotFocused)
 		@ "gate=" $ class'CoopHarness'.static.BoolStr(Stack.IsInputBlocked)
 		@ "following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');

@@ -438,7 +438,7 @@ function PollWait()
 	}
 	else if (WaitKind == 'ChatSend')
 	{
-		bMet = class'CoopChat'.static.SendIfOpen(WaitText);
+		bMet = class'CoopChat'.static.HarnessSend(WaitText);
 	}
 	else if (WaitKind == 'Shot')
 	{
@@ -1017,15 +1017,15 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "chatsend ")
 	{
-		// Enter in the chat window's open input row with this text (typing in Flash is not possible from script);
-		// waits for the row to open, as the window may still be loading
+		// this text in the chat window's open input row, then Enter through the input's raw handler, as the engine
+		// sends it; waits for the row to open, as the window may still be loading
 		WaitText = Mid(Cmd, 9);
 		StartWait('ChatSend', 0);
 	}
 	else if (Cmd ~= "chatclose")
 	{
-		// Escape in the chat window's open input row
-		if (!class'CoopChat'.static.CloseIfOpen())
+		// Escape through the input's raw handler, as the engine sends it, while the row is open
+		if (!class'CoopChat'.static.HarnessClose())
 		{
 			`log("chatclose: no chat input open",, 'CoopHarness');
 		}

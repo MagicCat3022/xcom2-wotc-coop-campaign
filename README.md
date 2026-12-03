@@ -244,7 +244,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 - With three or four players, other players see a friend's Avenger changes when control passes
   on, not while that friend works.
 - Mods that replace the same parts of the game as this mod don't work with it: mission turns, aim
-  and suppression, unit flags, the Geoscape's map items and scan button, autosaves, and the
+  and suppression, the Geoscape's map items and scan button, autosaves, and the
   Avenger's game setup. The full list is in `Config\XComEngine.ini` in the mod's folder.
 
 ## Reference

@@ -108,7 +108,13 @@ Windows x64.
   `XComInput.ini`) open its input row; Enter sends and Escape closes. `CoopChatKeys` gives a
   guest's own window the same Enter handling. The input row types through the raw input
   handler, which does not depend on the stack; on the Avenger that follows from the SDK's
-  script and has not been tried in a game.
+  script and has not been tried in a game. `CoopChat.GetWindow` makes a window only once the
+  UI is ready for screens (one made earlier never shows). A window takes text and keys only
+  after its Flash clip has loaded, so lines and an open request that come earlier wait in
+  `CoopChat` and `CoopChat.Flush` hands them over (a new window does it in `OnInit`, the game's
+  window in the once-a-second warm-up). Our window adds no raw input handler to the input's
+  list. The lab steps `@chatsend` and `@chatclose` write into the row's field and send the key
+  to the input's raw handler, as the engine does.
 - **Owner tags on unit flags** (`CoopUnitFlag`, `CoopFlagTag`, `UIScreenListener_CoopUnitFlag`):
   a "HOST" or "P2" tag next to each XCom unit's flag. No class replaces `UIUnitFlag`: a screen
   listener checks the flag manager's flags once a second, so a new flag or a new owner shows
