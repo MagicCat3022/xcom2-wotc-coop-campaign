@@ -62,15 +62,23 @@ DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
 # UI y of the screen's centre band: the camera centres the selected soldier on the screen's centre (540), and its flag
 # floats up to UI y 320 in the guide's mission shots. A toast there hides that soldier's flag or the soldier.
 CENTRE_BAND = (300, 780)
+# UI x of the player list's left edge from the screen's centre (960 - CoopHUDScreen.PANEL_W - CoopBatonPanel.EdgeGap),
+# and the UI y an Avenger toast stands at (CoopHUDScreen.TOAST_Y; a mission's toast stands higher, at 108)
+LIST_LEFT = 295
+AVENGER_TOAST_Y = 190
 
 
 def toast_problems(where: str, text: str) -> list[str]:
-    """Each toast box in `text` (LogDrawnControls' CoopToastBox lines) that reaches into CENTRE_BAND."""
+    """Each toast box in `text` (LogDrawnControls' CoopToastBox lines) that reaches into CENTRE_BAND, or on the Avenger
+    reaches over the player list's left edge."""
     found = []
-    for top, bottom in re.findall(r"shot: drawn CoopToastBox on CoopHUDScreen: UI y (-?\d+) to (-?\d+)", text):
+    for top, bottom, right in re.findall(
+            r"shot: drawn CoopToastBox on CoopHUDScreen: UI y (-?\d+) to (-?\d+), x -?\d+ to (-?\d+)", text):
         if int(top) < CENTRE_BAND[1] and int(bottom) > CENTRE_BAND[0]:
             found.append(f"{where}: the toast at UI y {top} to {bottom} reaches into the screen's centre band, UI y "
                          f"{CENTRE_BAND[0]} to {CENTRE_BAND[1]}")
+        if int(top) == AVENGER_TOAST_Y and int(right) > LIST_LEFT:
+            found.append(f"{where}: the toast ends at UI x {right} of the centre, over the player list from {LIST_LEFT}")
     return found
 
 
