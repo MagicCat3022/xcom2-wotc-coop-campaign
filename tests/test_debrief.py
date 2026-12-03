@@ -21,7 +21,7 @@ AFTER_ACTION = re.compile(r"CoopExp: afteraction soldier: (.*)")
 DEBRIEF = re.compile(r"CoopDebrief: debrief soldier: (.*)")
 SENT = re.compile(r"CoopReport: mission report: sending the kills in mission \d+: (.*)")
 PAST = re.compile(r"CoopExp: pastkills unit=(\d+) owner=1 kills=(\d+)")
-PAST_KILLS = 2   # the guest's first soldier's kills before the mission (@pastkills)
+PAST_KILLS = 2   # the guest's second soldier's kills before the mission (@pastkills)
 # the fields both lines carry
 SHARED = ("unit", "name", "status", "days", "promote", "kills", "missions")
 SUMMARY = "CoopDebriefScreen"
@@ -62,17 +62,24 @@ def mission_kill_problems(result: RunResult, guest: str) -> list[str]:
             for unit, s in soldiers(DEBRIEF, result.logs.get(guest, "")).items() if s["mission kills"] != host.get(unit)]
 
 
+def career_problems(seen: dict[str, dict[str, str]]) -> list[str]:
+    """No soldier's career kills are fewer than its kills in the mission, and a first mission's career kills are those."""
+    return [f"B: unit {unit} has {s['kills']} career kills, {s['mission kills']} in the mission"
+            for unit, s in seen.items() if s["mission kills"] not in ("", "-1") and int(s["kills"]) < int(s["mission kills"])]
+
+
 def test_debrief(play):
     # Two players, two soldiers each (@tagsquad: squad slots 0 and 1 the host's, 2 and 3 the guest's). The guest's
-    # first soldier is a veteran: it has kills from before the mission (@pastkills). In the host's first turn it kills
-    # an alien (a rookie's kill is its promotion) and loses health; the guest's other soldier dies and the host's second
-    # soldier is captured. The host wins and stops at its after-action report. The guest's summary shows the kills in
-    # the mission the host sent (the veteran's 1, not its career kills), opens on its Avenger and waits for the host
+    # second soldier is a veteran: it has kills and a mission from before. In the host's first turn the guest's first
+    # soldier, a rookie, kills an alien (a rookie's kill is its promotion; its career kills are that one) and loses
+    # health; the veteran dies and the host's second soldier is captured. The host wins and stops at its after-action
+    # report. The guest's summary shows the kills in the mission the host sent (the veteran's 0, not its career kills;
+    # the rookie's career line agrees with its 1), opens on its Avenger and waits for the host
     # (@shot); the guest closes it, and the status line carries the wait (@shot) until the host is back on the Avenger.
     shot = Shots()
     summary = drawn(r"CoopDebrief\w+", SUMMARY, "")
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + SQUAD + [f"1|@pastkills ownerany:1 {PAST_KILLS}"] + LAUNCH
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + [f"1|@pastkills newest:ownerany:1 {PAST_KILLS}"] + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@kill alien owner:1", "1|@damage owner:1 2",
            "1|@kill newest:owner:1", "1|@capture newest:owner:0"] + AFTER_ACTION_STOP
         + ["1|@waitloaded 3", "1|@waitactivity 1 Reading the mission summary", "1|@waitactivity 1 Looking around"]
@@ -107,13 +114,14 @@ def test_debrief(play):
     result.check({
         "A": ["afteraction soldier:"],
         "B": ["debrief: summary up with 4 soldiers", "debrief: closed by the player", "debrief: Ann is back on the Avenger"],
-    }, match={"A": [rf"kill unit=\d+ owner=-1 dead=true by=\d+ kills={PAST_KILLS + 1}",
+    }, match={"A": [rf"kill unit=\d+ owner=-1 dead=true by=\d+ kills=1",
                     r"kill unit=\d+ owner=1 dead=true by=0 kills=0", r"capture unit=\d+ owner=0",
                     r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false"]},
         also=summary_problems(result, "B") + mission_kill_problems(result, "B") + missing
         + ([] if owners == ["0", "0", "1", "1"] else [f"B: the summary's owners {owners}, expected two each"])
-        + ([] if veteran and (veteran["kills"], veteran["mission kills"]) == (str(PAST_KILLS + 1), "1")
-           else [f"B: the veteran {past} reads {veteran}, expected kills={PAST_KILLS + 1} and mission kills=1"])
+        + ([] if veteran and (veteran["kills"], veteran["mission kills"]) == (str(PAST_KILLS), "0")
+           else [f"B: the veteran {past} reads {veteran}, expected kills={PAST_KILLS} and mission kills=0"])
+        + career_problems(seen)
         + shot.save(result) + shot.problems(result))
 
 

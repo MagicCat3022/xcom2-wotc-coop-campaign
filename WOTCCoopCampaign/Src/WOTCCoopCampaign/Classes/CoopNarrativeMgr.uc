@@ -51,6 +51,8 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		&& class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_CUTSCENE))
 	{
 		Announced = Moment;
+		// the movie blocks the game, and the link timer with it: the player list hears of the movie from this send
+		class'CoopActivity'.static.Tick();
 		`log("narrative: movie" @ Moment.strBink @ "starts in" @ class'CoopHeartbeat'.const.ANNOUNCE_LEAD @ "s",, 'CoopHeartbeat');
 		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'StartAnnounced', self);
 		return;

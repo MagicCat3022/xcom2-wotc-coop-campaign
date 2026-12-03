@@ -42,7 +42,7 @@ Run it again to update. [Installer options](#installer-options) has the rest.
 **Every player needs the same mods.** The host's game checks each friend's mod list when they
 join, and tells both of you which mods differ:
 
-<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install or turn off the listed mods, and listing the mod the host lacks">
+<img src="docs/media/mods-differ.png" width="620" alt="The window MODS DO NOT MATCH, telling the player to install or turn off the listed mods, and listing the mod the host lacks in red">
 
 ## Start a co-op campaign
 

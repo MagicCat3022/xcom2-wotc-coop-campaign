@@ -123,10 +123,12 @@ the button reads <span class="ui">Copy Tailscale address</span>. When the addres
 (WSL, Hyper-V), which friends cannot reach, the dialog does not show it: the <span class="ui">Same network</span>
 line asks for your Wi-Fi or Ethernet address, and <span class="ui">Copy address</span> is off.
 <span class="ui">Mission turns</span> switches the missions you launch between turns for each player and shared turns
-(experimental); the game remembers the choice. <span class="ui">Close</span> closes the dialog; the game keeps
+(experimental); the game remembers the choice, and the line under the button says what the chosen mode means:
+<span class="ui">Each player: the players take their turns one after another</span> or
+<span class="ui">Shared (experimental): everyone acts in one turn</span>. <span class="ui">Close</span> closes the dialog; the game keeps
 hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog: Waiting for players, the same-network line with 192.168.1.20:7778, the Tailscale and internet lines, and the buttons Copy same-network address, Mission turns: each player, Invite a Steam friend and Close">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The HOSTING CO-OP dialog in a framed panel: Waiting for players, three shaded rows with the same-network address 192.168.1.20:7778, Tailscale and internet, the button Mission turns: each player with the line Each player: the players take their turns one after another, and the buttons Copy same-network address, Invite a Steam friend and Close">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. The <span class="ui">Same network</span> line shows
   the example address 192.168.1.20:7778.</figcaption>
 </figure>
@@ -239,13 +241,14 @@ forward, or Tailscale. For a join over Steam, the line says that the host may ne
 </div>
 
 <h3>Mods do not match</h3>
-<p>When your mods differ from the host's, the host's game refuses the join. The dialog lists the mods that differ in
-two lists: <span class="ui">The host has, you lack:</span> and <span class="ui">You have, the host lacks:</span>, one
-mod per line. Each list shows at most 10 mods, then "and N more". When the host runs another build of the co-op
+<p>When your mods differ from the host's, the host's game refuses the join. A window named
+<span class="ui">MODS DO NOT MATCH</span> lists the mods that differ in two lists:
+<span class="ui">The host has, you lack:</span> and <span class="ui">You have, the host lacks:</span>, one mod per row,
+with the names in red. Each list shows at most 10 mods, then "and N more". When the host runs another build of the co-op
 mod, a line above the lists names both builds: "Co-op mod versions differ. Yours: X. Host's: Y. Install the host's
 version."</p>
 <figure>
-  <img src="img/mods-differ.png" width="1280" height="720" alt="The dialog Co-op: mods do not match, with the list of mods that differ">
+  <img src="img/mods-differ.png" width="1280" height="720" alt="The window MODS DO NOT MATCH with its text in white, then the list You have, the host lacks: with the mod CoopDummyMod in red, and the button OK">
   <figcaption>The guest has one mod the host lacks.</figcaption>
 </figure>
 <p>The host sees a toast with the guest's name: "Bob's mods differ: join refused". The refused guest does not show in
@@ -734,7 +737,7 @@ reconnect.</p>
 <table>
   <tr><th>What you see</th><th>What you do</th></tr>
   <tr>
-    <td><span class="ui">Co-op: mods do not match</span></td>
+    <td><span class="ui">MODS DO NOT MATCH</span></td>
     <td>Install or turn off the listed mods, restart the game, and join again.</td>
   </tr>
   <tr>

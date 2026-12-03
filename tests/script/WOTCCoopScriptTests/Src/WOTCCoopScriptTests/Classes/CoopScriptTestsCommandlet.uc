@@ -273,4 +273,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_WatchClockFreshness')
 	Tests.Add(class'CoopTest_SinceUnsetIsNever')
 	Tests.Add(class'CoopTest_ClockMidnightIsNotNever')
+	Tests.Add(class'CoopTest_SquadViewClearsFeed')
+	Tests.Add(class'CoopTest_WaitBoxLeftOfPlayers')
+	Tests.Add(class'CoopTest_CutsceneActivity')
+	Tests.Add(class'CoopTest_HostTurnsHelp')
+	Tests.Add(class'CoopTest_LoadFraction')
 }

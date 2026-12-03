@@ -54,8 +54,8 @@ function bool Run(string Cmd)
 	else if (Left(Cmd, 10) ~= "pastkills ")
 	{
 		// "@pastkills SPEC N" (strategy): SPEC's soldier gets N kills on its record from before the mission, as the
-		// game's sim combat gives them (XComGameState_Unit.SimGetKill), of units no history holds; the kill score for
-		// promotions (KillCount) stays
+		// game's sim combat gives them (XComGameState_Unit.SimGetKill), of units no history holds, and one earlier
+		// mission to have got them in; the kill score for promotions (KillCount) stays
 		Args = SplitString(Mid(Cmd, 10), " ", true);
 		AddPastKills(Args[0], Args.Length > 1 ? int(Args[1]) : 1);
 	}
@@ -515,6 +515,19 @@ function MakeRoster()
 	`log("roster maxSquad=" $ Size @ Coop.Describe(),, 'CoopExp');
 }
 
+// Gives the campaign one of the Guerrilla Tactics School's squad size unlocks, at no cost.
+function UnlockSquadSize(XComGameState_HeadquartersXCom XComHQ, XComGameState NewGameState, name UnlockName)
+{
+	local X2SoldierUnlockTemplate Unlock;
+
+	Unlock = X2SoldierUnlockTemplate(class'X2StrategyElementTemplateManager'.static.GetStrategyElementTemplateManager().FindStrategyElementTemplate(UnlockName));
+	if (Unlock != none)
+	{
+		XComHQ.AddSoldierUnlockTemplate(NewGameState, Unlock, true);
+	}
+}
+
+// "@squad N": the first N soldiers that can go on a mission make the squad (the unlocks of a squad over 4 included).
 function FillSquad(int Count)
 {
 	local XComGameState NewGameState;
@@ -524,6 +537,15 @@ function FillSquad(int Count)
 
 	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop experiment: fill squad");
 	XComHQ = XComGameState_HeadquartersXCom(NewGameState.ModifyStateObject(class'XComGameState_HeadquartersXCom', `XCOMHQ.ObjectID));
+	// a squad over the usual size needs the Guerrilla Tactics School's squad size unlocks, or Squad Select cuts it back
+	if (Count > class'X2StrategyGameRulesetDataStructures'.default.m_iMaxSoldiersOnMission)
+	{
+		UnlockSquadSize(XComHQ, NewGameState, 'SquadSizeIUnlock');
+	}
+	if (Count > class'X2StrategyGameRulesetDataStructures'.default.m_iMaxSoldiersOnMission + 1)
+	{
+		UnlockSquadSize(XComHQ, NewGameState, 'SquadSizeIIUnlock');
+	}
 	XComHQ.Squad.Length = 0;
 	Soldiers = XComHQ.GetSoldiers();
 	foreach Soldiers(Unit)
@@ -602,8 +624,10 @@ function AddPastKills(string Spec, int Kills)
 	{
 		Unit.SimGetKill(Gone);
 	}
+	Unit.iNumMissions++;
 	`GAMERULES.SubmitGameState(NewGameState);
-	`log("pastkills unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "kills=" $ Unit.GetNumKills(),, 'CoopExp');
+	`log("pastkills unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "kills=" $ Unit.GetNumKills()
+		@ "missions=" $ Unit.GetNumMissions(),, 'CoopExp');
 }
 
 // "@tagowners 0 0 1 2": owner of each squad soldier in order (3-4 player tests).

@@ -37,6 +37,16 @@ static function string Megabytes(int Pieces)
 	return (Tenths / 10) $ "." $ (Tenths % 10);
 }
 
+// How much of the host's campaign has arrived, 0 to 1; -1 while no transfer is counted (Progress).
+static function float Fraction()
+{
+	if (Progress() == "")
+	{
+		return -1.0;
+	}
+	return float(default.ProgressDone) / float(default.ProgressTotal);
+}
+
 // "3.1 of 9.8 MB" while a large history arrives; "" otherwise.
 static function string Progress()
 {
