@@ -273,4 +273,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_WaitBoxLeftOfPlayers')
 	Tests.Add(class'CoopTest_CutsceneActivity')
 	Tests.Add(class'CoopTest_HostTurnsHelp')
+	Tests.Add(class'CoopTest_LoadFraction')
 }
