@@ -585,8 +585,12 @@ def test_shared_hack(play):
               "goes to player 1 with an ability of unit"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
-       match={"B": [r"useability SKULLJACKAbility source=\d+ ", r"useability Domination source=\d+ .*submitted=true",
-                    r"unit \d+ AdvTrooperM1 goes to player 1 with an ability of unit \d+"]},
+       # the last @shot of each copy draws a P2 tag on a flag (any unit of Bob's; the dominated trooper's is by the
+       # CoopFlags line in domination_problems)
+       match={"A": [r"shot: drawn CoopOwnerTag on UIUnitFlagManager: P2"],
+              "B": [r"useability SKULLJACKAbility source=\d+ ", r"useability Domination source=\d+ .*submitted=true",
+                    r"unit \d+ AdvTrooperM1 goes to player 1 with an ability of unit \d+",
+                    r"shot: drawn CoopOwnerTag on UIUnitFlagManager: P2"]},
        also=([] if 0 <= started < returned else [f"B: the token went back at {returned}, the hack started at {started}"])
        + ([] if screens and "UIHackingScreen" not in screens[-1] else [f"A: hacking screen after the hack: {screens[-1:]}"])
        + same_units(result.logs, "AB", "FinalizeSKULLJACK", "1") + same_units(result.logs, "AB", "*", "any")

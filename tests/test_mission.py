@@ -174,6 +174,18 @@ def panel_problems(key: str, text: str) -> list[str]:
     return found
 
 
+def second_window_problems(tag: str, text: str, marker: str) -> list[str]:
+    """A guest in a mission has the game's chat window, and a second one beside it crashes the screen: after `marker`
+    (its leaving the Avenger, where our window is the one it has) the copy creates no chat window and shows none of
+    ours. Its log before the marker may hold both."""
+    at = text.find(marker)
+    if at < 0:
+        return []   # the test's own expectation of the marker reports it
+    return [f"{tag}: after {marker!r}: {line!r}"
+            for line in ("chat window created in the modal movie", "shot: shown CoopChatWindow in the modal movie")
+            if line in text[at:]]
+
+
 def test_mission(play):
     # one full round: host group, guest group, aliens (AI turn on the host), then the host's group again and the
     # guest's. The host ends its first turn only once the guest's mission map is up (its second "CoopLoaded") and the
@@ -229,12 +241,10 @@ def test_mission(play):
               "turn banner: ANN'S TURN (player 0)", "chat Host: Ann is here", f"chat Host: {HOST_CHAT}",
               "chat input opened", f"chatsend typed={CHAT} press=true release=false open=false",
               f"chatsend typed={EARLY_CHAT} press=true release=false open=false"],
-    }, forbid={"A": ["alien=0 lost="],
-               # a second window beside the game's crashes the screen: the guest only ever has the game's
-               "B": ["Accessed None 'PRES'", "chat window created in the modal movie",
-                     "shot: shown CoopChatWindow in the modal movie"]},
+    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
        match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
+       + second_window_problems("B", result.logs.get("B", ""), "guest: leaving the Avenger now")
        + cover_problems("B", result.logs.get("B", ""))
        + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
        + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], []),

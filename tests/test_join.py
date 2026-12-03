@@ -19,9 +19,9 @@ def test_join(play):
     })).check({
         "A": ["partner joined: player slot 1 (wanted 0)", "checking mods before sending the campaign",
               "peer says lists match=true", "mods match: sending the campaign history",
-              "chat Player 2: hello from player 2"],
+              "chat Player 2: hello from player 2", "chat line shown in CoopChatWindow"],
         "B": ["the host gave us player slot 1", "compare received=", "match=true", "entering Avenger as mirror",
-              "chat Host: hello from the host", "in sync"],
+              "chat Host: hello from the host", "in sync", "chat line shown in CoopChatWindow"],
     })
 
 

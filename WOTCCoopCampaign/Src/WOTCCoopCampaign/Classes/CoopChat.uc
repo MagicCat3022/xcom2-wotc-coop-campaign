@@ -228,22 +228,40 @@ static function Submit(UIMultiplayerChatManager Chat, string Text)
 	Say(Text);
 }
 
+// A session ended (the guest stopped, the host closed its server, the main menu opened): lines and an open request
+// that waited for a window belong to it and are dropped, so the next session's window neither shows them nor opens its
+// row by itself.
+static function Reset()
+{
+	default.Waiting.Length = 0;
+	default.bOpenWhenReady = false;
+}
+
 // Test harness (@chatsend): the text goes into the open row's field and Enter reaches the input's raw handler as
-// the engine sends it, so the window's own handler (or CoopChatKeys on the game's window) sends the line. False
-// while no row is open.
+// the engine sends it, so the window's own handler (or CoopChatKeys on the game's window) sends the line. The
+// field's path in the Flash clip is not in the SDK: the first path that reads back is used and logged. False while no
+// row is open.
 static function bool HarnessSend(string Text)
 {
 	local UIMultiplayerChatManager Chat;
-	local string Typed;
+	local string Typed, Field;
 
 	Chat = Find();
 	if (!IsOpen(Chat))
 	{
 		return false;
 	}
-	Chat.Movie.SetVariableString(Chat.MCPath $ ".tfInput.text", Text);
+	Field = "tfInput.text";
+	Chat.Movie.SetVariableString(Chat.MCPath $ "." $ Field, Text);
 	Typed = Chat.AS_GetInputText();
-	`log("chatsend typed=" $ Typed @ RawKey(Chat, 'Enter') @ "open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
+	if (Typed == "")
+	{
+		Field = "tfInput.textField.text";
+		Chat.Movie.SetVariableString(Chat.MCPath $ "." $ Field, Text);
+		Typed = Chat.AS_GetInputText();
+	}
+	`log("chatsend field=" $ (Typed == "" ? "(none read back)" : Field) @ "typed=" $ Typed @ RawKey(Chat, 'Enter')
+		@ "open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
 	return true;
 }
 
