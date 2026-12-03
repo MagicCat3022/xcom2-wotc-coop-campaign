@@ -263,6 +263,15 @@ static function bool Busy(int Slot)
 		&& class'CoopDropWait'.static.Since(default.PhaseAt[i]) <= Bound(default.Phases[i]);
 }
 
+// The partner in Slot announced a story movie, and its bound has not passed.
+static function bool InCutscene(int Slot)
+{
+	local int i;
+
+	i = default.Slots.Find(Slot);
+	return i != INDEX_NONE && default.Phases[i] == PHASE_CUTSCENE && Busy(Slot);
+}
+
 // A partner last heard SinceBeat seconds ago, with Phase announced SincePhase seconds ago, is gone.
 static function bool IsGone(int SinceBeat, int Phase, int SincePhase)
 {

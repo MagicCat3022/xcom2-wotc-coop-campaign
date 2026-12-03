@@ -596,6 +596,7 @@ simulated function ShowSquadView()
 	{
 		SquadBG.Hide();
 		SquadText.Hide();
+		MoveFeed(0);
 		return;
 	}
 	ParseStringIntoArray(S, Parts, "|", false);
@@ -662,18 +663,34 @@ simulated function OnSquadLoadoutClicked(UIButton Button)
 simulated function FitSquadBox()
 {
 	local float Bottom;
-	local int i;
+	local int i, Count;
 
 	Bottom = SquadText.Y + SquadText.Height;
 	for (i = 0; i < SquadButtons.Length; i++)
 	{
 		if (SquadButtonUnits[i] > 0)
 		{
-			SquadButtons[i].SetPosition(54, Bottom + SQUAD_BUTTON_GAP);
-			Bottom += SQUAD_BUTTON_STEP;
+			SquadButtons[i].SetPosition(54, Bottom + Count * SQUAD_BUTTON_STEP + SQUAD_BUTTON_GAP);
+			Count++;
 		}
 	}
-	SquadBG.SetHeight(Bottom - SquadBG.Y + SQUAD_PAD);
+	SquadBG.SetHeight(SquadBoxBottom(int(Bottom), Count) - SquadBG.Y);
+	MoveFeed(int(SquadBG.Y + SquadBG.Height));
+}
+
+// The Avenger feed stays under the squad view's box (SquadBottom, 0 when there is none).
+simulated function MoveFeed(int SquadBottom)
+{
+	if (FeedPanel != none)
+	{
+		FeedPanel.SetY(class'CoopAvengerFeedPanel'.static.TopFor(SquadBottom));
+	}
+}
+
+// The UI y where the squad view's box ends: its text ends at TextBottom, and each of Buttons loadout buttons takes a step.
+static function int SquadBoxBottom(int TextBottom, int Buttons)
+{
+	return TextBottom + Buttons * SQUAD_BUTTON_STEP + SQUAD_PAD;
 }
 
 // "fits" while the squad view's last line, its descenders too, ends above its box's border; else where each ends. For

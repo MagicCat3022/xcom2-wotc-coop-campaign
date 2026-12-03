@@ -1592,15 +1592,18 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 	`log("shot: drawn" @ Part @ "on" @ Screen.Class.Name $ ":" @ Text,, 'CoopContent');
 }
 
-// More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), the open text
+// More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), each co-op progress
+// bar drawn (CoopLoadingProgress: "25%"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
 // (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
 // fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), whether the squad view's text fits its box
 // (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText) and where the toast's box is (CoopToastBox: "UI y 108 to 158,
-// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText).
+// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText) and whether the Avenger feed starts under the squad view's
+// box (CoopFeedClearsSquad: "clear", CoopHUDScreen.MoveFeed).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
+	local UIProgressBar Meter;
 	local UIInputDialogue Input;
 	local UIListItemString Item;
 	local CoopFollowBar Bar;
@@ -1611,6 +1614,13 @@ static function LogDrawnControls()
 		if (Left(string(Header.MCName), 4) == "Coop" && Drawn(Header))
 		{
 			LogText(Header.MCName, Header.Screen, Header.title $ (Header.label != "" ? " / " $ Header.label : ""));
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIProgressBar', Meter)
+	{
+		if (Left(string(Meter.MCName), 4) == "Coop" && Drawn(Meter))
+		{
+			LogText(Meter.MCName, Meter.Screen, int(Meter.Percent * 100.0) $ "%");
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIInputDialogue', Input)
@@ -1640,6 +1650,11 @@ static function LogDrawnControls()
 		if (Drawn(HUD.SquadText))
 		{
 			LogText('CoopSquadBoxFit', HUD, HUD.SquadFitText());
+			if (HUD.FeedPanel != none)
+			{
+				LogText('CoopFeedClearsSquad', HUD, HUD.FeedPanel.Y >= HUD.SquadBG.Y + HUD.SquadBG.Height ? "clear" : "the feed starts at "
+					$ int(HUD.FeedPanel.Y) $ ", under the squad box's end at " $ int(HUD.SquadBG.Y + HUD.SquadBG.Height));
+			}
 		}
 		if (Drawn(HUD.ToastText))
 		{

@@ -293,30 +293,32 @@ def test_clips_mission(play):
 
 
 SHARED_BANNER = "turn banner: SHARED TURN (player 0)"
-QUEUED_TOAST = "toast shown: Waiting for the token: Ann is acting"
+QUEUED_LINE = "status line: Waiting for Ann to finish. Your action goes next."
 GOES_OFF = "kept action re-issued"
-READY = "Shared turn: anyone may act. Ready: Ann."
+READY = "Anyone may act. End Turn when you are done. Ready: Ann."
 SHARED_GIF = Gif("shared-turn", (
     # the banner and the line "anyone may act"
     Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2), fps=3),
-    # Bob confirms a shot while Ann holds the token: his toast and his line say that it waits
-    Cut("shared-queued", ("commit held: player 1 waits for the token", -0.8), (QUEUED_TOAST, 2.5)),
+    # Bob confirms a shot while Ann holds the token: his line says that it waits
+    Cut("shared-queued", ("commit held: player 1 waits for the token", -0.8), (QUEUED_LINE, 2.5), fps=4),
     # Ann's token comes back unused after TokenIdleSeconds
-    Cut("shared-queued", (QUEUED_TOAST, 2.5), (GOES_OFF, -1.0), speed=6),
-    # Bob's shot goes off; the camera moves, so these frames are the GIF's largest
-    Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 3.5), fps=4),
+    Cut("shared-queued", (QUEUED_LINE, 2.5), (GOES_OFF, -1.0), speed=6, fps=5),
+    # Bob's shot goes off; the camera moves, so these frames are the GIF's largest (the cut's length and rate keep the
+    # GIF under MAX_GIF_BYTES: 5.5 MB at 4 shots a second for 4.5 s, run 20261202-200152-test_clips_shared_turn)
+    Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 2.0), fps=3),
     # Ann pressed End Turn
-    Cut("shared-ready", (READY, -0.5), ("Shared turn: you act. Ready: Ann.", 0.6))),
-    # the banner, the toast and the line at the top, the soldiers under them
+    Cut("shared-ready", (READY, -0.5), ("You act. End Turn when you are done. Ready: Ann.", 0.6), fps=4)),
+    # the banner, the line and the player box at the top, the soldiers under them
     crop=(240, 10, 800, 450), width=800)
 SHARED_STILLS = (Still("shared-turn-start", "shared-start", (SHARED_BANNER, 2.7)),
-                 Still("shared-turn-queued", "shared-queued", (QUEUED_TOAST, 1.5)))
+                 Still("shared-turn-queued", "shared-queued", (QUEUED_LINE, 1.5)))
 
 
 def test_clips_shared_turn(play):
     # test_shared_turn's steps (run_shared_turn) with Bob's copy filming three moments, on the player's view. At the
-    # turn's start Bob sees the SHARED TURN banner and the line "anyone may act". While Ann holds the token Bob
-    # confirms a shot: his toast and his line say that it waits, and it goes off once Ann gives the token back. After
-    # Ann presses End Turn, Bob's line says that she is ready. The GIF holds all three; the guide gets two stills.
+    # turn's start Bob sees the SHARED TURN banner and the line "Anyone may act. End Turn when you are done." While
+    # Ann holds the token Bob confirms a shot: his line says that Ann has to finish and that his action goes next, and
+    # it goes off once Ann gives the token back. After Ann presses End Turn, Bob's line says that she is ready. The GIF
+    # holds all three; the guide gets two stills.
     film = Films()
     run_shared_turn(play, film, lambda result: film.save(result, [SHARED_GIF], SHARED_STILLS), **PLAYER_VIEW)

@@ -123,10 +123,12 @@ the button reads <span class="ui">Copy Tailscale address</span>. When the addres
 (WSL, Hyper-V), which friends cannot reach, the dialog does not show it: the <span class="ui">Same network</span>
 line asks for your Wi-Fi or Ethernet address, and <span class="ui">Copy address</span> is off.
 <span class="ui">Mission turns</span> switches the missions you launch between turns for each player and shared turns
-(experimental); the game remembers the choice. <span class="ui">Close</span> closes the dialog; the game keeps
+(experimental); the game remembers the choice, and the line under the button says what the chosen mode means:
+<span class="ui">Each player: the players take their turns one after another</span> or
+<span class="ui">Shared (experimental): everyone acts in one turn</span>. <span class="ui">Close</span> closes the dialog; the game keeps
 hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The Hosting co-op dialog: Waiting for players, the same-network line with 192.168.1.20:7778, the Tailscale and internet lines, and the buttons Copy same-network address, Mission turns: each player, Invite a Steam friend and Close">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The HOSTING CO-OP dialog in a framed panel: Waiting for players, three shaded rows with the same-network address 192.168.1.20:7778, Tailscale and internet, the button Mission turns: each player with the line Each player: the players take their turns one after another, and the buttons Copy same-network address, Invite a Steam friend and Close">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. The <span class="ui">Same network</span> line shows
   the example address 192.168.1.20:7778.</figcaption>
 </figure>
@@ -239,13 +241,14 @@ forward, or Tailscale. For a join over Steam, the line says that the host may ne
 </div>
 
 <h3>Mods do not match</h3>
-<p>When your mods differ from the host's, the host's game refuses the join. The dialog lists the mods that differ in
-two lists: <span class="ui">The host has, you lack:</span> and <span class="ui">You have, the host lacks:</span>, one
-mod per line. Each list shows at most 10 mods, then "and N more". When the host runs another build of the co-op
+<p>When your mods differ from the host's, the host's game refuses the join. A window named
+<span class="ui">MODS DO NOT MATCH</span> lists the mods that differ in two lists:
+<span class="ui">The host has, you lack:</span> and <span class="ui">You have, the host lacks:</span>, one mod per row,
+with the names in red. Each list shows at most 10 mods, then "and N more". When the host runs another build of the co-op
 mod, a line above the lists names both builds: "Co-op mod versions differ. Yours: X. Host's: Y. Install the host's
 version."</p>
 <figure>
-  <img src="img/mods-differ.png" width="1280" height="720" alt="The dialog Co-op: mods do not match, with the list of mods that differ">
+  <img src="img/mods-differ.png" width="1280" height="720" alt="The window MODS DO NOT MATCH with its text in white, then the list You have, the host lacks: with the mod CoopDummyMod in red, and the button OK">
   <figcaption>The guest has one mod the host lacks.</figcaption>
 </figure>
 <p>The host sees a toast with the guest's name: "Bob's mods differ: join refused". The refused guest does not show in
@@ -583,24 +586,26 @@ host switches them on with <span class="ui">Mission turns</span> in the hosting 
 each guest's loading screen names the mode. The banner reads <span class="ui">SHARED TURN</span> on every screen,
 and the line under it names who acts and who is ready.</p>
 <figure>
-  <img src="img/shared-turn-start.png" width="1280" height="720" alt="The guest's mission at the start of a shared turn: the SHARED TURN banner and, under it, the line Shared turn: anyone may act.">
+  <img src="img/shared-turn-start.png" width="1280" height="720" alt="The guest's mission at the start of a shared turn: the SHARED TURN banner and, under it, the line Anyone may act. End Turn when you are done.">
   <figcaption>The guest's screen at the start of a shared turn.</figcaption>
 </figure>
-<p>You confirm an action with one of your own soldiers. While another player acts, your action waits. A toast names who
-acts, for example <span class="ui">Waiting for the token: Ann is acting</span>, and the line says
-<span class="ui">Your confirmed action goes out with the token.</span> The token is the right to act: one player holds
-it at a time, and it comes back after one action. Your action goes off once the other player's action is over and every
-game has shown it.</p>
+<p>You confirm an action with one of your own soldiers. While another player acts, your action waits, and the line
+says so, for example <span class="ui">Waiting for Ann to finish. Your action goes next.</span> Only one player acts at a
+time, and the turn passes on after one action. Your action goes off once the other player's action is over and every game
+has shown
+it. With three or four players, the line says <span class="ui">Your action goes after the other waiting players.</span>
+when others wait before you.</p>
 <figure>
-  <img src="img/shared-turn-queued.png" width="1280" height="720" alt="The guest's mission while the host acts: the toast Waiting for the token: Ann is acting, the box Ann is planning a move with Rk. Zahara Dioppe, and the line Shared turn: Ann acts. Your action is next. Your confirmed action goes out with the token.">
+  <img src="img/shared-turn-queued.png" width="1280" height="720" alt="The guest's mission while the host acts: the box Ann is planning a move with one of her soldiers, and the line Waiting for Ann to finish. Your action goes next.">
   <figcaption>The guest confirmed a shot while the host acts. The shot waits.</figcaption>
 </figure>
-<p>When the other player's action changed the mission, the game drops your action, and a toast says
+<p>When something else changed the mission after you confirmed (the actions waiting before yours do not count), the
+game drops your action, and a toast says
 <span class="ui">The mission changed: confirm your action again</span>. A waiting action cannot be cancelled.</p>
 <div class="do">
-<p><b>What you do:</b> confirm an action. When you are done, press <span class="ui">End Turn</span>: the line then
-lists you after <span class="ui">Ready:</span>. The aliens move when every player is ready. A player who holds the
-token and starts no action gives it back after 15 seconds, and the others wait until then.</p>
+<p><b>What you do:</b> confirm an action. When you are done, press <span class="ui">End Turn</span>, as the line says:
+the line then lists you after <span class="ui">Ready:</span>. The aliens move when every player is ready. A player whose
+turn it is and who starts no action gives it up after 15 seconds, and the others wait until then.</p>
 </div>
 <p class="note">With two players, a friend watches an action while it plays, and the next action can follow within
 about a second. With three or four players, expect a few seconds between actions, about 5 seconds after a move.</p>
@@ -733,7 +738,7 @@ reconnect.</p>
 <table>
   <tr><th>What you see</th><th>What you do</th></tr>
   <tr>
-    <td><span class="ui">Co-op: mods do not match</span></td>
+    <td><span class="ui">MODS DO NOT MATCH</span></td>
     <td>Install or turn off the listed mods, restart the game, and join again.</td>
   </tr>
   <tr>

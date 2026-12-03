@@ -18,6 +18,7 @@ from tests.test_follow import CUSTOMIZE, LONG_NAME, SHORT_NAME, SOLDIER, lockste
 from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
 from tests.test_mission import GUEST_WINDOW_SHOWN, HOST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, SQUAD
 from tests.test_strategy import BATON_RULES, GUEST, HOST
+from tests.test_tactical import SQUAD6
 
 pytestmark = pytest.mark.guide
 
@@ -168,13 +169,15 @@ def test_guide_hosting(play):
            "1|@localaddress 192.168.1.20", "1|@clickui CoopHostButton", "2|@hostcopied",
            shot("A", "host-copied", 0.5, shows=(copy_button + "Copied",)),
            shot("A", "host-dialog", 3, shows=(
-               drawn("CoopHostTitle", host_screen, "Hosting co-op"),
+               drawn("CoopHostTitle", host_screen,
+                     r"HOSTING CO-OP / Friends click JOIN CO-OP on the main menu and enter one of these addresses\."),
                drawn("CoopHostJoined", host_screen, "Waiting for players"),
-               # LogDrawn joins the paragraphs without a break: the address ends its line, with no ", or your Wi-Fi"
-               drawn("CoopHostLines", host_screen, r"Friends click JOIN CO-OP on the main menu .*Same network: "
-                     r"192\.168\.1\.20:7778Tailscale: .*Internet: "),
+               # the address ends its row, with no ", or your Wi-Fi"
+               drawn(r"CoopHostRow\d", host_screen, r"(?m)Same network: 192\.168\.1\.20:7778\s*$"),
+               drawn(r"CoopHostRow\d", host_screen, "Tailscale: "), drawn(r"CoopHostRow\d", host_screen, "Internet: "),
                copy_button + "Copy same-network address",
                drawn("CoopHostTurns", host_screen, "Mission turns: each player"),
+               drawn("CoopHostTurnsHelp", host_screen, "Each player: "),
                drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
                drawn("CoopHostClose", host_screen, "Close"))),
            "1|@closescreen CoopHostScreen",
@@ -202,7 +205,7 @@ def test_guide_hosting(play):
               "1|@dialogcancel", "1|@joinretryseconds 30", f"3|@inputaccept {NO_ANSWER}",
               shot("B", "join-noanswer", 24, shows=(
                   LOADING + "JOINING A CO-OP CAMPAIGN",
-                  drawn("CoopLoadingSteps", "CoopLoadingScreen", rf"\W*Connecting to {re.escape(NO_ANSWER)}"),
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", rf"\W*Connecting to {re.escape(NO_ANSWER)}"),
                   drawn("CoopLoadingNoAnswer", "CoopLoadingScreen",
                         r"No answer yet\. Check the address, the port forward, or Tailscale\."),
                   STOP + "Cancel")),
@@ -211,11 +214,12 @@ def test_guide_hosting(play):
               "1|@dialogcancel", "1|@joinretryseconds 300"] + OPEN_ADDRESS_BOX
         + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitrefused",
            shot("B", "mods-differ", 2, shows=(
-               DIALOG + "Co-op: mods do not match",
-               drawn("DialogText", "UIDialogueBox",
-                     r"Install or turn off the listed mods, then restart the game and join again\. CoopSync "
-                     rf"\(tools/coopsync in the mod's repository\).*You have, the host lacks:.*{EXTRA_MOD}"))),
-           "1|@dialogcancel", "1|@netinfo"],
+               drawn("CoopModsTitle", "CoopModsScreen", "MODS DO NOT MATCH / Your game and the host's game need the same mods"),
+               drawn("CoopModsBody", "CoopModsScreen", r"Install or turn off the listed mods, then restart the game and join again\."),
+               drawn("CoopModsYouHaveLabel", "CoopModsScreen", "You have, the host lacks:"),
+               drawn(r"CoopModsYouHave\d", "CoopModsScreen", EXTRA_MOD),
+               drawn("CoopModsOk", "CoopModsScreen", "OK")), hides=(r"shot: drawn \w+ on UIDialogueBox",)),
+           "1|@closescreen CoopModsScreen", "1|@netinfo"],
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900, **PLAYER_VIEW))
     result.check({
         "A": ["host dialog: address 192.168.1.20 (network) port 7778", "host dialog: Steam button Switch",
@@ -311,7 +315,8 @@ def test_guide_campaign(play):
     guest = ([NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's campaign",
               shot("B", "join-receiving", 1, shows=(
                   LOADING + "JOINING A CO-OP CAMPAIGN",
-                  drawn("CoopLoadingSteps", "CoopLoadingScreen", r"DONE  Connecting to .+ / >  Receiving the campaign \(."),
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"DONE  Connecting to .+"),
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r">  Receiving the campaign \(."),
                   STOP + "Cancel")),
               "1|@waitstrategy", "7|@open research", "3|@waittoast kept control",
               shot("B", "baton-kept", 0.5, shows=(TOAST + ".*kept control",)),
@@ -408,9 +413,13 @@ def test_guide_cutscene(play):
         "1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission", "1|@waitloaded 3", "2|@dismiss",
         "1|@sendfp", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
-        "1|@waittactical", "1|@waitline is watching a cutscene",
+        "1|@waittactical", "1|@waitline is watching a cutscene", "1|@clickui CoopDebriefClose",
         shot("B", "cutscene-wait", 3, shows=(drawn("Coop(?:WaitText|LoadingNoAnswer)", "Coop(?:HUD|Loading)Screen",
-                                                   r"Ann is watching a cutscene\."),)),
+                                                   r"Ann is watching a cutscene\."),
+                                             # the player list names the movie too, not the loot screen under it
+                                             ROWS + ".*Watching a cutscene"),
+             # the guest's summary of the mission is closed
+             hides=(ROWS + ".*Looking at the inventory", drawn("CoopDebriefTitle", "CoopDebriefScreen", ""))),
         "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=1500, cutscenes=True, **PLAYER_VIEW))
     result.check(also=shot.save(result) + shot.problems(result))
@@ -474,13 +483,14 @@ def test_guide_avenger_hud(play):
 
 def test_guide_squad_lend(play):
     # A guest changes its own soldier's loadout in the squad the host picks (test_squad_lend's steps); Ann hosts, Bob
-    # joins. The guest's squad panel lists the squad, with a loadout button for each of its two soldiers. A click on
-    # the first opens that soldier's loadout, and the host's Squad Select waits under the lend dialog with Take control
+    # joins. The squad has six soldiers, three each (Squad Size II): the guest's squad panel lists the squad, with a
+    # loadout button for each of the guest's three, and the Avenger feed's Follow button stays under its box
+    # (CoopAvengerFeedPanel.TopFor). A click on the first button opens that soldier's loadout, and the host's Squad Select waits under the lend dialog with Take control
     # back. The guest equips another utility item and closes the loadout: control goes back to the host.
     shot = Shots()
     loadout_button = drawn(r"CoopSquadLoadout\d", "CoopHUDScreen", "")
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD
+            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6
             + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
             + ["1|@sendfp", "1|@waitnobaton",
                shot("A", "squad-lend", 2, shows=(r"shot: shown UIProgressDialogue in the \w+ movie",)),
@@ -489,9 +499,10 @@ def test_guide_squad_lend(play):
         "1|@waitfp 600",
         shot("B", "squad-view", 2, shows=(
             drawn("CoopSquadText", "CoopHUDScreen", r"\S"), drawn("CoopSquadBoxFit", "CoopHUDScreen", "fits"),
+            drawn("CoopFeedClearsSquad", "CoopHUDScreen", "clear"), FOLLOW + ".+",
             loadout_button + "Change .+'s loadout"),
-            hides=(drawn(r"CoopSquadLoadout[12]", "CoopHUDScreen", ""),)),
-        "1|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+            hides=(drawn(r"CoopSquadLoadout[123]", "CoopHUDScreen", ""),)),
+        "1|@clickui CoopSquadLoadout4", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
         "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     result.check({"A": ["squad select: dialog up: Bob is changing", "squad select: control back from player 1"]},

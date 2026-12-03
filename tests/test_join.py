@@ -98,8 +98,9 @@ def test_joinrefused_dialog(play):
     print(f"screenshots: {result.shots}")
     result.check({"B": ["the host refused the join: mods differ:"]},
                  forbid={"B": ["shot: shown CoopLoadingScreen", "The host has, you lack:"]},
-                 match={"B": [r"shot: drawn DialogTitle on UIDialogueBox: Co-op: mods do not match",
-                              rf"shot: drawn DialogText on UIDialogueBox: .*You have, the host lacks:.*{EXTRA_MOD}",
+                 match={"B": [r"shot: drawn CoopModsTitle on CoopModsScreen: MODS DO NOT MATCH",
+                              r"shot: drawn CoopModsYouHaveLabel on CoopModsScreen: You have, the host lacks:",
+                              rf"shot: drawn CoopModsYouHave0 on CoopModsScreen: {EXTRA_MOD}",
                               r"mission loading: begin \(connecting to 127\.0\.0\.1:\d+\)"]})
 
 
@@ -140,7 +141,7 @@ def test_join_noanswer(play):
           r"shot: drawn DialogText on UIDialogueBox: That is not an IP address\. Example: 192\.168\.1\.20:7778"], []),
         ([r"shot: drawn InputTitle on UIInputDialogue: Host address \(IP or IP:port\)",
           r"shot: drawn inputText on UIInputDialogue: host\.example\.com"], []),
-        ([rf"shot: drawn CoopLoadingSteps on CoopLoadingScreen: \W*Connecting to {re.escape(NO_ANSWER)}",
+        ([rf"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: \W*Connecting to {re.escape(NO_ANSWER)}",
           r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: "
           r"No answer yet\. Check the address, the port forward, or Tailscale\.",
           r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"], []),

@@ -42,7 +42,7 @@ Run it again to update. [Installer options](#installer-options) has the rest.
 **Every player needs the same mods.** The host's game checks each friend's mod list when they
 join, and tells both of you which mods differ:
 
-<img src="docs/media/mods-differ.png" width="516" alt="The dialog Co-op: mods do not match, telling the player to install or turn off the listed mods, and listing the mod the host lacks">
+<img src="docs/media/mods-differ.png" width="620" alt="The window MODS DO NOT MATCH, telling the player to install or turn off the listed mods, and listing the mod the host lacks in red">
 
 ## Start a co-op campaign
 
@@ -129,14 +129,14 @@ launching a mission. The button switches between turns for each player and share
 game remembers the choice. Friends change nothing: their loading screen names the mode. A mission
 keeps the mode it was launched with, also when a save of it is loaded.
 
-The banner reads **SHARED TURN**, and a line names who acts and who is ready. Confirm an action
-with one of your own soldiers. If a friend is acting, your action waits: a message names who acts,
-and the line says that your action goes out with the token. It goes off when they finish, unless
-their action changed the mission: then the game drops your action and asks you to confirm it
-again. A waiting action cannot be cancelled. Press **End Turn** when you are done; the aliens move
-when every player has pressed it.
+The banner reads **SHARED TURN**, and a line under it says who acts and who is ready. Confirm an
+action with one of your own soldiers. If a friend is acting, your action waits: the line reads
+"Waiting for Ann to finish. Your action goes next." It goes off when they finish, unless their
+action changed the mission: then the game drops your action and asks you to confirm it again. A
+waiting action cannot be cancelled. Press **End Turn** when you are done, as the line says; the
+aliens move when every player has pressed it.
 
-<img src="docs/media/shared-turn.gif" width="800" alt="Bob's mission in a shared turn: the SHARED TURN banner over the line Shared turn: anyone may act. Bob confirms a shot while Ann acts: his toast says Waiting for the token: Ann is acting, and his line reads Shared turn: Ann acts. Your action is next. Your confirmed action goes out with the token. Once Ann is done, the shot goes off and the line reads Shared turn: you act. Later the line reads Shared turn: anyone may act. Ready: Ann.">
+<img src="docs/media/shared-turn.gif" width="800" alt="Bob's mission in a shared turn: the SHARED TURN banner over the line Anyone may act. End Turn when you are done. Bob confirms a shot while Ann acts, and his line reads Waiting for Ann to finish. Your action goes next. Once Ann is done, the shot goes off and the line reads You act. End Turn when you are done. Ready: Ann.">
 
 Known limits:
 
@@ -145,6 +145,9 @@ Known limits:
   move.
 - A player who has the turn and does nothing gives it back after 15 seconds; the others wait until
   then.
+- A waiting action is dropped, and you confirm it again, when an earlier action changed its soldier, its
+  target or its path. Destroyed cover does not count, nor does a large unit standing on the path or a
+  unit that walks into a grenade's area.
 - The Templar's Ghost, a hacked robot and an alien under mind control belong to the player whose
   soldier made them. Units that join without an owner, such as the VIP, are the host's.
 - When the Chosen arrive in the middle of a turn, the turn starts again, and every player presses

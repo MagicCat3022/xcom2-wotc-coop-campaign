@@ -31,7 +31,7 @@
 //---------------------------------------------------------------------------------------
 class CoopJoin extends Object config(CoopCampaign);
 
-const MAX_LISTED_MODS = 10;    // per list of the refusal dialog; more show as "and N more"
+const MAX_LISTED_MODS = 10;    // per list of the refusal screen (CoopModsScreen); more show as "and N more"
 
 var config bool bGateJoinOnMods;
 var config bool bInited;            // config only so the default may be written
@@ -526,42 +526,27 @@ static function OnModsResult(bool bMatch, string Diff, int Nonce)
 
 static function ShowRefusal(string Diff)
 {
-	local TDialogueBoxData Dialog;
 	local XComPresentationLayerBase Pres;
+	local CoopModsScreen Screen;
 
 	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
 	if (Pres == none)
 	{
 		return;
 	}
-	Dialog.eType = eDialog_Warning;
-	Dialog.strTitle = "Co-op: mods do not match";
-	Dialog.strText = "Install or turn off the listed mods, then restart the game and join again. CoopSync "
-		$ "(tools/coopsync in the mod's repository) has the host's list now and can set your mods to it: close the game "
-		$ "and run it.\n\n" $ DiffLists(Diff);
-	Dialog.strAccept = class'UIUtilities_Text'.default.m_strGenericOK;
-	Pres.UIRaiseDialog(Dialog);
+	Screen = Pres.Spawn(class'CoopModsScreen', Pres);
+	Screen.Diff = Diff;
+	Pres.ScreenStack.Push(Screen);
 }
 
-// The guest's comparison (CoopModCheck.Compare: " -ModA +ModB", "-" the host has it, "+" only the guest has it) as
-// text: a line for a different build of this mod, then two lists, one name per line.
-static function string DiffLists(string Diff)
+// The line for a different build of this mod ("" when the builds are the same or unknown).
+static function string VersionLine(string HostBuild, string YourBuild)
 {
-	local array<string> HostHas, YouHave, Parts;
-	local string HostBuild, YourBuild, Out;
-
-	SplitDiff(Diff, HostHas, YouHave);
-	HostBuild = TakeBuild(HostHas);
-	YourBuild = TakeBuild(YouHave);
-	if (HostBuild != "" || YourBuild != "")
+	if (HostBuild == "" && YourBuild == "")
 	{
-		Parts.AddItem("Co-op mod versions differ. Yours:" @ YourBuild $ ". Host's:" @ HostBuild
-			$ ". Install the host's version.");
+		return "";
 	}
-	Parts.AddItem(ListText("The host has, you lack:", HostHas));
-	Parts.AddItem(ListText("You have, the host lacks:", YouHave));
-	JoinArray(Parts, Out, "\n\n", true);
-	return Out;
+	return "Co-op mod versions differ. Yours:" @ YourBuild $ ". Host's:" @ HostBuild $ ". Install the host's version.";
 }
 
 // The guest's comparison (CoopModCheck.Compare) as two lists of names: the host's mods the guest lacks ("-") and the
@@ -617,24 +602,19 @@ static function string TakeBuild(out array<string> Names)
 	return "";
 }
 
-// Heading, then the names one per line: at most MAX_LISTED_MODS, then "and N more". "" for no names.
-static function string ListText(string Heading, array<string> Names)
+// The rows of one list of the refusal screen: at most MAX_LISTED_MODS names, then "and N more".
+static function array<string> Listed(array<string> Names)
 {
-	local string Out;
+	local array<string> Rows;
 	local int i;
 
-	if (Names.Length == 0)
-	{
-		return "";
-	}
-	Out = Heading;
 	for (i = 0; i < Min(Names.Length, MAX_LISTED_MODS); i++)
 	{
-		Out $= "\n" $ Names[i];
+		Rows.AddItem(Names[i]);
 	}
 	if (Names.Length > MAX_LISTED_MODS)
 	{
-		Out $= "\nand" @ (Names.Length - MAX_LISTED_MODS) @ "more";
+		Rows.AddItem("and" @ (Names.Length - MAX_LISTED_MODS) @ "more");
 	}
-	return Out;
+	return Rows;
 }

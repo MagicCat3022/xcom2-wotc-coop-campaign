@@ -10,6 +10,8 @@ class CoopWaitPanel extends UIPanel;
 
 const STATUS_Y = 330;         // off a mission
 const MAX_WIDTH = 900;
+const OFF_MISSION_WIDTH = 560; // off a mission the CO-OP PLAYERS panel starts 292 UI px right of the centre (x 1252 at
+                               // 16:9); a box this wide ends 12 px short of it
 const MIN_WIDTH = 420;        // room for both buttons
 const CHAR_PX = 8;            // UI px per character of the font (size 20), rounded up
 const TEXT_PAD = 48;
@@ -42,6 +44,19 @@ simulated function CoopWaitPanel InitWait()
 	return self;
 }
 
+// The box's width for a text whose longest line has Chars characters; Y is the box's top. Off a mission (STATUS_Y) the box
+// stays left of the player panel, and its lines wrap.
+static function int WidthFor(int Chars, int Y)
+{
+	return Min(Clamp(Chars * CHAR_PX + TEXT_PAD, MIN_WIDTH, MAX_WIDTH), Y == STATUS_Y ? OFF_MISSION_WIDTH : MAX_WIDTH);
+}
+
+// The lines a text of Chars characters takes in a box Width wide.
+static function int LinesFor(int Chars, int Width)
+{
+	return 1 + (Chars * CHAR_PX - 1) / (Width - TEXT_PAD);
+}
+
 // S: the lines to show, joined with "<br/>" ("" hides the box); Y: the UI y of the box's top.
 simulated function ShowLines(string S, int Y)
 {
@@ -67,12 +82,11 @@ simulated function ShowLines(string S, int Y)
 	ParseStringIntoArray(S, Lines, "<br/>", true);
 	foreach Lines(Line)
 	{
-		Width = Max(Width, Len(Line) * CHAR_PX + TEXT_PAD);
+		Width = Max(Width, WidthFor(Len(Line), Y));
 	}
-	Width = Clamp(Width, MIN_WIDTH, MAX_WIDTH);
 	foreach Lines(Line)
 	{
-		Count += 1 + (Len(Line) * CHAR_PX - 1) / (Width - TEXT_PAD);
+		Count += LinesFor(Len(Line), Width);
 	}
 	Buttons = (bTakeOver ? 1 : 0) + (bStart ? 1 : 0);
 	Text.SetWidth(Width);

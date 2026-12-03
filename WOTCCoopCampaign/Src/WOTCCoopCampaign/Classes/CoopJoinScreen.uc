@@ -1,7 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopJoinScreen.uc
-//  PURPOSE: "JOIN CO-OP" on the main menu when this player joined hosts before: the recent hosts (CoopGuestMemory),
-//           newest first, each a row of one width that joins it, then "Enter an address" (the address dialog) and
+//  PURPOSE: "JOIN CO-OP" on the main menu when this player joined hosts before, in the game's framed panel
+//           (CoopPanelStyle): the recent hosts (CoopGuestMemory), newest first, each a row of one width that joins it
+//           (every other row shaded), then "Enter an address" (the address dialog) and
 //           "Cancel" at the right.
 //---------------------------------------------------------------------------------------
 class CoopJoinScreen extends UIScreen dependson(CoopGuestMemory);
@@ -19,7 +20,6 @@ var array<UIButton> HostButtons;
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
 	local UIPanel Fill;
-	local UIX2PanelHeader Header;
 	local UIButton Button;
 	local string Logged;
 	local int i, RowY;
@@ -32,16 +32,17 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
 	Fill.SetColor("000000");
 	Fill.SetAlpha(70);
-	Spawn(class'UIBGBox', self).InitBG('CoopJoinBox', BOX_X, BOX_Y, BOX_W, 190 + ROW_H * Shown.Length, eUIState_Normal);
-
-	Header = Spawn(class'UIX2PanelHeader', self);
-	Header.InitPanelHeader('CoopJoinTitle', "JOIN CO-OP", "Click a host you joined before, or enter an address.");
-	Header.SetHeaderWidth(BOX_W - 2 * ROW_X);
-	Header.SetPosition(BOX_X + ROW_X, BOX_Y + 20);
+	class'CoopPanelStyle'.static.Frame(self, 'CoopJoinBox', BOX_X, BOX_Y, BOX_W, 190 + ROW_H * Shown.Length);
+	class'CoopPanelStyle'.static.Header(self, 'CoopJoinTitle', "JOIN CO-OP", "Click a host you joined before, or enter an address.",
+		BOX_X + ROW_X, BOX_Y + 20, BOX_W - 2 * ROW_X);
 
 	RowY = BOX_Y + 110;
 	for (i = 0; i < Shown.Length; i++)
 	{
+		if (i % 2 == 0)
+		{
+			class'CoopPanelStyle'.static.ShadeRow(self, name("CoopRecentShade" $ i), BOX_X + ROW_X, RowY - 4, BOX_W - 2 * ROW_X, ROW_H);
+		}
 		Button = Spawn(class'UIButton', self);
 		Button.SetResizeToText(false);
 		Button.InitButton(name("CoopRecentHost" $ i), HostLabel(Shown[i]), OnHostClicked);
