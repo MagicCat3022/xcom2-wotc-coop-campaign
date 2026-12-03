@@ -50,7 +50,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.SetColor("000000");
 	Fill.SetAlpha(70);
 	class'CoopPanelStyle'.static.Frame(self, 'CoopHostBox', BoxX, BoxY, BOX_W, BOX_H);
-	Header = class'CoopPanelStyle'.static.Header(self, 'CoopHostTitle', "HOSTING CO-OP", "", BoxX + PAD, BoxY + 20, BOX_W - 2 * PAD);
+	Header = class'CoopPanelStyle'.static.Header(self, 'CoopHostTitle', "HOSTING CO-OP", HeaderLabel(UsesSteam()), BoxX + PAD, BoxY + 20, BOX_W - 2 * PAD);
 
 	Joined = Spawn(class'UIText', self).InitText('CoopHostJoined');
 	Joined.SetPosition(BoxX + PAD, BoxY + 110);
@@ -105,7 +105,7 @@ simulated function Refresh()
 	local bool bSteam;
 	local string Text;
 
-	bSteam = class'CoopLink'.default.bHostSteam && (class'CoopMenu'.static.IsHosting() || class'CoopSteamJoin'.default.bStarting);
+	bSteam = UsesSteam();
 	if (ShownState == '' || bSteam != bShownSteam)
 	{
 		bShownSteam = bSteam;
@@ -163,6 +163,18 @@ static function string WhyOff(name Button)
 	return "";
 }
 
+// The dialog shows the Steam invite's lines, not the addresses.
+static function bool UsesSteam()
+{
+	return class'CoopLink'.default.bHostSteam && (class'CoopMenu'.static.IsHosting() || class'CoopSteamJoin'.default.bStarting);
+}
+
+static function string HeaderLabel(bool bSteam)
+{
+	return bSteam ? "Your friend accepts your Steam invite and joins this campaign."
+		: "Friends click JOIN CO-OP on the main menu and enter one of these addresses.";
+}
+
 simulated function ShowLines()
 {
 	local string Here, Kind, Port, OnNetwork, OnTailscale, CopyOff;
@@ -172,7 +184,7 @@ simulated function ShowLines()
 	{
 		FirstButton.SetText("Host by address");
 		Address = "";
-		Header.SetText("HOSTING CO-OP", "Your friend accepts your Steam invite and joins this campaign.");
+		class'CoopPanelStyle'.static.SetHeaderText(Header, "HOSTING CO-OP", HeaderLabel(true));
 		Lines.SetHTMLText(Para("A Steam invite takes one friend. For 3 or 4 players, click Host by address before anyone joins."));
 		`log("host dialog: Steam",, 'CoopMenu');
 		return;
@@ -209,7 +221,7 @@ simulated function ShowLines()
 	}
 	FirstButton.SetText(CopyLabel);
 	FirstButton.SetDisabled(Address == "", CopyOff);
-	Header.SetText("HOSTING CO-OP", "Friends click JOIN CO-OP on the main menu and enter one of these addresses.");
+	class'CoopPanelStyle'.static.SetHeaderText(Header, "HOSTING CO-OP", HeaderLabel(false));
 	AddressRows[0].SetHTMLText(Row("Same network:", OnNetwork));
 	AddressRows[1].SetHTMLText(Row("Tailscale:", OnTailscale));
 	AddressRows[2].SetHTMLText(Row("Internet:", "your public IP, port " $ Port $ ", with UDP port " $ Port $ " forwarded to this PC"));

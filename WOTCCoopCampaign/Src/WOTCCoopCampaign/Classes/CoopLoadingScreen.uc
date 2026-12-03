@@ -55,7 +55,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.ProcessMouseEvents(OnFillMouse);    // takes the clicks (the menu under it is not for now); does not hide
 
 	BG = class'CoopPanelStyle'.static.Frame(self, 'CoopLoadingBox', BOX_X, BOX_Y, BOX_W, BOX_H);
-	Title = class'CoopPanelStyle'.static.Header(self, 'CoopLoadingTitle', "", "", BOX_X + 40, BOX_Y + 20, BOX_W - 80);
+	Title = class'CoopPanelStyle'.static.Header(self, 'CoopLoadingTitle', class'CoopMissionLoading'.static.Title(), "", BOX_X + 40, BOX_Y + 20, BOX_W - 80);
 	Mission = AddText('CoopLoadingMission', 100);
 	for (i = 0; i < 3; i++)
 	{
@@ -133,7 +133,7 @@ simulated function Refresh()
 			@ "cinematic=" $ (Movie.Stack != none && Movie.Stack.bCinematicMode) @ "alpha=" $ Alpha @ "map=" $ WorldInfo.GetMapName(),, 'CoopLoading');
 	}
 	// each refresh: the host's launch or return (CoopMissionLoading.Begin) can follow a join or the host leaving
-	Title.SetText(class'CoopMissionLoading'.static.Title());
+	class'CoopPanelStyle'.static.SetHeaderText(Title, class'CoopMissionLoading'.static.Title(), "");
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
 	Hint.SetHTMLText(Centered(class'CoopMissionLoading'.static.Hint(), 18, "828282", false));
 	// the warning when there is one, else the host's movie or load (CoopHeartbeat): the guest can be connected while

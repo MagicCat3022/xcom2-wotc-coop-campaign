@@ -35,6 +35,16 @@ static function UIX2PanelHeader Header(UIPanel Owner, name HeaderName, string Ti
 	return Head;
 }
 
+// Changes the header's text once its clip exists. The clip drops a text sent before that, and the header's own copy of
+// it then hides the miss ("undefined" shows in its place): a caller that runs every refresh sends it again on the next.
+static function SetHeaderText(UIX2PanelHeader Head, string Title, string Label)
+{
+	if (Head.bIsInited)
+	{
+		Head.SetText(Title, Label);
+	}
+}
+
 // A shaded band, the background of every other row of a list.
 static function UIPanel ShadeRow(UIPanel Owner, name RowName, float X, float Y, float W, float H)
 {
