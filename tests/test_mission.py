@@ -222,10 +222,10 @@ def test_mission(play):
        + cover_problems("B", result.logs.get("B", ""))
        + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
        + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], []),
-                                                       ([r"shot: drawn CoopTurnBannerText on \w+: BOB'S TURN"]
+                                                       ([r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: BOB'S TURN / You watch / \d+"]
                                                         + WATCH_HUD, NO_SOLDIER)])
        + shot_problems("B", result.logs.get("B", ""), [
-           ([r"shot: drawn CoopTurnBannerText on \w+: ANN'S TURN"] + WATCH_HUD, NO_SOLDIER),
+           ([r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: ANN'S TURN / You watch / \d+"] + WATCH_HUD, NO_SOLDIER),
            ([OWN_SOLDIER], []),
            ([re.escape(PING_LABEL), re.escape(PING_MARKER), re.escape(PING_ON_SCREEN)], [PING_ARROW]),
            ([re.escape(PING_ARROW), re.escape(PING_OFF_SCREEN)], [PING_MARKER, PING_ON_SCREEN]),

@@ -1,0 +1,38 @@
+// The turn counter's line under the label says who watches: in this player's turn the connected others by name ("Bob
+// watches", "Bob, Cy watch", three or more counted), in another player's turn "You watch", in a running shared turn
+// "to finish".
+// Break: LineText names this player among the watchers, or uses the singular for two, or names all the watchers.
+class CoopTest_TurnCounterLines extends CoopScriptTest;
+
+function Run()
+{
+	local int Slot;
+
+	class'CoopLink'.default.GuestHost = "";
+	class'CoopRole'.default.LocalSlotOverride = 0;
+	class'CoopRoster'.default.PlayerNames.Length = 0;
+	class'CoopRoster'.default.PlayerNames.Length = class'CoopRoster'.const.MAX_PLAYERS;
+	class'CoopRoster'.default.PlayerNames[0] = "Ann";
+	class'CoopRoster'.default.PlayerNames[1] = "Bob";
+	class'CoopRoster'.default.PlayerNames[2] = "Cy";
+	class'CoopRoster'.default.PlayerNames[3] = "Di";
+	class'CoopRoster'.default.PlayerStates.Length = 0;
+	class'CoopRoster'.default.PlayerStates.Length = class'CoopRoster'.const.MAX_PLAYERS;
+	ExpectStr("the line with nobody else connected", class'CoopTurnCounter'.static.LineText(0, false), " ");
+	class'CoopRoster'.default.PlayerStates[1] = class'CoopRoster'.const.PS_CONNECTED;
+	ExpectStr("the line with one watcher", class'CoopTurnCounter'.static.LineText(0, false), "Bob watches");
+	class'CoopRoster'.default.PlayerStates[2] = class'CoopRoster'.const.PS_CONNECTED;
+	ExpectStr("the line with two watchers", class'CoopTurnCounter'.static.LineText(0, false), "Bob, Cy watch");
+	class'CoopRoster'.default.PlayerStates[3] = class'CoopRoster'.const.PS_CONNECTED;
+	ExpectStr("the line with three watchers", class'CoopTurnCounter'.static.LineText(0, false), "3 players watch");
+	ExpectStr("the line in another player's turn", class'CoopTurnCounter'.static.LineText(2, false), "You watch");
+	class'CoopSharedTurn'.default.bTurnActive = true;
+	ExpectStr("the line in a running shared turn", class'CoopTurnCounter'.static.LineText(0, true), "to finish");
+	class'CoopSharedTurn'.default.bTurnActive = false;
+	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
+	{
+		class'CoopRoster'.default.PlayerStates[Slot] = class'CoopRoster'.const.PS_NONE;
+	}
+	class'CoopRole'.default.LocalSlotOverride = -1;
+	class'CoopRoster'.default.PlayerNames.Length = 0;
+}

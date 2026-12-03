@@ -329,7 +329,7 @@ def test_dropwait_rejoin(play):
               "loading screen up: step 3: Loading the mission map / You join the mission automatically."],
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
-       match={"A": [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: .+'S TURN", r"toast shown: .+ is back",
+       match={"A": [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: .+'S TURN", r"toast shown: .+ is back",
                     # the drop's toast names the guest only; the box says how long the turn waits
                     r"toast shown: .+ dropped(?!\.)",
                     r"shot: drawn CoopLineText on CoopHUDScreen: .+ has .+ selected",

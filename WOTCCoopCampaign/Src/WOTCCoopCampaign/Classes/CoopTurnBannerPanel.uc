@@ -4,10 +4,9 @@
 //           CoopTurnBanner) and under it what the player whose turn it is does (CoopPresence's line and feed,
 //           CoopHUDScreen.SetLine), in a box sized to its text. The column starts below the base game's SQUAD
 //           CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after the tactical screens, so the
-//           column draws over the world's objective markers. "YOUR TURN" goes after a few seconds; another player's
-//           turn stays up while that player plays (a two-PC test: the host's player missed a 3.5 s "PLAYER 2'S TURN"
-//           and saw nothing telling them the guest was playing), until the next banner or an enemy turn. Each box
-//           slides in and out (CoopMotion), so each sits in an unanchored clip of this anchored holder.
+//           column draws over the world's objective markers. Every turn box goes after a few seconds; the turn stays
+//           on the game's second turn counter (CoopTurnCounter) while it lasts. Each box slides in and out
+//           (CoopMotion), so each sits in an unanchored clip of this anchored holder.
 //---------------------------------------------------------------------------------------
 class CoopTurnBannerPanel extends UIPanel;
 
@@ -55,17 +54,14 @@ simulated function CoopTurnBannerPanel InitBanner()
 	return self;
 }
 
-// Shows Text in the player's color, for a few seconds or (bStay) until hidden.
-simulated function ShowText(string Text, string HexColor, bool bStay)
+// Shows Text in the player's color for a few seconds.
+simulated function ShowText(string Text, string HexColor)
 {
 	BannerText.SetHTMLText(BannerHtml(Text, HexColor));
 	BannerShown = Text;
 	class'CoopMotion'.static.SlideIn(Banner);
 	ClearTimer(nameof(HideBanner));
-	if (!bStay)
-	{
-		SetTimer(BANNER_SECONDS, false, nameof(HideBanner));
-	}
+	SetTimer(BANNER_SECONDS, false, nameof(HideBanner));
 }
 
 // The banner's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.
@@ -124,14 +120,15 @@ simulated function int BottomY()
 }
 
 // What the column shows now, "<banner> (player <slot>) | <presence line>" ("" for a hidden part), for the test harness
-// (@waitbanner).
+// (@waitbanner). While another player's turn lasts, its banner part stays, as it stays on the turn counter.
 static function string Shown(Actor AnyActor)
 {
 	local CoopTurnBannerPanel Panel;
 
 	foreach AnyActor.AllActors(class'CoopTurnBannerPanel', Panel)
 	{
-		return Panel.BannerShown $ (Panel.BannerShown != "" ? " (player " $ Panel.BannerSlot $ ")" : "") @ "|" @ Panel.PresenceShown;
+		return (Panel.BannerShown != "" ? Panel.BannerShown $ " (player " $ Panel.BannerSlot $ ")" : class'CoopTurnCounter'.static.OtherTurn())
+			@ "|" @ Panel.PresenceShown;
 	}
 	return "";
 }
