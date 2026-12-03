@@ -601,8 +601,8 @@ def test_failed_holder_step_is_reported():
 
 
 # shot_problems (test_follow): follow-shots-A.log and follow-shots-B.log hold the "shot:" lines of the six shots both
-# copies took in run 20261130-164740, whose images show the same screens, rows, soldier and room parts. B shows the
-# follow bar with the host's long name cut, and the Control box without its Ask and Chat buttons.
+# copies took in run 20261202-221247, whose images show the same screens, rows, soldier and room parts. B shows the
+# follow bar with the host's long name cut, and none of the co-op bar's buttons.
 def test_follower_shots_that_match_the_holder_have_no_problems():
     # the research list, the Armory screens and the build list sit in the 3D movie. break: look for the screen in the
     # 2D movie only
@@ -621,7 +621,7 @@ def test_follower_shot_of_another_row_is_reported():
 def test_follower_shot_without_stop_following_is_reported():
     # B's bar on the build list has no Stop following button. break: check only the bar's text
     follower = excerpt("follow-shots-B.log").replace(
-        "[0289.89] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following\r\n", "")
+        "[0297.74] CoopContent: shot: drawn CoopFollowStop on CoopHUDScreen: Stop following\r\n", "")
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
         "B: its shot on UIInventory_BuildItems does not draw 'drawn CoopFollowStop on CoopHUDScreen: Stop following'"]
 
@@ -630,11 +630,11 @@ def test_follower_shot_with_room_parts_the_holder_hides_is_reported():
     # B's research list shows the Laboratory's header, staff slots and upgrade button behind it, as in run
     # 20261130-171505, and A's research list hides them. break: check only that the follower draws each part the
     # holder draws
-    research = "[0060.59] CoopContent: shot: drawn SelectedItem on UIChooseResearch: Experimental Weapons\r\n"
+    research = "[0068.45] CoopContent: shot: drawn SelectedItem on UIChooseResearch: Experimental Weapons\r\n"
     follower = excerpt("follow-shots-B.log").replace(research, research
-        + "[0060.59] CoopContent: shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory\r\n"
-        + "[0060.59] CoopContent: shot: drawn StaffSlots on UIFacility_Labs: STAFF / 2 slots\r\n"
-        + "[0060.59] CoopContent: shot: drawn UpgradeButton on UIFacility_Labs: UPGRADE\r\n")
+        + "[0068.45] CoopContent: shot: drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory\r\n"
+        + "[0068.45] CoopContent: shot: drawn StaffSlots on UIFacility_Labs: STAFF / 2 slots\r\n"
+        + "[0068.45] CoopContent: shot: drawn UpgradeButton on UIFacility_Labs: UPGRADE\r\n")
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
         "B: its shot on UIChooseResearch draws ['drawn FacilityHeader on UIAvengerHUD: AVENGER / Laboratory'], "
         "A's draws []",
@@ -646,8 +646,8 @@ def test_follower_bar_that_sticks_out_of_its_box_is_reported():
     # B's bar wraps the long name and the activity text onto a second line, as in run 20261130-171505. break: check
     # only the bar's text and buttons
     follower = excerpt("follow-shots-B.log").replace(
-        "[0198.58] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits",
-        "[0198.58] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: the text is 47 high and ends below the "
+        "[0208.28] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: fits",
+        "[0208.28] CoopContent: shot: drawn CoopFollowBarFit on CoopHUDScreen: the text is 47 high and ends below the "
         "box (44)")
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
         "B: its shot on UIArmory_MainMenu does not draw 'drawn CoopFollowBarFit on CoopHUDScreen: fits'"]
@@ -657,20 +657,19 @@ def test_follower_shot_with_the_co_op_bar_is_reported():
     # B's co-op bar draws its text and the buttons Ask for control, Follow, Players and Chat over the research list,
     # as the Control box drew Ask for control and Chat in runs 20261130-153153 and 20261130-171505 (the bar hides
     # while its player follows). break: leave out the check of the bar's parts
-    taken = "[0060.59] CoopContent: shot taken\r\n"
+    taken = "[0068.44] CoopContent: shot taken\r\n"
     bar = ("UIAvengerHUD: Control: Meowster's Kitten Extraordinaire", "UIAvengerHUD: Ask for control",
            "UIAvengerHUD: Follow Ann", "UIAvengerHUD: Players (2)", "UIAvengerHUD: Chat")
     names = ("CoopBatonLabel", "CoopBatonAsk", "CoopFollowButton", "CoopPlayersButton", "CoopChatButton")
-    lines = [f"[0060.59] CoopContent: shot: drawn {name} on {text}\r\n" for name, text in zip(names, bar)]
+    lines = [f"[0068.44] CoopContent: shot: drawn {name} on {text}\r\n" for name, text in zip(names, bar)]
     follower = excerpt("follow-shots-B.log").replace(taken, taken + "".join(lines))
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [
-        f"B: its shot on UIChooseResearch draws {line[len('[0060.59] CoopContent: shot: '):].rstrip()!r}" for line in lines]
+        f"B: its shot on UIChooseResearch draws {line[len('[0068.44] CoopContent: shot: '):].rstrip()!r}" for line in lines]
 
 
 # control_problems (test_follow): follow-control-A.log and follow-control-B.log hold the lines the checks read from run
-# 20261130-164740. B chats from its follow bar, asks for control twice from the bar (A says no, then yes) and clicks
-# the Laboratory once following has ended. The script warnings of UIArmory_Loadout on both copies come from the base
-# game.
+# 20261202-221247. B chats from its follow bar, asks for control twice from the bar (A says no, then yes) and clicks
+# the Laboratory once following has ended. Neither copy logged a script warning of UIArmory_Loadout in that run.
 def test_follow_control_run_that_kept_every_rule_has_no_problems():
     # break: report the script warnings of every class, the base game's included
     assert control_problems(follow_logs("follow-control")) == []
@@ -680,24 +679,24 @@ def test_chat_that_opened_no_input_is_reported():
     # B's follow bar had no Chat button, as in run 20261130-171505. break: check only that the chat line reached both
     # copies
     found = control_problems(follow_logs("follow-control", B={
-        "0131.78": "CoopFollow: follow: chat input failed: not open"}))
+        "0141.67": "CoopFollow: follow: chat input failed: not open"}))
     assert found == ["B: its chat input while it followed: ['CoopFollow: follow: chat input failed: not open']"]
 
 
 def test_chat_line_the_holder_did_not_get_is_reported():
     # break: look for the chat line in the follower's log only
-    assert control_problems(follow_logs("follow-control", A={"0135.24": None})) == ["A: no chat line 'Watching along'"]
+    assert control_problems(follow_logs("follow-control", A={"0147.76": None})) == ["A: no chat line 'Watching along'"]
 
 
 def test_follower_that_stopped_following_at_its_first_ask_is_reported():
     # B's control button ends following and then asks, as in run 20261130-171505: B does not follow when A says no,
     # and the grant finds no following to end. break: compare only the clicks and the holder's answer, without the
     # follow state
-    logs = follow_logs("follow-control", B={"0401.40": "CoopFollow: followbar take clicked following=false",
-                                            "0402.92": None})
-    logs["B"] = logs["B"].replace("[0398.40] CoopFollow: followbar take clicked following=true\r\n",
-                                  "[0398.40] CoopFollow: follow: stopped: taking control\r\n"
-                                  "[0398.40] CoopFollow: followbar take clicked following=false\r\n")
+    logs = follow_logs("follow-control", B={"0412.38": "CoopFollow: followbar take clicked following=false",
+                                            "0413.58": None})
+    logs["B"] = logs["B"].replace("[0409.37] CoopFollow: followbar take clicked following=true\r\n",
+                                  "[0409.37] CoopFollow: follow: stopped: taking control\r\n"
+                                  "[0409.37] CoopFollow: followbar take clicked following=false\r\n")
     found = control_problems(logs)
     assert len(found) == 1 and found[0].startswith(
         "B: asked for control with ['CoopFollow: follow: stopped: taking control', 'CoopFollow: followbar take clicked "
@@ -709,9 +708,9 @@ def test_room_click_that_opened_no_room_is_reported():
     # B's click on the Laboratory after following ended reached an Avenger view without the focus and the mouse, as in
     # run 20261130-171505. break: accept any top screen after the click
     found = control_problems(follow_logs("follow-control", B={
-        "0404.41": "CoopFollow: roomclick Laboratory grid focused=false mouse=false locked=false mouseactive=true "
+        "0415.39": "CoopFollow: roomclick Laboratory grid focused=false mouse=false locked=false mouseactive=true "
                    "alttab=false",
-        "0404.42": "CoopFollow: roomclick Laboratory top=UIFacilityGrid"}))
+        "0415.40": "CoopFollow: roomclick Laboratory top=UIFacilityGrid"}))
     assert found == ["B: its clicks on the Laboratory left on top: ['UIFacilityGrid']"]
 
 
