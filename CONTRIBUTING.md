@@ -727,9 +727,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 - The lab protects the PC it shares with you. At most four copies, both pairs, run at once;
   `COOP_MAX_COPIES` raises or lowers that limit, and a test with more copies than the limit
   fails at once. A lease waits in the queue as long as the runs ahead of it take, which can
-  be hours. A lease also waits until Windows has the commit memory for its copies, 10 GB each
+  be hours. A lease also waits until Windows has the commit memory for its copies, 6.5 GB each
   (`COOP_COPY_COMMIT_GB`), plus 8 GB left for your own programs (`COOP_SPARE_COMMIT_GB`).
   Four copies beside other large programs once used up the machine's commit and crashed it.
+  When no lab copy runs, nothing in the lab frees memory: a lease still short after a minute
+  fails, and the error names the free and needed memory.
 
   ```powershell
   uv run python -m coopkit.lab status                             # leased pairs and runs, queue, hold
