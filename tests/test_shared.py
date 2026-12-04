@@ -11,13 +11,15 @@ every player is.
 import re
 
 from coopkit.runner import Scenario, line_problems
-from tests.test_guide import CLOSE_ALERTS
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
 from tests.test_relay import MISSION, guest
 from tests.test_strategy import GUEST, HOST, NEXT_PART, PART_LINE, split_parts
 from tests.test_tactical import SQUAD6
 
 SHARED = "1|@turnmode shared"
+# the new campaign's opening alert: the Avenger shows it once it has loaded; close by class twice, as a second alert
+# can stack behind it
+OPENING_ALERTS = ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert"]
 # the host's grants of the token, in order (CoopSharedTurn.GrantLocal and HostStep)
 GRANT = re.compile(r"shared turn: token granted to player (\d+) \(grant \d+\)")
 TURN_BEGINS = "shared turn begins: initiative"
@@ -406,7 +408,7 @@ def test_shared_camera(play):
     #    the Mission turns spinner in the hosting dialog (the right arrow), after the alerts are closed (@shot): the
     #    mission she launches runs shared turns. Bob's loading screen names the mode the host sent.
     result = play(Scenario({
-        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
+        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + OPENING_ALERTS
         + ["1|@port {port}", "1|@clickui CoopHostButton", "1|@input RIGHT", "2|@shot",
            "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
