@@ -113,8 +113,8 @@ def after(text: str, line: str) -> str:
 def play_finale(play, won: bool, transfer: str = "") -> None:
     # After the mission the host returns to the Avenger with the campaign over and opens the end-game stats; the
     # guest rejoins, enters the Avenger with that campaign and opens the same screen. Once both have the same
-    # campaign each plays the end sequence: stats pages, credits, their Back button, the main menu. The guest
-    # starts 60 s later, so the host leaves while the guest is still on its stats.
+    # campaign each plays the end sequence: stats pages, credits, their Back button, the main menu. The guest starts
+    # when the host's connection closes (the host's main menu), so the host leaves while the guest is still on its stats.
     # transfer ("host" or "guest"): after the lead-up's rounds the player whose turn it is goes on to the showdown
     # (GP_FortressShowdown, the mission's second map) by the lead-up's own kismet action, where both play one more
     # round before the end. The transfer clears every soldier's effects, so no group is passed over in the showdown's
@@ -142,9 +142,11 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     end_mission = ["1|@markloaded", "1|@winmission"] if won else ["1|@markloaded", "1|EndBattle false"]
     host += end_mission + ["1|@waitstrategy", "1|@victory", "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo",
                            "2|@finale"]
-    # a delay on @finale itself would run again on every map that step reruns on
-    guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo", "60|@victory",
-              "1|@finale"]
+    # a delay on @finale itself would run again on every map that step reruns on. The guest's connection closes at
+    # the mission's build, at the transfer (with one), at the return to the Avenger and when the host leaves (runs
+    # 20261203-005743, -010638 and 20261129-182437: 3 closes, 4 with a transfer).
+    guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo",
+              f"1|@waitclosed {3 + bool(transfer)}", "5|@victory", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)
     shots = result.shots
