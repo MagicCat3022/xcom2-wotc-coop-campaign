@@ -69,6 +69,7 @@ var config array<SquadEdit> Queue;    // host: the edits to apply, in arrival or
 var config int Applied;               // host: edits applied and refused since the game started (@waitsquadedit)
 var config int RefusedCount;
 var config bool bHold;                // host, lab: the queue keeps its edits (@holdsquadedits)
+var config bool bRefuseNext;          // host, lab: the next edit off the queue is refused (@refuseedit)
 var config int NextSeq;               // guest
 var config SquadEdit Sent;
 var config name SentTemplate;
@@ -582,6 +583,12 @@ static function XComGameState NextFrame(out SquadEdit Edit)
 
 	Edit = default.Queue[0];
 	default.Queue.Remove(0, 1);
+	if (default.bRefuseNext)
+	{
+		default.bRefuseNext = false;
+		Refuse(Edit, REFUSE_ITEM_GONE);
+		return none;
+	}
 	NewState = BuildEdit(Edit, Why);
 	if (NewState == none)
 	{

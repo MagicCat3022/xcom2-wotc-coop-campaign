@@ -8,7 +8,8 @@
 //           is no Launch button and no strip button, here or in the loadout above it.
 //           The screen draws again only when the squad or its items change (OnBatch), not on every batch of the host.
 //           A guest's loadout change shows as pending, in the soldier's slot and in the loadout, until the host's batch
-//           with it arrives (PollPending).
+//           with it arrives (PollPending). One the host refuses reads REFUSED in the soldier's slot for a few seconds
+//           (REFUSED_SECONDS); the full notice follows on the Avenger (CoopSquadEdit.Refused).
 //           The guest opens it from its squad panel (CoopSquadPanel). It is not offered when the host's Squad Select is
 //           replaced by a mod's (CoopSquadView.Replaced).
 //           The screen itself changes nothing: the base screen's frames (the enter and broadcast event hooks, the
@@ -22,10 +23,14 @@ class CoopGuestSquadSelect extends UISquadSelect;
 const STRIP_SECONDS = 0.5;         // the owner strips follow the list as the host's do (UIScreenListener_CoopSquadAssign)
 const PENDING_SECONDS = 0.25;
 const PENDING_SHOWN_SECONDS = 30;  // a change the host has not answered after this long shows no more
+const REFUSED_SECONDS = 4;         // how long a refused change shows in the soldier's slot
 
 var bool bClosing;
 var string DrawnKey;               // what the screen last drew: the squad, its owners and items (SquadKey)
 var int PendingShown;              // the soldier whose slot shows the pending mark; 0 for none
+var int RefusedShown;              // the soldier whose slot shows REFUSED; 0 for none
+var int RefusedSeq;                // the edit whose refusal was marked
+var float RefusedAt;               // when the mark began (CoopSession.Now)
 var int SettledItems;              // the slots whose cards were drawn again once their clips existed (SettleSlots)
 
 // Guest: the view opens over the guest's screen while the host is in Squad Select (CoopSquadView)
@@ -107,6 +112,10 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	SetTimer(0.1f, false, nameof(StartPreMissionCinematic));
 	SetTimer(STRIP_SECONDS, true, nameof(RefreshStrips));
 	SetTimer(PENDING_SECONDS, true, nameof(PollPending));
+	if (class'CoopSquadEdit'.default.SentState == class'CoopSquadEdit'.const.SENT_REFUSED)
+	{
+		RefusedSeq = class'CoopSquadEdit'.default.Sent.Seq;   // an old refusal is not marked again
+	}
 	XComHeadquartersController(`HQPRES.Owner).SetInputState('None');
 	`log("guest squad select: opened for mission" @ XComHQ.MissionRef.ObjectID @ "slots=" $ SoldierSlotCount,, 'CoopSquad');
 }
@@ -272,6 +281,35 @@ simulated function PollPending()
 	{
 		MarkLoadout();
 	}
+	PollRefused();
+}
+
+// The refusal of the guest's newest edit marks its soldier's slot REFUSED for REFUSED_SECONDS, then the slot reads as
+// before. The refusal is CoopSquadEdit.SentState; the mark's own clock starts when this screen sees it and runs only
+// while the screen is on top (the guest may still be in the loadout over it).
+simulated function PollRefused()
+{
+	local int Before;
+
+	if (class'CoopSquadEdit'.default.SentState == class'CoopSquadEdit'.const.SENT_REFUSED
+		&& class'CoopSquadEdit'.default.Sent.Seq != RefusedSeq)
+	{
+		RefusedSeq = class'CoopSquadEdit'.default.Sent.Seq;
+		Before = RefusedShown;
+		RefusedShown = class'CoopSquadEdit'.default.Sent.Soldier;
+		RefusedAt = class'CoopSession'.static.Now();
+		RefreshSlotOf(Before);
+		RefreshSlotOf(RefusedShown);
+		`log("guest squad select: refused mark on soldier" @ RefusedShown,, 'CoopSquad');
+	}
+	else if (RefusedShown != 0 && Movie.Stack.GetCurrentScreen() == self
+		&& class'CoopSession'.static.Now() - RefusedAt > REFUSED_SECONDS)
+	{
+		Before = RefusedShown;
+		RefusedShown = 0;
+		RefreshSlotOf(Before);
+		`log("guest squad select: refused mark off",, 'CoopSquad');
+	}
 }
 
 // The soldier's slot reads its state again
@@ -336,6 +374,10 @@ static function LogDrawn()
 		if (CoopGuestSlotItem(Item) != none && CoopGuestSlotItem(Item).bPending && class'CoopContentTests'.static.Drawn(Item))
 		{
 			class'CoopContentTests'.static.LogText('GuestSlotPending', View, "soldier" @ Item.GetUnitRef().ObjectID);
+		}
+		if (CoopGuestSlotItem(Item) != none && CoopGuestSlotItem(Item).bRefused && class'CoopContentTests'.static.Drawn(Item))
+		{
+			class'CoopContentTests'.static.LogText('GuestSlotRefused', View, "soldier" @ Item.GetUnitRef().ObjectID);
 		}
 	}
 	Loadout = UIArmory_Loadout(View.Movie.Stack.GetFirstInstanceOf(class'UIArmory_Loadout'));

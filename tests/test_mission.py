@@ -474,7 +474,8 @@ def test_squad_lend(play):
     #    lend and after). The copies agree, and the host launches the mission with the guest in it.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + [REPLACED, "1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["2|@shot", "1|@squadowner 3 next", "2|@shot", "1|@sendfp", "1|@histinfo", NEXT_PART,
+        + ["2|@shot", "1|@squadowner 1 next", "2|@shot", "1|@squadowner 1 give", "1|@dialogok", "2|@shot",
+           "1|@sendfp", "1|@histinfo", NEXT_PART,
            "1|@waitnobaton", "1|@waitbaton", "2|@screens", "1|@sendfp", "1|@histinfo", NEXT_PART,
            "1|@squadshown", "1|@signal", "1|@waitnobaton", "1|@screens", "1|@waitbaton",
            "2|@squadshown", "1|@sendfp", "1|@histinfo", NEXT_PART,
@@ -505,9 +506,13 @@ def test_squad_lend(play):
                       "guest squad select: not opened: the host's Squad Select is replaced by a mod's"]},
         forbid={"A": ["baton prompt: player 1 asks"],
                 "B": ["Accessed None 'PRES'", "guest squad select: opened for mission", "open button=True"]},
-        match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"],
+        match={"A": [r"squad slot 1 -> player 1 .*squadOwners=0111"],
                "B": [r"squad view shown: .* loadout buttons=[1-9]\d* open button=False replaced=True"]},
-        also=shot_problems("A", result.logs.get("A", ""), [(strips, []), (strips, [])])
+        # the arrow only previews: the strip reads GIVE (the strips still read the owner); the answer hands it over
+        also=shot_problems("A", result.logs.get("A", ""), [
+            (strips, [" GIVE >"]),
+            (strips + [r"shot: drawn CoopSlotOwner\d on UISquadSelect: < +[A-Z]+ GIVE +>"], []),
+            (strips, [" GIVE >"])])
         + [f"refusal part: {p}" for p in line_problems(
             first, {"B": ["guest closed UIArmory_Loadout: soldier"]}, forbid={"B": ["baton requested"]})]
         + [f"cycle part: {p}" for p in line_problems(cycle, {
@@ -618,6 +623,69 @@ def test_guest_squadselect(play):
                 "B": ["baton requested", "guest closed", "squad edit refused", "Accessed None 'PRES'", "gsdrop: no",
                       "fdrive: @ftab utility failed", "fdrive: @fequip failed"]},
         also=edit_problems(result.logs) + host_screen_problems(result.logs.get("A", ""))
+        + wait_dialog_problems(result.logs.get("B", "")))
+
+
+def shot_count_problems(tag: str, log: str, number: int, pattern: str, count: int) -> list[str]:
+    """The copy's shot NUMBER (from 1) logs exactly COUNT lines that match PATTERN (case-blind)."""
+    shots = log.split("CoopContent: shot taken")[1:]
+    if len(shots) < number:
+        return [f"{tag}: {len(shots)} shots, shot {number} is missing"]
+    found = len(re.findall(pattern, shots[number - 1], re.I))
+    return [] if found == count else [f"{tag}: shot {number} has {found} lines of {pattern}, not {count}"]
+
+
+def handover_problems(logs: dict[str, str]) -> list[str]:
+    """The host gave the soldier of its squad slot 1 to Bob (the click on the strip's arrow only previewed it, the question's
+    answer handed it over: one change in its log). Bob's strips, his squad panel and the host's strips agree on three
+    soldiers of his, and the edit Bob sent next is of that soldier."""
+    a, b = logs.get("A", ""), logs.get("B", "")
+    given = re.findall(r"soldier (\d+) -> player 1\b", a)
+    sent = re.search(r"squad edit sent: player 1 seq 1 soldier (\d+) ", b)
+    found = []
+    if len(re.findall(r"squad slot 1 -> player ", a)) != 1:
+        found.append(f"A: {len(re.findall('squad slot 1 -> player ', a))} owner changes of squad slot 1, not 1 (the preview changes nothing)")
+    if not given or not sent or given[-1] != sent[1]:
+        found.append(f"B: its edit is of soldier {sent and sent[1]}, the host gave soldier {given[-1:]}")
+    # the host's strips after the answer (its shot 3), Bob's panel (his shot 1) and strips (2)
+    found += shot_count_problems("A", a, 3, r"drawn CoopSlotOwner\d on UISquadSelect: .*BOB", 3)
+    found += shot_count_problems("B", b, 1, r"drawn CoopSquadRow\d on CoopHUDScreen: .*Bob", 3)
+    found += shot_count_problems("B", b, 2, r"drawn CoopSlotOwner\d on CoopGuestSquadSelect: BOB", 3)
+    return found
+
+
+def test_slot_handover(play):
+    # Q93: the owner strip of a filled Squad Select slot is the soldier's owner. Its arrows only preview (the strip
+    # reads "< BOB GIVE >", nothing else changes), and the click on GIVE opens the game's question; its answer
+    # hands the soldier over once. Four soldiers, squad slots 1-2 the host's, 3-4 Bob's (@tagsquad). The host previews
+    # Bob for the soldier of squad slot 1 (@squadowner 1 next), clicks GIVE (@squadowner 1 give) and answers Give
+    # (@dialogok). Bob's squad panel on the Avenger shows three soldiers of his, his own Squad Select shows three strips
+    # of his, and the first soldier of his in the squad (the given one) takes a utility item: the edit is of the given
+    # soldier and the host applies it. Shots: the host's preview, the question, and the host after the answer; Bob's
+    # panel, his Squad Select, and his Squad Select after the edit.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@squadowner 1 next", "2|@shot", "1|@squadowner 1 give", "2|@shot", "1|@dialogok", "2|@shot",
+           "1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitsquadedit 300", "2|@squadweapons", "2|@shot",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "2|@shot",
+           "1|@guestsquad", "1|@waitlineup 120", "2|@shot", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30",
+           "1|@ftab utility", "1|@fequip", "1|@waitsquadedit 60", "2|@squadweapons", "1|@closescreen UIArmory_Loadout",
+           "2|@shot", "1|@waitfp 300", "1|@histinfo"],
+    }, normal_graphics=True, timeout=1200))
+    print(f"screenshots: {result.shots}")
+    result.check(
+        expect={"A": ["give prompt: soldier", "give prompt answered: given", "squad edit applied: player 1 seq 1"],
+                "B": ["guestsquad opened=True", "squad edit sent: player 1 seq 1", "squad edit landed: seq 1"]},
+        forbid={"A": ["give prompt answered: kept", "squad edit refused", "baton prompt"],
+                "B": ["baton requested", "squad edit refused", "Accessed None 'PRES'"]},
+        match={"A": [r"squad slot 1 -> player 1 .*squadOwners=0111"]},
+        also=handover_problems(result.logs)
+        + shot_problems("A", result.logs.get("A", ""), [
+            ([r"shot: drawn CoopSlotOwner\d on UISquadSelect: < +[A-Z]+ GIVE +>"], []),
+            ([r"shot: screens .*UIDialogueBox\(shown\)"], []),
+            ([r"drawn CoopSlotOwner1 on UISquadSelect: "], [" GIVE >"])])
         + wait_dialog_problems(result.logs.get("B", "")))
 
 

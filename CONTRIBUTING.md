@@ -134,9 +134,19 @@ Windows x64.
   soldier's card, a child of the slot's `UISquadSelect_ListItem` (its `SlotIndex` is the squad index, so
   the order of the screen does not matter), the owner's name in capitals and in the player's colour.
   The host's is "< ANN >": a click on an arrow, Page Up and Page Down, or the pad's right stick
-  (`CoopHeadquartersInput`; the slot list keeps the arrow keys) give the slot to the previous or next
-  player (`CoopHostActions.AssignSquadSlot`). robojumper's Squad Select hides the game's list: no strip
-  shows there.
+  (`CoopHeadquartersInput`; the slot list keeps the arrow keys) step to the previous or next player.
+  On an empty slot the step is the change (`CoopHostActions.AssignSquadSlot`: whose soldier may fill the
+  slot). On a slot with a soldier the strip shows the soldier's owner (`CoopSlotOwner.ShownOwner`: the
+  soldier's, else the slot's), the step only previews ("< BOB GIVE >", "< BOB A: GIVE >" with a pad), and a click on GIVE in the
+  middle of the strip asks the game's question (`CoopSlotGive`, `UIRaiseDialog`: "Give Rk. Karl
+  Müller to Cat?", Give or Keep). Enter or the pad's A ask, Escape or B drop the preview
+  (`CoopHeadquartersInput.PreviewKey`); the dialog's own A and B answer. Give hands the soldier and the slot
+  over in one frame (`CoopHostActions.HandOverSlot`), so cycling through three or four players hands nobody
+  over on the way. robojumper's Squad Select hides the game's list: no strip shows there.
+- **Refused edit mark** (`CoopGuestSquadSelect.PollRefused`, `CoopGuestSlotItem`): the soldier's card of the guest
+  whose loadout edit the host refused reads "REFUSED" in warning yellow in place of "CHANGE PENDING" for four
+  seconds on top of the screen; the full notice follows on the Avenger. The lab's `@refuseedit` makes the host
+  refuse the next edit.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the

@@ -1,8 +1,9 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    UIScreenListener_CoopSquadAssign.uc
 //  PURPOSE: Squad select: who plays each soldier of the squad in this mission. Every soldier's slot shows its owner
-//           (CoopSlotOwner): the host's is a choice, "< ANN >", that a click or a key changes (CoopHostActions.
-//           AssignSquadSlot, one ordinary frame), and a guest's shows the name. The strip is a child of the slot's list
+//           (CoopSlotOwner): the host's is a choice, "< ANN >", that a click or a key changes: on an empty slot at once
+//           (CoopHostActions.AssignSquadSlot, one ordinary frame), on a slot with a soldier only after the game's
+//           question (CoopSlotGive, CoopHostActions.HandOverSlot). A guest's shows the name. The strip is a child of the slot's list
 //           item (UISquadSelect_ListItem), which holds its soldier's squad index (SlotIndex), so it stands with its
 //           soldier whatever place the game gives the slot. Only once the campaign has a co-op object.
 //           Squad Select of robojumper's squad select mod draws its own list (m_kSlotList is hidden): no strip shows

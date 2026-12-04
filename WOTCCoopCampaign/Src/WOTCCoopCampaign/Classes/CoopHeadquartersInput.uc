@@ -6,8 +6,10 @@
 //           while the panel is open Up, Down, A, Enter, B and Escape work its rows (CoopPlayersPanel.KeyFor). A key it
 //           takes acts on its release; its press and release both stop here, so no screen sees them. Over a screen of
 //           the game's own (a text field takes letters) and while the chat's row takes keys, nothing changes.
-//           In Squad Select the host's Page Up and Page Down and the pad's right stick, left and right, give the focused
-//           slot to the previous or the next player (CoopSlotOwner): the slot list reads the arrow keys itself.
+//           In Squad Select the host's Page Up and Page Down and the pad's right stick, left and right, step the focused
+//           slot to the previous or the next player (CoopSlotOwner): the slot list reads the arrow keys itself. A slot
+//           with a soldier only previews the player; while it does, Enter and the pad's A ask to give the soldier
+//           (CoopSlotGive) and Escape and the pad's B drop the preview.
 //           The keys H and C reach this class through the bindings of XComInput.ini and the exec functions of the controller.
 //---------------------------------------------------------------------------------------
 class CoopHeadquartersInput extends XComHeadquartersInput within XComHeadquartersController;
@@ -15,8 +17,17 @@ class CoopHeadquartersInput extends XComHeadquartersInput within XComHeadquarter
 simulated function bool PreProcessCheckGameLogic(int cmd, int ActionMask)
 {
 	local name Action;
-	local int Dir;
+	local int Dir, Answer;
 
+	Answer = PreviewKey(cmd);
+	if (Answer != 0 && class'CoopSlotOwner'.static.PreviewFocused())
+	{
+		if ((ActionMask & class'UIUtilities_Input'.const.FXS_ACTION_RELEASE) != 0)
+		{
+			class'CoopSlotOwner'.static.AnswerFocused(Answer > 0);
+		}
+		return false;
+	}
 	Dir = SlotOwnerKey(cmd);
 	if (Dir != 0 && class'CoopSlotOwner'.static.CanChangeFocused())
 	{
@@ -53,6 +64,22 @@ static function int SlotOwnerKey(int Cmd)
 	case class'UIUtilities_Input'.const.FXS_KEY_PAGEDN:
 	case class'UIUtilities_Input'.const.FXS_VIRTUAL_RSTICK_RIGHT:
 		return 1;
+	}
+	return 0;
+}
+
+// 1 for the keys that ask to give the previewed soldier (Enter, the pad's A), -1 for the ones that drop the preview
+// (Escape, the pad's B), 0 for any other.
+static function int PreviewKey(int Cmd)
+{
+	switch (Cmd)
+	{
+	case class'UIUtilities_Input'.const.FXS_KEY_ENTER:
+	case class'UIUtilities_Input'.const.FXS_BUTTON_A:
+		return 1;
+	case class'UIUtilities_Input'.const.FXS_KEY_ESCAPE:
+	case class'UIUtilities_Input'.const.FXS_BUTTON_B:
+		return -1;
 	}
 	return 0;
 }

@@ -18,5 +18,7 @@ function Run()
 	Expect(InStr(class'CoopSlotOwner'.static.NameHtml(0, false, 0), "&lt;") == INDEX_NONE, "a guest's text has no arrow");
 	ExpectText("the arrow under the mouse", class'CoopSlotOwner'.static.NameHtml(0, true, 1), "<font color='#9ACBCB'>&lt;</font>");
 	ExpectText("the hovered arrow", class'CoopSlotOwner'.static.NameHtml(0, true, 1), "<font color='#FFFFFF'>&gt;</font>");
+	ExpectStr("a preview asks to give", class'CoopSlotOwner'.static.Plain(1, true, "GIVE"), "&lt; &lt;3 KIM &amp; CO GIVE &gt;");
+	ExpectText("the word in warning yellow", class'CoopSlotOwner'.static.NameHtml(0, true, 0, "GIVE"), "<font color='#FDCE2B'>GIVE</font>");
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 }

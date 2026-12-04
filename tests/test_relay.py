@@ -101,9 +101,10 @@ def test_relay_bystanderdrops(play):
 OWNER_CLICKS = ["1|@armory 4", "2|@listselect last", "1|@input RIGHT", "1|@input RIGHT", "1|@input RIGHT",
                 "1|@closescreen UIArmory_MainMenu", "1|@hud"]
 # Squad Select's owner strip under the leftmost soldier: squad index 1 of four (UISquadSelect.SlotListOrder 1, 0, 2, 3).
-# Three clicks on its right arrow from the host: player 2, player 3, the host again.
-SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@squadowner 1 next", "1|@squadowner 1 next",
-                     "1|@squadowner 1 next", "1|@closescreen UISquadSelect", "1|@hud"]
+# Two clicks on its right arrow from the host only preview: player 2, then player 3; the click on the hint under the strip
+# and the game's question's Give hand the soldier to player 3 (squad slot 1 -> player 2 in the logs, which count from 0).
+SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@squadowner 1 next", "1|@squadowner 1 next", "1|@squadowner 1 give",
+                     "1|@dialogok", "2|@closescreen UISquadSelect", "1|@hud"]
 JOINED = re.compile(r"partner joined: player slot (\d) \(wanted (\d)\)")
 REOPENED = ("host: mission built, server reopened", "host: back on the Avenger: server reopened")
 # a ping's sound on one machine (CoopPingMark.Show)
