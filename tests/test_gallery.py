@@ -50,7 +50,7 @@ STRICT: dict[str, tuple[int, ...]] = {
 # the chat window's states on the Avenger: lines and input row on the framed backing; none over the Armory, where a line
 # that arrives shows as a notice instead (a long line is cut inside the notice). (chat-mission, turn-yours and turn-other stay out: the world labels and the
 # presence line of other widgets fail their checks 1, 3, 4 and 5.)
-for state in ("chat-input", "chat-avenger", "armory-owner", "chat-notice", "chat-notice-long"):
+for state in ("chat-input", "chat-input-typed", "chat-avenger", "armory-owner", "chat-notice", "chat-notice-long"):
     STRICT[state] = ALL
 
 # the lines of the mission fixtures' saves, and the fixtures themselves
@@ -83,6 +83,7 @@ STATES = [
     ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: |shot: drawn CoopToastText on CoopHUDScreen: .*kept control"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"is watching a cutscene|Watching a cutscene"]),
     ("chat-input", "avenger", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
+    ("chat-input-typed", "avenger", ["gallery: chat text typed ok", CHAT_BACKING]),
     ("chat-avenger", "avenger", [CHAT_BACKING, CHAT_TEXT]),
     ("armory-owner", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: input RIGHT"]),
     ("chat-notice", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
@@ -196,7 +197,8 @@ def avenger(g: Gallery) -> Scenario:
              shot("A", "tag-4p-open", 2),
              "1|@waitline is watching a cutscene", "1|@coopbar open", shot("A", "cutscene-wait", 2),
              "1|@gallerychat 2 The Armory is free", "1|@gallerychat 3 On my way", "1|@chatopen",
-             shot("A", "chat-input", 1), "1|@chatsend Squad is ready", shot("A", "chat-avenger", 1),
+             shot("A", "chat-input", 1),
+             "1|@chattype Squad is ready, launching", shot("A", "chat-input-typed", 1), "1|@chatsend Squad is ready", shot("A", "chat-avenger", 1),
              "3|@armory 0", "1|@listselect last", "1|@input RIGHT", shot("A", "armory-owner", 3),
              "1|@gallerychat 2 Heading to the Armory too", shot("A", "chat-notice", 2),
              f"1|@gallerychat 2 {LONG_CHAT}", shot("A", "chat-notice-long", 2),

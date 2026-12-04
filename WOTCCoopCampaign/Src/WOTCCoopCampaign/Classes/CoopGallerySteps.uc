@@ -10,6 +10,7 @@
 //             @gallerychat SLOT T  the chat line T from SLOT, on this machine only
 //             @coopbar open|closed the co-op player panel opens or closes, as the Players button does
 //             @chatopen            the chat's input row opens, as the key H does
+//             @chattype T          the text T is typed into the open input row, unsent
 //             @input NAME [N]      the FXS command NAME (UP DOWN LEFT RIGHT A B SELECT ENTER ESCAPE KEY_H) N times, as
 //                                  PRESS then RELEASE through XComInputBase.InputEvent: the input class first, then the
 //                                  screen stack
@@ -59,6 +60,10 @@ static function bool Run(string Cmd)
 	{
 		class'CoopChat'.static.Open();
 		`log("gallery: chat input opened",, 'CoopGallery');
+	}
+	else if (Parts[0] ~= "chattype" && Parts.Length > 1)
+	{
+		`log("gallery: chat text typed" @ (class'CoopChat'.static.HarnessType(Mid(Cmd, Len(Parts[0]) + 1)) ? "ok" : "no open row"),, 'CoopGallery');
 	}
 	else if (Parts[0] ~= "input" && Parts.Length > 1)
 	{

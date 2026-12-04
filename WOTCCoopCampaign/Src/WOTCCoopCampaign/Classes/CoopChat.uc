@@ -40,7 +40,7 @@ var config bool bOpenWhenReady;         // an open request that came before the 
 // input row. The clip's own field (tfInput) is 24 high at y 496 and its two toggle icons 20 high; StyleClip moves the
 // icons and narrows the field to fit the panel.
 const LINES_BOTTOM = 494;
-const LINE_H = 18;          // one line of the window's text
+const LINE_H = 20;          // one line of the window's text (measured on the clip: its lines are 20 apart)
 const ICON_BAND = 28;       // the toggle icons' row above the lines, with the row open
 const ICON_TOP = 6;         // an icon starts this far under the panel's top
 const FIELD_TOP = 492;      // the input field's frame; the window's text field sits inside it
@@ -605,7 +605,7 @@ static function StyleClip(UIMultiplayerChatManager Chat, int Top, int W)
 static function FocusField(UIMultiplayerChatManager Chat, string Field)
 {
 	local array<ASValue> Args;
-	local ASValue Arg, Got;
+	local ASValue Arg, Got, Caret;
 
 	Arg.Type = AS_String;
 	Arg.s = Field;
@@ -613,7 +613,9 @@ static function FocusField(UIMultiplayerChatManager Chat, string Field)
 	Chat.Movie.Invoke("Selection.setFocus", Args);
 	Args.Length = 0;
 	Got = Chat.Movie.Invoke("Selection.getFocus", Args);
-	`log("chat input focus now:" @ (Got.Type == AS_String ? Got.s : "(none)"),, 'CoopChat');
+	Args.Length = 0;
+	Caret = Chat.Movie.Invoke("Selection.getCaretIndex", Args);
+	`log("chat input focus now:" @ (Got.Type == AS_String ? Got.s : "(none)") @ "caret=" $ (Caret.Type == AS_Number ? string(int(Caret.n)) : "(none)"),, 'CoopChat');
 }
 
 // UIScreenListener_CoopChat's timer: the window follows the stack, old lines drop out, the backing follows the lines and
@@ -703,6 +705,23 @@ static function bool HarnessSend(string Text)
 	}
 	`log("chatsend field=" $ (Typed == "" ? "(none read back)" : Field) @ "typed=" $ Typed @ RawKey(Chat, 'Enter')
 		@ "open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
+	return true;
+}
+
+// Test harness (@chattype): the text goes into the open row's field and stays there, unsent, as typed characters would
+// (the prompt goes with the next backing sync). False while no row is open.
+static function bool HarnessType(string Text)
+{
+	local UIMultiplayerChatManager Chat;
+
+	Chat = Find();
+	if (!IsOpen(Chat))
+	{
+		return false;
+	}
+	Chat.Movie.SetVariableString(Chat.MCPath $ ".tfInput.text", Text);
+	`log("chattype typed=" $ Chat.AS_GetInputText(),, 'CoopChat');
+	SyncBacking();
 	return true;
 }
 
