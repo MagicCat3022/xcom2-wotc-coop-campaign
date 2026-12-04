@@ -1,9 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSquadView.uc
 //  PURPOSE: Guests watch the host pick the squad. Squad Select stays the host's screen (the mission launch is built
-//           around the host); while it is open the host sends, every 2 s and on each change, the mission's name and
-//           the soldiers in the squad with their owners, numbered left to right as the host's screen shows them
-//           ("CoopSquadView"). CoopSquadPanel shows it on the guests' Avenger as a panel until the host leaves Squad
+//           around the host); while it is open the host sends, every 2 s and on each change, the soldiers in the squad
+//           with their owners, left to right as the host's screen shows them ("CoopSquadView"). CoopSquadPanel shows it on the guests' Avenger as a panel until the host leaves Squad
 //           Select.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
@@ -11,11 +10,12 @@ class CoopSquadView extends Object config(CoopCampaign);
 
 const RESEND_SECONDS = 2;
 const STALE_SECONDS = 6;
+const NO_SOLDIERS = "No soldiers yet";    // the line of a squad with nobody in it: the view stays up
 
 var config bool bInited;
 var config string LastSent;
 var config int SentAt;
-var config string Received;     // "mission|line|line..." from the host
+var config string Received;     // "line|line..." from the host: one line per soldier
 var config int ReceivedAt;
 
 static function Init()
@@ -31,24 +31,6 @@ static function Init()
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
 }
 
-static function string MissionName(XComGameState_HeadquartersXCom XComHQ)
-{
-	local XComGameState_MissionSite Mission;
-	local string Name;
-
-	Mission = XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.MissionRef.ObjectID));
-	if (Mission == none)
-	{
-		return "";
-	}
-	Name = Mission.GeneratedMission.BattleOpName;
-	if (Mission.GetMissionDescription() != "")
-	{
-		Name $= (Name == "" ? "" : " - ") $ Mission.GetMissionDescription();
-	}
-	return Name;
-}
-
 // CoopLink.Tick, every second: the host in Squad Select sends the squad.
 static function HostTick()
 {
@@ -59,6 +41,7 @@ static function HostTick()
 	local array<int> Order;
 	local string S, Owner;
 	local int i, Slot, Now;
+	local bool bAny;
 
 	if (!class'CoopRole'.static.IsHost() || !class'CoopSession'.static.IsConnected() || `HQPRES == none
 		|| `HQPRES.ScreenStack == none)
@@ -76,14 +59,12 @@ static function HostTick()
 	{
 		return;
 	}
-	S = Repl(MissionName(XComHQ), "|", "/");
 	Order = class'UIScreenListener_CoopSquadAssign'.static.ShownOrder(SquadSelect, XComHQ.Squad.Length);
 	for (i = 0; i < Order.Length; i++)
 	{
 		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.Squad[Order[i]].ObjectID));
 		if (Unit == none)
 		{
-			S $= "|" $ (i + 1) $ ". (empty)";
 			continue;
 		}
 		Slot = class'CoopOwnership'.static.OwnerOf(Unit);
@@ -93,7 +74,12 @@ static function HostTick()
 			Owner = "  <font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'>"
 				$ Repl(class'CoopRoster'.static.DisplayName(Slot), "|", "/") $ "</font>";
 		}
-		S $= "|" $ (i + 1) $ ". " $ Repl(Unit.GetName(eNameType_RankFull), "|", "/") $ Owner;
+		S $= (bAny ? "|" : "") $ Repl(Unit.GetName(eNameType_RankFull), "|", "/") $ Owner;
+		bAny = true;
+	}
+	if (!bAny)
+	{
+		S = NO_SOLDIERS;
 	}
 	Now = class'CoopMissionLoading'.static.ClockSeconds();
 	if (S == default.LastSent && Now - default.SentAt < RESEND_SECONDS && Now >= default.SentAt)
