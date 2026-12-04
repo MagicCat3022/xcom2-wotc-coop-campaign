@@ -4,11 +4,15 @@
 //           CoopModsScreen) in the game's own parts, as UIArmory_Implants and UIMPShell_CustomGameCreateMenu use them:
 //           the framed panel (a UIBGBox of MC_X2Background, its LibID set before InitBG), the panel header
 //           (UIX2PanelHeader, then SetHeaderWidth), shaded rows (MC_X2BackgroundShading) for the dialogs that list
-//           rows, and the game's title and body fonts (UIUtilities_Text.AddFontInfo).
+//           rows, lists of the game's two-column rows (UIMechaListItem, here CoopListRow) and the game's title and body
+//           fonts (UIUtilities_Text.AddFontInfo).
 //---------------------------------------------------------------------------------------
 class CoopPanelStyle extends Object;
 
 const ROW_SHADE_ALPHA = 60;     // the shading's strength, 0 to 100
+const LIST_ROW_PAD = 2;         // the units between two list rows
+const LIST_ROW_H = 40;          // a list row's pitch: the game's row (38) and LIST_ROW_PAD
+const MOD_NAME_COLOUR = "FF5A5A";   // a mod's name: a lighter red than the game's (#BF1E2E, 3.4:1 on the panel), 6.9:1
 
 // A framed panel of Owner at X, Y.
 static function UIBGBox Frame(UIPanel Owner, name FrameName, float X, float Y, float W, float H)
@@ -70,8 +74,33 @@ static function string Styled(string Text, int Size, string Hex, optional bool b
 	return Align == "" ? Html : "<p align='" $ Align $ "'>" $ Html $ "</p>";
 }
 
-// A mod name in the warning colour inside a line of body text.
+// A mod name in red inside a line of body text. The red is outside the game's palette on purpose: the palette's only red
+// is too dark to read on the panel.
 static function string Warn(string Text)
 {
-	return "<font color='#" $ class'UIUtilities_Colors'.const.BAD_HTML_COLOR $ "'>" $ class'CoopChat'.static.Escape(Text) $ "</font>";
+	return "<font color='#" $ MOD_NAME_COLOUR $ "'>" $ class'CoopChat'.static.Escape(Text) $ "</font>";
+}
+
+// A list of Rows rows of the game's two-column row, at X, Y and W wide. Fill it with NewRow.
+static function UIList NewList(UIPanel Owner, name ListName, float X, float Y, float W, int Rows)
+{
+	local UIList Rowlist;
+
+	Rowlist = Owner.Spawn(class'UIList', Owner);
+	Rowlist.bAnimateOnInit = false;
+	Rowlist.bSelectFirstAvailable = false;
+	Rowlist.ItemPadding = LIST_ROW_PAD;
+	Rowlist.InitList(ListName, X, Y, W, Rows * LIST_ROW_H);
+	return Rowlist;
+}
+
+// The next row of a list made by NewList, named RowName (the name the screenshot log gives it).
+static function CoopListRow NewRow(UIList Rowlist, name RowName)
+{
+	local CoopListRow Item;
+
+	Item = CoopListRow(Rowlist.CreateItem(class'CoopListRow'));
+	Item.bAnimateOnInit = false;
+	Item.InitListItem(RowName);
+	return Item;
 }
