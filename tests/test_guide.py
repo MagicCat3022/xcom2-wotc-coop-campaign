@@ -49,7 +49,7 @@ def drawn(panel: str, screen: str, text: str) -> str:
 # or activity", an action's "what it does / its button".
 TAG = drawn("CoopTag", "CoopHUDScreen", "")
 ROWS = drawn("CoopPlayerRow", "CoopHUDScreen", "")
-CHAT = drawn("CoopPanelAction", "CoopHUDScreen", "Chat window / Chat")
+CHAT = drawn("CoopPanelAction", "CoopHUDScreen", "CHAT")
 # a toast: a notice on the Avenger, the toast box in a mission
 TOAST = r"shot: drawn (?:CoopToastText on CoopHUDScreen|EventNotice on UIEventNotices): "
 BANNER = drawn("CoopTurnBannerText", "UITurnOverlay", "")
@@ -58,7 +58,7 @@ LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
 STOP = drawn("CoopLoadingStop", "CoopLoadingScreen", "")
 COUNTER = drawn("CoopTurnCounter", "UISpecialMissionHUD", "")
 FEED = drawn("EventNotice", "UIEventNotices", "")
-FOLLOW = drawn("CoopPanelAction", "CoopHUDScreen", r".+'s screen / ")
+FOLLOW = drawn("CoopPanelAction", "CoopHUDScreen", "FOLLOW ")
 BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
 
@@ -174,7 +174,7 @@ def test_guide_hosting(play):
            "1|@closescreen CoopHostScreen",
            # hosting: the button is gone, and the panel's Host address row opens the dialog again
            "3|@coopbar open",
-           shot("A", "host-address", 2, shows=(TAG + r"Co-op \(1\)", drawn("CoopPanelAction", "CoopHUDScreen", "Address for joining / Host address")),
+           shot("A", "host-address", 2, shows=(TAG + r"Co-op \(1\)", drawn("CoopPanelAction", "CoopHUDScreen", "HOST ADDRESS")),
                 hides=(host_button, r"shot: drawn CoopHost\w+ on CoopHostScreen")),
            "1|@coopbar closed", "1|@waitrefused", "1|@waittoast mods differ: join refused",
            # the refused guest is no player of the campaign: the tag counts the host only
@@ -439,10 +439,10 @@ def test_guide_avenger_hud(play):
                "1|@batonanswer yes", "1|@waitnobaton",
                "3|@coopbar open",
                shot("A", "control-take", 3, shows=(
-                   TAG + r".*Control: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "Avenger control / Take control"), CHAT)),
+                   TAG + r".*Control: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "TAKE CONTROL"), CHAT)),
                "6|@batonreq", "3|@coopbar open",
                shot("A", "control-deferred", 2, shows=(TAG + r".+ hands over control after closing their screen",),
-                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "Avenger control"),)),
+                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) CONTROL"),)),
                "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_control,)),
                "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"]] + GUEST + [
@@ -456,7 +456,7 @@ def test_guide_avenger_hud(play):
         "1|@open research", "1|@waitgrantreq",
         shot("B", "control-asked", 1, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG,)),
         "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1", "3|@coopbar open",
-        shot("B", "feed-live", 2.5, shows=(FEED + "Ann started research on ", FOLLOW + "Follow Ann", TAG)),
+        shot("B", "feed-live", 2.5, shows=(FEED + "Ann Started research on ", FOLLOW + "ANN", TAG)),
         "1|@pausemenu", "1|@geoticks",
         shot("B", "pause-hides", 1, shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
              hides=(FOLLOW, ROWS, TAG)),
@@ -512,7 +512,7 @@ def test_guide_follow(play):
     # host's No it still follows; after the Yes following ends.
     shot = Shots()
     # Shots keeps the labels in the order the copy runs its shots
-    button = shot("B", "follow-button", 2.5, shows=(FEED + ".+ started research on ", FOLLOW))
+    button = shot("B", "follow-button", 2.5, shows=(FEED + ".+ Started research on ", FOLLOW))
     research = shot("B", "follow-research", 2, shows=(
         BAR + re.escape(f"Watching {SHORT_NAME}"), drawn("CoopFollowStop", "CoopHUDScreen", "Stop following"),
         drawn("CoopFollowTake", "CoopHUDScreen", "Ask for control"),

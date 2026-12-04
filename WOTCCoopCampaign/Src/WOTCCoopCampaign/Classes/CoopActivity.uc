@@ -14,6 +14,7 @@ class CoopActivity extends Object config(CoopCampaign);
 
 const RESEND_SECONDS = 10;
 const MAX_PLAYERS = 4;
+const IDLE_TEXT = "Looking around the Avenger";   // the ordinary state: the player panel shows nothing for it
 
 // What a guest's soldier request changes (CoopEditGate, CoopSession.REQUEST_SOLDIER): the request carries a code, and the
 // texts of the holder and of the toasts name it (SoldierWork).
@@ -103,7 +104,7 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIFacility'))                    return "Visiting a facility";
 	if (Screen.IsA('UIStrategyMap'))                 return "On the Geoscape";
 	if (Screen.IsA('UIFacilityGrid') || Screen.IsA('UIAvengerHUD'))
-	                                                 return "Looking around the Avenger";
+	                                                 return IDLE_TEXT;
 	return "";
 }
 

@@ -1757,7 +1757,7 @@ static function LogDrawnPlayers()
 		}
 		else
 		{
-			LogText('CoopPanelAction', Panel.Screen, PlainText(Panel.Model[i].Desc) $ " / " $ Panel.Model[i].Label);
+			LogText('CoopPanelAction', Panel.Screen, PlainText(Panel.Model[i].Desc));
 		}
 	}
 	if (Panel.Selected >= 0 && Panel.Selected < Panel.Model.Length)

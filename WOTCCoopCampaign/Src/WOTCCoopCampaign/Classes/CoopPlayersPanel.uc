@@ -5,8 +5,9 @@
 //           players" on a host before any guest. The panel under it is closed until the player opens it (the tag, the
 //           key C, the pad's Back button; CoopHeadquartersInput). It lists every player (their tag, name and colour,
 //           their connection state or what they are doing: CoopRoster, CoopActivity) and the actions that apply now:
-//           ask for or take control, follow the player with control, chat, the host address. Each is a row of the
-//           game's own list item (UIMechaListItem).
+//           ask for or take control, follow the player with control, chat, the host address. A player is a row of the
+//           game's own list item (UIMechaListItem) with the state or activity at its right (empty while the player does
+//           nothing out of the ordinary); an action is one row named for it ("CHAT", CoopActionRow).
 //           Both show over the screens the co-op parts show over (CoopHUDScreen.PanelScreen) and hide over every other
 //           screen, the loading overlay, and while this player follows another one. The panel slides in and out
 //           (CoopMotion), so it sits in an unanchored clip of this anchored holder.
@@ -26,8 +27,7 @@ struct CoopRow
 {
 	var string Desc;           // the row's text, Flash HTML
 	var string Value;          // a player row's right-hand text
-	var name Action;           // '' for a player row; else what its button does: ask, follow, chat, host
-	var string Label;          // the action button's text
+	var name Action;           // '' for a player row; else what its row does: ask, follow, chat, host
 	var bool bDisabled;
 };
 
@@ -220,20 +220,8 @@ simulated function ShowRows()
 			}
 			Row.Desc = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopUnitFlag'.static.OwnerLabel(Slot)
 				$ "</b></font>  " $ NameText;
-			if (Activity != "")
-			{
-				Row.Value = "<font color='#BFBFBF'>" $ class'CoopChat'.static.Escape(Activity) $ "</font>";
-			}
-			else if (PState != class'CoopRoster'.const.PS_CONNECTED)
-			{
-				Row.Value = "<font color='#" $ StateColor(PState) $ "'>" $ StateText $ "</font>";
-			}
-			else
-			{
-				Row.Value = "";
-			}
+			Row.Value = ValueOf(Activity, PState, StateText);
 			Row.Action = '';
-			Row.Label = "";
 			Row.bDisabled = false;
 			Model.AddItem(Row);
 			if (Plain != "")
@@ -269,7 +257,8 @@ simulated function ShowRows()
 	ShowPlayers();
 }
 
-// The action rows that apply now, after the players: as the old bar's buttons did, each only when its action applies.
+// The action rows that apply now, after the players, each only when its action applies. A row's text is the action, in
+// capitals as the game's own menus write theirs ("ASK FOR CONTROL", "FOLLOW ANN", "CHAT", "HOST ADDRESS").
 simulated function AddActions()
 {
 	local CoopRow Row;
@@ -280,38 +269,55 @@ simulated function AddActions()
 	{
 		if (class'CoopBatonPanel'.static.AskShown())
 		{
-			Row.Desc = "Avenger control";
+			Row.Desc = ActionText(class'CoopBatonPanel'.static.AskText());
 			Row.Action = 'ask';
-			Row.Label = class'CoopBatonPanel'.static.AskText();
 			Row.bDisabled = class'CoopSession'.default.bRequestSent;
 			Model.AddItem(Row);
 		}
 		if (class'CoopBatonPanel'.static.FollowShown(Movie.Pres.ScreenStack))
 		{
 			Holder = class'CoopFollow'.static.FollowableSlot();
-			Row.Desc = class'CoopRoster'.static.ShortName(Holder) $ "'s screen";
+			Row.Desc = ActionText("Follow" @ class'CoopRoster'.static.ShortName(Holder));
 			Row.Action = 'follow';
-			Row.Label = "Follow" @ class'CoopRoster'.static.ShortName(Holder);
 			Row.bDisabled = false;
 			Model.AddItem(Row);
 		}
 	}
 	if (class'CoopSession'.static.IsConnected() && PlayerCount > 1)
 	{
-		Row.Desc = "Chat window";
+		Row.Desc = ActionText(class'CoopBatonPanel'.default.m_strChat);
 		Row.Action = 'chat';
-		Row.Label = class'CoopBatonPanel'.default.m_strChat;
 		Row.bDisabled = false;
 		Model.AddItem(Row);
 	}
 	if (XComHeadquartersGame(WorldInfo.Game) != none && class'CoopRole'.static.IsHost() && class'CoopHostButton'.static.Hosting())
 	{
-		Row.Desc = "Address for joining";
+		Row.Desc = ActionText("Host address");
 		Row.Action = 'host';
-		Row.Label = "Host address";
 		Row.bDisabled = false;
 		Model.AddItem(Row);
 	}
+}
+
+// An action row's text: capitals, as Flash HTML.
+static function string ActionText(string Text)
+{
+	return class'CoopChat'.static.Escape(Caps(Text));
+}
+
+// A player row's right-hand text: what the player does when that is not the ordinary (an idle player, looking around
+// the Avenger, has none), else the connection state in its colour when it is not "connected".
+static function string ValueOf(string Activity, int PState, string StateText)
+{
+	if (Activity != "" && Activity != class'CoopActivity'.const.IDLE_TEXT)
+	{
+		return "<font color='#BFBFBF'>" $ class'CoopChat'.static.Escape(Activity) $ "</font>";
+	}
+	if (PState != class'CoopRoster'.const.PS_CONNECTED)
+	{
+		return "<font color='#" $ StateColor(PState) $ "'>" $ StateText $ "</font>";
+	}
+	return "";
 }
 
 // The model as one string, to tell whether the list needs to be built again.
@@ -322,22 +328,33 @@ simulated function string Signature()
 
 	for (i = 0; i < Model.Length; i++)
 	{
-		S $= Model[i].Desc $ "|" $ Model[i].Value $ "|" $ Model[i].Action $ "|" $ Model[i].Label $ "|" $ Model[i].bDisabled $ ";";
+		S $= Model[i].Desc $ "|" $ Model[i].Value $ "|" $ Model[i].Action $ "|" $ Model[i].bDisabled $ ";";
 	}
 	return S;
 }
 
-// The list's rows, from the model: a player row is a value row, an action row a button row. A row's text is set once
-// its Flash clip exists (the list item's init delegate).
+// The list's rows, from the model: a player row is a value row, an action row an action row (CoopActionRow). A row's text
+// is set once its Flash clip exists (the list item's init delegate).
 simulated function BuildList()
 {
 	local UIMechaListItem Item;
+	local CoopActionRow ActionRow;
 	local int i;
 
 	List.ClearItems();
 	for (i = 0; i < Model.Length; i++)
 	{
-		Item = UIMechaListItem(List.CreateItem(class'UIMechaListItem'));
+		if (Model[i].Action == '')
+		{
+			Item = UIMechaListItem(List.CreateItem(class'UIMechaListItem'));
+		}
+		else
+		{
+			ActionRow = CoopActionRow(List.CreateItem(class'CoopActionRow'));
+			ActionRow.Handler = self;
+			ActionRow.Action = Model[i].Action;
+			Item = ActionRow;
+		}
 		Item.bAnimateOnInit = false;
 		Item.metadataInt = i;
 		Item.AddOnInitDelegate(FillRow);
@@ -366,20 +383,8 @@ simulated function FillRow(UIPanel Panel)
 	}
 	else
 	{
-		Item.metadataString = string(Row.Action);
-		Item.UpdateDataButton(Row.Desc, Row.Label, OnActionClicked);
-		Item.Button.SetDisabled(Row.bDisabled);
-	}
-}
-
-simulated function OnActionClicked(UIButton Button)
-{
-	local UIMechaListItem Item;
-
-	Item = UIMechaListItem(Button.ParentPanel);
-	if (Item != none)
-	{
-		RunAction(name(Item.metadataString));
+		Item.UpdateDataDescription(Row.Desc);
+		Item.SetDisabled(Row.bDisabled);
 	}
 }
 
