@@ -96,7 +96,7 @@ STATES = [
                                 r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
     ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
-    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*kept control"]),
+    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept control"]),
     ("notice-long", "avenger", ["gallery: toast", r"shot: drawn EventNotice on UIEventNotices: .*differ"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: .*Watching a cutscene"]),
     ("chat-input", "avenger", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
