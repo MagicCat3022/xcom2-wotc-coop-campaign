@@ -617,6 +617,8 @@ uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
 uv run pytest -m guide -n 0 tests/test_guide.py  # the screenshots of the player's guide (docs/guide), two copies on normal graphics
 uv run pytest -m guide -n 0 tests/test_clips.py  # the README's GIFs (docs/media/*.gif); needs ffmpeg on PATH
+uv run pytest -m gallery -n 0 "tests/test_gallery.py::test_gallery[avenger]"  # the UI gallery: one image per state of the co-op screens (also turns, shared)
+uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the contact sheet (--before <folder>, --boxes)
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
@@ -628,6 +630,10 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   the guide's two shared-turn stills to `<run>\guide`). `-m <mark>` runs only that mark. Two pytest-xdist workers run the
   scenarios; a worker with no tests left takes the waiting tests of a busy one (`--dist worksteal`), so a long run
   holds up no queue of short ones.
+- `gallery` (`tests/test_gallery.py`) is a fourth left-out mark: the UI gallery walks two copies through the co-op
+  screens' states and writes one image and the boxes of its controls per state to `<workspace>\gallery\<branch>-<sha>`;
+  `test_gallery_fixtures` plays the two mission saves its mission runs start from. `tests/ui_layout.py` checks the
+  boxes (overlap, text in its box, contrast); `tools/gallery_sheet.py` draws the contact sheet.
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
   the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
   test waits for, expects or forbids is one the mod logs or a known engine line
