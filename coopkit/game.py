@@ -374,17 +374,24 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
 QUIT_SECONDS = 20
 
 
-def shots_written(copy: Copy) -> bool:
-    """Whether every console shot in the copy's screenshot folder is whole. The game writes a shot's BMP after the
-    shot step has logged, and a BMP's header gives its full size: a game killed before the end leaves the file cut
-    (run 20261204-122352-test_guide_campaign: B1's last shot, killed for the rejoin 1 s after the step)."""
+def shots_written(copy: Copy, taken: int) -> bool:
+    """Whether the copy's screenshot folder holds `taken` whole console shots (its log's shot steps). The game writes a
+    shot's BMP after the shot step has logged, and a BMP's header gives its full size: a game killed before the end
+    leaves the file cut or missing (run 20261204-122352-test_guide_campaign: B1's last shot, killed for the rejoin 1 s
+    after the step). A file the game still holds open without read sharing is not written yet."""
     folder = copy.game / "ScreenShots" / "PCConsole"
+    whole = 0
     for shot in folder.glob("*.bmp") if folder.is_dir() else ():
-        with shot.open("rb") as f:
-            head = f.read(6)
-        if len(head) < 6 or int.from_bytes(head[2:6], "little") != shot.stat().st_size:
+        try:
+            with shot.open("rb") as f:
+                head = f.read(6)
+            size = shot.stat().st_size
+        except OSError:
             return False
-    return True
+        if len(head) < 6 or int.from_bytes(head[2:6], "little") != size:
+            return False
+        whole += 1
+    return whole >= taken
 
 
 def stop(proc: subprocess.Popen) -> None:
