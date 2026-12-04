@@ -2,15 +2,16 @@
 //  FILE:    CoopLoadingScreen.uc
 //  PURPOSE: The guest's "the host is launching a mission" screen (CoopMissionLoading has the state): the whole
 //           screen dimmed black, so that the menu under it does not show, a framed panel (CoopPanelStyle) with its title
-//           in a panel header, the mission's name, the three steps as the rows of a list (the game's row, with a tick
-//           that is set once the step is done; the current step in cyan), a progress bar that always shows ((the step
-//           - 1 + the share of the host's campaign that has arrived (CoopStatusLine.Fraction)) / 3), and the time
-//           waited.
+//           in a panel header, the mission's name, the three steps as the rows of a read-only list (the game's row, with
+//           a drawn check at the right of a step that is done; the current step in cyan), a progress bar that always
+//           moves ((the step - 1 + the share of the step done) / 3: the share of the host's campaign that has arrived
+//           (CoopStatusLine.Fraction), else one that grows with the time on the step), and the time waited.
 //           The way back from a mission names the result (CoopMissionReport).
 //           The same screen says that the host left, and how long the guest keeps reconnecting, and shows a guest
 //           that joins from the main menu its connection attempt and how much of the campaign has arrived. A join
 //           has a Cancel button; a wait for a host that left, and a launch or a return after 2 minutes, a Stop waiting
-//           button (CoopLink.GuestStop).
+//           button (CoopLink.GuestStop). The button is at the bottom right, the hint at its left; the host's warning
+//           (or its movie or load) shows under the time waited, and the box is taller only while it does.
 //           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake (OnFillMouse).
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
@@ -19,15 +20,16 @@
 //---------------------------------------------------------------------------------------
 class CoopLoadingScreen extends UIScreen;
 
-const BOX_X = 420;
-const BOX_Y = 315;
-const BOX_W = 1080;
-const BOX_H = 450;
+const BOX_X = 570;
+const BOX_Y = 335;
+const BOX_W = 780;
+const BOX_H = 410;          // with no line from the host; the line adds NOANSWER_H
+const NOANSWER_H = 56;
 const PAD = 40;             // the box's inset to the header, the list and the bar
 const STOP_W = 180;
 const STEPS_Y = 140;        // the step list's top, in the box
-const TEXT_X = 240;         // the lines under the bar are 600 wide and centred, clear of the Stop button at the right
-const TEXT_W = 600;
+const HINT_Y = 340;         // the hint and the button, in the box
+const HINT_W = 480;         // the hint's room at the left of the button
 
 var UIPanel Fill;
 var UIBGBox BG;
@@ -42,6 +44,8 @@ var int Tick;
 var int ShotStep;   // the step of the last test screenshot (bLoadingTestShots)
 var int StepSeenAt; // Tick when the current step was first drawn
 var int LastStep;
+var float LastPercent;    // the bar never goes back within a step
+var int ShownExtra;       // the height the host's line adds to the box now
 var bool bReplaced; // taken down to be pushed again on top (CoopMissionLoading.Show)
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
@@ -63,6 +67,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Title = class'CoopPanelStyle'.static.Header(self, 'CoopLoadingTitle', class'CoopMissionLoading'.static.Title(), "", BOX_X + PAD, BOX_Y + 20, BOX_W - 2 * PAD);
 	Mission = AddText('CoopLoadingMission', 88, BOX_X + PAD, BOX_W - 2 * PAD);
 	Steps = class'CoopPanelStyle'.static.NewList(self, 'CoopLoadingSteps', BOX_X + PAD, BOX_Y + STEPS_Y, BOX_W - 2 * PAD, 3);
+	Steps.DisableMouseHit();      // the steps are information: no hover, no click
 	for (i = 0; i < 3; i++)
 	{
 		StepRows.AddItem(class'CoopPanelStyle'.static.NewRow(Steps, name("CoopLoadingStep" $ (i + 1))));
@@ -71,16 +76,16 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Progress = Spawn(class'UIProgressBar', self);
 	Progress.bAnimateOnInit = false;
 	Progress.InitProgressBar('CoopLoadingProgress', BOX_X + PAD, BOX_Y + STEPS_Y + 3 * class'CoopPanelStyle'.const.LIST_ROW_H + 20, BOX_W - 2 * PAD, 12);
-	Waited = AddText('CoopLoadingWaited', 304, BOX_X + TEXT_X, TEXT_W);
-	NoAnswer = AddText('CoopLoadingNoAnswer', 334, BOX_X + TEXT_X, TEXT_W);
-	Hint = AddText('CoopLoadingHint', 398, BOX_X + TEXT_X, TEXT_W);
+	Waited = AddText('CoopLoadingWaited', 304, BOX_X + PAD, BOX_W - 2 * PAD);
+	NoAnswer = AddText('CoopLoadingNoAnswer', 334, BOX_X + PAD, BOX_W - 2 * PAD);
+	Hint = AddText('CoopLoadingHint', HINT_Y, BOX_X + PAD, HINT_W);
 
 	StopButton = Spawn(class'UIButton', self);
 	StopButton.bAnimateOnInit = false;
 	StopButton.SetResizeToText(false);
 	StopButton.InitButton('CoopLoadingStop', "", OnStopClicked);
 	StopButton.SetWidth(STOP_W);
-	StopButton.SetPosition(BOX_X + BOX_W - STOP_W - PAD, BOX_Y + 330);
+	StopButton.SetPosition(BOX_X + BOX_W - STOP_W - PAD, BOX_Y + HINT_Y);
 	StopButton.Hide();
 
 	Refresh();
@@ -138,12 +143,20 @@ simulated function Refresh()
 	// each refresh: the host's launch or return (CoopMissionLoading.Begin) can follow a join or the host leaving
 	class'CoopPanelStyle'.static.SetHeaderText(Title, class'CoopMissionLoading'.static.Title(), "");
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
-	Hint.SetHTMLText(Centered(class'CoopMissionLoading'.static.Hint(), 18, "828282", false));
+	Hint.SetHTMLText(class'CoopPanelStyle'.static.Styled(class'CoopMissionLoading'.static.Hint(), 18, "828282"));
 	// the warning when there is one, else the host's movie or load (CoopHeartbeat): the guest can be connected while
 	// the host plays the movie that follows a mission
 	P = class'CoopMissionLoading'.static.NoAnswerLine();
-	NoAnswer.SetHTMLText(P != "" ? Centered(P, 20, class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false)
-		: Centered(class'CoopHeartbeat'.static.Line(), 20, "BFBFBF", false));
+	if (P == "")
+	{
+		P = class'CoopHeartbeat'.static.Line();
+		NoAnswer.SetHTMLText(P == "" ? "" : Centered(P, 20, "BFBFBF", false));
+	}
+	else
+	{
+		NoAnswer.SetHTMLText(Centered(P, 20, class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false));
+	}
+	SetExtra(P == "" ? 0 : NOANSWER_H);
 	P = class'CoopMissionLoading'.static.StopLabel();
 	if (P == "")
 	{
@@ -188,19 +201,25 @@ simulated function Refresh()
 		if (StepShown[i - 1] != Key)
 		{
 			StepShown[i - 1] = Key;
-			StepRows[i - 1].ShowTick(Shown, bDone);
+			StepRows[i - 1].ShowStep(Shown, bDone);
 		}
-		// a click on a tick toggles it: each refresh sets it back
-		StepRows[i - 1].Checkbox.SetChecked(bDone, false);
 	}
-	Fraction = class'CoopStatusLine'.static.Fraction();
-	Progress.Percent = FClamp((float(Step - 1) + FMax(Fraction, 0.0)) / 3.0, 0.0, 1.0);
-	Progress.SetPercent(Progress.Percent);
 	if (Step != LastStep)
 	{
 		LastStep = Step;
 		StepSeenAt = Tick;
+		LastPercent = 0.0;
 	}
+	// the host's campaign arriving fills the join step; every other step grows with its time (a bar that waits on 1/3
+	// for a minute looks stuck), by about half of what is left after 20 s
+	Fraction = class'CoopStatusLine'.static.Fraction();
+	if (Fraction < 0.0)
+	{
+		Fraction = float(Tick - StepSeenAt) * 0.5 / (float(Tick - StepSeenAt) * 0.5 + 20.0);
+	}
+	LastPercent = FMax(LastPercent, FClamp((float(Step - 1) + Fraction) / 3.0, 0.0, 1.0));
+	Progress.Percent = LastPercent;
+	Progress.SetPercent(Progress.Percent);
 	// after the screen's first 3 s and a second on the step
 	if (class'CoopMissionLoading'.default.bLoadingTestShots && Step != ShotStep && Tick >= 6 && Tick - StepSeenAt >= 2)
 	{
@@ -216,6 +235,19 @@ simulated function Refresh()
 	}
 	Seconds = class'CoopMissionLoading'.static.ElapsedSeconds();
 	Waited.SetHTMLText(Centered("Waiting " $ (Seconds / 60) $ ":" $ (Seconds % 60 < 10 ? "0" : "") $ (Seconds % 60), 20, "BFBFBF", false));
+}
+
+// The box is NOANSWER_H taller while the host's line shows under the time waited; the hint and the button go down with it.
+simulated function SetExtra(int Extra)
+{
+	if (Extra == ShownExtra)
+	{
+		return;
+	}
+	ShownExtra = Extra;
+	BG.SetSize(BOX_W, BOX_H + Extra);
+	Hint.SetY(BOX_Y + HINT_Y + Extra);
+	StopButton.SetY(BOX_Y + HINT_Y + Extra);
 }
 
 // Clicks are swallowed, not used to hide it: hidden on the main menu a guest returns to, nothing was left on screen

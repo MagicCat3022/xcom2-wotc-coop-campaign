@@ -539,14 +539,21 @@ static function ShowRefusal(string Diff)
 	Pres.ScreenStack.Push(Screen);
 }
 
-// The line for a different build of this mod ("" when the builds are the same or unknown).
+// The sentence for a different build of this mod ("" when the builds are the same or unknown); BuildsLine adds the
+// builds' ids, in small print.
 static function string VersionLine(string HostBuild, string YourBuild)
 {
 	if (HostBuild == "" && YourBuild == "")
 	{
 		return "";
 	}
-	return "Co-op mod versions differ. Yours:" @ YourBuild $ ". Host's:" @ HostBuild $ ". Install the host's version.";
+	return "Your co-op mod is a different build from the host's. Both players need the same version.";
+}
+
+// The two build ids under VersionLine: "Your build: 5e6f7a8b. Host's build: 1a2b3c4d."
+static function string BuildsLine(string HostBuild, string YourBuild)
+{
+	return "Your build:" @ (YourBuild == "" ? "unknown" : YourBuild) $ ". Host's build:" @ (HostBuild == "" ? "unknown" : HostBuild) $ ".";
 }
 
 // The guest's comparison (CoopModCheck.Compare) as two lists of names: the host's mods the guest lacks ("-") and the

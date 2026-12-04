@@ -10,10 +10,14 @@ mission|menu stage=WxH` opens each shot's lines. The checks look at overlap and 
 3. in a mission, a persistent co-op rectangle does not overlap the selected unit's box or flag;
 4. a co-op text that meets a co-op box lies inside it;
 5. on the Avenger and in a mission, a co-op text lies inside a co-op or game box;
-6. a text's colours have 4.5:1 contrast against the panel colour (3:1 from 24 px up).
+6. a text's colours have 4.5:1 contrast against the panel colour (3:1 from 24 px up);
+8. a co-op box that is not part of a modal screen does not show over its scrim: the screen's boxes are the ones logged
+   from its scrim on (the lines come in the order the controls were made), so a co-op box logged before the scrim, such as
+   the Avenger's player bar, is drawn over the dimmed screen.
 
 A screen that dims the others (a box of kind scrim, as large as the stage) is modal: the game's parts under it are not
-judged (checks 2, 3 and 5).
+judged (checks 2, 3 and 5). The loading screen (CoopLoadingFill) is in the modal movie, above every other screen, so
+it covers what was made before it and check 8 leaves it be.
 
 Check 7, that the state was reached and nothing broke, belongs to the run (tests/test_gallery.py).
 """
@@ -27,6 +31,7 @@ HEADER_RATIO = 3.0
 HEADER_SIZE = 24
 TRANSIENT = ("CoopToast", "CoopTurnBanner")      # shown for seconds: not persistent (check 3)
 UNIT_PARTS = ("SelectedUnitBox", "SelectedUnitFlag")
+TOP_SCRIMS = ("CoopLoadingFill",)                # drawn in the modal movie: nothing is above them
 
 LAYER = re.compile(r"CoopContent: shot: boxes layer=(\w+) stage=(\d+)x(\d+)")
 BOX = re.compile(r"CoopContent: shot: box (coop|game) (\S+) (box|text|button|row|scrim) "
@@ -153,7 +158,16 @@ def check(shot: Shot) -> list:
             problems.append(Problem(4, f"text {text} sticks out of {met[0]}"))
         elif shot.layer in ("avenger", "mission") and not modal:
             problems.append(Problem(5, f"text {text} has no box behind it"))
-    return problems
+    return problems + over_scrim(shot)
+
+
+def over_scrim(shot: Shot) -> list:
+    """Check 8 for one shot: the co-op boxes logged before the first scrim of a screen that is not in the modal movie."""
+    first = next((i for i, b in enumerate(shot.boxes) if b.kind == "scrim" and b.name not in TOP_SCRIMS), None)
+    if first is None:
+        return []
+    return [Problem(8, f"{b} is drawn over the scrim {shot.boxes[first].name}") for b in shot.boxes[:first]
+            if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0]
 
 
 def contrast_problems(text: Box, backing) -> list:
@@ -171,6 +185,6 @@ def contrast_problems(text: Box, backing) -> list:
     return found
 
 
-def check_text(text: str, checks=(1, 2, 3, 4, 5, 6)) -> list:
+def check_text(text: str, checks=(1, 2, 3, 4, 5, 6, 8)) -> list:
     """The problems of the given checks in every shot of a log's text, in log order."""
     return [problem for shot in parse(text) for problem in check(shot) if problem.check in checks]

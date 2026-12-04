@@ -90,7 +90,7 @@ def test_joinmismatch(play, where):
 def test_joinrefused_dialog(play):
     # A guest with an extra mod joins from the main menu and is refused: the joining screen opens at the connection and
     # ends with the refusal, so no join screen covers the refusal dialog. The dialog lists the guest's extra mod under
-    # "You have, the host lacks:" (@shot logs the dialog and every screen it finds drawn).
+    # "YOU HAVE, THE HOST LACKS" (@shot logs the dialog and every screen it finds drawn).
     result = play(Scenario({
         "A": HOST[:3] + ["1|@waitrefused", "1|@waitguests 0", "1|@histinfo"],
         "B": GUEST[:1] + ["1|@waitrefused", "3|@shot"],

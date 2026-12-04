@@ -2,8 +2,8 @@
 //  FILE:    CoopJoinScreen.uc
 //  PURPOSE: "JOIN CO-OP" on the main menu when this player joined hosts before, in the game's framed panel
 //           (CoopPanelStyle): the recent hosts (CoopGuestMemory), newest first, a list of the game's two-column rows
-//           (the host's name at the left, its address and the day of the last join at the right) that a click, Enter or
-//           the pad's A joins, then "Enter an address" (the address dialog) and "Cancel" at the right.
+//           (the host's name and, in grey, how long ago the last join was at the left, its address at the right) that a
+//           click, Enter or the pad's A joins, then "Enter an address" (the address dialog) and "Cancel" at the right.
 //---------------------------------------------------------------------------------------
 class CoopJoinScreen extends UIScreen dependson(CoopGuestMemory);
 
@@ -16,6 +16,8 @@ const CANCEL_W = 200;
 
 var array<CoopGuestMemory.RecentHost> Shown;
 var UIList HostList;
+var array<CoopListRow> HostRows;
+var string Today;
 var bool bJoining;     // a host was picked: the click that follows (a mouse's second event) picks nothing
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
@@ -28,6 +30,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 
 	super.InitScreen(InitController, InitMovie, InitName);
 	Shown = class'CoopGuestMemory'.static.RecentHosts();
+	Today = TodayText();
 	RowY = BOX_Y + LIST_Y + class'CoopPanelStyle'.const.LIST_ROW_H * Shown.Length;
 
 	Fill = Spawn(class'UIPanel', self).InitPanel('CoopJoinFill', class'UIUtilities_Controls'.const.MC_GenericPixel);
@@ -43,11 +46,13 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	{
 		HostList = class'CoopPanelStyle'.static.NewList(self, 'CoopRecentHosts', BOX_X + ROW_X, BOX_Y + LIST_Y, BOX_W - 2 * ROW_X, Shown.Length);
 		HostList.OnItemClicked = OnListClicked;
+		HostList.OnSelectionChanged = OnSelectionChanged;
 	}
 	for (i = 0; i < Shown.Length; i++)
 	{
 		Row = class'CoopPanelStyle'.static.NewRow(HostList, name("CoopRecentHost" $ i));
-		Row.ShowValue(NameColumn(Shown[i]), AddressColumn(Shown[i]));
+		Row.ShowValue(NameColumn(Shown[i], Today, i == 0), AddressColumn(Shown[i]));
+		HostRows.AddItem(Row);
 		Row.OnSelectorClickDelegate = OnRowClicked;
 		Logged $= (i == 0 ? "" : " / ") $ HostLabel(Shown[i]);
 	}
@@ -64,29 +69,126 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	`log("join screen: recent hosts" @ Shown.Length $ ":" @ Logged,, 'CoopMenu');
 }
 
-// "Ann - 192.168.1.20:7778 - last joined 2026-11-29": the log's line for a host, and the host's row said in one line.
+// "Ann - 192.168.1.20:7778 - last joined 2026-11-29": the log's line for a host.
 static function string HostLabel(CoopGuestMemory.RecentHost Entry)
 {
 	return (Entry.HostName != "" ? Entry.HostName $ " - " : "") $ (Entry.bSteam ? "Steam" : Entry.Host $ ":" $ Entry.Port)
 		$ " - last joined " $ Entry.JoinedOn;
 }
 
-// A row's left column: the host's name, else where it is. The colour is the row's own: a focused row inverts it.
-static function string NameColumn(CoopGuestMemory.RecentHost Entry)
+// A row's left column: the host's name, else where it is, then in grey the age of the last join. The game's row inverts
+// its own text on the selected row (dark on cyan), but not a colour set in HTML: the selected row's texts have their
+// colours here, a dark one for the age that reads on the cyan, and a grey one on the dark panel.
+static function string NameColumn(CoopGuestMemory.RecentHost Entry, string Today, bool bSelected)
 {
-	return class'CoopPanelStyle'.static.Sized(class'CoopChat'.static.Escape(Entry.HostName != "" ? Entry.HostName : AddressOf(Entry)), 20);
+	local string Age;
+
+	Age = AgeText(Entry.JoinedOn, Today);
+	return class'CoopPanelStyle'.static.Styled(class'CoopChat'.static.Escape(Entry.HostName != "" ? Entry.HostName : AddressOf(Entry)), 20,
+			bSelected ? "000101" : "9ACBCB")
+		$ (Age == "" ? "" : class'CoopPanelStyle'.static.Styled("    " $ Age, 16, bSelected ? "2E3E3E" : class'CoopPanelStyle'.const.NOTE_COLOUR));
 }
 
-// A row's right column: its address and, smaller, the day of the last join.
+// The selection moved: each row's name column takes the colours of its state.
+simulated function OnSelectionChanged(UIList ContainerList, int ItemIndex)
+{
+	local int i;
+
+	for (i = 0; i < HostRows.Length; i++)
+	{
+		HostRows[i].Desc.SetHTMLText(NameColumn(Shown[i], Today, i == ItemIndex));
+	}
+}
+
+// A row's right column: its address.
 static function string AddressColumn(CoopGuestMemory.RecentHost Entry)
 {
-	return class'CoopPanelStyle'.static.Sized(AddressOf(Entry), 20)
-		$ class'CoopPanelStyle'.static.Sized("   last joined " $ Entry.JoinedOn, 16);
+	return class'CoopPanelStyle'.static.Sized(AddressOf(Entry), 20);
 }
 
 static function string AddressOf(CoopGuestMemory.RecentHost Entry)
 {
 	return Entry.bSteam ? "Steam" : Entry.Host $ ":" $ Entry.Port;
+}
+
+// Today as CoopGuestMemory.JoinedToday writes a day: "2026-11-29".
+static function string TodayText()
+{
+	local int Y, Mo, DoW, D, H, Mi, S, Ms;
+
+	class'WorldInfo'.static.GetWorldInfo().GetSystemTime(Y, Mo, DoW, D, H, Mi, S, Ms);
+	return Y $ "-" $ (Mo < 10 ? "0" : "") $ Mo $ "-" $ (D < 10 ? "0" : "") $ D;
+}
+
+// The day a "2026-11-29" falls on, counted from a fixed day (the days of the civil calendar); -1 for another text.
+static function int DayNumber(string Day)
+{
+	local array<string> Parts;
+	local int Y, Mo, D, Era, YearOfEra, DayOfYear;
+
+	Parts = SplitString(Day, "-", true);
+	if (Parts.Length != 3)
+	{
+		return -1;
+	}
+	Y = int(Parts[0]);
+	Mo = int(Parts[1]);
+	D = int(Parts[2]);
+	if (Y < 1 || Mo < 1 || Mo > 12 || D < 1 || D > 31)
+	{
+		return -1;
+	}
+	if (Mo <= 2)
+	{
+		Y--;
+	}
+	Era = Y / 400;
+	YearOfEra = Y - Era * 400;
+	DayOfYear = (153 * (Mo + (Mo > 2 ? -3 : 9)) + 2) / 5 + D - 1;
+	return Era * 146097 + YearOfEra * 365 + YearOfEra / 4 - YearOfEra / 100 + DayOfYear;
+}
+
+// How long before Today (both "2026-11-29") a join was: "today", "yesterday", "3 days ago", "2 weeks ago", "5 months ago",
+// "2 years ago"; "" when a day is no date, or lies after Today.
+static function string AgeText(string JoinedOn, string Today)
+{
+	local int Days, Count;
+	local string Unit;
+
+	Days = DayNumber(Today) - DayNumber(JoinedOn);
+	if (DayNumber(Today) < 0 || DayNumber(JoinedOn) < 0 || Days < 0)
+	{
+		return "";
+	}
+	if (Days == 0)
+	{
+		return "today";
+	}
+	if (Days == 1)
+	{
+		return "yesterday";
+	}
+	if (Days < 7)
+	{
+		Count = Days;
+		Unit = "day";
+	}
+	else if (Days < 30)
+	{
+		Count = Days / 7;
+		Unit = "week";
+	}
+	else if (Days < 365)
+	{
+		Count = Days / 30;
+		Unit = "month";
+	}
+	else
+	{
+		Count = Days / 365;
+		Unit = "year";
+	}
+	return string(Count) @ Unit $ (Count == 1 ? "" : "s") @ "ago";
 }
 
 // A click on a row of the list.

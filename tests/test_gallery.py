@@ -13,7 +13,7 @@ folder. The two mission runs start from the fixtures that test_gallery_fixtures 
 
     uv run pytest -m gallery -n 0 "tests/test_gallery.py::test_gallery_fixtures"
 
-Check 7 of tests/ui_layout.py, that the state was reached and nothing broke, fails a run. Checks 1-6, the layout, fail
+Check 7 of tests/ui_layout.py, that the state was reached and nothing broke, fails a run. Checks 1-6 and 8, the layout, fail
 a state only once it is in STRICT: a slice adds the states it redesigns to STRICT when it merges, and until then they
 are recorded in boxes.json and reported by gallery_sheet.py.
 """
@@ -38,8 +38,8 @@ from tests.test_tactical import SQUAD6
 
 pytestmark = pytest.mark.gallery
 
-ALL = (1, 2, 3, 4, 5, 6)
-# state -> the checks (1-6 of ui_layout) that fail it. A slice adds the states it redesigns, as
+ALL = (1, 2, 3, 4, 5, 6, 8)
+# state -> the checks (1-6 and 8 of ui_layout) that fail it. A slice adds the states it redesigns, as
 # STRICT["tag-2p"] = ALL
 STRICT: dict[str, tuple[int, ...]] = {
     "join-recent": ALL,
@@ -134,7 +134,7 @@ class Gallery:
     def collect(self, result: RunResult) -> list[str]:
         """Writes each state's image to the run's folder and the gallery folder, adds its boxes and layout problems to
         the gallery folder's boxes.json, and returns the problems that fail the run: check 7 of every state, a mod's
-        "Accessed None" or a red screen in any log, and the checks 1-6 of the states in STRICT."""
+        "Accessed None" or a red screen in any log, and the checks 1-6 and 8 of the states in STRICT."""
         folder = result.outdir / "gallery"
         folder.mkdir(exist_ok=True)
         keep = gallery_folder()

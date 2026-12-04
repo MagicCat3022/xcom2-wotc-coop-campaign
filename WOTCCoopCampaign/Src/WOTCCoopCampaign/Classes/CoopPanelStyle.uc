@@ -80,6 +80,12 @@ static function string Styled(string Text, int Size, string Hex, optional bool b
 	return Align == "" ? Html : "<p align='" $ Align $ "'>" $ Html $ "</p>";
 }
 
+// A section label of a dialog: caps in the header's cyan, in the title font ("HOST HAS, YOU LACK").
+static function string SectionLabel(string Text)
+{
+	return Styled(Caps(Text), 18, LABEL_COLOUR, true);
+}
+
 // A mod name in red inside a line of body text. The red is outside the game's palette on purpose: the palette's only red
 // is too dark to read on the panel.
 static function string Warn(string Text)
