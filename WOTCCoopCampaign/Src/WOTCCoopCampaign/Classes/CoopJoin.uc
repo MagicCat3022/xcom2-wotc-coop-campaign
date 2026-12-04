@@ -290,6 +290,7 @@ static function RollCallEnded()
 // sends a history, so the history holds the count.
 static function AdmitGuest(int Slot)
 {
+	class'CoopDropWait'.static.JoinAccepted(Slot);
 	if (default.NewPlayerSlots.Find(Slot) != INDEX_NONE)
 	{
 		class'CoopHostActions'.static.CountPlayer(Slot);
