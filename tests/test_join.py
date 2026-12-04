@@ -65,8 +65,7 @@ EXTRA_MOD = "CoopDummyMod"
 REFUSED_WITH_MOD = rf"(?m)mods differ.*: +\+{EXTRA_MOD}\r?$"
 
 
-@pytest.mark.parametrize("where", ["mission"])
-def test_joinmismatch(play, where):
+def test_joinmismatch(play):
     # a guest with an extra mod is refused in a running mission: the host never treats it as joined, sends it no
     # history and plays on; the guest disconnects (the Avenger's refusal is test_joinrefused_dialog's)
     host = HOST[:3] + ["1|@squad 4", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
