@@ -164,7 +164,7 @@ POLL_SECONDS = 2
 # commit charge of a copy: peak private memory per copy measured 4.6-5.1 GB in 3-player runs and up to 8.4 GB in the
 # guide and capture runs (each run's memory.csv); SPARE_COMMIT_GB covers a copy over this. COOP_COPY_COMMIT_GB
 # overrides
-COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "8"))
+COPY_COMMIT_GB = float(os.environ.get("COOP_COPY_COMMIT_GB", "6.5"))
 # copies running at once across every lease: both pairs. COOP_MAX_COPIES raises or lowers it.
 MAX_COPIES = int(os.environ.get("COOP_MAX_COPIES", "4"))
 # commit left for the user's own programs once the copies have theirs: a copy that takes the last of it crashes
@@ -173,6 +173,8 @@ SPARE_COMMIT_GB = float(os.environ.get("COOP_SPARE_COMMIT_GB", "8"))
 # how long a lease that needs both pairs lets younger one-pair leases take a free pair before it; the bound keeps
 # a stream of one-pair runs from holding it back forever
 BACKFILL_SECONDS = 600
+# how long a lease waits for memory while no lab copy runs: nothing in the lab will free any, so it gives up
+STARVED_SECONDS = 60
 LEGACY_HOLD = "legacy:"
 
 
@@ -350,6 +352,7 @@ def _take(ticket: Ticket, options: list[list[int]]) -> tuple[list[FileLock], lis
 def lease(count: int, name: str, timeout: float | None = None, whole_lab: bool = False):
     """Lease `count` copies (1-4), tagged A, B, C, D in order, for the run `name`. Waits its turn in the queue,
     then until the copies are free: without a timeout as long as that takes, since an older lease may run for hours.
+    A lease short of memory while no lab copy runs gives up after STARVED_SECONDS with LabFailure.
     COOP_PAIR=0 or 1 waits for that pair only (a 1-2 copy run whose saves or settings live on it). whole_lab leases
     both pairs and plays on the first copies."""
     if not 1 <= count <= 4:
@@ -370,6 +373,7 @@ def lease(count: int, name: str, timeout: float | None = None, whole_lab: bool =
     os.replace(queued.with_suffix(".tmp"), queued)
     start = time.monotonic()
     said = ""
+    starved_since = None
     try:
         while True:
             # one lease at a time checks the memory and publishes its pair records, so two leases never count the
@@ -384,6 +388,16 @@ def lease(count: int, name: str, timeout: float | None = None, whole_lab: bool =
             if why != said:
                 print(f"lab: {why}", flush=True)
                 said = why
+            idle = not any(t is not None and t.alive()
+                           for t in (_read(_locks() / f"pair-{i}.json") for i in range(len(PAIRS))))
+            if idle and all(w.startswith("waiting for memory") for w in why.split("; ")):
+                if starved_since is None:
+                    starved_since = time.monotonic()
+                if time.monotonic() - starved_since > STARVED_SECONDS:
+                    raise LabFailure(f"gave up {why}, with no lab copy running to free any: close programs, "
+                                     f"or lower COOP_COPY_COMMIT_GB")
+            else:
+                starved_since = None
             if timeout is not None and time.monotonic() - start > timeout:
                 raise TimeoutError(f"no free copies for {count} after {timeout:.0f} s: {why}")
             time.sleep(POLL_SECONDS)

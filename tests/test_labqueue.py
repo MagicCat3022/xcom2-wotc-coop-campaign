@@ -100,6 +100,28 @@ def test_a_lease_waits_until_its_copies_fit_in_free_commit(capsys, monkeypatch):
         pass
 
 
+def test_a_lease_short_of_memory_gives_up_when_no_lab_copy_runs(monkeypatch):
+    monkeypatch.setattr(lab, "STARVED_SECONDS", 1)
+    monkeypatch.setattr(lab, "COPY_COMMIT_GB", 8.0)
+    monkeypatch.setattr(lab, "_free_commit_gb", lambda: 10.0)
+    with pytest.raises(lab.LabFailure, match="gave up waiting for memory: 10 GB of commit free .* 16 GB needed for "
+                                             "2 copies, with no lab copy running"), lab.lease(2, "two", timeout=10):
+        pass
+
+
+def test_a_lease_short_of_memory_keeps_waiting_while_a_lab_copy_runs(monkeypatch):
+    monkeypatch.setattr(lab, "STARVED_SECONDS", 1)
+    one = Child(1, "one")
+    try:
+        one.says("leased")
+        monkeypatch.setattr(lab, "COPY_COMMIT_GB", 8.0)
+        monkeypatch.setattr(lab, "_free_commit_gb", lambda: 10.0)
+        with pytest.raises(TimeoutError), lab.lease(2, "two", timeout=4):
+            pass
+    finally:
+        one.kill()
+
+
 def test_the_lab_runs_at_most_max_copies_at_once(capsys, monkeypatch):
     monkeypatch.setattr(lab, "MAX_COPIES", 2)
     two = Child(2, "two")
