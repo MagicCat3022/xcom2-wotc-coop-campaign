@@ -49,16 +49,16 @@ def drawn(panel: str, screen: str, text: str) -> str:
 # or activity", an action's "what it does / its button".
 TAG = drawn("CoopTag", "CoopHUDScreen", "")
 ROWS = drawn("CoopPlayerRow", "CoopHUDScreen", "")
-CHAT = drawn("CoopPanelAction", "CoopHUDScreen", "Chat window / Chat")
+CHAT = drawn("CoopPanelAction", "CoopHUDScreen", "CHAT")
 # a toast: a notice on the Avenger, the toast box in a mission
-TOAST = r"shot: drawn (?:CoopToastText on CoopHUDScreen|EventNotice on UIEventNotices): "
+TOAST = r"shot: drawn (?:CoopToastText on CoopHUDScreen|EventNotice on UIEventNotices): (?:Co-op |Join refused )?"
 BANNER = drawn("CoopTurnBannerText", "UITurnOverlay", "")
 WAIT = drawn("CoopWaitText", "CoopHUDScreen", "")
 LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
 STOP = drawn("CoopLoadingStop", "CoopLoadingScreen", "")
 COUNTER = drawn("CoopTurnCounter", "UISpecialMissionHUD", "")
 FEED = drawn("EventNotice", "UIEventNotices", "")
-FOLLOW = drawn("CoopPanelAction", "CoopHUDScreen", r".+'s screen / ")
+FOLLOW = drawn("CoopPanelAction", "CoopHUDScreen", "FOLLOW ")
 BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
 
@@ -174,12 +174,12 @@ def test_guide_hosting(play):
            "1|@closescreen CoopHostScreen",
            # hosting: the button is gone, and the panel's Host address row opens the dialog again
            "3|@coopbar open",
-           shot("A", "host-address", 2, shows=(TAG + r"Co-op \(1\)", drawn("CoopPanelAction", "CoopHUDScreen", "Address for joining / Host address")),
+           shot("A", "host-address", 2, shows=(TAG + r"Co-op \(1\)", drawn("CoopPanelAction", "CoopHUDScreen", "HOST ADDRESS")),
                 hides=(host_button, r"shot: drawn CoopHost\w+ on CoopHostScreen")),
            "1|@coopbar closed", "1|@waitrefused", "1|@waittoast mods differ: join refused",
            # the refused guest is no player of the campaign: the tag counts the host only
            "3|@coopbar open",
-           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ: join refused", ROWS + r"HOST +Ann"),
+           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ", ROWS + r"HOST +Ann"),
                 hides=(ROWS + ".*P2", TAG + r"Co-op \(2\)")),
            "1|@waitguests 0", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "30|@menurebuild",
@@ -320,7 +320,7 @@ def test_guide_campaign(play):
                   r"shot: box coop CoopLoadingSteps#1 row .*html=<font color='#9ACBCB'>.*Receiving the campaign",
                   STOP + "Cancel")),
               "1|@waitstrategy", "7|@open research", "3|@waittoast kept control",
-              shot("B", "baton-kept", 0.5, shows=(TOAST + ".*kept control",)),
+              shot("B", "baton-kept", 0.5, shows=(TOAST + ".*[Kk]ept control",)),
               "3|@open research", "1|@waitbaton",
               shot("B", "baton-mine", 3, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG, ROWS)),
               "1|@waitgrantreq",
@@ -350,7 +350,7 @@ def test_guide_campaign(play):
                "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "5|@clickui CoopDebriefClose",
                "1|@waitlinegone reviewing the mission", "1|@waitsynced", "1|@breaksync",
                "1|@waittoast Out of sync with the host",
-               shot("B", "resync-guest", 0.3, shows=(TOAST + "Out of sync with the host: loading its campaign",)),
+               shot("B", "resync-guest", 0.3, shows=(TOAST + r"Out of sync with the host: loading its(?: campaign|\.\.\.)",)),
                "1|@waitfp", "1|@histinfo"])
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin},
                            start_after={"B": ("A", "the host pressed Start without them after")},
@@ -444,10 +444,10 @@ def test_guide_avenger_hud(play):
                "1|@batonanswer yes", "1|@waitnobaton",
                "3|@coopbar open",
                shot("A", "control-take", 3, shows=(
-                   TAG + r".*Control: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "Avenger control / Take control"), CHAT)),
+                   TAG + r".*Control: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "TAKE CONTROL"), CHAT)),
                "6|@batonreq", "3|@coopbar open",
                shot("A", "control-deferred", 2, shows=(TAG + r".+ hands over control after closing their screen",),
-                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "Avenger control"),)),
+                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) CONTROL"),)),
                "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_control,)),
                "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"]] + GUEST + [
@@ -461,7 +461,7 @@ def test_guide_avenger_hud(play):
         "1|@open research", "1|@waitgrantreq",
         shot("B", "control-asked", 1, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG,)),
         "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1", "3|@coopbar open",
-        shot("B", "feed-live", 2.5, shows=(FEED + "Ann started research on ", FOLLOW + "Follow Ann", TAG)),
+        shot("B", "feed-live", 2.5, shows=(FEED + "Ann Started research on ", FOLLOW + "ANN", TAG)),
         "1|@pausemenu", "1|@geoticks",
         shot("B", "pause-hides", 1, shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
              hides=(FOLLOW, ROWS, TAG)),
@@ -517,7 +517,7 @@ def test_guide_follow(play):
     # host's No it still follows; after the Yes following ends.
     shot = Shots()
     # Shots keeps the labels in the order the copy runs its shots
-    button = shot("B", "follow-button", 2.5, shows=(FEED + ".+ started research on ", FOLLOW))
+    button = shot("B", "follow-button", 2.5, shows=(FEED + ".+ Started research on ", FOLLOW))
     research = shot("B", "follow-research", 2, shows=(
         BAR + re.escape(f"Watching {SHORT_NAME}"), drawn("CoopFollowStop", "CoopHUDScreen", "Stop following"),
         drawn("CoopFollowTake", "CoopHUDScreen", "Ask for control"),
@@ -527,7 +527,7 @@ def test_guide_follow(play):
     customize = shot("B", "follow-customize", 2, shows=(
         BAR + r"Watching .+ - Customizing a soldier", drawn("CoopFollowBarFit", "CoopHUDScreen", "fits"),
         r"shot: screens .*UIArmory_MainMenu"), hides=(rf"shot: screens .*{CUSTOMIZE}",))
-    kept = shot("B", "follow-kept", 0.5, shows=(TOAST + ".+ kept control", BAR + "Watching "))
+    kept = shot("B", "follow-kept", 0.5, shows=(TOAST + ".+ [Kk]ept control", BAR + "Watching "))
     holder, follower = lockstep([
         ("fopen room Laboratory", "UIFacility_Labs"), ("fopen research", "UIChooseResearch"),
         ("fselect 1", "UIChooseResearch", [research]), ("closescreen UIChooseResearch", "UIFacility_Labs"),

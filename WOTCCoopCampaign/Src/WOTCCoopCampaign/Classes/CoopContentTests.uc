@@ -10,6 +10,15 @@
 //---------------------------------------------------------------------------------------
 class CoopContentTests extends Object;
 
+// The drawn banner of one of the game's event notices, in UI units (measured on the gallery HEAD-5ddf600 images at 1920x1080):
+// a bar 420 wide and 88 high (the list item's own height), from the left edge on the Avenger and ending at the right edge in
+// a mission. The Flash clip's own width counts its text field, so its logged rect is not the banner (EventNotice x 1909 w 1568).
+const NOTICE_W = 420;
+const NOTICE_H = 88;
+// The Armory's description panel under its list: its frame reaches UI y 735 (gallery HEAD-5ddf600 chat-notice-long-A).
+const DESC_Y = 590;
+const DESC_H = 145;
+
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
 {
@@ -1748,7 +1757,7 @@ static function LogDrawnPlayers()
 		}
 		else
 		{
-			LogText('CoopPanelAction', Panel.Screen, PlainText(Panel.Model[i].Desc) $ " / " $ Panel.Model[i].Label);
+			LogText('CoopPanelAction', Panel.Screen, PlainText(Panel.Model[i].Desc));
 		}
 	}
 	if (Panel.Selected >= 0 && Panel.Selected < Panel.Model.Length)
@@ -2181,7 +2190,7 @@ static function LogAvengerBoxes(XComHQPresentationLayer Pres)
 			LogPart("SoldierHeader", Armory.Header, 1200, 140, 555, 355);
 			if (ClipRect(Armory.Movie, string(Armory.MCPath) $ ".descriptionText", X0, Y0, W, H))
 			{
-				LogRect("game", "DescriptionBox", "box", 200, 600, 380, 90, "", "");
+				LogRect("game", "DescriptionBox", "box", 190, DESC_Y, 400, DESC_H, "", "");
 			}
 		}
 	}
@@ -2258,7 +2267,7 @@ static function LogCommonBoxes(XComPresentationLayerBase Pres)
 	{
 		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none)
 		{
-			LogPart("EventNotice", Notices.Notices[i].ListItem);
+			LogPart("EventNotice", Notices.Notices[i].ListItem, (XComPresentationLayer(Pres) != none) ? Pres.Get2DMovie().UI_RES_X - NOTICE_W : 0, -1, NOTICE_W, NOTICE_H);
 		}
 	}
 }

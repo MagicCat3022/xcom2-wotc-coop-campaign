@@ -61,6 +61,8 @@ const FOCUS_TRIES = 2;      // focus calls after an open: the clip's own opening
 
 const NOTICES_AVENGER = 3;  // notices on screen at once, as CoopAvengerFeed: each is 88 UI units high and stays 10 s
 const NOTICES_MISSION = 2;  // in a mission they stack up from the bottom right: two keep them off the map's middle
+const NOTICES_MENU = 1;     // over a game screen that owns the bottom left (the Armory, Squad Select): a second banner would
+                            // cover its frame, so it waits until the first is gone
 const MAX_NOTICE_WAITING = 6;
 const NOTICE_CHARS = 30;    // a notice's text is cut after this many characters: the banner's fill is about as wide
 
@@ -655,16 +657,43 @@ static function QueueNotice(int Slot, string Text)
 	}
 }
 
-// Text cut to Max characters with "..." after it, when it is longer: the banner's fill is as wide as about 30
-// characters, and the chat log keeps the whole line.
+// Text cut to about Max characters with "..." after it, when it is longer: at the last space before the limit (not inside
+// a word, unless the word is longer than half the limit), without the comma or dash it ends on. The banner's fill is as wide
+// as about 30 characters, and the chat log keeps the whole line.
 static function string CutText(string Text, int Max)
 {
-	return Len(Text) > Max ? Left(Text, Max) $ "..." : Text;
+	local int Cut;
+	local string Head;
+
+	if (Len(Text) <= Max)
+	{
+		return Text;
+	}
+	Cut = Max;
+	while (Cut > Max / 2 && Mid(Text, Cut, 1) != " ")
+	{
+		Cut--;
+	}
+	if (Mid(Text, Cut, 1) != " ")
+	{
+		Cut = Max;
+	}
+	Head = Left(Text, Cut);
+	while (Len(Head) > 1 && InStr(",;:- ", Right(Head, 1)) != INDEX_NONE)
+	{
+		Head = Left(Head, Len(Head) - 1);
+	}
+	return Head $ "...";
 }
 
-// Whether the game's notices have room for one more: three on the Avenger, two in a mission.
-static function bool NoticeRoom(int Showing, bool bMission)
+// Whether the game's notices have room for one more: three on the Avenger, two in a mission, one over a game screen that
+// owns the Avenger's bottom left (bMenu: chat is hidden for it).
+static function bool NoticeRoom(int Showing, bool bMission, optional bool bMenu = false)
 {
+	if (bMenu && !bMission)
+	{
+		return Showing < NOTICES_MENU;
+	}
 	return Showing < (bMission ? NOTICES_MISSION : NOTICES_AVENGER);
 }
 
@@ -681,7 +710,7 @@ static function PostNotices()
 	bMission = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()) != none;
 	while (default.NoticeWaiting.Length > 0 && Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none
 		&& Pres.m_kEventNotices.bIsInited && !class'CoopMissionLoading'.default.bActive
-		&& NoticeRoom(Pres.m_kEventNotices.Notices.Length, bMission))
+		&& NoticeRoom(Pres.m_kEventNotices.Notices.Length, bMission, default.bHidden))
 	{
 		Line = default.NoticeWaiting[0];
 		default.NoticeWaiting.Remove(0, 1);

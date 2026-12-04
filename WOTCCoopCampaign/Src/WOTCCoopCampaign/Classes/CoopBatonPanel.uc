@@ -21,9 +21,9 @@ var localized string m_strChat;
 var localized string m_strAnother;
 
 const PanelY = 62;       // the tag's top on the Avenger, under the resource bar
-// from the screen's right edge: left of the comm link's portrait (Central, UI x 1777-1908 at 1920 wide, y 22-262);
-// the tag, the panel and the host button keep the same edge
-const EdgeGap = 165;
+// from the screen's right edge: the tag, the panel and the host button end level with the resource bar (UI x about 1910,
+// under INCOME). The comm link's portrait (Central, UI x 1777-1908, y 22-262) may be under them while a voice line plays.
+const EdgeGap = 10;
 
 // The name of the player who holds control, for the texts that name them.
 static function string HolderName()

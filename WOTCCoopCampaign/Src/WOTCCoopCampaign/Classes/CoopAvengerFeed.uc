@@ -17,7 +17,9 @@ class CoopAvengerFeed extends Object config(CoopCampaign);
 
 const LOADOUT_SECONDS = 3.0;
 const MAX_WAITING = 8;    // received lines kept for the notices; the oldest goes first
-const MAX_NOTICES = 3;    // notices on screen at once: each is 88 UI px high and stays 10 s, so more would climb off the screen
+const NOTICE_TITLE_CHARS = 28;   // the notice's bar holds about this many characters of its title
+const NOTICE_BODY_CHARS = 40;    // and the line under it about this many
+const REFUSED = ": join refused"; // the end of the host's refusal toast (CoopRoster.RefusalText)
 
 struct PendingLoadout
 {
@@ -220,7 +222,8 @@ static function XComPresentationLayerBase LocalPres()
 
 // The game's notices can show a line now: the presentation layer runs, the notices' Flash side is up and active (a
 // room screen, the Armory or a mirrored follow screen over the room grid deactivates them: they show a new banner
-// then and never time it out), no loading overlay is up, and fewer than MAX_NOTICES show. With the room grid or the
+// then and never time it out), no loading overlay is up, and the notices have room (CoopChat.NoticeRoom: fewer on the
+// Avenger's own screens, one over a game screen that owns the bottom left). With the room grid or the
 // Geoscape on top (a mouse guard over it does not count) the notices are switched on here: the game switches them on
 // at the grid's focus event, which a guard on the stack takes away.
 static function bool NoticesReady()
@@ -239,7 +242,7 @@ static function bool NoticesReady()
 		Pres.m_kEventNotices.Activate();
 	}
 	return Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
-		&& Pres.m_kEventNotices.Notices.Length < MAX_NOTICES;
+		&& class'CoopChat'.static.NoticeRoom(Pres.m_kEventNotices.Notices.Length, false, class'CoopChat'.default.bHidden);
 }
 
 // Why a line waits, for the log: the top screen, the notices' state and how many show.
@@ -258,19 +261,66 @@ static function string NoticesState()
 		@ "shown=" $ Pres.m_kEventNotices.Notices.Length @ "loading=" $ class'CoopMissionLoading'.default.bActive;
 }
 
-// CoopHUDScreen's timer: the lines that wait go to the game's notices, oldest first, while it can show them. The
-// staff icon marks a line of the other players' work.
+// A feed line or a toast as the game's notice shows it, as the chat's notices do: the title is the player the line names
+// (or "XCOM", or "Join refused" for the host's refusal toast, else "Co-op"), the body is the rest with a capital, each cut
+// at a word boundary (CoopChat.CutText): "Ann" / "Sent the Avenger to Operation Blood Saga". The text is not escaped yet.
+static function SplitLine(string Line, out string Title, out string Body)
+{
+	local string Name, Best;
+	local int Slot, At;
+
+	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
+	{
+		Name = class'CoopRoster'.static.DisplayName(Slot);
+		if (Len(Name) > Len(Best) && Left(Line, Len(Name) + 1) ~= (Name $ " "))
+		{
+			Best = Name;
+		}
+	}
+	if (Best == "" && Left(Line, 5) ~= "XCOM ")
+	{
+		Best = "XCOM";
+	}
+	At = InStr(Line, REFUSED);
+	if (Best != "")
+	{
+		Title = Best;
+		Body = Mid(Line, Len(Best) + 1);
+	}
+	else if (At != INDEX_NONE)
+	{
+		Title = "Join refused";
+		Body = Left(Line, At) $ Mid(Line, At + Len(REFUSED));
+	}
+	else
+	{
+		Title = "Co-op";
+		Body = Line;
+	}
+	Body = Caps(Left(Body, 1)) $ Mid(Body, 1);
+	Title = class'CoopChat'.static.CutText(Title, NOTICE_TITLE_CHARS);
+	Body = class'CoopChat'.static.CutText(Body, NOTICE_BODY_CHARS);
+}
+
+// Shows Line as one of the game's notices (SplitLine); the staff icon marks a line of the other players' work.
+static function PostLine(XComPresentationLayerBase Pres, string Line)
+{
+	local string Title, Body;
+
+	SplitLine(Line, Title, Body);
+	Pres.NotifyBanner(class'CoopChat'.static.Escape(Title), class'UIUtilities_Image'.const.EventQueue_Staff, class'CoopChat'.static.Escape(Body));
+}
+
+// CoopHUDScreen's timer: the lines that wait go to the game's notices, oldest first, while it can show them.
 static function ShowWaiting()
 {
-	local XComPresentationLayerBase Pres;
 	local string Line;
 
 	while (default.Waiting.Length > 0 && NoticesReady())
 	{
-		Pres = LocalPres();
 		Line = default.Waiting[0];
 		default.Waiting.Remove(0, 1);
-		Pres.NotifyBanner(Line, class'UIUtilities_Image'.const.EventQueue_Staff);
+		PostLine(LocalPres(), Line);
 		`log("feed shown:" @ Line,, 'CoopAvengerFeed');
 	}
 }

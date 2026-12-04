@@ -16,6 +16,20 @@ KINDS = {"equip": re.compile(r" equipped .+ with .+ and "), "research": re.compi
 WATCH = ["1|@waitfeed 3", "2|@shot"]
 
 
+def notice_text(line: str) -> str:
+    """The text the game's notice draws for a feed line (CoopAvengerFeed.SplitLine): the player's name as the title, then
+    the rest with a capital, cut at the last space within 40 characters with "..." after it."""
+    name, rest = re.match(r"(.+?) ((?:equipped|started|built) .*)", line).groups()
+    body = rest[0].upper() + rest[1:]
+    if len(body) > 40:
+        cut = 40
+        while cut > 20 and body[cut] != " ":
+            cut -= 1
+        cut = cut if body[cut] == " " else 40
+        body = body[:cut].rstrip(",;:- ") + "..."
+    return f"{name} {body}"
+
+
 def hold(tech: str, soldier: int) -> list[str]:
     """The holder's actions in Engineering: the first two change one soldier's loadout inside the loadout window. Each
     part takes its own soldier: one with a Medikit already refuses a second."""
@@ -39,7 +53,7 @@ def part_problems(part: dict[str, str], holder: str, watcher: str, holder_slot: 
         count = received.count((str(holder_slot), line))
         if count != 1:
             found.append(f"{watcher}: received {line!r} {count} times from player {holder_slot}, expected once")
-        if not re.search(rf"CoopContent: shot: drawn EventNotice on UIEventNotices: {re.escape(line)}\r?$",
+        if not re.search(rf"CoopContent: shot: drawn EventNotice on UIEventNotices: {re.escape(notice_text(line))}\r?$",
                          part[watcher], re.M):
             found.append(f"{watcher}: the shot does not show {line!r}")
     if len(received) != len(sent):

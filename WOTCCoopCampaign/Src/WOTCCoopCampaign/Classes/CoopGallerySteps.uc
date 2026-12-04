@@ -265,7 +265,7 @@ static function ClickRow(name ListName, string Which)
 		{
 			Item.OnButtonClickDelegate(Item.Button);
 		}
-		else if (Item != none && Item.OnClickDelegate != none)
+		else if (Item != none && (CoopActionRow(Item) != none || Item.OnClickDelegate != none))
 		{
 			Item.Click();
 		}

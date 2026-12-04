@@ -174,6 +174,18 @@ def test_a_notice_of_the_games_event_notices_stays_at_the_right_edge_in_the_bott
     assert checks(lines("avenger", ("game", "EventNotice", "box", 10, 700, 400, 80))) == []
 
 
+def test_a_notice_over_another_part_of_the_games_screen_is_check_9():
+    # E2: two notices on the Armory reach into the description panel's frame. Break: leave the game's parts out of check 9, judge
+    # the unit's box too, or let a modal screen's hidden parts count
+    armory = ("game", "DescriptionBox", "box", 190, 590, 400, 145)
+    assert checks(lines("avenger", armory, ("game", "EventNotice", "box", 0, 702, 420, 88))) == [
+        (9, "EventNotice (0,702 420x88) overlaps the game's DescriptionBox (190,590 400x145)")]
+    assert checks(lines("avenger", armory, ("game", "EventNotice", "box", 0, 792, 420, 88))) == []
+    assert checks(lines("avenger", ("game", "EventNotice", "box", 0, 702, 420, 88), ("game", "EventNotice", "box", 0, 790, 420, 88))) == []
+    assert checks(lines("mission", ("game", "SelectedUnitBox", "box", 1600, 700, 80, 160), ("game", "EventNotice", "box", 1500, 672, 420, 88))) == []
+    assert checks(lines("avenger", armory, ("coop", "CoopFill", "scrim", 0, 0, 1920, 1080), ("game", "EventNotice", "box", 0, 702, 420, 88))) == []
+
+
 def test_the_owner_tag_and_its_backing_are_parts_of_the_flag():
     # break: leave CoopOwnerTagBack out of FLAG_PARTS, so the backing over the selected unit's flag fails check 3
     back = ("coop", "CoopOwnerTagBack", "box", 1000, 380, 80, 34)

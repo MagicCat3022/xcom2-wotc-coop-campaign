@@ -63,6 +63,9 @@ for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-runnin
 for state in ("turn-other", "chat-mission", "shared-queued", "presence-look", "presence-move", "presence-aim", "presence-notice",
               "presence-shared"):
     STRICT[state] = ALL
+# the debrief box (wait line and Close under the rewards) and the host's wait box
+for state in ("debrief", "host-wait"):
+    STRICT[state] = ALL
 
 # the lines of the mission fixtures' saves, and the fixtures themselves
 TURNS = "gallery-turns"
@@ -93,7 +96,7 @@ STATES = [
                                 r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
     ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
-    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*kept control"]),
+    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept control"]),
     ("notice-long", "avenger", ["gallery: toast", r"shot: drawn EventNotice on UIEventNotices: .*differ"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: .*Watching a cutscene"]),
     ("chat-input", "avenger", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
@@ -221,7 +224,7 @@ def avenger(g: Gallery) -> Scenario:
              "1|@chattype Squad is ready, launching", shot("A", "chat-input-typed", 1), "1|@chatsend Squad is ready", shot("A", "chat-avenger", 1),
              "3|@armory 0", "1|@listselect last", "1|@input RIGHT", shot("A", "armory-owner", 3),
              "1|@gallerychat 2 Heading to the Armory too", shot("A", "chat-notice", 2),
-             f"1|@gallerychat 2 {LONG_CHAT}", shot("A", "chat-notice-long", 2),
+             f"1|@gallerychat 2 {LONG_CHAT}", shot("A", "chat-notice-long", 12),
              "20|@hud", "1|@galleryplayers 2"] + SQUAD6 + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
             + ["1|@sendfp", "8|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0", "1|@waittactical",
             "1|@missionstart", "1|@histinfo"])
@@ -230,7 +233,7 @@ def avenger(g: Gallery) -> Scenario:
              "1|@clickui CoopJoinButton", shot("B", "join-recent", 2), "1|@closescreen CoopJoinScreen",
              "1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's campaign", shot("B", "loading-join", 1),
              "1|@waitstrategy", "4|@ask", "1|@waittoast kept control", shot("B", "notice", 0.3),
-             "1|@gallerytoast Bob's mods differ from Ann's: the join was refused by the host", shot("B", "notice-long", 2),
+             "1|@gallerytoast Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", shot("B", "notice-long", 2),
              "2|@coopbar closed", shot("B", "tag-2p", 2), "1|@coopbar open", shot("B", "tag-2p-open", 2),
              "28|@gallerycutscene 24", "2|@chatopen", "1|@chatsend Ready when you are",
              "20|@follow on", "1|@waitscreen UIArmory_MainMenu 200", shot("B", "follow-bar", 2),
