@@ -158,8 +158,6 @@ static function bool EndIfGone()
 static function Returned()
 {
 	local UISquadSelect Squad;
-	local UISquadSelect_ListItem Item;
-	local int i;
 
 	if (!default.bLent)
 	{
@@ -168,20 +166,7 @@ static function Returned()
 	default.bLent = false;
 	`log("squad select: control back from player" @ default.LendTo,, 'CoopSquad');
 	Squad = `SCREENSTACK != none ? UISquadSelect(`SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect')) : none;
-	if (Squad == none || Squad.m_kSlotList == none)
-	{
-		return;
-	}
-	for (i = 0; i < Squad.m_kSlotList.ItemCount; i++)
-	{
-		Item = UISquadSelect_ListItem(Squad.m_kSlotList.GetItem(i));
-		if (Item != none)
-		{
-			Item.bDirty = true;
-		}
-	}
-	Squad.bDirty = true;
-	Squad.UpdateData();
+	class'CoopSquadEdit'.static.RedrawSquad(Squad);
 }
 
 // Guest, "CoopBatonRecall": the host takes back the control it lent. The edit screens close; the last one to close

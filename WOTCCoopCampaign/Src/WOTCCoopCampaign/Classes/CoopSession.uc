@@ -952,6 +952,7 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 	}
 	default.RemoteFrames += `XCOMHISTORY.GetNumGameStates() - FramesBefore;    // frames its handling added (the merge lands in the aligned frame)
 	class'CoopFollow'.static.Merged(InGameState);
+	class'CoopSquadEdit'.static.Merged(InGameState);
 	TryAcceptGrant();
 }
 

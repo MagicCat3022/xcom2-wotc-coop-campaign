@@ -40,15 +40,28 @@ Windows x64.
   screen, the guest's toast says so, and the host's wait dialog says what the guest does.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
   (`CoopGeoWatch`) and see the squad the host is picking (`CoopSquadView`).
-- **Loadouts in the squad** (`CoopSquadLend`): the guests' squad panel has a button for
-  each of their own soldiers in the squad, which opens that soldier's loadout. The host's
-  Squad Select lends control for it at once and waits under a dialog that names the change,
-  with **Take control back**. The host asks for control back as soon as the guest has it;
-  the guest's screen holds it until it closes, and Squad Select then draws the squad again
-  from the history. **Take control back** closes the guest's screens. Another guest's
-  request during the lend gets "busy" and names the host, whose request for control comes
-  first; the host does not pass it on. A guest that gets control while the host picks the
-  squad keeps its Geoscape clock paused (`CoopGeoWatch.SquadPicked`).
+- **Loadouts in the squad** (`CoopSquadEdit`): while the host picks the squad, a guest has
+  its own Squad Select (`CoopGuestSquadSelect`) and changes its own soldiers there without
+  control. Its loadout and promotion screens send each change to the host as an edit: an
+  item into a slot, the Drop Item button, or an ability pick. The host applies the edits in
+  the order they arrive, each as its own frame, and its batches bring them to every guest.
+  The host sets the intro flags of an armor or item in that frame. An edit waits while the
+  host's control is lent or its own squad change is pending. The host's history decides: an
+  edit it no longer allows (another player took the item first, the soldier is not the
+  sender's, the host left Squad Select) is refused, and only the sender gets a notice that
+  names the reason. A loadout or promotion screen the host has open on that soldier draws it
+  again. Strip Gear and Reset Available Equipment never run from a guest.
+- **Loadouts through control** (`CoopSquadLend`): every other edit of a soldier in the
+  squad (weapon upgrades and customization, implants, appearance) needs control, and so
+  does a guest whose Squad Select was replaced by the host's. The guests' squad panel has a
+  button for each of their own soldiers in the squad. The host's Squad Select lends control
+  for it at once and waits under a dialog that names the change, with **Take control
+  back**. The host asks for control back as soon as the guest has it; the guest's screen
+  holds it until it closes, and Squad Select then draws the squad again from the history.
+  **Take control back** closes the guest's screens. Another guest's request during the lend
+  gets "busy" and names the host, whose request for control comes first; the host does not
+  pass it on. A guest that gets control while the host picks the squad keeps its Geoscape
+  clock paused (`CoopGeoWatch.SquadPicked`).
 - **One editor at a time:** a machine without the baton cannot create game state objects
   (`CoopStrategyRuleset`), otherwise two machines would hand out the same ObjectID.
 - **Out-of-sync copies heal** (`CoopResync`): a guest whose campaign fingerprint differs
