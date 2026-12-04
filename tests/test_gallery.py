@@ -363,20 +363,21 @@ def presence(g: Gallery) -> Scenario:
     host = (load_fixture(*MISSION_UP, f"{SOON}|@waitconn",
                          # Bob is still loading the map
                          shot("A", "wait-load", 1.5), f"{SOON}|@waitloaded 1", f"{SOON}|@waitcounter watches", shot("A", "turn-yours", 1),
-                         # Ann's turn as Bob sees it: the cursor on the ADVENT trooper she looks at (no path shows over it:
-                         # look), on a tile she can walk to (move), the trooper in the shot HUD (aim), two abilities
-                         # (notices). Each ends with Bob's shot. Bob's first shot is of her turn before her presence
-                         # shows on his screen (the ring takes his camera about 3 s to reach): it has no name over it.
-                         GO, f"{SOON}|@dropunit AdvTrooperM1 alien 6 seen", f"{SOON}|@hoverunit owner:0 newest:AdvTrooperM1 60", GO,
+                         # Ann's turn as Bob sees it: the cursor on the ADVENT trooper she looks at (no path shows over
+                         # it: look), on a tile she can walk to (move), the trooper in the shot HUD (aim), her soldier
+                         # reloading (no cursor on the map for the 2 s of the animation: the ring over her soldier carries no
+                         # name, the state of turn-other) and a second ability (the notices). Each ends with Bob's shot.
+                         f"{SOON}|@dropunit AdvTrooperM1 alien 6 seen", f"{SOON}|@hoverunit owner:0 newest:AdvTrooperM1 60", GO,
                          f"{SOON}|@hovermove owner:0 6 60", GO,
                          f"{SOON}|@hoverstop", f"{SOON}|@lookshot shooter:owner:0", GO,
-                         f"{SOON}|@cancelaim", f"{SOON}|@useability shooter:owner:0 Reload shooter:owner:0",
+                         f"{SOON}|@cancelaim", f"{SOON}|@useability shooter:owner:0 Reload shooter:owner:0", GO,
                          f"{SOON}|@useability newest:owner:0 Overwatch newest:owner:0",
                          GO, GO, f"{SOON}|@histinfo"))
-    guest = WATCH + [shot("B", "turn-other", SOON), SIGNAL,
+    guest = WATCH + [
              f"{SOON}|@waitpresence look", f"{SOON}|@lookmarks", shot("B", "presence-look", 1), SIGNAL,
              f"{SOON}|@waitpresence move", f"{SOON}|@lookmarks", shot("B", "presence-move", 1), SIGNAL,
              f"{SOON}|@waitpresence aim", f"{SOON}|@lookmarks", shot("B", "presence-aim", 1), SIGNAL,
+             f"{SOON}|@waitpresence look", shot("B", "turn-other", SOON), SIGNAL,
              f"{SOON}|@waitnotice Overwatch", shot("B", "presence-notice", 0.5), SIGNAL,
              f"{SOON}|@presskey H", f"{SOON}|@chatsend Moving up on the left", shot("B", "chat-mission", 1), SIGNAL,
              f"{SOON}|@histinfo"]
