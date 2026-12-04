@@ -31,7 +31,7 @@ from coopkit.lab import workspace
 from coopkit.runner import RunResult, Scenario
 from tests import ui_layout
 from tests.test_debrief import AFTER_ACTION_STOP
-from tests.test_guide import HISTORY_KB, PLAYER_VIEW, first_pair, png  # noqa: F401  (first_pair applies to this module)
+from tests.test_guide import HISTORY_KB, PLAYER_VIEW, png
 from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION
 from tests.test_strategy import GUEST, HOST
 from tests.test_tactical import SQUAD6
