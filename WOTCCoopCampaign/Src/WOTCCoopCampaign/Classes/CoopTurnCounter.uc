@@ -8,7 +8,8 @@
 //                    in a shared turn the token's state: "to finish", "Bob acts", "You act", "Bob acts, you're next"
 //                    (CoopSharedTurn.CounterLine)
 //             dial   only in a running shared turn: the players the turn still waits for (CoopSharedTurn.StillToFinish).
-//                    In a turn of one player no number counts down, so the dial shows none ("-" in the log)
+//                    In a turn of one player no number counts down: the dial shows none ("-" in the log) and its ring
+//                    is hidden (ShowRing)
 //           The counter hides in the enemy turns. It is the one place of the shared turn's state: the wait box of
 //           CoopStatusLine says only what the machine waits for, and docks under this counter (BottomY).
 //           CoopTurnBanner.Show and CoopHUDScreen's timer call Apply. The widget takes no call before its
@@ -205,6 +206,18 @@ static function int BottomY(Actor AnyActor)
 		PartBottom(Special.m_kTurnCounter2, COUNTER2_Y, COUNTER2_H)));
 }
 
+// The dial's ring (the two rings and the shadow of the counter's Flash clip, as CoopHarness's @flashprobe found them)
+// is drawn only around a number; set after each text, for the widget's own animations may show it again.
+static function ShowRing(UISpecialMissionHUD_TurnCounter Counter, bool bShow)
+{
+	local string Path;
+
+	Path = string(Counter.MCPath);
+	Counter.Movie.SetVariableBool(Path $ ".outerRing._visible", bShow);
+	Counter.Movie.SetVariableBool(Path $ ".innerRing._visible", bShow);
+	Counter.Movie.SetVariableBool(Path $ ".shadow._visible", bShow);
+}
+
 // Puts this machine's turn on the counter, or takes the counter down in an enemy turn.
 static function Apply()
 {
@@ -234,6 +247,7 @@ static function Apply()
 	Counter.SetSubLabel(Line);
 	// a dial that starts empty is set by force: the widget skips a text equal to the one it holds (SetCounter)
 	Counter.SetCounter(DialText, Text != default.LastLogged);
+	ShowRing(Counter, DialText != "");
 	Counter.Show();
 	if (Text != default.LastLogged)
 	{

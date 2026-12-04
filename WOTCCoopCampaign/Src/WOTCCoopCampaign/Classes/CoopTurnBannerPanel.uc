@@ -1,14 +1,15 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTurnBannerPanel.uc
 //  PURPOSE: The top-centre column of a mission, on CoopHUDScreen: the turn banner ("YOUR TURN" / "ANN'S TURN",
-//           CoopTurnBanner), a slide-in that goes after BANNER_SECONDS, and under it what the player whose turn it is
-//           does (CoopPresence's line and feed, SetLine), in a box sized to its text. The column starts below the base
-//           game's SQUAD CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after the tactical screens,
-//           so the column draws over the world's objective markers. The turn stays on the game's second turn counter
-//           (CoopTurnCounter) while it lasts, and the wait box docks under that counter, not here. Each box slides in and out
-//           (CoopMotion), so each sits in an unanchored clip of this anchored holder. The panel also keeps the
-//           presence side of the map: it sends this player's presence and reports the other player's abilities
-//           (PresenceTick, ten times a second), and CoopHUDScreen draws the marker and the unit tag.
+//           CoopTurnBanner), which is the game's own turn overlay bar (UITurnOverlay: its XCom turn bar, with its sound,
+//           for this player's turn, its other-player bar for another's) shown for BANNER_SECONDS, and under it what the
+//           player whose turn it is does (CoopPresence's line and feed, SetLine), in a box sized to its text. The column
+//           starts below the base game's SQUAD CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after
+//           the tactical screens, so the column draws over the world's objective markers. The turn stays on the game's
+//           second turn counter (CoopTurnCounter) while it lasts, and the wait box docks under that counter, not here.
+//           Each box slides in and out (CoopMotion), so each sits in an unanchored clip of this anchored holder. The
+//           panel also keeps the presence side of the map: it sends this player's presence and reports the other
+//           player's abilities (PresenceTick, ten times a second), and CoopHUDScreen draws the marker and the unit tag.
 //---------------------------------------------------------------------------------------
 class CoopTurnBannerPanel extends UIPanel;
 
@@ -23,11 +24,12 @@ const LINE_CHAR_PX = 8;     // UI px per character of the presence line (font si
 const FEED_CHAR_PX = 7;     // of the feed line (font size 17)
 const TEXT_PAD = 32;
 
-var UIPanel Banner, Presence;
-var UIBGBox BannerBox, PresenceBox;
-var UIText BannerText, PresenceText;
+var UIPanel Presence;
+var UIBGBox PresenceBox;
+var UIText PresenceText;
 var string BannerShown, PresenceShown;
 var int BannerSlot;          // the player whose turn the banner shows
+var bool bBannerOwn;         // the banner is on the game's XCom turn bar (this player's turn), else on its other-player bar
 var int PresenceHeight;
 var string LineShown;
 var string FeedShown;        // the feed line on screen now
@@ -40,15 +42,6 @@ simulated function CoopTurnBannerPanel InitBanner()
 	InitPanel('CoopTurnBanner');
 	AnchorTopCenter();
 	SetPosition(0, BANNER_Y);
-	Banner = Spawn(class'UIPanel', self).InitPanel('CoopTurnBannerClip');
-	Banner.SetPosition(-BANNER_WIDTH / 2, 0);
-	BannerBox = Spawn(class'UIBGBox', Banner);
-	BannerBox.InitBG('CoopTurnBannerBox', 0, 0, BANNER_WIDTH, BANNER_HEIGHT, eUIState_Normal);
-	BannerText = Spawn(class'UIText', Banner);
-	BannerText.InitText('CoopTurnBannerText');
-	BannerText.SetPosition(0, 6);
-	BannerText.SetWidth(BANNER_WIDTH);
-	Banner.Hide();
 	Presence = Spawn(class'UIPanel', self).InitPanel('CoopLineClip');
 	Presence.SetY(BANNER_HEIGHT + GAP);
 	PresenceBox = Spawn(class'UIBGBox', Presence);
@@ -63,20 +56,22 @@ simulated function CoopTurnBannerPanel InitBanner()
 	return self;
 }
 
-// Shows Text in the player's color for a few seconds.
-simulated function ShowText(string Text, string HexColor)
+// Shows Text on the game's turn overlay for a few seconds: its XCom turn bar for bOwn, else its other-player bar.
+simulated function ShowText(string Text, bool bOwn)
 {
-	BannerText.SetHTMLText(BannerHtml(Text, HexColor));
+	if (BannerShown != "")
+	{
+		class'CoopTurnBanner'.static.OverlayOut(bBannerOwn);
+	}
+	if (!class'CoopTurnBanner'.static.OverlayIn(Text, bOwn))
+	{
+		`log("turn banner: the game's turn overlay is not up",, 'CoopBanner');
+		return;
+	}
 	BannerShown = Text;
-	class'CoopMotion'.static.SlideIn(Banner);
+	bBannerOwn = bOwn;
 	ClearTimer(nameof(HideBanner));
 	SetTimer(BANNER_SECONDS, false, nameof(HideBanner));
-}
-
-// The banner's Flash HTML. A player's name in Text shows as written, its "<" and "&" too.
-static function string BannerHtml(string Text, string HexColor)
-{
-	return "<p align='CENTER'><font size='30' color='#" $ HexColor $ "'><b>" $ class'CoopChat'.static.Escape(Text) $ "</b></font></p>";
 }
 
 simulated function HideBanner()
@@ -84,9 +79,9 @@ simulated function HideBanner()
 	if (BannerShown != "")
 	{
 		`log("turn banner hidden",, 'CoopBanner');
+		class'CoopTurnBanner'.static.OverlayOut(bBannerOwn);
 	}
 	BannerShown = "";
-	class'CoopMotion'.static.SlideOut(Banner);
 }
 
 // The game's 'AbilityActivated' event on this map (the screen lives as long as the map), for CoopPresence's feed.

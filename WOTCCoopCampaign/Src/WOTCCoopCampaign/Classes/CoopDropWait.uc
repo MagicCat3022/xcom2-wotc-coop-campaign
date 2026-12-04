@@ -19,10 +19,10 @@
 //           wait ended gets the launch wait, as any guest joining the running mission. A guest that left from its
 //           pause menu (CoopLeaving) gets no wait: the host plays its soldiers at once.
 //           The host sends the waits to the guests ("CoopAwayState") and tells everyone what happened to a guest or its
-//           turn ("CoopDropNote"): every connection close while its soldiers wait for it ("<name> dropped"), and its
-//           return once it watches the mission after a drop wait or after the host played its soldiers ("<name> is
-//           back"). CoopStatusLine shows the waits; CoopRoster shows an awaited guest as reconnecting, with no toast of
-//           its own: the box and these notes tell where the guest is.
+//           turn ("CoopDropNote"): its return once it watches the mission after a drop wait or after the host played its
+//           soldiers ("<name> is back"), and how a wait ended. CoopStatusLine shows the waits ("Bob dropped, their
+//           soldiers are yours in 9:57."); CoopRoster shows an awaited guest as reconnecting, with no toast of its own:
+//           the box and these notes tell where the guest is.
 //           A plain Object; the state lives in class defaults (they survive map changes).
 //---------------------------------------------------------------------------------------
 class CoopDropWait extends Object config(CoopCampaign);
@@ -45,7 +45,6 @@ const NOTE_TIMEOUT = 4;          // the drop wait reached its time limit
 const NOTE_LAUNCH_TIMEOUT = 5;   // the launch wait reached its time limit
 const NOTE_STARTED = 6;          // the host pressed Start without them
 const NOTE_LEFT = 7;             // the guest left from its pause menu
-const NOTE_DROPPED = 8;          // the guest's connection closed while its soldiers wait for it
 const NOTE_BACK = 9;             // the guest watches the mission again after a drop wait or after the host played its soldiers
 
 var config bool bInited;
@@ -300,7 +299,6 @@ static function bool GuestLeft(int Slot)
 	{
 		return false;
 	}
-	Note(NOTE_DROPPED, Slot);
 	return true;
 }
 
@@ -630,11 +628,7 @@ static function ShowNote(int Kind, int Slot)
 	Name = class'CoopRoster'.static.DisplayName(Slot);
 	bMine = Slot == class'CoopRoster'.static.MySlot();
 	bHost = !class'CoopRoster'.static.GuestSide();
-	if (Kind == NOTE_DROPPED && !bMine)
-	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "dropped");
-	}
-	else if (Kind == NOTE_BACK && !bMine)
+	if (Kind == NOTE_BACK && !bMine)
 	{
 		class'CoopRoster'.static.PlayerNews(Slot, Name @ "is back");
 	}
@@ -772,22 +766,19 @@ static function string Lines()
 	return S;
 }
 
-// "Waiting for <name> to reconnect. You take over in 9:52." One sentence for the wait, one for its deadline.
+// "Bob dropped, their soldiers are yours in 9:52." or "Bob is loading, their soldiers are yours in 1:32.": what the
+// guest does and whose its soldiers are when the time is up, in one sentence.
 static function string Line(int Slot, int WaitPhase, int TimeLeft, bool bHost)
 {
-	local string Name, Deadline;
+	local string Name, Who;
 
 	Name = class'CoopRoster'.static.DisplayName(Slot);
-	Deadline = (bHost ? "You take over in" : "The host takes over in") @ MinSec(TimeLeft) $ ".";
-	if (WaitPhase == PHASE_LAUNCH)
-	{
-		return "Waiting for" @ Name @ "to load the mission." @ Deadline;
-	}
+	Who = bHost ? "yours" : "the host's";
 	if (WaitPhase == PHASE_RECONNECTING)
 	{
-		return "Waiting for" @ Name @ "to reconnect." @ Deadline;
+		return Name @ "dropped, their soldiers are" @ Who @ "in" @ MinSec(TimeLeft) $ ".";
 	}
-	return Name @ "is loading the mission." @ Deadline;
+	return Name @ "is loading, their soldiers are" @ Who @ "in" @ MinSec(TimeLeft) $ ".";
 }
 
 // Host, in a mission: Take over now is up while a drop wait runs.

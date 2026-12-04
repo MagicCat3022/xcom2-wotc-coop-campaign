@@ -164,6 +164,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_AvengerFeedReset')
 	Tests.Add(class'CoopTest_SharedTurnWaitedFor')
 	Tests.Add(class'CoopTest_TurnBannerForgetShown')
+	Tests.Add(class'CoopTest_TurnBannerSlotOf')
 	Tests.Add(class'CoopTest_SharedQueueInOrder')
 	Tests.Add(class'CoopTest_SharedRequestOnce')
 	Tests.Add(class'CoopTest_SharedAbsentGuestSkipped')

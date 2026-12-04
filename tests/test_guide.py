@@ -50,7 +50,7 @@ CONTROL = drawn("CoopBatonLabel", "UIAvengerHUD", "")
 CHAT = drawn("CoopChatButton", "UIAvengerHUD", "Chat")
 PLAYERS = drawn("CoopPlayersButton", "UIAvengerHUD", "")
 TOAST = drawn("CoopToastText", "CoopHUDScreen", "")
-BANNER = drawn("CoopTurnBannerText", "CoopHUDScreen", "")
+BANNER = drawn("CoopTurnBannerText", "UITurnOverlay", "")
 PRESENCE = drawn("CoopLineText", "CoopHUDScreen", "")
 WAIT = drawn("CoopWaitText", "CoopHUDScreen", "")
 LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
@@ -277,13 +277,13 @@ def test_guide_campaign(play):
                "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
                shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
                                                  COUNTER + r"YOUR TURN / Bob watches / -",
-                                                 WAIT + "Waiting for Bob to load the mission")),
+                                                 WAIT + "Bob is loading, their soldiers are yours in")),
                "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
                shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN / Bob watches / -",
-                                                 WAIT + "Waiting for Bob to load the mission"),
+                                                 WAIT + "Bob is loading, their soldiers are yours in"),
                     hides=(BANNER,)),
                shot("A", "launch-wait", 5, shows=(
-                   WAIT + r"Waiting for Bob to load the mission\. You take over in \d+:\d\d\.",
+                   WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER, TOAST)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
                shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",),
@@ -368,12 +368,11 @@ def test_guide_drops(play):
     shot = Shots()
     take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
-        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped",
+        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitline dropped,",
         shot("A", "drop-wait", 0.5, shows=(
-            TOAST + r"Bob dropped(?!\.)",
-            WAIT + r"Waiting for Bob to reconnect\. You take over in \d+:\d\d\.", take_over)),
-        "1|@waitline is loading the mission",
-        shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading the mission\. You take over in \d+:\d\d\.", take_over)),
+            WAIT + r"Bob dropped, their soldiers are yours in \d+:\d\d\.", take_over), hides=(TOAST,)),
+        "1|@waitline is loading,",
+        shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast until",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",)),
         "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "4.5|@conceal",

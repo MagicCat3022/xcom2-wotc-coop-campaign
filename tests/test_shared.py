@@ -639,7 +639,7 @@ def test_shared_holder_drop(play):
     # soldiers are his again, and he moves one in the same XCOM turn.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waittoast Bob dropped", "1|@waitshared",
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitline Bob dropped,", "1|@waitshared",
            "0.5|@clickui CoopTakeOverButton", "1|@waittoast until", "1|@move owner:1 3", "1|@waitshared",
            "1|@waitjoins 3", "1|@move owner:1 2", "1|@waitshared",
            "1|@waittoast Bob is back", "1|@waitshared", "1|@sendfp", "1|@waitfp 900", "1|@waitshared",

@@ -173,6 +173,7 @@ simulated function Refresh()
 	WaitPanel.Refresh();
 	if (class'CoopSession'.static.InTactical())
 	{
+		class'CoopTurnBanner'.static.ShowDeferred();
 		class'CoopTurnCounter'.static.Apply();
 	}
 	else if (XComHeadquartersGame(WorldInfo.Game) != none)
