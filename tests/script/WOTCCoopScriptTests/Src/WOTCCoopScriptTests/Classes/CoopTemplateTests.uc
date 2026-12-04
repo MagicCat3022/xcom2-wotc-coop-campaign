@@ -49,4 +49,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_MissionKillsHost')
 	Tests.Add(class'CoopTest_NewUnitTakesSourceOwner')
 	Tests.Add(class'CoopTest_HackedUnitTakesNewOwner')
+	Tests.Add(class'CoopTest_SquadEditApplied')
+	Tests.Add(class'CoopTest_SquadEditTakenItemRefused')
+	Tests.Add(class'CoopTest_SquadEditOtherSoldierRefused')
+	Tests.Add(class'CoopTest_SquadEditStaleSlotRefused')
+	Tests.Add(class'CoopTest_SquadEditReadsLoadoutFrame')
 }
