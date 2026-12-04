@@ -210,11 +210,23 @@ def test_mission(play):
     # from the first frame it watches (a shot as it begins) as the host does (a shot in Bob's turn), and in no frame
     # the soldier panel, its weapon or its perks, which show again in the player's own turn (@panelwatch, and the
     # guest's shot before its pings).
+    # A third turn of the host's, after the fingerprint barrier (was test_turn_out_of_actions): the guest ends its
+    # second turn, and in its third the host's two soldiers go on overwatch (@useability), which takes all their
+    # actions, so the game ends the host's turn by itself, with no End Turn. The guest's group is next, of the same
+    # XCom player: the game releases the host's soldiers as it shows the end of the host group's turn
+    # (X2Action_UpdateUI, XGPlayer.OnEndTurnVisualized), and the hand-over waits for the visualizer. The checks of
+    # that turn, on the host's log after its "mark next part" line:
+    # 1. both overwatch abilities are submitted ("useability failed" and "submitted=false" never show);
+    # 2. the turn ends with a hand-over to the guest ("handoff: switch sent, watching player 1");
+    # 3. while the host watches the guest's turn, none of its units is the active unit (@activeunits).
+    # The turn adds no fingerprint barrier: the barrier above stays the last @histinfo of both copies.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
         + ["0|@panelwatch 900", "1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "0.1|@say Ann is here", "1|CoopPing", "7|@endturn",
            "1|@waitbanner BOB'S TURN", "1|@shot", "1|@presskey H", f"1|@chatsend {HOST_CHAT}", "1|@waitmyturn", "1|@groups", "2|@endturn",
-           "1|@sendfp", "1|@histinfo"],
+           "1|@sendfp", "1|@histinfo", NEXT_PART, "1|@waitmyturn",
+           "1|@useability owner:0 Overwatch owner:0", "2|@useability newest:owner:0 Overwatch newest:owner:0",
+           "1|@waitwatching", "1|@activeunits"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@coverwatch 900", "1|@waittactical", "0|@panelwatch 900", "0|@presskey H", f"1|@chatsend {EARLY_CHAT}", "1|@waitwatching", "0|@shot",
            "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0",
@@ -223,8 +235,9 @@ def test_mission(play):
            "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat offscreen:alien",
            "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@presskey H",
            f"1|@chatsend {CHAT}", "2.5|@shot",
-           "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
+           "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn", "1|@waitturn 3"],
     }, timeout=1200))
+    third_turn = split_parts(result.logs, 2)[1]
     result.check({
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",
               "guest has the mission history: telling it to load the map", "split moved=2",
@@ -245,6 +258,9 @@ def test_mission(play):
     }, forbid={"A": ["alien=0 lost=", NO_CHAT_BUTTON], "B": ["Accessed None 'PRES'", NO_CHAT_BUTTON]},
        match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
+       + [f"third turn: {p}" for p in line_problems(
+           third_turn, {"A": ["handoff: switch sent, watching player 1", "active units: none"]},
+           forbid={"A": ["useability failed", "submitted=false"]})]
        + second_window_problems("B", result.logs.get("B", ""), "guest: leaving the Avenger now")
        + cover_problems("B", result.logs.get("B", ""))
        + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
@@ -258,24 +274,6 @@ def test_mission(play):
            ([re.escape(PING_ARROW), re.escape(PING_OFF_SCREEN)], [PING_MARKER, PING_ON_SCREEN]),
            ([re.escape(PING_LABEL), re.escape(PING_ON_SCREEN)], [PING_ARROW, PING_OFF_SCREEN]),
            ([GUEST_WINDOW_SHOWN], [PING_LABEL, PING_MARKER, "shot: drawn CoopPingArrow", PING_ON_SCREEN, PING_OFF_SCREEN])]))
-
-
-def test_turn_out_of_actions(play):
-    # The host's two soldiers go on overwatch (@useability), which takes all their actions, so the game ends the
-    # host's turn by itself, with no End Turn. The guest's group is next, of the same XCom player: the game releases
-    # the host's soldiers as it shows the end of the host group's turn (X2Action_UpdateUI,
-    # XGPlayer.OnEndTurnVisualized), and the hand-over waits for the visualizer. While the host watches the guest's
-    # turn, none of its units is the active unit (@activeunits).
-    result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@useability owner:0 Overwatch owner:0",
-           "2|@useability newest:owner:0 Overwatch newest:owner:0", "1|@waitwatching", "1|@activeunits",
-           "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@histinfo"],
-    }, apart=("B",), timeout=900))
-    result.check({
-        "A": ["handoff: switch sent, watching player 1", "active units: none"],
-    }, forbid={"A": ["useability failed", "submitted=false"]})
 
 
 STAMP = re.compile(r"^\[(\d+\.\d+)\]", re.M)
@@ -415,27 +413,6 @@ def test_geolaunch(play):
         "the guest's wait dialog was not over its research screen each time"
 
 
-def test_squadselect(play):
-    # The host's Squad Select: each of the four soldiers' slots shows its owner under the card, "< ANN >" (hosting split
-    # them 1-2 host, 3-4 player 2). A click on the right arrow of the third slot from the left gives it to the next
-    # player, the host (@shot before and after).
-    result = play(Scenario({
-        "A": HOST + ["1|@playername Ann"] + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["2|@shot", "1|@squadowner 3 next", "2|@shot",
-           "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
-    }, timeout=900))
-    print(f"screenshots: {result.shots}")
-    # the guest has no name of its own here: the second player's strips read its default name
-    strip = r"shot: drawn CoopSlotOwner\d on UISquadSelect: < "
-    strips = [strip + "ANN >", strip + r"(?!ANN >)[^<>]+ >"]
-    result.check(match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
-                 also=shot_problems("A", result.logs.get("A", ""), [
-                     (strips, []),
-                     (strips, []),
-                 ]))
-
-
 # the host's lend for a guest's soldier in the squad (CoopSquadLend), and its @squadshown line of a soldier: the
 # utility items that soldier's slot on Squad Select shows (an image each, "-" for an empty slot) and the ones the
 # soldier holds in the history
@@ -467,60 +444,85 @@ def wait_dialog_problems(log: str) -> list[str]:
 def test_squad_lend(play):
     # A guest changes its own soldier's loadout while the host picks the squad (CoopSquadLend). Squad slots 1-2 hold
     # the host's soldiers, 3-4 the guest's (@tagsquad). The guest's squad panel has a loadout button for each of its
-    # soldiers; the first of them opens that soldier's loadout (@clickrow CoopSquadList button: the squad panel's rows follow the order of the host's screen). Its request gets control lent at once, with no prompt,
-    # and the host's Squad Select waits under a dialog that names the change. The host asks for control back once the
-    # guest has it; the guest's loadout holds it until the guest closes the screen. The guest equips another item in
-    # the soldier's first utility slot and closes the loadout: control comes back with the change, and the host's
-    # Squad Select shows the soldier with the items it holds (@squadshown before the lend and after). The copies agree,
-    # and the host launches the mission with the guest in it. The guest closes the base game's debug red screens first:
-    # a dialog pushed over a red screen shows before its Movie is set (UIScreenStack.ForceStackOrder), which logs
-    # "Accessed None 'Movie'" for the guest's wait dialog.
+    # soldiers; the first of them opens that soldier's loadout (@clickrow CoopSquadList button: the squad panel's rows
+    # follow the order of the host's screen). One Squad Select, in five parts; each copy logs a "mark next part" line
+    # between them, and a part's checks read only its own lines. The guest closes the base game's debug red screens
+    # first: a dialog pushed over a red screen shows before its Movie is set (UIScreenStack.ForceStackOrder), which
+    # logs "Accessed None 'Movie'" for the guest's wait dialog.
+    # 1. Owner strips (was test_squadselect): each of the four soldiers' slots shows its owner under the card, "< ANN >"
+    #    (hosting split them 1-2 host, 3-4 player 2). A click on the right arrow of the third slot from the left gives
+    #    it to the next player, the host (@shot before and after). The copies agree (@sendfp / @waitfp, @histinfo).
+    # 2. Other owners' soldiers (was test_squad_others, first part): the guest opens the loadout of the host's soldier
+    #    in squad slot 1: the screen closes, and the guest asks for no control, so the host lends nothing.
+    # 3. Cycling (was test_squad_others, second part): the guest opens its own soldier's loadout from its squad panel
+    #    and gets control lent. Its soldier cycling goes to the host's soldier (UIArmory.CycleToSoldier, as the next and
+    #    previous soldier buttons call it): the screen closes by itself, and control goes back to the host. The host
+    #    lends once in parts 2 and 3 together. The copies agree.
+    # 4. The lend: the request gets control lent at once, with no prompt, and the host's Squad Select waits under a
+    #    dialog that names the change. The host asks for control back once the guest has it; the guest's loadout holds
+    #    it until the guest closes the screen. The guest equips another item in the soldier's first utility slot and
+    #    closes the loadout: control comes back with the change, and the host's Squad Select shows the soldier with
+    #    the items it holds (@squadshown before the lend and after). The copies agree. The host's @signal tells the
+    #    guest that its "before" line is logged.
+    # 5. Take control back (was test_squad_takeback): the host presses Take control back while the guest changes the
+    #    soldier's loadout. The guest equips another item in the first utility slot and waits with the loadout open;
+    #    the host, once it has that change, presses the dialog's button. The guest's loadout closes, control comes back
+    #    with the change, and the host's Squad Select shows the soldier with the items it holds (@squadshown before the
+    #    lend and after). The copies agree, and the host launches the mission with the guest in it.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@screens", "1|@waitbaton",
-           "2|@squadshown", "1|@sendfp", "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
-           "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
+        + ["2|@shot", "1|@squadowner 3 next", "2|@shot", "1|@sendfp", "1|@histinfo", NEXT_PART,
+           "1|@waitnobaton", "1|@waitbaton", "2|@screens", "1|@sendfp", "1|@histinfo", NEXT_PART,
+           "1|@squadshown", "1|@signal", "1|@waitnobaton", "1|@screens", "1|@waitbaton",
+           "2|@squadshown", "1|@sendfp", "1|@histinfo", NEXT_PART,
+           "1|@squadshown", "1|@signal", "1|@waitnobaton", "1|@waitfp 300", "1|@cancelwait", "1|@waitbaton",
+           "2|@squadshown", "1|@sendfp", "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240",
+           "2|@clickui Button0", "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "3|@clickrow CoopSquadList button",
-           "1|@waitbaton", "1|@ftab utility", "1|@fequip",
-           "2|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", "1|@waittactical",
-           "1|@waitwatching"],
+        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "1|@histinfo",
+           "2|@loadout 0", "2|@screens", NEXT_PART,
+           "1|@clickrow CoopSquadList button", "1|@waitbaton", "2|@fselect 0", "2|@screens",
+           "1|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
+           "1|@waitsignal 120", "3|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+           "2|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
+           "1|@waitsignal 120", "3|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+           "1|@sendfp", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", "1|@waittactical", "1|@waitwatching"],
     }, timeout=1200))
-    a = result.logs.get("A", "")
-    result.check({
-        "A": ["squad select: control lent to player 1", "squad select: dialog up: Bob is changing",
-              "squad select: player 1 has control; asking for it back", "squad select: control back from player 1",
-              "squadlaunch canLaunch=true", "guests at launch: [1] single=true"],
-        "B": ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout",
-              "loading the host's mission as a watcher:", "entering the mission as a watcher"],
-    }, forbid={"A": ["baton prompt: player 1 asks"], "B": ["Accessed None 'PRES'"]},
-        also=lend_problems(a) + wait_dialog_problems(result.logs.get("B", ""))
+    print(f"screenshots: {result.shots}")
+    first, cycle, lend, take_back = split_parts(result.logs, 4)
+    # the guest has its name here (Bob): the second player's strips read any name but Ann's
+    strip = r"shot: drawn CoopSlotOwner\d on UISquadSelect: < "
+    strips = [strip + "ANN >", strip + r"(?!ANN >)[^<>]+ >"]
+    lent_line = "squad select: control lent to player 1"
+    guest_loadout = ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout"]
+    result.check(
+        forbid={"A": ["baton prompt: player 1 asks"], "B": ["Accessed None 'PRES'"]},
+        match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
+        also=shot_problems("A", result.logs.get("A", ""), [(strips, []), (strips, [])])
+        + [f"refusal part: {p}" for p in line_problems(
+            first, {"B": ["guest closed UIArmory_Loadout: soldier"]}, forbid={"B": ["baton requested"]})]
+        + [f"cycle part: {p}" for p in line_problems(cycle, {
+            "A": ["squad select: control back from player 1"],
+            "B": ["baton requested (for soldier", "fdrive: fselect 0 top=", "guest closed UIArmory_Loadout: soldier",
+                  "closescreen UIArmory_Loadout not open"]})]
+        + ([] if cycle["A"].count(lent_line) == 1
+           else [f"A: {cycle['A'].count(lent_line)} lends in the refusal and cycle parts, not 1 (the cycle's)"])
+        + [f"lend part: {p}" for p in line_problems(lend, {
+            "A": [lent_line, "squad select: dialog up: Bob is changing",
+                  "squad select: player 1 has control; asking for it back", "squad select: control back from player 1"],
+            "B": guest_loadout})]
+        + [f"lend part: {p}" for p in lend_problems(lend["A"])]
         # the host's lend dialog over its Squad Select (the stack logged top first)
-        + ([] if re.search(r"CoopHarness: screens .*UIProgressDialogue.*UISquadSelect", a)
-           else ["A: no lend dialog over Squad Select"]))
-
-
-def test_squad_takeback(play):
-    # The host presses Take control back while the guest changes its soldier's loadout (CoopSquadLend). The guest
-    # equips another item in the soldier's first utility slot and waits with the loadout open; the host, once it has
-    # that change, presses the dialog's button. The guest's loadout closes, control comes back with the change, and the
-    # host's Squad Select shows the soldier with the items it holds (@squadshown before the lend and after). The copies
-    # agree.
-    result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@waitfp 300", "1|@cancelwait", "1|@waitbaton",
-           "2|@squadshown", "1|@sendfp", "1|@histinfo"],
-        "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "3|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip", "1|@sendfp",
-           "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
-    }, timeout=900))
-    a = result.logs.get("A", "")
-    result.check({
-        "A": ["squad select: control lent to player 1", "squad select: dialog up: Bob is changing",
-              "squad select: the host takes control back from player 1", "squad select: control back from player 1"],
-        "B": ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout",
-              "squad select: the host takes control back"],
-    }, forbid={"A": ["baton prompt: player 1 asks"]}, also=lend_problems(a))
+        + ([] if re.search(r"CoopHarness: screens .*UIProgressDialogue.*UISquadSelect", lend["A"])
+           else ["lend part: A: no lend dialog over Squad Select"])
+        + [f"take-back part: {p}" for p in line_problems(take_back, {
+            "A": [lent_line, "squad select: dialog up: Bob is changing",
+                  "squad select: the host takes control back from player 1", "squad select: control back from player 1",
+                  "squadlaunch canLaunch=true", "guests at launch: [1] single=true"],
+            "B": guest_loadout + ["squad select: the host takes control back",
+                                  "loading the host's mission as a watcher:", "entering the mission as a watcher"]})]
+        + [f"take-back part: {p}" for p in lend_problems(take_back["A"])]
+        + wait_dialog_problems(result.logs.get("B", "")))
 
 
 def clock_problems(log: str) -> list[str]:
@@ -566,32 +568,6 @@ def test_squad_lend_clock(play):
         "A": ["geoscape: watching the Geoscape of the player in control", "squad select: control lent to player 1",
               "squad select: control back from player 1"],
     }, also=clock_problems(a))
-
-
-def test_squad_others(play):
-    # A guest's soldier screens refuse the soldiers of other players while the host picks the squad, in two parts:
-    # 1. the guest opens the loadout of the host's soldier in squad slot 1: the screen closes, and the guest asks for
-    #    no control.
-    # 2. the guest opens its own soldier's loadout from its squad panel and gets control lent. Its soldier cycling goes
-    #    to the host's soldier (UIArmory.CycleToSoldier, as the next and previous soldier buttons call it): the screen
-    #    closes by itself, and control goes back to the host. The copies agree.
-    result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["1|@sendfp", "1|@waitnobaton", "1|@waitbaton", "2|@screens", "1|@sendfp", "1|@histinfo"],
-        "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "2|@loadout 0", "2|@screens", NEXT_PART, "1|@clickrow CoopSquadList button", "1|@waitbaton",
-           "2|@fselect 0", "2|@screens", "1|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300",
-           "1|@histinfo"],
-    }, timeout=900))
-    opened, cycled = split_parts(result.logs, 2)
-    lends = result.logs.get("A", "").count("squad select: control lent to player 1")
-    result.check({"A": ["squad select: control back from player 1"]},
-                 also=[f"open part: {p}" for p in line_problems(opened, {
-                     "B": ["guest closed UIArmory_Loadout: soldier"]}, forbid={"B": ["baton requested"]})]
-                 + [f"cycle part: {p}" for p in line_problems(cycled, {
-                     "B": ["baton requested (for soldier", "fdrive: fselect 0 top=",
-                           "guest closed UIArmory_Loadout: soldier", "closescreen UIArmory_Loadout not open"]})]
-                 + ([] if lends == 1 else [f"A: {lends} lends, not 1 (the cycle part's)"]))
 
 
 def test_missionend(play):
