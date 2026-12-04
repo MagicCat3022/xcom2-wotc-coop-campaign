@@ -1,16 +1,19 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHostScreen.uc
 //  PURPOSE: The hosting dialog on the Avenger (CoopHostButton), in the game's framed panel (CoopPanelStyle). It shows
-//           who joined ("Waiting for players" until somebody does) and one shaded row per kind of address friends enter
-//           with JOIN CO-OP: same network, Tailscale, internet. Its buttons: the copy button, "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
-//           The turns button switches the turns of the missions this host launches between per-player and shared
-//           turns (CoopTactical.TurnModeName) and saves the choice (CoopHostSettings); a muted line under it says what
-//           the chosen mode means.
+//           who joined ("Waiting for players" until somebody does) and one two-column row per kind of address friends
+//           enter with JOIN CO-OP (a list of the game's rows: the kind in muted text at the left, the address at the
+//           right): same network, Tailscale, internet. Its buttons: the copy button, "Invite a Steam friend"
+//           (CoopMenu.SteamFromAvenger) and "Close".
+//           The mission turns are one spinner row, "Mission turns < Each player >": left and right (arrow keys, the
+//           pad's D-pad, a click on an arrow) switch the turns of the missions this host launches between per-player and
+//           shared turns (CoopTactical.TurnModeName) and save the choice (CoopHostSettings); a muted line under it says
+//           what the chosen mode means.
 //           The copy button names the address it copies, this PC's address: "Copy Tailscale address" for a Tailscale
 //           one, "Copy address" for one that may belong to a virtual adapter (CoopMenu.AddressKind), "Copy same-network
 //           address" otherwise. A virtual adapter's address (CoopMenu.OffersAddress), which friends cannot reach, is
 //           not shown and the button is off. It reads "Copied" for 2 s after a click.
-//           While the server runs over Steam sockets, Steam lines replace the address lines, and "Host by address"
+//           While the server runs over Steam sockets, Steam lines replace the address rows, and "Host by address"
 //           replaces the copy button. The buttons follow the server each second (CoopMenu.SteamButtonState). A
 //           button that is off says why. The game reads one address of this PC (CoopMenu.LocalAddress), not its
 //           public one (that needs a web request).
@@ -20,15 +23,17 @@ class CoopHostScreen extends UIScreen;
 const BOX_W = 1000;
 const BOX_H = 560;
 const PAD = 40;             // the box's inset to the header, rows and buttons
-const ROWS_Y = 150;         // the address rows' top, in the box
-const ROW_H = 44;
+const ROWS_Y = 150;         // the address list's top, in the box
+const ADDRESS_ROWS = 3;
+const TURNS_Y = 320;        // the turns row's top, in the box
 const COPIED_SECONDS = 2.0;
 
 var UIText Joined, Lines, Why, Footnote, TurnsHelp;
-var array<UIText> AddressRows;
-var array<UIPanel> RowShades;
+var UIList AddressList, TurnsList;
+var array<CoopListRow> AddressRows;
+var CoopListRow TurnsRow;
 var UIX2PanelHeader Header;
-var UIButton FirstButton, SteamButton, TurnsButton;
+var UIButton FirstButton, SteamButton;
 var string Address;        // what the copy button copies; "" when this PC has no address but the loopback one
 var string CopyLabel;      // the copy button's label
 var name ShownState;       // the Steam button state on screen ('' before the first refresh)
@@ -55,31 +60,26 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Joined = Spawn(class'UIText', self).InitText('CoopHostJoined');
 	Joined.SetPosition(BoxX + PAD, BoxY + 110);
 	Joined.SetWidth(BOX_W - 2 * PAD);
-	// the address rows: three lines, every other one shaded; the Steam lines use Lines in their place
-	for (i = 0; i < 3; i++)
+	// the address rows: three lines in one list; the Steam lines use Lines in their place
+	AddressList = class'CoopPanelStyle'.static.NewList(self, 'CoopHostAddresses', BoxX + PAD, BoxY + ROWS_Y, BOX_W - 2 * PAD, ADDRESS_ROWS);
+	for (i = 0; i < ADDRESS_ROWS; i++)
 	{
-		if (i % 2 == 0)
-		{
-			RowShades.AddItem(class'CoopPanelStyle'.static.ShadeRow(self, name("CoopHostShade" $ i), BoxX + PAD, BoxY + ROWS_Y + i * ROW_H,
-				BOX_W - 2 * PAD, ROW_H));
-		}
-		AddressRows.AddItem(Spawn(class'UIText', self).InitText(name("CoopHostRow" $ i)));
-		AddressRows[i].SetPosition(BoxX + PAD + 16, BoxY + ROWS_Y + i * ROW_H + 9);
-		AddressRows[i].SetWidth(BOX_W - 2 * PAD - 32);
+		AddressRows.AddItem(class'CoopPanelStyle'.static.NewRow(AddressList, name("CoopHostRow" $ i)));
 	}
 	Lines = Spawn(class'UIText', self).InitText('CoopHostLines');
 	Lines.SetPosition(BoxX + PAD + 16, BoxY + ROWS_Y);
 	Lines.SetWidth(BOX_W - 2 * PAD - 32);
 	Footnote = Spawn(class'UIText', self).InitText('CoopHostFootnote');
-	Footnote.SetPosition(BoxX + PAD, BoxY + ROWS_Y + 3 * ROW_H + 10);
+	Footnote.SetPosition(BoxX + PAD, BoxY + ROWS_Y + ADDRESS_ROWS * class'CoopPanelStyle'.const.LIST_ROW_H + 10);
 	Footnote.SetWidth(BOX_W - 2 * PAD);
 
-	// the mission turns: the button, then what the chosen mode means
-	TurnsButton = Spawn(class'UIButton', self);
-	TurnsButton.InitButton('CoopHostTurns', TurnsLabel(), OnTurnsClicked);
-	TurnsButton.SetPosition(BoxX + PAD, BoxY + 330);
+	// the mission turns: a spinner row, then what the chosen mode means
+	TurnsList = class'CoopPanelStyle'.static.NewList(self, 'CoopHostTurnsList', BoxX + PAD, BoxY + TURNS_Y, BOX_W - 2 * PAD, 1);
+	TurnsRow = class'CoopPanelStyle'.static.NewRow(TurnsList, 'CoopHostTurns');
+	TurnsRow.UpdateDataSpinner("Mission turns", TurnsValue(), OnTurnsChanged);
+	TurnsList.SetSelectedIndex(0, true);
 	TurnsHelp = Spawn(class'UIText', self).InitText('CoopHostTurnsHelp');
-	TurnsHelp.SetPosition(BoxX + PAD + 4, BoxY + 370);
+	TurnsHelp.SetPosition(BoxX + PAD + 4, BoxY + TURNS_Y + class'CoopPanelStyle'.const.LIST_ROW_H + 6);
 	TurnsHelp.SetWidth(BOX_W - 2 * PAD);
 	TurnsHelp.SetHTMLText(TurnsHelpHtml());
 
@@ -204,7 +204,7 @@ simulated function ShowLines()
 	}
 	else if (!class'CoopMenu'.static.OffersAddress(Kind))
 	{
-		// friends cannot reach it: the line and the button do not offer it
+		// friends cannot reach it: the row and the button do not offer it
 		Address = "";
 		OnNetwork = "your Wi-Fi or Ethernet IPv4 address (ipconfig), port " $ Port;
 		CopyOff = "The game found only " $ Here $ ", the address of a virtual adapter (WSL, Hyper-V, VirtualBox).";
@@ -222,26 +222,23 @@ simulated function ShowLines()
 	FirstButton.SetText(CopyLabel);
 	FirstButton.SetDisabled(Address == "", CopyOff);
 	class'CoopPanelStyle'.static.SetHeaderText(Header, "HOSTING CO-OP", HeaderLabel(false));
-	AddressRows[0].SetHTMLText(Row("Same network:", OnNetwork));
-	AddressRows[1].SetHTMLText(Row("Tailscale:", OnTailscale));
-	AddressRows[2].SetHTMLText(Row("Internet:", "your public IP, port " $ Port $ ", with UDP port " $ Port $ " forwarded to this PC"));
+	ShowRow(0, "Same network", OnNetwork);
+	ShowRow(1, "Tailscale", OnTailscale);
+	ShowRow(2, "Internet", "your public IP, port " $ Port $ ", UDP port " $ Port $ " forwarded to this PC");
 	Footnote.SetHTMLText(class'CoopPanelStyle'.static.Styled("The player's guide explains the port forward and Tailscale.", 18, "BFBFBF"));
 	`log("host dialog: address" @ (Here != "" ? Here : "unknown") @ "(" $ Kind $ ") port" @ Port,, 'CoopMenu');
 }
 
-// The address rows and the footnote show for the address lines; the Steam lines (Lines) take their place.
+// The address list and the footnote show for the address rows; the Steam lines (Lines) take their place.
 simulated function ShowAddressRows(bool bShow)
 {
-	local UIPanel Shade;
-	local UIText Row;
-
-	foreach AddressRows(Row)
+	if (bShow)
 	{
-		Row.SetVisible(bShow);
+		AddressList.Show();
 	}
-	foreach RowShades(Shade)
+	else
 	{
-		Shade.SetVisible(bShow);
+		AddressList.Hide();
 	}
 	Footnote.SetVisible(bShow);
 	Lines.SetVisible(!bShow);
@@ -252,10 +249,16 @@ static function string Para(string Text)
 	return class'CoopPanelStyle'.static.Styled(Text, 20, "E0E0E0");
 }
 
-// One address row: the kind of address in bold, then where friends enter it.
-static function string Row(string Kind, string Text)
+// A row's label: muted, at the left.
+static function string Muted(string Text)
 {
-	return class'CoopPanelStyle'.static.Styled("<b>" $ Kind $ "</b> " $ Text, 20, "E0E0E0");
+	return class'CoopPanelStyle'.static.Styled(Text, 20, "9E9E9E");
+}
+
+// One address row: the kind of address, muted, then where friends enter it, bright.
+simulated function ShowRow(int Index, string Kind, string Where)
+{
+	AddressRows[Index].ShowValue(Muted(Kind), class'CoopPanelStyle'.static.Styled(Where, 20, "FFFFFF"));
 }
 
 simulated function OnFirstClicked(UIButton Button)
@@ -291,12 +294,13 @@ simulated function OnSteamClicked(UIButton Button)
 	class'CoopMenu'.static.SteamFromAvenger();
 }
 
-static function string TurnsLabel()
+// What the turns spinner reads.
+static function string TurnsValue()
 {
-	return (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "Mission turns: shared (experimental)" : "Mission turns: each player";
+	return (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "Shared" : "Each player";
 }
 
-// What the chosen mission turns mean, in a muted line under the button.
+// What the chosen mission turns mean, in a muted line under the spinner.
 static function string TurnsHelpHtml()
 {
 	return class'CoopPanelStyle'.static.Styled(TurnsHelpText(), 18, "BFBFBF");
@@ -304,15 +308,16 @@ static function string TurnsHelpHtml()
 
 static function string TurnsHelpText()
 {
-	return (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "Shared (experimental): everyone acts in one turn. Click the button to switch."
-		: "Each player: the players take their turns one after another. Click the button to switch.";
+	return (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "Shared (experimental): everyone acts in one turn."
+		: "Each player: the players take their turns one after another.";
 }
 
-simulated function OnTurnsClicked(UIButton Button)
+// Either arrow of the spinner switches between the two modes.
+simulated function OnTurnsChanged(UIListItemSpinner Spinner, int Direction)
 {
 	class'CoopHostSettings'.default.TurnMode = (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "PerPlayer" : "Shared";
 	class'CoopHostSettings'.static.StaticSaveConfig();
-	TurnsButton.SetText(TurnsLabel());
+	Spinner.SetValue(TurnsValue());
 	TurnsHelp.SetHTMLText(TurnsHelpHtml());
 	`log("host dialog: mission turns" @ class'CoopHostSettings'.default.TurnMode,, 'CoopMenu');
 }
@@ -329,6 +334,11 @@ simulated function bool OnUnrealCommand(int cmd, int arg)
 			|| cmd == class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN))
 	{
 		CloseScreen();
+		return true;
+	}
+	// the turns spinner takes the arrows, as the game's own list screens forward them to the selected row
+	if (CheckInputIsReleaseOrDirectionRepeat(cmd, arg) && TurnsRow.OnUnrealCommand(cmd, arg))
+	{
 		return true;
 	}
 	return super.OnUnrealCommand(cmd, arg);

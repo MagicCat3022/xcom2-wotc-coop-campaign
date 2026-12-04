@@ -505,11 +505,12 @@ def test_shared_kept_concealment(play):
     # (@keptalert). Bob does nothing more: the token goes back to the host after TokenIdleSeconds (15), and Bob drops
     # the queued scamper as he watches again. The host queues the Muton's pending scamper as it takes the turn back.
     # Ann's shot breaks the squad's concealment, and the Muton's group reveals itself in her shot on both machines.
-    # Ann hosts with the Host co-op button and clicks Mission turns in the hosting dialog, after the alerts are closed
-    # (@shot): the mission she launches runs shared turns. Bob's loading screen names the mode the host sent.
+    # Ann hosts with the Host co-op button and switches the Mission turns spinner in the hosting dialog (the right arrow),
+    # after the alerts are closed (@shot): the mission she launches runs shared turns. Bob's loading screen names the mode
+    # the host sent.
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-        + ["1|@port {port}", "1|@clickui CoopHostButton", "1|@clickui CoopHostTurns", "2|@shot",
+        + ["1|@port {port}", "1|@clickui CoopHostButton", "1|@input RIGHT", "2|@shot",
            "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900", "1|@conceal", "1|@waitshared",
            "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp", "1|@waitfp 600",
@@ -524,7 +525,7 @@ def test_shared_kept_concealment(play):
     a = result.logs.get("A", "")
     print(f"screenshots: {result.shots}")
     result.check({
-        "A": ["shot: drawn CoopHostTurns on CoopHostScreen: Mission turns: shared (experimental)",
+        "A": ["gallery: input RIGHT x1 over CoopHostScreen", "shot: drawn CoopHostTurns on CoopHostScreen: Mission turns < Shared >",
               "host dialog: mission turns Shared", "turn mode of this mission: shared", TURN_BEGINS,
               "shared turn: player 1 returned the token; the host runs the turn again"],
         "B": ["mission loading: turn mode Shared", "watching: dropped 1 queued behaviour trees"],

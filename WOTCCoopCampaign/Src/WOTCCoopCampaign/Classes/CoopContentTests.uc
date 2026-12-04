@@ -1648,6 +1648,7 @@ static function LogDrawnControls()
 	local UIProgressBar Meter;
 	local UIInputDialogue Input;
 	local UIListItemString Item;
+	local CoopListRow Row;
 	local CoopFollowBar Bar;
 	local CoopHUDScreen HUD;
 
@@ -1656,6 +1657,13 @@ static function LogDrawnControls()
 		if (Left(string(Header.MCName), 4) == "Coop" && Drawn(Header))
 		{
 			LogText(Header.MCName, Header.Screen, Header.title $ (Header.label != "" ? " / " $ Header.label : ""));
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopListRow', Row)
+	{
+		if (Left(string(Row.MCName), 4) == "Coop" && Drawn(Row))
+		{
+			LogText(Row.MCName, Row.Screen, PlainText(Row.Describe()));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIProgressBar', Meter)
@@ -1900,7 +1908,8 @@ static function LogBoxes()
 	`log("shot: boxes layer=" $ Layer @ "stage=" $ Pres.Get2DMovie().UI_RES_X $ "x" $ Pres.Get2DMovie().UI_RES_Y,, 'CoopContent');
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIPanel', Panel)
 	{
-		if (UIScreen(Panel) == none && Left(string(Panel.MCName), 4) ~= "Coop" && Drawn(Panel))
+		// a row of a co-op list is logged with its list (LogBox), not by itself
+		if (UIScreen(Panel) == none && UIMechaListItem(Panel) == none && Left(string(Panel.MCName), 4) ~= "Coop" && Drawn(Panel))
 		{
 			LogBox(Panel);
 		}
@@ -2008,6 +2017,10 @@ static function LogBox(UIPanel Panel)
 		{
 			Html = Item.Desc != none ? Item.Desc.htmlText : "";
 			Value = Item.Value != none ? Item.Value.htmlText : "";
+			if (CoopListRow(Item) != none)
+			{
+				Value = CoopListRow(Item).ShownValue;
+			}
 		}
 		LogRect("coop", string(Panel.MCName) $ "#" $ i, "row", X0, Y0, int(List.GetItem(i).Width), int(List.GetItem(i).Height), Value, Html);
 	}
