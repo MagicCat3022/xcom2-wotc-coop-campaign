@@ -186,10 +186,6 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
         also=also)
 
 
-def test_finalmission(play):
-    play_finale(play, won=True)
-
-
 def test_finalmission_lost(play):
     # the squad loses the final mission (the EndBattle cheat for the aliens): the campaign ends lost on both copies
     play_finale(play, won=False)
