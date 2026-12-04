@@ -206,7 +206,7 @@ static function int BottomY(Actor AnyActor)
 		PartBottom(Special.m_kTurnCounter2, COUNTER2_Y, COUNTER2_H)));
 }
 
-// The dial's ring (the two rings and the shadow of the counter's Flash clip, as CoopHarness's @flashprobe found them)
+// The dial's ring (the three rings and the shadow of the counter's Flash clip, as CoopHarness's @flashprobe found them)
 // is drawn only around a number; set after each text, for the widget's own animations may show it again.
 static function ShowRing(UISpecialMissionHUD_TurnCounter Counter, bool bShow)
 {
@@ -214,6 +214,7 @@ static function ShowRing(UISpecialMissionHUD_TurnCounter Counter, bool bShow)
 
 	Path = string(Counter.MCPath);
 	Counter.Movie.SetVariableBool(Path $ ".outerRing._visible", bShow);
+	Counter.Movie.SetVariableBool(Path $ ".middleRing._visible", bShow);
 	Counter.Movie.SetVariableBool(Path $ ".innerRing._visible", bShow);
 	Counter.Movie.SetVariableBool(Path $ ".shadow._visible", bShow);
 }

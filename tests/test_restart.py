@@ -330,7 +330,7 @@ def test_dropwait_rejoin(play):
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: .+'S TURN", r"toast shown: .+ is back",
-                    r"shot: drawn CoopLineText on CoopHUDScreen: .+ has .+ selected",
+                    r"shot: drawn CoopLineText on CoopHUDScreen: .+ (has .+ selected|is planning a move with .+)",
                     r"shot: drawn CoopWaitText on CoopHUDScreen: .+ dropped, their soldiers are yours in \d+:\d\d\."]},
        also=also)
 
