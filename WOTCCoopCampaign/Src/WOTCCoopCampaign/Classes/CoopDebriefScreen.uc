@@ -4,7 +4,8 @@
 //           panel with a panel header (CoopPanelStyle): the mission's name and result, one row per soldier of the squad
 //           (every other row shaded) (name, class and missions in grey; its player in the player's colour; the mission's
 //           kills, "-" when the host's count lacks the soldier; status with the days to heal; promotion), the rewards, and
-//           a line that says whether the host is still in its own mission summary. The promotion column shows only when a
+//           a line that says whether the host is still in its own mission summary (a short gap under the rewards, and the
+//           box ends a short gap under Close). The promotion column shows only when a
 //           soldier was promoted, and the panel is as wide as the columns it shows.
 //           Close, Escape, Enter, right-click and the pad's A and B close it; the status line then carries the wait
 //           (CoopDebrief.StatusLine). Pushed on the screen stack by CoopDebrief.Tick.
@@ -16,7 +17,13 @@ const SHORT_W = 1260;        // without it: the status column's end and the inse
 const HEAD_H = 176;          // header, mission line and column heads
 const ROWS_H = 432;          // the rows' space at most: 6 rows of 72 px, more rows get less
 const ROW_H = 72;
-const FOOT_H = 230;          // rewards (up to 4 lines), status line and button
+const REWARDS_Y = 20;        // the rewards' top under the rule
+const REWARDS_H = 54;        // the heading and one line of them
+const REWARD_LINE_H = 26;    // each more line (the good and the bad news)
+const WAIT_GAP = 24;         // the wait line and Close stand this far under the rewards
+const BUTTON_RISE = 4;       // Close's top is above the wait line's top by this much
+const BUTTON_H = 30;
+const BOX_GAP = 26;          // the box ends this far under Close
 const CLOSE_W = 180;
 const COL_SOLDIER = 40;
 const COL_PLAYER = 600;
@@ -38,7 +45,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	BoxW = HasPromotion() ? FULL_W : SHORT_W;
 	BoxX = (class'UIMovie'.default.UI_RES_X - BoxW) / 2;
 	RowH = Min(ROW_H, ROWS_H / Max(1, class'CoopDebrief'.default.Soldiers.Length));
-	BoxH = HEAD_H + RowH * class'CoopDebrief'.default.Soldiers.Length + FOOT_H;
+	BoxH = HEAD_H + RowH * class'CoopDebrief'.default.Soldiers.Length + WaitY() + BUTTON_H - BUTTON_RISE + BOX_GAP;
 	BoxY = (class'UIMovie'.default.UI_RES_Y - BoxH) / 2;
 
 	Fill = Spawn(class'UIPanel', self).InitPanel('CoopDebriefFill', class'UIUtilities_Controls'.const.MC_GenericPixel);
@@ -65,18 +72,27 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	}
 	Y = HEAD_H + RowH * class'CoopDebrief'.default.Soldiers.Length;
 	AddRule('CoopDebriefRuleBottom', Y + 4);
-	AddText('CoopDebriefRewards', COL_SOLDIER, Y + 20, BoxW - 2 * COL_SOLDIER, RewardsText());
-	Footer = AddText('CoopDebriefWait', COL_SOLDIER, Y + 152, BoxW - CLOSE_W - 3 * COL_SOLDIER, "");
+	AddText('CoopDebriefRewards', COL_SOLDIER, Y + REWARDS_Y, BoxW - 2 * COL_SOLDIER, RewardsText());
+	Footer = AddText('CoopDebriefWait', COL_SOLDIER, Y + WaitY(), BoxW - CLOSE_W - 3 * COL_SOLDIER, "");
 
 	CloseButton = Spawn(class'UIButton', self);
 	CloseButton.SetResizeToText(false);
 	CloseButton.InitButton('CoopDebriefClose', "Close", OnCloseClicked);
 	CloseButton.SetWidth(CLOSE_W);
-	CloseButton.SetPosition(BoxX + BoxW - CLOSE_W - COL_SOLDIER, BoxY + Y + 148);
+	CloseButton.SetPosition(BoxX + BoxW - CLOSE_W - COL_SOLDIER, BoxY + Y + WaitY() - BUTTON_RISE);
 
 	Refresh();
 	SetTimer(0.5f, true, nameof(Refresh));
 	`log("debrief: summary up with" @ class'CoopDebrief'.default.Soldiers.Length @ "soldiers",, 'CoopDebrief');
+}
+
+// The wait line's top under the rule: a short gap under the rewards, which take a line more for the good and for the bad news.
+static function int WaitY()
+{
+	local int Lines;
+
+	Lines = (class'CoopDebrief'.default.GoodNews.Length > 0 ? 1 : 0) + (class'CoopDebrief'.default.BadNews.Length > 0 ? 1 : 0);
+	return REWARDS_Y + REWARDS_H + Lines * REWARD_LINE_H + WAIT_GAP;
 }
 
 simulated function UIText AddText(name TextName, int X, int Y, int W, string Html)
