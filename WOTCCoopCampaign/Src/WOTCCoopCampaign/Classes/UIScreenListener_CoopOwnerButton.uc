@@ -1,49 +1,61 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    UIScreenListener_CoopOwnerButton.uc
-//  PURPOSE: Armory soldier screen (UIArmory_MainMenu): an "Owner: P2 Sam" button for the host.
-//           Each click gives the soldier to the next player slot of the campaign, then to
-//           nobody, then to the host again (CoopHostActions.GiveSoldier, one ordinary frame).
-//           Guests see who owns the soldier but cannot change it. Only once the campaign has
-//           a co-op object. The button stands under the menu list's panel, at the left edge, clear of the soldier's
-//           stat card and of the Control box. It takes the mouse only: UIArmory handles Enter, Space and the pad's
-//           A itself (OnAccept) before any control the mod adds to the screen could.
+//  PURPOSE: Armory soldier screen (UIArmory_MainMenu): the owner row, "Owner: Ann", the last row of the menu list
+//           (CoopOwnerRow). The host changes the owner with Left and Right or a click, and each change gives the soldier
+//           to the next or previous player slot of the campaign, then to nobody, then to the host again
+//           (CoopHostActions.GiveSoldier, one ordinary frame). Guests see who owns the soldier but cannot change it.
+//           Only once the campaign has a co-op object.
+//           The screen's PopulateData clears the list on every focus and soldier change and then signals the focus again
+//           (UIArmory.CycleToSoldier, UIArmory_MainMenu.OnReceiveFocus), so the row is added at the start and at each
+//           focus. CoopOwnerHook stands between the list and the screen once per list, for the row's click and
+//           description.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopOwnerButton extends UIScreenListener;
 
-const BUTTON_X = 190;    // the list panel's left edge and the panel's bottom, in UI px at 1920x1080
-const BUTTON_Y = 745;
+var array<CoopOwnerHook> Hooks;    // one per Armory list; the lists of closed screens read as none
 
 event OnInit(UIScreen Screen)
 {
-	local UIButton Button;
-
-	if (!class'CoopRole'.static.CoopActive() || UIArmory(Screen) == none)
-	{
-		return;
-	}
-	Button = Screen.Spawn(class'UIButton', Screen);
-	Button.InitButton('CoopOwnerButton', Label(UIArmory(Screen)), OnClicked);
-	Button.AnchorTopLeft();
-	Button.SetPosition(BUTTON_X, BUTTON_Y);
-	if (!class'CoopRole'.static.IsHost())
-	{
-		Button.SetDisabled(true);
-	}
+	AddRow(Screen);
 }
 
 event OnReceiveFocus(UIScreen Screen)
 {
-	local UIButton Button;
-
-	Button = UIButton(Screen.GetChildByName('CoopOwnerButton', false));
-	if (Button != none && UIArmory(Screen) != none)
-	{
-		Button.SetText(Label(UIArmory(Screen)));
-	}
+	AddRow(Screen);
 }
 
-// The player in Slot for an HTML label (these buttons, Squad Select's Player button, the Barracks tag): the slot's tag
-// and short name, "HOST Sam" or "P2 Sam" (players may share a name), or "nobody".
+function AddRow(UIScreen Screen)
+{
+	local UIArmory_MainMenu Armory;
+	local int i;
+	local bool bHooked;
+
+	Armory = UIArmory_MainMenu(Screen);
+	if (!class'CoopRole'.static.CoopActive() || Armory == none || Armory.List == none)
+	{
+		return;
+	}
+	for (i = Hooks.Length - 1; i >= 0; i--)
+	{
+		if (Hooks[i] == none || Hooks[i].List == none)
+		{
+			Hooks.Remove(i, 1);
+		}
+		else if (Hooks[i].List == Armory.List)
+		{
+			bHooked = true;
+		}
+	}
+	if (!bHooked)
+	{
+		Hooks.AddItem(class'CoopOwnerHook'.static.Install(Armory));
+	}
+	class'CoopOwnerRow'.static.Ensure(Armory);
+}
+
+// The player in Slot for an HTML label (Squad Select's Player button, the Barracks tag): the slot's tag and short name,
+// "HOST Sam" or "P2 Sam" (players may share a name), or "nobody". The Armory's row says the name alone
+// (CoopOwnerRow.OwnerText).
 static function string SlotName(int Slot)
 {
 	if (Slot == class'CoopOwnership'.const.NO_OWNER)
@@ -51,40 +63,6 @@ static function string SlotName(int Slot)
 		return "nobody";
 	}
 	return class'CoopChat'.static.Escape(class'CoopUnitFlag'.static.OwnerLabel(Slot) @ class'CoopRoster'.static.ShortName(Slot));
-}
-
-static function string Label(UIArmory Armory)
-{
-	return "Owner:" @ SlotName(class'CoopOwnership'.static.OwnerOf(Armory.GetUnit()));
-}
-
-// Host -> Player 2 -> ... -> last player -> nobody -> Host.
-static function int NextOwner(int Current, int PlayerCount)
-{
-	if (Current == class'CoopOwnership'.const.NO_OWNER)
-	{
-		return class'XComGameState_CoopCampaign'.const.SLOT_HOST;
-	}
-	return (Current + 1 < PlayerCount) ? Current + 1 : class'CoopOwnership'.const.NO_OWNER;
-}
-
-function OnClicked(UIButton Button)
-{
-	local UIArmory Armory;
-	local XComGameState_CoopCampaign Coop;
-	local XComGameState_Unit Unit;
-
-	Armory = UIArmory(Button.Screen);
-	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	Unit = (Armory != none) ? Armory.GetUnit() : none;
-	if (Unit == none || Coop == none)
-	{
-		return;
-	}
-	if (class'CoopHostActions'.static.GiveSoldier(Unit.ObjectID, NextOwner(class'CoopOwnership'.static.OwnerOf(Unit), Coop.PlayerCount)))
-	{
-		Button.SetText(Label(Armory));
-	}
 }
 
 defaultproperties
