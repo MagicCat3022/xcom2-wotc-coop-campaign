@@ -57,7 +57,7 @@ for state in ("follow-bar", "squad-view", "squad-select"):
 for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
     STRICT[state] = ALL
 # the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
-for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "drop-wait"):
+for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "shared-enemy", "drop-wait"):
     STRICT[state] = ALL
 # the presence slice's states: the owner tags and the presence name carry a backing, the notices stand bottom right
 for state in ("turn-other", "chat-mission", "shared-queued", "presence-look", "presence-move", "presence-aim", "presence-notice",
@@ -118,7 +118,8 @@ STATES = [
                                 "shot: drawn CoopFollowBarFit on CoopHUDScreen: fits"]),
     ("squad-view", "avenger", [screen("CoopHUDScreen"), r"shot: drawn CoopSquadRow\d on CoopHUDScreen: .+ \[Loadout\]"]),
     ("loading-launch", "avenger", [screen("CoopLoadingScreen")]),
-    ("wait-load", "turns", [screen("CoopHUDScreen")]),
+    ("wait-load", "turns", [COUNTER + r"YOUR TURN /\s+/ -", r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ is loading, their soldiers are yours in",
+                            r"shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without \w+"]),
     ("turn-yours", "turns", [COUNTER + r"YOUR TURN / \w+ watches / -"]),
     ("turn-other", "turns", [COUNTER + r"\w+'S TURN / You watch / -"]),
     ("chat-mission", "turns", [GUEST_WINDOW_SHOWN, CHAT_BACKING, CHAT_TEXT]),
@@ -133,12 +134,16 @@ STATES = [
     ("shared-running", "shared", [COUNTER + r"SHARED TURN / to finish / \d"]),
     ("shared-queued", "shared", [COUNTER + r"SHARED TURN / \w+ acts, you're next / \d"]),
     ("presence-shared", "shared", [r"shot: drawn CoopPresenceRing on the map: Bob unit", r"shot: box coop CoopPresenceName text "]),
+    ("shared-enemy", "shared", [r"shot: screens "]),
     ("shared-start", "shared", [COUNTER + r"SHARED TURN / "]),
     ("drop-wait", "shared", [r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ dropped, their soldiers are yours in"]),
 ]
 ORDER = {name: i for i, (name, _, _) in enumerate(STATES)}
 MARKERS = {name: markers for name, _, markers in STATES}
 RUN_OF = {name: run for name, run, _ in STATES}
+# Check 7's other half: lines a state's shot must not log. The ring on Ann's selected soldier has no name label: the
+# soldier's flag carries her tag (E12).
+FORBIDDEN = {"turn-other": [r"shot: box coop CoopPresenceName text "]}
 
 MOD_WARNING = re.compile(r"Accessed None[^\n]*\n[^\n]*\n\s*Function WOTCCoopCampaign\.\w+:\w+:\d+")
 RED_SCREEN = re.compile(r"shot: screens .*UIRedScreen\(shown\)")
@@ -195,6 +200,7 @@ class Gallery:
                 if not shots:
                     missing.append("no box lines")
                 found += [f"{tag} {state}: reached marker {m!r} is not in the log" for m in missing]
+                found += [f"{tag} {state}: the log has {m!r}" for m in FORBIDDEN.get(state, ()) if re.search(m, blocks[n])]
                 strict = [p for p in layout if p.check in STRICT.get(state, ())]
                 found += [f"{tag} {state}: {p}" for p in strict]
                 found += [f"{tag} {state}: {box} is still shown" for box in
@@ -296,7 +302,7 @@ def shared(g: Gallery) -> Scenario:
              "1|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitshared",
              shot("B", "shared-running", 2), "1|@tokenrequest", "1|@waittoken", "1|@hovermove owner:1 5 40", "12|@holdbatch 10",
-             "1|@move owner:1 4", "1|@sharedready", "1|@waitturn 2", shot("B", "shared-start", 0.5), "20|@quit"]
+             "1|@move owner:1 4", "1|@sharedready", "1|@waitturn 2", shot("B", "shared-enemy", 0.5), "1|@waitcounter SHARED TURN", shot("B", "shared-start", 1.5), "20|@quit"]
     return Scenario({"A": host, "B": guest}, fixtures={"A": SHARED_FIXTURE}, start_after=FIXTURE_START,
                     apart=("B",), timeout=1500, **PLAYER_VIEW)
 
