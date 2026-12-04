@@ -483,7 +483,7 @@ def test_squad_lend(play):
            "2|@clickui Button0", "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "1|@histinfo",
-           "2|@loadout 0", "2|@screens", NEXT_PART,
+           "1|@guestsquad", "2|@loadout 0", "2|@screens", NEXT_PART,
            "1|@clickrow CoopSquadList button", "1|@waitbaton", "2|@fselect 0", "2|@screens",
            "1|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
            "1|@waitsignal 120", "3|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
@@ -499,8 +499,14 @@ def test_squad_lend(play):
     lent_line = "squad select: control lent to player 1"
     guest_loadout = ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout"]
     result.check(
-        forbid={"A": ["baton prompt: player 1 asks"], "B": ["Accessed None 'PRES'"]},
-        match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
+        # the host's Squad Select reads as replaced (@squadkind): the guest's own Squad Select is refused, with the reason,
+        # and its squad panel has Loadout buttons and no Open Squad Select button
+        expect={"B": ["guestsquad opened=False",
+                      "guest squad select: not opened: the host's Squad Select is replaced by a mod's"]},
+        forbid={"A": ["baton prompt: player 1 asks"],
+                "B": ["Accessed None 'PRES'", "guest squad select: opened for mission", "open button=True"]},
+        match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"],
+               "B": [r"squad view shown: .* loadout buttons=[1-9]\d* open button=False replaced=True"]},
         also=shot_problems("A", result.logs.get("A", ""), [(strips, []), (strips, [])])
         + [f"refusal part: {p}" for p in line_problems(
             first, {"B": ["guest closed UIArmory_Loadout: soldier"]}, forbid={"B": ["baton requested"]})]

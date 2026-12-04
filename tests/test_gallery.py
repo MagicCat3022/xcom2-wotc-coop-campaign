@@ -129,7 +129,7 @@ STATES = [
     ("squad-select", "armory", [r"shot: drawn CoopSlotOwner\d on UISquadSelect: "]),
     # Bob's own Squad Select (CoopGuestSquadSelect), opened from his squad panel: the owner labels with no arrows, his
     # loadout of one of his soldiers, and the loadout change he made while it waits for Ann (the batch that carries it is held)
-    ("guest-squadselect", "armory", [r"shot: drawn CoopSlotOwner\d on CoopGuestSquadSelect: [A-Z]"]),
+    ("guest-squadselect", "armory", ["gallery: clickrow CoopSquadList", r"shot: drawn CoopSlotOwner\d on CoopGuestSquadSelect: [A-Z]"]),
     ("guest-loadout", "armory", [r"shot: screens .*UIArmory_Loadout\(shown\)", r"shot: drawn GuestLoadoutTrimmed on UIArmory_Loadout: "]),
     ("guest-pending-loadout", "armory", [r"shot: drawn GuestLoadoutPending on UIArmory_Loadout: .*CHANGE PENDING"]),
     ("guest-pending", "armory", [r"shot: drawn GuestSlotPending on CoopGuestSquadSelect: soldier \d+"]),

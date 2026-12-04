@@ -189,7 +189,8 @@ simulated function ShowSquadView()
 		Head.Remove();
 		Head = class'CoopPanelStyle'.static.Header(self, 'CoopSquadHeader', "SQUAD", Title, BOX_X + PAD, BOX_Y + HEADER_Y, BOX_W - 2 * PAD);
 	}
-	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Count @ "open button=" $ bOpen,, 'CoopHUD');
+	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Count @ "open button=" $ bOpen
+		@ "replaced=" $ class'CoopSquadView'.static.Replaced(),, 'CoopHUD');
 }
 
 // A row's text, once its clip exists: the soldier and the owner, or the soldier and its Loadout button.
