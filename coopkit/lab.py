@@ -19,7 +19,10 @@ reason starts with "legacy:" stops only clients without the memory check (coopki
   uv run python -m coopkit.lab status            # leased pairs and their runs, waiting tickets, the hold
   uv run python -m coopkit.lab hold <reason>     # no new lease starts; say who holds the lab and why
   uv run python -m coopkit.lab release           # remove the hold
+  uv run python -m coopkit.lab stats [--days N]  # per day: pair-hours held, idle while a run waited, lock waits,
+                                                 # wait-timeout runs, repeat runs (default 3 days; coopkit.labstats)
 """
+import argparse
 import ctypes
 import getpass
 import json
@@ -454,6 +457,11 @@ def main(argv: list[str]) -> None:
         _unlink(hold)
     elif argv == ["status"]:
         print(status())
+    elif argv[:1] == ["stats"]:
+        parser = argparse.ArgumentParser(prog="coopkit.lab stats")
+        parser.add_argument("--days", type=int, default=3)
+        from coopkit import labstats
+        print(labstats.report(parser.parse_args(argv[1:]).days))
     else:
         raise SystemExit(__doc__)
 

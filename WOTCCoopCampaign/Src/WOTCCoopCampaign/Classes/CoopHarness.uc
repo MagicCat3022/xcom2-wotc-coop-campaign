@@ -7,6 +7,9 @@
 //---------------------------------------------------------------------------------------
 class CoopHarness extends Actor config(CoopHarness);
 
+// Default time of the waits that every passing lab run met within 30 s (see StartWait). Every other wait keeps 180 s.
+const SHORT_WAIT_SECONDS = 60;
+
 struct HarnessStep
 {
 	var float Delay;   // seconds to wait before running Cmd
@@ -165,7 +168,8 @@ function StartWait(name Kind, int Arg)
 {
 	WaitKind = Kind;
 	WaitArg = Arg;
-	WaitLeft = 180.0f;
+	WaitLeft = (Kind == 'Prompt' || Kind == 'NoBaton' || Kind == 'LineGone' || Kind == 'Dialog' || Kind == 'ChatSend')
+		? float(SHORT_WAIT_SECONDS) : 180.0f;
 	// A map load ends this actor and its wait: the next map's harness runs this step again, so a wait is never
 	// skipped (a guest whose connection times out during @waitfp reloads the main menu). Not for MapChange (its
 	// callers choose the next map's step), PassTurns (it ends with the map: a transfer's next map is a mission map

@@ -13,6 +13,7 @@ import socket
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -496,7 +497,9 @@ def wall_time(text: str, needle: str) -> datetime | None:
     return clock + timedelta(seconds=float(stamp.group(1)) - offset)
 
 
-def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
+def run(name: str, mod_package: Path, scenario: Scenario,
+        on_start: Callable[[Path], None] | None = None) -> RunResult:
+    """on_start gets the run's folder once it exists, before the run waits for its lease."""
     tags = sorted(scenario.steps)
     if tags != list(TAGS[: len(tags)]):
         raise ValueError(f"steps must be for copies A, B, ... in order, not {tags}")
@@ -504,6 +507,8 @@ def run(name: str, mod_package: Path, scenario: Scenario) -> RunResult:
     runs.mkdir(parents=True, exist_ok=True)
     # unique even when two worktrees run the same test in the same second
     outdir = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{name}-", dir=runs))
+    if on_start:
+        on_start(outdir)
     hook = None
     if scenario.heap_check:
         # a copy per run: a game still holding a DLL keeps cargo from writing it
