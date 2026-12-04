@@ -21,11 +21,12 @@ class CoopGuestSquadSelect extends UISquadSelect;
 
 const STRIP_SECONDS = 0.5;         // the owner strips follow the list as the host's do (UIScreenListener_CoopSquadAssign)
 const PENDING_SECONDS = 0.25;
-const PENDING_SHOWN_SECONDS = 20;  // a change the host has not answered after this long shows no more
+const PENDING_SHOWN_SECONDS = 30;  // a change the host has not answered after this long shows no more
 
 var bool bClosing;
 var string DrawnKey;               // what the screen last drew: the squad, its owners and items (SquadKey)
 var int PendingShown;              // the soldier whose slot shows the pending mark; 0 for none
+var int SettledItems;              // the slots whose cards were drawn again once their clips existed (SettleSlots)
 
 // Guest: the view opens over the guest's screen while the host is in Squad Select (CoopSquadView)
 static function bool Open()
@@ -126,7 +127,38 @@ simulated function UpdateData(optional bool bFillSquad)
 // The owner of each slot, as the host's screen shows it (the screen listener of Squad Select does not reach a subclass)
 simulated function RefreshStrips()
 {
+	SettleSlots();
 	class'UIScreenListener_CoopSquadAssign'.static.ShowStrips(self);
+}
+
+// A card made in the same draw as its slot has no Flash clip yet: the game's calls that turn off its Edit and Remove
+// buttons are lost and the card reads as enabled. Each card is drawn once more when all the slots' clips exist.
+simulated function SettleSlots()
+{
+	local UISquadSelect_ListItem Item;
+	local int i;
+
+	if (m_kSlotList == none || m_kSlotList.ItemCount == SettledItems)
+	{
+		return;
+	}
+	for (i = 0; i < m_kSlotList.ItemCount; i++)
+	{
+		Item = UISquadSelect_ListItem(m_kSlotList.GetItem(i));
+		if (Item == none || !Item.bIsInited)
+		{
+			return;
+		}
+	}
+	SettledItems = m_kSlotList.ItemCount;
+	for (i = 0; i < m_kSlotList.ItemCount; i++)
+	{
+		Item = UISquadSelect_ListItem(m_kSlotList.GetItem(i));
+		if (Item.bIsVisible)
+		{
+			Item.UpdateData(Item.SlotIndex);
+		}
+	}
 }
 
 // What the screen draws: the soldiers of the squad in order, each with its owner and the items it holds.
@@ -307,6 +339,10 @@ static function LogDrawn()
 		}
 	}
 	Loadout = UIArmory_Loadout(View.Movie.Stack.GetFirstInstanceOf(class'UIArmory_Loadout'));
+	if (Loadout != none && Loadout.bItemsStripped && Loadout.bWeaponsStripped && Loadout.bGearStripped && !Loadout.bUseNavHelp)
+	{
+		class'CoopContentTests'.static.LogText('GuestLoadoutTrimmed', Loadout, "no strip buttons");
+	}
 	for (i = 0; Loadout != none && i < Loadout.EquippedList.ItemCount; i++)
 	{
 		Row = UIArmory_LoadoutItem(Loadout.EquippedList.GetItem(i));
