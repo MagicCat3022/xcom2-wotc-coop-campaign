@@ -21,6 +21,9 @@ LAUNCH = ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@missionst
 # the launch a player makes on the Geoscape: the mission's map item, then its Launch button, which opens Squad
 # Select once the flights are done; a player clicks there after the squad has lined up. The mission screen gives the
 # host the baton (CoopEditGate): the launch's flights run on the holder's clock.
+# the host's Squad Select reads as one a guest cannot copy (robojumper's): the guest's squad panel has Loadout buttons, with
+# the control lent, and no Open Squad Select button (CoopGuestViewSteps)
+REPLACED = "1|@squadkind replaced"
 OPEN_MISSION = ["2|@openmission MissionSource_GuerillaOp", "1|@waitbaton", "3|@missionlaunch",
                 "1|@waitscreen UISquadSelect 300", "1|@waitlineup"]
 # the guest asks for the baton (its research screen); the host says yes
@@ -470,7 +473,7 @@ def test_squad_lend(play):
     #    with the change, and the host's Squad Select shows the soldier with the items it holds (@squadshown before the
     #    lend and after). The copies agree, and the host launches the mission with the guest in it.
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + [REPLACED, "1|@geoscape", "10|@screens"] + OPEN_MISSION
         + ["2|@shot", "1|@squadowner 3 next", "2|@shot", "1|@sendfp", "1|@histinfo", NEXT_PART,
            "1|@waitnobaton", "1|@waitbaton", "2|@screens", "1|@sendfp", "1|@histinfo", NEXT_PART,
            "1|@squadshown", "1|@signal", "1|@waitnobaton", "1|@screens", "1|@waitbaton",
@@ -480,7 +483,7 @@ def test_squad_lend(play):
            "2|@clickui Button0", "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "1|@histinfo",
-           "2|@loadout 0", "2|@screens", NEXT_PART,
+           "1|@guestsquad", "2|@loadout 0", "2|@screens", NEXT_PART,
            "1|@clickrow CoopSquadList button", "1|@waitbaton", "2|@fselect 0", "2|@screens",
            "1|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
            "1|@waitsignal 120", "3|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
@@ -496,8 +499,14 @@ def test_squad_lend(play):
     lent_line = "squad select: control lent to player 1"
     guest_loadout = ["squad view: loadout of soldier", "fdrive: fequip top=UIArmory_Loadout"]
     result.check(
-        forbid={"A": ["baton prompt: player 1 asks"], "B": ["Accessed None 'PRES'"]},
-        match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
+        # the host's Squad Select reads as replaced (@squadkind): the guest's own Squad Select is refused, with the reason,
+        # and its squad panel has Loadout buttons and no Open Squad Select button
+        expect={"B": ["guestsquad opened=False",
+                      "guest squad select: not opened: the host's Squad Select is replaced by a mod's"]},
+        forbid={"A": ["baton prompt: player 1 asks"],
+                "B": ["Accessed None 'PRES'", "guest squad select: opened for mission", "open button=True"]},
+        match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"],
+               "B": [r"squad view shown: .* loadout buttons=[1-9]\d* open button=False replaced=True"]},
         also=shot_problems("A", result.logs.get("A", ""), [(strips, []), (strips, [])])
         + [f"refusal part: {p}" for p in line_problems(
             first, {"B": ["guest closed UIArmory_Loadout: soldier"]}, forbid={"B": ["baton requested"]})]
@@ -718,7 +727,7 @@ def test_squad_lend_clock(play):
     # host's clock never goes back at any @time line, and the lend's lines stand at the host's last time. The host takes
     # control back with the dialog's button.
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + SCAN_HOST + SQUAD
+        "A": [NAME_STEP["A"]] + SCAN_HOST + SQUAD + [REPLACED]
         + ["1|@geoscape", "1|@scanlength 10", "1|@time", "1|@grant", "1|@waitnobaton", "1|@waitholderscan 120",
            "3|@time", "2|@time", "1|@waitbaton", "2|@time", "1|@geotime 144", "2|@time"] + OPEN_MISSION
         + ["1|@time", "1|@squadshown", "1|@sendfp", "1|@waitnobaton", "2|@time", "2|@time", "2|@time", "1|@cancelwait",

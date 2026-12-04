@@ -40,6 +40,21 @@ Windows x64.
   screen, the guest's toast says so, and the host's wait dialog says what the guest does.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
   (`CoopGeoWatch`) and see the squad the host is picking (`CoopSquadView`).
+- **A guest's own Squad Select** (`CoopGuestSquadSelect`, `CoopGuestSlotItem`,
+  `UIScreenListener_CoopGuestLoadout`, edits by `CoopSquadEdit`): the guests' squad panel has an
+  Open Squad Select button (no auto-open: a screen over the Avenger takes the whole view and
+  the guest may be in a room or the Armory). The screen is the game's, a subclass drawn from the
+  history, which the host's batches keep current; it redraws only when the squad, an owner or an
+  item of the squad changed (`OnBatch`). Every slot is a `CoopGuestSlotItem`: Edit, Remove,
+  Promote and "Select unit" are off, other players' soldiers have no weapon or item buttons,
+  and the owner labels are drawn by `UIScreenListener_CoopSquadAssign.ShowStrips` (a screen
+  listener does not run for a subclass), without arrows. The loadout above it has no strip
+  buttons (`UIScreenListener_CoopGuestLoadout`: the game's three buttons strip the whole squad).
+  A loadout change shows "CHANGE PENDING" in the soldier's slot and the loadout's row until the
+  host's batch arrives (`PollPending`), and the soldier's model gets the old weapon back (the
+  game's `EquipItem` takes it off before the frame is submitted). The host says in its squad
+  view command what its Squad Select is (`CoopSquadView.KindOf`): a mod's class, or the game's
+  with its slot list hidden (robojumper's), is *replaced*, and a guest then has the lend below.
 - **Loadouts in the squad** (`CoopSquadEdit`): while the host picks the squad, a guest has
   its own Squad Select (`CoopGuestSquadSelect`) and changes its own soldiers there without
   control. Its loadout and promotion screens send each change to the host as an edit: an

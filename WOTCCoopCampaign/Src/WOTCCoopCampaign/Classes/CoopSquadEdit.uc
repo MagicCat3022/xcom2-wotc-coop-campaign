@@ -968,7 +968,7 @@ static function Merged(XComGameState InGameState)
 	{
 		Soldiers.AddItem(Unit.ObjectID);
 	}
-	RedrawSquad(View);
+	View.OnBatch(InGameState);
 	RefreshSoldierScreens(Soldiers);
 	if (default.SentState == SENT_WAITING && Landed(default.Sent, default.SentTemplate))
 	{

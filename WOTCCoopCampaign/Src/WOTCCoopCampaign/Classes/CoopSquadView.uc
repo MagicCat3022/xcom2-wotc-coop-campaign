@@ -3,7 +3,9 @@
 //  PURPOSE: Guests watch the host pick the squad. Squad Select stays the host's screen (the mission launch is built
 //           around the host); while it is open the host sends, every 2 s and on each change, the soldiers in the squad
 //           with their owners, left to right as the host's screen shows them ("CoopSquadView"). CoopSquadPanel shows it on the guests' Avenger as a panel until the host leaves Squad
-//           Select.
+//           Select. The command also names what the host's Squad Select is, so that a guest knows whether it can open a
+//           Squad Select of its own like it (CoopGuestSquadSelect): a mod that replaces the game's screen or draws its own
+//           list (robojumper's Squad Select) leaves the guest the panel and its Loadout buttons (Replaced).
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopSquadView extends Object config(CoopCampaign);
@@ -16,7 +18,10 @@ var config bool bInited;
 var config string LastSent;
 var config int SentAt;
 var config string Received;     // "line|line..." from the host: one line per soldier
+var config string ReceivedKind; // what the host's Squad Select is: "" for the game's own, else why a guest cannot copy it
 var config int ReceivedAt;
+var config string LastKind;
+var config string TestKind;            // harness (CoopGuestViewSteps): what to say the host's Squad Select is, instead of what it is
 
 static function Init()
 {
@@ -39,7 +44,7 @@ static function HostTick()
 	local UISquadSelect SquadSelect;
 	local array<byte> Params;
 	local array<int> Order;
-	local string S, Owner;
+	local string S, Owner, Kind;
 	local int i, Slot, Now;
 	local bool bAny;
 
@@ -81,19 +86,40 @@ static function HostTick()
 	{
 		S = NO_SOLDIERS;
 	}
+	Kind = default.TestKind != "" ? default.TestKind : KindOf(SquadSelect.Class, SquadSelect.m_kSlotList != none && SquadSelect.m_kSlotList.bIsVisible);
 	Now = class'CoopMissionLoading'.static.ClockSeconds();
-	if (S == default.LastSent && Now - default.SentAt < RESEND_SECONDS && Now >= default.SentAt)
+	if (S == default.LastSent && Kind == default.LastKind && Now - default.SentAt < RESEND_SECONDS && Now >= default.SentAt)
 	{
 		return;
 	}
-	if (S != default.LastSent)
+	if (S != default.LastSent || Kind != default.LastKind)
 	{
-		`log("squad view sent:" @ Repl(S, "|", " / "),, 'CoopSquad');
+		`log("squad view sent:" @ Repl(S, "|", " / ") @ "kind=" $ Kind,, 'CoopSquad');
 	}
 	default.LastSent = S;
+	default.LastKind = Kind;
 	default.SentAt = Now;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(S, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Kind, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSquadView", Params);
+}
+
+// What a host's Squad Select is, as the guest reads it: "" when it is the game's own screen with its slot list on screen,
+// the screen's class name when a mod replaced the class, "list hidden" when a mod hides the game's list and draws its
+// own (robojumper's Squad Select). A guest's own Squad Select is the game's and would show the soldiers differently.
+static function string KindOf(class<UIScreen> ScreenClass, bool bListVisible)
+{
+	if (ScreenClass != class'UISquadSelect')
+	{
+		return string(ScreenClass.Name);
+	}
+	return bListVisible ? "" : "list hidden";
+}
+
+// Guest: the host's Squad Select is not the game's own, so a Squad Select of the guest's would not match it
+static function bool Replaced()
+{
+	return Current() != "" && default.ReceivedKind != "";
 }
 
 // The squad the host is picking, or "" when the host is not in Squad Select (nothing for 6 s).
@@ -115,17 +141,19 @@ static function string Current()
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
-	local string S;
+	local string S, Kind;
 
 	if (Command != "CoopSquadView")
 	{
 		return;
 	}
 	S = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
-	if (S != default.Received)
+	Kind = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+	if (S != default.Received || Kind != default.ReceivedKind)
 	{
-		`log("squad view received:" @ Repl(S, "|", " / "),, 'CoopSquad');
+		`log("squad view received:" @ Repl(S, "|", " / ") @ "kind=" $ Kind,, 'CoopSquad');
 	}
 	default.Received = S;
+	default.ReceivedKind = Kind;
 	default.ReceivedAt = class'CoopMissionLoading'.static.ClockSeconds();
 }

@@ -280,6 +280,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_PromptPausedScanStops')
 	Tests.Add(class'CoopTest_SoldierRequestPassedOn')
 	Tests.Add(class'CoopTest_SquadLoadoutOwnOnly')
+	Tests.Add(class'CoopTest_GuestSquadSelectOffered')
 	Tests.Add(class'CoopTest_CustomizeOtherRefused')
 	Tests.Add(class'CoopTest_LendEndsWhenGuestLeaves')
 	Tests.Add(class'CoopTest_LendAnswersOthersBusy')
