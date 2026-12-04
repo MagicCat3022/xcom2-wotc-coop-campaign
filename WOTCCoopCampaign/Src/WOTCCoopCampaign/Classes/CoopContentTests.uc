@@ -19,6 +19,14 @@ const NOTICE_H = 88;
 const DESC_Y = 590;
 const DESC_H = 145;
 
+// The Avenger's comm link while a voice line plays: the speaker's portrait and name under the resource bar, anchored to
+// the top right (UINarrativeCommLink.RefreshAnchorListener; measured on a layout shot at 1920x1080: UI x 1776 to 1912, y 102
+// to 264). The Flash clip's own rect counts its text field, so its logged rect (x 1892, w 933) is not the portrait.
+const COMM_RIGHT = 144;
+const COMM_Y = 102;
+const COMM_W = 136;
+const COMM_H = 162;
+
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
 {
@@ -2257,7 +2265,14 @@ static function LogCommonBoxes(XComPresentationLayerBase Pres)
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UINarrativeCommLink', Link)
 	{
-		LogPart("CommLink", Link);
+		if (XComHQPresentationLayer(Pres) != none)
+		{
+			LogPart("CommLink", Link, Pres.Get2DMovie().UI_RES_X - COMM_RIGHT, COMM_Y, COMM_W, COMM_H);
+		}
+		else
+		{
+			LogPart("CommLink", Link);
+		}
 	}
 	Notices = Pres.m_kEventNotices;
 	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))

@@ -437,7 +437,9 @@ simulated function SelectRow()
 
 // The tag and the panel show over CoopHUDScreen.PanelScreen, and only while there are rows to list; the panel while the
 // player has opened it. On the Avenger rooms the tag stands under the resource bar; on the Geoscape and the main menu
-// lower. A player who follows another has neither.
+// lower. A player who follows another has neither. While the game's comm link shows a voice line's portrait (top right,
+// over the panel's right end) an open panel slides out; it slides in again when the line ends, and the tag stays: it ends
+// above the portrait.
 simulated function ShowPlayers()
 {
 	local UIScreen Top, Blocker;
@@ -456,7 +458,7 @@ simulated function ShowPlayers()
 	}
 	else if (Top != none)
 	{
-		Now = bOpen ? "open" : "closed";
+		Now = (bOpen && !CommLinkShows()) ? "open" : "closed";
 	}
 	else if (class'CoopMissionLoading'.default.bActive)
 	{
@@ -486,7 +488,7 @@ simulated function ShowPlayers()
 			TagShown = Text;
 			Tag.SetText(Text);
 		}
-		Tag.SetSelected(bOpen);
+		Tag.SetSelected(Now == "open");
 		if (Signature() != Built && List.bIsInited)
 		{
 			BuildList();
@@ -519,6 +521,21 @@ simulated function ShowPlayers()
 	{
 		HostButton.Refresh();    // it stands under the widget: not for up to a second under it as the panel slides in
 	}
+}
+
+// The game's comm link shows a voice line's portrait (UINarrativeCommLink).
+simulated function bool CommLinkShows()
+{
+	local UINarrativeCommLink Link;
+
+	foreach AllActors(class'UINarrativeCommLink', Link)
+	{
+		if (Link.bIsInited && Link.bIsVisible)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // The UI y under the widget, -1 while the tag is hidden (CoopBatonPanel.BottomY).

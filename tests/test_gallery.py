@@ -54,7 +54,7 @@ for state in ("chat-input", "chat-input-typed", "chat-avenger", "armory-owner", 
 # the Armory and squad slice: the thin follow bar on the top edge and the squad view's framed list
 for state in ("follow-bar", "squad-view", "squad-select"):
     STRICT[state] = ALL
-for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
+for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
     STRICT[state] = ALL
 # the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
 for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "drop-wait"):
@@ -86,6 +86,8 @@ LONG_CHAT = "I will finish the research first, then the Armory and the Command r
 CHAT_BACKING = r"shot: box coop CoopChatBacking box "
 CHAT_TEXT = r"shot: box coop CoopChatText text "
 COUNTER = r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: "
+COMMLINK = r"shot: shown UINarrativeCommLink in the 2D movie"
+CENTRAL_LINE = "X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income"   # a voice line of Central's, with his portrait
 STATES = [
     ("join-recent", "avenger", [screen("CoopJoinScreen")]),
     ("mods-differ", "avenger", ["gallery: mods screen", screen("CoopModsScreen")]),
@@ -94,6 +96,11 @@ STATES = [
     ("tag-2p", "avenger", ["gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
     ("tag-2p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)",
                                 r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
+    ("tag-commlink", "avenger", ["gallery: coop bar closed", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
+    # the panel is opened while the line plays: it stays out, so the portrait covers none of it (the tag ends above the portrait);
+    # when the line has ended it slides in
+    ("tag-commlink-open", "avenger", ["gallery: coop bar open", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
+    ("tag-commlink-after", "avenger", [r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
     ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
     ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept control"]),
@@ -217,6 +224,8 @@ def avenger(g: Gallery) -> Scenario:
              "2|@hud", "1|@galleryaddresses", "2|@coopbar open", "1|@clickrow CoopPlayersList 1", shot("A", "host-dialog", 3), "1|@closescreen CoopHostScreen",
              "1|@waitconn", "1|@waitloaded 1", "1|@waitprompt", "1|@batonanswer no",
              "2|@coopbar closed", shot("A", "tag-2p", 2), "1|@coopbar open", shot("A", "tag-2p-open", 2),
+             "1|@coopbar closed", f"1|@narrative {CENTRAL_LINE}", shot("A", "tag-commlink", 1.5), "0.3|@coopbar open",
+             shot("A", "tag-commlink-open", 2), "12|@hud", shot("A", "tag-commlink-after", 2),
              "6|@galleryplayers 4", "3|@coopbar closed", shot("A", "tag-4p", 2), "1|@coopbar open",
              shot("A", "tag-4p-open", 2),
              "1|@waitactivity 1 watching a cutscene", "1|@coopbar open", shot("A", "cutscene-wait", 2),
