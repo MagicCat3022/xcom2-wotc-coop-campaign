@@ -1,34 +1,62 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSquadEdit.uc
-//  PURPOSE: Spike (Q88): a guest changes its own soldiers' loadouts in its own Squad Select (CoopGuestSquadSelect)
-//           while the host picks the squad, without control. The guest's game submits nothing: its loadout screen's
-//           "Equip Item" frame stops in the strategy ruleset (Relays), and the change goes to the host as an edit,
-//           "CoopSquadEdit" (player, soldier, slot, the HQ inventory item, the item it replaces, sequence). The host
-//           applies the edits in the order they arrive, each as its own frame (Process, BuildEquip), and its batches
-//           bring the frames to every guest. The host's history decides: an edit it no longer allows (the item left
-//           the HQ inventory, the slot holds another item, the soldier is not the sender's) is refused, and
-//           "CoopSquadEditRefused" tells the sender why. The guest's screens show a change once the host's batch with
-//           it arrives (Merged).
+//  PURPOSE: A guest changes its own soldiers' loadouts and promotions in its own Squad Select (CoopGuestSquadSelect)
+//           while the host picks the squad, without control. The guest's game submits nothing: the frame of its
+//           loadout or promotion screen stops in the strategy ruleset (Relays), and the change goes to the host as an
+//           edit, "CoopSquadEdit" (kind, player, soldier, the kind's fields, sequence). The kinds are an equip (an item
+//           into a slot), a drop (the Drop Item button: the item goes back to the HQ and the slot gets the best
+//           infinite item) and a promotion (an ability pick). The host queues the edits in the order they arrive and
+//           applies each as its own frame (Process, BuildEdit) once it holds control and has no squad change pending;
+//           its batches bring the frames to every guest. The host's history decides: an edit it no longer allows (the
+//           item left the HQ inventory, the slot holds another item, the soldier is not the sender's, the item is on
+//           another player's soldier in the squad) is refused, and "CoopSquadEditRefused" tells the sender why: the
+//           sender shows the reason as a notice. The host sets the intro flags of an equipped armor or item in the
+//           edit's frame; the frames that set them in the guest's game, Strip Gear and Reset Available Equipment are
+//           dropped. A screen that changes a soldier in another way (the Armory's weapon upgrades, customization,
+//           implants) is not relayed: the guest asks for control (CoopEditGate, CoopSquadLend). The guest's screens
+//           show a change once the host's batch with it arrives (Merged).
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopSquadEdit extends Object config(CoopCampaign);
 
+// what an edit changes
+const EDIT_EQUIP = 0;
+const EDIT_DROP = 1;
+const EDIT_PROMOTE = 2;
+
 struct SquadEdit
 {
 	var int FromSlot;
+	var int Kind;        // EDIT_*
 	var int Soldier;
 	var int InvSlot;     // EInventorySlot
-	var int ItemRef;     // the HQ inventory item the edit takes: a stack or an infinite item gives a new item of its template
-	var int PrevItem;    // the item the slot held, 0 for none
+	var int ItemRef;     // equip: the HQ inventory item the edit takes (a stack or an infinite item gives a new item of its template); drop: the item that goes back to the HQ
+	var int PrevItem;    // equip: the item the slot held, 0 for none
+	var int Rank;        // promotion: the ability's place in the soldier's ability tree
+	var int Branch;
+	var int Cost;        // promotion: the ability points the pick costs
 	var int Seq;
 };
 
 // why the host refused an edit
 const REFUSE_NOT_OWNER = 1;       // the soldier is not the sender's, or not in the squad
 const REFUSE_ITEM_GONE = 2;       // the item left the HQ inventory before the edit's turn
-const REFUSE_SLOT_CHANGED = 3;    // the slot no longer holds the item the edit replaces
+const REFUSE_SLOT_CHANGED = 3;    // the slot no longer holds the item the edit replaces or drops
 const REFUSE_CANNOT_EQUIP = 4;    // the soldier cannot carry the item there
 const REFUSE_CLOSED = 5;          // the host's Squad Select closed before the edit's turn
+const REFUSE_ITEM_ON_OTHER = 6;   // the item to drop is on another player's soldier in the squad
+const REFUSE_CANNOT_PROMOTE = 7;  // the ability is picked already, out of reach or too dear
+const REFUSE_CANNOT_DROP = 8;     // the soldier cannot give the item up
+
+// what the strategy ruleset does with a guest's frame (Classify)
+const FRAME_PASS = 0;     // it is not the Squad Select view's: the ruleset goes on
+const FRAME_RELAY = 1;    // it goes to the host as an edit
+const FRAME_DROP = 2;     // it stays out of the history
+
+// what the host's queue does (QueueAction)
+const QUEUE_WAIT = 0;
+const QUEUE_APPLY = 1;
+const QUEUE_REFUSE = 2;
 
 // the guest's newest edit
 const SENT_NONE = 0;
@@ -40,11 +68,15 @@ var config bool bInited;
 var config array<SquadEdit> Queue;    // host: the edits to apply, in arrival order
 var config int Applied;               // host: edits applied and refused since the game started (@waitsquadedit)
 var config int RefusedCount;
+var config bool bHold;                // host, lab: the queue keeps its edits (@holdsquadedits)
 var config int NextSeq;               // guest
 var config SquadEdit Sent;
 var config name SentTemplate;
 var config float SentAt;
 var config int SentState;
+
+var localized string m_strLoadoutTitle, m_strPromotionTitle, m_strNotOwner, m_strItemGone, m_strSlotChanged, m_strCannotEquip,
+	m_strClosed, m_strItemOnOther, m_strCannotPromote, m_strCannotDrop;
 
 static function Init()
 {
@@ -89,30 +121,79 @@ static function bool Relaying()
 		&& class'CoopSession'.static.IsConnected() && !class'CoopSession'.default.bHasBaton && GuestView() != none;
 }
 
-// CoopStrategyRuleset, without control: true when the frames stop here. While the guest's Squad Select view is open, an
-// "Equip Item" frame goes to the host as an edit, and any other frame that changes a soldier, an item, XComHQ or a
-// mission stays out of the history: those are the host's Squad Select's.
+// The screens whose changes the edits carry: the loadout and the promotion (and the Resistance hero's). Every other
+// edit screen opened above the guest's Squad Select asks for control.
+static function bool RelaysScreen(UIScreen Screen)
+{
+	return UIArmory_Loadout(Screen) != none || UIArmory_Promotion(Screen) != none;
+}
+
+// CoopStrategyRuleset, without control: true when the frames stop here (Classify): a relayed frame goes to the host as
+// an edit, and a dropped frame is gone.
 static function bool Relays(const out array<XComGameState> NewStates)
 {
 	local SquadEdit Edit;
-	local XComGameState NewState;
-	local XComGameStateContext_ChangeContainer Context;
+	local int Action;
 
 	if (!Relaying())
 	{
 		return false;
 	}
-	if (NewStates.Length == 1 && class'CoopStrategyRuleset'.static.HasChange(NewStates, "Equip Item"))
+	Action = Classify(NewStates, Edit);
+	if (Action == FRAME_RELAY)
 	{
-		if (ReadEquip(NewStates[0], Edit))
+		Send(Edit);
+	}
+	return Action != FRAME_PASS;
+}
+
+// What a guest's frame is while its Squad Select view is open. The frames of the relayed screens are read as edits
+// (ReadEquip, ReadDrop, ReadPromotion); the frames that set the intro flags (the host's edit frame does) and the strip
+// frames (never a guest's) are dropped; any other frame that changes a soldier, an item, XComHQ or a mission stays out
+// of the history, as those are the host's Squad Select's.
+static function int Classify(const out array<XComGameState> NewStates, out SquadEdit Edit)
+{
+	local XComGameState NewState;
+	local XComGameStateContext_ChangeContainer Context;
+	local string Info;
+	local bool bRead;
+
+	if (NewStates.Length == 1)
+	{
+		Context = XComGameStateContext_ChangeContainer(NewStates[0].GetContext());
+		Info = Context != none ? Context.ChangeInfo : "";
+		if (Info == "Equip Item" || Info == "Drop Item From Unit Loadout" || Info == "Soldier Promotion"
+			|| Info == "Resistance Hero Promotion")
 		{
-			Send(Edit);
+			if (Info == "Equip Item")
+			{
+				bRead = ReadEquip(NewStates[0], Edit);
+			}
+			else if (Info == "Drop Item From Unit Loadout")
+			{
+				bRead = ReadDrop(NewStates[0], Edit);
+			}
+			else
+			{
+				bRead = ReadPromotion(NewStates[0], Edit);
+			}
+			if (bRead)
+			{
+				return FRAME_RELAY;
+			}
+			`log("squad edit: a" @ Info @ "frame that changes nothing, dropped",, 'CoopSquad');
+			return FRAME_DROP;
 		}
-		else
+		if (Info == "Update Played Armor Intro List" || Info == "Update Equip Item Intro List")
 		{
-			`log("squad edit: an Equip Item frame that equips nothing, dropped",, 'CoopSquad');
+			`log("squad edit: dropped frame" @ Info $ ": the host sets it in the edit's frame",, 'CoopSquad');
+			return FRAME_DROP;
 		}
-		return true;
+		if (Left(Info, 10) == "Strip Gear" || Info == "Reset Available Equipment")
+		{
+			`log("squad edit: dropped frame" @ Info $ ": a guest never strips gear",, 'CoopSquad');
+			return FRAME_DROP;
+		}
 	}
 	foreach NewStates(NewState)
 	{
@@ -120,11 +201,11 @@ static function bool Relays(const out array<XComGameState> NewStates)
 		{
 			Context = XComGameStateContext_ChangeContainer(NewState.GetContext());
 			`log("squad edit: dropped frame" @ (Context != none ? Context.ChangeInfo : string(NewState.GetContext().Class.Name))
-				$ ": the guest's Squad Select sends only equips",, 'CoopSquad');
-			return true;
+				$ ": the guest's Squad Select does not send it",, 'CoopSquad');
+			return FRAME_DROP;
 		}
 	}
-	return false;
+	return FRAME_PASS;
 }
 
 static function bool TouchesSquad(XComGameState NewState)
@@ -172,6 +253,7 @@ static function bool ReadEquip(XComGameState NewState, out SquadEdit Edit)
 	{
 		return false;
 	}
+	Edit.Kind = EDIT_EQUIP;
 	Edit.Soldier = Unit.ObjectID;
 	Edit.InvSlot = NewItem.InventorySlot;
 	Edit.PrevItem = 0;
@@ -191,6 +273,117 @@ static function bool ReadEquip(XComGameState NewState, out SquadEdit Edit)
 	// infinite item of its template
 	Edit.ItemRef = NewItem.GetPreviousVersion() != none ? NewItem.ObjectID : SourceOf(NewState, NewItem.GetMyTemplateName());
 	return Edit.ItemRef > 0;
+}
+
+// The edit in a pending "Drop Item From Unit Loadout" frame (UIArmory_LoadoutItem.OnDropItemClicked): the item that left
+// the soldier's inventory and the slot it was in. The frame puts the item into the HQ inventory, which may merge it into
+// a stack and take its state out of the frame, so the item is read from the soldier's inventory, not from the frame's
+// items. The slot's replacement (the best infinite item) is a new item: the host makes its own. False when no item left.
+static function bool ReadDrop(XComGameState NewState, out SquadEdit Edit)
+{
+	local XComGameState_Unit Unit, OldUnit;
+	local XComGameState_Item Item, Before;
+	local StateObjectReference Ref;
+	local int First;
+
+	foreach NewState.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		break;
+	}
+	OldUnit = Unit != none ? XComGameState_Unit(Unit.GetPreviousVersion()) : none;
+	if (OldUnit == none)
+	{
+		return false;
+	}
+	foreach OldUnit.InventoryItems(Ref)
+	{
+		if (Unit.InventoryItems.Find('ObjectID', Ref.ObjectID) != INDEX_NONE)
+		{
+			continue;
+		}
+		First = First == 0 ? Ref.ObjectID : First;
+		Item = XComGameState_Item(NewState.GetGameStateForObjectID(Ref.ObjectID));
+		if (Item != none && Item.OwnerStateObject.ObjectID == 0)
+		{
+			First = Ref.ObjectID;
+			break;
+		}
+	}
+	if (First == 0)
+	{
+		return false;
+	}
+	Before = VersionBefore(NewState, First);
+	Edit.Kind = EDIT_DROP;
+	Edit.Soldier = Unit.ObjectID;
+	Edit.ItemRef = First;
+	if (Before == none)
+	{
+		return false;
+	}
+	Edit.InvSlot = Before.InventorySlot;
+	return true;
+}
+
+// The edit in a pending "Soldier Promotion" or "Resistance Hero Promotion" frame (UIArmory_Promotion.ComfirmAbilityCallback):
+// the ability that came into the soldier's picks, and the ability points it cost (the soldier's, and the shared ones in
+// the frame's AbilityPoint item). False when no ability came in.
+static function bool ReadPromotion(XComGameState NewState, out SquadEdit Edit)
+{
+	local XComGameState_Unit Unit, OldUnit;
+	local XComGameState_Item Item, OldItem;
+	local SCATProgression Pick;
+	local bool bFound;
+
+	foreach NewState.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		break;
+	}
+	OldUnit = Unit != none ? XComGameState_Unit(Unit.GetPreviousVersion()) : none;
+	if (OldUnit == none)
+	{
+		return false;
+	}
+	foreach Unit.m_SoldierProgressionAbilties(Pick)
+	{
+		if (!Picked(OldUnit, Pick.iRank, Pick.iBranch))
+		{
+			Edit.Rank = Pick.iRank;
+			Edit.Branch = Pick.iBranch;
+			bFound = true;
+			break;
+		}
+	}
+	if (!bFound)
+	{
+		return false;
+	}
+	Edit.Kind = EDIT_PROMOTE;
+	Edit.Soldier = Unit.ObjectID;
+	Edit.Cost = OldUnit.AbilityPoints - Unit.AbilityPoints;
+	foreach NewState.IterateByClassType(class'XComGameState_Item', Item)
+	{
+		OldItem = XComGameState_Item(Item.GetPreviousVersion());
+		if (OldItem != none && Item.GetMyTemplateName() == 'AbilityPoint')
+		{
+			Edit.Cost += OldItem.Quantity - Item.Quantity;
+		}
+	}
+	return true;
+}
+
+static function bool Picked(XComGameState_Unit Unit, int Rank, int Branch)
+{
+	local SCATProgression Pick;
+
+	foreach Unit.m_SoldierProgressionAbilties(Pick)
+	{
+		if (Pick.iRank == Rank && Pick.iBranch == Branch)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // Object ObjectID as it was before NewState
@@ -240,6 +433,35 @@ static function int SourceOf(XComGameState NewState, name TemplateName)
 	return Infinite;
 }
 
+// The edit as the command's parameters, and back: the same order
+static function Encode(SquadEdit Edit, out array<byte> Params)
+{
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.FromSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Kind, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Soldier, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.InvSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.ItemRef, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.PrevItem, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Rank, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Branch, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Cost, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Seq, Params);
+}
+
+static function Decode(array<byte> RawParams, out SquadEdit Edit)
+{
+	Edit.FromSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.Kind = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.Soldier = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.InvSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.ItemRef = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.PrevItem = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.Rank = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.Branch = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.Cost = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	Edit.Seq = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+}
+
 static function Send(out SquadEdit Edit)
 {
 	local XComGameState_Item Item;
@@ -248,25 +470,30 @@ static function Send(out SquadEdit Edit)
 	default.NextSeq = default.NextSeq + 1;
 	Edit.FromSlot = class'CoopRole'.static.LocalSlot();
 	Edit.Seq = default.NextSeq;
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.FromSlot, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Soldier, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.InvSlot, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.ItemRef, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.PrevItem, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Edit.Seq, Params);
+	Encode(Edit, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSquadEdit", Params);
 	Item = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(Edit.ItemRef));
 	default.Sent = Edit;
-	default.SentTemplate = Item != none ? Item.GetMyTemplateName() : '';
+	default.SentTemplate = '';
+	if (Item != none && Edit.Kind == EDIT_EQUIP)
+	{
+		default.SentTemplate = Item.GetMyTemplateName();
+	}
 	default.SentAt = class'CoopSession'.static.Now();
 	default.SentState = SENT_WAITING;
 	`log("squad edit sent:" @ Describe(Edit) @ "template=" $ default.SentTemplate,, 'CoopSquad');
 }
 
+static function string KindName(int Kind)
+{
+	return Kind == EDIT_DROP ? "drop" : (Kind == EDIT_PROMOTE ? "promote" : "equip");
+}
+
 static function string Describe(SquadEdit Edit)
 {
 	return "player" @ Edit.FromSlot @ "seq" @ Edit.Seq @ "soldier" @ Edit.Soldier @ "slot"
-		@ GetEnum(enum'EInventorySlot', Edit.InvSlot) @ "item" @ Edit.ItemRef @ "replaces" @ Edit.PrevItem;
+		@ GetEnum(enum'EInventorySlot', Edit.InvSlot) @ "item" @ Edit.ItemRef @ "replaces" @ Edit.PrevItem
+		@ "kind=" $ KindName(Edit.Kind) @ "rank" @ Edit.Rank @ "branch" @ Edit.Branch @ "cost" @ Edit.Cost;
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
@@ -276,12 +503,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 
 	if (Command == "CoopSquadEdit" && class'CoopRole'.static.IsHost())
 	{
-		Edit.FromSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Edit.Soldier = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Edit.InvSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Edit.ItemRef = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Edit.PrevItem = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Edit.Seq = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		Decode(RawParams, Edit);
 		`log("squad edit received:" @ Describe(Edit) @ "queued=" $ default.Queue.Length,, 'CoopSquad');
 		default.Queue.AddItem(Edit);
 		Process();
@@ -298,22 +520,39 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 }
 
-// Host: the queued edits go into the history in arrival order, one frame each. A frame needs control, which the host
-// holds in Squad Select except while it lends it (CoopSquadLend), and Squad Select's own pending squad change goes in
-// first: its copy of XComHQ would overwrite the edit's. CoopLink.Tick tries again.
+// What the host does with its queue: the edits are refused when Squad Select is gone; they wait while the host's
+// control is lent (the guest that holds it changes the same soldiers) or Squad Select's own squad change is pending
+// (its copy of XComHQ would overwrite the edit's); otherwise they apply.
+static function int QueueAction(bool bOpen, bool bControl, bool bPending)
+{
+	if (!bOpen)
+	{
+		return QUEUE_REFUSE;
+	}
+	if (bControl && !bPending)
+	{
+		return QUEUE_APPLY;
+	}
+	return QUEUE_WAIT;
+}
+
+// Host: the queued edits go into the history in arrival order, one frame each (ApplyQueue). CoopLink.Tick tries again
+// while they wait.
 static function Process()
 {
 	local UISquadSelect Squad;
 	local SquadEdit Edit;
-	local XComGameState NewState;
-	local int Why, Done;
+	local array<int> Soldiers;
+	local int Action;
 
 	if (default.Queue.Length == 0)
 	{
 		return;
 	}
 	Squad = `SCREENSTACK != none ? UISquadSelect(`SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect')) : none;
-	if (Squad == none || Squad.bLaunched)
+	Action = QueueAction(Squad != none && !Squad.bLaunched, class'CoopSession'.default.bHasBaton,
+		Squad != none && Squad.UpdateState != none);
+	if (Action == QUEUE_REFUSE)
 	{
 		foreach default.Queue(Edit)
 		{
@@ -322,30 +561,91 @@ static function Process()
 		default.Queue.Length = 0;
 		return;
 	}
-	if (!class'CoopSession'.default.bHasBaton || Squad.UpdateState != none)
+	if (Action == QUEUE_WAIT || default.bHold)
 	{
 		return;
 	}
+	ApplyQueue(Soldiers);
+	if (Soldiers.Length > 0)
+	{
+		RedrawSquad(Squad);
+		RefreshSoldierScreens(Soldiers);
+		`log("squad select redrawn after the edits of" @ Soldiers.Length @ "soldier(s)",, 'CoopSquad');
+	}
+}
+
+// Host: the first queued edit comes off the queue. Its frame, or none once the sender has its refusal.
+static function XComGameState NextFrame(out SquadEdit Edit)
+{
+	local XComGameState NewState;
+	local int Why;
+
+	Edit = default.Queue[0];
+	default.Queue.Remove(0, 1);
+	NewState = BuildEdit(Edit, Why);
+	if (NewState == none)
+	{
+		Refuse(Edit, Why);
+	}
+	return NewState;
+}
+
+// Host: the queue's edits in the order they arrived. Soldiers are the units the applied frames changed.
+static function ApplyQueue(out array<int> Soldiers)
+{
+	local SquadEdit Edit;
+	local XComGameState NewState;
+	local XComGameState_Unit Unit;
+
 	while (default.Queue.Length > 0)
 	{
-		Edit = default.Queue[0];
-		default.Queue.Remove(0, 1);
-		NewState = BuildEquip(Edit, Why);
+		NewState = NextFrame(Edit);
 		if (NewState == none)
 		{
-			Refuse(Edit, Why);
 			continue;
+		}
+		foreach NewState.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (Soldiers.Find(Unit.ObjectID) == INDEX_NONE)
+			{
+				Soldiers.AddItem(Unit.ObjectID);
+			}
 		}
 		`XCOMGAME.GameRuleset.SubmitGameState(NewState);
 		default.Applied = default.Applied + 1;
-		Done++;
 		`log("squad edit applied:" @ Describe(Edit) @ "frame" @ `XCOMHISTORY.GetCurrentHistoryIndex()
 			@ "now=" $ HeldTemplate(Edit.Soldier, Edit.InvSlot),, 'CoopSquad');
 	}
-	if (Done > 0)
+}
+
+// Host: the loadout and promotion screens open on a soldier an edit changed show it
+static function RefreshSoldierScreens(array<int> Soldiers, optional bool bAll)
+{
+	local UIScreenStack Stack;
+	local UIArmory Armory;
+	local int i;
+
+	Stack = `SCREENSTACK;
+	if (Stack == none)
 	{
-		RedrawSquad(Squad);
-		`log("squad select redrawn after" @ Done @ "edit(s)",, 'CoopSquad');
+		return;
+	}
+	for (i = 0; i < Stack.Screens.Length; i++)
+	{
+		Armory = UIArmory(Stack.Screens[i]);
+		if (Armory == none || (!bAll && Soldiers.Find(Armory.GetUnitRef().ObjectID) == INDEX_NONE))
+		{
+			continue;
+		}
+		if (UIArmory_Loadout(Armory) != none)
+		{
+			UIArmory_Loadout(Armory).UpdateData(true);
+		}
+		else if (UIArmory_Promotion(Armory) != none)
+		{
+			Armory.Header.PopulateData();
+			UIArmory_Promotion(Armory).PopulateData();
+		}
 	}
 }
 
@@ -361,8 +661,23 @@ static function Refuse(SquadEdit Edit, int Why)
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSquadEditRefused", Params);
 }
 
-// The frame of Edit on the host's history, as UIArmory_Loadout.EquipItem makes it, on the frame's own XComHQ; none, with
-// Why (REFUSE_*), when the history no longer allows the edit.
+// The frame of Edit on the host's history, as the guest's screen makes it; none, with Why (REFUSE_*), when the history
+// no longer allows the edit.
+static function XComGameState BuildEdit(SquadEdit Edit, out int Why)
+{
+	if (Edit.Kind == EDIT_DROP)
+	{
+		return BuildDrop(Edit, Why);
+	}
+	if (Edit.Kind == EDIT_PROMOTE)
+	{
+		return BuildPromote(Edit, Why);
+	}
+	return BuildEquip(Edit, Why);
+}
+
+// The frame of an equip, as UIArmory_Loadout.EquipItem makes it, on the frame's own XComHQ. The frame also holds the
+// intro flags of an armor or item that has an equip narrative (MarkIntro).
 static function XComGameState BuildEquip(SquadEdit Edit, out int Why)
 {
 	local XComGameStateHistory History;
@@ -435,6 +750,139 @@ static function XComGameState BuildEquip(SquadEdit Edit, out int Why)
 		XComHQ.PutItemInInventory(NewState, PrevItem);
 	}
 	Unit.ValidateLoadout(NewState);
+	MarkIntro(XComHQ, Unit, NewItem.GetMyTemplate());
+	Why = 0;
+	return NewState;
+}
+
+// The intro flags UIArmory_Loadout.EquipItem sets once an item with an equip narrative is on the soldier, set in the
+// equip's own frame: the game plays the narrative on the screen that equipped it, and the flag keeps it from playing
+// twice.
+static function MarkIntro(XComGameState_HeadquartersXCom XComHQ, XComGameState_Unit Unit, X2ItemTemplate Template)
+{
+	local X2EquipmentTemplate Equipment;
+	local XComNarrativeMoment Moment;
+
+	Equipment = X2EquipmentTemplate(Template);
+	if (Equipment == none || Equipment.EquipNarrative == "")
+	{
+		return;
+	}
+	Moment = XComNarrativeMoment(`CONTENT.RequestGameArchetype(Equipment.EquipNarrative));
+	if (Moment != none)
+	{
+		MarkMoment(XComHQ, Moment, Template.ItemCat == 'armor', Unit.IsResistanceHero());
+	}
+}
+
+// An armor's intro counts for soldiers that are not Resistance heroes
+static function MarkMoment(XComGameState_HeadquartersXCom XComHQ, XComNarrativeMoment Moment, bool bArmor, bool bHero)
+{
+	if (bArmor)
+	{
+		if (XComHQ.CanPlayArmorIntroNarrativeMoment(Moment) && !bHero)
+		{
+			XComHQ.UpdatePlayedArmorIntroNarrativeMoments(Moment);
+		}
+	}
+	else if (XComHQ.CanPlayEquipItemNarrativeMoment(Moment))
+	{
+		XComHQ.UpdateEquipItemNarrativeMoments(Moment);
+	}
+}
+
+// The frame of a drop, as UIArmory_LoadoutItem.OnDropItemClicked makes it: the item leaves its owner for the HQ
+// inventory, and the slot gets the best infinite item. The item's owner is the soldier it is on in the history: that
+// soldier is the sender's, or not in the squad (nobody else's loadout changes).
+static function XComGameState BuildDrop(SquadEdit Edit, out int Why)
+{
+	local XComGameStateHistory History;
+	local XComGameState NewState;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Unit Sender, Owner;
+	local XComGameState_Item Item, Replacement;
+	local array<X2EquipmentTemplate> Best;
+	local EInventorySlot Slot;
+	local int OwnerID;
+
+	History = `XCOMHISTORY;
+	Slot = EInventorySlot(Edit.InvSlot);
+	XComHQ = XComGameState_HeadquartersXCom(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
+	Sender = XComGameState_Unit(History.GetGameStateForObjectID(Edit.Soldier));
+	if (Sender == none || class'CoopOwnership'.static.OwnerOf(Sender) != Edit.FromSlot
+		|| XComHQ.Squad.Find('ObjectID', Edit.Soldier) == INDEX_NONE)
+	{
+		Why = REFUSE_NOT_OWNER;
+		return none;
+	}
+	Item = XComGameState_Item(History.GetGameStateForObjectID(Edit.ItemRef));
+	if (Item == none)
+	{
+		Why = REFUSE_ITEM_GONE;
+		return none;
+	}
+	OwnerID = Item.OwnerStateObject.ObjectID;
+	Owner = XComGameState_Unit(History.GetGameStateForObjectID(OwnerID));
+	if (Owner == none || Item.InventorySlot != Slot)
+	{
+		Why = REFUSE_SLOT_CHANGED;
+		return none;
+	}
+	if (XComHQ.Squad.Find('ObjectID', OwnerID) != INDEX_NONE && class'CoopOwnership'.static.OwnerOf(Owner) != Edit.FromSlot)
+	{
+		Why = REFUSE_ITEM_ON_OTHER;
+		return none;
+	}
+	NewState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: squad edit of player" @ Edit.FromSlot);
+	XComHQ = XComGameState_HeadquartersXCom(NewState.ModifyStateObject(class'XComGameState_HeadquartersXCom', XComHQ.ObjectID));
+	Item = XComGameState_Item(NewState.ModifyStateObject(class'XComGameState_Item', Item.ObjectID));
+	Owner = XComGameState_Unit(NewState.ModifyStateObject(class'XComGameState_Unit', OwnerID));
+	if (!Owner.RemoveItemFromInventory(Item, NewState))
+	{
+		History.CleanupPendingGameState(NewState);
+		Why = REFUSE_CANNOT_DROP;
+		return none;
+	}
+	XComHQ.PutItemInInventory(NewState, Item);
+	Best = Owner.GetBestGearForSlot(Slot);
+	Owner.UpgradeEquipment(NewState, none, Best, Slot, Replacement);
+	Owner.ValidateLoadout(NewState);
+	Why = 0;
+	return NewState;
+}
+
+// The frame of a promotion, as UIArmory_Promotion.ComfirmAbilityCallback makes it: the sender's soldier picks the
+// ability (the ability points of a Resistance hero's pick come off the soldier's, then the shared ones). A soldier need
+// not be in the squad.
+static function XComGameState BuildPromote(SquadEdit Edit, out int Why)
+{
+	local XComGameState NewState;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Unit Unit;
+
+	XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
+	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Edit.Soldier));
+	if (Unit == none || class'CoopOwnership'.static.OwnerOf(Unit) != Edit.FromSlot)
+	{
+		Why = REFUSE_NOT_OWNER;
+		return none;
+	}
+	if (Edit.Rank < 0 || Edit.Rank >= Unit.GetRank() || Edit.Rank >= Unit.AbilityTree.Length || Edit.Branch < 0
+		|| Edit.Branch >= Unit.AbilityTree[Edit.Rank].Abilities.Length || Picked(Unit, Edit.Rank, Edit.Branch)
+		|| (!Unit.IsResistanceHero() && Unit.HasPurchasedPerkAtRank(Edit.Rank, 2))
+		|| Unit.AbilityPoints + XComHQ.GetAbilityPoints() < Edit.Cost)
+	{
+		Why = REFUSE_CANNOT_PROMOTE;
+		return none;
+	}
+	NewState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: squad edit of player" @ Edit.FromSlot);
+	Unit = XComGameState_Unit(NewState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	if (!Unit.BuySoldierProgressionAbility(NewState, Edit.Rank, Edit.Branch, Edit.Cost))
+	{
+		`XCOMHISTORY.CleanupPendingGameState(NewState);
+		Why = REFUSE_CANNOT_PROMOTE;
+		return none;
+	}
 	Why = 0;
 	return NewState;
 }
@@ -482,12 +930,30 @@ static function RedrawSquad(UISquadSelect Squad)
 	Squad.UpdateData();
 }
 
-// Guest, CoopSession.OnReceiveMergeGameState: the host's batch is in the history. The guest's Squad Select view and a
-// loadout screen above it draw it; the edit the guest sent last has landed once its soldier holds the item.
+// Guest: whether the host's history holds the change of the edit it sent
+static function bool Landed(SquadEdit Edit, name Template)
+{
+	local XComGameState_Item Item;
+
+	if (Edit.Kind == EDIT_DROP)
+	{
+		Item = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(Edit.ItemRef));
+		return Item == none || Item.OwnerStateObject.ObjectID == 0;
+	}
+	if (Edit.Kind == EDIT_PROMOTE)
+	{
+		return Picked(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Edit.Soldier)), Edit.Rank, Edit.Branch);
+	}
+	return InStr("," $ HeldTemplate(Edit.Soldier, Edit.InvSlot) $ ",", "," $ Template $ ",") != INDEX_NONE;
+}
+
+// Guest, CoopSession.OnReceiveMergeGameState: the host's batch is in the history. The guest's Squad Select view and the
+// loadout and promotion screens above it draw it; the edit the guest sent last has landed once its change is in.
 static function Merged(XComGameState InGameState)
 {
 	local CoopGuestSquadSelect View;
-	local UIArmory_Loadout Loadout;
+	local XComGameState_Unit Unit;
+	local array<int> Soldiers;
 
 	if (class'CoopRole'.static.IsHost())
 	{
@@ -498,56 +964,69 @@ static function Merged(XComGameState InGameState)
 	{
 		return;
 	}
-	RedrawSquad(View);
-	Loadout = UIArmory_Loadout(`SCREENSTACK.GetFirstInstanceOf(class'UIArmory_Loadout'));
-	if (Loadout != none && InGameState.GetGameStateForObjectID(Loadout.GetUnitRef().ObjectID) != none)
+	foreach InGameState.IterateByClassType(class'XComGameState_Unit', Unit)
 	{
-		Loadout.UpdateData(true);
+		Soldiers.AddItem(Unit.ObjectID);
 	}
-	if (default.SentState == SENT_WAITING
-		&& InStr("," $ HeldTemplate(default.Sent.Soldier, default.Sent.InvSlot) $ ",", "," $ default.SentTemplate $ ",") != INDEX_NONE)
+	RedrawSquad(View);
+	RefreshSoldierScreens(Soldiers);
+	if (default.SentState == SENT_WAITING && Landed(default.Sent, default.SentTemplate))
 	{
 		default.SentState = SENT_LANDED;
-		`log("squad edit landed: seq" @ default.Sent.Seq @ "soldier" @ default.Sent.Soldier @ "holds" @ default.SentTemplate
-			@ int((class'CoopSession'.static.Now() - default.SentAt) * 1000) @ "ms after it was sent",, 'CoopSquad');
+		`log("squad edit landed: seq" @ default.Sent.Seq @ "soldier" @ default.Sent.Soldier @ "kind=" $ KindName(default.Sent.Kind)
+			@ "holds" @ default.SentTemplate @ int((class'CoopSession'.static.Now() - default.SentAt) * 1000)
+			@ "ms after it was sent",, 'CoopSquad');
 	}
+}
+
+// The notice for a refusal: "Title: body", the bottom-left notice's split (CoopAvengerFeed.SplitLine); the texts are
+// whole sentences that fit its lines.
+static function string RefusalText(int Why, int Kind)
+{
+	local string Title, Body;
+
+	Title = Kind == EDIT_PROMOTE ? default.m_strPromotionTitle : default.m_strLoadoutTitle;
+	switch (Why)
+	{
+	case REFUSE_ITEM_GONE:
+		Body = default.m_strItemGone;
+		break;
+	case REFUSE_SLOT_CHANGED:
+		Body = default.m_strSlotChanged;
+		break;
+	case REFUSE_CANNOT_EQUIP:
+		Body = default.m_strCannotEquip;
+		break;
+	case REFUSE_CLOSED:
+		Body = default.m_strClosed;
+		break;
+	case REFUSE_ITEM_ON_OTHER:
+		Body = default.m_strItemOnOther;
+		break;
+	case REFUSE_CANNOT_PROMOTE:
+		Body = default.m_strCannotPromote;
+		break;
+	case REFUSE_CANNOT_DROP:
+		Body = default.m_strCannotDrop;
+		break;
+	default:
+		Body = default.m_strNotOwner;
+	}
+	return Title $ ": " $ Body;
 }
 
 static function Refused(int Seq, int Why)
 {
-	local XComGameState_Item Item;
-	local UIArmory_Loadout Loadout;
-	local string ItemName, Text;
+	local array<int> NoSoldiers;
+	local int Kind;
 
 	if (Seq == default.Sent.Seq)
 	{
 		default.SentState = SENT_REFUSED;
-	}
-	Item = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(default.Sent.ItemRef));
-	ItemName = Item != none ? Item.GetMyTemplate().GetItemFriendlyName() : "the item";
-	switch (Why)
-	{
-	case REFUSE_ITEM_GONE:
-		Text = ItemName @ "is gone: another soldier took it first";
-		break;
-	case REFUSE_SLOT_CHANGED:
-		Text = "the loadout changed first: pick again";
-		break;
-	case REFUSE_CANNOT_EQUIP:
-		Text = "the soldier cannot carry" @ ItemName;
-		break;
-	case REFUSE_CLOSED:
-		Text = "the host left Squad Select";
-		break;
-	default:
-		Text = "not your soldier";
+		Kind = default.Sent.Kind;
 	}
 	`log("squad edit refused by the host: seq" @ Seq @ "why=" $ Why,, 'CoopSquad');
-	class'CoopRoster'.static.Toast("Loadout change refused:" @ Text);
+	class'CoopRoster'.static.Toast(RefusalText(Why, Kind));
 	// the loadout screen took the old weapon off the soldier's pawn when it made the change the host refused
-	Loadout = `SCREENSTACK != none ? UIArmory_Loadout(`SCREENSTACK.GetFirstInstanceOf(class'UIArmory_Loadout')) : none;
-	if (Loadout != none)
-	{
-		Loadout.UpdateData(true);
-	}
+	RefreshSoldierScreens(NoSoldiers, true);
 }

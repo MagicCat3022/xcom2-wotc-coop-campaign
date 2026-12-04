@@ -35,10 +35,10 @@ function Build()
 	Submit(Frame);
 }
 
-// A rookie of player Owner named "<First> Lee" with armor and a primary weapon. Its character template is a copy of the
+// A rookie of player Owner named "<First> Lee" with armor (Armor) and a primary weapon. Its character template is a copy of the
 // game's soldier template without its appearance rule: armor on a soldier picks a torso through
 // XComGameInfo.SharedBodyPartFilter, which the editor lacks (the native torso pick crashes).
-static function XComGameState_Unit AddRookie(XComGameState Frame, int Owner, string First)
+static function XComGameState_Unit AddRookie(XComGameState Frame, int Owner, string First, optional name Armor = 'KevlarArmor')
 {
 	local X2CharacterTemplate Template;
 	local XComGameState_Unit Unit;
@@ -49,7 +49,7 @@ static function XComGameState_Unit AddRookie(XComGameState Frame, int Owner, str
 	class'CoopOwnership'.static.SetOwner(Unit, Owner);
 	Unit.SetUnitName(First, "Lee", "");
 	Unit.SetSoldierClassTemplate('Rookie');
-	Equip(Frame, Unit, 'KevlarArmor', eInvSlot_Armor);
+	Equip(Frame, Unit, Armor, eInvSlot_Armor);
 	Equip(Frame, Unit, 'AssaultRifle_CV', eInvSlot_PrimaryWeapon);
 	return Unit;
 }
@@ -117,4 +117,114 @@ static function XComGameState LoadoutEquipFrame(XComGameState_Unit Unit, int Ite
 	XComHQ.PutItemInInventory(Frame, PrevItem);
 	Unit.ValidateLoadout(Frame);
 	return Frame;
+}
+
+// The edit of player FromSlot: the item ItemID goes off Unit back to the HQ inventory
+static function CoopSquadEdit.SquadEdit DropEdit(int FromSlot, XComGameState_Unit Unit, int ItemID)
+{
+	local CoopSquadEdit.SquadEdit Edit;
+
+	Edit.FromSlot = FromSlot;
+	Edit.Kind = class'CoopSquadEdit'.const.EDIT_DROP;
+	Edit.Soldier = Unit.ObjectID;
+	Edit.InvSlot = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(ItemID)).InventorySlot;
+	Edit.ItemRef = ItemID;
+	Edit.Seq = 1;
+	return Edit;
+}
+
+// The edit of player FromSlot: Unit picks the ability of rank Rank and branch Branch for Cost ability points
+static function CoopSquadEdit.SquadEdit PromoteEdit(int FromSlot, XComGameState_Unit Unit, int Rank, int Branch, int Cost)
+{
+	local CoopSquadEdit.SquadEdit Edit;
+
+	Edit.FromSlot = FromSlot;
+	Edit.Kind = class'CoopSquadEdit'.const.EDIT_PROMOTE;
+	Edit.Soldier = Unit.ObjectID;
+	Edit.Rank = Rank;
+	Edit.Branch = Branch;
+	Edit.Cost = Cost;
+	Edit.Seq = 1;
+	return Edit;
+}
+
+// The state the edit tests share between tests: no edit queued, none counted
+static function ClearQueue()
+{
+	class'CoopSquadEdit'.default.Queue.Length = 0;
+	class'CoopSquadEdit'.default.Applied = 0;
+	class'CoopSquadEdit'.default.RefusedCount = 0;
+	class'CoopSquadEdit'.default.bHold = false;
+	class'CoopRoster'.default.Toasts.Length = 0;
+}
+
+// The pending frame UIArmory_LoadoutItem.OnDropItemClicked makes when ItemID leaves its owner: the item goes into the
+// history's XComHQ inventory, and the slot gets the best infinite item
+static function XComGameState LoadoutDropFrame(int ItemID)
+{
+	local XComGameState Frame;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Item Item, Replacement;
+	local XComGameState_Unit Owner;
+	local array<X2EquipmentTemplate> Best;
+	local EInventorySlot Slot;
+
+	Frame = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Drop Item From Unit Loadout");
+	XComHQ = XComGameState_HeadquartersXCom(Frame.ModifyStateObject(class'XComGameState_HeadquartersXCom',
+		class'UIUtilities_Strategy'.static.GetXComHQ().ObjectID));
+	Item = XComGameState_Item(Frame.ModifyStateObject(class'XComGameState_Item', ItemID));
+	Slot = Item.InventorySlot;
+	Owner = XComGameState_Unit(Frame.ModifyStateObject(class'XComGameState_Unit', Item.OwnerStateObject.ObjectID));
+	Owner.RemoveItemFromInventory(Item, Frame);
+	XComHQ.PutItemInInventory(Frame, Item);
+	Best = Owner.GetBestGearForSlot(Slot);
+	Owner.UpgradeEquipment(Frame, none, Best, Slot, Replacement);
+	Owner.ValidateLoadout(Frame);
+	return Frame;
+}
+
+// The pending frame UIArmory_Promotion.ComfirmAbilityCallback makes when Unit picks an ability
+static function XComGameState PromotionFrame(XComGameState_Unit Unit, int Rank, int Branch, int Cost)
+{
+	local XComGameState Frame;
+
+	Frame = `XCOMHISTORY.CreateNewGameState(true, class'XComGameStateContext_ChangeContainer'.static.CreateEmptyChangeContainer("Soldier Promotion"));
+	XComGameState_Unit(Frame.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID)).BuySoldierProgressionAbility(Frame, Rank, Branch, Cost);
+	return Frame;
+}
+
+// Unit becomes a Corporal Ranger: it can pick the ability of rank 1 (Branch 0 or 1)
+static function RankUpTwice(XComGameState_Unit Unit)
+{
+	local XComGameState Frame;
+
+	Frame = NewFrame();
+	Unit = XComGameState_Unit(Frame.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	Unit.RankUpSoldier(Frame, 'Ranger');
+	Unit.RankUpSoldier(Frame);
+	Submit(Frame);
+}
+
+// A rookie of the first guest in the squad whose armor adds a utility slot: it has room for two utility items (ValidateLoadout
+// sets the slot count from the armor)
+static function XComGameState_Unit AddUtilityRookie()
+{
+	local XComGameState Frame;
+	local XComGameState_Unit Unit;
+
+	Frame = NewFrame();
+	Unit = AddRookie(Frame, class'XComGameState_CoopCampaign'.const.SLOT_GUEST, "Dee", 'MediumPlatedArmor');
+	XComGameState_HeadquartersXCom(Frame.ModifyStateObject(class'XComGameState_HeadquartersXCom',
+		class'UIUtilities_Strategy'.static.GetXComHQ().ObjectID)).Squad.AddItem(Unit.GetReference());
+	Submit(Frame);
+	return Unit;
+}
+
+// The item Unit holds in slot Slot now, 0 for none
+static function int HeldIn(XComGameState_Unit Unit, EInventorySlot Slot)
+{
+	local XComGameState_Item Item;
+
+	Item = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Unit.ObjectID)).GetItemInSlot(Slot);
+	return Item != none ? Item.ObjectID : 0;
 }

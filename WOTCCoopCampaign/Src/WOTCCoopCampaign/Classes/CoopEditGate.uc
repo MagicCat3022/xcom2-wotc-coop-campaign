@@ -304,8 +304,9 @@ event OnInit(UIScreen Screen)
 	{
 		return;
 	}
-	// a guest's own soldier screen above its own Squad Select sends its changes to the host (CoopSquadEdit)
-	if (class'CoopSquadEdit'.static.Relaying())
+	// a guest's own loadout or promotion screen above its own Squad Select sends its changes to the host
+	// (CoopSquadEdit); its other edit screens ask for control
+	if (class'CoopSquadEdit'.static.Relaying() && class'CoopSquadEdit'.static.RelaysScreen(Screen))
 	{
 		`log("edit screen" @ Screen.Class.Name @ "opened in the guest's Squad Select: its changes go to the host",, 'CoopSquad');
 		return;

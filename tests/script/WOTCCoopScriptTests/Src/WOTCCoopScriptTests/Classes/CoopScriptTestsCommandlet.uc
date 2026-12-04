@@ -318,4 +318,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_TestPlayersRoster')
 	Tests.Add(class'CoopTest_ModalPolish')
 	Tests.Add(class'CoopTest_LoadingMissionExtra')
+	Tests.Add(class'CoopTest_SquadEditCommandRoundTrip')
+	Tests.Add(class'CoopTest_SquadEditQueueWaits')
+	Tests.Add(class'CoopTest_SquadEditQueueClosed')
+	Tests.Add(class'CoopTest_SquadEditRefusalOnlyToSender')
+	Tests.Add(class'CoopTest_SquadEditRefusalTexts')
 }
