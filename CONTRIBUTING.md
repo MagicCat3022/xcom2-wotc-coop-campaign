@@ -109,9 +109,9 @@ Windows x64.
   "undefined": pass the text when the header is made, and send later changes through `SetHeaderText`.
 - **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopPing`, `CoopPingMark`,
   `CoopWatchHUD`, `CoopTurnCounter`): a turn banner that goes after a few seconds, the turn on the
-  mission HUD's second counter (the label, who watches, and the shared turn's players still to
-  finish or the XCom turn number; hidden in the aliens' turn; set only once the counter's Flash side
-  runs), the active player's cursor marker and selected soldier, a short
+  mission HUD's second counter (the label, who watches, and, in a shared turn only, who acts and the
+  players still to finish in the dial; hidden in the aliens' turn; set only once the counter's Flash side
+  runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`), the active player's cursor marker and selected soldier, a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
   watches another player's turn keeps the turn counter, the Chat button and the objectives; the soldier
@@ -210,7 +210,8 @@ Windows x64.
   the return holds nothing of the mission's start); a soldier missing from that count shows a
   dash. Until the host's post-mission screens end, the summary, and the status line once the
   guest closes it, say that the guest waits for the host.
-- **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
+- **Status line** (`CoopStatusLine`, in `CoopWaitPanel`'s box at the right edge: under the turn counter in a mission,
+  under the co-op widget elsewhere): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
   the host's mission summary.
 - **Mission start and end:** the connection closes while a map loads and reopens when
@@ -250,15 +251,15 @@ writes it for every mission of a co-op campaign, also for one launched with no g
 guest may join that mission while it runs. Every guest reads the mode from the history it loads the
 mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
 do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
-XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine (the counter's
-number is the players the turn waits for, `CoopSharedTurn.Waited`: those who have not pressed End Turn and
-have a soldier that can act, and a guest the host waits for; the host sends the count with `CoopTokenState`), and the status line under the banner names
-who acts and who is ready, with no label of its own. While nobody holds the token it says when the
-last action goes to the players or they watch it (`CoopSharedTurn.TokenLine`); only after that may
-anyone act, and a player who has not pressed End Turn then reads "End Turn when you are done." A
-player with an action in line reads "Waiting for Ann to finish. Your action goes next." (the status
-line is the only cue: no toast repeats it). The words live in one place, the `[CoopSharedTurn]`
-section of `Localization\WOTCCoopCampaign.int`; `TokenLine` only picks and joins them.
+XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine. The counter is the
+one place of the shared turn's state: its dial is the players the turn waits for (`CoopSharedTurn.Waited`:
+those who have not pressed End Turn and have a soldier that can act, and a guest the host waits for; the host
+sends the count with `CoopTokenState`; in a turn of one player the dial shows no number), and its sub-label
+names who acts ("Ann acts", "You act"). While nobody holds the token it says when the last action goes to the
+players ("syncing") or they watch it ("watching"); only after that may anyone act, and it reads "to finish".
+A player with an action in line reads "Ann acts, you're next" (or "you're later") (no toast repeats it, and
+no second box). The words live in one place, the `[CoopSharedTurn]` section of
+`Localization\WOTCCoopCampaign.int`; `CoopSharedTurn.CounterLine` picks them.
 
 **2. One XCom group, run by the host.** The host does not split the XCom group at the start. At each
 XCOM turn start it moves soldiers that joined in another XCom group into the main one

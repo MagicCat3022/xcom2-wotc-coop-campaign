@@ -375,7 +375,7 @@ def test_dropwait_takeover(play):
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
                "B": ["Accessed None 'PRES'", "Your turn starts again"]},
        # the counter names the guest while it loads the mission: it watches all the same
-       match={"A": [GUEST_GROUP_ACTIVE.format(0), r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: YOUR TURN / .+ / \d+",
+       match={"A": [GUEST_GROUP_ACTIVE.format(0), r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: YOUR TURN / .+ / -",
                     r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back",
                     r"toast shown: .+ is back"],
               "B": [GUEST_GROUP_ACTIVE.format(1), GUEST_WINDOW_SHOWN]},

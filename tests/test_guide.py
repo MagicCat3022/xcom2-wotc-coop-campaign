@@ -276,10 +276,10 @@ def test_guide_campaign(play):
                # round 1: the host's turn with the launch wait's box, then the guest's soldiers
                "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
                shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
-                                                 COUNTER + r"YOUR TURN / Bob watches / \d+",
+                                                 COUNTER + r"YOUR TURN / Bob watches / -",
                                                  WAIT + "Waiting for Bob to load the mission")),
                "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
-               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN / Bob watches / \d+",
+               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN / Bob watches / -",
                                                  WAIT + "Waiting for Bob to load the mission"),
                     hides=(BANNER,)),
                shot("A", "launch-wait", 5, shows=(
@@ -295,7 +295,7 @@ def test_guide_campaign(play):
                "5|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitbanner selected",
-               shot("A", "watch", 0.5, shows=(COUNTER + r"BOB'S TURN / You watch / \d+", PRESENCE + r"Bob has .+ selected"),
+               shot("A", "watch", 0.5, shows=(COUNTER + r"BOB'S TURN / You watch / -", PRESENCE + r"Bob has .+ selected"),
                     hides=(BANNER,)),
                "1|@waitbanner Reload", shot("A", "watch-feed", 0.3, shows=(
                    PRESENCE + r"Bob (?:has|is planning a move with) (.+?)(?: selected)? / Bob: \1 - Reload",)),
@@ -329,7 +329,7 @@ def test_guide_campaign(play):
               "1|@waitfp 600", "1|@ask", "1|@waitmapchange",
               shot("B", "launch-loading", 8, shows=(LOADING + "THE HOST IS LAUNCHING A MISSION",))])
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
-               shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / \d+",
+               shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / -",
                                                   drawn("CoopMissionChat", "UITacticalHUD", r"Chat \(H\)"))),
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
                shot("B", "soldier-click", 0.5, shows=(TOAST + "Ann moves this soldier on their turn",)),

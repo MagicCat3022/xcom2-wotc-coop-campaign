@@ -42,6 +42,13 @@ ALL = (1, 2, 3, 4, 5, 6)
 # state -> the checks (1-6 of ui_layout) that fail it. Empty until a slice redesigns a state and adds it, as
 # STRICT["tag-2p"] = ALL
 STRICT: dict[str, tuple[int, ...]] = {}
+# the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
+for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "drop-wait"):
+    STRICT[state] = ALL
+# the presence line and the unit tags (CoopLine*, CoopMarkerText, CoopUnitTag: the presence slice's) still overlap the
+# selected unit and float over the world without a box
+STRICT["turn-other"] = (1, 2, 3, 4, 6)
+STRICT["shared-queued"] = (2, 6)
 
 # the lines of the mission fixtures' saves, and the fixtures themselves
 TURNS = "gallery-turns"
@@ -58,6 +65,7 @@ def screen(name: str) -> str:
 # Each state: (name, run, markers). Check 7: each marker matches a line of the copy's log. A marker that starts with
 # "gallery:" is looked for among the lines logged since the shot before (the step's own line); any other marker among
 # the lines of the shot itself (CoopContentTests.LogDrawn).
+COUNTER = r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: "
 STATES = [
     ("join-recent", "avenger", [screen("CoopJoinScreen")]),
     ("mods-differ", "avenger", ["gallery: mods screen", screen("CoopModsScreen")]),
@@ -75,18 +83,18 @@ STATES = [
     ("squad-view", "avenger", [screen("CoopHUDScreen")]),
     ("loading-launch", "avenger", [screen("CoopLoadingScreen")]),
     ("wait-load", "turns", [screen("CoopHUDScreen")]),
-    ("turn-yours", "turns", [r"shot: drawn CoopMissionChat on "]),
-    ("turn-other", "turns", [r"shot: drawn CoopMissionChat on "]),
+    ("turn-yours", "turns", [COUNTER + r"YOUR TURN / \w+ watches / -"]),
+    ("turn-other", "turns", [COUNTER + r"\w+'S TURN / You watch / -"]),
     ("chat-mission", "turns", [GUEST_WINDOW_SHOWN]),
     ("presence", "turns", [r"shot: drawn CoopLineText on CoopHUDScreen: "]),
     ("banner", "turns", [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: "]),
-    ("banner-gone", "turns", [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: "]),
+    ("banner-gone", "turns", [COUNTER + r"YOUR TURN / "]),
     ("debrief", "turns", [screen("CoopDebriefScreen")]),
     ("host-wait", "turns", [r"shot: screens "]),
-    ("shared-running", "shared", [r"shot: drawn CoopWaitText on CoopHUDScreen: Anyone may act"]),
-    ("shared-queued", "shared", [r"shot: drawn CoopWaitText on CoopHUDScreen: "]),
-    ("shared-start", "shared", [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: SHARED TURN"]),
-    ("drop-wait", "shared", [r"toast shown: .*dropped|shot: drawn CoopWaitText on CoopHUDScreen: "]),
+    ("shared-running", "shared", [COUNTER + r"SHARED TURN / to finish / \d"]),
+    ("shared-queued", "shared", [COUNTER + r"SHARED TURN / \w+ acts, you're next / \d"]),
+    ("shared-start", "shared", [COUNTER + r"SHARED TURN / "]),
+    ("drop-wait", "shared", [r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for \w+ to reconnect"]),
 ]
 ORDER = {name: i for i, (name, _, _) in enumerate(STATES)}
 MARKERS = {name: markers for name, _, markers in STATES}
@@ -201,34 +209,39 @@ def avenger(g: Gallery) -> Scenario:
 
 def turns(g: Gallery) -> Scenario:
     """Ann loads the mission save (it hosts again by itself, in Ann's turn) and Bob joins the running mission: the
-    launch wait, Ann's turn, Bob's chat, Ann's soldier selected and moved, Ann's end of turn (Bob's banner, then
-    without it), Ann's win and the debrief."""
+    launch wait, Bob's chat, Ann's soldier selected and moved, Ann's end of turn (Bob's banner, then without it),
+    Bob's end of turn (Bob watches Ann's turn; Ann plays hers), Ann's win and the debrief. A mission resumed from a save
+    shows no turn counter in the turn it resumes (CoopTurnBanner shows a turn at its begin), so the counter's states
+    are those of the turns that begin after it."""
     shot = g.shot
     host = ([NAME_STEP["A"], "1|@port {port}", "2|@loadfile {fixture}", "1|@waittactical", "1|@waitmyturn", "1|@waitconn",
-             shot("A", "wait-load", 3), "1|@waitloaded 1", shot("A", "turn-yours", 4),
-             "8|@move owner:0 4", "15|@endturn", "1|@waitmyturn"] + AFTER_ACTION_STOP
+             shot("A", "wait-load", 3), "1|@waitloaded 1",
+             "8|@move owner:0 4", "15|@endturn", "1|@waitmyturn", shot("A", "turn-yours", 5)] + AFTER_ACTION_STOP
             + ["1|@waitloaded 2", shot("A", "host-wait", 3), "5|@waitpostmission", "2|@dismiss", "1|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitwatching",
-             shot("B", "turn-other", 2), "1|@waitbanner selected", shot("B", "presence", 0.5),
+             "1|@waitbanner selected", shot("B", "presence", 0.5),
              "1|@presskey H", "1|@chatsend Moving up on the left", shot("B", "chat-mission", 1),
              "1|@waitbanner YOUR TURN", shot("B", "banner", 0.5), shot("B", "banner-gone", 4), "2|@endturn",
-             "1|@passturns", "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", shot("B", "debrief", 3), "1|@histinfo"]
+             "1|@waitbanner ANN'S TURN", shot("B", "turn-other", 3.5), "1|@passturns", "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", shot("B", "debrief", 3), "1|@histinfo"]
     return Scenario({"A": host, "B": guest}, fixtures={"A": TURNS}, start_after=FIXTURE_START,
                     apart=("B",), timeout=1500, **PLAYER_VIEW)
 
 
 def shared(g: Gallery) -> Scenario:
-    """Ann loads the shared-turn mission save and Bob joins during the turn. Bob asks for the token and holds it with a
-    move under way, Ann asks for it and queues; both end the turn and the next shared turn begins; Bob's game ends."""
+    """Ann loads the shared-turn mission save and Bob joins during the turn; both end that turn (a mission resumed from a
+    save shows no turn counter until the next turn begins). In the second shared turn Bob asks for the token and holds it
+    with a move under way, Ann asks for it and queues; both end the turn and the third begins; Bob's game ends."""
     shot = g.shot
     host = ([NAME_STEP["A"], "1|@port {port}", "2|@loadfile {fixture}", "1|@waittactical", "1|@waitmyturn", "1|@waitconn",
-             "1|@waitloaded 1", "1|@waitshared", shot("A", "shared-running", 2),
+             "1|@waitloaded 1", "1|@waitshared", "1|@sharedready", "1|@waitturn 2", shot("A", "shared-start", 0.5),
+             "1|@waitshared", shot("A", "shared-running", 2),
              "6|@tokenrequest", shot("A", "shared-queued", 1), "1|@waittoken", "1|@sharedready", "1|@waitshared",
-             "1|@waitturn 2", shot("A", "shared-start", 0.5), "1|@waittoast dropped", shot("A", "drop-wait", 2),
+             "1|@waitturn 3", "1|@waittoast dropped", shot("A", "drop-wait", 2),
              "1|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitshared",
-             shot("B", "shared-running", 2), "1|@tokenrequest", "1|@waittoken", "1|@holdbatch 10", "1|@move owner:1 4",
-             "1|@sharedready", "1|@waitturn 2", shot("B", "shared-start", 0.5), "20|@quit"]
+             "1|@sharedready", "1|@waitturn 2", shot("B", "shared-start", 0.5), "1|@waitshared", shot("B", "shared-running", 2),
+             "1|@tokenrequest", "1|@waittoken", "1|@holdbatch 10", "1|@move owner:1 4",
+             "1|@sharedready", "1|@waitturn 3", "20|@quit"]
     return Scenario({"A": host, "B": guest}, fixtures={"A": SHARED_FIXTURE}, start_after=FIXTURE_START,
                     apart=("B",), timeout=1500, **PLAYER_VIEW)
 

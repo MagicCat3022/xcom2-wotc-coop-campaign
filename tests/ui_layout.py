@@ -27,6 +27,8 @@ HEADER_RATIO = 3.0
 HEADER_SIZE = 24
 TRANSIENT = ("CoopToast", "CoopTurnBanner")      # shown for seconds: not persistent (check 3)
 UNIT_PARTS = ("SelectedUnitBox", "SelectedUnitFlag")
+FLAG_PARTS = ("CoopOwnerTag",)    # text drawn into the game's own unit flag: judged as part of that flag, skipped by checks 1-6
+WORLD_LABELS = ()                 # co-op labels over the 3D world: they move with the camera, so the overlap checks (1-3) skip them
 
 LAYER = re.compile(r"CoopContent: shot: boxes layer=(\w+) stage=(\d+)x(\d+)")
 BOX = re.compile(r"CoopContent: shot: box (coop|game) (\S+) (box|text|button|row|scrim) "
@@ -126,13 +128,15 @@ def transient(shot: Shot) -> list:
 def check(shot: Shot) -> list:
     """The problems 1-6 of one shot."""
     problems = []
-    coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0]
+    coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0 and b.name not in FLAG_PARTS]
     modal = any(b.kind == "scrim" for b in shot.boxes)
     game = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name not in UNIT_PARTS]
     unit = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name in UNIT_PARTS]
     for i, a in enumerate(coop):
+        if a.name in WORLD_LABELS:
+            continue
         for b in coop[i + 1:]:
-            if a.overlaps(b) and not (a.inside(b) or b.inside(a)) and {a.kind, b.kind} != {"text", "box"}:
+            if a.overlaps(b) and b.name not in WORLD_LABELS and not (a.inside(b) or b.inside(a)) and {a.kind, b.kind} != {"text", "box"}:
                 problems.append(Problem(1, f"{a} overlaps {b}"))
         for b in game:
             if a.overlaps(b):

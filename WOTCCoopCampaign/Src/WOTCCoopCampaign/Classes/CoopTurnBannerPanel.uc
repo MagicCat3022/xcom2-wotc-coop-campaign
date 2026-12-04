@@ -1,11 +1,11 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTurnBannerPanel.uc
 //  PURPOSE: The top-centre column of a mission, on CoopHUDScreen: the turn banner ("YOUR TURN" / "ANN'S TURN",
-//           CoopTurnBanner) and under it what the player whose turn it is does (CoopPresence's line and feed,
-//           SetLine), in a box sized to its text. The column starts below the base game's SQUAD
-//           CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after the tactical screens, so the
-//           column draws over the world's objective markers. Every turn box goes after a few seconds; the turn stays
-//           on the game's second turn counter (CoopTurnCounter) while it lasts. Each box slides in and out
+//           CoopTurnBanner), a slide-in that goes after BANNER_SECONDS, and under it what the player whose turn it is
+//           does (CoopPresence's line and feed, SetLine), in a box sized to its text. The column starts below the base
+//           game's SQUAD CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after the tactical screens,
+//           so the column draws over the world's objective markers. The turn stays on the game's second turn counter
+//           (CoopTurnCounter) while it lasts, and the wait box docks under that counter, not here. Each box slides in and out
 //           (CoopMotion), so each sits in an unanchored clip of this anchored holder. The panel also keeps the
 //           presence side of the map: it sends this player's presence and reports the other player's abilities
 //           (PresenceTick, ten times a second), and CoopHUDScreen draws the marker and the unit tag.
@@ -15,7 +15,7 @@ class CoopTurnBannerPanel extends UIPanel;
 const BANNER_Y = 160;
 const BANNER_WIDTH = 460;
 const BANNER_HEIGHT = 54;
-const BANNER_SECONDS = 3.5;
+const BANNER_SECONDS = 3.0;
 const GAP = 6;
 const LINE_HEIGHT = 36;
 const FEED_HEIGHT = 60;
@@ -185,16 +185,6 @@ simulated function SetPresence(string Line, string Feed, string HexColor)
 	PresenceBox.SetSize(BoxWidth, PresenceHeight);
 	Presence.SetX(-BoxWidth / 2);
 	class'CoopMotion'.static.SlideIn(Presence);
-}
-
-// The UI y under the column's boxes, where CoopWaitPanel goes in a mission.
-simulated function int BottomY()
-{
-	if (PresenceShown != "")
-	{
-		return BANNER_Y + BANNER_HEIGHT + GAP + PresenceHeight + GAP;
-	}
-	return BANNER_Y + BANNER_HEIGHT + GAP;
 }
 
 // What the column shows now, "<banner> (player <slot>) | <presence line>" ("" for a hidden part), for the test harness

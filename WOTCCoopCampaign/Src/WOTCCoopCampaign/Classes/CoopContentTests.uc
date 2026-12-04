@@ -1563,7 +1563,7 @@ static function LogDrawnCounter()
 	if (Counter != none && Drawn(Counter))
 	{
 		LogText('CoopTurnCounter', Counter.Screen, class'CoopTurnCounter'.static.Describe(Counter.m_sLabel, Counter.m_sSubLabel,
-			int(Counter.m_sCounter)));
+			Counter.m_sCounter));
 	}
 }
 

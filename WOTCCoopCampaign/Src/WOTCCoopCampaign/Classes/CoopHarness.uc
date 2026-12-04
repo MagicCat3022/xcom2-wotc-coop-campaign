@@ -412,6 +412,10 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) == INDEX_NONE;
 	}
+	else if (WaitKind == 'Counter')
+	{
+		bMet = InStr(Locs(class'CoopTurnCounter'.static.Shown()), Locs(WaitText)) != INDEX_NONE;
+	}
 	else if (WaitKind == 'Activity')
 	{
 		bMet = InStr(Locs(class'CoopActivity'.static.TextOf(WaitArg)), Locs(WaitText)) != INDEX_NONE;
@@ -841,6 +845,12 @@ function RunHarnessCommand(string Cmd)
 		// the status line (CoopStatusLine) no longer contains this text (any case)
 		WaitText = Mid(Cmd, 13);
 		StartWait('LineGone', 0);
+	}
+	else if (Left(Cmd, 12) ~= "waitcounter ")
+	{
+		// the turn counter's texts (CoopTurnCounter.Shown: "label / line / dial") contain this text (any case)
+		WaitText = Mid(Cmd, 12);
+		StartWait('Counter', 0);
 	}
 	else if (Left(Cmd, 13) ~= "waitactivity ")
 	{
