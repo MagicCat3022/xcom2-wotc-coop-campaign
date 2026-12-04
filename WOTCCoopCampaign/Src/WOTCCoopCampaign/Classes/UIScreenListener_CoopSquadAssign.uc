@@ -2,7 +2,7 @@
 //  FILE:    UIScreenListener_CoopSquadAssign.uc
 //  PURPOSE: Squad select (vanilla and robojumper's, both are UISquadSelect): the host assigns
 //           squad slots to players for this mission. Under the mission's REWARDS, and under its SITREP list when
-//           it has one: two buttons, "Slot N" picks the slot, "Player: HOST Ann" gives that slot to the next player of
+//           it has one: two buttons side by side, "Slot N" picks the slot, "Player: Ann" gives that slot to the next player of
 //           the campaign (CoopHostActions.AssignSquadSlot, one ordinary frame), and one line with every slot's
 //           player, "1 Ann", "2 Ann", "3 Bob"... between middle dots, the picked slot bold and underlined. Slot N is
 //           the N-th soldier from the left on the screen (ShownOrder). Guests see the assignment but cannot change
@@ -15,6 +15,8 @@ const BUTTONS_Y = 300;    // below the mission's REWARDS (UISquadSelectMissionIn
 const SITREP_TOP = 64;    // the SITREP header and its rule, shown under REWARDS when the mission has sitreps
 const SITREP_LINE = 30;   // each sitrep's line under the header
 const LINE_W = 470;
+const BUTTON_GAP = 8;     // between the Slot and the Player button
+const MIN_BUTTON_W = 150; // the game's button is never narrower (lab runs: "OK", "Close", "Slot 1" all 150)
 
 var int SelectedSquadSlot;    // the picked slot's place on the screen: 0 for the leftmost soldier
 
@@ -34,10 +36,11 @@ event OnInit(UIScreen Screen)
 	SlotButton.InitButton('CoopAssignSlot', SlotLabel(), OnSlotClicked);
 	SlotButton.AnchorTopLeft();
 	SlotButton.SetPosition(LEFT_X, Y);
+	SlotButton.OnSizeRealized = PlaceOwner;
 	OwnerButton = Screen.Spawn(class'UIButton', Screen);
 	OwnerButton.InitButton('CoopAssignOwner', OwnerLabel(Screen), OnOwnerClicked);
 	OwnerButton.AnchorTopLeft();
-	OwnerButton.SetPosition(LEFT_X + 120, Y);
+	OwnerButton.SetPosition(OwnerX(LEFT_X, MIN_BUTTON_W), Y);    // moved again when the Slot button reports its size
 	if (!class'CoopRole'.static.IsHost())
 	{
 		OwnerButton.SetDisabled(true);
@@ -149,7 +152,43 @@ function string OwnerLabel(UIScreen Screen)
 	local XComGameState_CoopCampaign Coop;
 
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	return "Player:" @ class'UIScreenListener_CoopOwnerButton'.static.SlotName((Coop != none) ? Coop.OwnerOfSquadSlot(SelectedIndex(Screen)) : 0);
+	return PlayerText((Coop != none) ? Coop.OwnerOfSquadSlot(SelectedIndex(Screen)) : 0);
+}
+
+// The Player button's text: "Player: Ann", "Player: nobody". The short name alone, in Flash HTML, as the Armory's Owner
+// row says it (CoopOwnerRow.OwnerText): the colored line under the buttons tells two players of one name apart.
+static function string PlayerText(int Slot)
+{
+	if (Slot == class'CoopOwnership'.const.NO_OWNER)
+	{
+		return "Player: nobody";
+	}
+	return "Player:" @ class'CoopChat'.static.Escape(class'CoopRoster'.static.ShortName(Slot));
+}
+
+// The left edge of the Player button: right of the Slot button, which the game sizes to its text (never under 150).
+static function int OwnerX(int SlotX, int SlotWidth)
+{
+	return SlotX + SlotWidth + BUTTON_GAP;
+}
+
+// The Slot button's text changed size: the Player button follows it.
+function PlaceOwner()
+{
+	local UIScreen Screen;
+	local UIPanel SlotButton, OwnerButton;
+
+	Screen = `SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect');
+	if (Screen == none)
+	{
+		return;
+	}
+	SlotButton = Screen.GetChildByName('CoopAssignSlot', false);
+	OwnerButton = Screen.GetChildByName('CoopAssignOwner', false);
+	if (SlotButton != none && OwnerButton != none)
+	{
+		OwnerButton.SetX(OwnerX(SlotButton.X, SlotButton.Width));
+	}
 }
 
 function Refresh(UIScreen Screen)
