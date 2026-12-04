@@ -53,7 +53,6 @@ CHAT = drawn("CoopPanelAction", "CoopHUDScreen", "Chat window / Chat")
 # a toast: a notice on the Avenger, the toast box in a mission
 TOAST = r"shot: drawn (?:CoopToastText on CoopHUDScreen|EventNotice on UIEventNotices): "
 BANNER = drawn("CoopTurnBannerText", "UITurnOverlay", "")
-PRESENCE = drawn("CoopLineText", "CoopHUDScreen", "")
 WAIT = drawn("CoopWaitText", "CoopHUDScreen", "")
 LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
 STOP = drawn("CoopLoadingStop", "CoopLoadingScreen", "")
@@ -243,9 +242,9 @@ def test_guide_campaign(play):
     # the overlap checks of ui_layout. The host presses Start without them and plays the guest's soldiers; then
     # the guest starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
-    # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
-    # under it shows the guest's selected soldier, then the guest selects the soldier it reloads with, and the box names
-    # that soldier with its Reload. In its turn the guest presses Tab with the mouse on
+    # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, the guest's selected
+    # soldier carries a ring on the map (the log's "marks: Bob look"), then the guest selects the soldier it reloads with
+    # and the host gets a notice for that Reload. In its turn the guest presses Tab with the mouse on
     # a host soldier (no toast) and clicks it (the toast names the host), and sends a chat line with its key (H).
     # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
     # Back on the Avenger the guest closes its mission summary, then its copy goes out of sync (@breaksync, as in
@@ -301,11 +300,9 @@ def test_guide_campaign(play):
                "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back",
                "5|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
-               "1|@waitbanner selected",
-               shot("A", "watch", 0.5, shows=(COUNTER + r"BOB'S TURN / You watch / -", PRESENCE + r"Bob has .+ selected"),
-                    hides=(BANNER,)),
-               "1|@waitbanner Reload", shot("A", "watch-feed", 0.3, shows=(
-                   PRESENCE + r"Bob (?:has|is planning a move with) (.+?)(?: selected)? / Bob: \1 - Reload",)),
+               "1|@waitpresence look",
+               shot("A", "watch", 0.5, shows=(COUNTER + r"BOB'S TURN / You watch / -",), hides=(BANNER,)),
+               "1|@waitnotice Reload", shot("A", "watch-feed", 0.3, shows=(FEED + r"Reload Bob\W+\w+",)),
                "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
                "2|@dismiss", "20|@syncfp", "3|GiveResource Supplies 10", "1|@waittoast the campaign again",
                shot("A", "resync-host", 0.3, shows=(TOAST + r"Your game sends .+ the campaign again",),
@@ -360,7 +357,8 @@ def test_guide_campaign(play):
         "B1": ["pause menu: save disabled on co-op client", "pause menu: load and difficulty disabled on co-op client"],
         "B": ["turn banner: YOUR TURN (player 1)", "ping from player 0 (Ping: Ann)", "presskey H runs: CoopChat",
               "mission loading: begin (back to the Avenger)", "debrief: closed by the player", "resync done: in sync"],
-    }, match={"B": [r"useability Reload source=\d+ .*submitted=true"]},
+    }, match={"A": [r"CoopPresence: marks: Bob look unit \d+", r"notice shown: Reload / Bob\W+\w+"],
+              "B": [r"useability Reload source=\d+ .*submitted=true"]},
         also=shot.save(result) + shot.problems(result)
         + ([] if result.logs.get("B", "").count("debrief: summary up") == 1
            else ["B: the summary came up again after the player closed it and the resync reloaded the Avenger"]))

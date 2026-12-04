@@ -284,7 +284,7 @@ def test_dropwait_rejoin(play):
     # move made before the kill is gone. The restarted guest's join screen, still up on the mission map until it shows,
     # names the mission map, not the Avenger.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitbanner selected",
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitpresence on",
                                      "0.5|@shot", "1|@waitline dropped,", "1|@shot",
                                      "1|@waitline is loading,", "1|@shot",
                                      "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
@@ -332,7 +332,7 @@ def test_dropwait_rejoin(play):
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: .+'S TURN", r"toast shown: .+ is back",
-                    r"shot: drawn CoopLineText on CoopHUDScreen: .+ (has .+ selected|is planning a move with .+)",
+                    r"CoopPresence: marks: .+ (?:look|move) unit \d+",
                     r"shot: drawn CoopWaitText on CoopHUDScreen: .+ dropped, their soldiers are yours in \d+:\d\d\."]},
        also=also)
 
