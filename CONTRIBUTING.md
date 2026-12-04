@@ -355,6 +355,9 @@ before that point, on the acting machine.
   queues the scamper of each group that has yet to scamper (`bPendingScamper`) again, except a
   group that was already pending at the XCom turn's begin frame: the round's end cleared its
   scamper, as in a game without hand-overs.
+  The frame that makes a group pending carries the reveal data the base game wrote in place into
+  an older version of the group (`CoopTactical.CarryRevealData`): a group sighted for the first time
+  while it is alerted would otherwise reach the host with no instigator and no concealment wait.
 - A guest that holds the token sends the frames it has not streamed (below) to the host at that
   point, waits for the ack, sends its kismet state and `CoopTokenRelease`, and watches again
   (`TurnPhase_CoopLeaseReturn`).
