@@ -837,7 +837,7 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   default's critical section, and each frees it. The hook logs it as `engine exit double free`
   and lets the exit go on; `RunResult.notes()` counts it, and it fails no test. Any other stack
   still ends the game. `Scenario(heap_check=False)` runs the game's allocator as it
-  ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak2_heap` also checks
+  ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
 - `COOP_DIAG_DUMPS=<folder>` attaches ProcDump (`COOP_PROCDUMP`, default
   `<workspace>\..\tools\sysinternals\procdump\procdump64.exe`) to each copy. It writes a full dump
