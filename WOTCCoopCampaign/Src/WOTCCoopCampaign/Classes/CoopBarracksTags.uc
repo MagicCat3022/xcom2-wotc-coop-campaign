@@ -1,7 +1,7 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopBarracksTags.uc
 //  PURPOSE: Who owns each soldier, in the soldier lists (Barracks, squad picking...): a tag at the right end of the
-//           row's name column ("HOST Ann", "P2 Bob": the owner's tag and short name) in the owner's colour on a dark
+//           row's name column (the owner's short name, "Ann") in the owner's colour on a dark
 //           box (CoopOwnerTag), and the rows of other players' soldiers tinted in their colour (the host's rows stay
 //           as the game draws them).
 //           CoopHUDScreen calls Decorate twice a second; rows the list rebuilds are decorated again.
@@ -45,6 +45,12 @@ static function Decorate()
 	}
 }
 
+// The tag's text for the owner Slot: the short name, in Flash HTML. The tag's colour tells two players of one name apart.
+static function string TagText(int Slot)
+{
+	return class'CoopChat'.static.Escape(class'CoopRoster'.static.ShortName(Slot));
+}
+
 // True when the row got its tag now.
 static function bool DecorateRow(UIPersonnel_ListItem Row)
 {
@@ -70,7 +76,7 @@ static function bool DecorateRow(UIPersonnel_ListItem Row)
 		return false;    // unassigned: no tag (only soldiers given to the host say HOST)
 	}
 	HexColor = class'CoopUnitFlag'.static.OwnerColor(Owner);
-	Label = class'UIScreenListener_CoopOwnerButton'.static.SlotName(Owner);
+	Label = TagText(Owner);
 	RowW = 1000;
 	if (Row.Width > 0)
 	{

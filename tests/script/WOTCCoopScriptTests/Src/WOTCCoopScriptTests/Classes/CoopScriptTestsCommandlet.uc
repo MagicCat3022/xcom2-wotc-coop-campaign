@@ -214,7 +214,6 @@ defaultproperties
 	Tests.Add(class'CoopTest_ChatNoticeRoom')
 	Tests.Add(class'CoopTest_ChatKeyHiddenIgnored')
 	Tests.Add(class'CoopTest_NamesEscapedInLabels')
-	Tests.Add(class'CoopTest_OwnerLabelTagged')
 	Tests.Add(class'CoopTest_OwnerRowCycle')
 	Tests.Add(class'CoopTest_SquadLinesSplit')
 	Tests.Add(class'CoopTest_NewPlayerSlotForgetsName')

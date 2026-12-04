@@ -328,8 +328,8 @@ def test_guide_campaign(play):
               shot("B", "baton-requested", 1, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG, TOAST)),
               "2|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@hud",
               shot("B", "chat-received", 7), "2|@barracks",
-              shot("B", "barracks", 3, shows=(drawn("CoopOwnerTag", "UIPersonnel_Armory", "HOST Ann"),
-                                              drawn("CoopOwnerTag", "UIPersonnel_Armory", "P2 Bob"))), "1|@hud",
+              shot("B", "barracks", 3, shows=(drawn("CoopOwnerTag", "UIPersonnel_Armory", "Ann"),
+                                              drawn("CoopOwnerTag", "UIPersonnel_Armory", "Bob"))), "1|@hud",
               "1|@pausemenu",
               shot("B", "save-greyed", 2, shows=tuple(drawn("DisabledItem", "UIPauseMenu", item)
                                                       for item in ("Save Game", "Load Game", "Change Difficulty"))),
