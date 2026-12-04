@@ -19,10 +19,10 @@ import pytest
 from PIL import Image, ImageChops
 
 from coopkit.runner import RunResult, Scenario
-from tests.test_guide import CLOSE_ALERTS, PLAYER_VIEW, first_pair, png  # noqa: F401 (first_pair: an autouse fixture)
+from tests.test_guide import PLAYER_VIEW, first_pair, png  # noqa: F401 (first_pair: an autouse fixture)
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
 from tests.test_shared import run_shared_turn
-from tests.test_strategy import GUEST, HOST, rows_problems
+from tests.test_strategy import GUEST, HOST
 
 pytestmark = pytest.mark.guide
 
@@ -222,30 +222,14 @@ def write_gif(frames: list[tuple[Path, float]], gif: Gif, out: Path) -> list[str
     return [f"{out.name}: ffmpeg failed: {done.stderr.strip()}"] if done.returncode else []
 
 
+# the ask-control GIF: test_guide_avenger_hud (tests/test_guide.py) films it as control-host and control-guest, in the
+# session that takes the guide's Avenger shots, and writes it with Films.save
 CONTROL_GIFS = (Gif("ask-control", (
     Cut("control-guest", ("cmd=@ask", -1.2), ("cmd=@ask", 1.0)),
     Cut("control-host", ("baton prompt: player 1 asks for control", 0), ("baton prompt answered: hand it over", 0.3)),
     Cut("control-guest", ("toast shown: You have control", -0.2), ("toast shown: You have control", 2.0))),
     # the right of the Avenger: the Control box, the toast, the player panel and the dialog
     crop=(300, 0, 980, 551), hold=1.0),)
-
-
-def test_clips_control(play):
-    # On the Avenger Bob asks for control (the Control box's Ask for control button, which then reads Asked...); Ann's
-    # game asks her (Hand over control?) and she hands it over; Bob's toast says he has control. Both copies film; the
-    # GIF cuts from Bob's screen to Ann's and back. Bob asks once his toast "Connected to Ann's game" has gone. On both
-    # copies the player panel's rows say who has control as the Control box changes (rows_problems).
-    film = Films()
-    host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", film("A", "control-host", 20),
-               "1|@waitprompt", "2|@batonanswer yes", "1|@waitnobaton", "1|@sendfp", "1|@histinfo"])
-    guest = [NAME_STEP["B"]] + GUEST + [film("B", "control-guest", 20), "10|@ask", "1|@waitbaton", "1|@waitfp",
-                                        "1|@histinfo"]
-    result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
-    result.check({"A": ["baton prompt: player 1 asks for control", "baton prompt answered: hand it over"],
-                  "B": ["toast shown: You have control"]},
-                 also=film.save(result, list(CONTROL_GIFS))
-                 + rows_problems("A", result.logs.get("A", "")) + rows_problems("B", result.logs.get("B", "")))
 
 
 MISSION_GIFS = (

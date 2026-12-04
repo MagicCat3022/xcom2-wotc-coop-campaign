@@ -18,7 +18,7 @@ from tests import ui_layout
 from tests.test_follow import CUSTOMIZE, LONG_NAME, SHORT_NAME, SOLDIER, lockstep
 from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
 from tests.test_mission import GUEST_WINDOW_SHOWN, HOST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, SQUAD
-from tests.test_strategy import BATON_RULES, GUEST, HOST
+from tests.test_strategy import BATON_RULES, GUEST, HOST, rows_problems
 from tests.test_tactical import SQUAD6
 
 pytestmark = pytest.mark.guide
@@ -61,6 +61,9 @@ FEED = drawn("EventNotice", "UIEventNotices", "")
 FOLLOW = drawn("CoopPanelAction", "CoopHUDScreen", "FOLLOW ")
 BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
+# the log lines that stand for one screenshot file: a @shot's, or a film's shot
+SHOT_LINE = "CoopContent: shot taken"
+FILE_LINE = re.compile(rf"{SHOT_LINE}|CoopFilm: film \d+ shot \d+")
 
 
 class Shots:
@@ -82,12 +85,16 @@ class Shots:
 
     def save(self, result: RunResult) -> list[str]:
         """Writes each copy's shots, in the order it took them, as <outdir>\\guide\\<label>.png. Returns the copies
-        whose shot count differs from their labels (a run that stopped early takes fewer)."""
+        whose shot count differs from their labels (a run that stopped early takes fewer). A film (@film, see
+        tests/test_clips.py) takes screenshot files between the shots: the copy's log says which file is a @shot's."""
         folder = result.outdir / "guide"
         folder.mkdir(exist_ok=True)
         problems = []
         for tag, labels in self.labels.items():
             files = [name for name in result.shots if name.startswith(f"{tag}-")]
+            taken = FILE_LINE.findall(result.logs.get(f"{tag}1", "") + result.logs.get(tag, ""))
+            if any(line != SHOT_LINE for line in taken):
+                files = [name for name, line in zip(files, taken) if line == SHOT_LINE]
             if len(files) != len(labels):
                 problems.append(f"{tag}: {len(files)} screenshots for {len(labels)} @shot steps")
             for label, name in zip(labels, files):
@@ -426,17 +433,60 @@ def test_guide_cutscene(play):
     result.check(also=shot.save(result) + shot.problems(result))
 
 
+# a line of Central's that the game plays over the Avenger with his portrait (UINarrativeCommLink, top right)
+CENTRAL_LINE = "X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income"
+COMMLINK = r"shot: shown UINarrativeCommLink in the 2D movie"
+
+
+def control_rows_problems(tag: str, clip) -> list[str]:
+    """tests.test_strategy.rows_problems over a film's own handover: the log of the filming process from the last
+    Control box line before the film began to the film's end. The player panel's rows change with the Control box at
+    every handover of the run, but only the film's is the clip's check."""
+    before = clip.log.rfind("CoopCampaign: control box: Control:", 0, clip.begins)
+    start = clip.log.rfind("\n", 0, before) + 1 if before >= 0 else clip.begins
+    end = clip.log.find("CoopFilm: film 1 ends", clip.begins)
+    return rows_problems(tag, clip.log[start:end if end >= 0 else len(clip.log)])
+
+
 def test_guide_avenger_hud(play):
-    # The co-op tag and panel on the Avenger; Ann hosts, Bob joins. The guest closes the panel with the key C and opens it
-    # again; the host's tag hides over the Armory. The guest asks for control: the prompt opens on the host, which hands
-    # control over, and the guest's notice says it has control. The guest opens research; the host takes control, which
-    # waits for the guest's research screen to close. The panel holds the Chat row. The host starts research: the
-    # guest's notices show the line, and its panel has a Follow row. The guest's pause menu pauses its world: the tag,
-    # the panel and the Follow row hide at once, and the HUD's GeoTick waits until the menu closes.
+    # The Avenger's co-op controls on a new campaign; Ann hosts, Bob joins. One session carries the shots of the old
+    # test_guide_layout, test_guide_squad_lend and test_clips_control besides this test's own. In order:
+    # 1. Layout (test_guide_layout): the Avenger while Central talks, on the host and on the guest (layout-central-host,
+    #    layout-central-guest: his portrait under the resource bar), and the host's Armory soldier screen
+    #    (layout-armory-host: the soldier header). COOP_NORMAL_SIZE=1920x1080 takes the same shots at 1080p. The
+    #    narrative's queued line is checked on both copies. The host's signal holds the guest until the host is done,
+    #    so the guest asks only after the host waits for the prompt.
+    # 2. The co-op tag and panel: the guest closes the panel with the key C and opens it again; the host's tag hides over
+    #    the Armory. The guest asks for control: the prompt opens on the host, which hands control over, and the
+    #    guest's notice says it has control. The guest opens research; the host takes control, which waits for the
+    #    guest's research screen to close. The panel holds the Chat row. The host starts research: the guest's notices
+    #    show the line, and its panel has a Follow row. The guest's pause menu pauses its world: the tag, the panel and
+    #    the Follow row hide at once, and the HUD's GeoTick waits until the menu closes (this test's own shots).
+    # 3. The ask-control GIF (test_clips_control; its cuts are CONTROL_GIFS in tests/test_clips.py): Bob asks for control
+    #    again (the Control box's Ask for control button, which then reads Asked...); Ann's game asks her (Hand over
+    #    control?) and she hands it over; Bob's toast says he has control. Both copies film (no @shot runs while a film
+    #    does: two shots of one frame make one file); the GIF cuts from Bob's screen to Ann's and back. Bob signals
+    #    Ann before he asks, so her film is running when the prompt opens. Ann's player panel and Bob's say who has
+    #    control as the Control box changes (control_rows_problems, over this handover). Then Ann takes control back.
+    # 4. Squad lend (test_guide_squad_lend; test_squad_lend's steps): the squad has six soldiers, three each (Squad
+    #    Size II): the guest's squad panel lists the squad in rows, with a Loadout button on each of the guest's
+    #    three, and the co-op bar's Follow button shows (squad-view). A click on the first button opens that soldier's
+    #    loadout, and the host's Squad Select waits under the lend dialog with Take control back (squad-lend). The
+    #    guest equips another utility item and closes the loadout: control goes back to the host.
+    # The guide's shots: layout-central-host, layout-armory-host, layout-central-guest, control-host, armory-hidden,
+    # control-prompt, control-take, control-deferred, control-back, players-shown, players-hidden, players-back,
+    # control-arrives, control-asked, feed-live, pause-hides, squad-view, squad-lend; the README's GIF: ask-control.
+    from tests.test_clips import CONTROL_GIFS, Films    # tests/test_clips.py imports this module
+
     shot = Shots()
+    film = Films()
+    row = r"CoopSquadRow\d"
     you_have_control = TOAST + "You have control"
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1",
+               "3|@hud", f"1|@narrative {CENTRAL_LINE}",
+               shot("A", "layout-central-host", 2.5, shows=(COMMLINK, TAG)), "12|@armory 0",
+               shot("A", "layout-armory-host", 3, hides=(TAG,)), "1|@hud", "1|@signal",
                "3|@coopbar open",
                shot("A", "control-host", 4, shows=(TAG + r".*Control: you", CHAT, ROWS + r"HOST +Ann \(you\)")),
                "1|@armory 0", shot("A", "armory-hidden", 3, hides=(ROWS, TAG)), "1|@hud",
@@ -449,8 +499,16 @@ def test_guide_avenger_hud(play):
                shot("A", "control-deferred", 2, shows=(TAG + r".+ hands over control after closing their screen",),
                     hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) CONTROL"),)),
                "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_control,)),
-               "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo"])
+               "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo",
+               "1|@waitsignal 120", film("A", "control-host", 12), "1|@waitprompt", "2|@batonanswer yes",
+               "1|@waitnobaton", "1|@sendfp", "1|@histinfo", "3|@batonreq", "1|@waitbaton"] + SQUAD6
+            + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+            + ["1|@sendfp", "1|@waitnobaton",
+               shot("A", "squad-lend", 2, shows=(r"shot: shown UIProgressDialogue in the \w+ movie",)),
+               "1|@waitbaton", "2|@sendfp", "1|@histinfo"])
     guest = [NAME_STEP["B"]] + GUEST + [
+        "3|@hud", f"1|@narrative {CENTRAL_LINE}",
+        shot("B", "layout-central-guest", 2.5, shows=(COMMLINK, TAG)), "1|@waitsignal 120",
         "8|@coopbar open",
         shot("B", "players-shown", 5, shows=(ROWS + r"HOST +Ann", ROWS + r"P2 +Bob \(you\) ", TAG + r"Co-op \(2\)")),
         "1|@input KEY_C", shot("B", "players-hidden", 1, shows=(TAG,), hides=(ROWS,)),
@@ -465,46 +523,34 @@ def test_guide_avenger_hud(play):
         "1|@pausemenu", "1|@geoticks",
         shot("B", "pause-hides", 1, shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
              hides=(FOLLOW, ROWS, TAG)),
-        "2|@geoticks", "1|@closescreen UIPauseMenu", "1|@geoticks", "1|@waitfp", "1|@histinfo"]
+        "2|@geoticks", "1|@closescreen UIPauseMenu", "1|@geoticks", "1|@waitfp", "1|@histinfo",
+        "1|@signal", film("B", "control-guest", 14), "3|@ask", "1|@waitbaton", "1|@waitfp", "1|@histinfo",
+        "1|@waitnobaton", "1|@waitfp 600", "3|@coopbar open",
+        shot("B", "squad-view", 2, shows=(
+            drawn("CoopSquadHeader", "CoopHUDScreen", r"SQUAD / .+ is picking"),
+            drawn(row, "CoopHUDScreen", r"\d\. .+ \[Loadout\]"), drawn(row, "CoopHUDScreen", r"\d\. .+ \| \S"),
+            FOLLOW + "Follow .+")),
+        "1|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+        "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     ticks = re.findall(r"CoopHarness: geo ticks: (\d+) paused=(\w+)", result.logs.get("B", ""))
     paused = [int(n) for n, state in ticks if state == "true"]
     after = [int(n) for n, state in ticks if state == "false"]
     geo = ([] if len(paused) == 2 and paused[0] == paused[1] and len(after) == 1 and after[0] > paused[1]
            else [f"B: GeoTick counts in the pause menu and after it: {ticks}"])
+    films, _ = film.films(result)
+    rows = [problem for tag, label in (("A", "control-host"), ("B", "control-guest")) if label in films
+            for problem in control_rows_problems(tag, films[label])]
     result.check({
         "A": ["player panel: hidden over UIArmory_MainMenu", "baton prompt: player 1 asks for control",
-              "sound: Play_MenuOpenSmall", "toast shown: You have control", "sound: Play_MenuSelect"],
+              "baton prompt answered: hand it over", "sound: Play_MenuOpenSmall", "toast shown: You have control",
+              "sound: Play_MenuSelect", f"narrative {CENTRAL_LINE} queued=true",
+              "squad select: dialog up: Bob is changing", "squad select: control back from player 1"],
         "B": ["input class: CoopHeadquartersInput", "co-op key:", "player panel: closed", "player panel: open",
               "toast shown: You have control", "sound: Play_MenuSelect",
-              "player panel: hidden over UIChooseResearch", "player panel: hidden over UIPauseMenu"],
-    }, also=shot.save(result) + shot.problems(result) + geo)
-
-
-def test_guide_squad_lend(play):
-    # A guest changes its own soldier's loadout in the squad the host picks (test_squad_lend's steps); Ann hosts, Bob
-    # joins. The squad has six soldiers, three each (Squad Size II): the guest's squad panel lists the squad in rows,
-    # with a Loadout button on each of the guest's three, and the co-op bar's Follow button shows. A click on the first
-    # button opens that soldier's loadout, and the host's Squad Select waits under the lend dialog with Take control
-    # back. The guest equips another utility item and closes the loadout: control goes back to the host.
-    shot = Shots()
-    row = r"CoopSquadRow\d"
-    host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6
-            + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-            + ["1|@sendfp", "1|@waitnobaton",
-               shot("A", "squad-lend", 2, shows=(r"shot: shown UIProgressDialogue in the \w+ movie",)),
-               "1|@waitbaton", "2|@sendfp", "1|@histinfo"])
-    guest = [NAME_STEP["B"]] + GUEST + [
-        "1|@waitfp 600", "3|@coopbar open",
-        shot("B", "squad-view", 2, shows=(
-            drawn("CoopSquadHeader", "CoopHUDScreen", r"SQUAD / .+ is picking"), drawn(row, "CoopHUDScreen", r"\d\. .+ \[Loadout\]"),
-            drawn(row, "CoopHUDScreen", r"\d\. .+ \| \S"), FOLLOW + "Follow .+")),
-        "1|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
-        "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
-    result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
-    result.check({"A": ["squad select: dialog up: Bob is changing", "squad select: control back from player 1"]},
-                 also=shot.save(result) + shot.problems(result))
+              "player panel: hidden over UIChooseResearch", "player panel: hidden over UIPauseMenu",
+              f"narrative {CENTRAL_LINE} queued=true"],
+    }, also=shot.save(result) + shot.problems(result) + geo + film.save(result, list(CONTROL_GIFS)) + rows)
 
 
 def test_guide_follow(play):
@@ -549,25 +595,3 @@ def test_guide_follow(play):
         "B": ["follow: started following player 0", "baton request: the holder said no",
               "follow: stopped: you have control"],
     }, also=shot.save(result) + shot.problems(result))
-
-
-# a line of Central's that the game plays over the Avenger with his portrait (UINarrativeCommLink, top right)
-CENTRAL_LINE = "X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income"
-COMMLINK = r"shot: shown UINarrativeCommLink in the 2D movie"
-
-
-def test_guide_layout(play):
-    # The co-op controls at the top right next to the game's own UI: the Avenger while Central talks (his portrait
-    # under the resource bar), on the host and on the guest, and the host's Armory soldier screen (the soldier header).
-    # COOP_NORMAL_SIZE=1920x1080 takes the same shots at 1080p.
-    shot = Shots()
-    host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", "3|@hud", f"1|@narrative {CENTRAL_LINE}",
-               shot("A", "layout-central-host", 2.5, shows=(COMMLINK, TAG)), "12|@armory 0",
-               shot("A", "layout-armory-host", 3, hides=(TAG,)), "1|@hud", "1|@sendfp", "1|@histinfo"])
-    guest = [NAME_STEP["B"]] + GUEST + ["3|@hud", f"1|@narrative {CENTRAL_LINE}",
-                                        shot("B", "layout-central-guest", 2.5, shows=(COMMLINK, TAG)), "1|@waitfp",
-                                        "1|@histinfo"]
-    result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
-    result.check({"A": [f"narrative {CENTRAL_LINE} queued=true"], "B": [f"narrative {CENTRAL_LINE} queued=true"]},
-                 also=shot.save(result) + shot.problems(result))
