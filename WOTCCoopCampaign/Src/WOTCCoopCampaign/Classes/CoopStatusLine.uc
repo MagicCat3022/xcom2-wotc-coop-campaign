@@ -1,6 +1,6 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopStatusLine.uc
-//  PURPOSE: What this machine waits for, as one or more lines of text (CoopHUDScreen's status box at the top of the
+//  PURPOSE: What this machine waits for, as one or more lines of text (CoopWaitPanel's box at the top of the
 //           screen): a player who is away (CoopDropWait), the host who left, a history on its way, the guests the host
 //           waits for on the Avenger, a guest's wait for the host's mission summary (CoopDebrief), a turn being handed
 //           over, a save before the next map, the host ending a mission a guest's turn ended. Each wait that can last
@@ -181,7 +181,7 @@ static function string TacticalLine()
 	return "Handing the turn to" @ Name $ "...";
 }
 
-// CoopHUDScreen, when its status box changes: one log line per new text (countdowns do not count).
+// CoopWaitPanel.Refresh, when its box changes: one log line per new text (countdowns do not count).
 static function LogChange(string S)
 {
 	local string Shape;

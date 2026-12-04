@@ -8,7 +8,7 @@
 //           selected, the tile under the cursor (on the player's own turn the 3D cursor follows the mouse), and
 //           whether they plan a move (a path is shown), aim an ability (targeting) or look around. It also sends
 //           a line for each ability its units use ("CoopFeed"), from the game's 'AbilityActivated' event.
-//           The host passes both on to the other guests. CoopHUDScreen draws them on the watching machines.
+//           The host passes both on to the other guests. CoopTurnBannerPanel and CoopHUDScreen draw them on the watching machines.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopPresence extends Object config(CoopCampaign);
@@ -30,7 +30,7 @@ var config vector PresCursor;
 var config int Doing;
 var config int TargetID;
 var config int At;           // clock seconds of the last presence received
-var config array<string> Feed;   // lines waiting to be shown (CoopHUDScreen takes them)
+var config array<string> Feed;   // lines waiting to be shown (CoopTurnBannerPanel takes them)
 var config array<int> FeedSlots; // the player of each line of Feed
 var config int LeftSlot;         // the player whose connection closed last: its presence and feed are dropped; -1 = none
 
@@ -57,7 +57,7 @@ static function bool MyTurn()
 	return Rules != none && Rules.LocalPlaysXComTurn();
 }
 
-// CoopHUDScreen's timer in a mission, 4 times a second.
+// CoopTurnBannerPanel's timer in a mission, 4 times a second.
 static function Tick()
 {
 	local XComTacticalController PC;
@@ -203,7 +203,7 @@ static function string Line()
 }
 
 // The machine that plays the turn: one of its units used an ability (event 'AbilityActivated', registered by
-// CoopHUDScreen on a mission map: the screen lives as long as the map).
+// CoopTurnBannerPanel on a mission map: the screen lives as long as the map).
 static function AbilityUsed(Object EventData, Object EventSource, XComGameState GameState)
 {
 	local XComGameState_Ability Ability;

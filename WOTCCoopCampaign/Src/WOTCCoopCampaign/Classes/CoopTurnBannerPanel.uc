@@ -2,11 +2,13 @@
 //  FILE:    CoopTurnBannerPanel.uc
 //  PURPOSE: The top-centre column of a mission, on CoopHUDScreen: the turn banner ("YOUR TURN" / "ANN'S TURN",
 //           CoopTurnBanner) and under it what the player whose turn it is does (CoopPresence's line and feed,
-//           CoopHUDScreen.SetLine), in a box sized to its text. The column starts below the base game's SQUAD
+//           SetLine), in a box sized to its text. The column starts below the base game's SQUAD
 //           CONCEALED label (UITacticalHUD, UI y 125-153). CoopHUDScreen loads after the tactical screens, so the
 //           column draws over the world's objective markers. Every turn box goes after a few seconds; the turn stays
 //           on the game's second turn counter (CoopTurnCounter) while it lasts. Each box slides in and out
-//           (CoopMotion), so each sits in an unanchored clip of this anchored holder.
+//           (CoopMotion), so each sits in an unanchored clip of this anchored holder. The panel also keeps the
+//           presence side of the map: it sends this player's presence and reports the other player's abilities
+//           (PresenceTick, ten times a second), and CoopHUDScreen draws the marker and the unit tag.
 //---------------------------------------------------------------------------------------
 class CoopTurnBannerPanel extends UIPanel;
 
@@ -27,6 +29,11 @@ var UIText BannerText, PresenceText;
 var string BannerShown, PresenceShown;
 var int BannerSlot;          // the player whose turn the banner shows
 var int PresenceHeight;
+var string LineShown;
+var string FeedShown;        // the feed line on screen now
+var int FeedShownSlot;
+var float FeedUntil;
+var int PresenceTicks;
 
 simulated function CoopTurnBannerPanel InitBanner()
 {
@@ -51,6 +58,8 @@ simulated function CoopTurnBannerPanel InitBanner()
 	PresenceText.SetY(6);
 	Presence.Hide();
 	class'CoopTurnBanner'.static.ShowPending(self);
+	ListenForAbilities();
+	SetTimer(0.1f, true, nameof(PresenceTick));
 	return self;
 }
 
@@ -78,6 +87,75 @@ simulated function HideBanner()
 	}
 	BannerShown = "";
 	class'CoopMotion'.static.SlideOut(Banner);
+}
+
+// The game's 'AbilityActivated' event on this map (the screen lives as long as the map), for CoopPresence's feed.
+simulated function ListenForAbilities()
+{
+	local Object ThisObj;
+
+	ThisObj = self;
+	`XEVENTMGR.RegisterForEvent(ThisObj, 'AbilityActivated', OnAbilityActivated, ELD_OnStateSubmitted);
+	`log("co-op HUD: listening for abilities to report",, 'CoopHUD');
+}
+
+function EventListenerReturn OnAbilityActivated(Object EventData, Object EventSource, XComGameState GameState, Name EventID, Object CallbackData)
+{
+	class'CoopPresence'.static.AbilityUsed(EventData, EventSource, GameState);
+	return ELR_NoInterrupt;
+}
+
+// Ten times a second in a mission: send our presence (4 times a second) and draw the other player's.
+simulated function PresenceTick()
+{
+	local int Slot;
+	local string Line, HexColor;
+
+	PresenceTicks++;
+	if (PresenceTicks % 3 == 0)
+	{
+		class'CoopPresence'.static.Tick();
+	}
+	// the feed: abilities the other player's units used, each for a few seconds
+	if (FeedUntil > 0 && (WorldInfo.RealTimeSeconds >= FeedUntil || FeedShownSlot == class'CoopPresence'.default.LeftSlot))
+	{
+		FeedUntil = 0;
+		FeedShown = "";
+	}
+	if (FeedUntil == 0 && class'CoopPresence'.static.TakeFeed(FeedShown, FeedShownSlot))
+	{
+		FeedUntil = WorldInfo.RealTimeSeconds + 4.0;
+		`log("feed shown:" @ FeedShown,, 'CoopHUD');
+	}
+	if (!class'CoopPresence'.static.Current(Slot))
+	{
+		HidePresence();
+		return;
+	}
+	HexColor = class'CoopUnitFlag'.static.OwnerColor(Slot);
+	Line = class'CoopPresence'.static.Line();
+	SetLine(Line, FeedShown, HexColor);
+	CoopHUDScreen(Screen).ShowMarkers(Slot, HexColor);
+}
+
+simulated function SetLine(string Line, string Feed, string HexColor)
+{
+	if ((Line $ Feed) == LineShown)
+	{
+		return;
+	}
+	LineShown = Line $ Feed;
+	SetPresence(Line, Feed, HexColor);
+	if (Line != "" || Feed != "")
+	{
+		`log("presence line:" @ Line $ (Feed != "" ? " / " $ Feed : ""),, 'CoopHUD');
+	}
+}
+
+simulated function HidePresence()
+{
+	CoopHUDScreen(Screen).HideMarkers();
+	SetLine("", FeedShown, "FFFFFF");
 }
 
 // The presence line under the banner, in the player's color, and the feed line under it; both "" hide the box.

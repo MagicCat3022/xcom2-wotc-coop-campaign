@@ -3,7 +3,7 @@
 //  PURPOSE: Guests watch the host pick the squad. Squad Select stays the host's screen (the mission launch is built
 //           around the host); while it is open the host sends, every 2 s and on each change, the mission's name and
 //           the soldiers in the squad with their owners, numbered left to right as the host's screen shows them
-//           ("CoopSquadView"). CoopHUDScreen shows it on the guests' Avenger as a panel until the host leaves Squad
+//           ("CoopSquadView"). CoopSquadPanel shows it on the guests' Avenger as a panel until the host leaves Squad
 //           Select.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------

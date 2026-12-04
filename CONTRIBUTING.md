@@ -82,7 +82,7 @@ Windows x64.
 
 **What players see**
 
-- **Player panel** (`CoopHUDScreen`, `CoopRoster`): every player's Steam name in their
+- **Player panel** (`CoopPlayersPanel`, `CoopToastPanel`, `CoopRoster`; both sit on `CoopHUDScreen`): every player's Steam name in their
   colour, slot, connection state (connected, loading, reconnecting, left) and what they are
   doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects. On the Avenger
   the panel is a drawer docked under the co-op bar (`CoopBatonPanel`: control text, Ask, Follow,
