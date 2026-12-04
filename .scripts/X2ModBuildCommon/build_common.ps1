@@ -12,6 +12,13 @@ Write-Host "Sourcing $cleanCookerOutput"
 # list of all native script packages
 $global:nativescriptpackages = @("XComGame", "Core", "Engine", "GFxUI", "AkAudio", "GameFramework", "UnrealEd", "GFxUIEditor", "IpDrv", "OnlineSubsystemPC", "OnlineSubsystemLive", "OnlineSubsystemSteamworks", "OnlineSubsystemPSN")
 $global:def_robocopy_args = @("/S", "/E", "/COPY:DAT", "/PURGE", "/MIR", "/NP", "/R:1000000", "/W:30")
+# starts an editor process and begins reading its output (see _InvokeEditorCmdlet)
+$global:StartEditorProcess = {
+	param([System.Diagnostics.Process] $process)
+	$process.Start() | Out-Null
+	$process.BeginOutputReadLine()
+	$process.BeginErrorReadLine()
+}
 
 $global:invarCulture = [System.Globalization.CultureInfo]::InvariantCulture
 
@@ -828,10 +835,8 @@ class BuildProject {
 		Register-ObjectEvent -InputObject $process -EventName Exited -Action $exitAction -MessageData $exitData | Out-Null
 		$process.StartInfo = $pinfo
 
-		# All systems go!
-		$process.Start() | Out-Null
-		$process.BeginOutputReadLine()
-		$process.BeginErrorReadLine()
+		# All systems go! A caller can replace the start (the lab's, in .scripts\build.ps1, keeps the engine's single-instance mutex from blocking other starts)
+		& $global:StartEditorProcess $process
 
 		# Wait for the process to exit. This is horrible, but using $process.WaitForExit() blocks
 		# the powershell thread so we get no output from make echoed to the screen until the process finishes.

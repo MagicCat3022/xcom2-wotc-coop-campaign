@@ -1,7 +1,8 @@
-"""How coopkit.game.start starts a copy around the game's single-instance mutex and the SDK lock, against a fake
-platform: a clock, the named mutex "UnrealEngine3_8", game processes that exit with code 1 when it exists (as
-XCom2.exe's WinMain does), handle64's output, the process list. The lock files are real, in tmp_path; a mod build
-holds locks\\sdk.lock as tools\\build_mod.ps1 does, by opening it shared with no one.
+"""How coopkit.game.start starts a copy, and coopkit.scriptunit starts the SDK's engine, around the game's
+single-instance mutex and the locks "mutex" and "launch", against a fake platform: a clock, the named mutex
+"UnrealEngine3_8", game processes that exit with code 1 when it exists (as XCom2.exe's WinMain does), handle64's output,
+the process list. The lock files are real, in tmp_path; a mod build holds locks\\sdk.lock for its whole run and
+locks\\mutex.lock while a compiler starts, as tools\\build_mod.ps1 does, by opening the file shared with no one.
 
 Every test names its break: the change to the code under test that turns it red.
 """
@@ -16,7 +17,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from coopkit import game, lab
+from coopkit import game, lab, scriptunit
 from coopkit.lab import Copy, LabFailure
 
 REPO = Path(__file__).resolve().parents[2]
@@ -47,6 +48,9 @@ class World:
         self.games = []         # (start time, FakeGame)
         self.on_popen = lambda: None
         self.mutex_delay = 0.0  # seconds from a game's start to its creating the mutex
+        self.children = {}      # pid -> (pid, name) of its child processes
+        self.looked = []        # the pids handle64 looked at
+        self.handle64_hangs = 0  # the next looks that raise TimeoutExpired
         self.processes = [SDK_COMPILER, STEAM_GAME,
                           (88, "XCom2.exe", str(lab_root / "test-install-b" / "XCom2-WarOfTheChosen" / "Binaries"
                                                 / "Win64" / "XCom2.exe"))]
@@ -60,15 +64,20 @@ class World:
             self.at.remove((when, action))
             action()
 
-    def popen(self, args, cwd, env=None):
+    def popen(self, args, cwd, env=None, **popen):
         self.on_popen()
         g = FakeGame(self, 4242 + len(self.games))
         g.args = args
         self.games.append((self.now, g))
         return g
 
-    def handle64(self, args, **kwargs):
-        pid = int(args[args.index("-p") + 1])
+    def handle64(self, args, timeout=None, **kwargs):
+        pid = int(args[args.index("-p") + 1])    # one process: handle64 without -p can block for minutes
+        self.looked.append(pid)
+        if self.handle64_hangs:
+            self.handle64_hangs -= 1
+            assert timeout, "handle64 without a timeout would block"
+            raise subprocess.TimeoutExpired(args, timeout)
         line = (f"XCom2.exe          pid: {pid}   type: <Unknown type>    "
                 "2F4: \\Sessions\\1\\BaseNamedObjects\\UnrealEngine3_8")
         return SimpleNamespace(stdout=line if self.holder == pid else "No matching handles found.\n")
@@ -79,6 +88,10 @@ class World:
 
     def process_iter(self, attrs):
         return [SimpleNamespace(info={"pid": pid, "name": name, "exe": exe}) for pid, name, exe in self.processes]
+
+    def process(self, pid):
+        return SimpleNamespace(children=lambda recursive: [SimpleNamespace(pid=c, name=lambda n=n: n)
+                                                           for c, n in self.children.get(pid, [])])
 
 
 class FakeGame:
@@ -111,8 +124,10 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(game, "time", clock)
     monkeypatch.setattr(lab, "time", clock)
     monkeypatch.setattr(game, "subprocess", SimpleNamespace(Popen=world.popen, run=world.handle64,
-                                                            CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW))
-    monkeypatch.setattr(game, "psutil", SimpleNamespace(process_iter=world.process_iter))
+                                                            CREATE_NO_WINDOW=subprocess.CREATE_NO_WINDOW,
+                                                            TimeoutExpired=subprocess.TimeoutExpired))
+    monkeypatch.setattr(game, "psutil", SimpleNamespace(process_iter=world.process_iter, Process=world.process,
+                                                        Error=Exception))
     monkeypatch.setattr(game, "desktop", SimpleNamespace(tame=lambda pid, slot: None))
     monkeypatch.setattr(game, "_close_remote_handle", lambda pid, handle: world.close_remote_handle(pid, handle))
     monkeypatch.setattr(game, "_mutex_exists", lambda: world.holder is not None)
@@ -128,7 +143,8 @@ def copy(tmp_path):
 
 
 def test_start_waits_until_no_process_holds_the_mutex(world, copy):
-    # an SDK compile holds the mutex for 30 s. break: start without _wait_for_mutex (the game exits with code 1)
+    # a process outside the lab (a compile by hand) holds the mutex for 30 s. break: start without _wait_for_mutex (the
+    # game exits with code 1)
     world.holder = SDK_COMPILER[0]
     world.at.append((30.0, lambda: setattr(world, "holder", None)))
     proc = game.start(copy)
@@ -155,38 +171,116 @@ def test_a_player_menu_start_passes_review_as_steam_does(world, copy):
     assert ["-review" in g.args for _, g in world.games] == [True, False]
 
 
-def test_start_waits_for_a_mod_build_that_holds_the_sdk_lock(world, copy, tmp_path):
-    # break: start without lock("sdk"), or a FileLock that fails on the build's unshared open (PermissionError)
+def test_start_does_not_wait_for_a_mod_build_that_holds_the_sdk_lock(world, copy, tmp_path):
+    # the build's compiler has closed its mutex, so a game start has no reason to wait for the build.
+    # break: start under lock("sdk") (it waits 600 s and fails)
     (tmp_path / "locks").mkdir()
     build = open_unshared(tmp_path / "locks" / "sdk.lock")
     assert build is not None
-    world.at.append((20.0, lambda: _k32.CloseHandle(build)))
+    try:
+        game.start(copy)
+    finally:
+        _k32.CloseHandle(build)
+    assert [when for when, _ in world.games] == [0.0]
+
+
+def test_start_waits_for_another_runners_start_that_holds_the_launch_lock(world, copy, tmp_path):
+    # a runner of an older coopkit (launch lock, then SDK lock) holds locks\launch.lock while its new game's mutex is
+    # open; two starts never overlap. break: start without lock("launch")
+    (tmp_path / "locks").mkdir()
+    other = open_unshared(tmp_path / "locks" / "launch.lock")
+    assert other is not None
+    world.at.append((20.0, lambda: _k32.CloseHandle(other)))
     game.start(copy)
     assert [when for when, _ in world.games] == [20.0]
 
 
-def test_a_mod_build_that_keeps_the_sdk_lock_fails_the_start_as_a_lab_failure(world, copy, tmp_path):
+def test_start_waits_for_a_compiler_that_is_starting(world, copy, tmp_path):
+    # a build holds locks\mutex.lock from its compiler's start until the compiler closed its mutex (20 s).
+    # break: start without lock("mutex"), or a FileLock that fails on the build's unshared open (PermissionError)
+    (tmp_path / "locks").mkdir()
+    compiler = open_unshared(tmp_path / "locks" / "mutex.lock")
+    assert compiler is not None
+    world.at.append((20.0, lambda: _k32.CloseHandle(compiler)))
+    game.start(copy)
+    assert [when for when, _ in world.games] == [20.0]
+
+
+def test_a_compiler_start_that_keeps_the_mutex_lock_fails_the_start_as_a_lab_failure(world, copy, tmp_path):
     # break: a lock timeout that is not a LabFailure (TimeoutError)
     (tmp_path / "locks").mkdir()
-    build = open_unshared(tmp_path / "locks" / "sdk.lock")
+    compiler = open_unshared(tmp_path / "locks" / "mutex.lock")
     try:
-        with pytest.raises(LabFailure, match=r"sdk\.lock still held after 600 s"):
+        with pytest.raises(LabFailure, match=r"mutex\.lock still held after 600 s"):
             game.start(copy)
     finally:
-        _k32.CloseHandle(build)
+        _k32.CloseHandle(compiler)
     assert world.games == []
 
 
-def test_a_mod_build_cannot_take_the_sdk_lock_until_the_copy_closed_its_mutex(world, copy, tmp_path):
-    # break: release the SDK lock before the game starts or before its mutex is closed
-    sdk_lock = tmp_path / "locks" / "sdk.lock"
-    builds = []
-    world.on_popen = lambda: builds.append(open_unshared(sdk_lock))
+def test_a_compiler_start_cannot_take_the_mutex_lock_until_the_copy_closed_its_mutex(world, copy, tmp_path):
+    # break: release the mutex lock before the game starts or before its mutex is closed
+    mutex_lock = tmp_path / "locks" / "mutex.lock"
+    compilers = []
+    world.on_popen = lambda: compilers.append(open_unshared(mutex_lock))
     close = world.close_remote_handle
-    world.close_remote_handle = lambda pid, handle: (builds.append(open_unshared(sdk_lock)), close(pid, handle))
+    world.close_remote_handle = lambda pid, handle: (compilers.append(open_unshared(mutex_lock)), close(pid, handle))
     game.start(copy)
-    assert builds == [None, None]
-    after = open_unshared(sdk_lock)
+    assert compilers == [None, None]
+    after = open_unshared(mutex_lock)
+    assert after is not None
+    _k32.CloseHandle(after)
+
+
+def test_release_mutex_closes_the_handle_of_the_child_that_the_engine_launcher_starts(world):
+    # XComGame.com (the process started) starts XComGame.exe, which creates the mutex, and a conhost.exe. handle64 looks
+    # at one process at a time and takes seconds for each: only the child that can hold the mutex.
+    # break: look at the started process only (LabFailure after 60 s), or at every process of the tree
+    launcher = SimpleNamespace(pid=5000, poll=lambda: None)
+    world.children[5000] = [(5002, "conhost.exe"), (5001, "XComGame.exe")]
+    world.holder = 5001
+    assert game.release_mutex(launcher) is True
+    assert world.holder is None
+    assert world.looked == [5001]
+
+
+def test_release_mutex_looks_again_after_a_handle64_that_does_not_end(world):
+    # handle64 blocked for minutes on one process's handle names (run 20261204 build: 187 s).
+    # break: run handle64 without a timeout (the fake raises TimeoutExpired, which ends the start)
+    world.handle64_hangs = 1
+    world.holder = 5000
+    assert game.release_mutex(SimpleNamespace(pid=5000, poll=lambda: None)) is True
+    assert world.holder is None
+    assert world.looked == [5000, 5000]
+
+
+def test_release_mutex_leaves_the_mutex_of_a_process_it_did_not_start(world):
+    # a game from Steam (pid 99) holds the mutex while the engine starts and exits at once.
+    # break: close the first UnrealEngine3_ handle found, whoever holds it
+    world.holder = STEAM_GAME[0]
+    with pytest.raises(LabFailure, match=r"no UnrealEngine3_8 mutex of pid 5000 within 60 s"):
+        game.release_mutex(SimpleNamespace(pid=5000, poll=lambda: None))
+    assert world.holder == STEAM_GAME[0]
+
+
+def test_release_mutex_reports_a_process_that_ended_first(world):
+    # break: raise the 60 s LabFailure, or return True
+    assert game.release_mutex(SimpleNamespace(pid=5000, poll=lambda: 1)) is False
+
+
+def test_the_script_test_engine_starts_under_the_mutex_lock_until_its_mutex_is_closed(world, tmp_path, monkeypatch):
+    # coopkit.scriptunit starts the commandlet and the editor this way; the engine creates the same mutex as a game.
+    # break: release the mutex lock before the mutex is closed, or never take it
+    monkeypatch.setattr(scriptunit, "subprocess", SimpleNamespace(Popen=world.popen))
+    mutex_lock = tmp_path / "locks" / "mutex.lock"
+    seen = []
+    world.on_popen = lambda: seen.append(open_unshared(mutex_lock))
+    close = world.close_remote_handle
+    world.close_remote_handle = lambda pid, handle: (seen.append(open_unshared(mutex_lock)), close(pid, handle))
+    engine = scriptunit._start_engine(["XComGame.com", "run"], tmp_path)
+    assert engine.poll() is None and world.holder is None
+    assert seen == [None, None]
+    after = open_unshared(mutex_lock)
     assert after is not None
     _k32.CloseHandle(after)
 
