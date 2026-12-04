@@ -1673,8 +1673,8 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 // (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
 // fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), each owner strip of Squad Select
 // (CoopSlotOwner: "shot: drawn CoopSlotOwner1 on UISquadSelect: < ANN >")
-// and where the toast's box is (CoopToastBox: "UI y 108 to 158,
-// x -320 to 320 of the centre", CoopToastPanel.BoxText).
+// and where the toast's box is on the main menu (CoopToastBox: "UI y 190 to 240,
+// x -320 to 320 of the centre", CoopToastPanel.BoxText; the Avenger and missions show toasts as notices).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;

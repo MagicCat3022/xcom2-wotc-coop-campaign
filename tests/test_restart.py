@@ -374,9 +374,9 @@ def test_dropwait_takeover(play):
               "chatsend field=tfInput.text typed=hello from player 2 press=true release=false open=false"],
     }, forbid={"A": ["alien=0 lost=", "is back: its turn starts again from the hand-over"],
                "B": ["Accessed None 'PRES'", "Your turn starts again"]},
-       # the counter names the guest while it loads the mission: it watches all the same
-       match={"A": [GUEST_GROUP_ACTIVE.format(0), r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: YOUR TURN / .+ / -",
-                    r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back",
+       # the counter names nobody while the guest loads the mission: the wait box says who loads
+       match={"A": [GUEST_GROUP_ACTIVE.format(0), r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: YOUR TURN /\s+/ -",
+                    r"shot: drawn EventNotice on UIEventNotices: You play .+'s soldiers until they are back",
                     r"toast shown: .+ is back"],
               "B": [GUEST_GROUP_ACTIVE.format(1), GUEST_WINDOW_SHOWN]},
        # the rejoined guest chats in the game's window: a second one crashes the screen
@@ -576,7 +576,7 @@ def test_guestdies_launch(play, dies):
               + ([] if load
                  else [r"host: stopped waiting for guests after \d+ s: the host pressed Start without them",
                        r"shot: drawn CoopWaitText on CoopHUDScreen: .+ is loading, their soldiers are yours in \d+:\d\d\.",
-                       r"shot: drawn CoopToastText on CoopHUDScreen: You play .+'s soldiers until they are back"]),
+                       r"shot: drawn EventNotice on UIEventNotices: You play .+'s soldiers until they are back"]),
               "B": [GUEST_GROUP_ACTIVE.format(1)]}, also=also + wait_toast_problems("A", result.logs["A"]))
 
 

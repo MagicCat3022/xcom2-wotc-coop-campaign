@@ -1,21 +1,19 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopToastPanel.uc
 //  PURPOSE: The toasts (every map), on CoopHUDScreen: a short banner when a player joins, leaves, reconnects or comes
-//           back (CoopRoster.Toast). One toast at a time, each for TOAST_SECONDS; in a mission in one spot above the
-//           turn banner, clear of the soldier the camera centres, the ability bar and the shot HUD. The toast slides
-//           in and out (CoopMotion), so it sits in an unanchored clip of this anchored holder. On the Avenger every
-//           toast is one of the game's notices instead, bottom left (PostNotice).
+//           back (CoopRoster.Toast). On the Avenger and in a mission every toast is one of the game's notices (PostNotice):
+//           bottom left on the Avenger, bottom right in a mission, in the stack of the other players' ability notices
+//           (CoopPresence.MAX_NOTICES at a time, the rest waits). Elsewhere (the main menu) one toast shows at a time,
+//           each for TOAST_SECONDS, in a box at the top that slides in and out (CoopMotion), so it sits in an unanchored
+//           clip of this anchored holder.
 //---------------------------------------------------------------------------------------
 class CoopToastPanel extends UIPanel;
 
 const TOAST_W = 640;
 const TOAST_W_LONG = 960;
 const TOAST_LONG_CHARS = 48;   // a longer toast gets the wide box and a smaller font, to stay on one line
-const TOAST_PANEL_GAP = 15;    // off a mission, between the toast's right end and the player list
-const TOAST_Y = 190;           // off a mission
-const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCEALED label (UI y 125-153), between its
-                               // icon (to 110) and the turn banner (CoopTurnBannerPanel.BANNER_Y); the banner's column
-                               // under it reaches the flag of the soldier the camera centres
+const TOAST_PANEL_GAP = 15;    // between the toast's right end and the player list
+const TOAST_Y = 190;
 const TOAST_SECONDS = 4.0;
 const NOTICE_SECONDS = 10.0;  // a notice banner stays this long (UIEventNotices.NotifyBanner)
 
@@ -31,7 +29,7 @@ simulated function CoopToastPanel InitToast()
 {
 	InitPanel('CoopToastHolder');
 	AnchorTopCenter();
-	SetY(class'CoopSession'.static.InTactical() ? TOAST_Y_MISSION : TOAST_Y);
+	SetY(TOAST_Y);
 	Clip = Spawn(class'UIPanel', self).InitPanel('CoopToastPanel');
 	BG = Spawn(class'UIBGBox', Clip);
 	BG.InitBG('CoopToastBox', -TOAST_W / 2, 0, TOAST_W, 50, eUIState_Highlight);
@@ -60,9 +58,14 @@ static function string ToastHtml(string Line, bool bLong)
 	return "<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ class'CoopChat'.static.Escape(Line) $ "</b></font></p>";
 }
 
-// On the Avenger a toast is a notice of the game's own feed (UIEventNotices, bottom left), shown while the notices can
-// show it (CoopAvengerFeed.NoticesReady). A toast waits while a room screen, the Armory or a dialog has the notices
-// off; the log says so once.
+// On the Avenger and in a mission a toast is a notice of the game's own feed (UIEventNotices), shown while the notices
+// can show it (NoticesReady). A toast waits while a room screen, the Armory or a dialog has the notices off, or the
+// stack is full; the log says so once.
+static function bool NoticesReady()
+{
+	return class'CoopSession'.static.InTactical() ? class'CoopPresence'.static.NoticesReady() : class'CoopAvengerFeed'.static.NoticesReady();
+}
+
 simulated function PostNotice()
 {
 	local string Line;
@@ -76,7 +79,7 @@ simulated function PostNotice()
 		bWaiting = false;
 		return;
 	}
-	if (!class'CoopAvengerFeed'.static.NoticesReady())
+	if (!NoticesReady())
 	{
 		if (!bWaiting)
 		{
@@ -94,16 +97,16 @@ simulated function PostNotice()
 	`log("toast shown:" @ Line,, 'CoopHUD');
 }
 
-// One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh. A player's
-// news (CoopRoster.PlayerNews) replaces the toast on screen at once, and its text changes in place. Another player's news
-// on screen keeps its time.
+// Off the Avenger and missions (PostNotice): one toast at a time, each for TOAST_SECONDS; it slides out, and the next one
+// slides in at the next refresh. A player's news (CoopRoster.PlayerNews) replaces the toast on screen at once, and its
+// text changes in place. Another player's news on screen keeps its time.
 simulated function Refresh()
 {
 	local string Line;
 	local bool bLong;
 	local int W, BoxX;
 
-	if (XComHeadquartersGame(WorldInfo.Game) != none)
+	if (XComHeadquartersGame(WorldInfo.Game) != none || class'CoopSession'.static.InTactical())
 	{
 		PostNotice();
 		return;
@@ -132,13 +135,8 @@ simulated function Refresh()
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
 	bLong = Len(Line) > TOAST_LONG_CHARS;
 	W = bLong ? TOAST_W_LONG : TOAST_W;
-	BoxX = -W / 2;
-	if (!class'CoopSession'.static.InTactical())
-	{
-		// off a mission the player list hangs at the top right, level with the toast: the toast's right end stays left of it
-		BoxX = Min(BoxX, class'UIMovie'.default.UI_RES_X / 2 - class'CoopPlayersPanel'.const.PANEL_W - class'CoopBatonPanel'.const.EdgeGap
-			- TOAST_PANEL_GAP - W);
-	}
+	BoxX = Min(-W / 2, class'UIMovie'.default.UI_RES_X / 2 - class'CoopPlayersPanel'.const.PANEL_W - class'CoopBatonPanel'.const.EdgeGap
+		- TOAST_PANEL_GAP - W);   // the player list hangs at the top right, level with the toast: the toast's right end stays left of it
 	BG.SetSize(W, 50);
 	BG.SetX(BoxX);
 	Text.SetWidth(W);

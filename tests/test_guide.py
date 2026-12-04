@@ -50,7 +50,7 @@ def drawn(panel: str, screen: str, text: str) -> str:
 TAG = drawn("CoopTag", "CoopHUDScreen", "")
 ROWS = drawn("CoopPlayerRow", "CoopHUDScreen", "")
 CHAT = drawn("CoopPanelAction", "CoopHUDScreen", "CHAT")
-# a toast: a notice on the Avenger, the toast box in a mission
+# a toast: a notice on the Avenger and in a mission, the toast box on the main menu
 TOAST = r"shot: drawn (?:CoopToastText on CoopHUDScreen|EventNotice on UIEventNotices): (?:Co-op |Join refused )?"
 BANNER = drawn("CoopTurnBannerText", "UITurnOverlay", "")
 WAIT = drawn("CoopWaitText", "CoopHUDScreen", "")
@@ -284,23 +284,23 @@ def test_guide_campaign(play):
                # round 1: the host's turn with the launch wait's box, then the guest's soldiers
                "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
                shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
-                                                 COUNTER + r"YOUR TURN / Bob watches / -",
+                                                 COUNTER + r"YOUR TURN /\s+/ -",
                                                  WAIT + "Bob is loading, their soldiers are yours in")),
                "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
-               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN / Bob watches / -",
+               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN /\s+/ -",
                                                  WAIT + "Bob is loading, their soldiers are yours in"),
                     hides=(BANNER,)),
-               shot("A", "launch-wait", 5, shows=(
+               shot("A", "launch-wait", 11, shows=(
                    WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.",
-                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without them")), hides=(BANNER, TOAST)),
+                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
                shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",),
                     hides=(WAIT,)),
                "2|@endturn", "1|@waitmyturn", "2|@endturn",
                # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
-               # the toast that the guest is back to go
+               # the toast that the guest is back to go (a notice stays 10 s: the ping shot hides it)
                "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back",
-               "5|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
+               "11|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitpresence look",
                shot("A", "watch", 0.5, shows=(COUNTER + r"BOB'S TURN / You watch / -",), hides=(BANNER,)),
