@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from coopkit import build
+from coopkit import build, tiers
 from coopkit.awake import keep_awake
 from coopkit.lab import LabFailure, lock, workspace
 from coopkit.runner import run
@@ -118,6 +118,11 @@ def play(mod_package, lab_build_id, lab_code_hash, request):
 def pytest_addoption(parser):
     parser.addoption("--rerun", action="store_true",
                      help="run lab tests that already passed on this build with these steps (COOP_RERUN=1 does too)")
+    parser.addoption("--tier", choices=("smoke", "integration", "release"),
+                     help="run a tier of the lab tests (coopkit/tiers.py); replaces the -m selection")
+    parser.addoption("--gallery-fixtures", action="store_true",
+                     help=f"also run {tiers.FIXTURE_MAKER}, which makes the gallery's mission fixtures (needed only when "
+                          "a fixture needs a refresh); a node id that names it runs it too")
 
 
 @pytest.hookimpl(wrapper=True)
@@ -167,3 +172,21 @@ class EndLines:
 
 def pytest_configure(config):
     config.pluginmanager.register(EndLines(), "coopkit-lab-end-lines")
+    if config.getoption("tier"):
+        # the tier picks the marks itself; pyproject's addopts -m would drop the guide, gallery and long tests
+        config.option.markexpr = ""
+
+
+def pytest_collection_modifyitems(config, items):
+    """--tier selects a tier's tests; without it, the fixture maker still waits for --gallery-fixtures or its node id."""
+    named = any(tiers.FIXTURE_MAKER in arg for arg in config.args)
+    fixtures = config.getoption("gallery_fixtures") or named
+    candidates = [tiers.Candidate(item.nodeid, item.name, item.originalname or item.name,
+                                  frozenset(m.name for m in item.iter_markers())) for item in items]
+    tier = config.getoption("tier")
+    chosen = {c.nodeid for c in (tiers.select(tier, candidates, fixtures) if tier
+                               else [c for c in candidates if fixtures or c.base != tiers.FIXTURE_MAKER])}
+    dropped = [item for item, c in zip(items, candidates) if c.nodeid not in chosen]
+    if dropped:
+        config.hook.pytest_deselected(items=dropped)
+        items[:] = [item for item in items if item not in dropped]
