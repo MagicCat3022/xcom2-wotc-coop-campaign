@@ -325,12 +325,15 @@ def avenger(g: Gallery) -> Scenario:
              shot("B", "notice", SOON),
              f"{SOON}|@gallerytoast Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", shot("B", "notice-long", 1),
              f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1),
+             # Ann's states first: her panel is the one that shows Bob in the movie. The movie comes before the notices: Ann's
+             # shot has to come soon after Central's line (the game plays it again about 20 s later, over the panel), and
+             # Bob's notices take as long as the lab lets them
+             GO, f"{SOON}|@gallerycutscene 30",
              # the notices show three at a time: each text waits for room, so each gets its shot once it is drawn
              f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@waitnotice Loading the host", shot("B", "notice-sync", 1),
              f"{SOON}|@gallerytoast Bob is away: you play for them", f"{SOON}|@waitnotice play for them", shot("B", "notice-away", 1),
              f"{SOON}|@gallerytoast Host not back in 10:00: join again when it returns", f"{SOON}|@waitnotice Join again when", shot("B", "notice-host", 1),
-             # Ann's states first: her panel is the one that shows Bob in the movie
-             GO, f"{SOON}|@gallerycutscene 15", f"{SOON}|@waitsignal 120"])
+             f"{SOON}|@waitsignal 120"])
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
 
 
@@ -402,7 +405,8 @@ def debrief(g: Gallery) -> Scenario:
             + [f"{SOON}|@waitloaded 2", shot("A", "host-wait", 1.5),
                # Bob's debrief shows the wait line while Ann's own end screens stand
                GO, f"{SOON}|@waitpostmission", f"{SOON}|@dismiss", f"{SOON}|@sendfp", f"{SOON}|@histinfo"])
-    guest = WATCH + [f"{SOON}|@waitbanner YOUR TURN", shot("B", "banner", 0.5), f"{SOON}|@waitbannergone", shot("B", "banner-gone", 1),
+    # no @waitwatching: Ann ends her turn at once, so Bob's replay state lasts under a second and a once-a-second wait misses it
+    guest = [name_step("B"), *JOIN, f"{SOON}|@waittactical", f"{SOON}|@waitbanner YOUR TURN", shot("B", "banner", 0.5), f"{SOON}|@waitbannergone", shot("B", "banner-gone", 1),
              f"{SOON}|@endturn", f"{SOON}|@passturns", f"{SOON}|@waitstrategy", f"{SOON}|@waitdrawn CoopDebriefScreen 300", shot("B", "debrief", 1.5), SIGNAL, f"{SOON}|@histinfo"]
     return Scenario({"A": host, "B": guest}, fixtures={"A": TURNS}, apart=("B",), timeout=900, **PLAYER_VIEW)
 
