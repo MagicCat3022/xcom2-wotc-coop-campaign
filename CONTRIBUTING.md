@@ -144,7 +144,8 @@ Windows x64.
   line). `CoopChatBacking` is the game's framed see-through panel (`CoopPanelStyle.Frame`)
   behind the lines and the row, a screen of its own in the window's movie (the window's Flash
   clip draws bare text), sized to its content (`CoopChat.BackingRect`: 420 units wide with the
-  row open, no empty band). With the row open it also draws the input field's frame and a
+  row open, no empty band), for 8 s after the newest line: the clip shows its whole history and fades it then, and a
+  new line brings the old ones back. With the row open it also draws the input field's frame and a
   muted prompt in it until something is typed. The clip is fitted to it (`CoopChat.StyleClip`):
   its own background hidden, its text field `tfInput` narrowed and recoloured, its toggle icons
   moved to the panel's top, and the field focused with Flash's `Selection.setFocus` so the

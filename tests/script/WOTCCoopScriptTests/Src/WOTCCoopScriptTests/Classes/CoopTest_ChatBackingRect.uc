@@ -1,8 +1,8 @@
 // The chat window's framed backing is as tall as the lines that show: it grows by a row per line, a long line takes
 // two rows, it is as wide as the longest line, and with the input row open it spans the toggles' row above the lines
 // and the input field's frame under them, 420 wide at least, with no empty band. Nothing is backed while no line shows
-// and the row is closed. A line shows for LINE_SECONDS.
-// Break: CoopChat.BackingRect, RowsOf or LiveRows count a line as one row, ignore the open row, or keep an old line.
+// and the row is closed. The lines show together for LINE_SECONDS after the newest.
+// Break: CoopChat.BackingRect, RowsOf or LiveRows count a line as one row, ignore the open row, or count an old line apart from the newest.
 class CoopTest_ChatBackingRect extends CoopScriptTest;
 
 function Run()
@@ -49,7 +49,9 @@ function Run()
 	ExpectInt("both lines show", Rows, 3);
 	ExpectInt("the longest line sets the width", Chars, 90);
 	Rows = class'CoopChat'.static.LiveRows(Lines, 100 + class'CoopChat'.const.LINE_SECONDS + 1, Chars);
-	ExpectInt("the old line is gone", Rows, 1);
+	ExpectInt("an old line shows with a newer one, as the window's history does", Rows, 3);
+	Rows = class'CoopChat'.static.LiveRows(Lines, 105 + class'CoopChat'.const.LINE_SECONDS + 1, Chars);
+	ExpectInt("no line shows once the newest one is gone", Rows, 0);
 	Rows = class'CoopChat'.static.LiveRows(Lines, 200, Chars);
 	ExpectInt("no line shows long after", Rows, 0);
 }

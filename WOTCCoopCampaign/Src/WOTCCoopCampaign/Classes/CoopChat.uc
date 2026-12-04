@@ -421,16 +421,30 @@ static function ShowWindow(UIMultiplayerChatManager Chat)
 	}
 }
 
-// The lines younger than LINE_SECONDS at Now: their rows and the longest one's characters.
+// The lines that show at Now: their rows and the longest one's characters. The window shows its whole history while
+// its newest line is younger than LINE_SECONDS (a new line brings the older ones back, measured in the lab), so the
+// lines count together or not at all.
 static function int LiveRows(array<ShownLine> Lines, float Now, out int Chars)
 {
 	local ShownLine Line;
+	local float Newest;
 	local int Rows;
 
 	Chars = 0;
 	foreach Lines(Line)
 	{
-		if (Now - Line.At < LINE_SECONDS && Line.At <= Now)
+		if (Line.At <= Now)
+		{
+			Newest = FMax(Newest, Line.At);
+		}
+	}
+	if (Newest <= 0 || Now - Newest >= LINE_SECONDS)
+	{
+		return 0;
+	}
+	foreach Lines(Line)
+	{
+		if (Line.At <= Now)
 		{
 			Rows += Line.Rows;
 			Chars = Max(Chars, Line.Chars);
@@ -483,7 +497,7 @@ static function float Now()
 	return class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
 }
 
-// A line went into the window: the backing counts it for LINE_SECONDS.
+// A line went into the window: the backing counts it, and the lines before it, for LINE_SECONDS.
 static function Remember(string Html)
 {
 	local ShownLine Line;
@@ -512,10 +526,7 @@ static function bool TextRect(out int X, out int Y, out int W, out int H, out st
 	}
 	foreach default.LineLog(Line)
 	{
-		if (Now() - Line.At < LINE_SECONDS)
-		{
-			Html $= (Html == "" ? "" : "<br>") $ Line.Html;
-		}
+		Html $= (Html == "" ? "" : "<br>") $ Line.Html;
 	}
 	H = Min(Rows, MAX_ROWS) * LINE_H;
 	X = TEXT_X;
