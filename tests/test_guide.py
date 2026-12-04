@@ -23,9 +23,9 @@ from tests.test_tactical import SQUAD6
 
 pytestmark = pytest.mark.guide
 
-# the new campaign's opening alerts, closed by class: a debug red screen can sit over one, and two can stack
-# (test_avenger_autosave)
-CLOSE_ALERTS = ["15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert"]
+# the new campaign's opening alert, closed by class once it is up (@waitscreen: a new campaign's Avenger always opens
+# one); a debug red screen can sit over it, and a second can stack (test_avenger_autosave)
+CLOSE_ALERTS = ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert"]
 # a campaign large enough that the guest's join screen shows the transfer's progress for a few seconds
 HISTORY_KB = 4300
 # what a player's PC shows: the game's shipped graphics settings and the main menu without the developer buttons
@@ -205,7 +205,9 @@ def test_guide_hosting(play):
                   DIALOG + "Host address", drawn("DialogText", "UIDialogueBox",
                                                  r"That is not an IP address\. Example: 192\.168\.1\.20:7778"))),
               "1|@dialogcancel", "1|@joinretryseconds 30", f"3|@inputaccept {NO_ANSWER}",
-              shot("B", "join-noanswer", 24, shows=(
+              # the screen's 20 s no-answer hint, then the shot a few seconds on, before the 30 s give-up
+              "1|@waitloading No answer yet",
+              shot("B", "join-noanswer", 3, shows=(
                   LOADING + "JOINING A CO-OP CAMPAIGN",
                   drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", rf"\W*Connecting to {re.escape(NO_ANSWER)}"),
                   drawn("CoopLoadingNoAnswer", "CoopLoadingScreen",
