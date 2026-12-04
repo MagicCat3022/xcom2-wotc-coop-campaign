@@ -296,4 +296,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostTurnsHelp')
 	Tests.Add(class'CoopTest_LoadFraction')
 	Tests.Add(class'CoopTest_HackClosePress')
+	Tests.Add(class'CoopTest_TestPlayersRoster')
 }

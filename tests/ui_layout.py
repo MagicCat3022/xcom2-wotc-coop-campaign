@@ -1,0 +1,176 @@
+"""Layout and readability checks on the box lines of a screenshot (CoopContentTests.LogBoxes).
+
+A box line is `CoopContent: shot: box coop|game NAME KIND x=L y=T w=W h=H [value=V] [html=TEXT]`: one drawn co-op
+control or one part of the game's own screen, in UI units (the 1920x1080 stage). The line `shot: boxes layer=avenger|
+mission|menu stage=WxH` opens each shot's lines. The checks look at overlap and readability, never at a position:
+
+1. a co-op rectangle does not overlap another, unless one lies inside the other (a box and its own child); a text
+   that crosses a box is check 4's;
+2. a co-op rectangle does not overlap a part of the game's screen;
+3. in a mission, a persistent co-op rectangle does not overlap the selected unit's box or flag;
+4. a co-op text that meets a co-op box lies inside it;
+5. on the Avenger and in a mission, a co-op text lies inside a co-op or game box;
+6. a text's colours have 4.5:1 contrast against the panel colour (3:1 from 24 px up).
+
+A screen that dims the others (a box of kind scrim, as large as the stage) is modal: the game's parts under it are not
+judged (checks 2, 3 and 5).
+
+Check 7, that the state was reached and nothing broke, belongs to the run (tests/test_gallery.py).
+"""
+import re
+from dataclasses import dataclass, field
+
+SLACK = 2                      # pixels: overlaps and gaps this small are rounding
+PANEL = "000101"               # the colour of the co-op panels (sampled from the v0.2.1 mods screen)
+BODY_RATIO = 4.5
+HEADER_RATIO = 3.0
+HEADER_SIZE = 24
+TRANSIENT = ("CoopToast", "CoopTurnBanner")      # shown for seconds: not persistent (check 3)
+UNIT_PARTS = ("SelectedUnitBox", "SelectedUnitFlag")
+
+LAYER = re.compile(r"CoopContent: shot: boxes layer=(\w+) stage=(\d+)x(\d+)")
+BOX = re.compile(r"CoopContent: shot: box (coop|game) (\S+) (box|text|button|row|scrim) "
+                 r"x=(-?\d+) y=(-?\d+) w=(-?\d+) h=(-?\d+)(?: value=(.*?))?(?: html=(.*))?$")
+COLOUR = re.compile(r"color=['\"]?(?:#|0x)([0-9a-fA-F]{6})", re.I)
+SIZE = re.compile(r"size=['\"]?(\d+)", re.I)
+
+
+@dataclass
+class Box:
+    origin: str
+    name: str
+    kind: str
+    x: int
+    y: int
+    w: int
+    h: int
+    value: str = ""
+    html: str = ""
+
+    @property
+    def right(self) -> int:
+        return self.x + self.w
+
+    @property
+    def bottom(self) -> int:
+        return self.y + self.h
+
+    def overlaps(self, other: "Box") -> bool:
+        return (min(self.right, other.right) - max(self.x, other.x) > SLACK
+                and min(self.bottom, other.bottom) - max(self.y, other.y) > SLACK)
+
+    def meets(self, other: "Box") -> bool:
+        return min(self.right, other.right) > max(self.x, other.x) and min(self.bottom, other.bottom) > max(self.y, other.y)
+
+    def inside(self, other: "Box") -> bool:
+        return (self.x >= other.x - SLACK and self.y >= other.y - SLACK
+                and self.right <= other.right + SLACK and self.bottom <= other.bottom + SLACK)
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.x},{self.y} {self.w}x{self.h})"
+
+
+@dataclass
+class Shot:
+    layer: str
+    boxes: list = field(default_factory=list)
+
+
+@dataclass
+class Problem:
+    check: int
+    text: str
+
+    def __str__(self) -> str:
+        return f"check {self.check}: {self.text}"
+
+
+def parse(log: str) -> list:
+    """The shots in a log's text, each with its layer and boxes, in log order. Lines before the first layer line belong
+    to no shot."""
+    shots = []
+    for line in log.splitlines():
+        found = LAYER.search(line)
+        if found:
+            shots.append(Shot(found.group(1)))
+            continue
+        found = BOX.search(line)
+        if found and shots:
+            origin, name, kind, x, y, w, h, value, html = found.groups()
+            shots[-1].boxes.append(Box(origin, name, kind, int(x), int(y), int(w), int(h), value or "", html or ""))
+    return shots
+
+
+def luminance(hex_colour: str) -> float:
+    parts = []
+    for i in (0, 2, 4):
+        value = int(hex_colour[i:i + 2], 16) / 255
+        parts.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+
+def contrast(foreground: str, background: str) -> float:
+    a, b = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (a + 0.05) / (b + 0.05)
+
+
+def persistent(box: Box) -> bool:
+    return not box.name.startswith(TRANSIENT)
+
+
+def transient(shot: Shot) -> list:
+    """The co-op boxes of a shot that are shown for seconds only: the turn banner's and the toast's."""
+    return [box for box in shot.boxes if box.origin == "coop" and not persistent(box)]
+
+
+def check(shot: Shot) -> list:
+    """The problems 1-6 of one shot."""
+    problems = []
+    coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0]
+    modal = any(b.kind == "scrim" for b in shot.boxes)
+    game = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name not in UNIT_PARTS]
+    unit = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name in UNIT_PARTS]
+    for i, a in enumerate(coop):
+        for b in coop[i + 1:]:
+            if a.overlaps(b) and not (a.inside(b) or b.inside(a)) and {a.kind, b.kind} != {"text", "box"}:
+                problems.append(Problem(1, f"{a} overlaps {b}"))
+        for b in game:
+            if a.overlaps(b):
+                problems.append(Problem(2, f"{a} overlaps the game's {b}"))
+        if shot.layer == "mission" and persistent(a):
+            for b in unit:
+                if a.overlaps(b):
+                    problems.append(Problem(3, f"{a} overlaps the selected unit's {b}"))
+    backings = [b for b in coop if b.kind in ("box", "row")]
+    for text in (b for b in coop if b.kind == "text"):
+        home = [b for b in backings if text.inside(b) and b is not text]
+        if not home:
+            home = [b for b in game if text.inside(b)]
+        met = [b for b in backings if text.meets(b) and b is not text]
+        if home:
+            problems += contrast_problems(text, home[0] if home[0].origin == "coop" else None)
+        elif met:
+            problems.append(Problem(4, f"text {text} sticks out of {met[0]}"))
+        elif shot.layer in ("avenger", "mission") and not modal:
+            problems.append(Problem(5, f"text {text} has no box behind it"))
+    return problems
+
+
+def contrast_problems(text: Box, backing) -> list:
+    """Check 6 for one co-op text: each colour in its HTML against the panel colour. A text over a game part has an
+    unknown backing and is not judged."""
+    if backing is None:
+        return []
+    size = max([int(s) for s in SIZE.findall(text.html)] or [0])
+    need = HEADER_RATIO if size >= HEADER_SIZE else BODY_RATIO
+    found = []
+    for colour in sorted(set(c.lower() for c in COLOUR.findall(text.html))):
+        ratio = contrast(colour, PANEL)
+        if ratio < need:
+            found.append(Problem(6, f"text {text} in #{colour} has {ratio:.1f}:1 against #{PANEL}, needs {need}:1"))
+    return found
+
+
+def check_text(text: str, checks=(1, 2, 3, 4, 5, 6)) -> list:
+    """The problems of the given checks in every shot of a log's text, in log order."""
+    return [problem for shot in parse(text) for problem in check(shot) if problem.check in checks]

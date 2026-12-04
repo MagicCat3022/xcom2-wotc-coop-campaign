@@ -34,6 +34,7 @@ static function bool Run(string Cmd)
 	if (class'CoopCoverWatch'.static.Run(Cmd)) return true;
 	if (class'CoopSharedSteps'.static.Run(Cmd)) return true;
 	if (class'CoopPanelWatch'.static.Run(Cmd)) return true;
+	if (class'CoopGallerySteps'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
@@ -1549,6 +1550,7 @@ static function LogDrawn()
 	LogDrawnTacticalHUD();
 	LogDrawnCounter();
 	LogDrawnNotices();
+	LogBoxes();
 }
 
 // The second counter of the mission HUD, the turn counter (CoopTurnCounter): "label / line / dial". The counter's own
@@ -1864,6 +1866,322 @@ static function LookAtUnit(string Spec)
 	LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
 	`CAMERASTACK.AddCamera(LookAt);
 	`log("lookat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+}
+
+// "shot: box ..." lines, one per drawn co-op control and per part of the game's own screen that a layout depends on:
+//   shot: box coop|game NAME KIND x=L y=T w=W h=H [value=V] [html=TEXT]
+// KIND is box, text, button or row; the rectangle is in UI units, the 1920x1080 stage; TEXT is the control's HTML
+// (UIText, UIButton), a row's text and V its value. A co-op control is named by its MCName: a control that moves into
+// another panel class keeps its key. The first line, "shot: boxes layer=avenger|mission|menu stage=WxH", names the
+// screen's layer. tests/ui_layout.py reads the lines.
+static function LogBoxes()
+{
+	local XComPresentationLayerBase Pres;
+	local UIPanel Panel;
+	local string Layer;
+
+	Pres = class'CoopAvengerFeed'.static.LocalPres();
+	if (Pres == none)
+	{
+		return;
+	}
+	if (XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()) != none)
+	{
+		Layer = "mission";
+	}
+	else if (XComHQPresentationLayer(Pres) != none && XComHQPresentationLayer(Pres).m_kAvengerHUD != none)
+	{
+		Layer = "avenger";
+	}
+	else
+	{
+		Layer = "menu";
+	}
+	`log("shot: boxes layer=" $ Layer @ "stage=" $ Pres.Get2DMovie().UI_RES_X $ "x" $ Pres.Get2DMovie().UI_RES_Y,, 'CoopContent');
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIPanel', Panel)
+	{
+		if (UIScreen(Panel) == none && Left(string(Panel.MCName), 4) ~= "Coop" && Drawn(Panel))
+		{
+			LogBox(Panel);
+		}
+	}
+	if (Layer == "avenger")
+	{
+		LogAvengerBoxes(XComHQPresentationLayer(Pres));
+	}
+	else if (Layer == "mission")
+	{
+		LogMissionBoxes(XComPresentationLayer(Pres));
+	}
+	LogCommonBoxes(Pres);
+}
+
+// The box line of one drawn co-op control; a list also logs its rows.
+static function LogBox(UIPanel Panel)
+{
+	local UIList List;
+	local UIMechaListItem Item;
+	local string Kind, Html, Value;
+	local float TextH;
+	local int X0, Y0, W, H, i;
+
+	if (UIText(Panel) != none)
+	{
+		Kind = "text";
+		Html = UIText(Panel).HtmlText != "" ? UIText(Panel).HtmlText : UIText(Panel).Text;
+	}
+	else if (UIButton(Panel) != none)
+	{
+		Kind = "button";
+		Html = UIButton(Panel).Text;
+	}
+	else if (UIX2PanelHeader(Panel) != none)
+	{
+		Kind = "text";
+		Html = UIX2PanelHeader(Panel).title;
+	}
+	else
+	{
+		Kind = "box";
+	}
+	// A screen in the 3D movie (the Armory's) is projected: the Flash coordinates do not give its place on the screen.
+	if (Panel.Screen != none && Panel.Screen.bIsIn3D)
+	{
+		return;
+	}
+	if (!ClipRect(Panel.Movie, string(Panel.MCPath), X0, Y0, W, H))
+	{
+		return;
+	}
+	// The size: a text's width is its field's (script), its height the realized one (Flash); a header's width is its
+	// own and its strip 45 units high (the Flash size of the header's clip counts its decoration); anything else has the
+	// size script gave it. A panel with no size of its own (a holder of other controls) logs no box: the Flash size of
+	// such a clip counts its children, hidden ones too.
+	if (UIX2PanelHeader(Panel) != none)
+	{
+		W = UIX2PanelHeader(Panel).headerWidth;
+		H = 45;
+	}
+	else if (UIText(Panel) != none)
+	{
+		// The Flash height of a text's clip counts its whole field; the text's own is textHeight (two lines of gutter).
+		W = Panel.Width > 0 ? int(Panel.Width) : W;
+		H = Panel.Height > 0 ? int(Panel.Height) : H;
+		TextH = Panel.Movie.GetVariableNumber(string(Panel.MCPath) $ ".text.textHeight");
+		if (TextH > 0)
+		{
+			H = int(TextH) + 4;
+		}
+	}
+	else if (Panel.Width > 0 && Panel.Height > 0)
+	{
+		W = int(Panel.Width);
+		H = int(Panel.Height);
+	}
+	else
+	{
+		W = 0;
+	}
+	if (Kind == "box" && W >= Panel.Movie.UI_RES_X && H >= Panel.Movie.UI_RES_Y)
+	{
+		Kind = "scrim";
+	}
+	if (Kind == "text" && Html == "")
+	{
+		W = 0;
+	}
+	if (W > 0 && H > 0)
+	{
+		LogRect("coop", string(Panel.MCName), Kind, X0, Y0, W, H, "", Html);
+	}
+	List = UIList(Panel);
+	for (i = 0; List != none && i < List.GetItemCount(); i++)
+	{
+		Item = UIMechaListItem(List.GetItem(i));
+		if (List.GetItem(i) == none || !Drawn(List.GetItem(i)) || !ClipRect(Panel.Movie, string(List.GetItem(i).MCPath), X0, Y0, W, H))
+		{
+			continue;
+		}
+		Html = "";
+		Value = "";
+		if (Item != none)
+		{
+			Html = Item.Desc != none ? Item.Desc.htmlText : "";
+			Value = Item.Value != none ? Item.Value.htmlText : "";
+		}
+		LogRect("coop", string(Panel.MCName) $ "#" $ i, "row", X0, Y0, int(List.GetItem(i).Width), int(List.GetItem(i).Height), Value, Html);
+	}
+}
+
+// One box line. The HTML goes last, with its line breaks as spaces.
+static function LogRect(string Origin, string BoxName, string Kind, int X0, int Y0, int W, int H, string Value, string Html)
+{
+	local string Line;
+
+	Line = "shot: box" @ Origin @ BoxName @ Kind @ "x=" $ X0 @ "y=" $ Y0 @ "w=" $ W @ "h=" $ H;
+	if (Value != "")
+	{
+		Line @= "value=" $ Repl(Repl(Value, Chr(13), " "), Chr(10), " ");
+	}
+	if (Html != "")
+	{
+		Line @= "html=" $ Repl(Repl(Html, Chr(13), " "), Chr(10), " ");
+	}
+	`log(Line,, 'CoopContent');
+}
+
+// The Flash clip at Path: its top left corner and size in stage units, from the _x, _y, _width and _height of the clips
+// along the path, each clip scaling the ones below it. False when a clip on the path is hidden or clear.
+static function bool ClipRect(UIMovie Movie, string Path, out int X0, out int Y0, out int W, out int H)
+{
+	local array<string> Names;
+	local string Prefix;
+	local float X, Y, ScaleX, ScaleY;
+	local int i;
+
+	Names = SplitString(Path, ".", true);
+	ScaleX = 1.0;
+	ScaleY = 1.0;
+	for (i = 0; i < Names.Length; i++)
+	{
+		if (i == 0)
+		{
+			Prefix = Names[0];
+		}
+		else
+		{
+			Prefix = Prefix $ "." $ Names[i];
+		}
+		if (!Movie.GetVariableBool(Prefix $ "._visible") || Movie.GetVariableNumber(Prefix $ "._alpha") <= 0)
+		{
+			return false;
+		}
+		X += Movie.GetVariableNumber(Prefix $ "._x") * ScaleX;
+		Y += Movie.GetVariableNumber(Prefix $ "._y") * ScaleY;
+		if (i < Names.Length - 1)
+		{
+			ScaleX *= Movie.GetVariableNumber(Prefix $ "._xscale") / 100.0;
+			ScaleY *= Movie.GetVariableNumber(Prefix $ "._yscale") / 100.0;
+		}
+	}
+	X0 = int(X);
+	Y0 = int(Y);
+	W = int(Movie.GetVariableNumber(Prefix $ "._width") * ScaleX);
+	H = int(Movie.GetVariableNumber(Prefix $ "._height") * ScaleY);
+	return Names.Length > 0;
+}
+
+// A part of the game's screen, by its panel: the box line when the panel is drawn. A clip anchored to the right or the
+// bottom has its origin at the edge, and the Flash width and height of a clip count its hidden children; so a part may
+// give its own x, y, width or height (not -1) in stage units, measured on the screen at 1920x1080.
+static function LogPart(string PartName, UIPanel Panel, optional int FixX = -1, optional int FixY = -1, optional int FixW = -1, optional int FixH = -1)
+{
+	local int X0, Y0, W, H;
+
+	if (Panel != none && Panel.bIsInited && Drawn(Panel) && ClipRect(Panel.Movie, string(Panel.MCPath), X0, Y0, W, H))
+	{
+		LogRect("game", PartName, "box", FixX >= 0 ? FixX : X0, FixY >= 0 ? FixY : Y0, FixW >= 0 ? FixW : W, FixH >= 0 ? FixH : H, "", "");
+	}
+}
+
+// The parts of the Avenger's screens a co-op control may stand near: the resource bar, the event queue, the shortcuts,
+// and the Armory's list, soldier header and description.
+static function LogAvengerBoxes(XComHQPresentationLayer Pres)
+{
+	local UIArmory_MainMenu Armory;
+	local int X0, Y0, W, H;
+
+	LogPart("ResourceBar", Pres.m_kAvengerHUD.ResourceContainer, 1365, 0, 555, 60);
+	LogPart("EventQueue", Pres.m_kAvengerHUD.EventQueue, 1500, 690, 420, 390);
+	LogPart("Shortcuts", Pres.m_kAvengerHUD.Shortcuts, -1, -1, 740, 60);
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIArmory_MainMenu', Armory)
+	{
+		if (Drawn(Armory))
+		{
+			LogPart("ArmoryList", Armory.List, 190, 245, 400, 300);
+			LogPart("SoldierHeader", Armory.Header, 1200, 140, 555, 355);
+			if (ClipRect(Armory.Movie, string(Armory.MCPath) $ ".descriptionText", X0, Y0, W, H))
+			{
+				LogRect("game", "DescriptionBox", "box", 200, 600, 380, 90, "", "");
+			}
+		}
+	}
+}
+
+// The parts of a mission's HUD a co-op control may stand near: objectives, soldier info, ability bar, the two turn
+// counters, and the selected unit's flag and its box on the screen (the unit's body from foot to head).
+static function LogMissionBoxes(XComPresentationLayer Pres)
+{
+	local XComTacticalController Controller;
+	local UITacticalHUD HUD;
+	local UISpecialMissionHUD Special;
+	local XGUnit Unit;
+	local Vector Foot, Head;
+	local Vector2D FootAt, HeadAt, Raw;
+	local int X0, Y0, X1, Y1;
+
+	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	HUD = Pres.GetTacticalHUD();
+	if (HUD != none && HUD.bIsInited)
+	{
+		LogPart("Objectives", HUD.m_kObjectivesControl);
+		LogPart("SoldierInfo", HUD.m_kStatsContainer, 0, 1000, 420, 80);
+		LogPart("AbilityBar", HUD.m_kAbilityHUD, -1, 1010, -1, 70);
+	}
+	Special = Pres.GetSpecialMissionHUD();
+	if (Special != none)
+	{
+		LogPart("TurnCounter1", Special.m_kGenericTurnCounter, 1600, 75, 320, 100);
+		LogPart("TurnCounter2", Special.m_kTurnCounter2, 1600, 185, 320, 90);
+	}
+	Unit = Controller.GetActiveUnit();
+	if (Unit == none || Unit.GetPawn() == none)
+	{
+		return;
+	}
+	LogPart("SelectedUnitFlag", Pres.m_kUnitFlagManager.GetFlagForObjectID(Unit.ObjectID), -1, -1, 210, 45);
+	Foot = Unit.GetPawn().Location;
+	Foot.Z -= 48;
+	Head = Unit.GetPawn().Location;
+	Head.Z += 72;
+	if (class'UIUtilities'.static.IsOnScreen(Foot, Raw, 0, 0))
+	{
+		FootAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
+		if (class'UIUtilities'.static.IsOnScreen(Head, Raw, 0, 0))
+		{
+			HeadAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
+			X0 = int(FootAt.X) - 40;
+			X1 = int(FootAt.X) + 40;
+			Y0 = int(HeadAt.Y);
+			Y1 = int(FootAt.Y);
+			LogRect("game", "SelectedUnitBox", "box", X0, Y0, X1 - X0, Y1 - Y0, "", "");
+		}
+	}
+}
+
+// The parts both layers have: the comm link (a voice line's portrait) and each banner of the game's event notices.
+static function LogCommonBoxes(XComPresentationLayerBase Pres)
+{
+	local UINarrativeCommLink Link;
+	local UIEventNotices Notices;
+	local int i;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UINarrativeCommLink', Link)
+	{
+		LogPart("CommLink", Link);
+	}
+	Notices = Pres.m_kEventNotices;
+	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))
+	{
+		return;
+	}
+	for (i = 0; i < Notices.Notices.Length; i++)
+	{
+		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none)
+		{
+			LogPart("EventNotice", Notices.Notices[i].ListItem);
+		}
+	}
 }
 
 // @shot's screenshot and its log lines
