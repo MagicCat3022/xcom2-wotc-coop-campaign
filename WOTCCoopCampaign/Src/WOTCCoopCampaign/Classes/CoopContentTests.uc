@@ -1652,8 +1652,8 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 // bar drawn (CoopLoadingProgress: "25%"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
 // (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
-// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), whether the squad view's text fits its box
-// (CoopSquadBoxFit: "fits", CoopSquadPanel.FitText) and where the toast's box is (CoopToastBox: "UI y 108 to 158,
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), the Armory's owner row (CoopOwnerRow: "Owner: Ann")
+// and where the toast's box is (CoopToastBox: "UI y 108 to 158,
 // x -320 to 320 of the centre", CoopToastPanel.BoxText).
 static function LogDrawnControls()
 {
@@ -1663,6 +1663,7 @@ static function LogDrawnControls()
 	local UIListItemString Item;
 	local CoopListRow Row;
 	local CoopFollowBar Bar;
+	local CoopOwnerRow OwnerRow;
 	local CoopHUDScreen HUD;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
@@ -1708,12 +1709,15 @@ static function LogDrawnControls()
 			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
 		}
 	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopOwnerRow', OwnerRow)
+	{
+		if (Drawn(OwnerRow))
+		{
+			LogText(OwnerRow.MCName, OwnerRow.Screen, PlainText(OwnerRow.Text));
+		}
+	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
 	{
-		if (Drawn(HUD.Squad.Text))
-		{
-			LogText('CoopSquadBoxFit', HUD, HUD.Squad.FitText());
-		}
 		if (Drawn(HUD.Toast.Text))
 		{
 			LogText('CoopToastBox', HUD, HUD.Toast.BoxText());

@@ -20,6 +20,9 @@
 //             @listselect last|N   row N of the top screen's list is selected
 //             @clickrow LIST N     row N of the list named LIST is clicked: its button's callback, else its click
 //                                  delegate, else the list's own click callback
+//             @clickrow LIST button  the first row of LIST that has a button, the list shown as the script knows it (the
+//                                  squad view's rows come in the order of the host's screen, so a test cannot name the
+//                                  row of its own soldier)
 //---------------------------------------------------------------------------------------
 class CoopGallerySteps extends Actor;
 
@@ -90,7 +93,7 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "clickrow" && Parts.Length > 2)
 	{
-		ClickRow(name(Parts[1]), int(Parts[2]));
+		ClickRow(name(Parts[1]), Parts[2]);
 	}
 	else
 	{
@@ -215,18 +218,47 @@ static function ListSelect(string Which)
 	`log("gallery: listselect failed: no list with rows on" @ (Top != none ? string(Top.Class.Name) : "no screen"),, 'CoopGallery');
 }
 
+// The panel and its parents show, as the script knows it. The first guest in a squad test sits behind the base game's
+// debug red screens, which hold the HUD's movie back: nothing there is drawn, and the lists still take the click.
+static function bool ScriptShown(UIPanel Panel)
+{
+	local UIPanel Up;
+
+	for (Up = Panel; Up != none; Up = Up.ParentPanel)
+	{
+		if (!Up.bIsVisible)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 // "@clickrow LIST N": the click a player makes on row N of the drawn list LIST. Every UIMechaListItem button has the
 // Flash name ButtonMC, so @clickui cannot tell two of them apart.
-static function ClickRow(name ListName, int Row)
+static function ClickRow(name ListName, string Which)
 {
 	local UIList List;
 	local UIMechaListItem Item;
+	local int Row;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIList', List)
 	{
-		if (List.MCName != ListName || !class'CoopContentTests'.static.Drawn(List))
+		if (List.MCName != ListName || !(Which ~= "button" ? ScriptShown(List) : class'CoopContentTests'.static.Drawn(List)))
 		{
 			continue;
+		}
+		Row = int(Which);
+		if (Which ~= "button")
+		{
+			for (Row = 0; Row < List.GetItemCount(); Row++)
+			{
+				Item = UIMechaListItem(List.GetItem(Row));
+				if (Item != none && Item.Button != none && Item.OnButtonClickedCallback != none)
+				{
+					break;
+				}
+			}
 		}
 		Item = UIMechaListItem(List.GetItem(Row));
 		if (Item != none && Item.Button != none && Item.OnButtonClickedCallback != none)
@@ -249,5 +281,5 @@ static function ClickRow(name ListName, int Row)
 		`log("gallery: clickrow" @ ListName @ Row,, 'CoopGallery');
 		return;
 	}
-	`log("gallery: clickrow" @ ListName @ Row @ "failed: no such list drawn",, 'CoopGallery');
+	`log("gallery: clickrow" @ ListName @ Which @ "failed: no such list drawn",, 'CoopGallery');
 }

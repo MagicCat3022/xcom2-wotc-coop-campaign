@@ -467,7 +467,7 @@ def wait_dialog_problems(log: str) -> list[str]:
 def test_squad_lend(play):
     # A guest changes its own soldier's loadout while the host picks the squad (CoopSquadLend). Squad slots 1-2 hold
     # the host's soldiers, 3-4 the guest's (@tagsquad). The guest's squad panel has a loadout button for each of its
-    # soldiers; the one of slot 3 opens that soldier's loadout. Its request gets control lent at once, with no prompt,
+    # soldiers; the first of them opens that soldier's loadout (@clickrow CoopSquadList button: the squad panel's rows follow the order of the host's screen). Its request gets control lent at once, with no prompt,
     # and the host's Squad Select waits under a dialog that names the change. The host asks for control back once the
     # guest has it; the guest's loadout holds it until the guest closes the screen. The guest equips another item in
     # the soldier's first utility slot and closes the loadout: control comes back with the change, and the host's
@@ -481,7 +481,7 @@ def test_squad_lend(play):
            "2|@squadshown", "1|@sendfp", "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
            "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "3|@clickui CoopSquadLoadout3",
+        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "3|@clickrow CoopSquadList button",
            "1|@waitbaton", "1|@ftab utility", "1|@fequip",
            "2|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", "1|@waittactical",
            "1|@waitwatching"],
@@ -511,7 +511,7 @@ def test_squad_takeback(play):
         + ["1|@squadshown", "1|@sendfp", "1|@waitnobaton", "1|@waitfp 300", "1|@cancelwait", "1|@waitbaton",
            "2|@squadshown", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "3|@clickui CoopSquadLoadout3", "1|@waitbaton", "1|@ftab utility", "1|@fequip", "1|@sendfp",
+        + ["1|@waitfp 600", "3|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip", "1|@sendfp",
            "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
     }, timeout=900))
     a = result.logs.get("A", "")
@@ -557,7 +557,7 @@ def test_squad_lend_clock(play):
            "1|@waitbaton", "2|@time", "2|@time", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@geoscape", "1|@waitbaton", "2|@scankey", "1|@waitscanning 60", "4|@time", "2|@time", "1|@scankey",
-           "2|@time", "1|@grant", "1|@waitnobaton", "1|@waitfp 600", "1|@hud", "3|@clickui CoopSquadLoadout3",
+           "2|@time", "1|@grant", "1|@waitnobaton", "1|@waitfp 600", "1|@hud", "3|@clickrow CoopSquadList button",
            "1|@waitbaton",
            "2|@time", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
     }, timeout=1500))
@@ -579,7 +579,7 @@ def test_squad_others(play):
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
         + ["1|@sendfp", "1|@waitnobaton", "1|@waitbaton", "2|@screens", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "2|@loadout 0", "2|@screens", NEXT_PART, "1|@clickui CoopSquadLoadout3", "1|@waitbaton",
+        + ["1|@waitfp 600", "2|@loadout 0", "2|@screens", NEXT_PART, "1|@clickrow CoopSquadList button", "1|@waitbaton",
            "2|@fselect 0", "2|@screens", "1|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300",
            "1|@histinfo"],
     }, timeout=900))

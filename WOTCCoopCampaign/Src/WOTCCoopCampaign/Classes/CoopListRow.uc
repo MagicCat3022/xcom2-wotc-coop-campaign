@@ -3,7 +3,8 @@
 //  PURPOSE: A row of a co-op dialog's list (CoopPanelStyle.NewList): the game's UIMechaListItem, which keeps the text it
 //           shows, so that a screenshot's log can say what the row reads (CoopContentTests.LogDrawnControls). The game's
 //           own row keeps the value text of a two-column row in Flash only.
-//           A value row is a label at the left and a value at the right (ShowValue). A step row is a label and, at the
+//           A value row is a label at the left and a value at the right (ShowValue). A button row is a label and, at the
+//           right, a button that runs a callback (ShowButton). A step row is a label and, at the
 //           right, a check mark once the step is done (ShowStep): the code sets it, nothing the player does changes it.
 //           The spinner row of UpdateDataSpinner needs nothing more.
 //           The game's own tick box draws an X when it is ticked, and the game's script has no check art, so the
@@ -16,6 +17,7 @@ const CHECK_ALPHA = 80;          // dimmed: a mark, not a control
 const CHECK_THICKNESS = 3;
 
 var string ShownValue;      // the value text of a value row, as given
+var string ShownButton;     // the button text of a button row, as given
 var bool bStepRow;          // a step row: ShowStep set it
 var bool bStepDone;
 var UIPanel CheckShort, CheckLong;   // the check's two strokes (named without "Coop": they are no box of their own)
@@ -25,6 +27,13 @@ simulated function ShowValue(string Label, string Value)
 {
 	ShownValue = Value;
 	UpdateDataValue(Label, Value);
+}
+
+// A label at the left, a button reading ButtonText at the right; Clicked runs on its click.
+simulated function ShowButton(string Label, string ButtonText, delegate<OnButtonClickedCallback> Clicked)
+{
+	ShownButton = ButtonText;
+	UpdateDataButton(Label, ButtonText, Clicked);
 }
 
 // A label with a check mark at the right when bDone. The row has no value text.
@@ -79,6 +88,10 @@ simulated function string Describe()
 	if (bStepRow)
 	{
 		return Label $ (bStepDone ? " [x]" : " [ ]");
+	}
+	if (ShownButton != "")
+	{
+		return Label $ " [" $ ShownButton $ "]";
 	}
 	switch (Type)
 	{
