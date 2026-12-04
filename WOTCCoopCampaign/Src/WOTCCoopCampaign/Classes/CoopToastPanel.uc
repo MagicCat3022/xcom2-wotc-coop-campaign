@@ -18,8 +18,6 @@ const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCE
                                // under it reaches the flag of the soldier the camera centres
 const TOAST_SECONDS = 4.0;
 const NOTICE_SECONDS = 10.0;  // a notice banner stays this long (UIEventNotices.NotifyBanner)
-const NOTICE_TITLE_CHARS = 28; // the notice's bar holds about this many characters of its title; a longer line goes under it
-const NOTICE_SUB_CHARS = 40;   // and about this many of the line under it
 
 var UIPanel Clip;
 var UIBGBox BG;
@@ -67,8 +65,7 @@ static function string ToastHtml(string Line, bool bLong)
 // off; the log says so once.
 simulated function PostNotice()
 {
-	local string Line, Title, Sub;
-	local int Cut;
+	local string Line;
 
 	if (Until > 0 && WorldInfo.RealTimeSeconds >= Until)
 	{
@@ -91,23 +88,7 @@ simulated function PostNotice()
 	bWaiting = false;
 	Line = class'CoopRoster'.default.Toasts[0].Text;
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
-	Title = Line;
-	if (Len(Line) > NOTICE_TITLE_CHARS)
-	{
-		// the title ends at the last space within its width; the rest goes under it, cut with "..." when it is long
-		Cut = NOTICE_TITLE_CHARS;
-		while (Cut > 8 && Mid(Line, Cut, 1) != " ")
-		{
-			Cut--;
-		}
-		Title = Left(Line, Cut);
-		Sub = Mid(Line, Cut + 1);
-		if (Len(Sub) > NOTICE_SUB_CHARS)
-		{
-			Sub = Left(Sub, NOTICE_SUB_CHARS - 3) $ "...";
-		}
-	}
-	class'CoopAvengerFeed'.static.LocalPres().NotifyBanner(Title, class'UIUtilities_Image'.const.EventQueue_Staff, Sub);
+	class'CoopAvengerFeed'.static.PostLine(class'CoopAvengerFeed'.static.LocalPres(), Line);
 	Until = WorldInfo.RealTimeSeconds + NOTICE_SECONDS;
 	Now = Line;
 	`log("toast shown:" @ Line,, 'CoopHUD');
