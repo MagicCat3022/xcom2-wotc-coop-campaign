@@ -391,6 +391,9 @@ static function Refresh(optional UIScreen Removing)
 			Chat.CloseChat();   // before the window hides: the row's keys go back to the screen under it
 		}
 		`log("chat window" @ (bHide ? "hidden" : "shown again") @ "with the stack" @ Over,, 'CoopChat');
+		ShowWindow(Find());
+		SyncBacking();   // the backing goes with the window at once, whatever the HUD's timer does
+		return;
 	}
 	ShowWindow(Find());
 }
