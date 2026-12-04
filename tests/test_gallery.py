@@ -107,11 +107,6 @@ STATES = [
     ("tag-2p", "avenger", ["gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
     ("tag-2p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)",
                                 r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
-    ("tag-commlink", "avenger", ["gallery: coop bar closed", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
-    # the panel is opened while the line plays: it stays out, so the portrait covers none of it (the tag ends above the portrait);
-    # when the line has ended it slides in
-    ("tag-commlink-open", "avenger", ["gallery: coop bar open", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
-    ("tag-commlink-after", "avenger", [r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
     ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
     ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept control"]),
@@ -121,6 +116,11 @@ STATES = [
     ("notice-away", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Bob is away You play for them"]),
     ("notice-host", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Host not back in 10:00 Join again when it returns"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: .*Watching a cutscene"]),
+    ("tag-commlink", "avenger", ["gallery: coop bar closed", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
+    # the panel is opened while the line plays: it stays out, so the portrait covers none of it (the tag ends above the portrait);
+    # when the line has ended it slides in
+    ("tag-commlink-open", "avenger", ["gallery: coop bar open", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
+    ("tag-commlink-after", "avenger", [r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("chat-input", "chat", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
     ("chat-input-typed", "chat", ["gallery: chat text typed ok", CHAT_BACKING]),
     ("chat-avenger", "chat", [CHAT_BACKING, CHAT_TEXT]),
@@ -306,28 +306,32 @@ def modals(g: Gallery) -> Scenario:
 
 def avenger(g: Gallery) -> Scenario:
     """Ann loads the 4-mission campaign and Bob joins it. Bob asks for control and Ann refuses (his notice), a long notice, then
-    the player panel on both Avengers, closed and open: with two players, with Central's voice line playing (the panel
-    slides out of the portrait's way and back in), with four (Cleo and Dan are pretend), and Ann's panel with Bob in a story
-    movie."""
+    the player panel on both Avengers, closed and open: with two players, with four (Cleo and Dan are pretend), Ann's panel
+    with Bob in a story movie, then with Central's voice line playing (the panel slides out of the portrait's way and back
+    in)."""
     shot = g.shot
     host = (load_fixture(*AVENGER_UP, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1", f"{SOON}|@waitprompt", f"{SOON}|@batonanswer no",
                          f"{SOON}|@coopbar closed", shot("A", "tag-2p", 1), f"{SOON}|@coopbar open", shot("A", "tag-2p-open", 1),
-                         f"{SOON}|@coopbar closed", f"{SOON}|@narrative {CENTRAL_LINE}", shot("A", "tag-commlink", 1.5),
+                         # the four players show on Bob's panel too: after his two-player shots
+                         GO, f"{SOON}|@galleryplayers 4", f"{SOON}|@coopbar closed",
+                         # the panel takes the roster's change at its next refresh (1.3 s in the log), no event marks it: a delay
+                         shot("A", "tag-4p", 2), f"{SOON}|@coopbar open",
+                         shot("A", "tag-4p-open", 1), SIGNAL,
+                         f"{SOON}|@waitactivity 1 watching a cutscene", f"{SOON}|@coopbar open", shot("A", "cutscene-wait", 1),
+                         # Central's line last: the game plays it again about 20 s after ours, over the panel, so no portrait
+                         # may be pending for the panel shots above
+                         f"{SOON}|@galleryplayers 2", f"{SOON}|@coopbar closed", f"{SOON}|@narrative {CENTRAL_LINE}", shot("A", "tag-commlink", 1.5),
                          f"{SOON}|@coopbar open", shot("A", "tag-commlink-open", 1.5),
                          f"{SOON}|@waitundrawn UINarrativeCommLink 60", f"{SOON}|@hud",
                          # the panel slides back in once the portrait has gone
                          shot("A", "tag-commlink-after", 1.5),
-                         f"{SOON}|@galleryplayers 4", f"{SOON}|@coopbar closed", shot("A", "tag-4p", 1), f"{SOON}|@coopbar open",
-                         shot("A", "tag-4p-open", 1), SIGNAL,
-                         f"{SOON}|@waitactivity 1 watching a cutscene", f"{SOON}|@coopbar open", shot("A", "cutscene-wait", 1),
                          SIGNAL, f"{SOON}|@histinfo"))
     guest = ([name_step("B")] + JOIN + [f"{SOON}|@waitstrategy", f"{SOON}|@askbaton", f"{SOON}|@waittoast kept control",
              shot("B", "notice", SOON),
              f"{SOON}|@gallerytoast Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", shot("B", "notice-long", 1),
-             f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1),
-             # Ann's states first: her panel is the one that shows Bob in the movie. The movie comes before the notices: Ann's
-             # shot has to come soon after Central's line (the game plays it again about 20 s later, over the panel), and
-             # Bob's notices take as long as the lab lets them
+             f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1), SIGNAL,
+             # Ann's states first: her panel is the one that shows Bob in the movie. The movie comes before the notices so
+             # that it is still on when Ann's panel is shot, whatever the notices take
              GO, f"{SOON}|@gallerycutscene 30",
              # the notices show three at a time: each text waits for room, so each gets its shot once it is drawn
              f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@waitnotice Loading the host", shot("B", "notice-sync", 1),
