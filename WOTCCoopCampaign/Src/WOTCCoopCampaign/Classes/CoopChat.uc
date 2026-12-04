@@ -45,7 +45,7 @@ const TEXT_X = 15;          // the lines start here
 const CHAR_W = 7;           // an average character
 const ROW_CHARS = 70;       // a line wraps after this many characters
 const MAX_ROWS = 10;
-const LINE_SECONDS = 10;    // the window's lines fade out after this long
+const LINE_SECONDS = 7;     // the window's lines are bright for 5 s and gone 8 s after they came (lab shots every 2 s)
 
 const NOTICES_AVENGER = 3;  // notices on screen at once, as CoopAvengerFeed: each is 88 UI units high and stays 10 s
 const NOTICES_MISSION = 2;  // in a mission they stack up from the bottom right: two keep them off the map's middle
