@@ -268,14 +268,17 @@ def test_guide_campaign(play):
                "5|@input KEY_H",
                shot("A", "chat-input", 2, shows=(HOST_WINDOW_SHOWN,)),
                "1|@chatsend Squad is ready - launching soon", "3|@armory 0",
-               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerRow", "UIArmory_MainMenu", "Owner: Ann"),)), "1|@hud",
+               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerRow", "UIArmory_MainMenu", "Owner: Ann"),),
+                    # the chat window hides over the Armory with its backing, though its line is younger than 8 s
+                    hides=(r"shot: box coop CoopChatBacking box ",)), "1|@hud",
                # the guest's scan; then the Geoscape, where the host opens the mission
                "1|@waitprompt", "12|@batonanswer yes", "10|@batonreq", "1|@waitbaton", "1|@geoscape", "10|@screens"]
             + OPEN_MISSION
             + [shot("A", "squad-select", 2, shows=(
                    drawn("CoopAssignSlot", "UISquadSelect", "Slot 1"),
-                   drawn("CoopAssignOwner", "UISquadSelect", "Player: HOST Ann"),
-                   drawn("CoopAssignLine", "UISquadSelect", r"1 Ann .*2 Ann .*3 Bob .*4 Bob"))),
+                   drawn("CoopAssignOwner", "UISquadSelect", "Player: Ann"),
+                   drawn("CoopAssignLine", "UISquadSelect", r"1 Ann .*2 Ann .*3 Bob .*4 Bob")),
+                    hides=(r"shot: box coop CoopChatBacking box ",)),
                "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                "1|@waittactical", "1|@missionstart",
@@ -311,8 +314,10 @@ def test_guide_campaign(play):
     guest = ([NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's campaign",
               shot("B", "join-receiving", 1, shows=(
                   LOADING + "JOINING A CO-OP CAMPAIGN",
-                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"DONE  Connecting to .+"),
-                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r">  Receiving the campaign \(."),
+                  # a done step ends in the check "[x]", the current and later steps in "[ ]"; the current step is drawn in cyan
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Connecting to .+ \[x\]"),
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Receiving the campaign \(.+ \[ \]"),
+                  r"shot: box coop CoopLoadingSteps#1 row .*html=<font color='#9ACBCB'>.*Receiving the campaign",
                   STOP + "Cancel")),
               "1|@waitstrategy", "7|@open research", "3|@waittoast kept control",
               shot("B", "baton-kept", 0.5, shows=(TOAST + ".*kept control",)),
