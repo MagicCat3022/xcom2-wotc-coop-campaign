@@ -17,7 +17,7 @@ from coopkit.runner import RunResult, Scenario
 from tests import ui_layout
 from tests.test_follow import CUSTOMIZE, LONG_NAME, SHORT_NAME, SOLDIER, lockstep
 from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
-from tests.test_mission import GUEST_WINDOW_SHOWN, HOST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, SQUAD
+from tests.test_mission import GUEST_WINDOW_SHOWN, HOST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, REPLACED, SQUAD
 from tests.test_strategy import BATON_RULES, GUEST, HOST, rows_problems
 from tests.test_tactical import SQUAD6
 
@@ -269,7 +269,7 @@ def test_guide_campaign(play):
     # host hosts.
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud", "1|@screens",
-               f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD
+               f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD + [REPLACED]
             # the guest's research, twice: kept, then handed over; the host takes control back
             + ["1|@waitprompt", shot("A", "baton-prompt", 2, shows=(DIALOG + r"Hand over control\?",)),
                "6|@batonanswer no", "1|@waitprompt", "6|@batonanswer yes", "6|@batonreq", "1|@waitbaton",

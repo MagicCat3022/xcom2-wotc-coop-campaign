@@ -54,6 +54,7 @@ static function bool Run(string Cmd)
 	if (class'CoopGallerySteps'.static.Run(Cmd)) return true;
 	if (class'CoopPresenceSteps'.static.Run(Cmd)) return true;
 	if (class'CoopGuestSquadSteps'.static.Run(Cmd)) return true;
+	if (class'CoopGuestViewSteps'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
@@ -1744,6 +1745,7 @@ static function LogDrawnControls()
 			LogText('CoopToastBox', HUD, HUD.Toast.BoxText());
 		}
 	}
+	class'CoopGuestSquadSelect'.static.LogDrawn();
 }
 
 // The rows of the open co-op panel (the model's text; the picture proves the drawing): a player's "tag name / state or

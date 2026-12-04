@@ -498,7 +498,7 @@ static function Merged(XComGameState InGameState)
 	{
 		return;
 	}
-	RedrawSquad(View);
+	View.OnBatch(InGameState);
 	Loadout = UIArmory_Loadout(`SCREENSTACK.GetFirstInstanceOf(class'UIArmory_Loadout'));
 	if (Loadout != none && InGameState.GetGameStateForObjectID(Loadout.GetUnitRef().ObjectID) != none)
 	{

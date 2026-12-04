@@ -3,8 +3,11 @@
 //  PURPOSE: The squad view, on CoopHUDScreen: a guest on the Avenger while the host picks the squad sees who is
 //           picking and the squad so far (CoopSquadView) in a framed panel: the game's panel header over a list of one
 //           row per soldier, in the order the host's screen shows them, each with its owner at the right. A soldier of this
-//           player's own has a Loadout button in place of the owner (CoopSquadLend); the button is missing on the
-//           Geoscape and while this player follows another one.
+//           player's own has a Loadout button in place of the owner (CoopSquadLend) when the host's Squad Select is not the
+//           game's own (CoopSquadView.Replaced); with the game's own, a last row opens a Squad Select of the guest's own
+//           (CoopGuestSquadSelect), where the guest changes its loadouts. The guest opens it when it wants to: a Squad
+//           Select over the Avenger takes the whole screen, and the guest may be in a room or the Armory. The buttons are
+//           missing on the Geoscape and while this player follows another one.
 //---------------------------------------------------------------------------------------
 class CoopSquadPanel extends UIPanel;
 
@@ -16,6 +19,9 @@ const HEADER_Y = 14;
 const LIST_Y = 86;            // under the header and its label line
 const BOTTOM_PAD = 14;
 const MAX_LABEL = 50;         // the characters of the header's label line that fit its width
+const OPEN_LABEL = "Your loadouts";
+const OPEN_BUTTON = "Open Squad Select";
+const ROW_OPEN = -1;          // RowUnit of the row with the button that opens the guest's Squad Select
 
 var UIBGBox BG;
 var UIX2PanelHeader Head;
@@ -24,7 +30,7 @@ var string Shown;
 var string HeadShown;
 var array<string> RowLabel;    // the rows being shown: what each reads (the host's line), the owner at its right,
 var array<string> RowOwner;
-var array<int> RowUnit;        // and the soldier whose loadout its button opens (0: no button)
+var array<int> RowUnit;        // and the soldier whose loadout its button opens (0: no button; ROW_OPEN: the Open Squad Select row)
 
 simulated function CoopSquadPanel InitSquad()
 {
@@ -96,6 +102,7 @@ simulated function ShowSquadView()
 	local UIMechaListItem Item;
 	local string S, Key, Label, OwnerHtml, Title;
 	local int i, At, Count;
+	local bool bOpen;
 
 	S = "";
 	Top = class'CoopHUDScreen'.static.PanelScreen(Movie.Pres.ScreenStack);
@@ -105,9 +112,16 @@ simulated function ShowSquadView()
 	}
 	if (S != "" && !Top.IsA('UIStrategyMap') && !class'CoopFollow'.static.IsFollowing())
 	{
-		Own = class'CoopSquadLend'.static.OwnSquadSoldiers();
+		if (class'CoopSquadView'.static.Replaced())
+		{
+			Own = class'CoopSquadLend'.static.OwnSquadSoldiers();
+		}
+		else
+		{
+			bOpen = true;
+		}
 	}
-	Key = S;
+	Key = S $ (bOpen ? "^open" : "");
 	for (i = 0; i < Own.Length; i++)
 	{
 		Key $= "#" $ Own[i];
@@ -148,6 +162,12 @@ simulated function ShowSquadView()
 			Count++;
 		}
 	}
+	if (bOpen)
+	{
+		RowLabel.AddItem(OPEN_LABEL);
+		RowOwner.AddItem("");
+		RowUnit.AddItem(ROW_OPEN);
+	}
 	Title = HeaderLabel(class'CoopRoster'.static.ShortName(class'XComGameState_CoopCampaign'.const.SLOT_HOST));
 	for (i = 0; i < RowLabel.Length; i++)
 	{
@@ -169,7 +189,7 @@ simulated function ShowSquadView()
 		Head.Remove();
 		Head = class'CoopPanelStyle'.static.Header(self, 'CoopSquadHeader', "SQUAD", Title, BOX_X + PAD, BOX_Y + HEADER_Y, BOX_W - 2 * PAD);
 	}
-	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Count,, 'CoopHUD');
+	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Count @ "open button=" $ bOpen,, 'CoopHUD');
 }
 
 // A row's text, once its clip exists: the soldier and the owner, or the soldier and its Loadout button.
@@ -182,7 +202,11 @@ simulated function FillRow(UIPanel Panel)
 	{
 		return;
 	}
-	if (RowUnit[Item.metadataInt] > 0)
+	if (RowUnit[Item.metadataInt] == ROW_OPEN)
+	{
+		Item.ShowButton(RowLabel[Item.metadataInt], OPEN_BUTTON, OnOpenClicked);
+	}
+	else if (RowUnit[Item.metadataInt] > 0)
 	{
 		Item.ShowButton(RowLabel[Item.metadataInt], "Loadout", OnLoadoutClicked);
 	}
@@ -190,6 +214,13 @@ simulated function FillRow(UIPanel Panel)
 	{
 		Item.ShowValue(RowLabel[Item.metadataInt], RowOwner[Item.metadataInt]);
 	}
+}
+
+// The guest's own Squad Select opens over its screen (it says why in the log when it does not)
+simulated function OnOpenClicked(UIButton Button)
+{
+	`log("squad view: open Squad Select clicked",, 'CoopHUD');
+	class'CoopGuestSquadSelect'.static.Open();
 }
 
 // A guest's loadout of its own soldier, as Squad Select's loadout button opens it on the host. Its screen asks for
