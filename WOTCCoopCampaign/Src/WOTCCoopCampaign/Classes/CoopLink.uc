@@ -671,8 +671,8 @@ static function GuestGaveUp()
 	`log("guest: gave up reconnecting to" @ default.GuestHost @ "after" @ int(default.ReconnectSeconds) @ "s"
 		$ (`XCOMNETMANAGER.HasClientConnection() ? "; the attempt under way closes" : ""),, 'CoopLink');
 	default.bReconnecting = false;
-	class'CoopRoster'.static.Toast("The host did not come back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
-		$ ". Join again when the host is back.");
+	class'CoopRoster'.static.Toast("Host not back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
+		$ ": join again when it returns");
 	GuestStop("gave up reconnecting");
 }
 

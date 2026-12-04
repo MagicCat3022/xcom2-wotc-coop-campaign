@@ -3,9 +3,12 @@
     uv run python tools/gallery_sheet.py DIR --out sheet.png                   a labelled grid per run, 3 columns
     uv run python tools/gallery_sheet.py DIR --before BASE --out before.png    two columns per state: BASE left, DIR right
     uv run python tools/gallery_sheet.py DIR --boxes --out boxes.png           the logged rectangles on the tiles
+    uv run python tools/gallery_sheet.py DIR --group armory --state tag-2p ...  only these groups and states
 
 --boxes draws the co-op controls' rectangles in red and the game's parts in blue, as logged in UI units (the 1920x1080
-stage), so a rectangle that misses its panel shows. --run avenger|turns|shared keeps one run.
+stage), so a rectangle that misses its panel shows. --run avenger|turns|shared keeps one section (the campaign the
+groups play in), --group one of the test groups (modals, avenger, chat, armory, presence, debrief, shared) and --state
+one state; each can be given more than once. A folder from before the groups has only the sections.
 """
 import argparse
 import json
@@ -15,6 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 STAGE = (1920, 1080)
 RUNS = ("avenger", "turns", "shared")
+GROUPS = ("modals", "avenger", "chat", "armory", "presence", "debrief", "shared")
 COLUMNS = 3
 MARGIN = 12
 LABEL = 30
@@ -65,8 +69,10 @@ def label(entry: dict | None, key: str, folder_name: str = "") -> tuple[str, tup
     return (text + f"  {problems} layout problem(s)", BAD) if problems else (text, TEXT)
 
 
-def sheet(folder: Path, before: Path | None, boxes: bool, width: int, runs: tuple) -> Image.Image:
-    entries = load(folder)
+def sheet(folder: Path, before: Path | None, boxes: bool, width: int, runs: tuple, groups: tuple = (),
+          states: tuple = ()) -> Image.Image:
+    entries = {k: e for k, e in load(folder).items()
+               if (not groups or e.get("group") in groups) and (not states or e["state"] in states)}
     old = load(before) if before else {}
     columns = 2 if before else COLUMNS
     tile_h = width * STAGE[1] // STAGE[0]
@@ -109,9 +115,12 @@ def main() -> None:
     parser.add_argument("--before", type=Path, help="a gallery folder to show left of each state (v0.2.1)")
     parser.add_argument("--boxes", action="store_true", help="draw the logged rectangles")
     parser.add_argument("--tile", type=int, default=640, help="tile width in pixels (default 640)")
-    parser.add_argument("--run", choices=RUNS, help="only this run")
+    parser.add_argument("--run", choices=RUNS, action="append", help="only this section (repeatable)")
+    parser.add_argument("--group", choices=GROUPS, action="append", help="only this group's states (repeatable)")
+    parser.add_argument("--state", action="append", help="only this state (repeatable)")
     args = parser.parse_args()
-    image = sheet(args.folder, args.before, args.boxes, args.tile, (args.run,) if args.run else RUNS)
+    image = sheet(args.folder, args.before, args.boxes, args.tile, tuple(args.run or RUNS), tuple(args.group or ()),
+                  tuple(args.state or ()))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     image.save(args.out)
     print(f"{args.out}: {image.width}x{image.height}")

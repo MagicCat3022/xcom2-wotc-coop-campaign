@@ -1,6 +1,6 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopRoster.uc
-//  PURPOSE: Who is in the co-op game, by name, and in what state, for the player panel (CoopHUDScreen) and the
+//  PURPOSE: Who is in the co-op game, by name, and in what state, for the player panel (CoopPlayersPanel) and the
 //           join / leave / reconnect toasts.
 //           Names: every machine sends "CoopName"(slot, name) once it has a slot and every 10 s; the name is the
 //           player's own (PlayerReplicationInfo.PlayerName: the Steam name when Steam runs).
@@ -20,7 +20,7 @@ const RESEND_SECONDS = 10;
 const MAX_NAME_CHARS = 24;   // ShortName: a longer name ends in "..."
 
 // PS_, not STATE_: inside this class the bare names STATE_CONNECTED... meant another value (connected rows were
-// stored as 4 while CoopHUDScreen compared with class'CoopRoster'.const.STATE_CONNECTED, 1: avengerfeed 2026-11-18)
+// stored as 4 while CoopPlayersPanel compared with class'CoopRoster'.const.STATE_CONNECTED, 1: avengerfeed 2026-11-18)
 const PS_NONE = 0;
 const PS_CONNECTED = 1;
 const PS_RECONNECTING = 2;
@@ -42,7 +42,7 @@ var config array<int> PlayerStates;        // by slot (host: worked out; guest: 
 var config array<int> WaitedFor;           // by slot: 1 while the mission waits for that player (host: MissionWaitsFor; guest: from the host's roster)
 var config int SentAt;               // clock seconds of the last roster or name send
 var config string LastSent;          // the roster as last sent (host)
-var config array<CoopToast> Toasts;  // waiting to be shown (CoopHUDScreen takes them)
+var config array<CoopToast> Toasts;  // waiting to be shown (CoopToastPanel takes them)
 var config array<int> JoinSeenAt;
 var config array<int> LoadingFlags;  // host, by slot: 1 while that guest loads a map
 var config array<int> LoadingSince;  // host, by slot: wall clock (CoopMissionLoading.ClockSeconds) at which that load started
@@ -178,7 +178,7 @@ static function Toast(string Text, optional int Slot = -1)
 
 // CoopDropWait: news of the player in Slot and its soldiers (a drop, its return, a lost turn, the host plays them). It
 // is the latest word on that player: the player's toasts still waiting go, and it shows before every toast that is not
-// news, in place of the one on screen unless that one is another player's news (CoopHUDScreen.ShowNextToast).
+// news, in place of the one on screen unless that one is another player's news (CoopToastPanel.Refresh).
 static function PlayerNews(int Slot, string Text)
 {
 	local CoopToast Entry;

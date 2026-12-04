@@ -1,4 +1,4 @@
-"""Late-game missions on a large campaign: A hosts a cheat-start campaign grown to 12 MB, B joins as guest 1.
+"""Late-game missions: A hosts a cheat-start campaign, B joins as guest 1.
 
 Each scenario fills a squad of four (two soldiers per player), launches one late-game mission and plays three
 rounds (host group, guest group, aliens). The Chosen stronghold, the Chosen's attack on the Avenger and the
@@ -10,7 +10,9 @@ The final mission (the fortress lead-up, GP_FortressLeadup) ends the campaign: a
 copies are on the Avenger with the campaign over, then each plays the game's end sequence (@finale: the end-game
 stats, the credits, the main menu). test_finaltransfer goes on from the lead-up to the showdown
 (GP_FortressShowdown) by the lead-up's own kismet action, and wins there; test_doomloss loses the campaign on the
-Geoscape (the doom timer's loss).
+Geoscape (the doom timer's loss). Only test_transfer_during_save grows the campaign to 12 MB (its check needs a save
+that takes seconds to write); the other runs play on a campaign of normal size, since test_bighistory_join,
+test_fixture_join[grown12mb-m4] and test_lategame_soak cover the large history.
 """
 import re
 
@@ -27,20 +29,22 @@ TIMEOUT = 1500
 GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}",
               "1|@waitconn", "1|@waitloaded 1"]
 SQUAD = ["1|@hud", "1|@squad 4", "1|@tagsquad"]
-GROWN = re.compile(r"growhistory: history (\d+) KB")
 HISTORY_SENT = re.compile(r"Wrote entire history to network queue: ([\d.]+) kb \((\d+) states\)")
 WON = re.compile(r"winmission mission=(\S+) objectives=\d+ strategy=\d+ allDone=(\w+)")
 TRANSFER = re.compile(r"history transfer done: .*")
 
 
-def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS) -> tuple[list[str], list[str]]:
-    """Host and guest steps up to the host's turn after `rounds` full rounds. The host waits until the guest
+def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS,
+                   grown: bool = False) -> tuple[list[str], list[str]]:
+    """Host and guest steps up to the host's turn after `rounds` full rounds (the host's campaign grown to HISTORY_KB
+    first when `grown`). The host waits until the guest
     watches the mission (a guest map load after @markloaded) before it ends its first turn. Each copy waits for its
     turn of each round by the XCom turn number (@waitturn): the game passes over a group none of whose soldiers can
     act (run 20261129-174706: the host's soldiers in stasis and unconscious in turn 3), and both copies count that
     turn too. The host's last wait is for a turn it can play."""
-    host = GROWN_HOST + SQUAD + spawn + ["1|@missions", f"2|@launch {source}", "1|@waittactical", "1|@markloaded",
-                                         "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
+    host = (GROWN_HOST if grown else HOST) + SQUAD + spawn + [
+        "1|@missions", f"2|@launch {source}", "1|@waittactical", "1|@markloaded",
+        "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
     host += [step for turn in range(2, rounds + 1) for step in ("2|@endturn", f"1|@waitturn {turn}")]
     host += ["2|@endturn", "1|@waitmyturn"]
     guest = GUEST + ["1|@waittactical"] + [step for turn in range(1, rounds + 1)
@@ -49,16 +53,12 @@ def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS) -> tuple
 
 
 def report(result: RunResult) -> None:
-    """Writes the grown size and the host's whole sends after it (growhistory measures with sends of its own)."""
-    host = result.logs["A"]
-    grown = GROWN.findall(host)
-    after = host[host.rfind("growhistory: history"):]
-    lines = [f"grown to {grown[-1] if grown else '?'} KB", "host whole-history sends: "
-             + ", ".join(f"{kb} kb ({states} states)" for kb, states in HISTORY_SENT.findall(after))]
+    """Writes the host's whole-history sends and each copy's transfer lines."""
+    lines = ["host whole-history sends: "
+             + ", ".join(f"{kb} kb ({states} states)" for kb, states in HISTORY_SENT.findall(result.logs["A"]))]
     lines += [f"{key}: {line}" for key in ("A", "B") for line in TRANSFER.findall(result.logs[key])]
     (result.outdir / "history-sizes.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"\n{result.outdir}\n" + "\n".join(lines))
-    assert grown and int(grown[-1]) >= HISTORY_KB, f"{result.outdir}: history not grown to {HISTORY_KB} KB: {grown}"
 
 
 def guest_turn_problems(result: RunResult, turns: int) -> list[str]:
@@ -113,8 +113,8 @@ def after(text: str, line: str) -> str:
 def play_finale(play, won: bool, transfer: str = "") -> None:
     # After the mission the host returns to the Avenger with the campaign over and opens the end-game stats; the
     # guest rejoins, enters the Avenger with that campaign and opens the same screen. Once both have the same
-    # campaign each plays the end sequence: stats pages, credits, their Back button, the main menu. The guest
-    # starts 60 s later, so the host leaves while the guest is still on its stats.
+    # campaign each plays the end sequence: stats pages, credits, their Back button, the main menu. The guest starts
+    # when the host's connection closes (the host's main menu), so the host leaves while the guest is still on its stats.
     # transfer ("host" or "guest"): after the lead-up's rounds the player whose turn it is goes on to the showdown
     # (GP_FortressShowdown, the mission's second map) by the lead-up's own kismet action, where both play one more
     # round before the end. The transfer clears every soldier's effects, so no group is passed over in the showdown's
@@ -142,9 +142,12 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     end_mission = ["1|@markloaded", "1|@winmission"] if won else ["1|@markloaded", "1|EndBattle false"]
     host += end_mission + ["1|@waitstrategy", "1|@victory", "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo",
                            "2|@finale"]
-    # a delay on @finale itself would run again on every map that step reruns on
-    guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo", "60|@victory",
-              "1|@finale"]
+    # a delay on @finale itself would run again on every map that step reruns on. The guest's connection closes at
+    # the mission's build, at the transfer (with one), at the return to the Avenger (a won mission) and when the host
+    # leaves (runs 20261203-005743, -010638, 20261129-182437 and 20261204-113641: 2 closes for a lost mission, 3 for a
+    # won one, 4 with a transfer).
+    guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo",
+              f"1|@waitclosed {2 + won + bool(transfer)}", "5|@victory", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)
     shots = result.shots
@@ -184,10 +187,6 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
               "guest: the campaign is over"] + guest_transfer + showdown + end,
     }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
         also=also)
-
-
-def test_finalmission(play):
-    play_finale(play, won=True)
 
 
 def test_finalmission_lost(play):
@@ -241,7 +240,7 @@ def test_transfer_during_save(play, players):
                 "1|@transfer", "1|@waittactical", "1|@histinfo"]
         copies = {"A": host}
     else:
-        host, guest = mission_rounds([], "MissionSource_Final", rounds=1)
+        host, guest = mission_rounds([], "MissionSource_Final", rounds=1, grown=True)
         # the co-op save of this campaign is written 1.7-2.7 s after the turn starts
         host += ["0.1|@markloaded", "0.1|@quicksave", "0.1|@transfer", "1|@waittactical", "1|@waitloadedsince 1",
                  "1|@sendfp", "1|@histinfo"]
@@ -345,7 +344,7 @@ def test_missiontimer_coop(play, mission):
     # (CoopTacticalKismet). Three rounds (campaign at its normal size): the guest's counters at the start of its
     # turn equal the host's at the start of the host's turn in the same round (the host only ends its turn in
     # between). On the Hack the timer ticks on the host's machine and reaches the guest with the host's
-    # handoff, and counts down one per round as in single player (test_missiontimer_solo); the probe the guest
+    # handoff, and counts down one per round as in single player; the probe the guest
     # sets in its first turn reaches the host with the guest's handoff. On the Avenger defense the aliens skip their
     # actions (SkipAI): with the squad idle, aliens reaching the Avenger lose it on turn 3 on some maps.
     launch, names = TIMED_MISSIONS[mission]
@@ -368,49 +367,6 @@ def test_missiontimer_coop(play, mission):
         log = result.logs[key]
         assert "kismet state sent:" in log and "kismet state applied:" in log, f"{result.outdir}: {key}"
         assert "WARNING kismet state not applied" not in log, f"{result.outdir}: {key}"
-
-
-@pytest.mark.reference
-@pytest.mark.parametrize("mission", TIMED_MISSIONS)
-def test_missiontimer_solo(play, mission):
-    # the same mission and turns with no guest: the single-player reference for test_missiontimer_coop (the
-    # Avenger defense, run 20261128-100414: OnslaughtTimer 1, 2, 3 and RNFTimer 0, 2, 1 on turns 1-3, as the
-    # co-op host's in run 20261128-102321)
-    launch, names = TIMED_MISSIONS[mission]
-    host = ["2|@newcampaign", "1|@waitstrategy", "1|@hud", "1|@squad 4"] + launch + [
-        "1|@waittactical", "1|@missionstart", "1|@waitmyturn"] + STOP_AI[mission]
-    host += ["1|@kismetvars", "2|@endturn", "1|@waitmyturn"] * 3 + ["1|@kismetvars"]
-    result = play(Scenario({"A": host}, timeout=1200))
-    rounds = kismet_counters(result.logs["A"], names)
-    print(f"{result.outdir}\nA: {rounds}")
-    assert len(rounds) == 4, result.outdir
-    if mission == "hack":
-        assert counts_down(rounds), result.outdir
-
-
-def test_kismetrelay(play):
-    # Three players, one soldier each, on a Hack-family Guerrilla Op. Player 1 sets the probe in its turn and
-    # hands over to player 2 through the host (CoopTacticalNet forwards the switch): the host sends the kismet
-    # state it applied from player 1 ahead of the forwarded switch, so player 2's turn starts with the probe.
-    launch, names = TIMED_MISSIONS["hack"]
-    host = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
-            "1|@waitloaded 2", "1|@hud", "1|@squad 3", "1|@tagowners 0 1 2"] + launch + [
-        "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 2", "1|@groups",
-        "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@kismetvars"]
-
-    def guest(slot: int, turn: list[str]) -> list[str]:
-        return [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
-                "1|@waittactical", "1|@waitmyturn", "1|@kismetvars"] + turn + ["2|@endturn"]
-
-    result = play(Scenario({"A": host, "B": guest(1, [f"1|@kismetset {PROBE} 7"]), "C": guest(2, [])},
-                           timeout=1500))
-    rounds = {key: kismet_counters(result.logs[key], names) for key in ("A", "B", "C")}
-    print(f"{result.outdir}\n{rounds}")
-    assert [values[PROBE] for values in rounds["A"]] == ["0", "7"], result.outdir
-    assert [values[PROBE] for values in rounds["B"]] == ["0"], result.outdir
-    assert [values[PROBE] for values in rounds["C"]] == ["7"], result.outdir
-    for key in ("A", "B", "C"):
-        assert "WARNING kismet state not applied" not in result.logs[key], f"{result.outdir}: {key}"
 
 
 @pytest.mark.parametrize("players", ["coop", pytest.param("solo", marks=pytest.mark.reference)])

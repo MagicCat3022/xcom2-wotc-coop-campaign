@@ -5,8 +5,8 @@
 //           sends "CoopActivity"(slot, text, editing, control) when that changes and every 10 s (for players who
 //           join later); editing is 1 while the player has an edit screen open (CoopEditGate), control is 1 while
 //           the player holds control of the Avenger (CoopSession.bHasBaton). The host passes a guest's activity on to
-//           the other guests, and says it again for a guest whose game plays a story movie. CoopHUDScreen shows it; the host's Avenger autosave waits while a guest edits
-//           (CoopAutosaveMgr); the Control box names the player with control (CoopBatonPanel); a follower follows the
+//           the other guests, and says it again for a guest whose game plays a story movie. CoopPlayersPanel shows it; the host's Avenger autosave waits while a guest edits
+//           (CoopAutosaveMgr); the co-op tag names the player with control (CoopPlayersPanel); a follower follows the
 //           player with control (CoopFollow).
 //           A plain Object; the state lives in class defaults (they survive map changes).
 //---------------------------------------------------------------------------------------
@@ -14,6 +14,7 @@ class CoopActivity extends Object config(CoopCampaign);
 
 const RESEND_SECONDS = 10;
 const MAX_PLAYERS = 4;
+const IDLE_TEXT = "Looking around the Avenger";   // the ordinary state: the player panel shows nothing for it
 
 // What a guest's soldier request changes (CoopEditGate, CoopSession.REQUEST_SOLDIER): the request carries a code, and the
 // texts of the holder and of the toasts name it (SoldierWork).
@@ -103,7 +104,7 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIFacility'))                    return "Visiting a facility";
 	if (Screen.IsA('UIStrategyMap'))                 return "On the Geoscape";
 	if (Screen.IsA('UIFacilityGrid') || Screen.IsA('UIAvengerHUD'))
-	                                                 return "Looking around the Avenger";
+	                                                 return IDLE_TEXT;
 	return "";
 }
 

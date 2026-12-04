@@ -4,20 +4,15 @@
 //             main menu (UIShell and subclasses): "JOIN CO-OP" in the menu's bar of buttons, and the status line;
 //             Avenger HUD, not for a guest: "Host co-op", "Host address" once hosting (CoopHostButton), and the status
 //             line;
-//             mission HUD (UITacticalHUD) of a co-op campaign: "Chat (H)" at the bottom left, with the key the input
-//             settings bind to the chat (XComInput.ini); it opens the chat window's input row as the key does, and a
-//             guest's chat window (the game built it before the HUD) takes the co-op keys (CoopChat.Warm).
+//             mission HUD (UITacticalHUD) of a co-op campaign: the chat window gets ready, and a guest's window (the game
+//             built it before the HUD) takes the co-op keys (CoopChat.Warm). There is no chat button: the key H opens
+//             the row (CoopTacticalController), and the Control box and the follow bar have a Chat button.
 //           A guest whose Avenger or mission HUD opens has reached the host's campaign: the Join co-op screen lists
 //           that host from then on (CoopGuestMemory). The main menu and both HUDs make CoopSaveWatch hear the saves
 //           the game writes; the main menu opens before any campaign, so the first save of a process is heard too.
 //           The main menu and both HUDs make CoopSteamJoin take Steam invites over from the game's handler.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopMenu extends UIScreenListener;
-
-// above the selected soldier's perk row, name and nickname (UITacticalHUD_PerkContainer, UITacticalHUD_SoldierInfo:
-// from UI y 930 at 1080 high for a hero with a nickname)
-const CHAT_X = 20;
-const CHAT_Y = -240;
 
 event OnInit(UIScreen Screen)
 {
@@ -64,7 +59,6 @@ event OnInit(UIScreen Screen)
 		}
 		if (class'CoopRole'.static.CoopActive())
 		{
-			AddMissionChat(Screen);
 			Screen.SetTimer(1.0f, true, nameof(WarmMissionChat), self);
 		}
 	}
@@ -86,39 +80,6 @@ function WarmMissionChat()
 	{
 		`PRES.m_kTacticalHUD.ClearTimer(nameof(WarmMissionChat), self);
 	}
-}
-
-// "Chat (H)", with the key bound to the chat command; "Chat" while no key is. Shown with the HUD, without the
-// panels' intro fade (UIPanel.AnimateIn waits 0.05 s more per child before it: for this late child of the HUD it
-// came three seconds after a joining guest's mission view).
-function AddMissionChat(UIScreen Screen)
-{
-	local UIButton Button;
-	local name Key;
-
-	Key = ChatKey(Screen.PC.PlayerInput.Bindings);
-	Button = Screen.Spawn(class'UIButton', Screen);
-	Button.bAnimateOnInit = false;
-	Button.InitButton('CoopMissionChat', class'CoopBatonPanel'.default.m_strChat $ (Key != '' ? " (" $ Key $ ")" : ""),
-		OnChatClicked);
-	Button.AnchorBottomLeft();
-	Button.SetPosition(CHAT_X, CHAT_Y);
-	Button.DisableNavigation();
-}
-
-// The key the input settings bind to the chat command (XComInput.ini); '' for none.
-static function name ChatKey(array<KeyBind> Bindings)
-{
-	local KeyBind Binding;
-
-	foreach Bindings(Binding)
-	{
-		if (Binding.Command ~= "CoopChat")
-		{
-			return Binding.Name;
-		}
-	}
-	return '';
 }
 
 // "JOIN CO-OP" after the shell's LOAD GAME, made the way UIShell.CreateItem makes the bar's items, with its own click.
@@ -174,11 +135,6 @@ function AddStatus(UIScreen Screen, float X, float Y, bool bBottomLeft)
 function OnJoinClicked(UIButton Button)
 {
 	class'CoopMenu'.static.OpenJoinDialog();
-}
-
-function OnChatClicked(UIButton Button)
-{
-	class'CoopChat'.static.Open();
 }
 
 defaultproperties

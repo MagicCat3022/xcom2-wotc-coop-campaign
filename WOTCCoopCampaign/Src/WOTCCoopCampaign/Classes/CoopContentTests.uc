@@ -10,6 +10,23 @@
 //---------------------------------------------------------------------------------------
 class CoopContentTests extends Object;
 
+// The drawn banner of one of the game's event notices, in UI units (measured on the gallery HEAD-5ddf600 images at 1920x1080):
+// a bar 420 wide and 88 high (the list item's own height), from the left edge on the Avenger and ending at the right edge in
+// a mission. The Flash clip's own width counts its text field, so its logged rect is not the banner (EventNotice x 1909 w 1568).
+const NOTICE_W = 420;
+const NOTICE_H = 88;
+// The Armory's description panel under its list: its frame reaches UI y 735 (gallery HEAD-5ddf600 chat-notice-long-A).
+const DESC_Y = 590;
+const DESC_H = 145;
+
+// The Avenger's comm link while a voice line plays: the speaker's portrait and name under the resource bar, anchored to
+// the top right (UINarrativeCommLink.RefreshAnchorListener; measured on a layout shot at 1920x1080: UI x 1776 to 1912, y 102
+// to 264). The Flash clip's own rect counts its text field, so its logged rect (x 1892, w 933) is not the portrait.
+const COMM_RIGHT = 144;
+const COMM_Y = 102;
+const COMM_W = 136;
+const COMM_H = 162;
+
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
 {
@@ -35,6 +52,7 @@ static function bool Run(string Cmd)
 	if (class'CoopSharedSteps'.static.Run(Cmd)) return true;
 	if (class'CoopPanelWatch'.static.Run(Cmd)) return true;
 	if (class'CoopGallerySteps'.static.Run(Cmd)) return true;
+	if (class'CoopPresenceSteps'.static.Run(Cmd)) return true;
 	if (Left(Cmd, 11) ~= "useability ")
 	{
 		// "@useability SRC ABILITY TGT [contest:N]": SRC uses ABILITY on TGT, as the X2UseAbility cheat does
@@ -1545,25 +1563,39 @@ static function LogDrawn()
 		}
 	}
 	LogDrawnControls();
+	LogDrawnPlayers();
 	LogDrawnSelection();
 	LogDrawnRoom();
 	LogDrawnTacticalHUD();
 	LogDrawnCounter();
 	LogDrawnNotices();
+	class'CoopPresenceView'.static.LogDrawn();
 	LogBoxes();
 }
 
 // The second counter of the mission HUD, the turn counter (CoopTurnCounter): "label / line / dial". The counter's own
-// script copy of its texts; what the Flash clip shows is the shot's to prove.
+// script copy of its texts; what the Flash clip shows is the shot's to prove. And the turn banner, the game's turn overlay
+// bar (CoopTurnBannerPanel): "shot: drawn CoopTurnBannerText on UITurnOverlay: YOUR TURN".
 static function LogDrawnCounter()
 {
 	local UISpecialMissionHUD_TurnCounter Counter;
+	local XComPresentationLayer Pres;
+	local CoopTurnBannerPanel Banner;
+
+	Pres = XComPresentationLayer(class'CoopAvengerFeed'.static.LocalPres());
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopTurnBannerPanel', Banner)
+	{
+		if (Banner.BannerShown != "" && Pres != none && Pres.m_kTurnOverlay != none)
+		{
+			LogText('CoopTurnBannerText', Pres.m_kTurnOverlay, Banner.BannerShown);
+		}
+	}
 
 	Counter = class'CoopTurnCounter'.static.Widget();
 	if (Counter != none && Drawn(Counter))
 	{
 		LogText('CoopTurnCounter', Counter.Screen, class'CoopTurnCounter'.static.Describe(Counter.m_sLabel, Counter.m_sSubLabel,
-			int(Counter.m_sCounter)));
+			Counter.m_sCounter));
 	}
 }
 
@@ -1585,7 +1617,7 @@ static function LogDrawnNotices()
 	{
 		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none && Drawn(Notices.Notices[i].ListItem))
 		{
-			LogText('EventNotice', Notices, Notices.Notices[i].DisplayString);
+			LogText('EventNotice', Notices, Notices.Notices[i].DisplayString @ Notices.Notices[i].Label);
 		}
 	}
 }
@@ -1639,16 +1671,19 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 // bar drawn (CoopLoadingProgress: "25%"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
 // (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
-// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), whether the squad view's text fits its box
-// (CoopSquadBoxFit: "fits", CoopHUDScreen.SquadFitText) and where the toast's box is (CoopToastBox: "UI y 108 to 158,
-// x -320 to 320 of the centre", CoopHUDScreen.ToastBoxText).
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), each owner strip of Squad Select
+// (CoopSlotOwner: "shot: drawn CoopSlotOwner1 on UISquadSelect: < ANN >")
+// and where the toast's box is on the main menu (CoopToastBox: "UI y 190 to 240,
+// x -320 to 320 of the centre", CoopToastPanel.BoxText; the Avenger and missions show toasts as notices).
 static function LogDrawnControls()
 {
 	local UIX2PanelHeader Header;
 	local UIProgressBar Meter;
 	local UIInputDialogue Input;
 	local UIListItemString Item;
+	local CoopListRow Row;
 	local CoopFollowBar Bar;
+	local CoopSlotOwner Strip;
 	local CoopHUDScreen HUD;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
@@ -1656,6 +1691,13 @@ static function LogDrawnControls()
 		if (Left(string(Header.MCName), 4) == "Coop" && Drawn(Header))
 		{
 			LogText(Header.MCName, Header.Screen, Header.title $ (Header.label != "" ? " / " $ Header.label : ""));
+		}
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopListRow', Row)
+	{
+		if (Left(string(Row.MCName), 4) == "Coop" && Drawn(Row))
+		{
+			LogText(Row.MCName, Row.Screen, PlainText(Row.Describe()));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIProgressBar', Meter)
@@ -1687,16 +1729,49 @@ static function LogDrawnControls()
 			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
 		}
 	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopSlotOwner', Strip)
+	{
+		if (Drawn(Strip.NameText))
+		{
+			LogText(Strip.MCName, Strip.Screen, PlainText(Strip.Describe()));
+		}
+	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
 	{
-		if (Drawn(HUD.SquadText))
+		if (Drawn(HUD.Toast.Text))
 		{
-			LogText('CoopSquadBoxFit', HUD, HUD.SquadFitText());
+			LogText('CoopToastBox', HUD, HUD.Toast.BoxText());
 		}
-		if (Drawn(HUD.ToastText))
+	}
+}
+
+// The rows of the open co-op panel (the model's text; the picture proves the drawing): a player's "tag name / state or
+// activity" (CoopPlayerRow), an action's "what it does / its button" (CoopPanelAction), and the selected row's action
+// (CoopPanelSelected: "shot: drawn CoopPanelSelected on CoopHUDScreen: ask").
+static function LogDrawnPlayers()
+{
+	local CoopPlayersPanel Panel;
+	local int i;
+
+	Panel = class'CoopPlayersPanel'.static.Find(class'WorldInfo'.static.GetWorldInfo());
+	if (Panel == none || !Panel.bOpen || !Drawn(Panel.List))
+	{
+		return;
+	}
+	for (i = 0; i < Panel.Model.Length; i++)
+	{
+		if (Panel.Model[i].Action == '')
 		{
-			LogText('CoopToastBox', HUD, HUD.ToastBoxText());
+			LogText('CoopPlayerRow', Panel.Screen, PlainText(Panel.Model[i].Desc) $ " / " $ PlainText(Panel.Model[i].Value));
 		}
+		else
+		{
+			LogText('CoopPanelAction', Panel.Screen, PlainText(Panel.Model[i].Desc));
+		}
+	}
+	if (Panel.Selected >= 0 && Panel.Selected < Panel.Model.Length)
+	{
+		LogText('CoopPanelSelected', Panel.Screen, string(Panel.Model[Panel.Selected].Action));
 	}
 }
 
@@ -1900,7 +1975,8 @@ static function LogBoxes()
 	`log("shot: boxes layer=" $ Layer @ "stage=" $ Pres.Get2DMovie().UI_RES_X $ "x" $ Pres.Get2DMovie().UI_RES_Y,, 'CoopContent');
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIPanel', Panel)
 	{
-		if (UIScreen(Panel) == none && Left(string(Panel.MCName), 4) ~= "Coop" && Drawn(Panel))
+		// a row of a co-op list is logged with its list (LogBox), not by itself
+		if (UIScreen(Panel) == none && UIMechaListItem(Panel) == none && Left(string(Panel.MCName), 4) ~= "Coop" && Drawn(Panel))
 		{
 			LogBox(Panel);
 		}
@@ -1914,6 +1990,23 @@ static function LogBoxes()
 		LogMissionBoxes(XComPresentationLayer(Pres));
 	}
 	LogCommonBoxes(Pres);
+	LogChatBoxes();
+}
+
+// The chat window's lines as one text box: the window's Flash text field is not readable, so the box is the one the
+// backing was sized for (CoopChat.TextRect), logged while the backing is drawn. The backing itself is a Coop panel
+// and logs as a box in LogBoxes' own loop.
+static function LogChatBoxes()
+{
+	local CoopChatBacking Backing;
+	local int X0, Y0, W, H;
+	local string Html;
+
+	Backing = class'CoopChat'.static.FindBacking();
+	if (Backing != none && Backing.Shade != none && Drawn(Backing.Shade) && class'CoopChat'.static.TextRect(X0, Y0, W, H, Html))
+	{
+		LogRect("coop", "CoopChatText", "text", X0, Y0, W, H, "", Html);
+	}
 }
 
 // The box line of one drawn co-op control; a list also logs its rows.
@@ -2008,6 +2101,10 @@ static function LogBox(UIPanel Panel)
 		{
 			Html = Item.Desc != none ? Item.Desc.htmlText : "";
 			Value = Item.Value != none ? Item.Value.htmlText : "";
+			if (CoopListRow(Item) != none)
+			{
+				Value = CoopListRow(Item).ShownValue;
+			}
 		}
 		LogRect("coop", string(Panel.MCName) $ "#" $ i, "row", X0, Y0, int(List.GetItem(i).Width), int(List.GetItem(i).Height), Value, Html);
 	}
@@ -2098,11 +2195,11 @@ static function LogAvengerBoxes(XComHQPresentationLayer Pres)
 	{
 		if (Drawn(Armory))
 		{
-			LogPart("ArmoryList", Armory.List, 190, 245, 400, 300);
+			LogPart("ArmoryList", Armory.List, 190, 245, 400, 340);
 			LogPart("SoldierHeader", Armory.Header, 1200, 140, 555, 355);
 			if (ClipRect(Armory.Movie, string(Armory.MCPath) $ ".descriptionText", X0, Y0, W, H))
 			{
-				LogRect("game", "DescriptionBox", "box", 200, 600, 380, 90, "", "");
+				LogRect("game", "DescriptionBox", "box", 190, DESC_Y, 400, DESC_H, "", "");
 			}
 		}
 	}
@@ -2168,7 +2265,14 @@ static function LogCommonBoxes(XComPresentationLayerBase Pres)
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UINarrativeCommLink', Link)
 	{
-		LogPart("CommLink", Link);
+		if (XComHQPresentationLayer(Pres) != none)
+		{
+			LogPart("CommLink", Link, Pres.Get2DMovie().UI_RES_X - COMM_RIGHT, COMM_Y, COMM_W, COMM_H);
+		}
+		else
+		{
+			LogPart("CommLink", Link);
+		}
 	}
 	Notices = Pres.m_kEventNotices;
 	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))
@@ -2179,7 +2283,7 @@ static function LogCommonBoxes(XComPresentationLayerBase Pres)
 	{
 		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none)
 		{
-			LogPart("EventNotice", Notices.Notices[i].ListItem);
+			LogPart("EventNotice", Notices.Notices[i].ListItem, (XComPresentationLayer(Pres) != none) ? Pres.Get2DMovie().UI_RES_X - NOTICE_W : 0, -1, NOTICE_W, NOTICE_H);
 		}
 	}
 }

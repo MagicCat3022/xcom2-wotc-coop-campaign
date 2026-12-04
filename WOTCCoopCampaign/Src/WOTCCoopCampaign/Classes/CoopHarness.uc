@@ -416,6 +416,10 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) == INDEX_NONE;
 	}
+	else if (WaitKind == 'Counter')
+	{
+		bMet = InStr(Locs(class'CoopTurnCounter'.static.Shown()), Locs(WaitText)) != INDEX_NONE;
+	}
 	else if (WaitKind == 'Activity')
 	{
 		bMet = InStr(Locs(class'CoopActivity'.static.TextOf(WaitArg)), Locs(WaitText)) != INDEX_NONE;
@@ -429,7 +433,7 @@ function PollWait()
 	}
 	else if (WaitKind == 'Toast')
 	{
-		bMet = InStr(Locs(class'CoopHUDScreen'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
+		bMet = InStr(Locs(class'CoopToastPanel'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
 	else if (WaitKind == 'Dialog')
 	{
@@ -440,9 +444,21 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopTurnBannerPanel'.static.Shown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
+	else if (WaitKind == 'AskBaton')
+	{
+		bMet = class'CoopPlayersPanel'.static.Click(self, 'ask');
+	}
+	else if (WaitKind == 'BannerGone')
+	{
+		bMet = class'CoopTurnBannerPanel'.static.Shown(self) == "";
+	}
 	else if (WaitKind == 'ChatSend')
 	{
 		bMet = class'CoopChat'.static.HarnessSend(WaitText);
+		if (!bMet && WaitLeft <= 1.0f)
+		{
+			`log("chatsend: no input row opened in time; window hidden by a screen=" $ BoolStr(class'CoopChat'.default.bHidden),, 'CoopHarness');
+		}
 	}
 	else if (WaitKind == 'Shot')
 	{
@@ -462,6 +478,30 @@ function PollWait()
 		WaitKind = '';
 		default.NextStep = NextStep;
 		ScheduleNext();
+	}
+}
+
+// @flashprobe: one log line for each name in Names, a clip of the second counter's Flash movie clip.
+function ProbeCounter(string Names)
+{
+	local UISpecialMissionHUD_TurnCounter Counter;
+	local array<string> Parts;
+	local string Path;
+	local int i;
+
+	Counter = class'CoopTurnCounter'.static.Widget();
+	if (Counter == none)
+	{
+		`log("flash probe: no counter",, 'CoopHarness');
+		return;
+	}
+	ParseStringIntoArray(Names, Parts, " ", true);
+	for (i = 0; i < Parts.Length; i++)
+	{
+		Path = string(Counter.MCPath) $ (Parts[i] == "." ? "" : "." $ Parts[i]);
+		`log("flash probe" @ Parts[i] $ ": w=" $ Counter.Movie.GetVariableNumber(Path $ "._width") @ "h=" $ Counter.Movie.GetVariableNumber(Path $ "._height")
+			@ "x=" $ Counter.Movie.GetVariableNumber(Path $ "._x") @ "y=" $ Counter.Movie.GetVariableNumber(Path $ "._y")
+			@ "visible=" $ Counter.Movie.GetVariableBool(Path $ "._visible"),, 'CoopHarness');
 	}
 }
 
@@ -846,6 +886,18 @@ function RunHarnessCommand(string Cmd)
 		WaitText = Mid(Cmd, 13);
 		StartWait('LineGone', 0);
 	}
+	else if (Left(Cmd, 11) ~= "flashprobe ")
+	{
+		// "@flashprobe NAME NAME ...": the Flash clips of those names inside the mission HUD's second counter, as
+		// "flash probe NAME: w=.. h=.. x=.. y=.. visible=..": how the clips of a widget are found
+		ProbeCounter(Mid(Cmd, 11));
+	}
+	else if (Left(Cmd, 12) ~= "waitcounter ")
+	{
+		// the turn counter's texts (CoopTurnCounter.Shown: "label / line / dial") contain this text (any case)
+		WaitText = Mid(Cmd, 12);
+		StartWait('Counter', 0);
+	}
 	else if (Left(Cmd, 13) ~= "waitactivity ")
 	{
 		// "@waitactivity SLOT TEXT": what that player does on the Avenger (CoopActivity.TextOf) contains this text
@@ -861,9 +913,18 @@ function RunHarnessCommand(string Cmd)
 		WaitText = Mid(Cmd, 12);
 		StartWait('Loading', 0);
 	}
+	else if (Left(Cmd, 10) ~= "loadclock ")
+	{
+		// "@loadclock SECONDS": the loading screen has been up this long (the test clock, CoopMissionLoading.bTestClock,
+		// stands at the screen's start plus SECONDS, which is when Stop waiting shows after 120). "@loadclock off"
+		// gives the real clock back.
+		class'CoopMissionLoading'.default.bTestClock = !(Mid(Cmd, 10) ~= "off");
+		class'CoopMissionLoading'.default.TestClock = class'CoopMissionLoading'.default.StartedAt + int(Mid(Cmd, 10));
+		`log("loadclock: the loading screen's clock reads" @ class'CoopMissionLoading'.static.ElapsedSeconds() @ "s",, 'CoopHarness');
+	}
 	else if (Left(Cmd, 10) ~= "waittoast ")
 	{
-		// the toast on screen (CoopHUDScreen) contains this text (any case)
+		// the toast on screen (CoopToastPanel) contains this text (any case)
 		WaitText = Mid(Cmd, 10);
 		StartWait('Toast', 0);
 	}
@@ -875,8 +936,8 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 11) ~= "waitbanner ")
 	{
-		// the turn banner ("ANN'S TURN (player 1)": with its player's slot) or the presence line under it
-		// (CoopTurnBannerPanel.Shown) shows this text (any case)
+		// the turn banner ("ANN'S TURN (player 1)": with its player's slot) or, while another player's turn lasts, the
+		// turn counter's text (CoopTurnBannerPanel.Shown) shows this text (any case)
 		WaitText = Mid(Cmd, 11);
 		StartWait('Banner', 0);
 	}
@@ -1197,10 +1258,19 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "ask")
 	{
-		if (class'CoopBatonPanel'.static.Find(self) != none)
-		{
-			class'CoopBatonPanel'.static.Find(self).OnAskClicked(class'CoopBatonPanel'.static.Find(self).AskButton);
-		}
+		class'CoopPlayersPanel'.static.Click(self, 'ask');
+	}
+	else if (Cmd ~= "askbaton")
+	{
+		// "@askbaton": the ask row's click, once the row exists (@ask clicks once and ends when it is not there yet)
+		StartWait('AskBaton', 0);
+		WaitLeft = float(SHORT_WAIT_SECONDS);
+	}
+	else if (Cmd ~= "waitbannergone")
+	{
+		// the turn banner of this copy's own turn is gone (CoopTurnBannerPanel.BANNER_SECONDS after it came)
+		StartWait('BannerGone', 0);
+		WaitLeft = float(SHORT_WAIT_SECONDS);
 	}
 	else if (Left(Cmd, 9) ~= "lookroom ")
 	{
@@ -1397,16 +1467,15 @@ function LogRooms()
 
 function LogPanel()
 {
-	local CoopBatonPanel Panel;
+	local CoopPlayersPanel Panel;
 
-	Panel = class'CoopBatonPanel'.static.Find(self);
+	Panel = class'CoopPlayersPanel'.static.Find(self);
 	if (Panel == none)
 	{
 		`log("panel none",, 'CoopHarness');
 		return;
 	}
-	`log("panel visible=" $ BoolStr(Panel.bIsVisible) @ "label=\"" $ Panel.Label.Text $ "\"" @ "button=" $ BoolStr(Panel.AskButton.bIsVisible)
-		$ (Panel.AskButton.IsDisabled ? ",disabled" : "") @ "\"" $ Panel.AskButton.Text $ "\"",, 'CoopHarness');
+	`log(Panel.HarnessLine(),, 'CoopHarness');
 }
 
 // "@geoticks": how often the co-op HUD's GeoTick ran on this map, and whether the world is paused now.

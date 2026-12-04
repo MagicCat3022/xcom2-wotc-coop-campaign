@@ -94,9 +94,9 @@ var config array<int> KeptFrom, KeptTo;     // an action's frames are history le
 var config bool bReleasedKept;      // host: the guest that returned the token fired a kept action
 var config int LeaseFrom;           // host: the history length when the token went to a guest
 
-// The status line's wording, all of it in Localization\WOTCCoopCampaign.int ([CoopSharedTurn]): %NAME is a player's name.
-var localized string m_strYouAct, m_strActs, m_strWaitFor, m_strStart, m_strSync, m_strShown, m_strFree;
-var localized string m_strEndHint, m_strGoesNext, m_strGoesAfter, m_strReady, m_strYou;
+// The words under the turn counter's "SHARED TURN", all of it in Localization\WOTCCoopCampaign.int ([CoopSharedTurn]): %NAME
+// is a player's name. They are short: the counter's sub-label holds about 22 characters.
+var localized string m_strToFinish, m_strYouAct, m_strActs, m_strActsNext, m_strActsLater, m_strSyncing, m_strShowing;
 
 static function Init()
 {
@@ -1368,69 +1368,34 @@ static function SendShown(int ShowEpochValue)
 	`log("shown frames up to" @ (Frames() - 1) @ "(query" @ ShowEpochValue $ ")",, 'CoopShared');
 }
 
-// The status line in a shared turn ("" outside one).
-static function string StatusText()
+// The words under "SHARED TURN" on the turn counter of player Me in a running shared turn (CoopTurnCounter): who acts and
+// whether this player's kept action goes next or later; while nobody holds the token, whether the turn's first frames or
+// the last action go to the players ("syncing") or the players watch the last action ("watching"); else "to finish",
+// for the dial's players still to finish. The words are the m_str strings of this class.
+static function string CounterLine(int Me)
 {
-	if (!class'CoopTactical'.static.SharedTurns() || !default.bTurnActive)
-	{
-		return "";
-	}
-	return TokenLine(class'CoopRole'.static.LocalSlot());
-}
+	local string HolderName;
+	local int Place;
 
-// The status line of player Me in a running shared turn: who acts, or, while nobody holds the token, whether the turn's
-// first frames or the last action go to the players, or the players watch the last action. A player with an action in
-// line hears when it goes. It starts with no label: the banner already says "SHARED TURN". The words are the m_str
-// strings of this class.
-static function string TokenLine(int Me)
-{
-	local string Ready, Line;
-	local int Slot, Place;
-	local bool bWaiting;
-
-	foreach default.ReadySlots(Slot)
-	{
-		Ready $= (Ready == "" ? "" : ", ") $ (Slot == Me ? default.m_strYou : class'CoopRoster'.static.ShortName(Slot));
-	}
-	Place = default.Queue.Find(Me);
-	bWaiting = default.Holder != Me && (Place != INDEX_NONE || default.bPending);
 	if (default.Holder == Me)
 	{
-		Line = default.m_strYouAct;
+		return default.m_strYouAct;
 	}
-	else if (default.Holder != NOBODY)
+	if (default.Holder == NOBODY)
 	{
-		Line = Repl(bWaiting ? default.m_strWaitFor : default.m_strActs, "%NAME", class'CoopRoster'.static.ShortName(default.Holder));
+		if (default.Phase == PHASE_START || default.Phase == PHASE_SYNC)
+		{
+			return default.m_strSyncing;
+		}
+		return default.Phase == PHASE_SHOWN ? default.m_strShowing : default.m_strToFinish;
 	}
-	else if (default.Phase == PHASE_START)
+	HolderName = class'CoopRoster'.static.ShortName(default.Holder);
+	Place = default.Queue.Find(Me);
+	if (Place == INDEX_NONE && !default.bPending)
 	{
-		Line = default.m_strStart;
+		return Repl(default.m_strActs, "%NAME", HolderName);
 	}
-	else if (default.Phase == PHASE_SYNC)
-	{
-		Line = default.m_strSync;
-	}
-	else if (default.Phase == PHASE_SHOWN)
-	{
-		Line = default.m_strShown;
-	}
-	else
-	{
-		Line = default.m_strFree;
-	}
-	if (default.ReadySlots.Find(Me) == INDEX_NONE && (default.Holder == Me || (default.Holder == NOBODY && default.Phase == PHASE_FREE)))
-	{
-		Line @= default.m_strEndHint;
-	}
-	if (bWaiting)
-	{
-		Line @= (Place > 0) ? default.m_strGoesAfter : default.m_strGoesNext;
-	}
-	if (Ready != "")
-	{
-		Line @= Repl(default.m_strReady, "%NAME", Ready);
-	}
-	return Line;
+	return Repl(Place > 0 ? default.m_strActsLater : default.m_strActsNext, "%NAME", HolderName);
 }
 
 // One line with the token's state on this machine, for the test logs (@sharedstate).

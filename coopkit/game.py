@@ -39,6 +39,9 @@ PLAYER_MENU_ARGS = ["-review"]
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
 LAB_SIZE = (960, 540)
 NORMAL_SIZE = tuple(int(n) for n in os.environ.get("COOP_NORMAL_SIZE", "1280x720").split("x"))
+# the pause before a step that names the default "1|": COOP_STEP_PAUSE (seconds) replaces it, so a shorter pause is a
+# lab setting, not an edit of every scenario; a step with any other delay keeps it
+STEP_PAUSE = float(os.environ.get("COOP_STEP_PAUSE", "1"))
 MUTEX_NAME = "UnrealEngine3_8"
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
@@ -270,8 +273,6 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     active = "".join(f"ActiveMods={m}\n" for m in [MOD, *extra_mods])
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
-    # the Players button's saved choice (CoopHUDSettings): each run starts with the player panel shown
-    (copy.game / "Config" / "XComCoopHUD.ini").unlink(missing_ok=True)
     # the hosts and slots a guest remembers (CoopGuestMemory): each run starts with none, so a guest's first hello asks
     # for no slot unless a step remembers one (@remember), whichever runs used the copy before
     (copy.game / "Config" / "XComCoopGuest.ini").unlink(missing_ok=True)
@@ -324,11 +325,13 @@ def remove_extra_mods(copy: Copy) -> None:
 
 def write_steps(copy: Copy, steps: list[str], cutscenes: bool) -> None:
     """steps: "delay|command" lines; a command starting with '@' is a harness command, any other a console command.
-    cutscenes: the copy plays the game's cutscenes; otherwise its harness skips them (CoopCutsceneSkip)."""
+    A delay of 1 becomes STEP_PAUSE. cutscenes: the copy plays the game's cutscenes; otherwise its harness skips them
+    (CoopCutsceneSkip)."""
     lines = [f"[{MOD}.CoopHarness]", f'InstanceTag="{copy.tag}"', f"bSkipCutscenes={str(not cutscenes).lower()}"]
     for step in steps:
         delay, cmd = step.split("|", 1)
-        float(delay)
+        if float(delay) == 1:
+            delay = f"{STEP_PAUSE:g}"
         if '"' in cmd:
             raise ValueError(f"a harness step cannot hold a double quote: {step}")
         lines.append(f'.Steps=(Delay={delay},Cmd="{cmd}")')

@@ -321,8 +321,8 @@ def test_takeover_toasts_behind_a_reconnecting_toast_are_reported():
     # showing, at 52.08, came before the press. break: read the toasts from before the press too, or accept the
     # take-over toast as any toast after the press
     assert takeover_toast_problems("A", excerpt("takeover-red-A.log"), "Bob") == [
-        "A: the first toast after Take over now: 'Bob is reconnecting...' after 1.72 s; expected \"You play Bob's"
-        " soldiers until they are back\" within 1 s",
+        "A: the first toast after Take over now: 'Bob is reconnecting...' after 1.72 s; expected"
+        " 'Bob is away: you play for them' within 1 s",
         "A: 'Bob is reconnecting...' shown 1.72 s after Take over now"]
 
 
@@ -330,8 +330,8 @@ def test_takeover_toast_that_comes_late_is_reported():
     # run 20261130-094058-test_dropwait_takeover: the toast that the host plays the guest's soldiers showed 3.39 s after
     # Take over now, behind the toast that the guest was back. break: accept the take-over toast at any delay
     assert takeover_toast_problems("A", excerpt("droploading-red-A.log"), "Meowster's Kitten :3") == [
-        "A: the first toast after Take over now: \"You play Meowster's Kitten :3's soldiers until they are back\" after"
-        " 3.39 s; expected \"You play Meowster's Kitten :3's soldiers until they are back\" within 1 s"]
+        "A: the first toast after Take over now: \"Meowster's Kitten :3 is away: you play for them\" after"
+        " 3.39 s; expected \"Meowster's Kitten :3 is away: you play for them\" within 1 s"]
 
 
 def test_takeover_toast_shown_at_once_passes():
@@ -585,7 +585,7 @@ def test_failed_holder_step_is_reported():
 
 # shot_problems (test_follow): follow-shots-A.log and follow-shots-B.log hold the "shot:" lines of the six shots both
 # copies took in run 20261202-221247, whose images show the same screens, rows, soldier and room parts. B shows the
-# follow bar with the host's long name cut, and none of the co-op bar's buttons.
+# follow bar with the host's long name cut, and none of the co-op tag's or panel's parts.
 def test_follower_shots_that_match_the_holder_have_no_problems():
     # the research list, the Armory screens and the build list sit in the 3D movie. break: look for the screen in the
     # 2D movie only
@@ -636,14 +636,14 @@ def test_follower_bar_that_sticks_out_of_its_box_is_reported():
         "B: its shot on UIArmory_MainMenu does not draw 'drawn CoopFollowBarFit on CoopHUDScreen: fits'"]
 
 
-def test_follower_shot_with_the_co_op_bar_is_reported():
-    # B's co-op bar draws its text and the buttons Ask for control, Follow, Players and Chat over the research list,
-    # as the Control box drew Ask for control and Chat in runs 20261130-153153 and 20261130-171505 (the bar hides
-    # while its player follows). break: leave out the check of the bar's parts
+def test_follower_shot_with_the_co_op_panel_is_reported():
+    # B's co-op tag and open panel draw their text over the research list (the tag, the header, a player row and the
+    # Follow action row; the tag and panel hide while their player follows). break: leave out the check of the
+    # panel's parts
     taken = "[0068.44] CoopContent: shot taken\r\n"
-    bar = ("UIAvengerHUD: Control: Meowster's Kitten Extraordinaire", "UIAvengerHUD: Ask for control",
-           "UIAvengerHUD: Follow Ann", "UIAvengerHUD: Players (2)", "UIAvengerHUD: Chat")
-    names = ("CoopBatonLabel", "CoopBatonAsk", "CoopFollowButton", "CoopPlayersButton", "CoopChatButton")
+    bar = ("CoopHUDScreen: Co-op (2) - Control: Meowster's Kitten Extraordinaire", "CoopHUDScreen: CO-OP PLAYERS",
+           "CoopHUDScreen: HOST  Ann / Looking around", "CoopHUDScreen: Ann's screen / Follow Ann")
+    names = ("CoopTag", "CoopHUDHeader", "CoopPlayerRow", "CoopPanelAction")
     lines = [f"[0068.44] CoopContent: shot: drawn {name} on {text}\r\n" for name, text in zip(names, bar)]
     follower = excerpt("follow-shots-B.log").replace(taken, taken + "".join(lines))
     assert shot_problems(excerpt("follow-shots-A.log"), follower, "A", "B") == [

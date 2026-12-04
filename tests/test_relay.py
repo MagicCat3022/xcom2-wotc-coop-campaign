@@ -96,13 +96,14 @@ def test_relay_bystanderdrops(play):
     }, match={"A": [r"player 3 (has left|is away): the host takes over initiative"]}, also=also)
 
 
-# the Armory's Owner button on soldier 4 (outside the squad of three), three clicks from nobody: host, player 2, player 3
-OWNER_CLICKS = ["1|@armory 4", "2|@clickui CoopOwnerButton", "1|@clickui CoopOwnerButton",
-                "1|@clickui CoopOwnerButton", "1|@closescreen UIArmory_MainMenu", "1|@hud"]
-# Squad Select's Player button on Slot 1, the leftmost soldier: squad index 1 of four (UISquadSelect.SlotListOrder 1, 0,
-# 2, 3). Three clicks from the host: player 2, player 3, the host again.
-SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@clickui CoopAssignOwner", "1|@clickui CoopAssignOwner",
-                     "1|@clickui CoopAssignOwner", "1|@closescreen UISquadSelect", "1|@hud"]
+# the Armory's owner row on soldier 4 (outside the squad of three), selected, three presses of Right from nobody: host,
+# player 2, player 3
+OWNER_CLICKS = ["1|@armory 4", "2|@listselect last", "1|@input RIGHT", "1|@input RIGHT", "1|@input RIGHT",
+                "1|@closescreen UIArmory_MainMenu", "1|@hud"]
+# Squad Select's owner strip under the leftmost soldier: squad index 1 of four (UISquadSelect.SlotListOrder 1, 0, 2, 3).
+# Three clicks on its right arrow from the host: player 2, player 3, the host again.
+SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@squadowner 1 next", "1|@squadowner 1 next",
+                     "1|@squadowner 1 next", "1|@closescreen UISquadSelect", "1|@hud"]
 JOINED = re.compile(r"partner joined: player slot (\d) \(wanted (\d)\)")
 REOPENED = ("host: mission built, server reopened", "host: back on the Avenger: server reopened")
 # a ping's sound on one machine (CoopPingMark.Show)
@@ -114,14 +115,22 @@ CHAT_LINE = "Bob in the mission"
 
 def test_threeplayers(play):
     # A campaign hosted the way players host one: Host co-op, two guests join (player 2 first), and nobody sets the
-    # number of players. The host gives soldier 4 to player 3 on the Armory's Owner button and Squad Select's Slot 1,
-    # its leftmost soldier, to player 3 on the Player button. One mission: the host's group, player 2's, then player
+    # number of players. The host gives soldier 4 to player 3 on the Armory's owner row and Squad Select's leftmost
+    # soldier to player 3 on the owner strip under it. One mission: the host's group, player 2's, then player
     # 3's, who ends the mission in its turn; everyone goes back to the Avenger. The host closes its server for the
     # mission build and the return, and each guest asks for its own slot when it comes back. B tries to reconnect every
     # 45 s and C every 3 s, so C says hello first after a reopen. Player 2 pings one of its soldiers in its turn: the
     # host forwards the ping to both guests, and each guest plays the ping's sound once (the sender ignores its own
     # ping coming back). Player 2 then says a line: every machine logs it once, the sender too (it ignores its own
     # line coming back).
+    # C had slot 1 in an older campaign of this host and still remembers it (@remember writes XComCoopGuest.ini as
+    # that campaign left it); it joins after B, who holds slot 1 (was test_staleslot_secondguest). B answers the roll
+    # call that C's claim starts, so C is another player: it gets slot 2 and counts. The checks of that join:
+    # 1. the host logs the hello for slot 1 that a connected guest holds, then C's join as slot 2 (wanted 1), and
+    #    the campaign has three players (never four);
+    # 2. C's log shows "slot wanted=1", and every slot the host gives C is 2: its first join, the mission build and
+    #    the return (C claims slot 2 at the mission build and the return, and keeps it);
+    # 3. C's soldier is flagged with owner 2.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
               "1|@hud"] + OWNER_CLICKS
@@ -132,19 +141,24 @@ def test_threeplayers(play):
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@reconnectinterval 45", "1|@waittactical",
               "1|@waitmyturn", "1|@pingat owner:1", "1|@say Bob in the mission", "2|@endturn", "1|@passturns",
               "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-        "C": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waittactical", "1|@waitmyturn",
-              "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600", "1|@ownerof 4", "1|@histinfo"],
+        "C": guest(1) + ["1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600", "1|@ownerof 4",
+                         "1|@histinfo"],
     }, start_after={"C": ("B", "the host gave us player slot 1")}, timeout=2400))
     a = result.logs["A"]
+    given = re.findall(r"the host gave us player slot (\d)", result.logs["C"])
     # the first hello after each reopen of the host's server: C's in at least one, so a hello claimed slot 2 while
     # slot 1 was free
     first = [m.group(1) for at in REOPENED if (pos := a.find(at)) >= 0 and (m := JOINED.search(a, pos))]
     result.check({
+        "A": ["partner said hello for slot 1, which a connected guest holds",
+              "partner joined: player slot 2 (wanted 1)", "players 3 (player 2 joined)"],
         "B": ["guest: reconnected, given player 1"],
-        "C": ["guest: reconnected, given player 2", "mission ended on this machine's turn: frames sent to the host"],
-    }, match={"A": [r"soldier \d+ -> player 2", r"squad slot 1 -> player 2 coop id=\d+ players=3 ",
+        "C": ["guest: reconnected, given player 2", "mission ended on this machine's turn: frames sent to the host",
+              "slot wanted=1"],
+    }, forbid={"A": ["players 4"]},
+       match={"A": [r"soldier \d+ -> player 2", r"squad slot 1 -> player 2 coop id=\d+ players=3 ",
                     r"host: guests back \[\d,\d\] of \[1,2\] : sending the mission"],
-              "C": [r"ownerof 4 id=\d+ owner=2"]},
+              "C": [r"ownerof 4 id=\d+ owner=2", r"flag unit=\d+ owner=2 "]},
        also=[f"{key}: {line!r} {count} times, not 2 (the mission build and the return)"
              for key, line in (("B", "guest: reconnected, given player 1"), ("C", "guest: reconnected, given player 2"))
              if (count := result.logs[key].count(line)) != 2]
@@ -154,36 +168,9 @@ def test_threeplayers(play):
        + [f"{key}: the line {CHAT_LINE!r} {count} times in its log, not once" for key in ("A", "B", "C")
           if (count := len(re.findall(rf"chat Player 2: {CHAT_LINE}", result.logs[key]))) != 1]
        + ([] if "2" in first else [f"A: the first hellos after the reopens came from slots {first}: C never said "
-                                   "hello first, so the run did not test a claim of slot 2 with slot 1 free"]))
-
-
-def test_staleslot_secondguest(play):
-    # Three players; nobody sets the number of players. C had slot 1 in an older campaign of this host and still
-    # remembers it (@remember writes XComCoopGuest.ini as that campaign left it). B joins first and gets slot 1; C joins
-    # second and claims slot 1. B answers the roll call the claim starts, so C is another player: it gets slot 2 and
-    # counts, and the campaign has three players. One mission with a soldier for each player: the host's group, player
-    # 1's, then player 2's, who ends the mission in its turn; everyone goes back to the Avenger. C claims slot 2 at the
-    # mission build and the return, and keeps it.
-    result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
-              "1|@hud"] + MISSION
-             + ["2|@endturn", "1|@passturns", "1|@waitpostmission", "1|@waitguests 2", "1|@sendfp", "1|@histinfo"],
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
-              "1|@passturns", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-        "C": guest(1) + ["1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-    }, start_after={"C": ("B", "the host gave us player slot 1")}, timeout=2400))
-    c = result.logs["C"]
-    given = re.findall(r"the host gave us player slot (\d)", c)
-    back = c.count("guest: reconnected, given player 2")
-    result.check({
-        "A": ["partner said hello for slot 1, which a connected guest holds",
-              "partner joined: player slot 2 (wanted 1)", "players 3 (player 2 joined)"],
-        "C": ["slot wanted=1", "mission ended on this machine's turn: frames sent to the host"],
-    }, forbid={"A": ["players 4"]}, match={"C": [r"flag unit=\d+ owner=2 "]},
-       also=([] if len(given) >= 3 and set(given) == {"2"} else
-             [f"C: slots from the host {given}, not only 2 (the first join, the mission build and the return)"])
-       + ([] if back == 2 else [f"C: \"guest: reconnected, given player 2\" {back} times, not 2 (the mission build and "
-                                "the return)"]))
+                                   "hello first, so the run did not test a claim of slot 2 with slot 1 free"])
+       + ([] if len(given) >= 3 and set(given) == {"2"} else
+          [f"C: slots from the host {given}, not only 2 (the first join, the mission build and the return)"]))
 
 
 def test_relay_rejoin(play):
@@ -198,7 +185,7 @@ def test_relay_rejoin(play):
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": guest(1) + ["1|@waitmyturn", "1|@waitline is loading the mission", "1|@endturn", "1|@waitmyturn",
+        "B": guest(1) + ["1|@waitmyturn", "1|@waitline is loading,", "1|@endturn", "1|@waitmyturn",
                          "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitbanner 'S TURN (player 1)", "0.01|@quit"],
     }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",

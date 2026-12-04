@@ -16,6 +16,8 @@ var config bool bGateSelection;
 var bool bEndingShared;       // EndSharedTurn: the End Turn below is the host's end of a shared XCOM turn
 
 var int HarnessMouseUnit;     // test harness (@clicksoldier): the unit taken as the one under the mouse; 0 = none
+var vector HarnessCursor;     // test harness (@hovermove): where HoldCursor keeps the 3D cursor
+var float HarnessCursorLeft;  // the seconds it still holds it
 
 const LOAD_MOVIE = "CIN_XP_UI_LogoSpin.bk2";
 
@@ -343,6 +345,24 @@ function bool SharedMove(XGUnit kUnit, array<TTile> Path, bool bUserCreated)
 	return true;
 }
 
+// Test harness (@hovermove, @hoverunit): the 3D cursor stays at Spot for Seconds. The mouse's pick moves it every frame
+// (XComTacticalInput.Mouse_CheckForPathing); this puts it back before any other actor ticks. Seconds 0 releases it.
+function HoldCursor(vector Spot, float Seconds)
+{
+	HarnessCursor = Spot;
+	HarnessCursorLeft = Seconds;
+}
+
+event PlayerTick(float DeltaTime)
+{
+	super.PlayerTick(DeltaTime);
+	if (HarnessCursorLeft > 0 && GetCursor() != none)
+	{
+		HarnessCursorLeft -= DeltaTime;
+		GetCursor().CursorSetLocation(HarnessCursor, true, false);
+	}
+}
+
 // The unit is the one the mouse points at (the HUD's pick, which a click on a soldier selects).
 simulated function bool UnderMouse(XComGameState_Unit Unit)
 {
@@ -364,7 +384,7 @@ static function NotYourSoldier(int Mover)
 
 	Text = class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier on their turn";
 	if (class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE
-		&& class'CoopHUDScreen'.static.ToastShown(class'WorldInfo'.static.GetWorldInfo()) != Text)
+		&& InStr(class'CoopToastPanel'.static.ToastShown(class'WorldInfo'.static.GetWorldInfo()), Text) == INDEX_NONE)
 	{
 		class'CoopRoster'.static.Toast(Text);
 	}

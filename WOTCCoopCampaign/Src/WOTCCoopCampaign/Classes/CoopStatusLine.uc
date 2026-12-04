@@ -1,11 +1,11 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopStatusLine.uc
-//  PURPOSE: What this machine waits for, as one or more lines of text (CoopHUDScreen's status box at the top of the
-//           screen): a player who is away (CoopDropWait), the host who left, a history on its way, the guests the host
-//           waits for on the Avenger, a guest's wait for the host's mission summary (CoopDebrief), a turn being handed
-//           over, a save before the next map, the host ending a mission a guest's turn ended. Each wait that can last
-//           more than a few seconds has a line. In a shared turn, who acts and who is ready
-//           (CoopSharedTurn.StatusText). "" = nothing to show.
+//  PURPOSE: What this machine waits for, as one or more lines of text (CoopWaitPanel's box: under the turn counter in a
+//           mission, under the co-op widget on the Avenger): a player who is away (CoopDropWait), the host who left, a
+//           history on its way, the guests the host waits for on the Avenger, a guest's wait for the host's mission
+//           summary (CoopDebrief), a turn being handed over, a save before the next map, the host ending a mission a
+//           guest's turn ended. Each wait that can last more than a few seconds has a line. A shared turn's own state
+//           (who acts, who is ready) is not a wait: it stays on the turn counter (CoopTurnCounter). "" = nothing to show.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopStatusLine extends Object config(CoopCampaign);
@@ -84,7 +84,6 @@ static function string Text()
 	Add(S, AvengerWaitLine());
 	Add(S, class'CoopDebrief'.static.StatusLine());
 	Add(S, TacticalLine());
-	Add(S, class'CoopSharedTurn'.static.StatusText());
 	if (default.bTransferSave)
 	{
 		Add(S, "Saving the game. The next map loads after the save.");
@@ -181,7 +180,7 @@ static function string TacticalLine()
 	return "Handing the turn to" @ Name $ "...";
 }
 
-// CoopHUDScreen, when its status box changes: one log line per new text (countdowns do not count).
+// CoopWaitPanel.Refresh, when its box changes: one log line per new text (countdowns do not count).
 static function LogChange(string S)
 {
 	local string Shape;

@@ -1,5 +1,5 @@
 // The host's resync toast names the guests its game sends the campaign to (CoopResync.Start): with Ann and Bob
-// connected it reads "Your game sends Ann and Bob the campaign again".
+// connected it reads "Resending the campaign to Ann and Bob".
 // Break: Start names only one guest, or joins the names without "and".
 class CoopTest_ResyncToastNamesGuests extends CoopScriptTest;
 
@@ -25,5 +25,5 @@ function Run()
 	class'CoopResync'.default.Attempts = 0;
 
 	class'CoopResync'.static.Start();
-	ExpectStr("the host's toast", Toasts(), "Your game sends Ann and Bob the campaign again");
+	ExpectStr("the host's toast", Toasts(), "Resending the campaign to Ann and Bob");
 }

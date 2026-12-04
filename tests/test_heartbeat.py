@@ -49,7 +49,7 @@ def test_heartbeat_guest_frozen(play):
     # host left", leaves the mission map and rejoins the mission. The host says that it is back and hands it its turn
     # in the round.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waittoast dropped", "1|@shot",
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitline dropped,", "1|@shot",
                                      "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
                                      "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitloading the host left", "1|@waitmyturn", "2|@endturn",
@@ -72,7 +72,7 @@ def test_heartbeat_guest_frozen_rollcall(play):
     # once and rejoins (CoopHeartbeat.CheckOwnBlock). The host ignores an answer that comes on the closed connection
     # (CoopRole.OnHere); the roll call ends with player 1 gone, and its soldiers wait for it until it is back.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waittoast dropped",
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitline dropped,",
                                      "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
                                      "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitloading the host left", "1|@waitmyturn", "2|@endturn",
@@ -126,12 +126,13 @@ def test_heartbeat_stale_merge(play):
     # engine closes it: run 20261202-103907-test_heartbeat_stale_merge-0gbf4i_w, 19 s). The woken guest leaves the
     # connection and keeps its batch (CoopHeartbeat.CheckOwnBlock, HostLive); the batch is cleared when the connection
     # closes. The host never receives the merge. The host closes the campaign's opening alerts first: an open edit
-    # screen holds the baton back (test_avenger_autosave).
+    # screen holds the baton back (test_avenger_autosave). It signals after its last alert close, and the guest waits
+    # for the signal before it asks.
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
-                                   "2|@screens", "1|@waitprompt", "1|@batonanswer yes", "1|@waitloaded 2",
-                                   "1|@sendfp", "1|@histinfo"],
-        "B": BATON_RULES + GUEST + ["50|@time", "1|@ask", "1|@waitbaton", "1|@holdbatch 10", "1|GiveEngineer",
+        "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
+                                   "1|@closescreen UIAlert", "1|@signal", "2|@screens", "1|@waitprompt",
+                                   "1|@batonanswer yes", "1|@waitloaded 2", "1|@sendfp", "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["1|@waitsignal 120", "1|@ask", "1|@waitbaton", "1|@holdbatch 10", "1|GiveEngineer",
                                     "1|@waitloading the host left", "1|@waitfp 600", "1|@histinfo"],
     }, freezes=[("B", "B", "test: holding the batch of", 31)], timeout=1200))
     result.check({
@@ -165,7 +166,7 @@ def test_heartbeat_handoff_frozen(play):
     # its ack wait ends, so it sends no kismet state and no switch on the closed connection (a stale one is ignored:
     # test_heartbeat_stale_tactical_commands). It rejoins and plays its turn again.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast dropped",
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitline dropped,",
                                      "1|@waittoast is back", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitloading the host left", "1|@waitmyturn",
                       "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
@@ -221,7 +222,7 @@ def test_heartbeat_reconnect_deadline(play):
     # (CoopLink.Tick): 25 s of silence, then 20 s, and the toast says that the host did not come back.
     result = play(Scenario({
         "A": HOST + ["1|@waitguests 1", "1|@netinfo", "1|@histinfo"],
-        "B": GUEST + ["1|@reconnectseconds 20", "1|@waitloading the host left", "1|@waittoast did not come back"],
+        "B": GUEST + ["1|@reconnectseconds 20", "1|@waitloading the host left", "1|@waittoast Host not back in"],
     }, freezes=[("A", "A", "net server=", 90)], apart=("B",), timeout=900))
     result.check({
         "B": ["guest: gave up reconnecting to"],

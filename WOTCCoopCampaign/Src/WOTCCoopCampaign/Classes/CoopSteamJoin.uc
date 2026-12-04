@@ -216,7 +216,7 @@ static function ShowInvite()
 	`log("host: invite overlay opened=" $ class'CoopHarness'.static.BoolStr(bShown),, 'CoopSteam');
 	if (!bShown)
 	{
-		class'CoopRoster'.static.Toast("Steam's invite window did not open. Turn on the Steam overlay, or invite your friend from your Steam friends list.");
+		class'CoopRoster'.static.Toast("Steam invite failed: turn on the Steam overlay and try again");
 	}
 }
 

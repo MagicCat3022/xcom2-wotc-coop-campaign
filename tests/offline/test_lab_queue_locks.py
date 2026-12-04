@@ -11,7 +11,7 @@ import pytest
 
 from coopkit import lab
 
-REPO = Path(__file__).resolve().parent.parent
+REPO = Path(__file__).resolve().parents[2]
 # another test process: it leases copies, says so, and keeps them until it is killed
 CHILD = """import sys, time
 from coopkit import lab

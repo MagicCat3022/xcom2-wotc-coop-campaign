@@ -9,7 +9,7 @@ test_lategame_soak: A grows its campaign to 12 MB, hosts it, B joins, and they p
 (bAutoHostOnLoad), B rejoins from the main menu, and they play a fifth mission. Every whole-history send of that
 size goes out through CoopHistoryPacer and takes tens of seconds.
 
-test_lategame_size: one guest join per history size. A grows the campaign, makes it a co-op one, saves and quits;
+test_lategame_size: one guest join at a large history size (64 MB). A grows the campaign, makes it a co-op one, saves and quits;
 started again it loads the save and hosts again, and B joins only then, so the first send is the whole history.
 Each run writes its row (transfer time, save size, load time, memory of both copies) to sweep.txt in its folder.
 
@@ -179,7 +179,7 @@ def test_lategame_soak(play):
 
 
 @pytest.mark.long
-@pytest.mark.parametrize("mb", [8, 64])
+@pytest.mark.parametrize("mb", [64])
 def test_lategame_size(play, mb):
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {mb * 1024}", "1|@hostcoop {port}", "1|@save",

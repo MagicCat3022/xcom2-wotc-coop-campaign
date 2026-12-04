@@ -32,15 +32,14 @@ Windows x64.
   soldier's overview are open to everyone. A guest's soldier screen of another player's
   soldier closes, also after its next or previous soldier button. With 3 or 4 players a
   guest asks the guest that has control, which gets the same prompt; a second request
-  while that prompt is open gets "<holder> is answering <asker>'s request. Ask again in a
-  moment."
+  while that prompt is open gets "<holder> is answering <asker>'s request. Ask
+  again."
 - **Why control moved:** a scan that stops because control leaves gives both players a
   toast with the cause, for example "Your scan stopped: Bob has control for Sgt. Hicks's
   loadout" (`CoopGeoWatch.ScanStopped`). When the host's take waits for a guest's edit
   screen, the guest's toast says so, and the host's wait dialog says what the guest does.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
-  (`CoopGeoWatch`) and see the squad the host is picking, with the mission name
-  (`CoopSquadView`).
+  (`CoopGeoWatch`) and see the squad the host is picking (`CoopSquadView`).
 - **Loadouts in the squad** (`CoopSquadLend`): the guests' squad panel has a button for
   each of their own soldiers in the squad, which opens that soldier's loadout. The host's
   Squad Select lends control for it at once and waits under a dialog that names the change,
@@ -82,9 +81,9 @@ Windows x64.
 
 **What players see**
 
-- **Player panel** (`CoopHUDScreen`, `CoopRoster`): every player's Steam name in their
+- **Player panel** (`CoopPlayersPanel`, `CoopToastPanel`, `CoopRoster`; both sit on `CoopHUDScreen`): every player's Steam name in their
   colour, slot, connection state (connected, loading, reconnecting, left) and what they are
-  doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects. On the Avenger
+  doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects (the game's notices on the Avenger, bottom left, and in a mission, bottom right; a box at the top on the main menu). On the Avenger
   the panel is a drawer docked under the co-op bar (`CoopBatonPanel`: control text, Ask, Follow,
   Players, Chat), at least as wide as the drawer; the bar and the drawer hide while the player
   follows another one (`CoopFollowBar`), and the Host address button stands under the drawer.
@@ -94,9 +93,20 @@ Windows x64.
   runs and they are active (a room screen over the grid deactivates them, and they never time a banner
   out then); until then the lines wait, at most three show at once. A session's end drops them
   (`CoopAvengerFeed.Reset`).
-- **Armory owner button** (`UIScreenListener_CoopOwnerButton`): under the menu list. It takes the
-  mouse only: `UIArmory.OnUnrealCommand` handles Enter, Space and the pad's A (`OnAccept`) before
-  any control the mod adds to the screen.
+- **Armory owner row** (`CoopOwnerRow`, added by `UIScreenListener_CoopOwnerButton`): the last row of
+  the menu list, a `UIMechaListItem` spinner, OWNER "< ANN >". Left and Right (arrows, D-pad, left stick)
+  and a click on an arrow change the owner; Enter, Space and the pad's A cannot reach the row, because
+  `UIArmory.OnUnrealCommand` handles them (`OnAccept`) before the list does. `PopulateData` clears the
+  list on every focus and soldier change, so the row is added again at each focus; `CoopOwnerHook` wraps
+  the list's click and selection delegates once for the row's description. The row grows the list by
+  its own height, so nine rows show without a scrollbar.
+- **Squad Select owner strips** (`CoopSlotOwner`, made by `UIScreenListener_CoopSquadAssign`): under each
+  soldier's card, a child of the slot's `UISquadSelect_ListItem` (its `SlotIndex` is the squad index, so
+  the order of the screen does not matter), the owner's name in capitals and in the player's colour.
+  The host's is "< ANN >": a click on an arrow, Page Up and Page Down, or the pad's right stick
+  (`CoopHeadquartersInput`; the slot list keeps the arrow keys) give the slot to the previous or next
+  player (`CoopHostActions.AssignSquadSlot`). robojumper's Squad Select hides the game's list: no strip
+  shows there.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
@@ -109,12 +119,12 @@ Windows x64.
   "undefined": pass the text when the header is made, and send later changes through `SetHeaderText`.
 - **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopPing`, `CoopPingMark`,
   `CoopWatchHUD`, `CoopTurnCounter`): a turn banner that goes after a few seconds, the turn on the
-  mission HUD's second counter (the label, who watches, and the shared turn's players still to
-  finish or the XCom turn number; hidden in the aliens' turn; set only once the counter's Flash side
-  runs), the active player's cursor marker and selected soldier, a short
+  mission HUD's second counter (the label, who watches (empty while a wait box runs: it says who is loading), and, in a shared turn only, who acts and the
+  players still to finish in the dial; hidden while the aliens' turn bar is up; set only once the counter's Flash side
+  runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`), the active player's cursor marker and selected soldier, a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
-  watches another player's turn keeps the turn counter, the Chat button and the objectives; the soldier
+  watches another player's turn keeps the turn counter and the objectives; the soldier
   panel, its weapon and its perks stay hidden until the player's own turn. A guest that joins a
   running mission gets the banner of the turn in progress and its HUD without the intro fades.
 - **Chat** (`CoopChat`, `CoopChatWindow`, `CoopChatKeys`): the game's multiplayer chat window
@@ -135,6 +145,23 @@ Windows x64.
   window in the once-a-second warm-up). Our window adds no raw input handler to the input's
   list. The lab steps `@chatsend` and `@chatclose` write into the row's field and send the key
   to the input's raw handler, as the engine does.
+  The window shows over the Avenger's rooms, the Geoscape and a mission's HUD only
+  (`CoopChat.ShowsOver`, read from the screen stack by `UIScreenListener_CoopChat` on every
+  screen event and a 0.1 s timer); over any other screen it hides with its row closed first,
+  and a line from another player that comes meanwhile also shows as the game's own banner notice
+  (`CoopChat.PostNotices`: three at once on the Avenger, two in a mission): the sender is its
+  title, the text under it, cut after 30 characters with "..." (the chat log keeps the whole
+  line). `CoopChatBacking` is the game's framed see-through panel (`CoopPanelStyle.Frame`)
+  behind the lines and the row, a screen of its own in the window's movie (the window's Flash
+  clip draws bare text), sized to its content (`CoopChat.BackingRect`: 420 units wide with the
+  row open, no empty band), for 8 s after the newest line: the clip shows its whole history and fades it then, and a
+  new line brings the old ones back. With the row open it also draws the input field's frame and a
+  muted prompt in it until something is typed. The clip is fitted to it (`CoopChat.StyleClip`):
+  its own background hidden, its text field `tfInput` narrowed and recoloured, its toggle icons
+  moved to the panel's top, and the field focused with Flash's `Selection.setFocus` so the
+  caret blinks (the log line "chat input focus now:" names the path `Selection.getFocus`
+  reports). `CoopChat.KeyOpen` is the key H's entry point on the Avenger. The Flash clip's
+  coordinates are the 1920x1080 stage: the lines end at y 494, the field is at y 496 and 24 high.
 - **Owner tags on unit flags** (`CoopUnitFlag`, `CoopFlagTag`, `UIScreenListener_CoopUnitFlag`):
   a "HOST" or "P2" tag next to each XCom unit's flag. No class replaces `UIUnitFlag`: a screen
   listener checks the flag manager's flags once a second, so a new flag or a new owner shows
@@ -210,7 +237,8 @@ Windows x64.
   the return holds nothing of the mission's start); a soldier missing from that count shows a
   dash. Until the host's post-mission screens end, the summary, and the status line once the
   guest closes it, say that the guest waits for the host.
-- **Status line** (`CoopStatusLine`): every wait shows what it waits for: guests loading
+- **Status line** (`CoopStatusLine`, in `CoopWaitPanel`'s box at the right edge: under the turn counter in a mission,
+  under the co-op widget elsewhere): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
   the host's mission summary.
 - **Mission start and end:** the connection closes while a map loads and reopens when
@@ -250,15 +278,15 @@ writes it for every mission of a co-op campaign, also for one launched with no g
 guest may join that mission while it runs. Every guest reads the mode from the history it loads the
 mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
 do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
-XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine (the counter's
-number is the players the turn waits for, `CoopSharedTurn.Waited`: those who have not pressed End Turn and
-have a soldier that can act, and a guest the host waits for; the host sends the count with `CoopTokenState`), and the status line under the banner names
-who acts and who is ready, with no label of its own. While nobody holds the token it says when the
-last action goes to the players or they watch it (`CoopSharedTurn.TokenLine`); only after that may
-anyone act, and a player who has not pressed End Turn then reads "End Turn when you are done." A
-player with an action in line reads "Waiting for Ann to finish. Your action goes next." (the status
-line is the only cue: no toast repeats it). The words live in one place, the `[CoopSharedTurn]`
-section of `Localization\WOTCCoopCampaign.int`; `TokenLine` only picks and joins them.
+XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine. The counter is the
+one place of the shared turn's state: its dial is the players the turn waits for (`CoopSharedTurn.Waited`:
+those who have not pressed End Turn and have a soldier that can act, and a guest the host waits for; the host
+sends the count with `CoopTokenState`; in a turn of one player the dial shows no number), and its sub-label
+names who acts ("Ann acts", "You act"). While nobody holds the token it says when the last action goes to the
+players ("syncing") or they watch it ("watching"); only after that may anyone act, and it reads "to finish".
+A player with an action in line reads "Ann acts, you're next" (or "you're later") (no toast repeats it, and
+no second box). The words live in one place, the `[CoopSharedTurn]` section of
+`Localization\WOTCCoopCampaign.int`; `CoopSharedTurn.CounterLine` picks them.
 
 **2. One XCom group, run by the host.** The host does not split the XCom group at the start. At each
 XCOM turn start it moves soldiers that joined in another XCom group into the main one
@@ -615,17 +643,34 @@ check shows both ids.
 ```powershell
 uv run pytest                       # the default suite, two scenarios at once (two pairs of copies)
 uv run pytest -n 0                  # the default suite, one scenario at a time
+uv run pytest --tier smoke           # the smoke tier: 11 runs, for a feature branch
+uv run pytest --tier integration     # the integration tier: the merged head after a batch of merges
+uv run pytest --tier release --rerun # the release tier: every lab test (guide, gallery, long, reference), once per release
 uv run pytest -k facility           # one scenario
 uv run pytest --rerun tests/test_mission.py  # run tests that already passed on this build with these steps too (COOP_RERUN=1 does the same)
 uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
 uv run pytest -m guide -n 0 tests/test_guide.py  # the screenshots of the player's guide (docs/guide), two copies on normal graphics
 uv run pytest -m guide -n 0 tests/test_clips.py  # the README's GIFs (docs/media/*.gif); needs ffmpeg on PATH
-uv run pytest -m gallery -n 0 "tests/test_gallery.py::test_gallery[avenger]"  # the UI gallery: one image per state of the co-op screens (also turns, shared)
-uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the contact sheet (--before <folder>, --boxes)
+uv run pytest -m gallery -n 2 tests/test_gallery.py::test_gallery  # the UI gallery: one image per state of the co-op screens, every group on both lab pairs (under 5 min); one group: "...::test_gallery[armory]" (modals, avenger, chat, armory, presence, debrief, shared)
+uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the contact sheet (--before <folder>, --boxes, --group <group>, --state <state>)
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
+- Three tiers (`coopkit/tiers.py`; `--tier` replaces `-m`):
+  - `smoke`: the tests that cover the mod's main paths: `test_join`, `test_joinrefused_dialog`, `test_baton_objects`, `test_edit_gate`,
+    `test_mission`, `test_squad_lend`, `test_shared_turn`, `test_debrief`, `test_dropwait_rejoin`, `test_saveload` and
+    `test_guest_control`. A feature branch runs the smoke tier, its own new or changed lab tests and the lab tests whose
+    scenario drives a class the branch changed.
+  - `integration`: the default suite without the long-content runs in `tiers.RELEASE_ONLY` (the late-game missions,
+    the endings, the saved-campaign joins, `test_soak4`, the guest-clock runs). The integrator runs it on the merged head
+    after a batch of merges.
+  - `release`: every lab test, including the guide, gallery, long and reference marks. A release run leaves out
+    `test_shared_turn` when `test_clips_shared_turn` is in the same session, since the clip runs the same checks.
+  `test_gallery_fixtures` (it makes the gallery's mission fixtures) runs in no tier and in no `-m gallery` run: add
+  `--gallery-fixtures`, or name it by node id, when a fixture needs a refresh (a new fixture format).
+- `COOP_STEP_PAUSE` (seconds, default 1) sets the pause before every step that a scenario spells `1|`; a step with any other
+  delay keeps it.
 - The default suite leaves out three marks: `long` (`test_soak40`, the late-game runs), `reference` (a single-player
   run of what a co-op test compares against, such as `test_interrupt[solo]`) and `guide` (`tests/test_guide.py`, the
   runs that take the player's guide's screenshots on the game's Medium graphics preset; each run writes its
@@ -635,8 +680,12 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   scenarios; a worker with no tests left takes the waiting tests of a busy one (`--dist worksteal`), so a long run
   holds up no queue of short ones.
 - `gallery` (`tests/test_gallery.py`) is a fourth left-out mark: the UI gallery walks two copies through the co-op
-  screens' states and writes one image and the boxes of its controls per state to `<workspace>\gallery\<branch>-<sha>`;
-  `test_gallery_fixtures` plays the two mission saves its mission runs start from. `tests/ui_layout.py` checks the
+  screens' states and writes one image and the boxes of its controls per state to `<workspace>\gallery\<branch>-<sha>`.
+  The states are split into seven groups (`modals`, `avenger`, `chat`, `armory`, `presence`, `debrief`, `shared`), each a
+  run of its own from the fastest fixture that reaches its screens, so a slice runs only the groups holding its states and
+  the groups of one sha merge into one folder. A group waits for the event it needs (`@waitscreen`, `@waitdrawn`, `@waittag`,
+  `@waitline`, `@waitsignal` between the copies) and not for a time; a fixed delay in it carries a comment saying why.
+  `test_gallery_fixtures` plays the two mission saves its mission groups start from. `tests/ui_layout.py` checks the
   boxes (overlap, text in its box, contrast); `tools/gallery_sheet.py` draws the contact sheet.
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
   the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
@@ -812,7 +861,7 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   default's critical section, and each frees it. The hook logs it as `engine exit double free`
   and lets the exit go on; `RunResult.notes()` counts it, and it fails no test. Any other stack
   still ends the game. `Scenario(heap_check=False)` runs the game's allocator as it
-  ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak2_heap` also checks
+  ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
 - `COOP_DIAG_DUMPS=<folder>` attaches ProcDump (`COOP_PROCDUMP`, default
   `<workspace>\..\tools\sysinternals\procdump\procdump64.exe`) to each copy. It writes a full dump

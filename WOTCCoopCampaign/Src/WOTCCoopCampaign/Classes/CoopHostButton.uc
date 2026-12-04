@@ -1,27 +1,38 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHostButton.uc
 //  PURPOSE: The Avenger HUD's host button (UIScreenListener_CoopMenu, not for a guest). "Host co-op" hosts for
-//           direct IP and opens the hosting dialog (CoopHostScreen). Once this game hosts, the button reads
-//           "Host address" and opens the dialog again. It checks the server each second, since a load or a
-//           mission's return opens the server without a click. It stands under the co-op bar (CoopBatonPanel), and
-//           under the player panel docked there while that shows (CoopHUDScreen.HostButtonY).
+//           direct IP and opens the hosting dialog (CoopHostScreen). It shows only while this game does not host: once it
+//           hosts, the co-op panel's "Host address" row opens the dialog again (CoopPlayersPanel). It checks the server
+//           each second, since a load or a mission's return opens the server without a click. It stands where the co-op
+//           tag stands, or under it (CoopBatonPanel.BottomY), and hides over every screen the tag hides over.
 //---------------------------------------------------------------------------------------
 class CoopHostButton extends UIButton;
 
+const GAP = 8;    // under the co-op widget (CoopBatonPanel.BottomY)
+
 simulated function CoopHostButton InitHostButton()
 {
-	InitButton('CoopHostButton', Label(), OnHostClicked);
+	InitButton('CoopHostButton', "Host co-op", OnHostClicked);
 	AnchorTopRight();
 	OnSizeRealized = PlaceButton;
-	SetY(class'CoopHUDScreen'.static.HostButtonY(self));
+	SetY(ButtonY(self));
 	SetTimer(1.0, true, nameof(Refresh));
 	return self;
 }
 
-// The button's right end lines up with the Control box's, left of the comm link's portrait.
+// The button's right end lines up with the tag's, left of the comm link's portrait.
 simulated function PlaceButton()
 {
 	SetX(-Width - class'CoopBatonPanel'.const.EdgeGap);
+}
+
+// The UI y of the button's top: the tag's while none shows, else under the widget.
+static function int ButtonY(Actor AnyActor)
+{
+	local int Bottom;
+
+	Bottom = class'CoopBatonPanel'.static.BottomY(AnyActor);
+	return Bottom < 0 ? class'CoopBatonPanel'.const.PanelY : Bottom + GAP;
 }
 
 // A server is open, starting, or reopening after a mission.
@@ -31,20 +42,12 @@ static function bool Hosting()
 		|| class'CoopLink'.default.bReopenAfterReturn;
 }
 
-static function string Label()
-{
-	return Hosting() ? "Host address" : "Host co-op";
-}
-
 simulated function Refresh()
 {
-	if (Text != Label())
+	SetVisible(!Hosting() && class'CoopHUDScreen'.static.PanelScreen(Movie.Pres.ScreenStack) != none);
+	if (Y != ButtonY(self))
 	{
-		SetText(Label());
-	}
-	if (Y != class'CoopHUDScreen'.static.HostButtonY(self))
-	{
-		SetY(class'CoopHUDScreen'.static.HostButtonY(self));
+		SetY(ButtonY(self));
 	}
 }
 

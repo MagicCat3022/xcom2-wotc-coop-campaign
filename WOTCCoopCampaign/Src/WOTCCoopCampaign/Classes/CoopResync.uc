@@ -257,7 +257,7 @@ static function Start()
 	Params.Length = 0;    // the command carries no parameters
 	`XCOMNETMANAGER.SendRemoteCommand("CoopResyncStart", Params);
 	`log("resync started: waiting for guests" @ class'CoopLink'.static.SlotList(default.ReadySlots) @ "to release the baton",, 'CoopCampaign');
-	// built with if/else: UCC mis-compiles nested string ternaries (CoopHUDScreen.Refresh)
+	// built with if/else: UCC mis-compiles nested string ternaries (CoopPlayersPanel.ShowRows)
 	for (i = 0; i < default.ReadySlots.Length; i++)
 	{
 		if (i > 0 && i == default.ReadySlots.Length - 1)
@@ -270,7 +270,7 @@ static function Start()
 		}
 		Names $= class'CoopRoster'.static.DisplayName(default.ReadySlots[i]);
 	}
-	class'CoopRoster'.static.Toast("Your game sends" @ Names @ "the campaign again");
+	class'CoopRoster'.static.Toast("Resending the campaign to" @ Names);
 }
 
 // CoopLink.Tick, host: the campaign goes out from here, not from inside the network callback of the last answer (a
@@ -408,8 +408,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		if (class'CoopRole'.static.IsGuest() && !class'CoopSession'.static.InTactical())
 		{
-			class'CoopRoster'.static.Toast(default.bAsked ? "Out of sync with the host: loading its campaign"
-				: "Resyncing with the host: loading its campaign");
+			class'CoopRoster'.static.Toast(default.bAsked ? "Out of sync: loading the host's campaign"
+				: "Resyncing: loading the host's campaign");
 			Release();
 		}
 	}

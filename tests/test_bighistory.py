@@ -26,9 +26,9 @@ def test_bighistory_join(play):
     result.check({
         "A": ["mods match: sending the campaign history", "history transfer done:"],
         "B": ["entering Avenger as mirror", "wait Line met", "shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"],
-    }, match={"B": [r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: DONE  Connecting to 127\.0\.0\.1:\d+",
-                    r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: >  Receiving the campaign \(\d+\.\d of \d+\.\d MB\)",
-                    r"shot: drawn CoopLoadingProgress on CoopLoadingScreen: \d+%"]})
+    }, match={"B": [r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: Connecting to 127\.0\.0\.1:\d+ \[x\]",
+                    r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: Receiving the campaign \(\d+\.\d of \d+\.\d MB\)\.\.\. \[ \]",
+                    r"shot: drawn CoopLoadingProgress on CoopLoadingScreen: (3[3-9]|[4-6]\d)%"]})
 
 
 def test_bighistory_restart(play):

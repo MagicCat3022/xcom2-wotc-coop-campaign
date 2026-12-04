@@ -4,7 +4,7 @@
 //           Two waits. The launch wait: from the host's map load (a mission build, a transfer to the next map, a
 //           loaded save) or a guest's accepted join, until that guest watches the mission; it lasts
 //           CoopLink.WaitForGuestsSeconds, a guest who leaves before it watched the mission keeps only the rest of it,
-//           and the host can end it at once (Start without them, CoopWaitPanel).
+//           and the host can end it at once (Start without <name>, CoopWaitPanel).
 //           The drop wait: a guest who watched this mission ("CoopWatching" arrived) and whose connection closes
 //           (CoopRole's roll call); it lasts CoopLink.ReconnectSeconds, and the host can end it at once (Take over now,
 //           CoopWaitPanel). While a guest is awaited its group's turn waits for it (CoopTacticalRuleset:
@@ -19,10 +19,10 @@
 //           wait ended gets the launch wait, as any guest joining the running mission. A guest that left from its
 //           pause menu (CoopLeaving) gets no wait: the host plays its soldiers at once.
 //           The host sends the waits to the guests ("CoopAwayState") and tells everyone what happened to a guest or its
-//           turn ("CoopDropNote"): every connection close while its soldiers wait for it ("<name> dropped"), and its
-//           return once it watches the mission after a drop wait or after the host played its soldiers ("<name> is
-//           back"). CoopStatusLine shows the waits; CoopRoster shows an awaited guest as reconnecting, with no toast of
-//           its own: the box and these notes tell where the guest is.
+//           turn ("CoopDropNote"): its return once it watches the mission after a drop wait or after the host played its
+//           soldiers ("<name> is back"), and how a wait ended. CoopStatusLine shows the waits ("Bob dropped, their
+//           soldiers are yours in 9:57."); CoopRoster shows an awaited guest as reconnecting, with no toast of its own:
+//           the box and these notes tell where the guest is.
 //           A plain Object; the state lives in class defaults (they survive map changes).
 //---------------------------------------------------------------------------------------
 class CoopDropWait extends Object config(CoopCampaign);
@@ -45,7 +45,6 @@ const NOTE_TIMEOUT = 4;          // the drop wait reached its time limit
 const NOTE_LAUNCH_TIMEOUT = 5;   // the launch wait reached its time limit
 const NOTE_STARTED = 6;          // the host pressed Start without them
 const NOTE_LEFT = 7;             // the guest left from its pause menu
-const NOTE_DROPPED = 8;          // the guest's connection closed while its soldiers wait for it
 const NOTE_BACK = 9;             // the guest watches the mission again after a drop wait or after the host played its soldiers
 
 var config bool bInited;
@@ -300,7 +299,6 @@ static function bool GuestLeft(int Slot)
 	{
 		return false;
 	}
-	Note(NOTE_DROPPED, Slot);
 	return true;
 }
 
@@ -642,11 +640,7 @@ static function ShowNote(int Kind, int Slot)
 	Name = class'CoopRoster'.static.DisplayName(Slot);
 	bMine = Slot == class'CoopRoster'.static.MySlot();
 	bHost = !class'CoopRoster'.static.GuestSide();
-	if (Kind == NOTE_DROPPED && !bMine)
-	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "dropped");
-	}
-	else if (Kind == NOTE_BACK && !bMine)
+	if (Kind == NOTE_BACK && !bMine)
 	{
 		class'CoopRoster'.static.PlayerNews(Slot, Name @ "is back");
 	}
@@ -656,15 +650,15 @@ static function ShowNote(int Kind, int Slot)
 	}
 	else if ((Kind == NOTE_TAKEN || Kind == NOTE_STARTED || Kind == NOTE_LEFT) && !bMine)
 	{
-		class'CoopRoster'.static.PlayerNews(Slot, (bHost ? "You play " : "The host plays ") $ Name $ "'s soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ (Kind == NOTE_LEFT ? "left:" : "is away:") @ (bHost ? "you play" : "the host plays") @ "for them");
 	}
 	else if (Kind == NOTE_TIMEOUT && !bMine)
 	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not come back in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not return:" @ (bHost ? "you play" : "the host plays") @ "for them");
 	}
 	else if (Kind == NOTE_LAUNCH_TIMEOUT && !bMine)
 	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not load the mission in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not load:" @ (bHost ? "you play" : "the host plays") @ "for them");
 	}
 }
 
@@ -784,22 +778,19 @@ static function string Lines()
 	return S;
 }
 
-// "Waiting for <name> to reconnect. You take over in 9:52." One sentence for the wait, one for its deadline.
+// "Bob dropped, their soldiers are yours in 9:52." or "Bob is loading, their soldiers are yours in 1:32.": what the
+// guest does and whose its soldiers are when the time is up, in one sentence.
 static function string Line(int Slot, int WaitPhase, int TimeLeft, bool bHost)
 {
-	local string Name, Deadline;
+	local string Name, Who;
 
 	Name = class'CoopRoster'.static.DisplayName(Slot);
-	Deadline = (bHost ? "You take over in" : "The host takes over in") @ MinSec(TimeLeft) $ ".";
-	if (WaitPhase == PHASE_LAUNCH)
-	{
-		return "Waiting for" @ Name @ "to load the mission." @ Deadline;
-	}
+	Who = bHost ? "yours" : "the host's";
 	if (WaitPhase == PHASE_RECONNECTING)
 	{
-		return "Waiting for" @ Name @ "to reconnect." @ Deadline;
+		return Name @ "dropped, their soldiers are" @ Who @ "in" @ MinSec(TimeLeft) $ ".";
 	}
-	return Name @ "is loading the mission." @ Deadline;
+	return Name @ "is loading, their soldiers are" @ Who @ "in" @ MinSec(TimeLeft) $ ".";
 }
 
 // Host, in a mission: Take over now is up while a drop wait runs.
@@ -812,6 +803,27 @@ static function bool ShowTakeOver()
 static function bool ShowStartWithout()
 {
 	return HostButtons(KIND_LAUNCH);
+}
+
+// The Start without button's text: it names the guest when one launch wait runs ("Start without Bob"), else "Start
+// without them".
+static function string StartWithoutText()
+{
+	local int Slot, Count, Only;
+
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (IsAwaited(Slot) && default.AwaitKind[Slot] == KIND_LAUNCH)
+		{
+			Count++;
+			Only = Slot;
+		}
+	}
+	if (Count == 1)
+	{
+		return "Start without" @ class'CoopChat'.static.Escape(class'CoopRoster'.static.ShortName(Only));
+	}
+	return "Start without them";
 }
 
 static function bool HostButtons(int Kind)

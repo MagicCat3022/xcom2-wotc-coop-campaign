@@ -1,7 +1,7 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopAvengerFeed.uc
 //  PURPOSE: The Avenger feed: what the player in control does, one line per action on the other machines
-//           ("Kim equipped Rk. Anna Ilyushina with a Magnetic Rifle"). Only the machine that holds control changes
+//           ("Kim equipped a Magnetic Rifle on Rk. Anna Ilyushina"). Only the machine that holds control changes
 //           the campaign. CoopSession.OnNewGameState gives it each frame that machine makes (never the merges it
 //           receives, nor the batch frame it submits for its own merge), and FrameMade sends a line for each action
 //           in it. The frame's change description (the base game's own, e.g. "Equip Item") and its objects against
@@ -17,7 +17,10 @@ class CoopAvengerFeed extends Object config(CoopCampaign);
 
 const LOADOUT_SECONDS = 3.0;
 const MAX_WAITING = 8;    // received lines kept for the notices; the oldest goes first
-const MAX_NOTICES = 3;    // notices on screen at once: each is 88 UI px high and stays 10 s, so more would climb off the screen
+const NOTICE_TITLE_CHARS = 28;   // the notice's bar holds about this many characters of its title
+const NOTICE_BODY_CHARS = 40;    // and the line under it about this many
+const NOTICE_COLON_CHARS = 40;   // a colon this far in ends the title of a line (SplitLine)
+const REFUSED = ": join refused"; // the end of the host's refusal toast (CoopRoster.RefusalText)
 
 struct PendingLoadout
 {
@@ -127,10 +130,11 @@ static function string ListPhrase(array<string> Parts)
 	return Text;
 }
 
-// "Kim equipped Rk. Anna Ilyushina with Plated Armor and a Medikit"
+// "Kim equipped Plated Armor and a Medikit on Rk. Anna Ilyushina": the items come first, as the notice cuts the end
+// (a soldier's name is the part that may go)
 static function string EquipLine(string ActorName, string UnitText, array<string> Items)
 {
-	return ActorName $ " equipped " $ UnitText $ " with " $ ListPhrase(Items);
+	return ActorName $ " equipped " $ ListPhrase(Items) $ " on " $ UnitText;
 }
 
 // One loadout change: ItemID (ItemText) went on the soldier, in place of ReplacedID (0: none). A change within
@@ -220,30 +224,119 @@ static function XComPresentationLayerBase LocalPres()
 
 // The game's notices can show a line now: the presentation layer runs, the notices' Flash side is up and active (a
 // room screen, the Armory or a mirrored follow screen over the room grid deactivates them: they show a new banner
-// then and never time it out), no loading overlay is up, and fewer than MAX_NOTICES show.
+// then and never time it out), no loading overlay is up, and the notices have room (CoopChat.NoticeRoom: fewer on the
+// Avenger's own screens, one over a game screen that owns the bottom left). With the room grid or the
+// Geoscape on top (a mouse guard over it does not count) the notices are switched on here: the game switches them on
+// at the grid's focus event, which a guard on the stack takes away.
 static function bool NoticesReady()
 {
 	local XComPresentationLayerBase Pres;
+	local UIScreen Top;
 
 	Pres = LocalPres();
-	return Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none && Pres.m_kEventNotices.bIsInited
-		&& Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
-		&& Pres.m_kEventNotices.Notices.Length < MAX_NOTICES;
+	if (Pres == none || !Pres.IsPresentationLayerReady() || Pres.m_kEventNotices == none || !Pres.m_kEventNotices.bIsInited)
+	{
+		return false;
+	}
+	Top = class'CoopHUDScreen'.static.PanelScreen(Pres.ScreenStack);
+	if (!Pres.m_kEventNotices.IsInState('Active') && (UIFacilityGrid(Top) != none || UIStrategyMap(Top) != none))
+	{
+		Pres.m_kEventNotices.Activate();
+	}
+	return Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
+		&& class'CoopChat'.static.NoticeRoom(Pres.m_kEventNotices.Notices.Length, false, class'CoopChat'.default.bHidden);
 }
 
-// CoopHUDScreen's timer: the lines that wait go to the game's notices, oldest first, while it can show them. The
-// staff icon marks a line of the other players' work.
-static function ShowWaiting()
+// Why a line waits, for the log: the top screen, the notices' state and how many show.
+static function string NoticesState()
 {
 	local XComPresentationLayerBase Pres;
+	local UIScreen Top;
+
+	Pres = LocalPres();
+	if (Pres == none || Pres.m_kEventNotices == none)
+	{
+		return "no notices";
+	}
+	Top = class'CoopHUDScreen'.static.PanelScreen(Pres.ScreenStack);
+	return "top=" $ (Top != none ? string(Top.Class.Name) : "none") @ "notices=" $ Pres.m_kEventNotices.GetStateName()
+		@ "shown=" $ Pres.m_kEventNotices.Notices.Length @ "loading=" $ class'CoopMissionLoading'.default.bActive;
+}
+
+// A feed line or a toast as the game's notice shows it, as the chat's notices do: the title is "Join refused" for the host's
+// refusal toast, else the words before the first ": " when it comes within NOTICE_COLON_CHARS ("Bob is away" / "You play
+// for them"; a line of the feed has no such colon), else the player the line names (or "XCOM"), else "Co-op"; the body is the
+// rest with a capital, each cut at a word boundary (CoopChat.CutText): "Ann" / "Is flying to Operation Blood Saga". A long
+// name cuts the title and leaves the body whole. Every text the mod posts fits the body but the parts a player or the game
+// names (soldier, mission, project); those are cut. The text is not escaped yet.
+static function SplitLine(string Line, out string Title, out string Body)
+{
+	local string Name, Best;
+	local int Slot, At, Colon;
+
+	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
+	{
+		Name = class'CoopRoster'.static.DisplayName(Slot);
+		if (Len(Name) > Len(Best) && Left(Line, Len(Name) + 1) ~= (Name $ " "))
+		{
+			Best = Name;
+		}
+	}
+	if (Best == "" && Left(Line, 5) ~= "XCOM ")
+	{
+		Best = "XCOM";
+	}
+	At = InStr(Line, REFUSED);
+	Colon = InStr(Line, ": ");
+	if (At != INDEX_NONE)
+	{
+		// the build numbers stay in the log and the toast of the menus: "Cleo's mods differ" or "Cleo's co-op mod differs"
+		Title = "Join refused";
+		Body = Left(Line, At);
+		if (Mid(Line, At + Len(REFUSED)) != "")
+		{
+			Body = Repl(Body, "mods differ", "co-op mod differs");
+		}
+	}
+	else if (Colon > 0 && Colon <= NOTICE_COLON_CHARS)
+	{
+		Title = Left(Line, Colon);
+		Body = Mid(Line, Colon + 2);
+	}
+	else if (Best != "")
+	{
+		Title = Best;
+		Body = Mid(Line, Len(Best) + 1);
+	}
+	else
+	{
+		Title = "Co-op";
+		Body = Line;
+	}
+	Body = Caps(Left(Body, 1)) $ Mid(Body, 1);
+	Title = class'CoopChat'.static.CutText(Title, NOTICE_TITLE_CHARS);
+	Body = class'CoopChat'.static.CutText(Body, NOTICE_BODY_CHARS);
+}
+
+// Shows Line as one of the game's notices (SplitLine); the staff icon marks a line of the other players' work.
+static function PostLine(XComPresentationLayerBase Pres, string Line)
+{
+	local string Title, Body;
+
+	SplitLine(Line, Title, Body);
+	Pres.NotifyBanner(class'CoopChat'.static.Escape(Title), class'UIUtilities_Image'.const.EventQueue_Staff, class'CoopChat'.static.Escape(Body));
+}
+
+// CoopHUDScreen's timer: the lines that wait go to the game's notices, oldest first, while it can show them.
+static function ShowWaiting()
+{
 	local string Line;
 
 	while (default.Waiting.Length > 0 && NoticesReady())
 	{
-		Pres = LocalPres();
 		Line = default.Waiting[0];
 		default.Waiting.Remove(0, 1);
-		Pres.NotifyBanner(Line, class'UIUtilities_Image'.const.EventQueue_Staff);
+		PostLine(LocalPres(), Line);
 		`log("feed shown:" @ Line,, 'CoopAvengerFeed');
 	}
 }
@@ -254,16 +347,16 @@ static function XComGameState_BaseObject Before(XComGameState Frame, int ObjectI
 	return `XCOMHISTORY.GetGameStateForObjectID(ObjectID, eReturnType_Reference, Frame.HistoryIndex - 1);
 }
 
-// "research on Alien Biotech", "the Proving Ground project Experimental Ammo"
+// "research on Alien Biotech", "Proving Ground project Experimental Ammo"
 static function string ProjectName(XComGameState_Tech Tech)
 {
 	if (Tech.GetMyTemplate().bProvingGround)
 	{
-		return "the Proving Ground project " $ Tech.GetDisplayName();
+		return "Proving Ground project " $ Tech.GetDisplayName();
 	}
 	if (Tech.GetMyTemplate().bShadowProject)
 	{
-		return "the Shadow Chamber project " $ Tech.GetDisplayName();
+		return "Shadow Chamber project " $ Tech.GetDisplayName();
 	}
 	return "research on " $ Tech.GetDisplayName();
 }
@@ -377,7 +470,7 @@ static function HeadquartersLines(XComGameState Frame, string Change)
 	if (Change == "Set Pending Point Of Travel" && HQ.SelectedDestination.ObjectID != 0 && HQ.SelectedDestination.ObjectID != HQ.ObjectID
 		&& PlaceName(HQ.SelectedDestination.ObjectID) != "")
 	{
-		Emit(Actor() @ "sent the Avenger to" @ PlaceName(HQ.SelectedDestination.ObjectID));
+		Emit(Actor() @ "is flying to" @ PlaceName(HQ.SelectedDestination.ObjectID));
 	}
 }
 
@@ -569,7 +662,7 @@ static function UpgradeLines(XComGameState Frame)
 			if (Old.Upgrades.Find('ObjectID', Ref.ObjectID) == INDEX_NONE)
 			{
 				Upgrade = XComGameState_FacilityUpgrade(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID));
-				Emit(Actor() @ "upgraded the" @ Facility.GetMyTemplate().DisplayName @ "with" @ Upgrade.GetMyTemplate().DisplayName);
+				Emit(Actor() @ "upgraded" @ Facility.GetMyTemplate().DisplayName @ "with" @ Upgrade.GetMyTemplate().DisplayName);
 			}
 		}
 	}
@@ -584,7 +677,7 @@ static function CovertActionLines(XComGameState Frame)
 		Old = XComGameState_CovertAction(Before(Frame, Action.ObjectID));
 		if (Action.bStarted && (Old == none || !Old.bStarted))
 		{
-			Emit(Actor() @ "started the covert action" @ Action.GetDisplayName());
+			Emit(Actor() @ "started covert action" @ Action.GetDisplayName());
 		}
 	}
 }
@@ -607,7 +700,7 @@ static function RegionLines(XComGameState Frame, string Change)
 		}
 		else if (Change == "Initiate Making Contact" && Region.bCanScanForContact && !Old.bCanScanForContact)
 		{
-			Emit(Actor() @ "started making contact with" @ Region.GetDisplayName());
+			Emit(Actor() @ "started contact with" @ Region.GetDisplayName());
 		}
 	}
 }
@@ -650,15 +743,15 @@ static function CardLines(array<StateObjectReference> Slots, array<StateObjectRe
 		}
 		if (OldCard == 0)
 		{
-			Emit(Actor() @ "put" @ CardName(Card) @ "in the Resistance orders");
+			Emit(Actor() @ "put" @ CardName(Card) @ "in the orders");
 		}
 		else if (Card == 0)
 		{
-			Emit(Actor() @ "took" @ CardName(OldCard) @ "out of the Resistance orders");
+			Emit(Actor() @ "took" @ CardName(OldCard) @ "out of the orders");
 		}
 		else
 		{
-			Emit(Actor() @ "replaced" @ CardName(OldCard) @ "with" @ CardName(Card) @ "in the Resistance orders");
+			Emit(Actor() @ "swapped" @ CardName(OldCard) @ "for" @ CardName(Card));
 		}
 	}
 }

@@ -1,69 +1,47 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    UIScreenListener_CoopSquadAssign.uc
-//  PURPOSE: Squad select (vanilla and robojumper's, both are UISquadSelect): the host assigns
-//           squad slots to players for this mission. Under the mission's REWARDS, and under its SITREP list when
-//           it has one: two buttons, "Slot N" picks the slot, "Player: HOST Ann" gives that slot to the next player of
-//           the campaign (CoopHostActions.AssignSquadSlot, one ordinary frame), and one line with every slot's
-//           player, "1 Ann", "2 Ann", "3 Bob"... between middle dots, the picked slot bold and underlined. Slot N is
-//           the N-th soldier from the left on the screen (ShownOrder). Guests see the assignment but cannot change
-//           it. Only once the campaign has a co-op object.
+//  PURPOSE: Squad select: who plays each soldier of the squad in this mission. Every soldier's slot shows its owner
+//           (CoopSlotOwner): the host's is a choice, "< ANN >", that a click or a key changes (CoopHostActions.
+//           AssignSquadSlot, one ordinary frame), and a guest's shows the name. The strip is a child of the slot's list
+//           item (UISquadSelect_ListItem), which holds its soldier's squad index (SlotIndex), so it stands with its
+//           soldier whatever place the game gives the slot. Only once the campaign has a co-op object.
+//           Squad Select of robojumper's squad select mod draws its own list (m_kSlotList is hidden): no strip shows
+//           there, and the Armory's owner row assigns the soldiers.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopSquadAssign extends UIScreenListener;
 
-const LEFT_X = 20;
-const BUTTONS_Y = 300;    // below the mission's REWARDS (UISquadSelectMissionInfo)
-const SITREP_TOP = 64;    // the SITREP header and its rule, shown under REWARDS when the mission has sitreps
-const SITREP_LINE = 30;   // each sitrep's line under the header
-const LINE_W = 470;
-
-var int SelectedSquadSlot;    // the picked slot's place on the screen: 0 for the leftmost soldier
+const REFRESH_SECONDS = 0.5;    // the list adds and moves its items on its own; a guest sees the host's changes in merges
 
 event OnInit(UIScreen Screen)
 {
-	local UIButton SlotButton, OwnerButton;
-	local UIText Line;
-	local int Y;
-
 	if (!class'CoopRole'.static.CoopActive() || UISquadSelect(Screen) == none)
 	{
 		return;
 	}
-	SelectedSquadSlot = 0;
-	Y = ControlsY(UISquadSelect(Screen).m_kMissionInfo.SitRepText);
-	SlotButton = Screen.Spawn(class'UIButton', Screen);
-	SlotButton.InitButton('CoopAssignSlot', SlotLabel(), OnSlotClicked);
-	SlotButton.AnchorTopLeft();
-	SlotButton.SetPosition(LEFT_X, Y);
-	OwnerButton = Screen.Spawn(class'UIButton', Screen);
-	OwnerButton.InitButton('CoopAssignOwner', OwnerLabel(Screen), OnOwnerClicked);
-	OwnerButton.AnchorTopLeft();
-	OwnerButton.SetPosition(LEFT_X + 120, Y);
-	if (!class'CoopRole'.static.IsHost())
-	{
-		OwnerButton.SetDisabled(true);
-	}
-	Line = Screen.Spawn(class'UIText', Screen);
-	Line.InitText('CoopAssignLine', "");
-	Line.AnchorTopLeft();
-	Line.SetPosition(LEFT_X, Y + 44);
-	Line.SetWidth(LINE_W);
-	Refresh(Screen);
-	// a guest sees the host's changes, which arrive in merges
-	Screen.SetTimer(1.0f, true, nameof(RefreshShown), self);
+	Screen.SetTimer(REFRESH_SECONDS, true, nameof(RefreshStrips), self);
+	RefreshStrips();
 }
 
-// The top of the buttons: under REWARDS, and under the mission's sitreps (UISquadSelect.UpdateSitRep: one line
-// each, joined by "\n"; none when the text is empty).
-static function int ControlsY(string SitRepText)
+event OnReceiveFocus(UIScreen Screen)
 {
-	if (SitRepText == "")
+	if (class'CoopRole'.static.CoopActive() && UISquadSelect(Screen) != none)
 	{
-		return BUTTONS_Y;
+		RefreshStrips();
 	}
-	return BUTTONS_Y + SITREP_TOP + SITREP_LINE * (1 + Len(SitRepText) - Len(Repl(SitRepText, "\n", "")));
 }
 
-function int SquadSize()
+function RefreshStrips()
+{
+	local UISquadSelect Screen;
+
+	Screen = UISquadSelect(`SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect'));
+	if (Screen != none)
+	{
+		ShowStrips(Screen);
+	}
+}
+
+static function int SquadSize()
 {
 	local XComGameState_CoopCampaign Coop;
 
@@ -71,55 +49,117 @@ function int SquadSize()
 	return Max(1, Max((Coop != none) ? Coop.SquadSlotOwner.Length : 0, `XCOMHQ.Squad.Length));
 }
 
-// The squad indices of Squad Select's soldiers left to right on the screen, then the squad's other indices below
-// Size. The game's Squad Select stands its soldiers in UISquadSelect.SlotListOrder (squad indices 4, 1, 0, 2, 3, 5;
-// 1, 0, 2, 3 for four: the first two in the middle), and each item of its list holds its soldier's squad index
-// (UISquadSelect_ListItem.SlotIndex). Without that list on screen (robojumper's draws its own): the squad's order.
-static function array<int> ShownOrder(UISquadSelect Screen, int Size)
+// Gives each slot the screen shows a strip with its owner and hides the strips of the others.
+static function ShowStrips(UISquadSelect Screen)
 {
 	local UISquadSelect_ListItem Item;
+	local CoopSlotOwner Strip;
+	local array<UISquadSelect_ListItem> Shown;
+	local int i;
+
+	Shown = ShownItems(Screen, SquadSize());
+	for (i = 0; Screen.m_kSlotList != none && i < Screen.m_kSlotList.ItemCount; i++)
+	{
+		Item = UISquadSelect_ListItem(Screen.m_kSlotList.GetItem(i));
+		if (Item == none || !Item.bIsInited)
+		{
+			continue;
+		}
+		Strip = FindStrip(Item);
+		if (Shown.Find(Item) == INDEX_NONE)
+		{
+			if (Strip != none)
+			{
+				Strip.Hide();
+			}
+			continue;
+		}
+		if (Strip != none && Strip.SquadIndex != Item.SlotIndex)
+		{
+			Strip.Remove();
+			Strip = none;
+		}
+		if (Strip == none)
+		{
+			Strip = Item.Spawn(class'CoopSlotOwner', Item).InitStrip(Item.SlotIndex);
+		}
+		Strip.Show();
+		Strip.Refresh();
+	}
+}
+
+// The strip of a list item, or none.
+static function CoopSlotOwner FindStrip(UISquadSelect_ListItem Item)
+{
+	local UIPanel Child;
+
+	foreach Item.ChildPanels(Child)
+	{
+		if (CoopSlotOwner(Child) != none)
+		{
+			return CoopSlotOwner(Child);
+		}
+	}
+	return none;
+}
+
+// The slot list's items that stand on the screen as a soldier's slot, left to right, each squad index once. Without
+// the game's list on screen (robojumper's draws its own): none.
+static function array<UISquadSelect_ListItem> ShownItems(UISquadSelect Screen, int Size)
+{
+	local UISquadSelect_ListItem Item;
+	local array<UISquadSelect_ListItem> Items;
+	local array<int> Seen;
+	local int i;
+
+	if (Screen == none || Screen.m_kSlotList == none || !Screen.m_kSlotList.bIsVisible)
+	{
+		return Items;
+	}
+	for (i = 0; i < Screen.m_kSlotList.ItemCount; i++)
+	{
+		Item = UISquadSelect_ListItem(Screen.m_kSlotList.GetItem(i));
+		if (Item != none && IsSlot(Item.SlotIndex, Item.bIsVisible, Item.bDisabled, Size, Seen))
+		{
+			Seen.AddItem(Item.SlotIndex);
+			Items.AddItem(Item);
+		}
+	}
+	return Items;
+}
+
+// True when a list item stands on the screen as a soldier's slot: not a hidden item, nor a disabled one
+// (UISquadSelect.UpdateData disables an extra slot the player has not unlocked and hides one that only keeps the list
+// aligned), and its squad index inside the squad and not yet shown (a spare item keeps the index 0).
+static function bool IsSlot(int SlotIndex, bool bVisible, bool bDisabled, int Size, array<int> Seen)
+{
+	return bVisible && !bDisabled && SlotIndex >= 0 && SlotIndex < Size && Seen.Find(SlotIndex) == INDEX_NONE;
+}
+
+// The squad indices of Squad Select's soldiers left to right on the screen, then the squad's other indices below
+// Size (the squad's order when the screen shows none). The game stands its soldiers in UISquadSelect.SlotListOrder
+// (squad indices 4, 1, 0, 2, 3, 5; 1, 0, 2, 3 for four: the first two in the middle).
+static function array<int> ShownOrder(UISquadSelect Screen, int Size)
+{
+	local array<UISquadSelect_ListItem> Items;
 	local array<int> Shown;
 	local int i;
 
-	if (Screen != none && Screen.m_kSlotList != none && Screen.m_kSlotList.bIsVisible)
+	Items = ShownItems(Screen, Size);
+	for (i = 0; i < Items.Length; i++)
 	{
-		for (i = 0; i < Screen.m_kSlotList.ItemCount; i++)
-		{
-			Item = UISquadSelect_ListItem(Screen.m_kSlotList.GetItem(i));
-			if (Item != none)
-			{
-				AddShown(Shown, Item.SlotIndex, Item.bIsVisible, Item.bDisabled);
-			}
-		}
+		Shown.AddItem(Items[i].SlotIndex);
 	}
 	return SlotOrder(Shown, Size);
 }
 
-// Adds a list item's squad index to Shown when the item stands on the screen as a soldier's slot: not a hidden item,
-// nor a disabled one (UISquadSelect.UpdateData disables an extra slot the player has not unlocked and hides one that
-// only keeps the list aligned; neither holds a soldier's squad index).
-static function AddShown(out array<int> Shown, int SlotIndex, bool bVisible, bool bDisabled)
-{
-	if (bVisible && !bDisabled)
-	{
-		Shown.AddItem(SlotIndex);
-	}
-}
-
-// Shown (squad indices in their order on the screen) without indices from Size on and without repeats, then every
-// other index below Size in its order.
+// Shown (squad indices in their order on the screen) then every other index below Size in its order.
 static function array<int> SlotOrder(array<int> Shown, int Size)
 {
 	local array<int> Order;
 	local int Index;
 
-	foreach Shown(Index)
-	{
-		if (Index >= 0 && Index < Size && Order.Find(Index) == INDEX_NONE)
-		{
-			Order.AddItem(Index);
-		}
-	}
+	Order = Shown;
 	for (Index = 0; Index < Size; Index++)
 	{
 		if (Order.Find(Index) == INDEX_NONE)
@@ -130,103 +170,19 @@ static function array<int> SlotOrder(array<int> Shown, int Size)
 	return Order;
 }
 
-// The squad index of the picked slot.
-function int SelectedIndex(UIScreen Screen)
+// The strip of the slot the host's cursor is on, or none: the slot list's selected item.
+static function CoopSlotOwner FocusedStrip(UISquadSelect Screen)
 {
-	local array<int> Order;
+	local UISquadSelect_ListItem Item;
+	local CoopSlotOwner Strip;
 
-	Order = ShownOrder(UISquadSelect(Screen), SquadSize());
-	return Order[Clamp(SelectedSquadSlot, 0, Order.Length - 1)];
-}
-
-function string SlotLabel()
-{
-	return "Slot" @ (SelectedSquadSlot + 1);
-}
-
-function string OwnerLabel(UIScreen Screen)
-{
-	local XComGameState_CoopCampaign Coop;
-
-	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	return "Player:" @ class'UIScreenListener_CoopOwnerButton'.static.SlotName((Coop != none) ? Coop.OwnerOfSquadSlot(SelectedIndex(Screen)) : 0);
-}
-
-function Refresh(UIScreen Screen)
-{
-	local UIButton Button;
-	local UIText Line;
-
-	Button = UIButton(Screen.GetChildByName('CoopAssignSlot', false));
-	if (Button != none)
+	if (Screen == none || Screen.m_kSlotList == none || !Screen.m_kSlotList.bIsVisible)
 	{
-		Button.SetText(SlotLabel());
+		return none;
 	}
-	Button = UIButton(Screen.GetChildByName('CoopAssignOwner', false));
-	if (Button != none)
-	{
-		Button.SetText(OwnerLabel(Screen));
-	}
-	Line = UIText(Screen.GetChildByName('CoopAssignLine', false));
-	if (Line != none)
-	{
-		Line.SetHTMLText("<font size='20'>" $ SlotLine(ShownOrder(UISquadSelect(Screen), SquadSize()), SelectedSquadSlot) $ "</font>");
-	}
-}
-
-function RefreshShown()
-{
-	local UIScreen Screen;
-
-	Screen = `SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect');
-	if (Screen != none)
-	{
-		Refresh(Screen);
-	}
-}
-
-// Each squad slot in Order (squad indices, left to right on the screen) as "1 Ann", its place and its player's name in
-// the player's color, between middle dots (Chr(183)); the slot at place Selected bold and underlined (the game's font
-// draws bold at this size much like regular).
-static function string SlotLine(array<int> Order, int Selected)
-{
-	local XComGameState_CoopCampaign Coop;
-	local string Out, Entry;
-	local int i, Owner;
-
-	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	for (i = 0; i < Order.Length; i++)
-	{
-		Owner = (Coop != none) ? Coop.OwnerOfSquadSlot(Order[i]) : 0;
-		Entry = (i + 1) @ "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Owner) $ "'>"
-			$ Repl(Repl(class'CoopRoster'.static.ShortName(Owner), "&", "&amp;"), "<", "&lt;") $ "</font>";
-		Out $= (i == 0 ? "" : " " $ Chr(183) $ " ") $ (i == Selected ? "<b><u>" $ Entry $ "</u></b>" : Entry);
-	}
-	return Out;
-}
-
-function OnSlotClicked(UIButton Button)
-{
-	SelectedSquadSlot = (SelectedSquadSlot + 1) % SquadSize();
-	Refresh(Button.Screen);
-}
-
-function OnOwnerClicked(UIButton Button)
-{
-	local XComGameState_CoopCampaign Coop;
-	local int Index, Next;
-
-	Coop = class'XComGameState_CoopCampaign'.static.Get();
-	if (Coop == none)
-	{
-		return;
-	}
-	Index = SelectedIndex(Button.Screen);
-	Next = (Coop.OwnerOfSquadSlot(Index) + 1) % Clamp(Coop.PlayerCount, 1, class'XComGameState_CoopCampaign'.const.MAX_PLAYERS);
-	if (class'CoopHostActions'.static.AssignSquadSlot(Index, Next))
-	{
-		Refresh(Button.Screen);
-	}
+	Item = UISquadSelect_ListItem(Screen.m_kSlotList.GetItem(Screen.m_kSlotList.SelectedIndex));
+	Strip = Item != none ? FindStrip(Item) : none;
+	return (Strip != none && Strip.bIsVisible) ? Strip : none;
 }
 
 defaultproperties

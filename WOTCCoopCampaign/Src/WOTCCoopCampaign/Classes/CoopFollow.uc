@@ -457,7 +457,7 @@ static function StopFollowing(string Why, optional bool bToast)
 	}
 }
 
-// The bar's control button: as CoopBatonPanel's ask button. Following goes on until control arrives (StopWhy), so
+// The bar's control button: as the ask row of CoopPlayersPanel. Following goes on until control arrives (StopWhy), so
 // after a No the player still follows.
 static function TakeControl()
 {

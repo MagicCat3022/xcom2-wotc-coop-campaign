@@ -131,3 +131,70 @@ def test_a_screen_with_a_scrim_hides_the_games_parts_from_the_checks():
                  ("coop", "CoopHostTitle", "text", 500, 280, 400, 45), ("game", "ResourceBar", "box", 0, 0, 1920, 60),
                  ("game", "Shortcuts", "box", 540, 700, 980, 60))
     assert checks(text) == []
+
+
+def test_a_coop_box_made_before_a_modal_screens_scrim_is_check_8():
+    # break: leave out the boxes before the scrim, or judge the boxes after it too
+    text = lines("avenger", ("coop", "CoopBatonBG", "box", 1250, 62, 500, 40), ("coop", "CoopHostFill", "scrim", 0, 0, 1920, 1080),
+                 ("coop", "CoopHostBox", "box", 460, 260, 1000, 560))
+    assert checks(text) == [(8, "CoopBatonBG (1250,62 500x40) is drawn over the scrim CoopHostFill")]
+
+
+def test_the_loading_screen_is_in_the_modal_movie_and_covers_what_was_made_before_it():
+    # break: take every scrim as one of the 2D movie
+    text = lines("menu", ("coop", "CoopJoinButton", "box", 100, 900, 200, 40), ("coop", "CoopLoadingFill", "scrim", 0, 0, 1920, 1080),
+                 ("coop", "CoopLoadingBox", "box", 570, 335, 780, 410))
+    assert checks(text) == []
+
+
+def test_a_text_in_the_games_unit_flag_is_judged_as_part_of_the_flag():
+    # break: drop FLAG_PARTS, so an owner tag over the selected unit's flag fails checks 3 and 5
+    tag = ("coop", "CoopOwnerTag", "text", 1020, 400, 66, 28)
+    text = lines("mission", tag, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45))
+    assert checks(text) == []
+
+
+def test_a_world_label_skips_the_overlap_checks_but_keeps_text_fit_and_backing(monkeypatch):
+    # break: skip a world label in checks 4 and 5 too, or leave it in checks 1 and 3
+    monkeypatch.setattr(ui_layout, "WORLD_LABELS", ("CoopWorldName",))
+    label = ("coop", "CoopWorldName", "text", 1020, 400, 66, 28)
+    text = lines("mission", label, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45), ("coop", "CoopWaitBox", "box", 1000, 380, 100, 80))
+    assert checks(text) == [(3, "CoopWaitBox (1000,380 100x80) overlaps the selected unit's SelectedUnitFlag (1000,388 210x45)")]
+    assert checks(lines("mission", label)) == [(5, "text CoopWorldName (1020,400 66x28) has no box behind it")]
+
+
+def test_a_notice_of_the_games_event_notices_stays_at_the_right_edge_in_the_bottom_half_in_a_mission():
+    # break: judge the Avenger's notices too (they stand at the left), or leave out the top limit or the left limit
+    right = ("game", "EventNotice", "box", 1500, 700, 400, 80)
+    assert checks(lines("mission", right)) == []
+    assert checks(lines("mission", ("game", "EventNotice", "box", 1400, 700, 400, 80))) == [
+        (9, "EventNotice (1400,700 400x80) starts left of UI x 1440 or above UI y 600")]
+    assert checks(lines("mission", ("game", "EventNotice", "box", 1500, 400, 400, 80))) == [
+        (9, "EventNotice (1500,400 400x80) starts left of UI x 1440 or above UI y 600")]
+    assert checks(lines("avenger", ("game", "EventNotice", "box", 10, 700, 400, 80))) == []
+
+
+def test_a_notice_over_another_part_of_the_games_screen_is_check_9():
+    # E2: two notices on the Armory reach into the description panel's frame. Break: leave the game's parts out of check 9, judge
+    # the unit's box too, or let a modal screen's hidden parts count
+    armory = ("game", "DescriptionBox", "box", 190, 590, 400, 145)
+    assert checks(lines("avenger", armory, ("game", "EventNotice", "box", 0, 702, 420, 88))) == [
+        (9, "EventNotice (0,702 420x88) overlaps the game's DescriptionBox (190,590 400x145)")]
+    assert checks(lines("avenger", armory, ("game", "EventNotice", "box", 0, 792, 420, 88))) == []
+    assert checks(lines("avenger", ("game", "EventNotice", "box", 0, 702, 420, 88), ("game", "EventNotice", "box", 0, 790, 420, 88))) == []
+    assert checks(lines("mission", ("game", "SelectedUnitBox", "box", 1600, 700, 80, 160), ("game", "EventNotice", "box", 1500, 672, 420, 88))) == []
+    assert checks(lines("avenger", armory, ("coop", "CoopFill", "scrim", 0, 0, 1920, 1080), ("game", "EventNotice", "box", 0, 702, 420, 88))) == []
+
+
+def test_the_owner_tag_and_its_backing_are_parts_of_the_flag():
+    # break: leave CoopOwnerTagBack out of FLAG_PARTS, so the backing over the selected unit's flag fails check 3
+    back = ("coop", "CoopOwnerTagBack", "box", 1000, 380, 80, 34)
+    tag = ("coop", "CoopOwnerTag", "text", 1010, 382, 60, 28)
+    assert checks(lines("mission", back, tag, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45))) == []
+
+
+def test_the_presence_label_and_its_backing_are_world_labels():
+    # break: leave the pair out of WORLD_LABELS: the label over the selected unit fails checks 1 and 3
+    back = ("coop", "CoopPresenceNameBack", "box", 1000, 380, 80, 30)
+    name = ("coop", "CoopPresenceName", "text", 1000, 381, 80, 27, " html=<font size='18' color='#fdce2b'>ANN</font>")
+    assert checks(lines("mission", back, name, ("game", "SelectedUnitBox", "box", 1010, 360, 80, 160))) == []

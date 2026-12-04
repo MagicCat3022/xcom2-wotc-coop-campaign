@@ -21,7 +21,7 @@ function Run()
 	class'CoopDropWait'.static.TakeOverAll();
 	Expect(!class'CoopDropWait'.static.IsAwaited(1), "the wait goes on after Take over now");
 	ExpectInt("who gives orders to the loading guest's soldiers after Take over now", class'CoopRole'.static.ControllerOf(1), 0);
-	ExpectText("toasts", Toasts(), "You play Player 2's soldiers until they are back");
+	ExpectText("toasts", Toasts(), "Player 2 is away: you play for them");
 
 	Roster.OnRemoteCommand("CoopLoaded", IntParam(1));
 	Listener.OnRemoteCommand("CoopWatching", IntParam(1));

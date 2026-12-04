@@ -6,16 +6,23 @@
 //           shows something logs a "gallery: ..." line, the proof that the state was reached.
 //             @galleryplayers N    N players show in the roster: the real ones and pretend ones (CoopRoster.TestPlayers)
 //             @gallerymods         the mods screen (CoopModsScreen) with a canned comparison
+//             @galleryaddresses    the hosting dialog (CoopHostScreen) shows addresses for all its rows: same network,
+//                                  Tailscale and, the game cannot see one, a long IPv6 public address
 //             @gallerycutscene S   this game announces a story movie for S seconds (no movie plays)
 //             @gallerychat SLOT T  the chat line T from SLOT, on this machine only
-//             @coopbar open|closed the co-op player panel opens or closes, as the Players button does
+//             @gallerytoast T      the toast T (a notice on the Avenger)
+//             @coopbar open|closed the co-op panel opens or closes, as a click on the co-op tag does
 //             @chatopen            the chat's input row opens, as the key H does
-//             @input NAME [N]      the FXS command NAME (UP DOWN LEFT RIGHT A B SELECT ENTER ESCAPE KEY_H) N times, as
+//             @chattype T          the text T is typed into the open input row, unsent
+//             @input NAME [N]      the FXS command NAME (UP DOWN LEFT RIGHT A B SELECT ENTER ESCAPE KEY_H KEY_C) N times, as
 //                                  PRESS then RELEASE through XComInputBase.InputEvent: the input class first, then the
 //                                  screen stack
 //             @listselect last|N   row N of the top screen's list is selected
 //             @clickrow LIST N     row N of the list named LIST is clicked: its button's callback, else its click
 //                                  delegate, else the list's own click callback
+//             @clickrow LIST button  the first row of LIST that has a button, the list shown as the script knows it (the
+//                                  squad view's rows come in the order of the host's screen, so a test cannot name the
+//                                  row of its own soldier)
 //---------------------------------------------------------------------------------------
 class CoopGallerySteps extends Actor;
 
@@ -42,6 +49,13 @@ static function bool Run(string Cmd)
 		class'CoopJoin'.static.ShowRefusal(MODS_DIFF);
 		`log("gallery: mods screen",, 'CoopGallery');
 	}
+	else if (Parts[0] ~= "galleryaddresses")
+	{
+		class'CoopHostScreen'.default.TestNetwork = "192.168.1.20";
+		class'CoopHostScreen'.default.TestTailscale = "100.101.102.103";
+		class'CoopHostScreen'.default.TestInternet = "2001:0db8:85a3:0000:0000:8a2e:0370:7334";
+		`log("gallery: addresses",, 'CoopGallery');
+	}
 	else if (Parts[0] ~= "gallerycutscene" && Parts.Length > 1)
 	{
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).BeginCutscene(float(Parts[1]));
@@ -51,6 +65,11 @@ static function bool Run(string Cmd)
 		class'CoopChat'.static.Show(int(Parts[1]), Mid(Cmd, Len(Parts[0]) + Len(Parts[1]) + 2));
 		`log("gallery: chat line of slot" @ Parts[1],, 'CoopGallery');
 	}
+	else if (Parts[0] ~= "gallerytoast" && Parts.Length > 1)
+	{
+		class'CoopRoster'.static.Toast(Mid(Cmd, Len(Parts[0]) + 1));
+		`log("gallery: toast" @ Mid(Cmd, Len(Parts[0]) + 1),, 'CoopGallery');
+	}
 	else if (Parts[0] ~= "coopbar" && Parts.Length > 1)
 	{
 		CoopBar(Parts[1] ~= "open");
@@ -59,6 +78,10 @@ static function bool Run(string Cmd)
 	{
 		class'CoopChat'.static.Open();
 		`log("gallery: chat input opened",, 'CoopGallery');
+	}
+	else if (Parts[0] ~= "chattype" && Parts.Length > 1)
+	{
+		`log("gallery: chat text typed" @ (class'CoopChat'.static.HarnessType(Mid(Cmd, Len(Parts[0]) + 1)) ? "ok" : "no open row"),, 'CoopGallery');
 	}
 	else if (Parts[0] ~= "input" && Parts.Length > 1)
 	{
@@ -70,7 +93,7 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "clickrow" && Parts.Length > 2)
 	{
-		ClickRow(name(Parts[1]), int(Parts[2]));
+		ClickRow(name(Parts[1]), Parts[2]);
 	}
 	else
 	{
@@ -107,27 +130,22 @@ function EndCutscene()
 	`log("gallery: cutscene over",, 'CoopGallery');
 }
 
-// The co-op player panel on the Avenger opens or closes (v0.2.1: the Players button of the co-op bar, whose press
-// hides or shows the panel).
+// The co-op panel opens or closes, as a click on the tag does.
 static function CoopBar(bool bOpen)
 {
-	local UIButton Button;
+	local CoopPlayersPanel Panel;
 
-	if (class'CoopHUDSettings'.default.bPlayersHidden == !bOpen)
+	Panel = class'CoopPlayersPanel'.static.Find(class'WorldInfo'.static.GetWorldInfo());
+	if (Panel == none || !Panel.Tag.bIsVisible)
 	{
-		`log("gallery: coop bar" @ (bOpen ? "open" : "closed"),, 'CoopGallery');
+		`log("gallery: coop tag not found",, 'CoopGallery');
 		return;
 	}
-	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIButton', Button)
+	if (Panel.bOpen != bOpen)
 	{
-		if (Button.MCName == 'CoopPlayersButton' && Button.bIsVisible && Button.OnClickedDelegate != none)
-		{
-			Button.OnClickedDelegate(Button);
-			`log("gallery: coop bar" @ (bOpen ? "open" : "closed"),, 'CoopGallery');
-			return;
-		}
+		Panel.OnTagClicked(Panel.Tag);
 	}
-	`log("gallery: coop bar button not found",, 'CoopGallery');
+	`log("gallery: coop bar" @ (bOpen ? "open" : "closed"),, 'CoopGallery');
 }
 
 // The FXS command a name stands for, or INDEX_NONE.
@@ -145,6 +163,7 @@ static function int InputCommand(string Key)
 	case "ENTER":  return class'UIUtilities_Input'.const.FXS_KEY_ENTER;
 	case "ESCAPE": return class'UIUtilities_Input'.const.FXS_KEY_ESCAPE;
 	case "KEY_H":  return class'UIUtilities_Input'.const.FXS_KEY_H;
+	case "KEY_C":  return class'UIUtilities_Input'.const.FXS_KEY_C;
 	}
 	return INDEX_NONE;
 }
@@ -199,25 +218,54 @@ static function ListSelect(string Which)
 	`log("gallery: listselect failed: no list with rows on" @ (Top != none ? string(Top.Class.Name) : "no screen"),, 'CoopGallery');
 }
 
+// The panel and its parents show, as the script knows it. The first guest in a squad test sits behind the base game's
+// debug red screens, which hold the HUD's movie back: nothing there is drawn, and the lists still take the click.
+static function bool ScriptShown(UIPanel Panel)
+{
+	local UIPanel Up;
+
+	for (Up = Panel; Up != none; Up = Up.ParentPanel)
+	{
+		if (!Up.bIsVisible)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 // "@clickrow LIST N": the click a player makes on row N of the drawn list LIST. Every UIMechaListItem button has the
 // Flash name ButtonMC, so @clickui cannot tell two of them apart.
-static function ClickRow(name ListName, int Row)
+static function ClickRow(name ListName, string Which)
 {
 	local UIList List;
 	local UIMechaListItem Item;
+	local int Row;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIList', List)
 	{
-		if (List.MCName != ListName || !class'CoopContentTests'.static.Drawn(List))
+		if (List.MCName != ListName || !(Which ~= "button" ? ScriptShown(List) : class'CoopContentTests'.static.Drawn(List)))
 		{
 			continue;
+		}
+		Row = int(Which);
+		if (Which ~= "button")
+		{
+			for (Row = 0; Row < List.GetItemCount(); Row++)
+			{
+				Item = UIMechaListItem(List.GetItem(Row));
+				if (Item != none && Item.Button != none && Item.OnButtonClickedCallback != none)
+				{
+					break;
+				}
+			}
 		}
 		Item = UIMechaListItem(List.GetItem(Row));
 		if (Item != none && Item.Button != none && Item.OnButtonClickedCallback != none)
 		{
 			Item.OnButtonClickDelegate(Item.Button);
 		}
-		else if (Item != none && Item.OnClickDelegate != none)
+		else if (Item != none && (CoopActionRow(Item) != none || Item.OnClickDelegate != none))
 		{
 			Item.Click();
 		}
@@ -233,5 +281,5 @@ static function ClickRow(name ListName, int Row)
 		`log("gallery: clickrow" @ ListName @ Row,, 'CoopGallery');
 		return;
 	}
-	`log("gallery: clickrow" @ ListName @ Row @ "failed: no such list drawn",, 'CoopGallery');
+	`log("gallery: clickrow" @ ListName @ Which @ "failed: no such list drawn",, 'CoopGallery');
 }

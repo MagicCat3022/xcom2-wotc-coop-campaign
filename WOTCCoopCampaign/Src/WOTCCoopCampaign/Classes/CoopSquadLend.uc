@@ -8,7 +8,7 @@
 //           that request until it closes (CoopEditGate.ReleaseDeferred), and the grant brings the guest's changes. With
 //           control back the host's Squad Select draws its soldiers again from the history (Returned).
 //           Take control back sends "CoopBatonRecall": the guest's edit screens close, and control comes back the same way.
-//           The guests' squad panel (CoopHUDScreen) has a loadout button for each of their soldiers in the squad.
+//           The guests' squad panel (CoopSquadPanel) has a loadout button for each of their soldiers in the squad.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopSquadLend extends Object config(CoopCampaign);

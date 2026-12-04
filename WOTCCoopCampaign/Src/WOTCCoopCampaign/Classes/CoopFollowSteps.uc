@@ -7,7 +7,7 @@
 //           @followframes       the frames line (history, remote, local)
 //           @followclick        a left click on a list row or button of the top mirrored screen (ClickTarget)
 //           @followkey          Enter, A and Escape, pressed and released, through the game's input
-//           @followbar stop|take|chat  a left click on a bar button, as the mouse sends it
+//           @followbar stop|take       a left click on a bar button, as the mouse sends it
 //           @followinput        the chat window's input row: whether it is open, has the mouse, and the stack's gate
 //           @roomclick R        a left click on the room of facility template R in the Avenger view, as the mouse
 //                               sends it; logs the top screen after it
@@ -149,7 +149,7 @@ static function BarClick(string Which)
 	Bar = class'CoopFollowBar'.static.Find();
 	if (Bar != none)
 	{
-		Button = Which ~= "stop" ? Bar.StopButton : (Which ~= "take" ? Bar.TakeButton : (Which ~= "chat" ? Bar.ChatButton : none));
+		Button = Which ~= "stop" ? Bar.StopButton : (Which ~= "take" ? Bar.TakeButton : none);
 	}
 	if (Button == none)
 	{
@@ -220,19 +220,15 @@ function StartWait(name Kind, float Seconds)
 
 function PollWait()
 {
-	local CoopBatonPanel Bar;
 	local array<CoopFollow.FollowEntry> Chain;
 	local bool bMet;
 
 	switch (Mode)
 	{
 	case 'FollowButton':
-		foreach AllActors(class'CoopBatonPanel', Bar)
+		if (!class'CoopFollow'.static.IsFollowing())
 		{
-			if (!class'CoopFollow'.static.IsFollowing() && Bar.FollowButton.bIsVisible)
-			{
-				Bar.FollowButton.OnClickedDelegate(Bar.FollowButton);
-			}
+			class'CoopPlayersPanel'.static.Click(self, 'follow');
 		}
 		bMet = class'CoopFollow'.static.IsFollowing();
 		break;

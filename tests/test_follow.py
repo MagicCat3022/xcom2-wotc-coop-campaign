@@ -52,16 +52,16 @@ SHOT_LINE = re.compile(r"CoopContent: shot: (.*?)\r?$")
 # CoopRoster.MAX_NAME_CHARS
 LONG_NAME = "Meowster's Kitten Extraordinaire"
 SHORT_NAME = "Meowster's Kitten Ext..."
-# the follow bar as a follower's shot draws it (CoopFollowBar): its text, its buttons (a guest's control button asks)
-# and the box around them all (FitText)
+# the follow bar as a follower's shot draws it (CoopFollowBar): its text, its buttons (a guest's control button asks;
+# chat is the H key, not a button) and the box around them all (FitText)
 FOLLOW_BAR = [f"drawn CoopFollowBarText on CoopHUDScreen: Watching {SHORT_NAME}",
               "drawn CoopFollowStop on CoopHUDScreen: Stop following",
-              "drawn CoopFollowTake on CoopHUDScreen: Ask for control", "drawn CoopFollowChat on CoopHUDScreen: Chat",
+              "drawn CoopFollowTake on CoopHUDScreen: Ask for control",
               "drawn CoopFollowBarFit on CoopHUDScreen: fits"]
-# the co-op bar of the Avenger HUD (CoopBatonPanel: its text and buttons), which takes no clicks while following
-# (CoopFollow.Lock): hidden then, as the follow bar has its own buttons
-HIDDEN_WHILE_FOLLOWING = ["drawn CoopBatonLabel on ", "drawn CoopBatonAsk on ", "drawn CoopFollowButton on ",
-                          "drawn CoopPlayersButton on ", "drawn CoopChatButton on "]
+# the co-op tag and panel of the Avenger HUD (CoopPlayersPanel: the tag, the header and the rows), which take no clicks
+# while following (CoopFollow.Lock): hidden then, as the follow bar has its own buttons
+HIDDEN_WHILE_FOLLOWING = ["drawn CoopTag on ", "drawn CoopHUDHeader on ", "drawn CoopPlayerRow on ",
+                          "drawn CoopPanelAction on "]
 # the parts of a facility room that UIFacility hides when the room loses the focus (CoopContentTests.LogDrawnRoom)
 ROOM_PARTS = ["FacilityHeader", "StaffSlots", "UpgradeButton"]
 CHAT_LINE = "Watching along"
@@ -302,7 +302,7 @@ def ask_problems(follower_part: str, follower: str) -> list[str]:
 
 
 def chat_problems(holder_log: str, follower_log: str, holder: str, follower: str) -> list[str]:
-    """The follower opened the chat from its follow bar while it followed: the chat window's input row opened and
+    """The follower opened the chat with H while it followed: the chat window's input row opened and
     had the mouse while the stack's input gate stayed shut (the row types through the raw input), and its line
     (CHAT_LINE) reached both copies."""
     found = []
@@ -362,8 +362,9 @@ SHOT = ["1|@shot"]
 SHOTS = [("UIChooseResearch", ["SelectedItem"]), ("UIFacility_Labs", []), ("UIArmory_MainMenu", ["SoldierHeader"]),
          ("UIArmory_Loadout", ["SelectedItem", "SoldierHeader"]), ("UIArmory_MainMenu", [], "UICustomize_SparkMenu"),
          ("UIInventory_BuildItems", ["SelectedItem"])]
-# the guest's chat from its follow bar while it follows (chat_problems)
-CHAT = ["1|@followbar chat", "1|@followinput", f"1|@chatsend {CHAT_LINE}"]
+# the guest's chat with the H key while it follows, on the Avenger (the chat window hides over game screens)
+# (chat_problems)
+CHAT = ["1|@input KEY_H", "1|@followinput", f"1|@chatsend {CHAT_LINE}"]
 
 
 def screen(key: str, top: str, *changes: str) -> list[tuple]:
@@ -386,11 +387,11 @@ ROOMS = [("fopen room Laboratory", "UIFacility_Labs"), ("fselect 0", "UIFacility
     + screen("room ProvingGround", "UIFacility_ProvingGround", "fselect 0") \
     + screen("room PsiChamber", "UIFacility_PsiLab", "closescreen UIAlert", "fselect 0") \
     + screen("room Hangar", "UIFacility_HuntersLodge")
-# a soldier change on the main menu, where the guest chats; the loadout's primary weapon list (ftab 1), where the
-# equip makes a merge for the redraw; customization, which no family mirrors, over the main menu: the guest's bar
-# names it after the host's long name
+# a soldier change on the main menu; the loadout's primary weapon list (ftab 1), where the equip makes a merge for
+# the redraw; customization, which no family mirrors, over the main menu: the guest's bar names it after the host's
+# long name; the guest chats once the Armory is closed (the chat window hides over it)
 ARMORY = [(f"fopen armory {SOLDIER}", "UIArmory_MainMenu"),
-          (f"fselect {OTHER_SOLDIER}", "UIArmory_MainMenu", SHOT + CHAT, SHOT),
+          (f"fselect {OTHER_SOLDIER}", "UIArmory_MainMenu", SHOT, SHOT),
           ("fopen loadout", "UIArmory_Loadout"), ("ftab 1", "UIArmory_Loadout"),
           ("fequip", "UIArmory_Loadout", SHOT + FOLLOW_FRAMES + LOCK_TESTS, SHOT),
           ("closescreen UIArmory_Loadout", "UIArmory_MainMenu"),
@@ -402,7 +403,7 @@ ARMORY = [(f"fopen armory {SOLDIER}", "UIArmory_MainMenu"),
           ("fopen customize", "UIArmory_MainMenu",
            SHOT + [f"0.2|@mark {CUSTOMIZE_MARK}", "1|@followclick", "2|@followframes"], SHOT),
           (f"closescreen {CUSTOMIZE}", "UIArmory_MainMenu"),
-          ("closescreen UIArmory_MainMenu", "base", FOLLOW_FRAMES)]
+          ("closescreen UIArmory_MainMenu", "base", FOLLOW_FRAMES + CHAT)]
 # the facility upgrade list has one or two rows and the facility list one (the Power Relay); build mode's lists open
 # on top of UIBuildFacilities
 LISTS = screen("shadowchamber", "UIChooseResearch") \
