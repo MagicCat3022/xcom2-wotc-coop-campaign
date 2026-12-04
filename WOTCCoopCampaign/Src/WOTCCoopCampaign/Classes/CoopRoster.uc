@@ -54,6 +54,8 @@ var config int RefusedAt;            // clock seconds of that refusal
 var config string RefusedDiff;       // the guest's comparison in that refusal (CoopModCheck.Compare)
 var config string TestName;         // test harness (@playername): this copy's name in place of the game's; it outlives
                                      // map changes, which give the player's PlayerReplicationInfo the Steam name again
+var config int TestPlayers;        // test harness (@galleryplayers): this many players show in the roster, the real ones
+                                     // and pretend ones in the free slots; 0 = none pretend
 
 static function Init()
 {
@@ -282,6 +284,7 @@ static function Tick()
 		}
 		NewWaitedFor[Slot] = MissionWaitsFor(Slot) ? 1 : 0;
 	}
+	ApplyTestPlayers(NewStates);
 	Apply(NewStates, NewWaitedFor);
 	if (class'CoopSession'.static.IsConnected() && (Encode() != default.LastSent || Now - default.SentAt >= RESEND_SECONDS || Now < default.SentAt))
 	{
@@ -289,6 +292,56 @@ static function Tick()
 		default.LastSent = Encode();
 		SendRoster();
 	}
+}
+
+// The pretend names of the test players, by slot.
+static function string TestPlayerName(int Slot)
+{
+	return Slot == 2 ? "Cleo" : "Dan";
+}
+
+// The pretend activity of a test player, by slot.
+static function string TestPlayerActivity(int Slot)
+{
+	return Slot == 2 ? "In the Armory" : "On the Geoscape";
+}
+
+// Host, in Tick: the free slots below TestPlayers show as connected players with a name and an activity, for the
+// gallery's layouts of three and four players. The state is set before Apply sees it, so no "joined" toast shows. A slot
+// with a real connection is left alone.
+static function ApplyTestPlayers(out array<int> NewStates)
+{
+	local int Slot;
+
+	for (Slot = 2; Slot < Min(default.TestPlayers, MAX_PLAYERS); Slot++)
+	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE)
+		{
+			continue;
+		}
+		NewStates[Slot] = PS_CONNECTED;
+		default.PlayerNames[Slot] = TestPlayerName(Slot);
+		default.PlayerStates[Slot] = PS_CONNECTED;
+		class'CoopActivity'.static.Note(Slot, TestPlayerActivity(Slot), false, false);
+	}
+}
+
+// "@galleryplayers N": N players show in the roster. The test players above N go without a "left" toast.
+static function SetTestPlayers(int Total)
+{
+	local int Slot;
+
+	default.TestPlayers = Total;
+	for (Slot = Max(2, Total); Slot < Min(MAX_PLAYERS, default.PlayerNames.Length); Slot++)
+	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE && default.PlayerNames[Slot] == TestPlayerName(Slot))
+		{
+			default.PlayerNames[Slot] = "";
+			default.PlayerStates[Slot] = PS_NONE;
+			class'CoopActivity'.static.Note(Slot, "", false, false);
+		}
+	}
+	`log("test players:" @ Total,, 'CoopRoster');
 }
 
 // Host: a guest that was connected when the connection closed for a mission build or the way back to the

@@ -14,6 +14,7 @@ import zlib
 import pytest
 
 from coopkit.runner import RunResult, Scenario
+from tests import ui_layout
 from tests.test_follow import CUSTOMIZE, LONG_NAME, SHORT_NAME, SOLDIER, lockstep
 from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
 from tests.test_mission import GUEST_WINDOW_SHOWN, HOST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, SQUAD
@@ -59,27 +60,6 @@ FEED = drawn("EventNotice", "UIEventNotices", "")
 FOLLOW = drawn("CoopFollowButton", "UIAvengerHUD", "Follow ")
 BAR = drawn("CoopFollowBarText", "CoopHUDScreen", "")
 DIALOG = drawn("DialogTitle", "UIDialogueBox", "")
-# UI y of the screen's centre band: the camera centres the selected soldier on the screen's centre (540), and its flag
-# floats up to UI y 320 in the guide's mission shots. A toast there hides that soldier's flag or the soldier.
-CENTRE_BAND = (300, 780)
-# UI x of the player list's left edge from the screen's centre (960 - CoopHUDScreen.PANEL_W - CoopBatonPanel.EdgeGap),
-# and the UI y an Avenger toast stands at (CoopHUDScreen.TOAST_Y; a mission's toast stands higher, at 108)
-LIST_LEFT = 295
-AVENGER_TOAST_Y = 190
-
-
-def toast_problems(where: str, text: str) -> list[str]:
-    """Each toast box in `text` (LogDrawnControls' CoopToastBox lines) that reaches into CENTRE_BAND, or on the Avenger
-    reaches over the player list's left edge."""
-    found = []
-    for top, bottom, right in re.findall(
-            r"shot: drawn CoopToastBox on CoopHUDScreen: UI y (-?\d+) to (-?\d+), x -?\d+ to (-?\d+)", text):
-        if int(top) < CENTRE_BAND[1] and int(bottom) > CENTRE_BAND[0]:
-            found.append(f"{where}: the toast at UI y {top} to {bottom} reaches into the screen's centre band, UI y "
-                         f"{CENTRE_BAND[0]} to {CENTRE_BAND[1]}")
-        if int(top) == AVENGER_TOAST_Y and int(right) > LIST_LEFT:
-            found.append(f"{where}: the toast ends at UI x {right} of the centre, over the player list from {LIST_LEFT}")
-    return found
 
 
 class Shots:
@@ -115,8 +95,8 @@ class Shots:
 
     def problems(self, result: RunResult) -> list[str]:
         """Each shot's `shows` patterns it does not draw and its `hides` patterns it draws, from the lines its process
-        logged after that @shot (CoopContentTests.LogDrawn) up to the next one, and each shot's toast in the screen's
-        centre band (toast_problems). A restarted or rejoined copy's first process ("B1") logs before its second
+        logged after that @shot (CoopContentTests.LogDrawn) up to the next one, and each shot's overlaps of co-op boxes,
+        game parts and the selected unit (ui_layout checks 1-3). A restarted or rejoined copy's first process ("B1") logs before its second
         ("B")."""
         found = []
         blocks = {tag: (result.logs.get(f"{tag}1", "") + result.logs.get(tag, "")).split("CoopContent: shot taken")[1:]
@@ -128,7 +108,7 @@ class Shots:
             found += [f"{tag} {label}: draws {p!r}" for p in hides if re.search(p, text)]
         for tag, labels in self.labels.items():
             for label, text in zip(labels, blocks[tag]):
-                found += toast_problems(f"{tag} {label}", text)
+                found += [f"{tag} {label}: {problem}" for problem in ui_layout.check_text(text, (1, 2, 3))]
         return found
 
 
@@ -253,7 +233,7 @@ def test_guide_campaign(play):
     # TURN and the box show (toast-spot), and again once the host's soldier panel and ability bar are up (toast-hud; it
     # waits for its toast, as the host can show "Bob dropped" first when the guest reached the mission): the toast's
     # spot in a mission, checked by eye (clear of the selected soldier's flag, the ability bar and the shot HUD) and by
-    # each shot's toast box (toast_problems). The host presses Start without them and plays the guest's soldiers; then
+    # the overlap checks of ui_layout. The host presses Start without them and plays the guest's soldiers; then
     # the guest starts again and joins the running mission as a watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
