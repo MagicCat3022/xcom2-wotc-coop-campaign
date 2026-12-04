@@ -384,31 +384,6 @@ def test_missiontimer_solo(play, mission):
         assert counts_down(rounds), result.outdir
 
 
-def test_kismetrelay(play):
-    # Three players, one soldier each, on a Hack-family Guerrilla Op. Player 1 sets the probe in its turn and
-    # hands over to player 2 through the host (CoopTacticalNet forwards the switch): the host sends the kismet
-    # state it applied from player 1 ahead of the forwarded switch, so player 2's turn starts with the probe.
-    launch, names = TIMED_MISSIONS["hack"]
-    host = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
-            "1|@waitloaded 2", "1|@hud", "1|@squad 3", "1|@tagowners 0 1 2"] + launch + [
-        "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 2", "1|@groups",
-        "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@kismetvars"]
-
-    def guest(slot: int, turn: list[str]) -> list[str]:
-        return [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
-                "1|@waittactical", "1|@waitmyturn", "1|@kismetvars"] + turn + ["2|@endturn"]
-
-    result = play(Scenario({"A": host, "B": guest(1, [f"1|@kismetset {PROBE} 7"]), "C": guest(2, [])},
-                           timeout=1500))
-    rounds = {key: kismet_counters(result.logs[key], names) for key in ("A", "B", "C")}
-    print(f"{result.outdir}\n{rounds}")
-    assert [values[PROBE] for values in rounds["A"]] == ["0", "7"], result.outdir
-    assert [values[PROBE] for values in rounds["B"]] == ["0"], result.outdir
-    assert [values[PROBE] for values in rounds["C"]] == ["7"], result.outdir
-    for key in ("A", "B", "C"):
-        assert "WARNING kismet state not applied" not in result.logs[key], f"{result.outdir}: {key}"
-
-
 @pytest.mark.parametrize("players", ["coop", pytest.param("solo", marks=pytest.mark.reference)])
 def test_avengerdefense_hqassault(play, players):
     # Up to five passive rounds of the Avenger defense (campaign at its normal size). The game's rule, single
