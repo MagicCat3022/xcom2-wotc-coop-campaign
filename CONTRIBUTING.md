@@ -613,6 +613,7 @@ check shows both ids.
 uv run pytest                       # the default suite, two scenarios at once (two pairs of copies)
 uv run pytest -n 0                  # the default suite, one scenario at a time
 uv run pytest -k facility           # one scenario
+uv run pytest --rerun tests/test_mission.py  # run tests that already passed on this build with these steps too (COOP_RERUN=1 does the same)
 uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
 uv run pytest -m guide -n 0 tests/test_guide.py  # the screenshots of the player's guide (docs/guide), two copies on normal graphics
@@ -692,6 +693,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   guest's campaign on purpose (`@breaksync`) and expects the resync to heal it
   (`@waitresync N`, `test_resync`). `Scenario(allow_hang=True)` lets a run go on past a hang
   line, for a test of what follows one.
+- A harness wait times out after 180 s unless its step names seconds. `@waitprompt`, `@waitnobaton`,
+  `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s: in every passing lab run
+  of 1-3 December 2026 they were met within 30 s.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
   finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
   its campaign fingerprint equals the sender's).
@@ -719,6 +723,24 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   copied, since the game and the runner rewrite them. All run with `-nohomedir`, so saves,
   config and logs stay inside the copies. `preflight.ps1` checks `clean-reference` against
   the manifest `setup_lab.ps1` wrote.
+- A lab test that already passed on the same build id, with the same scenario and the same files under `coopkit/`
+  and `tests/`, is skipped, and the skip reason names the run folder that passed. `--rerun` (or `COOP_RERUN=1`)
+  runs it anyway. A test whose last run on this build and scenario failed prints that run's folder and runs
+  again. The build id is the one the run's log names (`CoopModCheck: build`): a run whose log names none
+  never makes a test skip. Every finished run is one line in `<workspace>\ledger.jsonl`; a run the lab could
+  not carry out (`LAB FAILURE`) is not recorded.
+- A pytest session that ran lab tests ends with one line per test, so a caller can wait for `^LAB ` alone:
+
+  ```
+  LAB PASSED|FAILED|SKIPPED <node id> <run folder, or - when the test made no run>
+  ```
+
+  A skipped test shows the run folder that passed.
+- `uv run python -m coopkit.lab stats [--days N]` (default 3) reads the run folders and prints, per day: the pair-hours
+  held, the pair-hours a pair stood idle while a run that could take it waited (runs of one or two copies; the
+  player-menu runs of the guide and the clips count for pair 0 only), the wait for the launch lock, the runs that
+  ended at a wait timeout with their lease-hours, and the repeat runs (same test, build id and steps as an earlier
+  run) with their pair-hours.
 - The copies come in pairs: `test-install` + `-b` (host port 7778) and `-c` + `-d` (7878).
   A test leases a pair, or both for three or four copies, through lock files in
   `<workspace>\locks`, so several test processes can share the copies. `COOP_PAIR=0` or `1`

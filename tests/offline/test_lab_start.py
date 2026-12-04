@@ -46,6 +46,7 @@ class World:
         self.at = []            # (time, action): runs once the clock reaches the time
         self.games = []         # (start time, FakeGame)
         self.on_popen = lambda: None
+        self.mutex_delay = 0.0  # seconds from a game's start to its creating the mutex
         self.processes = [SDK_COMPILER, STEAM_GAME,
                           (88, "XCom2.exe", str(lab_root / "test-install-b" / "XCom2-WarOfTheChosen" / "Binaries"
                                                 / "Win64" / "XCom2.exe"))]
@@ -87,7 +88,10 @@ class FakeGame:
         self.pid = pid
         self.returncode = 1 if world.holder is not None else None
         if self.returncode is None:
-            world.holder = pid
+            if world.mutex_delay:
+                world.at.append((world.now + world.mutex_delay, lambda: setattr(world, "holder", pid)))
+            else:
+                world.holder = pid
 
     def poll(self):
         return self.returncode
@@ -130,6 +134,17 @@ def test_start_waits_until_no_process_holds_the_mutex(world, copy):
     proc = game.start(copy)
     assert proc.poll() is None
     assert [when for when, _ in world.games] == [30.0]
+
+
+def test_start_closes_the_new_games_mutex_within_a_poll_of_its_creation(world, copy):
+    # the game creates its mutex 0.5 s after the process starts; the next copy starts once start() has closed it.
+    # break: sleep 1 s between the checks (the mutex closes at 1.0 s)
+    closed = []
+    close = world.close_remote_handle
+    world.close_remote_handle = lambda pid, handle: (closed.append(world.now), close(pid, handle))
+    world.mutex_delay = 0.5
+    game.start(copy)
+    assert len(closed) == 1 and closed[0] <= 0.61
 
 
 def test_a_player_menu_start_passes_review_as_steam_does(world, copy):
@@ -204,7 +219,7 @@ def test_a_game_that_exits_at_start_is_a_lab_failure_that_names_the_mutex(world,
 def test_pytest_reports_a_lab_failure_as_an_error_not_a_failed_test(tmp_path):
     # break: drop the conftest hooks (the lab failure counts as a failed test)
     (tmp_path / "conftest.py").write_text(
-        "from tests.conftest import pytest_report_teststatus, pytest_runtest_makereport\n")
+        "from coopkit.labplugin import pytest_report_teststatus, pytest_runtest_makereport\n")
     (tmp_path / "test_lab.py").write_text(textwrap.dedent("""
         from coopkit.lab import LabFailure
 

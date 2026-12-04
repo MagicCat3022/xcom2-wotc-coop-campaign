@@ -42,6 +42,8 @@ MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
 # how long a start waits for a holder outside the lab's locks (a compile not run by build_mod.ps1, XCOM 2 started
 # from Steam) to let go of the mutex
 MUTEX_WAIT_SECONDS = 300
+# how often a start looks for the mutex that its new game creates: the next copy starts once it is closed
+MUTEX_POLL_SECONDS = 0.2
 # [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
 # the tests check game logic, not rendering. Scenario.normal_graphics writes the game's Medium preset instead.
 LOW_GRAPHICS = {
@@ -315,7 +317,7 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
         try:
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
-                time.sleep(1)
+                time.sleep(MUTEX_POLL_SECONDS)
                 if proc.poll() is not None:
                     cause = (f" before it opened its log: {MUTEX_NAME} existed (it can be held by: {_mutex_holders()})"
                              if proc.returncode == 1 and not copy.log.exists() else f"; log: {copy.log}")

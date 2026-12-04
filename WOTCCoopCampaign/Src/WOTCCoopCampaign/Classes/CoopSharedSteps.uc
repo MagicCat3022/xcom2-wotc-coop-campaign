@@ -10,6 +10,8 @@
 class CoopSharedSteps extends Actor;
 
 const DEFAULT_WAIT_SECONDS = 180;
+// @waittoken: the token was met within 30 s in every passing run of the lab
+const TOKEN_WAIT_SECONDS = 60;
 const LOOK_STEP_SECONDS = 1.5;
 
 var CoopHarness Harness;
@@ -66,7 +68,7 @@ static function bool Run(string Cmd)
 	else if (Parts[0] ~= "waittoken")
 	{
 		// "@waittoken [S]": until this machine holds the token and its turn waits for the player's action
-		EnsureSpawned().StartWait('Token', Parts.Length > 1 ? float(Parts[1]) : float(DEFAULT_WAIT_SECONDS));
+		EnsureSpawned().StartWait('Token', Parts.Length > 1 ? float(Parts[1]) : float(TOKEN_WAIT_SECONDS));
 	}
 	else if (Parts[0] ~= "waitunit" && Parts.Length > 1)
 	{

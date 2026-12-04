@@ -23,6 +23,20 @@ def source_hash(roots: tuple[str, ...]) -> str:
     return h.hexdigest()
 
 
+def build_id(source: Path = REPO / MOD) -> str:
+    """The build id of a mod source folder, as tools/build_id.ps1 computes it (the id the built mod logs as
+    "CoopModCheck: build"): the first 8 hex digits of a SHA-256 over the files' hashes by relative path. A file without
+    a NUL byte counts with LF line endings; the .x2proj stays out."""
+    files = sorted((p.relative_to(source).as_posix(), p) for p in source.rglob("*") if p.is_file() and p.suffix != ".x2proj")
+    manifest = []
+    for name, path in files:
+        data = path.read_bytes()
+        if b"\0" not in data:
+            data = data.replace(b"\r\n", b"\n")
+        manifest.append(f"{hashlib.sha256(data).hexdigest().upper()} {name}")
+    return hashlib.sha256("\n".join(manifest).encode()).hexdigest()[:8]
+
+
 def _build(package: Path, stamp: Path, log: Path, roots: tuple[str, ...], args: list[str]) -> Path:
     with FileLock(REPO / ".build" / "build.lock"):
         digest = source_hash(roots)
