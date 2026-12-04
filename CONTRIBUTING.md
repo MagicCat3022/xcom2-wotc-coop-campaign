@@ -137,13 +137,21 @@ Windows x64.
   to the input's raw handler, as the engine does.
   The window shows over the Avenger's rooms, the Geoscape and a mission's HUD only
   (`CoopChat.ShowsOver`, read from the screen stack by `UIScreenListener_CoopChat` on every
-  screen event and a 0.25 s timer); over any other screen it hides with its row closed first,
-  and a line from another player that comes meanwhile also shows as the game's own notice
-  (`CoopChat.PostNotices`: three at once on the Avenger, two in a mission). `CoopChatBacking`
-  is the dark panel behind the lines and the row, a screen of its own in the window's movie
-  (the window's Flash clip draws bare text, and its own background shows only with the row
-  open). `CoopChat.KeyOpen` is the key H's entry point on the Avenger. The Flash clip's
-  coordinates are the 1920x1080 stage: the lines end at y 494, the field is at y 496.
+  screen event and a 0.1 s timer); over any other screen it hides with its row closed first,
+  and a line from another player that comes meanwhile also shows as the game's own banner notice
+  (`CoopChat.PostNotices`: three at once on the Avenger, two in a mission): the sender is its
+  title, the text under it, cut after 30 characters with "..." (the chat log keeps the whole
+  line). `CoopChatBacking` is the game's framed see-through panel (`CoopPanelStyle.Frame`)
+  behind the lines and the row, a screen of its own in the window's movie (the window's Flash
+  clip draws bare text), sized to its content (`CoopChat.BackingRect`: 420 units wide with the
+  row open, no empty band), for 8 s after the newest line: the clip shows its whole history and fades it then, and a
+  new line brings the old ones back. With the row open it also draws the input field's frame and a
+  muted prompt in it until something is typed. The clip is fitted to it (`CoopChat.StyleClip`):
+  its own background hidden, its text field `tfInput` narrowed and recoloured, its toggle icons
+  moved to the panel's top, and the field focused with Flash's `Selection.setFocus` so the
+  caret blinks (the log line "chat input focus now:" names the path `Selection.getFocus`
+  reports). `CoopChat.KeyOpen` is the key H's entry point on the Avenger. The Flash clip's
+  coordinates are the 1920x1080 stage: the lines end at y 494, the field is at y 496 and 24 high.
 - **Owner tags on unit flags** (`CoopUnitFlag`, `CoopFlagTag`, `UIScreenListener_CoopUnitFlag`):
   a "HOST" or "P2" tag next to each XCom unit's flag. No class replaces `UIUnitFlag`: a screen
   listener checks the flag manager's flags once a second, so a new flag or a new owner shows
