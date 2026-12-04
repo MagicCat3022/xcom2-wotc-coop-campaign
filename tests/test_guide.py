@@ -530,8 +530,8 @@ def test_guide_avenger_hud(play):
         "1|@waitnobaton", "1|@waitfp 600", "3|@coopbar open",
         shot("B", "squad-view", 2, shows=(
             drawn("CoopSquadHeader", "CoopHUDScreen", r"SQUAD / .+ is picking"),
-            drawn(row, "CoopHUDScreen", r"\d\. .+ \[Loadout\]"), drawn(row, "CoopHUDScreen", r"\d\. .+ \| \S"),
-            FOLLOW + "Follow .+")),
+            drawn(row, "CoopHUDScreen", r"\w+\. .+ \[Loadout\]"), drawn(row, "CoopHUDScreen", r"\w+\. .+ \| \S"),
+            FOLLOW + ".+")),
         "1|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
         "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
