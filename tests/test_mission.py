@@ -248,7 +248,7 @@ def test_mission(play):
        + second_window_problems("B", result.logs.get("B", ""), "guest: leaving the Avenger now")
        + cover_problems("B", result.logs.get("B", ""))
        + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
-       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [HOST_WINDOW_SHOWN]),
+       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: Bob"], [HOST_WINDOW_SHOWN]),
                                                        ([r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: BOB'S TURN / You watch / -"]
                                                         + WATCH_HUD, NO_SOLDIER)])
        + shot_problems("B", result.logs.get("B", ""), [

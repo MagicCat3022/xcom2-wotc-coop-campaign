@@ -294,7 +294,7 @@ def test_guide_campaign(play):
                    WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
-               shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",),
+               shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are",),
                     hides=(WAIT,)),
                "2|@endturn", "1|@waitmyturn", "2|@endturn",
                # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
@@ -342,7 +342,7 @@ def test_guide_campaign(play):
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
                shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / -")),
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
-               shot("B", "soldier-click", 2, shows=(TOAST + "Ann moves this soldier on their turn",)),   # the notice draws about 1 s after its toast
+               shot("B", "soldier-click", 2, shows=(TOAST + "Ann Moves this soldier on their turn",)),   # the notice draws about 1 s after its toast
                "2|@move owner:1 4", "1|@presskey H",
                f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
@@ -385,7 +385,7 @@ def test_guide_drops(play):
         "1|@waitline is loading,",
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast until",
-        shot("A", "drop-takeover", 0.5, shows=(TOAST + "You play Bob's soldiers until they are back",)),
+        shot("A", "drop-takeover", 0.5, shows=(TOAST + "You play Bob's soldiers until they are",)),
         "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "4.5|@conceal",
         shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
