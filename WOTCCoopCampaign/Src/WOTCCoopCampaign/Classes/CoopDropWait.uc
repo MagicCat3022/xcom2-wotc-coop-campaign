@@ -2,7 +2,7 @@
 //  FILE:    CoopDropWait.uc
 //  PURPOSE: Host, in a mission: which guest plays its own soldiers, and the wait for a guest who is away.
 //           Two waits. The launch wait: from the host's map load (a mission build, a transfer to the next map, a
-//           loaded save) or a guest's join, until that guest watches the mission; it lasts
+//           loaded save) or a guest's accepted join, until that guest watches the mission; it lasts
 //           CoopLink.WaitForGuestsSeconds, a guest who leaves before it watched the mission keeps only the rest of it,
 //           and the host can end it at once (Start without them, CoopWaitPanel).
 //           The drop wait: a guest who watched this mission ("CoopWatching" arrived) and whose connection closes
@@ -305,8 +305,8 @@ static function bool GuestLeft(int Slot)
 }
 
 // Host (CoopRole.SlotConnected): a game took this slot. It holds the mission's history only once it acknowledges one, and
-// watches the mission only once it says so; in a mission its soldiers wait for it until then (a guest coming back is
-// awaited already).
+// watches the mission only once it says so. Its soldiers wait for it from the join's acceptance (JoinAccepted), not from
+// this call: the mod check can still refuse it.
 static function SlotJoined(int Slot)
 {
 	if (!ValidSlot(Slot) || class'CoopRoster'.static.GuestSide())
@@ -317,8 +317,20 @@ static function SlotJoined(int Slot)
 	default.Watching[Slot] = 0;
 	default.MissionAcked[Slot] = 0;
 	default.Leaving[Slot] = 0;
+}
+
+// CoopJoin.AdmitGuest, host: the guest's join goes on (its mods matched, or the check is off). In a mission its soldiers
+// wait for it until it watches the mission (a guest coming back is awaited already). A refused guest never gets here: it
+// is no player, and nobody waits for it.
+static function JoinAccepted(int Slot)
+{
+	if (!ValidSlot(Slot) || class'CoopRoster'.static.GuestSide())
+	{
+		return;
+	}
 	if (class'CoopLink'.default.bMissionRunning && !IsAwaited(Slot))
 	{
+		Arrays();
 		Await(Slot, int(class'CoopLink'.default.WaitForGuestsSeconds), KIND_LAUNCH, "joined the running mission");
 	}
 }
