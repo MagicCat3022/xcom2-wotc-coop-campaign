@@ -683,7 +683,7 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   screens' states and writes one image and the boxes of its controls per state to `<workspace>\gallery\<branch>-<sha>`.
   The states are split into seven groups (`modals`, `avenger`, `chat`, `armory`, `presence`, `debrief`, `shared`), each a
   run of its own from the fastest fixture that reaches its screens, so a slice runs only the groups holding its states and
-  the groups of one sha merge into one folder. A group waits for the event it needs (`@waitscreen`, `@waitdrawn`,
+  the groups of one sha merge into one folder. A group waits for the event it needs (`@waitscreen`, `@waitdrawn`, `@waittag`,
   `@waitline`, `@waitsignal` between the copies) and not for a time; a fixed delay in it carries a comment saying why.
   `test_gallery_fixtures` plays the two mission saves its mission groups start from. `tests/ui_layout.py` checks the
   boxes (overlap, text in its box, contrast); `tools/gallery_sheet.py` draws the contact sheet.
