@@ -5,7 +5,7 @@
 //           Geoscape (@openmission), the mission screen's Launch button (@missionlaunch), Squad Select's Launch
 //           button (@squadlaunch) once the squad has lined up (@waitlineup), a click on the arrow of a slot's owner in
 //           Squad Select (@squadowner), and waits for a screen (@waitscreen: on the stack; @waitdrawn, @waitundrawn:
-//           drawn or not).
+//           drawn or not) or for the co-op tag's text (@waittag).
 //           The waits hold the harness's step list (CoopHarness.WaitKind, as CoopSoakSteps does), click Geoscape
 //           alerts away as @geotime does, and log the Geoscape clock and the flights of the Avenger and the
 //           Skyranger each time they change. Result lines use the 'CoopLaunch' tag.
@@ -15,7 +15,8 @@ class CoopLaunchSteps extends Actor;
 const DEFAULT_WAIT_SECONDS = 240;
 
 var CoopHarness Harness;
-var name Mode;  // the wait under way: 'Screen', 'Lineup', 'Drawn' or 'Undrawn'
+var name Mode;  // the wait under way: 'Screen', 'Lineup', 'Top', 'Drawn', 'Undrawn' or 'Tag'
+var string WaitText;   // @waittag
 var array<name> WaitClasses;
 var float WaitLeft;
 var string LastState;
@@ -91,6 +92,12 @@ static function bool Run(string Cmd)
 		// "@waitundrawn CLASS[,CLASS] [SECONDS]": no screen of the classes is drawn any more (a comm link's voice line
 		// has ended)
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Mid(Cmd, 12), 'Undrawn');
+	}
+	else if (Left(Cmd, 8) ~= "waittag ")
+	{
+		// "@waittag TEXT": the co-op tag on the HUD is drawn with TEXT in it ("Co-op (4)"): the panel takes a change of
+		// the roster at its next refresh, so a shot of the count waits for it
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartTagWait(Mid(Cmd, 8));
 	}
 	else
 	{
@@ -281,6 +288,28 @@ function StartWait(string Args, name Kind)
 	SetTimer(1.0f, true, nameof(PollWait));
 }
 
+function StartTagWait(string Text)
+{
+	WaitText = Text;
+	StartWait("CoopHUDScreen 60", 'Tag');
+}
+
+// The co-op tag is drawn and its text (what a shot logs as "shot: drawn CoopTag on CoopHUDScreen: ...") holds WaitText.
+function bool TagShows()
+{
+	local UIButton Button;
+
+	foreach AllActors(class'UIButton', Button)
+	{
+		if (Button.MCName == 'CoopTag' && class'CoopContentTests'.static.Drawn(Button)
+			&& InStr(class'CoopContentTests'.static.PlainText(Button.Text), WaitText) != INDEX_NONE)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 function PollWait()
 {
 	local UIScreen Screen, Top, Found;
@@ -315,6 +344,11 @@ function PollWait()
 	{
 		ClearTop();
 		bMet = Found != none && Found == `SCREENSTACK.GetCurrentScreen();
+	}
+	else if (Mode == 'Tag')
+	{
+		ClearTop();
+		bMet = TagShows();
 	}
 	else if (Mode == 'Drawn' || Mode == 'Undrawn')
 	{

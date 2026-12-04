@@ -314,13 +314,12 @@ def avenger(g: Gallery) -> Scenario:
                          f"{SOON}|@coopbar closed", shot("A", "tag-2p", 1), f"{SOON}|@coopbar open", shot("A", "tag-2p-open", 1),
                          # the four players show on Bob's panel too: after his two-player shots
                          GO, f"{SOON}|@galleryplayers 4", f"{SOON}|@coopbar closed",
-                         # the panel takes the roster's change at its next refresh (1.3 s in the log), no event marks it: a delay
-                         shot("A", "tag-4p", 2), f"{SOON}|@coopbar open",
+                         f"{SOON}|@waittag Co-op (4)", shot("A", "tag-4p", 1), f"{SOON}|@coopbar open",
                          shot("A", "tag-4p-open", 1), SIGNAL,
                          f"{SOON}|@waitactivity 1 watching a cutscene", f"{SOON}|@coopbar open", shot("A", "cutscene-wait", 1),
                          # Central's line last: the game plays it again about 20 s after ours, over the panel, so no portrait
                          # may be pending for the panel shots above
-                         f"{SOON}|@galleryplayers 2", f"{SOON}|@coopbar closed", f"{SOON}|@narrative {CENTRAL_LINE}", shot("A", "tag-commlink", 1.5),
+                         f"{SOON}|@galleryplayers 2", f"{SOON}|@waittag Co-op (2)", f"{SOON}|@coopbar closed", f"{SOON}|@narrative {CENTRAL_LINE}", shot("A", "tag-commlink", 1.5),
                          f"{SOON}|@coopbar open", shot("A", "tag-commlink-open", 1.5),
                          f"{SOON}|@waitundrawn UINarrativeCommLink 60", f"{SOON}|@hud",
                          # the panel slides back in once the portrait has gone
