@@ -3,8 +3,11 @@
 //  PURPOSE: The hosting dialog on the Avenger (CoopHostButton), in the game's framed panel (CoopPanelStyle). It shows
 //           who joined ("Waiting for players" until somebody does) and one two-column row per kind of address friends
 //           enter with JOIN CO-OP (a list of the game's rows: the kind in muted text at the left, the address at the
-//           right): same network, Tailscale, internet. Its buttons: the copy button, "Invite a Steam friend"
-//           (CoopMenu.SteamFromAvenger) and "Close".
+//           right): same network, Tailscale, internet. A kind this PC has no address for reads "not found" in grey (the
+//           internet row, whose address the game cannot see, "your public IP"); a line under the rows says how to find
+//           it. Its buttons: the copy button, "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
+//           The panel is as tall as what it shows: a line under the buttons that says why one is off (WhyOff) makes it
+//           taller while it shows.
 //           The mission turns are one spinner row, "Mission turns < Each player >": left and right (arrow keys, the
 //           pad's D-pad, a click on an arrow) switch the turns of the missions this host launches between per-player and
 //           shared turns (CoopTactical.TurnModeName) and save the choice (CoopHostSettings); a muted line under it says
@@ -17,24 +20,32 @@
 //           replaces the copy button. The buttons follow the server each second (CoopMenu.SteamButtonState). A
 //           button that is off says why. The game reads one address of this PC (CoopMenu.LocalAddress), not its
 //           public one (that needs a web request).
+//           The gallery (CoopGallerySteps) sets pretend addresses for the three rows (TestNetwork, TestTailscale,
+//           TestInternet) to show what a PC with all of them gives.
 //---------------------------------------------------------------------------------------
-class CoopHostScreen extends UIScreen;
+class CoopHostScreen extends UIScreen config(CoopCampaign);
 
 const BOX_W = 1000;
-const BOX_H = 560;
+const BOX_H = 486;          // as the content is: the title, the address rows, their notes, the turns, the buttons
+const WHY_H = 38;           // what the line under the buttons adds
 const PAD = 40;             // the box's inset to the header, rows and buttons
 const ROWS_Y = 150;         // the address list's top, in the box
 const ADDRESS_ROWS = 3;
-const TURNS_Y = 320;        // the turns row's top, in the box
+const NOTE_Y = 280;         // the notes under the address rows
+const TURNS_Y = 338;        // the turns row's top, in the box
+const BUTTONS_Y = 430;
 const COPIED_SECONDS = 2.0;
+
+var config string TestNetwork, TestTailscale, TestInternet;   // gallery: pretend addresses, "" in normal play
 
 var UIText Joined, Lines, Why, Footnote, TurnsHelp;
 var UIList AddressList, TurnsList;
 var array<CoopListRow> AddressRows;
 var CoopListRow TurnsRow;
 var UIX2PanelHeader Header;
+var UIBGBox BoxFrame;
 var UIButton FirstButton, SteamButton;
-var string Address;        // what the copy button copies; "" when this PC has no address but the loopback one
+var string Address;        // what the copy button copies; "" when this PC has no address friends can use
 var string CopyLabel;      // the copy button's label
 var name ShownState;       // the Steam button state on screen ('' before the first refresh)
 var bool bShownSteam;      // the Steam lines are on screen
@@ -44,7 +55,7 @@ var int BoxX, BoxY;
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
 	local UIPanel Fill;
-	local int i, Bottom;
+	local int i;
 
 	super.InitScreen(InitController, InitMovie, InitName);
 	BoxX = (class'UIMovie'.default.UI_RES_X - BOX_W) / 2;
@@ -54,7 +65,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
 	Fill.SetColor("000000");
 	Fill.SetAlpha(70);
-	class'CoopPanelStyle'.static.Frame(self, 'CoopHostBox', BoxX, BoxY, BOX_W, BOX_H);
+	BoxFrame = class'CoopPanelStyle'.static.Frame(self, 'CoopHostBox', BoxX, BoxY, BOX_W, BOX_H);
 	Header = class'CoopPanelStyle'.static.Header(self, 'CoopHostTitle', "HOSTING CO-OP", HeaderLabel(UsesSteam()), BoxX + PAD, BoxY + 20, BOX_W - 2 * PAD);
 
 	Joined = Spawn(class'UIText', self).InitText('CoopHostJoined');
@@ -70,7 +81,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Lines.SetPosition(BoxX + PAD + 16, BoxY + ROWS_Y);
 	Lines.SetWidth(BOX_W - 2 * PAD - 32);
 	Footnote = Spawn(class'UIText', self).InitText('CoopHostFootnote');
-	Footnote.SetPosition(BoxX + PAD, BoxY + ROWS_Y + ADDRESS_ROWS * class'CoopPanelStyle'.const.LIST_ROW_H + 10);
+	Footnote.SetPosition(BoxX + PAD, BoxY + NOTE_Y);
 	Footnote.SetWidth(BOX_W - 2 * PAD);
 
 	// the mission turns: a spinner row, then what the chosen mode means
@@ -83,16 +94,15 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	TurnsHelp.SetWidth(BOX_W - 2 * PAD);
 	TurnsHelp.SetHTMLText(TurnsHelpHtml());
 
-	Bottom = BoxY + BOX_H - 120;
 	FirstButton = Spawn(class'UIButton', self);
 	FirstButton.InitButton('CoopHostFirst', "", OnFirstClicked);
-	FirstButton.SetPosition(BoxX + PAD, Bottom);
+	FirstButton.SetPosition(BoxX + PAD, BoxY + BUTTONS_Y);
 	SteamButton = Spawn(class'UIButton', self);
 	SteamButton.InitButton('CoopHostSteam', "Invite a Steam friend", OnSteamClicked);
-	SteamButton.SetPosition(BoxX + 400, Bottom);
-	Spawn(class'UIButton', self).InitButton('CoopHostClose', "Close", OnCloseClicked).SetPosition(BoxX + BOX_W - PAD - 160, Bottom);
+	SteamButton.SetPosition(BoxX + 400, BoxY + BUTTONS_Y);
+	Spawn(class'UIButton', self).InitButton('CoopHostClose', "Close", OnCloseClicked).SetPosition(BoxX + BOX_W - PAD - 160, BoxY + BUTTONS_Y);
 	Why = Spawn(class'UIText', self).InitText('CoopHostWhy');
-	Why.SetPosition(BoxX + PAD, Bottom + 50);
+	Why.SetPosition(BoxX + PAD, BoxY + BUTTONS_Y + 40);
 	Why.SetWidth(BOX_W - 2 * PAD);
 
 	Refresh();
@@ -132,6 +142,7 @@ simulated function Refresh()
 	}
 	Text = WhyOff(Button);
 	Why.SetHTMLText(Text == "" ? "" : class'CoopPanelStyle'.static.Styled(Text, 18, "BFBFBF"));
+	BoxFrame.SetSize(BOX_W, BOX_H + (Text == "" ? 0 : WHY_H));
 	`log("host dialog: Steam button" @ Button,, 'CoopMenu');
 }
 
@@ -175,9 +186,15 @@ static function string HeaderLabel(bool bSteam)
 		: "Friends click JOIN CO-OP on the main menu and enter one of these addresses.";
 }
 
+// Address with the port, as a friend types it: an IPv6 address goes in brackets, "[2001:db8::1]:7778".
+static function string WithPort(string Host, string Port)
+{
+	return (InStr(Host, ":") != INDEX_NONE ? "[" $ Host $ "]" : Host) $ ":" $ Port;
+}
+
 simulated function ShowLines()
 {
-	local string Here, Kind, Port, OnNetwork, OnTailscale, CopyOff;
+	local string Here, Kind, Port, Network, Tailscale, Internet, CopyOff, Hints;
 
 	ShowAddressRows(!bShownSteam);
 	if (bShownSteam)
@@ -192,40 +209,61 @@ simulated function ShowLines()
 	Here = class'CoopMenu'.static.LocalAddress();
 	Kind = class'CoopMenu'.static.AddressKind(Here);
 	Port = string(class'CoopLink'.default.HostPort);
-	Address = Here == "" ? "" : Here $ ":" $ Port;
-	OnNetwork = "this PC's IPv4 address, port " $ Port;
-	OnTailscale = "this PC's 100.x address, port " $ Port;
-	CopyLabel = "Copy same-network address";
 	CopyOff = Here == "" ? "The game found no address of this PC." : "";
-	if (Kind == "tailscale")
+	CopyLabel = "Copy address";
+	if (Here == "")
 	{
-		OnTailscale = Address;
-		CopyLabel = "Copy Tailscale address";
+		Kind = "none";
+	}
+	else if (Kind == "tailscale")
+	{
+		Tailscale = Here;
 	}
 	else if (!class'CoopMenu'.static.OffersAddress(Kind))
 	{
 		// friends cannot reach it: the row and the button do not offer it
-		Address = "";
-		OnNetwork = "your Wi-Fi or Ethernet IPv4 address (ipconfig), port " $ Port;
 		CopyOff = "The game found only " $ Here $ ", the address of a virtual adapter (WSL, Hyper-V, VirtualBox).";
-		CopyLabel = "Copy address";
 	}
-	else if (Kind == "maybe virtual")
+	else
 	{
-		OnNetwork = Address $ ", or your Wi-Fi or Ethernet address (ipconfig)";
-		CopyLabel = "Copy address";
+		Network = Here;
 	}
-	else if (Here != "")
+	// the gallery's pretend addresses
+	if (default.TestNetwork != "" || default.TestTailscale != "" || default.TestInternet != "")
 	{
-		OnNetwork = Address;
+		Network = default.TestNetwork;
+		Tailscale = default.TestTailscale;
+		Internet = default.TestInternet;
+		Kind = Network != "" ? "network" : "none";
+		CopyOff = "";
+	}
+	Address = "";
+	if (Network != "")
+	{
+		Address = WithPort(Network, Port);
+		CopyLabel = Kind == "maybe virtual" ? "Copy address" : "Copy same-network address";
+	}
+	else if (Tailscale != "")
+	{
+		Address = WithPort(Tailscale, Port);
+		CopyLabel = "Copy Tailscale address";
 	}
 	FirstButton.SetText(CopyLabel);
 	FirstButton.SetDisabled(Address == "", CopyOff);
 	class'CoopPanelStyle'.static.SetHeaderText(Header, "HOSTING CO-OP", HeaderLabel(false));
-	ShowRow(0, "Same network", OnNetwork);
-	ShowRow(1, "Tailscale", OnTailscale);
-	ShowRow(2, "Internet", "your public IP, port " $ Port $ ", UDP port " $ Port $ " forwarded to this PC");
-	Footnote.SetHTMLText(class'CoopPanelStyle'.static.Styled("The player's guide explains the port forward and Tailscale.", 18, "BFBFBF"));
+	ShowRow(0, "Same network", Network, Port, "not found", Kind == "maybe virtual" ? "  or your Wi-Fi or Ethernet address (ipconfig)" : "");
+	ShowRow(1, "Tailscale", Tailscale, Port, "not found", "");
+	ShowRow(2, "Internet", Internet, Port, "your public IP", "");
+	if (Network == "")
+	{
+		Hints $= "Same network: your Wi-Fi or Ethernet IPv4 address, from ipconfig.  ";
+	}
+	if (Internet == "")
+	{
+		Hints $= "Internet: your public IP, with UDP port " $ Port $ " forwarded to this PC.";
+	}
+	Footnote.SetHTMLText(class'CoopPanelStyle'.static.Styled((Hints == "" ? "" : Hints $ "<br/>")
+		$ "The player's guide explains the port forward and Tailscale.", 18, "BFBFBF"));
 	`log("host dialog: address" @ (Here != "" ? Here : "unknown") @ "(" $ Kind $ ") port" @ Port,, 'CoopMenu');
 }
 
@@ -255,10 +293,22 @@ static function string Muted(string Text)
 	return class'CoopPanelStyle'.static.Styled(Text, 20, "9E9E9E");
 }
 
-// One address row: the kind of address, muted, then where friends enter it, bright.
-simulated function ShowRow(int Index, string Kind, string Where)
+// What an address row reads at the right: the address Host with its port, bright, then Note in small grey print; Missing
+// in grey when this PC has none ("not found").
+static function string RowValue(string Host, string Port, string Missing, string Note)
 {
-	AddressRows[Index].ShowValue(Muted(Kind), class'CoopPanelStyle'.static.Styled(Where, 20, "FFFFFF"));
+	if (Host == "")
+	{
+		return class'CoopPanelStyle'.static.Styled(Missing, 20, class'CoopPanelStyle'.const.NOTE_COLOUR);
+	}
+	return class'CoopPanelStyle'.static.Styled(WithPort(Host, Port), 20, "FFFFFF")
+		$ (Note == "" ? "" : class'CoopPanelStyle'.static.Styled(Note, 16, class'CoopPanelStyle'.const.NOTE_COLOUR));
+}
+
+// One address row: the kind of address, muted, then where friends enter it, bright.
+simulated function ShowRow(int Index, string Kind, string Host, string Port, string Missing, string Note)
+{
+	AddressRows[Index].ShowValue(Muted(Kind), RowValue(Host, Port, Missing, Note));
 }
 
 simulated function OnFirstClicked(UIButton Button)

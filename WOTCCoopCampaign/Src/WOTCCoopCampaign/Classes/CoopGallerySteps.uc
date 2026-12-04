@@ -6,6 +6,8 @@
 //           shows something logs a "gallery: ..." line, the proof that the state was reached.
 //             @galleryplayers N    N players show in the roster: the real ones and pretend ones (CoopRoster.TestPlayers)
 //             @gallerymods         the mods screen (CoopModsScreen) with a canned comparison
+//             @galleryaddresses    the hosting dialog (CoopHostScreen) shows addresses for all its rows: same network,
+//                                  Tailscale and, the game cannot see one, a long IPv6 public address
 //             @gallerycutscene S   this game announces a story movie for S seconds (no movie plays)
 //             @gallerychat SLOT T  the chat line T from SLOT, on this machine only
 //             @gallerytoast T      the toast T (a notice on the Avenger)
@@ -43,6 +45,13 @@ static function bool Run(string Cmd)
 	{
 		class'CoopJoin'.static.ShowRefusal(MODS_DIFF);
 		`log("gallery: mods screen",, 'CoopGallery');
+	}
+	else if (Parts[0] ~= "galleryaddresses")
+	{
+		class'CoopHostScreen'.default.TestNetwork = "192.168.1.20";
+		class'CoopHostScreen'.default.TestTailscale = "100.101.102.103";
+		class'CoopHostScreen'.default.TestInternet = "2001:0db8:85a3:0000:0000:8a2e:0370:7334";
+		`log("gallery: addresses",, 'CoopGallery');
 	}
 	else if (Parts[0] ~= "gallerycutscene" && Parts.Length > 1)
 	{

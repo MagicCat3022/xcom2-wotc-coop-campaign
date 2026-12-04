@@ -131,3 +131,17 @@ def test_a_screen_with_a_scrim_hides_the_games_parts_from_the_checks():
                  ("coop", "CoopHostTitle", "text", 500, 280, 400, 45), ("game", "ResourceBar", "box", 0, 0, 1920, 60),
                  ("game", "Shortcuts", "box", 540, 700, 980, 60))
     assert checks(text) == []
+
+
+def test_a_coop_box_made_before_a_modal_screens_scrim_is_check_8():
+    # break: leave out the boxes before the scrim, or judge the boxes after it too
+    text = lines("avenger", ("coop", "CoopBatonBG", "box", 1250, 62, 500, 40), ("coop", "CoopHostFill", "scrim", 0, 0, 1920, 1080),
+                 ("coop", "CoopHostBox", "box", 460, 260, 1000, 560))
+    assert checks(text) == [(8, "CoopBatonBG (1250,62 500x40) is drawn over the scrim CoopHostFill")]
+
+
+def test_the_loading_screen_is_in_the_modal_movie_and_covers_what_was_made_before_it():
+    # break: take every scrim as one of the 2D movie
+    text = lines("menu", ("coop", "CoopJoinButton", "box", 100, 900, 200, 40), ("coop", "CoopLoadingFill", "scrim", 0, 0, 1920, 1080),
+                 ("coop", "CoopLoadingBox", "box", 570, 335, 780, 410))
+    assert checks(text) == []

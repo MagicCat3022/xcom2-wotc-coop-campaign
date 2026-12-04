@@ -13,6 +13,8 @@ const ROW_SHADE_ALPHA = 60;     // the shading's strength, 0 to 100
 const LIST_ROW_PAD = 2;         // the units between two list rows
 const LIST_ROW_H = 40;          // a list row's pitch: the game's row (38) and LIST_ROW_PAD
 const MOD_NAME_COLOUR = "FF5A5A";   // a mod's name: a lighter red than the game's (#BF1E2E, 3.4:1 on the panel), 6.9:1
+const LABEL_COLOUR = "9ACBCB";      // a section label: the header's cyan
+const NOTE_COLOUR = "8A8A8A";       // small print: a hash, an age, a footnote (5.9:1 on the panel)
 
 // A framed panel of Owner at X, Y.
 static function UIBGBox Frame(UIPanel Owner, name FrameName, float X, float Y, float W, float H)
@@ -78,6 +80,12 @@ static function string Styled(string Text, int Size, string Hex, optional bool b
 
 	Html = "<font color='#" $ Hex $ "'>" $ class'UIUtilities_Text'.static.AddFontInfo(Text, false, bTitle,, Size) $ "</font>";
 	return Align == "" ? Html : "<p align='" $ Align $ "'>" $ Html $ "</p>";
+}
+
+// A section label of a dialog: caps in the header's cyan, in the title font ("HOST HAS, YOU LACK").
+static function string SectionLabel(string Text)
+{
+	return Styled(Caps(Text), 18, LABEL_COLOUR, true);
 }
 
 // A mod name in red inside a line of body text. The red is outside the game's palette on purpose: the palette's only red
