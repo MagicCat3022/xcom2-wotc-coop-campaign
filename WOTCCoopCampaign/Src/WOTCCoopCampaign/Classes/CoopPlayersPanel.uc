@@ -1,87 +1,94 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopPlayersPanel.uc
-//  PURPOSE: The player panel (main menu, Avenger, Geoscape), on CoopHUDScreen: every player by name, after their tag
-//           (HOST, P2...) in their colour, their connection state (CoopRoster) and, on the Avenger, what they are
-//           doing (CoopActivity) and who has control. It hides over the other screens, whose space it takes, and the
-//           Players button hides and shows it (the choice is saved). On the Avenger the panel is a drawer docked
-//           flush under the co-op bar (CoopBatonPanel), whose Players button it has (BarPlayers); on the main menu
-//           and the Geoscape it has a button of its own. It also hides while this player follows another one.
-//           The panel slides in and out (CoopMotion), so it sits in an unanchored clip of this anchored holder.
+//  PURPOSE: The co-op tag and the panel it opens (main menu, Avenger, Geoscape), on CoopHUDScreen. The tag is one
+//           button at the top right, as wide as its text: "Co-op (2) · Control: Ann", and "Co-op (1) · Waiting for
+//           players" on a host before any guest. The panel under it is closed until the player opens it (the tag, the
+//           key C, the pad's Back button; CoopHeadquartersInput). It lists every player (their tag, name and colour,
+//           their connection state or what they are doing: CoopRoster, CoopActivity) and the actions that apply now:
+//           ask for or take control, follow the player with control, chat, the host address. Each is a row of the
+//           game's own list item (UIMechaListItem).
+//           Both show over the screens the co-op parts show over (CoopHUDScreen.PanelScreen) and hide over every other
+//           screen, the loading overlay, and while this player follows another one. The panel slides in and out
+//           (CoopMotion), so it sits in an unanchored clip of this anchored holder.
 //---------------------------------------------------------------------------------------
 class CoopPlayersPanel extends UIPanel;
 
 const PANEL_W = 500;
-const PANEL_Y = 250;           // the panel off the Avenger, with its own Players button
-const ROW_H = 27;
-const PLAYERS_BUTTON_Y = -36;  // the panel's own Players button, over its right end
+const TAG_H = 26;
+const TAG_GAP = 6;             // between the tag and the panel
+const MENU_Y = 214;            // the tag's top off the Avenger rooms (Geoscape, main menu)
+const PAD = 14;
+const LIST_Y = 58;
+const BOTTOM_PAD = 12;
+const ROW_H = 38;              // UIMechaListItem's height
 
+struct CoopRow
+{
+	var string Desc;           // the row's text, Flash HTML
+	var string Value;          // a player row's right-hand text
+	var name Action;           // '' for a player row; else what its button does: ask, follow, chat, host
+	var string Label;          // the action button's text
+	var bool bDisabled;
+};
+
+var UIButton Tag;
 var UIPanel Drawer;
 var UIBGBox BG;
-var UIText Header, Rows;
-var UIButton PlayersButton;
-var string PanelState;
-var string BarPlayers;                 // the Players button's text on the co-op bar ("" = the bar shows none)
-var int PlayerCount;
-var bool bDocked;                      // the panel sits under the co-op bar, not at PANEL_Y
-var string Shown;
+var UIX2PanelHeader Header;
+var UIList List;
+var array<CoopRow> Model;      // the rows now
+var string Built;              // the rows the list holds
+var string TagShown, PlainShown, ControlShown, PanelState;
+var bool bOpen, bHasRows;
+var int PlayerCount, Selected;
 
 simulated function CoopPlayersPanel InitPlayers()
 {
 	InitPanel('CoopHUDPanelHolder');
 	AnchorTopRight();
-	Place(false);
+	SetPosition(-PANEL_W - class'CoopBatonPanel'.const.EdgeGap, class'CoopBatonPanel'.const.PanelY);
 	Drawer = Spawn(class'UIPanel', self).InitPanel('CoopHUDPanel');
-	BG = Spawn(class'UIBGBox', Drawer);
-	BG.InitBG('CoopHUDBox', 0, 0, PANEL_W, 80, eUIState_Normal);
-	Header = Spawn(class'UIText', Drawer);
-	Header.InitText('CoopHUDHeader', "");
-	Header.SetPosition(12, 6);
-	Header.SetWidth(PANEL_W - 24);
-	Rows = Spawn(class'UIText', Drawer);
-	Rows.InitText('CoopHUDRows', "");
-	Rows.SetPosition(12, 34);
-	Rows.SetWidth(PANEL_W - 24);
-	PlayersButton = Spawn(class'UIButton', self);
-	PlayersButton.InitButton('CoopMenuPlayersButton', "", OnPlayersClicked);
-	PlayersButton.OnSizeRealized = PlacePlayersButton;
-	PlayersButton.SetY(PLAYERS_BUTTON_Y);
+	Drawer.SetY(TAG_H + TAG_GAP);
+	BG = class'CoopPanelStyle'.static.Frame(Drawer, 'CoopHUDBox', 0, 0, PANEL_W, LIST_Y + BOTTOM_PAD);
+	Header = class'CoopPanelStyle'.static.Header(Drawer, 'CoopHUDHeader', "CO-OP PLAYERS", "", PAD, 12, PANEL_W - 2 * PAD);
+	List = Spawn(class'UIList', Drawer);
+	List.bAnimateOnInit = false;
+	List.InitList('CoopPlayersList', PAD, LIST_Y, PANEL_W - 2 * PAD, ROW_H);
+	Tag = Spawn(class'UIButton', self);
+	Tag.bAnimateOnInit = false;
+	Tag.InitButton('CoopTag', "", OnTagClicked);
+	Tag.OnSizeRealized = PlaceTag;
+	Selected = -1;
 	Drawer.Hide();
-	PlayersButton.Hide();
+	Tag.Hide();
 	return self;
 }
 
-// The panel's right end lines up with the co-op bar's (CoopBatonPanel); docked, its top is the bar's bottom.
-simulated function Place(bool bDock)
+// The tag's right end lines up with the panel's.
+simulated function PlaceTag()
 {
-	bDocked = bDock;
-	SetPosition(-PANEL_W - class'CoopBatonPanel'.const.EdgeGap, bDock ? DockY() : PANEL_Y);
+	Tag.SetX(PANEL_W - Tag.Width);
 }
 
-static function int DockY()
+simulated function OnTagClicked(UIButton Button)
 {
-	return class'CoopBatonPanel'.const.PanelY + class'CoopBatonPanel'.const.PanelHeight;
+	SetOpen(!bOpen);
 }
 
-// The height the docked drawer takes under the co-op bar, 0 while it does not show (CoopBatonPanel.BottomY).
-static function int DockedHeight(Actor AnyActor)
+// Opens or closes the panel. Open, the first action row is selected.
+simulated function SetOpen(bool bNewOpen)
 {
-	local CoopPlayersPanel Panel;
-
-	foreach AnyActor.AllActors(class'CoopPlayersPanel', Panel)
-	{
-		if (Panel.bDocked && Panel.PanelState == "shown")
-		{
-			return int(Panel.BG.Height);
-		}
-	}
-	return 0;
+	bOpen = bNewOpen;
+	Selected = bOpen ? FirstAction(-1, 1) : -1;
+	ShowPlayers();
+	SelectRow();
 }
 
 // Where the panel belongs: the main menu and the Avenger. In a mission the turn banner says whose turn it is.
 simulated function bool PanelWanted()
 {
-	return !class'CoopSession'.static.InTactical()
-		&& (class'CoopSession'.static.IsConnected() || class'CoopLink'.default.bReconnecting || class'CoopMenu'.static.IsHosting());
+	return !class'CoopSession'.static.InTactical() && (class'CoopSession'.static.IsConnected() || class'CoopLink'.default.bReconnecting
+		|| class'CoopMenu'.static.IsHosting() || class'CoopHostButton'.static.Hosting());
 }
 
 static function string StateColor(int PState)
@@ -96,8 +103,7 @@ static function string StateColor(int PState)
 	return "828282";
 }
 
-// Control changed hands (CoopBatonPanel.RefreshAll): every panel's rows say who has control at once, as the Control
-// box does.
+// Control changed hands (CoopBatonPanel.RefreshAll): every panel's rows and tag say who has control at once.
 static function ControlChanged()
 {
 	local CoopPlayersPanel Panel;
@@ -108,13 +114,63 @@ static function ControlChanged()
 	}
 }
 
+// The tag's text: the players, then what matters most to this player: the reconnect, the wait of a host with no guest, the
+// holder of control (on the Avenger and the Geoscape).
+static function string TagTextOf(int Players, bool bReconnecting, bool bGuest, bool bAvenger, string Control)
+{
+	local string Right;
+
+	if (bReconnecting)
+	{
+		Right = "Reconnecting";
+	}
+	else if (Players <= 1)
+	{
+		Right = bGuest ? "" : "Waiting for players";
+	}
+	else if (bAvenger)
+	{
+		Right = Control;
+	}
+	if (Right == "")
+	{
+		return "Co-op (" $ Players $ ")";
+	}
+	return "Co-op (" $ Players $ ") " $ Chr(183) $ " " $ Right;
+}
+
+simulated function string TagText()
+{
+	return TagTextOf(PlayerCount, class'CoopLink'.default.bReconnecting, class'CoopRole'.static.IsGuest(),
+		XComHeadquartersGame(WorldInfo.Game) != none, class'CoopBatonPanel'.static.ControlText());
+}
+
 // The rows are built with if/else only: with nested string ternaries the local row came out without its state
 // and the others without their activity (avengerfeed 2026-11-18, compiled by the SDK's UCC).
+// The log lines come at every change of the rows, also while the panel is closed or hidden.
 simulated function ShowRows()
 {
-	local string S, Plain, Line, StateText, Activity, NameText;
-	local int Slot, Count, Players, PState, MySlot, ControlSlot;
+	local CoopRow Row;
+	local string Plain, StateText, Activity, NameText, ControlLine;
+	local int Slot, Players, PState, MySlot, ControlSlot;
 
+	if (XComHeadquartersGame(WorldInfo.Game) != none && class'CoopSession'.static.IsConnected())
+	{
+		// before the rows: a request lost while the tag is hidden still times out
+		class'CoopSession'.static.CheckRequestTimeout();
+		class'CoopChat'.static.Init();
+		ControlLine = class'CoopBatonPanel'.static.ControlText();
+		if (class'CoopBatonPanel'.static.AskShown())
+		{
+			ControlLine = ControlLine $ " [" $ class'CoopBatonPanel'.static.AskText() $ "]";
+		}
+		if (ControlLine != ControlShown)
+		{
+			ControlShown = ControlLine;
+			`log("control box:" @ ControlLine,, 'CoopCampaign');
+		}
+	}
+	Model.Length = 0;
 	if (PanelWanted())
 	{
 		MySlot = class'CoopRoster'.static.MySlot();
@@ -162,24 +218,28 @@ simulated function ShowRows()
 			{
 				NameText = NameText $ " (you)";
 			}
-			Line = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopUnitFlag'.static.OwnerLabel(Slot)
-				$ "</b></font>  <font color='#FFFFFF'>" $ NameText $ "</font>  <font size='16' color='#" $ StateColor(PState) $ "'>"
-				$ StateText $ "</font>";
-			if (Slot == ControlSlot)
-			{
-				Line = Line $ "  <font size='16' color='#9ACBCB'>has control</font>";
-			}
+			Row.Desc = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopUnitFlag'.static.OwnerLabel(Slot)
+				$ "</b></font>  " $ NameText;
 			if (Activity != "")
 			{
-				Line = Line $ "<br/><font size='16' color='#BFBFBF'>     " $ Activity $ "</font>";
-				Count++;
+				Row.Value = "<font color='#BFBFBF'>" $ class'CoopChat'.static.Escape(Activity) $ "</font>";
 			}
-			if (S != "")
+			else if (PState != class'CoopRoster'.const.PS_CONNECTED)
 			{
-				S = S $ "<br/>";
+				Row.Value = "<font color='#" $ StateColor(PState) $ "'>" $ StateText $ "</font>";
+			}
+			else
+			{
+				Row.Value = "";
+			}
+			Row.Action = '';
+			Row.Label = "";
+			Row.bDisabled = false;
+			Model.AddItem(Row);
+			if (Plain != "")
+			{
 				Plain = Plain $ " | ";
 			}
-			S = S $ Line;
 			Plain = Plain $ class'CoopUnitFlag'.static.OwnerLabel(Slot) $ " " $ NameText $ " " $ StateText;
 			if (Slot == ControlSlot)
 			{
@@ -189,55 +249,209 @@ simulated function ShowRows()
 			{
 				Plain = Plain $ " - " $ Activity;
 			}
-			Count++;
 			Players++;
 		}
 	}
-	if (S != Shown)
+	PlayerCount = Players;
+	bHasRows = Players > 0;
+	if (Plain != PlainShown)
 	{
-		Shown = S;
-		if (S != "")
+		PlainShown = Plain;
+		if (Plain != "")
 		{
-			Header.SetHTMLText("<font size='16' color='#9ACBCB'><b>CO-OP PLAYERS</b></font>");
-			Rows.SetHTMLText("<font size='19'>" $ S $ "</font>");
-			BG.SetHeight(44 + Count * ROW_H);
-			PlayerCount = Players;
-			PlayersButton.SetText(PlayersText());
 			`log("co-op HUD rows:" @ Plain,, 'CoopHUD');
 		}
+	}
+	if (bHasRows)
+	{
+		AddActions();
 	}
 	ShowPlayers();
 }
 
-// The Players button's text, on the panel and on the co-op bar.
-simulated function string PlayersText()
+// The action rows that apply now, after the players: as the old bar's buttons did, each only when its action applies.
+simulated function AddActions()
 {
-	return "Players (" $ PlayerCount $ ")";
+	local CoopRow Row;
+	local int Holder;
+
+	Row.Value = "";
+	if (XComHeadquartersGame(WorldInfo.Game) != none && class'CoopSession'.static.IsConnected() && PlayerCount > 1)
+	{
+		if (class'CoopBatonPanel'.static.AskShown())
+		{
+			Row.Desc = "Avenger control";
+			Row.Action = 'ask';
+			Row.Label = class'CoopBatonPanel'.static.AskText();
+			Row.bDisabled = class'CoopSession'.default.bRequestSent;
+			Model.AddItem(Row);
+		}
+		if (class'CoopBatonPanel'.static.FollowShown(Movie.Pres.ScreenStack))
+		{
+			Holder = class'CoopFollow'.static.FollowableSlot();
+			Row.Desc = class'CoopRoster'.static.ShortName(Holder) $ "'s screen";
+			Row.Action = 'follow';
+			Row.Label = "Follow" @ class'CoopRoster'.static.ShortName(Holder);
+			Row.bDisabled = false;
+			Model.AddItem(Row);
+		}
+	}
+	if (class'CoopSession'.static.IsConnected() && PlayerCount > 1)
+	{
+		Row.Desc = "Chat window";
+		Row.Action = 'chat';
+		Row.Label = class'CoopBatonPanel'.default.m_strChat;
+		Row.bDisabled = false;
+		Model.AddItem(Row);
+	}
+	if (XComHeadquartersGame(WorldInfo.Game) != none && class'CoopRole'.static.IsHost() && class'CoopHostButton'.static.Hosting())
+	{
+		Row.Desc = "Address for joining";
+		Row.Action = 'host';
+		Row.Label = "Host address";
+		Row.bDisabled = false;
+		Model.AddItem(Row);
+	}
 }
 
-// The panel with rows and a Players button show over CoopHUDScreen.PanelScreen; the panel itself only while the button
-// has not hidden it. On the Avenger (not the Geoscape) the panel docks under the co-op bar and the bar has the button; a
-// player who follows another has neither.
+// The model as one string, to tell whether the list needs to be built again.
+simulated function string Signature()
+{
+	local string S;
+	local int i;
+
+	for (i = 0; i < Model.Length; i++)
+	{
+		S $= Model[i].Desc $ "|" $ Model[i].Value $ "|" $ Model[i].Action $ "|" $ Model[i].Label $ "|" $ Model[i].bDisabled $ ";";
+	}
+	return S;
+}
+
+// The list's rows, from the model: a player row is a value row, an action row a button row. A row's text is set once
+// its Flash clip exists (the list item's init delegate).
+simulated function BuildList()
+{
+	local UIMechaListItem Item;
+	local int i;
+
+	List.ClearItems();
+	for (i = 0; i < Model.Length; i++)
+	{
+		Item = UIMechaListItem(List.CreateItem(class'UIMechaListItem'));
+		Item.bAnimateOnInit = false;
+		Item.metadataInt = i;
+		Item.AddOnInitDelegate(FillRow);
+		Item.InitListItem('', PANEL_W - 2 * PAD, 260);
+	}
+	List.SetHeight(Model.Length * ROW_H);
+	BG.SetHeight(LIST_Y + Model.Length * ROW_H + BOTTOM_PAD);
+	Built = Signature();
+	SelectRow();
+}
+
+simulated function FillRow(UIPanel Panel)
+{
+	local UIMechaListItem Item;
+	local CoopRow Row;
+
+	Item = UIMechaListItem(Panel);
+	if (Item == none || Item.metadataInt >= Model.Length)
+	{
+		return;
+	}
+	Row = Model[Item.metadataInt];
+	if (Row.Action == '')
+	{
+		Item.UpdateDataValue(Row.Desc, Row.Value);
+	}
+	else
+	{
+		Item.metadataString = string(Row.Action);
+		Item.UpdateDataButton(Row.Desc, Row.Label, OnActionClicked);
+		Item.Button.SetDisabled(Row.bDisabled);
+	}
+}
+
+simulated function OnActionClicked(UIButton Button)
+{
+	local UIMechaListItem Item;
+
+	Item = UIMechaListItem(Button.ParentPanel);
+	if (Item != none)
+	{
+		RunAction(name(Item.metadataString));
+	}
+}
+
+simulated function RunAction(name Action)
+{
+	switch (Action)
+	{
+	case 'ask':
+		class'CoopSession'.static.RequestBaton();
+		ShowRows();
+		break;
+	case 'follow':
+		class'CoopFollow'.static.Start(class'CoopFollow'.static.FollowableSlot());
+		break;
+	case 'chat':
+		SetOpen(false);
+		class'CoopChat'.static.Open();
+		break;
+	case 'host':
+		SetOpen(false);
+		class'CoopMenu'.static.OpenHostScreen();
+		break;
+	}
+}
+
+// The next action row from row From in direction Dir (1 or -1); -1 when there is none. A key moves between actions, not
+// over the players' rows.
+simulated function int FirstAction(int From, int Dir)
+{
+	local int i;
+
+	for (i = From + Dir; i >= 0 && i < Model.Length; i += Dir)
+	{
+		if (Model[i].Action != '')
+		{
+			return i;
+		}
+	}
+	return -1;
+}
+
+simulated function SelectRow()
+{
+	if (bOpen && Selected >= 0 && Selected < List.GetItemCount())
+	{
+		List.SetSelectedIndex(Selected, true);
+		`log("co-op panel: row" @ Selected @ Model[Selected].Action @ "selected",, 'CoopHUD');
+	}
+}
+
+// The tag and the panel show over CoopHUDScreen.PanelScreen, and only while there are rows to list; the panel while the
+// player has opened it. On the Avenger rooms the tag stands under the resource bar; on the Geoscape and the main menu
+// lower. A player who follows another has neither.
 simulated function ShowPlayers()
 {
 	local UIScreen Top, Blocker;
 	local CoopHostButton HostButton;
-	local string Now;
-	local bool bDock;
+	local string Now, Text;
+	local bool bRoom, bShown;
 
 	Top = class'CoopHUDScreen'.static.PanelScreen(Movie.Pres.ScreenStack);
-	bDock = Top != none && XComHeadquartersGame(WorldInfo.Game) != none && !Top.IsA('UIStrategyMap');
-	if (Shown == "")
+	if (!bHasRows)
 	{
 		Now = "none";
 	}
-	else if (bDock && class'CoopFollow'.static.IsFollowing())
+	else if (Top != none && XComHeadquartersGame(WorldInfo.Game) != none && class'CoopFollow'.static.IsFollowing())
 	{
 		Now = "hidden while following";
 	}
 	else if (Top != none)
 	{
-		Now = class'CoopHUDSettings'.default.bPlayersHidden ? "hidden by its button" : "shown";
+		Now = bOpen ? "open" : "closed";
 	}
 	else if (class'CoopMissionLoading'.default.bActive)
 	{
@@ -248,23 +462,47 @@ simulated function ShowPlayers()
 		Blocker = class'CoopMissionLoading'.static.TopScreen(Movie.Pres.ScreenStack);
 		Now = "hidden over" @ (Blocker == none ? "no screen" : string(Blocker.Class.Name));
 	}
-	if (bDock != bDocked && Top != none)
+	bShown = Now == "open" || Now == "closed";
+	if (!bShown)
 	{
-		Place(bDock);
+		bOpen = false;
+		Selected = -1;
 	}
-	PlayersButton.SetVisible(!bDock && (Now == "shown" || Now == "hidden by its button"));
-	BarPlayers = (bDock && (Now == "shown" || Now == "hidden by its button")) ? PlayersText() : "";
-	if (Now == "shown")
+	if (Top != none)
+	{
+		bRoom = Top.IsA('UIAvengerHUD') || Top.IsA('UIFacilityGrid');
+		SetY(bRoom ? class'CoopBatonPanel'.const.PanelY : MENU_Y);
+	}
+	if (bShown)
+	{
+		Text = TagText();
+		if (Text != TagShown)
+		{
+			TagShown = Text;
+			Tag.SetText(Text);
+		}
+		Tag.SetSelected(bOpen);
+		if (Signature() != Built && List.bIsInited)
+		{
+			BuildList();
+		}
+		Tag.Show();
+	}
+	else
+	{
+		Tag.Hide();
+	}
+	if (Now == "open")
 	{
 		class'CoopMotion'.static.SlideIn(Drawer);
 	}
-	else if (Now == "hidden by its button" || Now == "none")
+	else if (Now == "closed" || Now == "none")
 	{
 		class'CoopMotion'.static.SlideOut(Drawer);
 	}
 	else
 	{
-		// a screen opens over it: the panel goes at once, with its Players button and the game's own Avenger HUD
+		// a screen opens over it: both go at once, with the game's own Avenger HUD
 		class'CoopMotion'.static.HideNow(Drawer);
 	}
 	if (Now != PanelState)
@@ -274,42 +512,176 @@ simulated function ShowPlayers()
 	}
 	foreach AllActors(class'CoopHostButton', HostButton)
 	{
-		HostButton.Refresh();    // it stands under the drawer: not for up to a second under it as the drawer slides in
+		HostButton.Refresh();    // it stands under the widget: not for up to a second under it as the panel slides in
 	}
 }
 
-simulated function PlacePlayersButton()
-{
-	PlayersButton.SetX(PANEL_W - PlayersButton.Width);
-}
-
-simulated function OnPlayersClicked(UIButton Button)
-{
-	TogglePlayers(self);
-}
-
-// The Players button, on the panel or on the co-op bar: the panel hides or shows.
-static function TogglePlayers(Actor AnyActor)
-{
-	local CoopPlayersPanel Panel;
-
-	class'CoopHUDSettings'.default.bPlayersHidden = !class'CoopHUDSettings'.default.bPlayersHidden;
-	class'CoopHUDSettings'.static.StaticSaveConfig();
-	`log("Players button pressed: panel" @ (class'CoopHUDSettings'.default.bPlayersHidden ? "hidden" : "shown"),, 'CoopHUD');
-	foreach AnyActor.AllActors(class'CoopPlayersPanel', Panel)
-	{
-		Panel.ShowPlayers();
-	}
-}
-
-// The Players button's text on the co-op bar, "" when the bar shows none.
-static function string BarPlayersText(Actor AnyActor)
+// The UI y under the widget, -1 while the tag is hidden (CoopBatonPanel.BottomY).
+static function int WidgetBottomY(Actor AnyActor)
 {
 	local CoopPlayersPanel Panel;
 
 	foreach AnyActor.AllActors(class'CoopPlayersPanel', Panel)
 	{
-		return Panel.BarPlayers;
+		if (Panel.PanelState == "open")
+		{
+			return int(Panel.Y) + int(Panel.Drawer.Y) + int(Panel.BG.Height);
+		}
+		if (Panel.PanelState == "closed")
+		{
+			return int(Panel.Y) + TAG_H;
+		}
 	}
-	return "";
+	return -1;
+}
+
+// The key a command stands for while the tag shows, or '' (not ours): chat, toggle (the panel opens or closes), up, down,
+// activate, close. H opens the chat; C and the pad's Back button toggle the panel, Back only over the Avenger rooms,
+// since the Geoscape uses it. Up, Down, A, Enter, B and Escape work the panel only while it is open.
+static function name KeyAction(int Cmd, bool bPanelOpen, bool bPadRoom)
+{
+	switch (Cmd)
+	{
+	case class'UIUtilities_Input'.const.FXS_KEY_H:
+		return 'chat';
+	case class'UIUtilities_Input'.const.FXS_KEY_C:
+		return 'toggle';
+	case class'UIUtilities_Input'.const.FXS_BUTTON_SELECT:
+		return bPadRoom ? 'toggle' : '';
+	}
+	if (!bPanelOpen)
+	{
+		return '';
+	}
+	switch (Cmd)
+	{
+	case class'UIUtilities_Input'.const.FXS_DPAD_UP:
+	case class'UIUtilities_Input'.const.FXS_ARROW_UP:
+		return 'up';
+	case class'UIUtilities_Input'.const.FXS_DPAD_DOWN:
+	case class'UIUtilities_Input'.const.FXS_ARROW_DOWN:
+		return 'down';
+	case class'UIUtilities_Input'.const.FXS_BUTTON_A:
+	case class'UIUtilities_Input'.const.FXS_KEY_ENTER:
+		return 'activate';
+	case class'UIUtilities_Input'.const.FXS_BUTTON_B:
+	case class'UIUtilities_Input'.const.FXS_KEY_ESCAPE:
+		return 'close';
+	}
+	return '';
+}
+
+// CoopHeadquartersInput: the key action of Cmd on this machine now. '' while no tag shows, over a screen of the game's
+// own (a text field on it takes the letters), or while the chat's row takes keys.
+static function name KeyFor(int Cmd)
+{
+	local CoopPlayersPanel Panel;
+	local UIScreen Top;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopPlayersPanel', Panel)
+	{
+		Top = class'CoopHUDScreen'.static.PanelScreen(Panel.Movie.Pres.ScreenStack);
+		if (Top == none || !(Panel.PanelState == "open" || Panel.PanelState == "closed") || class'CoopChat'.static.IsTyping())
+		{
+			return '';
+		}
+		return KeyAction(Cmd, Panel.PanelState == "open", Top.IsA('UIAvengerHUD') || Top.IsA('UIFacilityGrid'));
+	}
+	return '';
+}
+
+// A key action but chat (CoopHeadquartersInput opens the chat) happens.
+static function DoKey(name Action)
+{
+	local CoopPlayersPanel Panel;
+	local int Next;
+
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopPlayersPanel', Panel)
+	{
+		`log("co-op key:" @ Action,, 'CoopHUD');
+		switch (Action)
+		{
+		case 'toggle':
+			Panel.SetOpen(!Panel.bOpen);
+			break;
+		case 'close':
+			Panel.SetOpen(false);
+			break;
+		case 'chat':
+			Panel.SetOpen(false);
+			break;
+		case 'up':
+		case 'down':
+			Next = Panel.FirstAction(Panel.Selected, Action == 'up' ? -1 : 1);
+			if (Next >= 0)
+			{
+				Panel.Selected = Next;
+				Panel.SelectRow();
+			}
+			break;
+		case 'activate':
+			if (Panel.Selected >= 0 && Panel.Selected < Panel.Model.Length)
+			{
+				Panel.RunAction(Panel.Model[Panel.Selected].Action);
+			}
+			break;
+		}
+		return;
+	}
+}
+
+// The panel of the current HUD, for the test harness.
+static function CoopPlayersPanel Find(Actor AnyActor)
+{
+	local CoopPlayersPanel Panel;
+
+	foreach AnyActor.AllActors(class'CoopPlayersPanel', Panel)
+	{
+		return Panel;
+	}
+	return none;
+}
+
+// Whether a row has the action now (the row exists while the action applies; the panel may be closed).
+simulated function bool HasAction(name Action)
+{
+	local int i;
+
+	for (i = 0; i < Model.Length; i++)
+	{
+		if (Model[i].Action == Action)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// The test harness: the click on the action's row, without the mouse. False while no row has the action.
+static function bool Click(Actor AnyActor, name Action)
+{
+	local CoopPlayersPanel Panel;
+
+	Panel = Find(AnyActor);
+	if (Panel == none || !Panel.HasAction(Action))
+	{
+		return false;
+	}
+	Panel.RunAction(Action);
+	return true;
+}
+
+// "@panel": whether the tag shows, the control text, whether the ask row shows (disabled once the request went out) and
+// its label.
+simulated function string HarnessLine()
+{
+	local string Line;
+
+	Line = "panel visible=" $ ((PanelState == "open" || PanelState == "closed") ? "true" : "false");
+	Line = Line @ "label=\"" $ class'CoopBatonPanel'.static.ControlText() $ "\" button=" $ (HasAction('ask') ? "true" : "false");
+	if (HasAction('ask') && class'CoopSession'.default.bRequestSent)
+	{
+		Line = Line $ ",disabled";
+	}
+	return Line @ "\"" $ class'CoopBatonPanel'.static.AskText() $ "\"";
 }

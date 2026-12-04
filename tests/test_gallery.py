@@ -52,6 +52,8 @@ STRICT: dict[str, tuple[int, ...]] = {
 # presence line of other widgets fail their checks 1, 3, 4 and 5.)
 for state in ("chat-input", "chat-avenger", "armory-owner", "chat-notice"):
     STRICT[state] = ALL
+for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
+    STRICT[state] = ALL
 
 # the lines of the mission fixtures' saves, and the fixtures themselves
 TURNS = "gallery-turns"
@@ -75,12 +77,14 @@ STATES = [
     ("mods-differ", "avenger", ["gallery: mods screen", screen("CoopModsScreen")]),
     ("host-dialog", "avenger", [screen("CoopHostScreen")]),
     ("loading-join", "avenger", [screen("CoopLoadingScreen")]),
-    ("tag-2p", "avenger", ["gallery: coop bar closed"]),
-    ("tag-2p-open", "avenger", ["gallery: coop bar open"]),
-    ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed"]),
-    ("tag-4p-open", "avenger", ["gallery: coop bar open"]),
-    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: |shot: drawn CoopToastText on CoopHUDScreen: .*kept control"]),
-    ("cutscene-wait", "avenger", ["gallery: coop bar open", r"is watching a cutscene|Watching a cutscene"]),
+    ("tag-2p", "avenger", ["gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
+    ("tag-2p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)",
+                                r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
+    ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
+    ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
+    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*kept control"]),
+    ("notice-long", "avenger", ["gallery: toast", r"shot: drawn EventNotice on UIEventNotices: .*differ"]),
+    ("cutscene-wait", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: .*Watching a cutscene"]),
     ("chat-input", "avenger", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
     ("chat-avenger", "avenger", [CHAT_BACKING, CHAT_TEXT]),
     ("armory-owner", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: input RIGHT"]),
@@ -187,12 +191,12 @@ def avenger(g: Gallery) -> Scenario:
     Bob following into it, Squad Select (the squad panel) and the launch."""
     shot = g.shot
     host = ([NAME_STEP["A"], "1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}",
-             "2|@hud", "1|@clickui CoopHostButton", shot("A", "host-dialog", 3), "1|@closescreen CoopHostScreen",
+             "2|@hud", "2|@coopbar open", "1|@clickrow CoopPlayersList 1", shot("A", "host-dialog", 3), "1|@closescreen CoopHostScreen",
              "1|@waitconn", "1|@waitloaded 1", "1|@waitprompt", "1|@batonanswer no",
              "2|@coopbar closed", shot("A", "tag-2p", 2), "1|@coopbar open", shot("A", "tag-2p-open", 2),
              "6|@galleryplayers 4", "3|@coopbar closed", shot("A", "tag-4p", 2), "1|@coopbar open",
              shot("A", "tag-4p-open", 2),
-             "1|@waitline is watching a cutscene", "1|@coopbar open", shot("A", "cutscene-wait", 2),
+             "1|@waitactivity 1 watching a cutscene", "1|@coopbar open", shot("A", "cutscene-wait", 2),
              "1|@gallerychat 2 The Armory is free", "1|@gallerychat 3 On my way", "1|@chatopen",
              shot("A", "chat-input", 1), "1|@chatsend Squad is ready", shot("A", "chat-avenger", 1),
              "3|@armory 0", "1|@listselect last", "1|@input RIGHT", shot("A", "armory-owner", 3),
@@ -205,6 +209,7 @@ def avenger(g: Gallery) -> Scenario:
              "1|@clickui CoopJoinButton", shot("B", "join-recent", 2), "1|@closescreen CoopJoinScreen",
              "1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's campaign", shot("B", "loading-join", 1),
              "1|@waitstrategy", "4|@ask", "1|@waittoast kept control", shot("B", "notice", 0.3),
+             "1|@gallerytoast Bob's mods differ from Ann's: the join was refused by the host", shot("B", "notice-long", 2),
              "2|@coopbar closed", shot("B", "tag-2p", 2), "1|@coopbar open", shot("B", "tag-2p-open", 2),
              "28|@gallerycutscene 24", "2|@chatopen", "1|@chatsend Ready when you are",
              "20|@follow on", "1|@waitscreen UIArmory_MainMenu 200", shot("B", "follow-bar", 2),

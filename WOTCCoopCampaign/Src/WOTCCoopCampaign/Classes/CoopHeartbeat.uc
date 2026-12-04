@@ -458,7 +458,8 @@ static function HostGone(int i)
 	class'CoopLink'.static.DropHost();
 }
 
-// The status line: a partner's announced movie, and on a guest the host's load ("" when none).
+// The status line: a partner's announced movie in a mission (on the Avenger the player's row in the co-op panel says it:
+// CoopActivity.PhaseText), and on a guest the host's load ("" when none).
 static function string Line()
 {
 	local string S;
@@ -475,7 +476,7 @@ static function string Line()
 		{
 			continue;
 		}
-		if (default.Phases[i] == PHASE_CUTSCENE)
+		if (default.Phases[i] == PHASE_CUTSCENE && class'CoopSession'.static.InTactical())
 		{
 			S $= (S == "" ? "" : "<br/>") $ class'CoopRoster'.static.DisplayName(default.Slots[i]) @ "is watching a cutscene.";
 		}

@@ -13,6 +13,7 @@ import pytest
 
 from coopkit.runner import Scenario
 from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, second_window_problems, vis_problems
+from tests.test_guide import CLOSE_ALERTS
 from tests.test_strategy import GUEST, HOST
 
 # the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
@@ -172,7 +173,8 @@ def test_coopsave_tag(play):
     # four saves share a minute, and the screen lists same-minute saves in any order) and hosts again on the port set
     # by @port; B rejoins.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@save", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
+        "A": ["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
+        + ["1|@save", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
               "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@loadsaved 1",
               "1|@waitstrategy", "1|@save", "1|@loadsaved 2", "1|@waitstrategy", "1|@waitguests 1", "1|@save",
               "1|@quit"],

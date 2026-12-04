@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from coopkit import game, runner  # noqa: E402
 from coopkit.awake import keep_awake  # noqa: E402
 from coopkit.build import build_mod  # noqa: E402
+from tests.test_guide import CLOSE_ALERTS  # noqa: E402
 
 MODE = sys.argv[1]
 HISTORY_KB = int(sys.argv[2]) if len(sys.argv) > 2 else 0
@@ -43,7 +44,7 @@ GROW = [f"1|@growhistory {HISTORY_KB}"] if HISTORY_KB else []
 
 if MODE == "button":
     # The game shows DevOnline and DevNet itself once it uses a Steam session (CoopSteamJoin.ShowSteamLogs).
-    A = (["2|@newcampaign", "1|@waitstrategy"] + GROW
+    A = (["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS + GROW
          + ["1|@port {port}", "1|@steamport {port}", "1|@clickui CoopHostButton", "3|@shot", "1|@clickui CoopHostSteam",
             "10|@steaminfo", "1|@waitconn 300", "1|@steaminfo", f"1|@waitguests 1 {JOIN_WAIT}", "1|@waitloaded 1",
             "3|@closescreen CoopHostScreen",

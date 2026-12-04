@@ -441,7 +441,7 @@ def test_guest_control(play):
         "A": [r"baton granted epoch=1 .* to player 1"],
         "C": [r'panel visible=true label="[^"]*" button=true "Ask for control"'],
     })]
-    also += shot_problems("C", first["C"], [([r"shot: drawn CoopToastText on CoopHUDScreen: .*is answering"], [])])
+    also += shot_problems("C", first["C"], [([r"shot: drawn EventNotice on UIEventNotices: .*is answering"], [])])
     also += [f"part 2: {p}" for p in line_problems(second, {
         "A": ["baton request of player 2 passed on to player 1", "baton grant epoch=2 to player 2 passed on",
               "baton request answered by player 1 without control; player 2 has it", "baton grant received epoch=3"],
@@ -468,7 +468,7 @@ def test_guest_control_promised(play):
                          "1|@histinfo"],
         "C": guest(2) + ["15|@ask", "1|@waittoast is answering", "0.5|@shot", "2|@panel", "1|@waitfp", "1|@histinfo"],
     }, timeout=900))
-    also = shot_problems("C", result.logs["C"], [([r"shot: drawn CoopToastText on CoopHUDScreen: .*is answering"], [])])
+    also = shot_problems("C", result.logs["C"], [([r"shot: drawn EventNotice on UIEventNotices: .*is answering"], [])])
     result.check({
         "A": ["baton request queued by partner", "baton grant received epoch=2"],
         "B": ["baton prompt: player 2 asks for control", "baton prompt answered: hand it over",
@@ -859,7 +859,7 @@ def test_soldier_request(play):
            "3|@closescreen UIArmory_Loadout", "1|@sendfp", "1|@waitnobaton",
            "1|@waitfp 300", NEXT_PART,
            "1|@fopen armory 0", "2|@fopen customize", "1|@waitbaton", "1|@waitgrantreq",
-           "1|@waittoast takes control when you close", "3|@closescreen UICustomize_Menu", "1|@waitnobaton",
+           "2|@screens", "3|@closescreen UICustomize_Menu", "1|@waitnobaton",
            "1|@closescreen UIArmory_MainMenu", "1|@waitfp 300", "1|@histinfo"],
     }, timeout=1500))
     scan, customize = split_parts(result.logs, 2)

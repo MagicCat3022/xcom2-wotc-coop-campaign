@@ -220,19 +220,15 @@ function StartWait(name Kind, float Seconds)
 
 function PollWait()
 {
-	local CoopBatonPanel Bar;
 	local array<CoopFollow.FollowEntry> Chain;
 	local bool bMet;
 
 	switch (Mode)
 	{
 	case 'FollowButton':
-		foreach AllActors(class'CoopBatonPanel', Bar)
+		if (!class'CoopFollow'.static.IsFollowing())
 		{
-			if (!class'CoopFollow'.static.IsFollowing() && Bar.FollowButton.bIsVisible)
-			{
-				Bar.FollowButton.OnClickedDelegate(Bar.FollowButton);
-			}
+			class'CoopPlayersPanel'.static.Click(self, 'follow');
 		}
 		bMet = class'CoopFollow'.static.IsFollowing();
 		break;

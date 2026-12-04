@@ -220,15 +220,42 @@ static function XComPresentationLayerBase LocalPres()
 
 // The game's notices can show a line now: the presentation layer runs, the notices' Flash side is up and active (a
 // room screen, the Armory or a mirrored follow screen over the room grid deactivates them: they show a new banner
-// then and never time it out), no loading overlay is up, and fewer than MAX_NOTICES show.
+// then and never time it out), no loading overlay is up, and fewer than MAX_NOTICES show. With the room grid or the
+// Geoscape on top (a mouse guard over it does not count) the notices are switched on here: the game switches them on
+// at the grid's focus event, which a guard on the stack takes away.
 static function bool NoticesReady()
 {
 	local XComPresentationLayerBase Pres;
+	local UIScreen Top;
 
 	Pres = LocalPres();
-	return Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none && Pres.m_kEventNotices.bIsInited
-		&& Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
+	if (Pres == none || !Pres.IsPresentationLayerReady() || Pres.m_kEventNotices == none || !Pres.m_kEventNotices.bIsInited)
+	{
+		return false;
+	}
+	Top = class'CoopHUDScreen'.static.PanelScreen(Pres.ScreenStack);
+	if (!Pres.m_kEventNotices.IsInState('Active') && (UIFacilityGrid(Top) != none || UIStrategyMap(Top) != none))
+	{
+		Pres.m_kEventNotices.Activate();
+	}
+	return Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
 		&& Pres.m_kEventNotices.Notices.Length < MAX_NOTICES;
+}
+
+// Why a line waits, for the log: the top screen, the notices' state and how many show.
+static function string NoticesState()
+{
+	local XComPresentationLayerBase Pres;
+	local UIScreen Top;
+
+	Pres = LocalPres();
+	if (Pres == none || Pres.m_kEventNotices == none)
+	{
+		return "no notices";
+	}
+	Top = class'CoopHUDScreen'.static.PanelScreen(Pres.ScreenStack);
+	return "top=" $ (Top != none ? string(Top.Class.Name) : "none") @ "notices=" $ Pres.m_kEventNotices.GetStateName()
+		@ "shown=" $ Pres.m_kEventNotices.Notices.Length @ "loading=" $ class'CoopMissionLoading'.default.bActive;
 }
 
 // CoopHUDScreen's timer: the lines that wait go to the game's notices, oldest first, while it can show them. The

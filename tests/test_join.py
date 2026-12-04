@@ -129,7 +129,7 @@ def test_join_noanswer(play):
            "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
         + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host", "1|@shot", "1|@dialogcancel",
            "1|@joinretryseconds 300"] + OPEN_ADDRESS_BOX
-        + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitstrategy", "3|@clickui CoopChatButton", "2|@shot",
+        + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitstrategy", "3|@input KEY_H", "2|@shot",
            "1|@chatclose", "1|@waitfp", "1|@histinfo"],
     }, timeout=900))
     print(f"screenshots: {result.shots}")

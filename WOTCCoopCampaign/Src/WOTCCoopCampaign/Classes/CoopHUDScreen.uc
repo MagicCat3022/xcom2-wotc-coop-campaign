@@ -2,7 +2,7 @@
 //  FILE:    CoopHUDScreen.uc
 //  PURPOSE: The mod's always-on layer for co-op information, one per map. It holds the panels, spawned in the order
 //           that fixes their Flash depth, and what is not a panel of its own:
-//             - the player panel (CoopPlayersPanel: main menu, Avenger, Geoscape);
+//             - the co-op tag and its panel (CoopPlayersPanel: main menu, Avenger, Geoscape);
 //             - toasts (CoopToastPanel, every map);
 //             - in a mission, the turn banner and under it what the player whose turn it is does (CoopTurnBannerPanel;
 //               the turn itself stays on the game's second turn counter, CoopTurnCounter), and here a marker in their
@@ -51,6 +51,10 @@ static function Ensure()
 	HUD.InitScreen(XComPlayerController(Pres.Owner), Pres.Get2DMovie());
 	Pres.Get2DMovie().LoadScreen(HUD);
 	`log("co-op HUD loaded on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName(),, 'CoopHUD');
+	if (XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) != none)
+	{
+		class'CoopHeadquartersInput'.static.LogInput(XComPlayerController(Pres.Owner));
+	}
 	// the map this game loaded is up; the main menu is no load's end, only where a guest's trips start
 	if (XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)
 	{
@@ -193,7 +197,7 @@ static function bool ShowsOver(class<UIScreen> Top)
 		|| ClassIsChildOf(Top, class'UIStrategyMap') || ClassIsChildOf(Top, class'UIShell');
 }
 
-// The screen the co-op panels (the player panel and the Players button of the co-op bar) show over: the top screen,
+// The screen the co-op tag, panel and Host co-op button show over: the top screen,
 // mouse guards and debug red screens not counted, when ShowsOver accepts it; none under the loading overlay.
 static function UIScreen PanelScreen(UIScreenStack Stack)
 {
@@ -211,24 +215,20 @@ static function UIScreen PanelScreen(UIScreenStack Stack)
 	return Top;
 }
 
-// A screen opened, closed, took or lost the focus (UIScreenListener_CoopHUD): the panels hide or show at once, also
-// while the world is paused. Visibility only; the rows, the toasts and the follow camera wait for the timers.
+// A screen opened, closed, took or lost the focus (UIScreenListener_CoopHUD): the tag and panel hide or show at once, also
+// while the world is paused, and their rows follow the screen (Follow shows over the Avenger's rooms only). The toasts and
+// the follow camera wait for the timers.
 static function ScreensChanged(UIScreen Screen)
 {
 	local CoopHUDScreen HUD;
-	local CoopBatonPanel Baton;
 
 	foreach Screen.AllActors(class'CoopHUDScreen', HUD)
 	{
-		HUD.Players.ShowPlayers();
+		HUD.Players.ShowRows();
 		if (XComHeadquartersGame(HUD.WorldInfo.Game) != none)
 		{
 			HUD.Squad.ShowSquadView();
 		}
-	}
-	foreach Screen.AllActors(class'CoopBatonPanel', Baton)
-	{
-		Baton.Refresh();
 	}
 }
 

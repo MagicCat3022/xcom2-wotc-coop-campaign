@@ -58,10 +58,10 @@ FOLLOW_BAR = [f"drawn CoopFollowBarText on CoopHUDScreen: Watching {SHORT_NAME}"
               "drawn CoopFollowStop on CoopHUDScreen: Stop following",
               "drawn CoopFollowTake on CoopHUDScreen: Ask for control", "drawn CoopFollowChat on CoopHUDScreen: Chat",
               "drawn CoopFollowBarFit on CoopHUDScreen: fits"]
-# the co-op bar of the Avenger HUD (CoopBatonPanel: its text and buttons), which takes no clicks while following
-# (CoopFollow.Lock): hidden then, as the follow bar has its own buttons
-HIDDEN_WHILE_FOLLOWING = ["drawn CoopBatonLabel on ", "drawn CoopBatonAsk on ", "drawn CoopFollowButton on ",
-                          "drawn CoopPlayersButton on ", "drawn CoopChatButton on "]
+# the co-op tag and panel of the Avenger HUD (CoopPlayersPanel: the tag, the header and the rows), which take no clicks
+# while following (CoopFollow.Lock): hidden then, as the follow bar has its own buttons
+HIDDEN_WHILE_FOLLOWING = ["drawn CoopTag on ", "drawn CoopHUDHeader on ", "drawn CoopPlayerRow on ",
+                          "drawn CoopPanelAction on "]
 # the parts of a facility room that UIFacility hides when the room loses the focus (CoopContentTests.LogDrawnRoom)
 ROOM_PARTS = ["FacilityHeader", "StaffSlots", "UpgradeButton"]
 CHAT_LINE = "Watching along"

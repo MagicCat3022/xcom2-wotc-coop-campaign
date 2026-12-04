@@ -1197,10 +1197,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "ask")
 	{
-		if (class'CoopBatonPanel'.static.Find(self) != none)
-		{
-			class'CoopBatonPanel'.static.Find(self).OnAskClicked(class'CoopBatonPanel'.static.Find(self).AskButton);
-		}
+		class'CoopPlayersPanel'.static.Click(self, 'ask');
 	}
 	else if (Left(Cmd, 9) ~= "lookroom ")
 	{
@@ -1397,16 +1394,15 @@ function LogRooms()
 
 function LogPanel()
 {
-	local CoopBatonPanel Panel;
+	local CoopPlayersPanel Panel;
 
-	Panel = class'CoopBatonPanel'.static.Find(self);
+	Panel = class'CoopPlayersPanel'.static.Find(self);
 	if (Panel == none)
 	{
 		`log("panel none",, 'CoopHarness');
 		return;
 	}
-	`log("panel visible=" $ BoolStr(Panel.bIsVisible) @ "label=\"" $ Panel.Label.Text $ "\"" @ "button=" $ BoolStr(Panel.AskButton.bIsVisible)
-		$ (Panel.AskButton.IsDisabled ? ",disabled" : "") @ "\"" $ Panel.AskButton.Text $ "\"",, 'CoopHarness');
+	`log(Panel.HarnessLine(),, 'CoopHarness');
 }
 
 // "@geoticks": how often the co-op HUD's GeoTick ran on this map, and whether the world is paused now.
