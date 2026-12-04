@@ -332,13 +332,15 @@ def test_pytest_reports_a_lab_failure_as_an_error_not_a_failed_test(tmp_path):
     assert "1 failed, 1 error" in out.splitlines()[-1]
 
 
-def test_a_shot_the_game_is_still_writing_is_not_written(tmp_path):
-    # break: return True without reading the header, so the runner kills a rejoin copy mid-write
+def test_a_shot_the_game_has_not_finished_or_started_writing_is_not_written(tmp_path):
+    # break: return True without reading the header, or without counting the log's shot steps, so the runner kills a
+    # rejoin copy before its last shot is on disk
     copy = Copy("B", tmp_path / "XCom2-WarOfTheChosen", 1)
     folder = copy.game / "ScreenShots" / "PCConsole"
     folder.mkdir(parents=True)
     whole = b"BM" + (64).to_bytes(4, "little") + bytes(58)
     (folder / "ScreenShot00001.bmp").write_bytes(whole)
-    assert game.shots_written(copy)
+    assert game.shots_written(copy, 1)
+    assert not game.shots_written(copy, 2)
     (folder / "ScreenShot00002.bmp").write_bytes(whole[:40])
-    assert not game.shots_written(copy)
+    assert not game.shots_written(copy, 2)
