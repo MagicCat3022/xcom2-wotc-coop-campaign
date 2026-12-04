@@ -324,11 +324,11 @@ def avenger(g: Gallery) -> Scenario:
     guest = ([name_step("B")] + JOIN + [f"{SOON}|@waitstrategy", f"{SOON}|@askbaton", f"{SOON}|@waittoast kept control",
              shot("B", "notice", SOON),
              f"{SOON}|@gallerytoast Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", shot("B", "notice-long", 1),
+             f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1),
              # the notices show three at a time: each text waits for room, so each gets its shot once it is drawn
              f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@waitnotice Loading the host", shot("B", "notice-sync", 1),
              f"{SOON}|@gallerytoast Bob is away. You play for them.", f"{SOON}|@waitnotice You play for them", shot("B", "notice-away", 1),
              f"{SOON}|@gallerytoast Host not back in 10:00: join again when it returns", f"{SOON}|@waitnotice Join again when", shot("B", "notice-host", 1),
-             f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1),
              # Ann's states first: her panel is the one that shows Bob in the movie
              GO, f"{SOON}|@gallerycutscene 15", f"{SOON}|@waitsignal 120"])
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
