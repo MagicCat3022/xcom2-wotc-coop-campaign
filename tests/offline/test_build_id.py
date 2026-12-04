@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from coopkit import build as coopkit_build
 from coopkit.build import build_script_tests
 
 REPO = Path(__file__).resolve().parents[2]
@@ -31,6 +32,12 @@ def copy_of_mod(tmp: Path, name: str = "WOTCCoopCampaign") -> Path:
 def test_same_source_same_id(tmp_path):
     # Break: the id mixes in the folder's location, the file times or a random value.
     assert build_id(copy_of_mod(tmp_path)) == build_id(MOD)
+
+
+def test_python_id_is_the_scripts_id(tmp_path):
+    # coopkit.build.build_id names the source the lab runs on before any game logs it; the mod logs the script's id.
+    # Break: any difference from the script (line endings, the .x2proj, the file order, the manifest's separator).
+    assert coopkit_build.build_id(MOD) == build_id(MOD)
 
 
 def test_changed_source_new_id(tmp_path):

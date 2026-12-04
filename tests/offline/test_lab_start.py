@@ -219,7 +219,7 @@ def test_a_game_that_exits_at_start_is_a_lab_failure_that_names_the_mutex(world,
 def test_pytest_reports_a_lab_failure_as_an_error_not_a_failed_test(tmp_path):
     # break: drop the conftest hooks (the lab failure counts as a failed test)
     (tmp_path / "conftest.py").write_text(
-        "from tests.conftest import pytest_report_teststatus, pytest_runtest_makereport\n")
+        "from coopkit.labplugin import pytest_report_teststatus, pytest_runtest_makereport\n")
     (tmp_path / "test_lab.py").write_text(textwrap.dedent("""
         from coopkit.lab import LabFailure
 
