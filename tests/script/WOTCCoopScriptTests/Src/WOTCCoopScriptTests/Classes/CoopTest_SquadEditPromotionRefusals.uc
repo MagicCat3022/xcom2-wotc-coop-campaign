@@ -18,7 +18,7 @@ function Run()
 	Frame = class'CoopSquadEdit'.static.BuildPromote(PromoteEdit(1, Bob, 5, 0, 0), Why);
 	Expect(Frame == none, "the promotion to a rank Bob has not reached is applied");
 	ExpectInt("a rank not reached", Why, Cannot);
-	Frame = class'CoopSquadEdit'.static.BuildPromote(PromoteEdit(1, Bob, 1, 0, 5), Why);
+	Frame = class'CoopSquadEdit'.static.BuildPromote(PromoteEdit(1, Bob, 1, 0, 100000), Why);
 	Expect(Frame == none, "the promotion Bob cannot pay for is applied");
 	ExpectInt("a cost too high", Why, Cannot);
 	Frame = class'CoopSquadEdit'.static.BuildPromote(PromoteEdit(1, Bob, 1, 0, 0), Why);

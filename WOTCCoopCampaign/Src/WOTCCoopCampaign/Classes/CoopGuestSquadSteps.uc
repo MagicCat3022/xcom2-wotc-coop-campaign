@@ -1,10 +1,12 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopGuestSquadSteps.uc
-//  PURPOSE: Harness commands of the guest's own Squad Select (spike Q88, tests/test_mission.py
-//           test_guest_squadselect): the guest opens it (@guestsquad), clicks the primary weapon of its own soldier
-//           there (@gsweapon), and waits until its edit landed or was refused, or on the host until an edit was
-//           applied or refused (@waitsquadedit). @squadweapons logs each squad soldier's primary weapon and armor from
-//           the history. The wait holds the harness's step list (CoopHarness.WaitKind). Result lines use the
+//  PURPOSE: Harness commands of the guest's own Squad Select (tests/test_mission.py test_guest_squadselect and
+//           test_guest_squad_race): the guest opens it (@guestsquad), opens the loadout of its own soldier there
+//           (@gsloadout, @gsweapon), picks a named item for the selected slot (@gsequip) or drops the soldier's
+//           primary weapon (@gsdrop), and waits until its edit landed or was refused, or on the host until an edit
+//           was applied or refused (@waitsquadedit). The host holds its queue (@holdsquadedits) and waits for edits
+//           in it (@waitsquadqueue). @squadweapons logs each squad soldier's primary weapon, armor and utility items
+//           from the history. The waits hold the harness's step list (CoopHarness.WaitKind). Result lines use the
 //           'CoopSquad' tag.
 //---------------------------------------------------------------------------------------
 class CoopGuestSquadSteps extends Actor;
@@ -15,6 +17,7 @@ var CoopHarness Harness;
 var float WaitLeft;
 var int StartApplied;     // host: CoopSquadEdit's counts when the wait started
 var int StartRefused;
+var int QueueWanted;      // host: the wait ends once the queue holds this many edits
 
 static function CoopGuestSquadSteps EnsureSpawned(Actor Spawner)
 {
@@ -43,11 +46,42 @@ static function bool Run(string Cmd)
 		// weapon
 		ClickWeapon(SplitString(Mid(Cmd, 9), ",", true));
 	}
+	else if (Cmd ~= "gsloadout")
+	{
+		// the loadout of the guest's first soldier in squad order, on its primary weapon
+		ClickWeapon(SplitString("", ",", true));
+	}
+	else if (Left(Cmd, 8) ~= "gsequip ")
+	{
+		// "@gsequip TEMPLATE": in the loadout's open list of items, a click on the first item of that template
+		`log("gsequip:" @ EquipNamed(name(Mid(Cmd, 8))),, 'CoopSquad');
+	}
+	else if (Cmd ~= "gsdrop")
+	{
+		// the Drop Item button of the primary weapon in the loadout on top
+		`log("gsdrop:" @ DropPrimary(),, 'CoopSquad');
+	}
+	else if (Left(Cmd, 15) ~= "holdsquadedits ")
+	{
+		// "@holdsquadedits 1|0" (host): the queue keeps its edits, or applies them
+		class'CoopSquadEdit'.default.bHold = int(Mid(Cmd, 15)) != 0;
+		`log("holdsquadedits" @ class'CoopSquadEdit'.default.bHold,, 'CoopSquad');
+	}
+	else if (Left(Cmd, 14) ~= "waitsquadqueue")
+	{
+		// "@waitsquadqueue N [SECONDS]" (host): the queue holds N edits
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartQueueWait(int(Mid(Cmd, 15)));
+	}
 	else if (Left(Cmd, 13) ~= "waitsquadedit")
 	{
 		// "@waitsquadedit [SECONDS]": a guest's last edit landed or was refused (CoopSquadEdit.SentState); the host
 		// applied or refused an edit after this step
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Len(Cmd) > 14 ? float(Mid(Cmd, 14)) : float(DEFAULT_WAIT_SECONDS));
+	}
+	else if (Left(Cmd, 10) ~= "singleitem")
+	{
+		// "@singleitem TEMPLATE" (host): the HQ inventory holds exactly one item of that template
+		`log("singleitem:" @ SingleItem(name(Mid(Cmd, 11))),, 'CoopSquad');
 	}
 	else if (Cmd ~= "squadweapons")
 	{
@@ -80,7 +114,7 @@ static function ClickWeapon(array<string> TemplateNames)
 			Weapons.AddItem(Weapon);
 		}
 	}
-	if (View == none || Weapons.Length == 0)
+	if (View == none || (Weapons.Length == 0 && TemplateNames.Length > 0))
 	{
 		`log("gsweapon failed: view=" $ (View != none) @ "weapons=" $ Weapons.Length,, 'CoopSquad');
 		return;
@@ -98,6 +132,12 @@ static function ClickWeapon(array<string> TemplateNames)
 		{
 			continue;
 		}
+		if (TemplateNames.Length == 0)
+		{
+			`log("gsloadout: soldier" @ Unit.ObjectID @ Unit.GetName(eNameType_FullNick) @ "squad slot" @ Item.SlotIndex,, 'CoopSquad');
+			Item.OnClickedPrimaryWeapon();
+			return;
+		}
 		foreach Weapons(Weapon)
 		{
 			if (Unit.GetSoldierClassTemplate().IsWeaponAllowedByClass(Weapon))
@@ -113,7 +153,101 @@ static function ClickWeapon(array<string> TemplateNames)
 	`log("gsweapon failed: no soldier of this player carries one of the weapons",, 'CoopSquad');
 }
 
-// "squad weapons: <unit>/<owner> primary=<template> armor=<template>" for each soldier of the squad
+// The loadout on top lists the items of its open slot: the click on the first one of template TemplateName; "" when it was
+// made
+static function string EquipNamed(name TemplateName)
+{
+	local UIArmory_Loadout Loadout;
+	local UIArmory_LoadoutItem Item;
+	local int i;
+
+	Loadout = UIArmory_Loadout(`SCREENSTACK.GetCurrentScreen());
+	if (Loadout == none || Loadout.ActiveList != Loadout.LockerList)
+	{
+		return "no open item list";
+	}
+	for (i = 0; i < Loadout.LockerList.ItemCount; i++)
+	{
+		Item = UIArmory_LoadoutItem(Loadout.LockerList.GetItem(i));
+		if (Item != none && Item.ItemTemplate != none && Item.ItemTemplate.DataName == TemplateName && !Item.IsDisabled)
+		{
+			Loadout.LockerList.SetSelectedIndex(i);
+			Loadout.OnItemClicked(Loadout.LockerList, i);
+			return "";
+		}
+	}
+	return "no" @ TemplateName @ "in the list";
+}
+
+// The Drop Item button of the primary weapon in the loadout on top, as the clear button calls it; "" when it was pressed
+static function string DropPrimary()
+{
+	local UIArmory_Loadout Loadout;
+	local UIArmory_LoadoutItem Item;
+	local int i;
+
+	Loadout = UIArmory_Loadout(`SCREENSTACK.GetCurrentScreen());
+	if (Loadout == none)
+	{
+		return "no loadout on top";
+	}
+	if (Loadout.ActiveList == Loadout.LockerList)
+	{
+		Loadout.OnCancel();
+	}
+	for (i = 0; i < Loadout.EquippedList.ItemCount; i++)
+	{
+		Item = UIArmory_LoadoutItem(Loadout.EquippedList.GetItem(i));
+		if (Item != none && Item.EquipmentSlot == eInvSlot_PrimaryWeapon)
+		{
+			Item.OnDropItemClicked(none);
+			return "";
+		}
+	}
+	return "no primary weapon row";
+}
+
+// The HQ inventory keeps one stack of one item of TemplateName, and no other; the items of the template it had, and the
+// quantity of each, as a string
+static function string SingleItem(name TemplateName)
+{
+	local XComGameStateHistory History;
+	local XComGameState NewState;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Item Item;
+	local array<StateObjectReference> Kept;
+	local StateObjectReference Ref;
+	local string Before;
+	local int i;
+
+	History = `XCOMHISTORY;
+	XComHQ = class'UIUtilities_Strategy'.static.GetXComHQ();
+	for (i = XComHQ.Inventory.Length - 1; i >= 0; i--)
+	{
+		Item = XComGameState_Item(History.GetGameStateForObjectID(XComHQ.Inventory[i].ObjectID));
+		if (Item != none && Item.GetMyTemplateName() == TemplateName)
+		{
+			Before @= Item.ObjectID $ "x" $ Item.Quantity;
+			Kept.AddItem(XComHQ.Inventory[i]);
+		}
+	}
+	if (Kept.Length == 0)
+	{
+		return "none";
+	}
+	NewState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: test keeps one item");
+	XComHQ = XComGameState_HeadquartersXCom(NewState.ModifyStateObject(class'XComGameState_HeadquartersXCom', XComHQ.ObjectID));
+	for (i = 1; i < Kept.Length; i++)
+	{
+		XComHQ.Inventory.RemoveItem(Kept[i]);
+	}
+	Item = XComGameState_Item(NewState.ModifyStateObject(class'XComGameState_Item', Kept[0].ObjectID));
+	Item.Quantity = 1;
+	`XCOMGAME.GameRuleset.SubmitGameState(NewState);
+	return "had" @ Before;
+}
+
+// "squad weapons: <unit>/<owner> primary=<template> armor=<template> utility=<templates>" for each soldier of the squad
 static function LogWeapons()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
@@ -128,7 +262,8 @@ static function LogWeapons()
 		{
 			`log("squad weapons:" @ Unit.ObjectID $ "/" $ class'CoopOwnership'.static.OwnerOf(Unit)
 				@ "primary=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_PrimaryWeapon)
-				@ "armor=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_Armor),, 'CoopSquad');
+				@ "armor=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_Armor)
+				@ "utility=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_Utility),, 'CoopSquad');
 		}
 	}
 }
@@ -143,11 +278,24 @@ function StartWait(float Seconds)
 	SetTimer(0.5f, true, nameof(PollWait));
 }
 
+function StartQueueWait(int Wanted)
+{
+	QueueWanted = Wanted;
+	WaitLeft = DEFAULT_WAIT_SECONDS * 4;
+	Harness = class'CoopHarness'.static.EnsureSpawned(self);
+	Harness.WaitKind = 'SquadEdit';
+	SetTimer(0.5f, true, nameof(PollWait));
+}
+
 function PollWait()
 {
 	local string Result;
 
-	if (class'CoopRole'.static.IsHost())
+	if (QueueWanted > 0)
+	{
+		Result = class'CoopSquadEdit'.default.Queue.Length >= QueueWanted ? "queued" : "";
+	}
+	else if (class'CoopRole'.static.IsHost())
 	{
 		if (class'CoopSquadEdit'.default.Applied > StartApplied)
 		{
@@ -172,6 +320,7 @@ function PollWait()
 		return;
 	}
 	ClearTimer(nameof(PollWait));
+	QueueWanted = 0;
 	`log("waitsquadedit" @ (Result != "" ? Result : "TIMEOUT"),, 'CoopSquad');
 	Harness.WaitKind = '';
 	Harness.ScheduleNext();
