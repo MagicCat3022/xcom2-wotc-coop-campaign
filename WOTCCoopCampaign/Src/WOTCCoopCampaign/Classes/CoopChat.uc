@@ -514,20 +514,9 @@ static function CoopChatBacking FindBacking()
 	return none;
 }
 
-// The window draws over the backing: it goes to the top depth of its movie once the backing's clip exists.
-static function Raise()
-{
-	local UIMultiplayerChatManager Chat;
-
-	Chat = Find();
-	if (Chat != none && Chat.bIsInited)
-	{
-		Chat.MoveToHighestDepth();
-	}
-}
-
-// Shows, sizes or hides the backing as the window's lines and row ask (BackingRect). The backing is loaded into the
-// window's movie the first time it is wanted, and the window is raised over it.
+// Shows, sizes or hides the backing as the window's lines and row ask (BackingRect). The backing is loaded into the 2D
+// movie the first time it is wanted: the window is in the modal movie, which draws above it. (A screen loaded into the
+// window's own movie after the window draws over it, and the window's clip has no call to move itself up.)
 static function SyncBacking()
 {
 	local UIMultiplayerChatManager Chat;
@@ -547,15 +536,14 @@ static function SyncBacking()
 	if (Backing == none)
 	{
 		Pres = class'CoopAvengerFeed'.static.LocalPres();
-		if (!bShow || Pres == none || !Pres.IsPresentationLayerReady() || Chat.Movie == none || !Chat.Movie.bIsInited)
+		if (!bShow || Pres == none || !Pres.IsPresentationLayerReady() || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited)
 		{
 			return;
 		}
 		Backing = Pres.Spawn(class'CoopChatBacking', Pres);
-		Backing.InitScreen(XComPlayerController(Pres.Owner), Chat.Movie);
-		Chat.Movie.LoadScreen(Backing);
-		Chat.MoveToHighestDepth();
-		`log("chat backing created in the window's movie",, 'CoopChat');
+		Backing.InitScreen(XComPlayerController(Pres.Owner), Pres.Get2DMovie());
+		Pres.Get2DMovie().LoadScreen(Backing);
+		`log("chat backing created in the 2D movie",, 'CoopChat');
 	}
 	Backing.Place(bShow, X, Y, W, H);
 }

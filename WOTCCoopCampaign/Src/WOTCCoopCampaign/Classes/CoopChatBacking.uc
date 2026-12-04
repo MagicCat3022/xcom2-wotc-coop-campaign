@@ -2,9 +2,9 @@
 //  FILE:    CoopChatBacking.uc
 //  PURPOSE: The dark panel behind the chat window's lines and input row (CoopChat.SyncBacking). The window's own Flash
 //           clip draws bare text and, with its row open, a background that is nearly clear: over the Avenger's rooms or
-//           the mission's map the lines were hard to read. The backing is a screen of its own in the window's movie,
-//           loaded before the window is raised to the top depth (CoopChat.Raise), so it draws under the text; a child
-//           panel of the window could not sit under the window's own clip.
+//           the mission's map the lines were hard to read. The backing is a screen of its own in the 2D movie, under the
+//           modal movie the window is in (a screen loaded after the window into the window's own movie would draw over
+//           its text, and the window's clip has no call to move itself up).
 //           It shows while lines are on screen or the row is open, as tall as they are (CoopChat.BackingRect), and hides
 //           with the window over the game's own screens. A screen loaded into a movie, never pushed on the stack.
 //---------------------------------------------------------------------------------------
@@ -26,13 +26,6 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Shade.SetColor("000000");
 	Shade.SetAlpha(SHADE_ALPHA);
 	Shade.Hide();
-}
-
-// Behind the chat window, whose clip was loaded first: the window is raised again once this clip exists.
-simulated function OnInit()
-{
-	super.OnInit();
-	class'CoopChat'.static.Raise();
 }
 
 // Shows the panel at X, Y with the size W x H (UI units), or hides it; logs each change.
