@@ -192,7 +192,7 @@ def test_player_menu(play):
     # and @shot closes the red screens over the Avenger. The copy stays in the campaign: an exit to the main menu loads
     # a random shell map, and run 20261201-152400 crashed (0xC0000005) while it loaded XPACK_Shell_AC_Lost.
     result = play(Scenario({"A": ["30|@menurebuild", "1|@host {port}", "8|@shot", "2|@newcampaign", "1|@waitstrategy",
-                                  "15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
+                                  "1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
                                   "2|@shot", "1|@histinfo"]},
                            player_menu=True, timeout=600))
     print(f"screenshots: {result.shots}")
