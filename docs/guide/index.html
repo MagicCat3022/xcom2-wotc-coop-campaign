@@ -465,18 +465,18 @@ the menus it hides, and a line that arrives meanwhile shows as a notice at the b
 
 <h3>Soldiers and owners</h3>
 <p>Each soldier belongs to one player, and in a mission you play only your own soldiers. The host gives soldiers
-on the Armory soldier screen: each click on <span class="ui">Owner</span> gives the soldier to the next player, then
-to nobody, then to the host again. The button stands under the menu list. It names the owner by tag and name, for
-example <span class="ui">Owner: P2 Bob</span>. Guests see the owner but cannot change it. The button takes the
-mouse only: Enter, Space and the controller's A button act on the menu list.</p>
+on the Armory soldier screen. The last row of the menu is <span class="ui">OWNER</span>, with the owner's name
+between two arrows, for example <span class="ui">&lt; BOB &gt;</span>. Press Left or Right, or click an arrow, to give
+the soldier to the previous or the next player; after the last player comes nobody, then the host again. Guests see
+the owner but cannot change it: the row is dimmed.</p>
 <figure>
-  <img src="img/armory-owner.png" width="1280" height="720" alt="The host's Armory soldier screen: the soldier menu ends with Dismiss and its help text, and the button Owner: HOST Ann stands under it. The fading chat line Ann: Squad is ready - launching soon crosses the menu at the left">
-  <figcaption>The <span class="ui">Owner</span> button under the menu list on the host's Armory soldier screen.</figcaption>
+  <img src="img/armory-owner.png" width="1280" height="720" alt="The host's Armory soldier screen: the soldier menu ends with Dismiss and the row OWNER, with the name ANN between two arrows. Under the menu, the help text of the selected row, Customize">
+  <figcaption>The <span class="ui">OWNER</span> row at the end of the menu on the host's Armory soldier screen.</figcaption>
 </figure>
-<p>The soldier list shows each soldier's owner next to the name. Other players' soldiers have their player's
+<p>The soldier list shows each soldier's owner's name next to the name. Other players' soldiers have their player's
 colour.</p>
 <figure>
-  <img src="img/barracks.png" width="1280" height="720" alt="The guest's soldier list: the SOLDIERS table with the tag P2 Bob on Boltos Cazzaks' row and the tag HOST Ann on Masahiro Endo's row, and the guest's co-op bar at the top right">
+  <img src="img/barracks.png" width="1280" height="720" alt="The guest's soldier list: the SOLDIERS table with the tag Bob on Boltos Cazzaks' row and the tag Ann on Masahiro Endo's row, and the guest's co-op bar at the top right">
   <figcaption>The guest's soldier list.</figcaption>
 </figure>
 
@@ -499,20 +499,20 @@ made in the last seconds before the resync.</p>
 <!-- ============================================================ -->
 <h2 id="launch">5. Launch a mission</h2>
 <p>Only the host launches missions. The host opens the mission on the Geoscape and picks the squad. In Squad Select,
-below the mission's rewards, <span class="ui">Slot N</span> picks a slot and <span class="ui">Player</span> gives that
-slot to the next player. The line below the buttons names the player of each slot, for example
-<span class="ui">1 Ann · 2 Ann · 3 Bob · 4 Bob</span>. Each name has its player's colour, and the picked slot is
-bold.</p>
+every soldier's slot shows its player under the card, in the player's colour. On the host's screen the name is a
+choice between two arrows, for example <span class="ui">&lt; BOB &gt;</span>: click an arrow, or press Page Up or
+Page Down while the soldier is selected, to give the slot to the previous or the next player. Guests see the squad
+on their Avenger and the name of each soldier's player.</p>
 <figure>
-  <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select: under the rewards the buttons Slot 1 and Player: HOST Ann, and the line 1 Ann · 2 Ann · 3 Bob · 4 Bob">
+  <img src="img/squad-select.png" width="1280" height="720" alt="The host's Squad Select with four soldiers: under each card a tab with its player's name between two arrows in the player's colour, ANN, ANN, BOB and BOB">
   <figcaption>The host's Squad Select.</figcaption>
 </figure>
-<p>Guests see the squad the host picks, with the mission's name. Below the list, each of the guest's own soldiers in
+<p>Guests see the squad the host picks and who is picking it. Below the list, each of the guest's own soldiers in
 the squad has a button, for example <span class="ui">Change Sq. Martin's loadout</span>. The buttons show on the
 Avenger, not on the Geoscape or while you follow a player. A guest's Launch button on a mission screen is greyed out:
 <span class="ui">Only the host launches missions</span>.</p>
 <figure>
-  <img src="img/squad-view.png" width="1280" height="720" alt="The guest's Avenger with the panel ANN IS PICKING THE SQUAD: the mission Operation Little Mist - Sabotage Transmitter, six soldiers with their players, and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout. At the top right the co-op bar and the player panel with Ann picking the squad. At the bottom left the notice Ann sent the Avenger to Operation Little Mist">
+  <img src="img/squad-view.png" width="1280" height="720" alt="The guest's Avenger with the panel SQUAD and the line Ann is picking the squad: six soldiers with their players, and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout. At the top right the co-op bar and the player panel with Ann picking the squad. At the bottom left the notice Ann sent the Avenger to Operation Little Mist">
   <figcaption>The guest watches the host pick the squad.</figcaption>
 </figure>
 <p>The button opens the soldier's loadout, and the guest gets control at once. The host's Squad Select waits under a

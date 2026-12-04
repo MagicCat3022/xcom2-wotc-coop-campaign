@@ -75,20 +75,21 @@ The rule lets anyone on the internet reach the game's port, so turn it off when 
 
 ## Share the soldiers
 
-The host gives each soldier to a player with the **Owner** button on the Armory soldier screen,
-under the menu list. Click it with the mouse; it takes no key or controller button.
+The host gives each soldier to a player with the **OWNER** row at the end of the Armory soldier menu.
+Press Left or Right, or click an arrow, to pick the player.
 That player then edits the soldier, picks its gear and plays it in missions.
 
-<img src="docs/media/armory-owner.png" width="290" alt="The end of the Armory soldier menu, with Dismiss and the help text, and the button Owner: HOST Ann under it">
+<img src="docs/media/armory-owner.png" width="290" alt="The end of the Armory soldier menu: Dismiss and the row OWNER, with the name ANN between two arrows, and the help text under the menu">
 
-In Squad Select the host decides which player gets each squad slot:
+In Squad Select every soldier shows its player under the card. The host clicks an arrow of
+the name, or presses Page Up or Page Down on the selected soldier, to give the slot to another player:
 
-<img src="docs/media/squad-select.png" width="340" alt="Squad Select with the Slot 1 and Player: HOST Ann buttons, and the line 1 Ann, 2 Ann, 3 Bob, 4 Bob">
+<img src="docs/media/squad-select.png" width="340" alt="Squad Select with four soldiers and, under each card, a tab with its player's name between two arrows in the player's colour: ANN, ANN, BOB, BOB">
 
 The soldier list tags each soldier with its player. Friends watch the squad as the host picks it,
 and change the loadouts of their own soldiers in it with the **Change** buttons:
 
-<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel Ann is picking the squad, listing the mission and six soldiers with their players and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout, and at the top right the co-op bar and the player list showing Ann picking the squad">
+<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout, and at the top right the co-op bar and the player list showing Ann picking the squad">
 
 The host's Squad Select waits while a friend changes a loadout, and shows the change when the
 friend closes the screen. **Take control back** on the host's dialog closes the friend's screen.
