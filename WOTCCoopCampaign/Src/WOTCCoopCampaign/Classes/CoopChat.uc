@@ -20,7 +20,10 @@
 //           (Armory, Squad Select, a menu, a dialog) it hides (Refresh, from UIScreenListener_CoopChat's timer and events;
 //           bHidden), with its row closed first, and a line that arrives meanwhile also shows as a notice of the game's own
 //           (QueueNotice, PostNotices: bottom left on the Avenger, bottom right in a mission, at most two there).
-//           A dark panel (CoopChatBacking, placed by SyncBacking) sits behind the lines and the row.
+//           A framed see-through panel (CoopChatBacking, placed by SyncBacking) sits behind the lines and the row, as big
+//           as they are. With the row open it also draws the input field's frame and a muted prompt, and the window's
+//           own background is hidden and its text field and toggle icons are moved into the panel (StyleClip); the
+//           field takes the focus, so its caret blinks (FocusField).
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopChat extends Object config(CoopCampaign);
@@ -34,22 +37,39 @@ var config array<string> Waiting;       // Flash HTML lines for a window that ha
 var config bool bOpenWhenReady;         // an open request that came before the window had loaded
 
 // The backing, in UI units (the 1920x1080 stage, which the window's clip uses too): the lowest line ends above the
-// input row, whose field starts at y 496 (the clip's tfInput); the row's toggle icons sit at y 308.
+// input row. The clip's own field (tfInput) is 24 high at y 496 and its two toggle icons 20 high; StyleClip moves the
+// icons and narrows the field to fit the panel.
 const LINES_BOTTOM = 494;
 const LINE_H = 18;          // one line of the window's text
-const ROW_TOP = 297;        // the clip's own background starts here with the row open
-const ROW_BOTTOM = 524;     // under the input field
+const ICON_BAND = 28;       // the toggle icons' row above the lines, with the row open
+const ICON_TOP = 6;         // an icon starts this far under the panel's top
+const FIELD_TOP = 492;      // the input field's frame; the window's text field sits inside it
+const FIELD_H = 32;
+const FIELD_X = 8;          // the frame's distance from the panel's sides
+const FIELD_INSET = 30;     // the window's text field is this much narrower than the panel
 const BACK_PAD = 8;
-const BACK_W = 620;         // as wide as the clip's background
+const OPEN_W = 420;         // the panel with the row open (wider when a line is)
+const MAX_W = 520;          // the panel with a line that wraps
+const MIN_W = 86;           // the panel with the shortest line
 const TEXT_X = 15;          // the lines start here
 const CHAR_W = 7;           // an average character
 const ROW_CHARS = 70;       // a line wraps after this many characters
 const MAX_ROWS = 10;
 const LINE_SECONDS = 7;     // the window's lines are bright for 5 s and gone 8 s after they came (lab shots every 2 s)
+const INPUT_COLOUR = 12189695;  // 0xB9FFFF, the colour of the game's own chat line
+const FOCUS_TRIES = 2;      // focus calls after an open: the clip's own opening may take the focus again
 
 const NOTICES_AVENGER = 3;  // notices on screen at once, as CoopAvengerFeed: each is 88 UI units high and stays 10 s
 const NOTICES_MISSION = 2;  // in a mission they stack up from the bottom right: two keep them off the map's middle
 const MAX_NOTICE_WAITING = 6;
+const NOTICE_CHARS = 30;    // a notice's text is cut after this many characters: the banner's fill is about as wide
+
+// A hidden chat line as the game's banner shows it: the sender as the title, the text under it.
+struct NoticeLine
+{
+	var string Title;
+	var string Text;
+};
 
 // A line the window shows: when it came and how many rows and characters it takes, for the backing's size.
 struct ShownLine
@@ -63,7 +83,8 @@ struct ShownLine
 var config array<ShownLine> LineLog;
 var config bool bHidden;                // a game screen owns the window's area: the window and its backing are hidden
 var config bool bWeHid;                 // the window was hidden by Refresh, so Refresh shows it again
-var config array<string> NoticeWaiting; // lines that arrived while hidden, for the game's notices
+var config array<NoticeLine> NoticeWaiting;  // lines that arrived while hidden, for the game's notices
+var config int FocusTries;              // focus calls left for the row that opened
 
 static function Init()
 {
@@ -248,6 +269,7 @@ static function Open()
 	if (!Chat.m_bIsActive)
 	{
 		Chat.OpenChat();
+		default.FocusTries = FOCUS_TRIES;
 		`log("chat input opened",, 'CoopChat');
 	}
 	SyncBacking();
@@ -294,6 +316,7 @@ static function Reset()
 	default.bOpenWhenReady = false;
 	default.LineLog.Length = 0;
 	default.NoticeWaiting.Length = 0;
+	default.FocusTries = 0;
 	default.bHidden = false;
 	default.bWeHid = false;
 }
@@ -416,8 +439,9 @@ static function int LiveRows(array<ShownLine> Lines, float Now, out int Chars)
 	return Rows;
 }
 
-// The backing's rectangle: as tall as the lines (Rows) and, with the row open, from the row's top to under the input
-// field; as wide as the longest line, or the window's width with the row open. False when there is nothing to back.
+// The backing's rectangle: as tall as the lines (Rows) and, with the row open, from the toggle icons' row over them to
+// under the input field's frame; as wide as the longest line, and at least OPEN_W with the row open. False when there
+// is nothing to back.
 static function bool BackingRect(int Rows, int Chars, bool bRowOpen, out int X, out int Y, out int W, out int H)
 {
 	local int Top, Bottom;
@@ -428,12 +452,12 @@ static function bool BackingRect(int Rows, int Chars, bool bRowOpen, out int X, 
 	}
 	Top = LINES_BOTTOM - Min(Rows, MAX_ROWS) * LINE_H - BACK_PAD;
 	Bottom = LINES_BOTTOM + BACK_PAD;
-	W = Clamp(Min(Chars, ROW_CHARS) * CHAR_W + 2 * TEXT_X, 8 * CHAR_W + 2 * TEXT_X, BACK_W);
+	W = Clamp(Min(Chars, ROW_CHARS) * CHAR_W + 2 * TEXT_X, MIN_W, MAX_W);
 	if (bRowOpen)
 	{
-		Top = Min(Top, ROW_TOP);
-		Bottom = ROW_BOTTOM + BACK_PAD;
-		W = BACK_W;
+		Top -= ICON_BAND;
+		Bottom = FIELD_TOP + FIELD_H + BACK_PAD;
+		W = Max(W, OPEN_W);
 	}
 	X = 0;
 	Y = Top;
@@ -496,7 +520,7 @@ static function bool TextRect(out int X, out int Y, out int W, out int H, out st
 	H = Min(Rows, MAX_ROWS) * LINE_H;
 	X = TEXT_X;
 	Y = LINES_BOTTOM - H;
-	W = Clamp(Min(Chars, ROW_CHARS) * CHAR_W, 8 * CHAR_W, BACK_W - 2 * TEXT_X);
+	W = Clamp(Min(Chars, ROW_CHARS) * CHAR_W, 8 * CHAR_W, MAX_W - 2 * TEXT_X);
 	return true;
 }
 
@@ -516,22 +540,24 @@ static function CoopChatBacking FindBacking()
 
 // Shows, sizes or hides the backing as the window's lines and row ask (BackingRect). The backing is loaded into the 2D
 // movie the first time it is wanted: the window is in the modal movie, which draws above it. (A screen loaded into the
-// window's own movie after the window draws over it, and the window's clip has no call to move itself up.)
+// window's own movie after the window draws over it, and the window's clip has no call to move itself up.) With the
+// row open the window's clip is fitted to the panel (StyleClip).
 static function SyncBacking()
 {
 	local UIMultiplayerChatManager Chat;
 	local CoopChatBacking Backing;
 	local XComPresentationLayerBase Pres;
 	local int Rows, Chars, X, Y, W, H;
-	local bool bShow;
+	local bool bShow, bRow;
 
 	Chat = Find();
 	if (Chat == none || !Chat.bIsInited)
 	{
 		return;
 	}
+	bRow = IsOpen(Chat);
 	Rows = LiveRows(default.LineLog, Now(), Chars);
-	bShow = !default.bHidden && BackingRect(Rows, Chars, IsOpen(Chat), X, Y, W, H);
+	bShow = !default.bHidden && BackingRect(Rows, Chars, bRow, X, Y, W, H);
 	Backing = FindBacking();
 	if (Backing == none)
 	{
@@ -545,7 +571,49 @@ static function SyncBacking()
 		Pres.Get2DMovie().LoadScreen(Backing);
 		`log("chat backing created in the 2D movie",, 'CoopChat');
 	}
-	Backing.Place(bShow, X, Y, W, H);
+	bRow = bRow && bShow;
+	Backing.Place(bShow, X, Y, W, H, bRow, bRow && Len(Chat.AS_GetInputText()) > 0);
+	if (bRow)
+	{
+		StyleClip(Chat, Y, W);
+	}
+}
+
+// The open row's Flash clip fitted to the panel: its own background hidden (the panel is the one look), the text field
+// as wide as the panel's field frame with the game's chat colour, the toggle icons at the panel's top. The clip shows
+// its background again by itself at the next open, so this runs on every sync while the row is open. The first
+// FOCUS_TRIES syncs after an open also give the text field the focus.
+static function StyleClip(UIMultiplayerChatManager Chat, int Top, int W)
+{
+	local string Path;
+
+	Path = string(Chat.MCPath);
+	Chat.Movie.SetVariableBool(Path $ ".bg._visible", false);
+	Chat.Movie.SetVariableNumber(Path $ ".tfInput._width", W - FIELD_INSET);
+	Chat.Movie.SetVariableNumber(Path $ ".tfInput.textColor", INPUT_COLOUR);
+	Chat.Movie.SetVariableNumber(Path $ ".toggleLines._y", Top + ICON_TOP);
+	Chat.Movie.SetVariableNumber(Path $ ".toggleSound._y", Top + ICON_TOP);
+	if (default.FocusTries > 0)
+	{
+		default.FocusTries--;
+		FocusField(Chat, Path $ ".tfInput");
+	}
+}
+
+// Gives the window's text field the focus (Flash's Selection.setFocus), so its caret shows and typed characters go to
+// it; logs the path Selection.getFocus reports after.
+static function FocusField(UIMultiplayerChatManager Chat, string Field)
+{
+	local array<ASValue> Args;
+	local ASValue Arg, Got;
+
+	Arg.Type = AS_String;
+	Arg.s = Field;
+	Args.AddItem(Arg);
+	Chat.Movie.Invoke("Selection.setFocus", Args);
+	Args.Length = 0;
+	Got = Chat.Movie.Invoke("Selection.getFocus", Args);
+	`log("chat input focus now:" @ (Got.Type == AS_String ? Got.s : "(none)"),, 'CoopChat');
 }
 
 // UIScreenListener_CoopChat's timer: the window follows the stack, old lines drop out, the backing follows the lines and
@@ -560,11 +628,22 @@ static function Tick()
 // A line from another player arrived while the window is hidden: it waits for the game's notices.
 static function QueueNotice(int Slot, string Text)
 {
-	default.NoticeWaiting.AddItem(Escape(class'CoopRoster'.static.DisplayName(Slot)) $ ":" @ Escape(Text));
+	local NoticeLine Notice;
+
+	Notice.Title = Escape(class'CoopRoster'.static.DisplayName(Slot));
+	Notice.Text = Escape(CutText(Text, NOTICE_CHARS));
+	default.NoticeWaiting.AddItem(Notice);
 	while (default.NoticeWaiting.Length > MAX_NOTICE_WAITING)
 	{
 		default.NoticeWaiting.Remove(0, 1);
 	}
+}
+
+// Text cut to Max characters with "..." after it, when it is longer: the banner's fill is as wide as about 30
+// characters, and the chat log keeps the whole line.
+static function string CutText(string Text, int Max)
+{
+	return Len(Text) > Max ? Left(Text, Max) $ "..." : Text;
 }
 
 // Whether the game's notices have room for one more: three on the Avenger, two in a mission.
@@ -580,7 +659,7 @@ static function PostNotices()
 {
 	local XComPresentationLayerBase Pres;
 	local bool bMission;
-	local string Line;
+	local NoticeLine Line;
 
 	Pres = class'CoopAvengerFeed'.static.LocalPres();
 	bMission = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()) != none;
@@ -594,8 +673,8 @@ static function PostNotices()
 		{
 			Pres.m_kEventNotices.Activate();
 		}
-		Pres.NotifyBanner(Line);
-		`log("chat notice shown:" @ Line,, 'CoopChat');
+		Pres.NotifyBanner(Line.Title,, Line.Text);
+		`log("chat notice shown:" @ Line.Title $ ":" @ Line.Text,, 'CoopChat');
 	}
 }
 

@@ -1,6 +1,7 @@
-// The chat window's dark backing is as tall as the lines that show: it grows by a row per line, a long line takes
-// two rows, it is as wide as the longest line, and with the input row open it spans the row and the toggles above
-// it. Nothing is backed while no line shows and the row is closed. A line shows for LINE_SECONDS.
+// The chat window's framed backing is as tall as the lines that show: it grows by a row per line, a long line takes
+// two rows, it is as wide as the longest line, and with the input row open it spans the toggles' row above the lines
+// and the input field's frame under them, 420 wide at least, with no empty band. Nothing is backed while no line shows
+// and the row is closed. A line shows for LINE_SECONDS.
 // Break: CoopChat.BackingRect, RowsOf or LiveRows count a line as one row, ignore the open row, or keep an old line.
 class CoopTest_ChatBackingRect extends CoopScriptTest;
 
@@ -20,8 +21,15 @@ function Run()
 	Expect(class'CoopChat'.static.BackingRect(1, 60, false, X, Y, W, H), "a long line was not backed");
 	Expect(W > 100, "a longer line did not widen the backing");
 	Expect(class'CoopChat'.static.BackingRect(0, 0, true, X, Y, W, H), "the open row was not backed");
-	ExpectInt("the open row's backing is the window wide", W, class'CoopChat'.const.BACK_W);
-	Expect(Y <= class'CoopChat'.const.ROW_TOP && Y + H >= class'CoopChat'.const.ROW_BOTTOM, "the open row's backing missed the toggles or the field");
+	ExpectInt("the open row's backing is OPEN_W wide", W, class'CoopChat'.const.OPEN_W);
+	ExpectInt("the open row's backing ends under the field's frame", Y + H, class'CoopChat'.const.FIELD_TOP + class'CoopChat'.const.FIELD_H + class'CoopChat'.const.BACK_PAD);
+	ExpectInt("the open row with no line has no empty band above the icons", Y, class'CoopChat'.const.LINES_BOTTOM - class'CoopChat'.const.BACK_PAD - class'CoopChat'.const.ICON_BAND);
+	Expect(class'CoopChat'.static.BackingRect(2, 20, true, X, Y, W, H), "two lines with the row open were not backed");
+	TwoH = H;
+	Expect(class'CoopChat'.static.BackingRect(0, 0, true, X, Y, W, H), "the open row was not backed");
+	ExpectInt("a line over an open row grows the backing by its row", TwoH - H, 2 * class'CoopChat'.const.LINE_H);
+	Expect(class'CoopChat'.static.BackingRect(1, 120, true, X, Y, W, H), "a long line over the open row was not backed");
+	ExpectInt("a long line widens the open backing to the wrap", W, class'CoopChat'.const.MAX_W);
 	Expect(class'CoopChat'.static.BackingRect(40, 200, false, X, Y, W, H), "many lines were not backed");
 	ExpectInt("many lines are capped", H, class'CoopChat'.const.MAX_ROWS * class'CoopChat'.const.LINE_H + 2 * class'CoopChat'.const.BACK_PAD);
 

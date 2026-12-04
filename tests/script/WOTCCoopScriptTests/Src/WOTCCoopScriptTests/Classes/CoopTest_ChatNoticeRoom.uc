@@ -1,7 +1,8 @@
 // A chat line that arrives while the window is hidden shows as a notice of the game's own: three on the Avenger (as the
 // Avenger feed), two in a mission, where the notices stack up from the bottom right. A hidden line that waits is the
-// sender's name and text, escaped. Reset drops them with the hidden state.
-// Break: CoopChat.NoticeRoom has one cap for both layers, QueueNotice keeps raw markup, or Reset keeps the hidden state.
+// sender's name (the banner's title) and the text under it, escaped and cut after NOTICE_CHARS characters. Reset drops
+// them with the hidden state.
+// Break: CoopChat.NoticeRoom has one cap for both layers, QueueNotice keeps raw markup or a long text, or Reset keeps the hidden state.
 class CoopTest_ChatNoticeRoom extends CoopScriptTest;
 
 function Run()
@@ -14,7 +15,14 @@ function Run()
 	class'CoopChat'.static.Reset();
 	class'CoopChat'.static.QueueNotice(1, "<b>hi</b>");
 	ExpectInt("a hidden line waits", class'CoopChat'.default.NoticeWaiting.Length, 1);
-	Expect(InStr(class'CoopChat'.default.NoticeWaiting[0], "<b>") < 0, "the notice kept the line's markup");
+	Expect(InStr(class'CoopChat'.default.NoticeWaiting[0].Text, "<b>") < 0, "the notice kept the line's markup");
+	class'CoopChat'.static.Reset();
+	class'CoopChat'.static.QueueNotice(1, "Heading to the Armory too, then the Command room");
+	Expect(Right(class'CoopChat'.default.NoticeWaiting[0].Text, 3) == "...", "a long line was not cut");
+	ExpectInt("a long line is cut to NOTICE_CHARS and the ellipsis", Len(class'CoopChat'.default.NoticeWaiting[0].Text), class'CoopChat'.const.NOTICE_CHARS + 3);
+	Expect(class'CoopChat'.default.NoticeWaiting[0].Title != "", "the notice has no sender as its title");
+	Expect(class'CoopChat'.static.CutText("Squad is ready", class'CoopChat'.const.NOTICE_CHARS) == "Squad is ready", "a short line was cut");
+	ExpectInt("a line of NOTICE_CHARS stays whole", Len(class'CoopChat'.static.CutText("123456789012345678901234567890", class'CoopChat'.const.NOTICE_CHARS)), 30);
 	class'CoopChat'.default.bHidden = true;
 	class'CoopChat'.static.Reset();
 	ExpectInt("the waiting notices were dropped", class'CoopChat'.default.NoticeWaiting.Length, 0);
