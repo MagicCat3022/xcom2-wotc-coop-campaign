@@ -232,7 +232,7 @@ def test_recenthosts(play):
         "A": HOST[:3] + ["0.01|@players 3", "1|@waitconn", "1|@waitloaded 1", "1|@waitguests 0", "1|@waitloaded 2",
                          "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["2|@mainmenu", f"5|@remember 127.0.0.1 {c} 2", f"1|@connect 127.0.0.1 {c}", "1|@waitstrategy",
-                      "2|@mainmenu", "6|@clickui CoopJoinButton", "3|@shot", "1|@clickui CoopRecentHost1",
+                      "2|@mainmenu", "6|@clickui CoopJoinButton", "3|@shot", "1|@clickrow CoopRecentHosts 1",
                       "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
         "C": ["2|@newcampaign", "1|@waitstrategy", f"1|@hostcoop {c}", "0.01|@players 3", "1|@waitconn 900",
               "1|@waitloaded 1", "1|@histinfo"],
@@ -240,7 +240,7 @@ def test_recenthosts(play):
     print(f"screenshots: {result.shots}")
     joins_a = JOINED.findall(result.logs.get("A", ""))
     result.check({
-        "B": ["mainmenu: exit to the main menu accepted", "clickui CoopRecentHost1", "join: recent host 1",
+        "B": ["mainmenu: exit to the main menu accepted", "gallery: clickrow CoopRecentHosts 1", "join: recent host 1",
               f"recent hosts: joined 127.0.0.1:{c}", "entering Avenger as mirror",
               f"mission loading: begin (connecting to 127.0.0.1:{c})",
               "shot: drawn CoopJoinTitle on CoopJoinScreen: JOIN CO-OP / Click a host you joined before, or enter an "
