@@ -47,6 +47,11 @@ STRICT: dict[str, tuple[int, ...]] = {
     "loading-join": ALL,
     "loading-launch": ALL,
 }
+# the chat window's states on the Avenger: lines and input row on a dark backing; none over the Armory, where a line
+# that arrives shows as a notice instead. (chat-mission, turn-yours and turn-other stay out: the world labels and the
+# presence line of other widgets fail their checks 1, 3, 4 and 5.)
+for state in ("chat-input", "chat-avenger", "armory-owner", "chat-notice"):
+    STRICT[state] = ALL
 
 # the lines of the mission fixtures' saves, and the fixtures themselves
 TURNS = "gallery-turns"
@@ -63,6 +68,8 @@ def screen(name: str) -> str:
 # Each state: (name, run, markers). Check 7: each marker matches a line of the copy's log. A marker that starts with
 # "gallery:" is looked for among the lines logged since the shot before (the step's own line); any other marker among
 # the lines of the shot itself (CoopContentTests.LogDrawn).
+CHAT_BACKING = r"shot: box coop CoopChatBacking box "
+CHAT_TEXT = r"shot: box coop CoopChatText text "
 STATES = [
     ("join-recent", "avenger", [screen("CoopJoinScreen")]),
     ("mods-differ", "avenger", ["gallery: mods screen", screen("CoopModsScreen")]),
@@ -74,15 +81,17 @@ STATES = [
     ("tag-4p-open", "avenger", ["gallery: coop bar open"]),
     ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: |shot: drawn CoopToastText on CoopHUDScreen: .*kept control"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"is watching a cutscene|Watching a cutscene"]),
-    ("chat-avenger", "avenger", ["gallery: chat input opened", "gallery: chat line of slot 3"]),
+    ("chat-input", "avenger", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
+    ("chat-avenger", "avenger", [CHAT_BACKING, CHAT_TEXT]),
     ("armory-owner", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: input RIGHT"]),
+    ("chat-notice", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("follow-bar", "avenger", [r"shot: screens .*UIArmory_MainMenu"]),
     ("squad-view", "avenger", [screen("CoopHUDScreen")]),
     ("loading-launch", "avenger", [screen("CoopLoadingScreen")]),
     ("wait-load", "turns", [screen("CoopHUDScreen")]),
-    ("turn-yours", "turns", [r"shot: drawn CoopMissionChat on "]),
-    ("turn-other", "turns", [r"shot: drawn CoopMissionChat on "]),
-    ("chat-mission", "turns", [GUEST_WINDOW_SHOWN]),
+    ("turn-yours", "turns", [r"shot: drawn Objectives on UITacticalHUD: "]),
+    ("turn-other", "turns", [r"shot: drawn Objectives on UITacticalHUD: "]),
+    ("chat-mission", "turns", [GUEST_WINDOW_SHOWN, CHAT_BACKING, CHAT_TEXT]),
     ("presence", "turns", [r"shot: drawn CoopLineText on CoopHUDScreen: "]),
     ("banner", "turns", [r"shot: drawn CoopTurnBannerText on CoopHUDScreen: "]),
     ("banner-gone", "turns", [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: "]),
@@ -184,9 +193,10 @@ def avenger(g: Gallery) -> Scenario:
              "6|@galleryplayers 4", "3|@coopbar closed", shot("A", "tag-4p", 2), "1|@coopbar open",
              shot("A", "tag-4p-open", 2),
              "1|@waitline is watching a cutscene", "1|@coopbar open", shot("A", "cutscene-wait", 2),
-             "1|@chatopen", "1|@chatsend Squad is ready", "1|@gallerychat 2 The Armory is free",
-             "1|@gallerychat 3 On my way", shot("A", "chat-avenger", 1),
+             "1|@gallerychat 2 The Armory is free", "1|@gallerychat 3 On my way", "1|@chatopen",
+             shot("A", "chat-input", 1), "1|@chatsend Squad is ready", shot("A", "chat-avenger", 1),
              "3|@armory 0", "1|@listselect last", "1|@input RIGHT", shot("A", "armory-owner", 3),
+             "1|@gallerychat 2 Heading to the Armory too", shot("A", "chat-notice", 2),
              "20|@hud", "1|@galleryplayers 2"] + SQUAD6 + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
             + ["1|@sendfp", "8|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0", "1|@waittactical",
             "1|@missionstart", "1|@histinfo"])

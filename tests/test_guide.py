@@ -238,7 +238,7 @@ def test_guide_campaign(play):
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, and the presence box
     # under it shows the guest's selected soldier, then the guest selects the soldier it reloads with, and the box names
-    # that soldier with its Reload. In its turn the guest's HUD shows Chat (H); the guest presses Tab with the mouse on
+    # that soldier with its Reload. In its turn the guest presses Tab with the mouse on
     # a host soldier (no toast) and clicks it (the toast names the host), and sends a chat line with its key (H).
     # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
     # Back on the Avenger the guest closes its mission summary, then its copy goes out of sync (@breaksync, as in
@@ -329,8 +329,7 @@ def test_guide_campaign(play):
               "1|@waitfp 600", "1|@ask", "1|@waitmapchange",
               shot("B", "launch-loading", 8, shows=(LOADING + "THE HOST IS LAUNCHING A MISSION",))])
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
-               shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / \d+",
-                                                  drawn("CoopMissionChat", "UITacticalHUD", r"Chat \(H\)"))),
+               shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / \d+")),
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
                shot("B", "soldier-click", 0.5, shows=(TOAST + "Ann moves this soldier on their turn",)),
                "2|@move owner:1 4", "1|@presskey H",
