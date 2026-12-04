@@ -3,8 +3,9 @@
 //  PURPOSE: Stands between the Armory's list and the screen for the owner row (CoopOwnerRow): the list calls its
 //           OnItemClicked and OnSelectionChanged delegates, which UIArmory_MainMenu sets once when the screen starts and
 //           keeps through every rebuild of the rows. One hook per list keeps the screen's own delegates and calls them
-//           for every row but the owner row. A click on the owner row gives the soldier to the next owner. Selecting it
-//           writes its description, which the screen's own handler would blank (it knows only its own eight rows).
+//           for every row but the owner row. A click on the owner row's body does nothing: its spinner arrows change the owner.
+//           Selecting the row writes its description, which the screen's own handler would blank (it knows only its own
+//           eight rows).
 //           A plain Object; the list's delegates keep it alive.
 //---------------------------------------------------------------------------------------
 class CoopOwnerHook extends Object;
@@ -36,7 +37,6 @@ function OnClicked(UIList ContainerList, int ItemIndex)
 {
 	if (IsOwnerRow(ItemIndex))
 	{
-		CoopOwnerRow(List.GetItem(ItemIndex)).Change(1);
 		return;
 	}
 	if (ScreenClicked != none)
@@ -55,7 +55,7 @@ function OnSelected(UIList ContainerList, int ItemIndex)
 		if (Armory != none)
 		{
 			Armory.MC.ChildSetString("descriptionText", "htmlText",
-				class'UIUtilities_Text'.static.AddFontInfo(class'CoopOwnerRow'.static.Describe(class'CoopRole'.static.IsHost()), Armory.bIsIn3D));
+				class'UIUtilities_Text'.static.AddFontInfo(class'CoopOwnerRow'.static.Description(class'CoopRole'.static.IsHost()), Armory.bIsIn3D));
 		}
 		return;
 	}

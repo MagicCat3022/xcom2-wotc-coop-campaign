@@ -2177,7 +2177,7 @@ static function LogAvengerBoxes(XComHQPresentationLayer Pres)
 	{
 		if (Drawn(Armory))
 		{
-			LogPart("ArmoryList", Armory.List, 190, 245, 400, 300);
+			LogPart("ArmoryList", Armory.List, 190, 245, 400, 340);
 			LogPart("SoldierHeader", Armory.Header, 1200, 140, 555, 355);
 			if (ClipRect(Armory.Movie, string(Armory.MCPath) $ ".descriptionText", X0, Y0, W, H))
 			{

@@ -268,7 +268,7 @@ def test_guide_campaign(play):
                "5|@input KEY_H",
                shot("A", "chat-input", 2, shows=(HOST_WINDOW_SHOWN,)),
                "1|@chatsend Squad is ready - launching soon", "3|@armory 0",
-               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerRow", "UIArmory_MainMenu", "Owner: Ann"),),
+               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerRow", "UIArmory_MainMenu", "OWNER < ANN >"),),
                     # the chat window hides over the Armory with its backing, though its line is younger than 8 s
                     hides=(r"shot: box coop CoopChatBacking box ",)), "1|@hud",
                # the guest's scan; then the Geoscape, where the host opens the mission

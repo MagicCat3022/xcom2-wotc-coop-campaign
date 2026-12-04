@@ -1,6 +1,6 @@
-// The Armory's owner row (CoopOwnerRow) reads "Owner: Ann" with no role tag, and Right and Left walk the owners the same
+// The Armory's owner row (CoopOwnerRow) shows "ANN" in capitals with no role tag, and Right and Left walk the owners the same
 // way round: the host, each player, nobody, the host.
-// Break: CoopOwnerRow.NextOwner or PrevOwner skips "nobody" or a player, or the text leaves the name unescaped.
+// Break: CoopOwnerRow.NextOwner or PrevOwner skips "nobody" or a player, or the value leaves the name unescaped, or in lower case.
 class CoopTest_OwnerRowCycle extends CoopScriptTest;
 
 function Run()
@@ -8,9 +8,9 @@ function Run()
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 	class'CoopRoster'.default.PlayerNames.AddItem("Ann");
 	class'CoopRoster'.default.PlayerNames.AddItem("<3 Kim & Co");
-	ExpectStr("the host's soldier", class'CoopOwnerRow'.static.OwnerText(0), "Owner: Ann");
-	ExpectStr("player 2's soldier", class'CoopOwnerRow'.static.OwnerText(1), "Owner: &lt;3 Kim &amp; Co");
-	ExpectStr("nobody's soldier", class'CoopOwnerRow'.static.OwnerText(class'CoopOwnership'.const.NO_OWNER), "Owner: nobody");
+	ExpectStr("the host's soldier", class'CoopOwnerRow'.static.OwnerValue(0), "ANN");
+	ExpectStr("player 2's soldier", class'CoopOwnerRow'.static.OwnerValue(1), "&lt;3 KIM &amp; CO");
+	ExpectStr("nobody's soldier", class'CoopOwnerRow'.static.OwnerValue(class'CoopOwnership'.const.NO_OWNER), "NOBODY");
 	ExpectInt("Right from the host", class'CoopOwnerRow'.static.NextOwner(0, 3), 1);
 	ExpectInt("Right from the last player", class'CoopOwnerRow'.static.NextOwner(2, 3), class'CoopOwnership'.const.NO_OWNER);
 	ExpectInt("Right from nobody", class'CoopOwnerRow'.static.NextOwner(class'CoopOwnership'.const.NO_OWNER, 3), 0);

@@ -223,7 +223,7 @@ def avenger(g: Gallery) -> Scenario:
              "1|@gallerychat 2 Heading to the Armory too", shot("A", "chat-notice", 2),
              f"1|@gallerychat 2 {LONG_CHAT}", shot("A", "chat-notice-long", 2),
              "20|@hud", "1|@galleryplayers 2"] + SQUAD6 + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-            + ["1|@sendfp", "8|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0", "1|@waittactical",
+            + [shot("A", "squad-select", 2), "1|@sendfp", "8|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0", "1|@waittactical",
             "1|@missionstart", "1|@histinfo"])
     guest = [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "1|@remember 192.168.1.20 7778 1 Dan",
              "30|@menurebuild", "1|@gallerymods", shot("B", "mods-differ", 2), "1|@closescreen CoopModsScreen",
