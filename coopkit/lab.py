@@ -141,7 +141,18 @@ def kill_copies(copies) -> int:
     for p in psutil.process_iter(["name", "exe"]):
         exe = (p.info["exe"] or "").lower()
         if p.info["name"] and p.info["name"].lower() == "xcom2.exe" and any(exe.startswith(r) for r in roots):
-            p.kill()
+            try:
+                p.kill()
+            except psutil.NoSuchProcess:
+                continue
+            except psutil.AccessDenied:
+                # Windows refuses TerminateProcess on a process that is already exiting: wait for it to go
+                if p.is_running():
+                    try:
+                        p.wait(10)
+                    except psutil.TimeoutExpired:
+                        raise LabFailure(f"cannot kill XCom2.exe pid {p.pid}: access denied and still running") from None
+                continue
             p.wait(10)
             killed += 1
     return killed
