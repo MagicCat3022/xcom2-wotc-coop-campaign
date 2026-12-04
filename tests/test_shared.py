@@ -357,14 +357,10 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
 
 
 def test_shared_camera(play):
-    # Two parts in one mission, one after the other (split_parts): the camera check, then the kept concealment (the
-    # former test_shared_kept_concealment). Each part's checks read only its part of the logs; Bob's signal after the
-    # first part's last step holds Ann's second part back until the first part's log is cut on both machines.
-    # Part 1, camera: a shot that the HUD confirms and the gate keeps or refuses leaves no camera behind. The HUD's
-    # confirm commits the targeting and leaves the shooter's targeting camera on the camera stack for the shot's
-    # visualization to remove; one left there outranks the look-at cameras of later visualizations, which then never
-    # arrive (the run 20261201-203343-test_shared_turn-gxi5cegt hung on Bob, who held the token, in a look-at of his
-    # shot).
+    # A shot that the HUD confirms and the gate keeps or refuses leaves no camera behind. The HUD's confirm commits the
+    # targeting and leaves the shooter's targeting camera on the camera stack for the shot's visualization to remove;
+    # one left there outranks the look-at cameras of later visualizations, which then never arrive (the run
+    # 20261201-203343-test_shared_turn-gxi5cegt hung on Bob, who held the token, in a look-at of his shot).
     # 1. Ann drops a Muton whose group reveals itself when XCOM meets it, 12 to 14 tiles out on a tile that a soldier
     #    of each player sees and can shoot from: the concealed squad sees it, and it is too far to spot the squad. A
     #    trooper dropped 4 tiles out spots the squad at once and reveals itself in the drop (run
@@ -382,7 +378,7 @@ def test_shared_camera(play):
     #    action the squad's concealment breaks and the Muton's group reveals itself; the concealment's look-at camera
     #    and the reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches. A Reaper's
     #    shot from Shadow may keep the squad's concealment, and the reveal then waits for a later break (run
-    #    20261202-032642-test_shared_camera-wdvkwlzl; part 2).
+    #    20261202-032642-test_shared_camera-wdvkwlzl; test_shared_kept_concealment).
     # 4. Ann drops a trooper 10 to 12 tiles out on a tile that no soldier sees, that sees no soldier, and that sees a
     #    tile her last soldier can move to; she moves that soldier to the nearest such tile: the trooper's group
     #    reveals itself in her move, and Bob watches the move and the reveal. A move next to the trooper ended on a roof
@@ -392,72 +388,73 @@ def test_shared_camera(play):
     #    left the reveal's matinee without its camera, so the reveal never ended (the run
     #    20261201-203317-test_shared_turn-edt7imr1 hung on Bob in a reveal in Ann's move).
     #    Both copies show each reveal to its end and hold the same units after it.
-    # Part 2, kept concealment (from test_shared_kept_concealment): an attack that keeps the squad's concealment alerts
-    # its target, whose group queues its scamper; the scamper waits until the squad's concealment breaks, and the game
-    # lets the player act meanwhile. Bob's shot from a Reaper's Shadow did so: his turn never came to a decision point,
-    # he kept the token, and the host's recall did not free it (run 20261202-032642-test_shared_camera-wdvkwlzl).
-    # 5. Ann conceals the squad again (@conceal; part 1 broke it) and drops a second Muton that a soldier of each
-    #    player sees. Bob takes the token, and his soldier's attack alerts the Muton while the squad stays concealed
-    #    (@keptalert: the queued scamper waits for the concealment). Bob first waits for the Muton (@waitunit): the
-    #    first Muton is on his machine already, so the wait ends when his machine has a newer one.
-    # 6. Bob does nothing more: the token goes back to the host after TokenIdleSeconds (15), and Bob drops the queued
-    #    scamper as he watches again. The host queues the Muton's pending scamper as it takes the turn back. Both
-    #    copies hold the same units after it.
-    # 7. Ann's shot breaks the squad's concealment, and the Muton's group reveals itself in her shot on both machines.
-    # 8. The start of both parts (from test_shared_kept_concealment): Ann hosts with the Host co-op button and switches
-    #    the Mission turns spinner in the hosting dialog (the right arrow), after the alerts are closed (@shot): the
-    #    mission she launches runs shared turns. Bob's loading screen names the mode the host sent.
     result = play(Scenario({
-        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + OPENING_ALERTS
-        + ["1|@port {port}", "1|@clickui CoopHostButton", "1|@input RIGHT", "2|@shot",
-           "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6 + LAUNCH
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0",
            "1|@waitshared", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared",
-           "1|@ustate * any", "1|@sendfp", "1|@histinfo", NEXT_PART, "1|@waitsignal 120",
-           "1|@conceal", "1|@waitshared", "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared 300", "1|@sharedstate", "1|@shoot noshadow:owner:0", "1|@waitshared",
            "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
            "1|@waitunit shooter:owner:0 120", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0 confirm",
            "1|@cameras", "1|@waitshared",
            "1|@shoot noshadow:owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo", NEXT_PART, "1|@signal",
-           "1|@waitfp 600", "1|@waitshared", "1|@waitunit newest:Muton 120", "1|@tokenrequest", "1|@waittoken",
-           "1|@keptalert newest:Muton owner:1", "1|@sharedstate", "1|@waitshared 300", "1|@sendfp", "1|@waitfp 600",
-           "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
-    }, timeout=1800))
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
+    }, timeout=1200))
+    b = result.logs.get("B", "")
+    result.check({
+        "A": ["shared turn: player 1 returned the token; the host runs the turn again",
+              "commit allowed: player 0 took the free token: StandardMove"],
+        "B": ["kept action re-issued: ability", "token returned (acted), grant"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       also=camera_problems("B", b)
+       + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
+       + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
+       + move_reveal_problems(result.logs.get("A", "")) + show_wait_problems(result.logs.get("A", "")))
+
+
+def test_shared_kept_concealment(play):
+    # An attack that keeps the squad's concealment alerts its target, whose group queues its scamper; the scamper waits
+    # until the squad's concealment breaks, and the game lets the player act meanwhile. Bob's shot from a Reaper's
+    # Shadow did so: his turn never came to a decision point, he kept the token, and the host's recall did not free it
+    # (run 20261202-032642-test_shared_camera-wdvkwlzl). Ann conceals the squad and drops a Muton that a soldier of each
+    # player sees. Bob takes the token, and his soldier's attack alerts the Muton while the squad stays concealed
+    # (@keptalert). Bob does nothing more: the token goes back to the host after TokenIdleSeconds (15), and Bob drops
+    # the queued scamper as he watches again. The host queues the Muton's pending scamper as it takes the turn back.
+    # Ann's shot breaks the squad's concealment, and the Muton's group reveals itself in her shot on both machines.
+    # Ann hosts with the Host co-op button and switches the Mission turns spinner in the hosting dialog (the right arrow),
+    # after the alerts are closed (@shot): the mission she launches runs shared turns. Bob's loading screen names the mode
+    # the host sent.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + OPENING_ALERTS
+        + ["1|@port {port}", "1|@clickui CoopHostButton", "1|@input RIGHT", "2|@shot",
+           "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900", "1|@conceal", "1|@waitshared",
+           "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp", "1|@waitfp 600",
+           "1|@waitshared 300", "1|@sharedstate", "1|@shoot noshadow:owner:0", "1|@waitshared", "1|@ustate * any",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@actionwatch 900", "1|@waitfp 600", "1|@waitshared",
+           "1|@waitunit newest:Muton 120", "1|@tokenrequest", "1|@waittoken", "1|@keptalert newest:Muton owner:1",
+           "1|@sharedstate", "1|@waitshared 300", "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@ustate * any",
+           "1|@histinfo"],
+    }, timeout=1500))
     a = result.logs.get("A", "")
     print(f"screenshots: {result.shots}")
-    camera, kept = split_parts(result.logs, 2)
-    cb = camera.get("B", "")
-    result.check({"A": [PART_LINE], "B": [PART_LINE]},
-                 forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
-                         "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
-                 also=[f"camera part: {p}" for p in line_problems(camera, {
-                     "A": ["gallery: input RIGHT x1 over CoopHostScreen",
-                           "shot: drawn CoopHostTurns on CoopHostScreen: Mission turns < Shared >",
-                           "host dialog: mission turns Shared", "turn mode of this mission: shared", TURN_BEGINS,
-                           "shared turn: player 1 returned the token; the host runs the turn again",
-                           "commit allowed: player 0 took the free token: StandardMove"],
-                     "B": ["mission loading: turn mode Shared", "kept action re-issued: ability",
-                           "token returned (acted), grant"],
-                 })]
-                 + [f"camera part: {p}" for p in camera_problems("B", cb)
-                    + hud_confirm_problems("B", cb, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
-                    + same_units(camera, "AB", "*", "any") + reveal_problems(camera, "AB", 2) + holder_reveal_problems(cb)
-                    + move_reveal_problems(camera.get("A", ""))]
-                 + [f"kept concealment part: {p}" for p in line_problems(kept, {
-                     "A": ["shared turn: player 1 returned the token; the host runs the turn again"],
-                     "B": ["watching: dropped 1 queued behaviour trees"],
-                 }, match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+"],
-                           "B": [r"keptalert: unit \d+ alerted by unit \d+ queued=1 concealmentwait=true squadconcealed=true",
-                                 r"token returned \((acted|idle)\), grant"]})]
-                 + [f"kept concealment part: {p}" for p in shot_reveal_problems(kept.get("A", ""))
-                    + reveal_problems(kept, "AB", 1) + same_units(kept, "AB", "*", "any")]
-                 + show_wait_problems(a))
+    result.check({
+        "A": ["gallery: input RIGHT x1 over CoopHostScreen", "shot: drawn CoopHostTurns on CoopHostScreen: Mission turns < Shared >",
+              "host dialog: mission turns Shared", "turn mode of this mission: shared", TURN_BEGINS,
+              "shared turn: player 1 returned the token; the host runs the turn again"],
+        "B": ["mission loading: turn mode Shared", "watching: dropped 1 queued behaviour trees"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+"],
+              "B": [r"keptalert: unit \d+ alerted by unit \d+ queued=1 concealmentwait=true squadconcealed=true",
+                    r"token returned \((acted|idle)\), grant"]},
+       also=shot_reveal_problems(a) + reveal_problems(result.logs, "AB", 1)
+       + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
 
 
 def test_shared_show_stall(play):
