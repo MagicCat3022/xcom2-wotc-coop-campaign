@@ -39,9 +39,14 @@ from tests.test_tactical import SQUAD6
 pytestmark = pytest.mark.gallery
 
 ALL = (1, 2, 3, 4, 5, 6)
-# state -> the checks (1-6 of ui_layout) that fail it. Empty until a slice redesigns a state and adds it, as
+# state -> the checks (1-6 of ui_layout) that fail it. A slice adds the states it redesigns, as
 # STRICT["tag-2p"] = ALL
-STRICT: dict[str, tuple[int, ...]] = {}
+STRICT: dict[str, tuple[int, ...]] = {
+    "join-recent": ALL,
+    "mods-differ": ALL,
+    "loading-join": ALL,
+    "loading-launch": ALL,
+}
 
 # the lines of the mission fixtures' saves, and the fixtures themselves
 TURNS = "gallery-turns"
