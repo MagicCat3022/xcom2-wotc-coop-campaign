@@ -228,8 +228,6 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     active = "".join(f"ActiveMods={m}\n" for m in [MOD, *extra_mods])
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
-    # the Players button's saved choice (CoopHUDSettings): each run starts with the player panel shown
-    (copy.game / "Config" / "XComCoopHUD.ini").unlink(missing_ok=True)
     # the hosts and slots a guest remembers (CoopGuestMemory): each run starts with none, so a guest's first hello asks
     # for no slot unless a step remembers one (@remember), whichever runs used the copy before
     (copy.game / "Config" / "XComCoopGuest.ini").unlink(missing_ok=True)

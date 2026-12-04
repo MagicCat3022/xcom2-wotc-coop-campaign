@@ -8,9 +8,10 @@
 //             @gallerymods         the mods screen (CoopModsScreen) with a canned comparison
 //             @gallerycutscene S   this game announces a story movie for S seconds (no movie plays)
 //             @gallerychat SLOT T  the chat line T from SLOT, on this machine only
-//             @coopbar open|closed the co-op player panel opens or closes, as the Players button does
+//             @gallerytoast T      the toast T (a notice on the Avenger)
+//             @coopbar open|closed the co-op panel opens or closes, as a click on the co-op tag does
 //             @chatopen            the chat's input row opens, as the key H does
-//             @input NAME [N]      the FXS command NAME (UP DOWN LEFT RIGHT A B SELECT ENTER ESCAPE KEY_H) N times, as
+//             @input NAME [N]      the FXS command NAME (UP DOWN LEFT RIGHT A B SELECT ENTER ESCAPE KEY_H KEY_C) N times, as
 //                                  PRESS then RELEASE through XComInputBase.InputEvent: the input class first, then the
 //                                  screen stack
 //             @listselect last|N   row N of the top screen's list is selected
@@ -50,6 +51,11 @@ static function bool Run(string Cmd)
 	{
 		class'CoopChat'.static.Show(int(Parts[1]), Mid(Cmd, Len(Parts[0]) + Len(Parts[1]) + 2));
 		`log("gallery: chat line of slot" @ Parts[1],, 'CoopGallery');
+	}
+	else if (Parts[0] ~= "gallerytoast" && Parts.Length > 1)
+	{
+		class'CoopRoster'.static.Toast(Mid(Cmd, Len(Parts[0]) + 1));
+		`log("gallery: toast" @ Mid(Cmd, Len(Parts[0]) + 1),, 'CoopGallery');
 	}
 	else if (Parts[0] ~= "coopbar" && Parts.Length > 1)
 	{
@@ -107,27 +113,22 @@ function EndCutscene()
 	`log("gallery: cutscene over",, 'CoopGallery');
 }
 
-// The co-op player panel on the Avenger opens or closes (v0.2.1: the Players button of the co-op bar, whose press
-// hides or shows the panel).
+// The co-op panel opens or closes, as a click on the tag does.
 static function CoopBar(bool bOpen)
 {
-	local UIButton Button;
+	local CoopPlayersPanel Panel;
 
-	if (class'CoopHUDSettings'.default.bPlayersHidden == !bOpen)
+	Panel = class'CoopPlayersPanel'.static.Find(class'WorldInfo'.static.GetWorldInfo());
+	if (Panel == none || !Panel.Tag.bIsVisible)
 	{
-		`log("gallery: coop bar" @ (bOpen ? "open" : "closed"),, 'CoopGallery');
+		`log("gallery: coop tag not found",, 'CoopGallery');
 		return;
 	}
-	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIButton', Button)
+	if (Panel.bOpen != bOpen)
 	{
-		if (Button.MCName == 'CoopPlayersButton' && Button.bIsVisible && Button.OnClickedDelegate != none)
-		{
-			Button.OnClickedDelegate(Button);
-			`log("gallery: coop bar" @ (bOpen ? "open" : "closed"),, 'CoopGallery');
-			return;
-		}
+		Panel.OnTagClicked(Panel.Tag);
 	}
-	`log("gallery: coop bar button not found",, 'CoopGallery');
+	`log("gallery: coop bar" @ (bOpen ? "open" : "closed"),, 'CoopGallery');
 }
 
 // The FXS command a name stands for, or INDEX_NONE.
@@ -145,6 +146,7 @@ static function int InputCommand(string Key)
 	case "ENTER":  return class'UIUtilities_Input'.const.FXS_KEY_ENTER;
 	case "ESCAPE": return class'UIUtilities_Input'.const.FXS_KEY_ESCAPE;
 	case "KEY_H":  return class'UIUtilities_Input'.const.FXS_KEY_H;
+	case "KEY_C":  return class'UIUtilities_Input'.const.FXS_KEY_C;
 	}
 	return INDEX_NONE;
 }

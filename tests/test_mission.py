@@ -601,7 +601,7 @@ def test_missionend(play):
     # game. The guest's game freezes for 22 s once the host is back on the Avenger, so it reconnects after the
     # movie would start (8 s after the host's return in run 20261129-162821-test_missionend-u1ad2iit, 20 s in run
     # 20261201-235757-test_missionend-vo4_o6ww): the movie waits for it (CoopNarrativeMgr). The host tells it about
-    # the movie before it starts: the guest's status line names it, and neither game takes the other's silence for a
+    # the movie before it starts: the guest's player list names it, and neither game takes the other's silence for a
     # freeze (CoopHeartbeat). The scenario keeps its cutscenes for that movie.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
@@ -626,7 +626,7 @@ def test_missionend(play):
         match={"A": [r"narrative: movie CIN_TP_WelcomeResistance waits up to \d+ s for the mission's guests",
                      r"narrative: movie CIN_TP_WelcomeResistance starts: the mission's guests are back after \d+ s",
                      r"narrative: movie CIN_TP_WelcomeResistance starts in [\d.]+ s"],
-               "B": [r"status line: .+ is watching a cutscene\."]},
+               "B": [r"co-op HUD rows: .*Watching a cutscene"]},
         also=[] if any(p >= 90 for p in played) else
         [f"host did not play CIN_TP_WelcomeResistance in full (played {played} s)"])
 

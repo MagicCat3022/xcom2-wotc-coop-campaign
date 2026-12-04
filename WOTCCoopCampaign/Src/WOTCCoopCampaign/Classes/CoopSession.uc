@@ -309,7 +309,7 @@ static function bool BatonMoving()
 	return default.bRequestSent || default.bGrantPending || default.bPassOnGrant || default.bGrantAfterFlush || default.GrantUnacked != 0;
 }
 
-// Called by CoopBatonPanel's refresh timer.
+// Called by CoopPlayersPanel's refresh timer.
 static function CheckRequestTimeout()
 {
 	if (default.bRequestSent && !default.bRequestQueued && !default.bGrantPending

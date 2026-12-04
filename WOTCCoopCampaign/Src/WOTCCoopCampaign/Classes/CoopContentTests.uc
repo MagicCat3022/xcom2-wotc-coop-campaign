@@ -1545,6 +1545,7 @@ static function LogDrawn()
 		}
 	}
 	LogDrawnControls();
+	LogDrawnPlayers();
 	LogDrawnSelection();
 	LogDrawnRoom();
 	LogDrawnTacticalHUD();
@@ -1585,7 +1586,7 @@ static function LogDrawnNotices()
 	{
 		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none && Drawn(Notices.Notices[i].ListItem))
 		{
-			LogText('EventNotice', Notices, Notices.Notices[i].DisplayString);
+			LogText('EventNotice', Notices, Notices.Notices[i].DisplayString @ Notices.Notices[i].Label);
 		}
 	}
 }
@@ -1697,6 +1698,36 @@ static function LogDrawnControls()
 		{
 			LogText('CoopToastBox', HUD, HUD.Toast.BoxText());
 		}
+	}
+}
+
+// The rows of the open co-op panel (the model's text; the picture proves the drawing): a player's "tag name / state or
+// activity" (CoopPlayerRow), an action's "what it does / its button" (CoopPanelAction), and the selected row's action
+// (CoopPanelSelected: "shot: drawn CoopPanelSelected on CoopHUDScreen: ask").
+static function LogDrawnPlayers()
+{
+	local CoopPlayersPanel Panel;
+	local int i;
+
+	Panel = class'CoopPlayersPanel'.static.Find(class'WorldInfo'.static.GetWorldInfo());
+	if (Panel == none || !Panel.bOpen || !Drawn(Panel.List))
+	{
+		return;
+	}
+	for (i = 0; i < Panel.Model.Length; i++)
+	{
+		if (Panel.Model[i].Action == '')
+		{
+			LogText('CoopPlayerRow', Panel.Screen, PlainText(Panel.Model[i].Desc) $ " / " $ PlainText(Panel.Model[i].Value));
+		}
+		else
+		{
+			LogText('CoopPanelAction', Panel.Screen, PlainText(Panel.Model[i].Desc) $ " / " $ Panel.Model[i].Label);
+		}
+	}
+	if (Panel.Selected >= 0 && Panel.Selected < Panel.Model.Length)
+	{
+		LogText('CoopPanelSelected', Panel.Screen, string(Panel.Model[Panel.Selected].Action));
 	}
 }
 

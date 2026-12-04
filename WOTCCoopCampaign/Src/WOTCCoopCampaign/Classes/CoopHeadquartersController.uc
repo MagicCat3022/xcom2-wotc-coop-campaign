@@ -22,3 +22,26 @@ function NotifyConnectionError(EProgressMessageType MessageType, optional string
 	}
 	super.NotifyConnectionError(MessageType, Message, Title);
 }
+
+// The keys H and C reach CoopHeadquartersInput through the bindings of XComInput.ini, as the game's own letter keys do
+// (XComPlayerController.C_Key_Press); the game defines no exec function for H.
+exec function H_Key_Press()
+{
+	if (!WorldInfo.IsConsoleBuild())
+	{
+		XComInputBase(PlayerInput).InputEvent(class'UIUtilities_Input'.const.FXS_KEY_H);
+	}
+}
+
+exec function H_Key_Release()
+{
+	if (!WorldInfo.IsConsoleBuild())
+	{
+		XComInputBase(PlayerInput).InputEvent(class'UIUtilities_Input'.const.FXS_KEY_H, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
+	}
+}
+
+defaultproperties
+{
+	InputClass=class'CoopHeadquartersInput'
+}

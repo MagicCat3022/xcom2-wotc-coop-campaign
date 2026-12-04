@@ -3,7 +3,8 @@
 //  PURPOSE: The toasts (every map), on CoopHUDScreen: a short banner when a player joins, leaves, reconnects or comes
 //           back (CoopRoster.Toast). One toast at a time, each for TOAST_SECONDS; in a mission in one spot above the
 //           turn banner, clear of the soldier the camera centres, the ability bar and the shot HUD. The toast slides
-//           in and out (CoopMotion), so it sits in an unanchored clip of this anchored holder.
+//           in and out (CoopMotion), so it sits in an unanchored clip of this anchored holder. On the Avenger every
+//           toast is one of the game's notices instead, bottom left (PostNotice).
 //---------------------------------------------------------------------------------------
 class CoopToastPanel extends UIPanel;
 
@@ -16,6 +17,9 @@ const TOAST_Y_MISSION = 108;   // in a mission: over the base game's SQUAD CONCE
                                // icon (to 110) and the turn banner (CoopTurnBannerPanel.BANNER_Y); the banner's column
                                // under it reaches the flag of the soldier the camera centres
 const TOAST_SECONDS = 4.0;
+const NOTICE_SECONDS = 10.0;  // a notice banner stays this long (UIEventNotices.NotifyBanner)
+const NOTICE_TITLE_CHARS = 28; // the notice's bar holds about this many characters of its title; a longer line goes under it
+const NOTICE_SUB_CHARS = 40;   // and about this many of the line under it
 
 var UIPanel Clip;
 var UIBGBox BG;
@@ -23,6 +27,7 @@ var UIText Text;
 var string Now;                // the toast on screen
 var float Until;
 var int NewsSlot;              // the player whose news (CoopRoster.PlayerNews) the toast on screen is (-1: not news)
+var bool bWaiting;             // a toast waits for the notices (PostNotice)
 
 simulated function CoopToastPanel InitToast()
 {
@@ -57,6 +62,57 @@ static function string ToastHtml(string Line, bool bLong)
 	return "<p align='CENTER'><font size='" $ (bLong ? 20 : 24) $ "' color='#FFFFFF'><b>" $ class'CoopChat'.static.Escape(Line) $ "</b></font></p>";
 }
 
+// On the Avenger a toast is a notice of the game's own feed (UIEventNotices, bottom left), shown while the notices can
+// show it (CoopAvengerFeed.NoticesReady). A toast waits while a room screen, the Armory or a dialog has the notices
+// off; the log says so once.
+simulated function PostNotice()
+{
+	local string Line, Title, Sub;
+	local int Cut;
+
+	if (Until > 0 && WorldInfo.RealTimeSeconds >= Until)
+	{
+		Until = 0;
+	}
+	if (class'CoopRoster'.default.Toasts.Length == 0)
+	{
+		bWaiting = false;
+		return;
+	}
+	if (!class'CoopAvengerFeed'.static.NoticesReady())
+	{
+		if (!bWaiting)
+		{
+			bWaiting = true;
+			`log("toast waits: the notices are not ready:" @ class'CoopRoster'.default.Toasts[0].Text @ "(" $ class'CoopAvengerFeed'.static.NoticesState() $ ")",, 'CoopHUD');
+		}
+		return;
+	}
+	bWaiting = false;
+	Line = class'CoopRoster'.default.Toasts[0].Text;
+	class'CoopRoster'.default.Toasts.Remove(0, 1);
+	Title = Line;
+	if (Len(Line) > NOTICE_TITLE_CHARS)
+	{
+		// the title ends at the last space within its width; the rest goes under it, cut with "..." when it is long
+		Cut = NOTICE_TITLE_CHARS;
+		while (Cut > 8 && Mid(Line, Cut, 1) != " ")
+		{
+			Cut--;
+		}
+		Title = Left(Line, Cut);
+		Sub = Mid(Line, Cut + 1);
+		if (Len(Sub) > NOTICE_SUB_CHARS)
+		{
+			Sub = Left(Sub, NOTICE_SUB_CHARS - 3) $ "...";
+		}
+	}
+	class'CoopAvengerFeed'.static.LocalPres().NotifyBanner(Title, class'UIUtilities_Image'.const.EventQueue_Staff, Sub);
+	Until = WorldInfo.RealTimeSeconds + NOTICE_SECONDS;
+	Now = Line;
+	`log("toast shown:" @ Line,, 'CoopHUD');
+}
+
 // One toast at a time, each for TOAST_SECONDS; it slides out, and the next one slides in at the next refresh. A player's
 // news (CoopRoster.PlayerNews) replaces the toast on screen at once, and its text changes in place. Another player's news
 // on screen keeps its time.
@@ -65,6 +121,12 @@ simulated function Refresh()
 	local string Line;
 	local bool bLong;
 	local int W, BoxX;
+
+	if (XComHeadquartersGame(WorldInfo.Game) != none)
+	{
+		PostNotice();
+		return;
+	}
 
 	if (Until > 0 && WorldInfo.RealTimeSeconds < Until)
 	{

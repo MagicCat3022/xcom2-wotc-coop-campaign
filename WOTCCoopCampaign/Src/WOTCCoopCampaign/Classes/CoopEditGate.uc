@@ -290,11 +290,6 @@ event OnInit(UIScreen Screen)
 	local XComGameState_Unit Unit;
 	local bool bForce;
 
-	if (Screen.IsA('UIAvengerHUD'))
-	{
-		Screen.Spawn(class'CoopBatonPanel', Screen).InitBatonPanel();
-		return;
-	}
 	if (!IsEditScreen(Screen) || !class'CoopSession'.static.IsConnected() || class'CoopSession'.default.bHasBaton)
 	{
 		return;
