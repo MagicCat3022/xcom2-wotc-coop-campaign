@@ -4,14 +4,16 @@
 //           (UISpecialMissionHUD.m_kTurnCounter2, right under the mission timer; the game never uses it). The box
 //           of CoopTurnBannerPanel goes after a few seconds; this counter stays for the whole turn.
 //             label  "YOUR TURN", "ANN'S TURN" or "SHARED TURN" (CoopTurnBanner.TurnText)
-//             line   in a turn of one player: "Bob watches" under YOUR TURN, "You watch" under another's turn;
+//             line   in a turn of one player: "Bob watches" under YOUR TURN (nothing while the only other player loads
+//                    or has dropped: the wait box says it), "You watch" under another's turn;
 //                    in a shared turn the token's state: "to finish", "Bob acts", "You act", "Bob acts, you're next"
 //                    (CoopSharedTurn.CounterLine)
 //             dial   only in a running shared turn: the players the turn still waits for (CoopSharedTurn.StillToFinish).
 //                    In a turn of one player no number counts down: the dial shows none ("-" in the log) and its ring
 //                    is hidden (ShowRing)
-//           The counter hides in the enemy turns. It is the one place of the shared turn's state: the wait box of
-//           CoopStatusLine says only what the machine waits for, and docks under this counter (BottomY).
+//           The counter hides in the enemy turns, and while the game's own bar of the enemies is up (a guest replays the
+//           aliens' turn after the host began the next one). It is the one place of the shared turn's state: the wait
+//           box of CoopStatusLine says only what the machine waits for, and docks under this counter (BottomY).
 //           CoopTurnBanner.Show and CoopHUDScreen's timer call Apply. The widget takes no call before its
 //           Flash side runs (bIsInited): Apply waits, and the timer applies the state once it does.
 //           A plain Object; the state lives in CoopTurnBanner.
@@ -35,14 +37,11 @@ static function string Clean(string Text)
 	return Repl(Repl(Repl(Text, "<", ""), ">", ""), "&", "");
 }
 
-// The player is in the session: connected, or loading the mission or on the way back, who are watching all the same.
-static function bool Present(int Slot)
+// The player watches this machine's turn: connected. One who loads the mission or has dropped is not named, since the
+// wait box says it (CoopDropWait).
+static function bool Watches(int Slot)
 {
-	local int Mode;
-
-	Mode = class'CoopRoster'.static.StateOf(Slot);
-	return Mode == class'CoopRoster'.const.PS_CONNECTED || Mode == class'CoopRoster'.const.PS_LOADING
-		|| Mode == class'CoopRoster'.const.PS_RECONNECTING;
+	return class'CoopRoster'.static.StateOf(Slot) == class'CoopRoster'.const.PS_CONNECTED;
 }
 
 // The short names of the players in the session but this machine's own.
@@ -54,7 +53,7 @@ static function array<string> Others()
 	Me = class'CoopRole'.static.LocalSlot();
 	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
 	{
-		if (Slot != Me && Present(Slot))
+		if (Slot != Me && Watches(Slot))
 		{
 			Names.AddItem(Clean(class'CoopRoster'.static.ShortName(Slot)));
 		}
@@ -219,7 +218,10 @@ static function ShowRing(UISpecialMissionHUD_TurnCounter Counter, bool bShow)
 	Counter.Movie.SetVariableBool(Path $ ".shadow._visible", bShow);
 }
 
-// Puts this machine's turn on the counter, or takes the counter down in an enemy turn.
+// Puts this machine's turn on the counter, or takes the counter down in an enemy turn: the banner of the turn says so
+// (Wanted), and so does the game's own bar of the enemies, which a guest's replay of the aliens' turn can raise after the
+// banner of the next turn came (CoopTurnBanner.EnemyBarUp). The text is forgotten while the counter is down, so it logs
+// again and the dial is set by force when it comes back.
 static function Apply()
 {
 	local UISpecialMissionHUD_TurnCounter Counter;
@@ -232,9 +234,10 @@ static function Apply()
 	{
 		return;
 	}
-	if (!Wanted())
+	if (!Wanted() || class'CoopTurnBanner'.static.EnemyBarUp())
 	{
 		Counter.Hide();
+		default.LastLogged = "";
 		return;
 	}
 	Slot = class'CoopTurnBanner'.default.ShownSlot;
