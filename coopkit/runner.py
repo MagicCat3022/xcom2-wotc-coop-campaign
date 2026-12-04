@@ -570,6 +570,9 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                 for tag, (steps, how) in list(second.items()):
                     c = copies[tag]
                     if how == "rejoin" and tag not in killed and any(e["event"] == "done" for e in events(game.read_log(c))):
+                        written_by = time.monotonic() + 15
+                        while not game.shots_written(c) and time.monotonic() < written_by:
+                            time.sleep(0.2)
                         game.stop(procs[tag])
                         killed.add(tag)
                     if how == "rejoin":

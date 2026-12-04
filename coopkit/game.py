@@ -372,6 +372,19 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
 QUIT_SECONDS = 20
 
 
+def shots_written(copy: Copy) -> bool:
+    """Whether every console shot in the copy's screenshot folder is whole. The game writes a shot's BMP after the
+    shot step has logged, and a BMP's header gives its full size: a game killed before the end leaves the file cut
+    (run 20261204-122352-test_guide_campaign: B1's last shot, killed for the rejoin 1 s after the step)."""
+    folder = copy.game / "ScreenShots" / "PCConsole"
+    for shot in folder.glob("*.bmp") if folder.is_dir() else ():
+        with shot.open("rb") as f:
+            head = f.read(6)
+        if len(head) < 6 or int.from_bytes(head[2:6], "little") != shot.stat().st_size:
+            return False
+    return True
+
+
 def stop(proc: subprocess.Popen) -> None:
     """Kill the game at once, as a crash or a pulled cable ends it: the rejoin and drop tests need that."""
     if proc.poll() is None:
