@@ -161,6 +161,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_FollowBatonStops')
 	Tests.Add(class'CoopTest_FollowMirroredByInstance')
 	Tests.Add(class'CoopTest_SquadControlsBelowSitreps')
+	Tests.Add(class'CoopTest_SquadPlayerButtonNamesPlayer')
+	Tests.Add(class'CoopTest_SquadButtonsSideBySide')
 	Tests.Add(class'CoopTest_ShortNameLimit')
 	Tests.Add(class'CoopTest_TurnBannerName')
 	Tests.Add(class'CoopTest_TurnCounterDial')

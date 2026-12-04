@@ -430,9 +430,9 @@ def test_squadselect(play):
     result.check(match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
                  also=shot_problems("A", result.logs.get("A", ""), [
                      ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 1",
-                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: HOST Ann", line], []),
+                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Ann", line], []),
                      ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 3",
-                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: HOST Ann", line], []),
+                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Ann", line], []),
                  ]))
 
 
