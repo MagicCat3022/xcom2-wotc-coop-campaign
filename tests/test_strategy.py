@@ -138,7 +138,7 @@ def test_baton_objects(play):
     #    while sending after the take-back.
     # B signals when its last autosave is done and A takes the baton back after that.
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens",
+        "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
                                    "1|@closescreen UIAlert", "2|@hud", "3|GiveEngineer", "1|@sendfp", "2|@crewinfo 3",
                                    "1|@histinfo", "3|GiveScientist", "0.01|@grant", "1|@waitsignal 120", "1|@batonreq",
                                    "1|@waitbaton", "1|@walkback 20", "1|GiveEngineer", "1|GiveResource Supplies 77",
@@ -255,7 +255,7 @@ def test_watch_clock(play):
     # merge of the partner's Geoscape pause copies its clock into this copy's memory clock, and the clocks go on
     # forward from the handoff: the @time lines); "baton=mine" on B (the guest took control).
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens",
+        "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
                                    "1|@closescreen UIAlert", "1|@geoscape", "2|@dismiss", "1|@research AlienBiotech",
                                    "1|@time", "1|@sendfp", "1|@waitprompt",
                                    "1|@batonanswer yes", "1|@waitnobaton", "2|@time", "1|@waitbaton", "2|@time",
@@ -277,16 +277,17 @@ def test_watch_clock(play):
 
 def test_avenger_autosave(play):
     # The guest takes the baton and gives the campaign an engineer. The host closes the campaign's opening alerts first,
-    # before the guest asks: an open edit screen holds the baton back. The opening can stack two UIAlerts or put a debug
-    # red screen over one, where @close would hit the red screen, so the host closes UIAlert by class twice. The base
-    # game autosaves on the Avenger only on a switch to or from the Geoscape and after a mission, so the host autosaves
-    # once a guest's batch has merged: when the guest's frames have stopped for 5 s and nothing is being sent, joined,
-    # edited or launched, at most once per AvengerAutosaveSeconds (60 s). The host stays on the Avenger past that limit.
+    # before the guest asks: an open edit screen holds the baton back. The host signals after its last alert close and
+    # the guest waits for the signal. The opening can stack two UIAlerts or put a debug red screen over one, where
+    # @close would hit the red screen, so the host closes UIAlert by class twice. The base game autosaves on the
+    # Avenger only on a switch to or from the Geoscape and after a mission, so the host autosaves once a guest's batch
+    # has merged: when the guest's frames have stopped for 5 s and nothing is being sent, joined, edited or launched,
+    # at most once per AvengerAutosaveSeconds (60 s). The host stays on the Avenger past that limit.
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens",
-                                   "1|@closescreen UIAlert", "2|@screens", "1|@waitprompt",
+        "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
+                                   "1|@closescreen UIAlert", "1|@signal", "2|@screens", "1|@waitprompt",
                                    "1|@batonanswer yes", "1|@waitfp", "70|@histinfo"],
-        "B": BATON_RULES + GUEST + ["50|@time", "1|@ask", "1|@waitbaton", "1|GiveEngineer", "1|@sendfp",
+        "B": BATON_RULES + GUEST + ["1|@waitsignal 120", "1|@ask", "1|@waitbaton", "1|GiveEngineer", "1|@sendfp",
                                     "1|@histinfo"],
     }))
     a = result.logs["A"]
@@ -305,7 +306,8 @@ def test_queued_popups(play):
     # must show none. The holder clicks all of its own once the screen closes, then B holds the baton and does the
     # same. "@popups" logs the queue with each alert's unit.
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["15|@dismiss", "2|@hud", "2|@open research", "2|@screens", "1|GiveFactionSoldiers",
+        "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@dismiss", "2|@hud", "2|@open research",
+                                   "2|@screens", "1|GiveFactionSoldiers",
                                    "2|@popups", "1|@sendfp", "25|@closescreen UIChooseResearch", "1|@alerts all 180",
                                    "2|@popups", "1|@grant", "1|@waitfp 300", "1|@alerts 0 15", "1|@popups",
                                    "1|@waitfp 300", "1|@popups", "1|@histinfo"],
@@ -375,7 +377,8 @@ def test_client_save_menu(play):
     # guest makes anyway (@difficulty 3: the frame Change Difficulty submits) stays on its machine; the host's next
     # batch shows it in the fingerprint's settings part, and the resync gives the guest the host's difficulty back.
     result = play(Scenario({
-        "A": HOST + ["15|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@shot", "1|@close", "1|@sendfp",
+        "A": HOST + ["1|@waitscreen UIAlert 60", "1|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@shot",
+                     "1|@close", "1|@sendfp",
                      "30|GiveResource Supplies 10", "1|@waitresync 1", "1|@sendfp", "1|@difficulty", "1|@histinfo"],
         "B": GUEST + ["10|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@shot", "1|@savescreen", "2|@screens",
                       "1|@pausepick Load Game", "2|@screens", "1|@pausepick Change Difficulty", "2|@screens",
@@ -789,7 +792,7 @@ def scan_resumed_problems(log: str) -> list[str]:
 # a host whose Geoscape can scan the Avenger's starting site, the Resistance HQ, once its faction has met XCOM
 # (MeetAllFactions, XComGameState_Haven.CanBeScanned). The new campaign's opening alerts are closed by class, and the
 # factions' new-soldier alerts with their movies are clicked away before it hosts (test_guide_campaign).
-SCAN_HOST = ["2|@newcampaign", "1|@waitstrategy", "15|@screens", "1|@closescreen UIAlert", "2|@screens",
+SCAN_HOST = ["2|@newcampaign", "1|@waitstrategy", "1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
              "1|@closescreen UIAlert", "2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud",
              "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
 
