@@ -342,7 +342,7 @@ def test_guide_campaign(play):
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
                shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / -")),
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
-               shot("B", "soldier-click", 0.5, shows=(TOAST + "Ann moves this soldier on their turn",)),
+               shot("B", "soldier-click", 2, shows=(TOAST + "Ann moves this soldier on their turn",)),   # the notice draws about 1 s after its toast
                "2|@move owner:1 4", "1|@presskey H",
                f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
