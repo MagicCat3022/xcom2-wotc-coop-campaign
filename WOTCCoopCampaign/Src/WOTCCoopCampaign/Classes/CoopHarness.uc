@@ -915,8 +915,8 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 11) ~= "waitbanner ")
 	{
-		// the turn banner ("ANN'S TURN (player 1)": with its player's slot) or the presence line under it
-		// (CoopTurnBannerPanel.Shown) shows this text (any case)
+		// the turn banner ("ANN'S TURN (player 1)": with its player's slot) or, while another player's turn lasts, the
+		// turn counter's text (CoopTurnBannerPanel.Shown) shows this text (any case)
 		WaitText = Mid(Cmd, 11);
 		StartWait('Banner', 0);
 	}
