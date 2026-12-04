@@ -63,6 +63,16 @@ def test_steps_are_written_where_and_as_the_harness_reads_them(copy):
         b'.Steps=(Delay=2,Cmd="@connect 127.0.0.1 7778")\r\n.Steps=(Delay=0.5,Cmd="@waitstrategy")\r\n')
 
 
+def test_the_default_pause_is_replaced_and_other_delays_stay(copy, monkeypatch):
+    # COOP_STEP_PAUSE shortens only the pause that scenarios spell "1|". break: scale every delay, or ignore STEP_PAUSE
+    copy.mod.joinpath("Config").mkdir(parents=True)
+    monkeypatch.setattr(game, "STEP_PAUSE", 0.3)
+    game.write_steps(copy, ["1|@hud", "2|@endturn", "1.0|@histinfo", "0.5|@waitstrategy"], cutscenes=False)
+    steps = copy.mod.joinpath("Config", "XComCoopHarness.ini").read_text().splitlines()[3:]
+    assert steps == ['.Steps=(Delay=0.3,Cmd="@hud")', '.Steps=(Delay=2,Cmd="@endturn")',
+                     '.Steps=(Delay=0.3,Cmd="@histinfo")', '.Steps=(Delay=0.5,Cmd="@waitstrategy")']
+
+
 def test_writing_steps_removes_the_last_runs_log_and_harness_config(copy):
     # a log left from the last run would hold its events. break: keep the old Launch.log, or the game's own
     # XComCoopHarness.ini (the game would read it instead of the mod's)

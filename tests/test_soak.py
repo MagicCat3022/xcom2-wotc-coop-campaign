@@ -16,8 +16,8 @@ Only test_soak40 and test_soak40_solo keep the game's cutscenes, as a real campa
 test_soak40 runs for hours: it is deselected by default (pyproject: -m "not long"); run it with -m long.
 test_soak40_solo plays test_soak40's missions on the host alone, as single player, for as long; it is a reference
 run (-m reference), selected by its node id.
-test_soak2_heap plays two missions with the double-free detector (Scenario.heap_check) in both copies, and checks that
-it loaded. test_soak40 and test_soak40_solo run without it, on the game's own allocator path.
+Both copies of test_soak4 run with the double-free detector (Scenario.heap_check), and play_soak checks that it loaded
+and reported nothing. test_soak40 and test_soak40_solo run without it, on the game's own allocator path.
 
 The host saves at the end. A run that passed keeps that save as fixture soak<N> (coopkit.fixtures; a newer run
 replaces it), and test_fixture_join[soak<N>] starts from it: the host loads it, a new guest joins, one more mission.
@@ -179,6 +179,14 @@ def play_soak(play, missions: int, past_old_limit: bool = False, cutscenes: bool
         "B": ["guest: reconnected, given player 1"],
     }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"save done slot=\d+ ok=true"]})
+    if heap_check:
+        # Each mission opens a connection per guest and closes it; every mirror event manager shares the critical
+        # section of Default__X2EventManager, and each mirror the game collects frees it (CoopMirrorKeeper). No block
+        # may be freed twice.
+        loaded = {tag: "coophook loaded" in text for tag, text in result.heap.items()}
+        assert loaded == {"A": True, "B": True}, f"{result.outdir}: heap check loaded {loaded}"
+        reports = {tag: DOUBLE_FREE.findall(text) for tag, text in result.heap.items()}
+        assert reports == {"A": [], "B": []}, f"{result.outdir}: {reports}"
     check_missions(result, result.logs["A"], missions, missions)
     if past_old_limit:
         # the campaign got big enough that a whole send arrived that the engine alone loses
@@ -193,18 +201,6 @@ def play_soak(play, missions: int, past_old_limit: bool = False, cutscenes: bool
 
 def test_soak4(play):
     play_soak(play, 4)
-
-
-def test_soak2_heap(play):
-    # Two missions with the double-free detector in both copies (Scenario.heap_check): no block is freed twice. Each
-    # mission opens a connection per guest and closes it; every connection's mirror event manager shares the critical
-    # section of Default__X2EventManager, and each mirror the game collects frees it (CoopMirrorKeeper).
-    result = play(replace(soak_scenario(2, cutscenes=False), heap_check=True))
-    result.check()
-    loaded = {tag: "coophook loaded" in text for tag, text in result.heap.items()}
-    assert loaded == {"A": True, "B": True}, f"{result.outdir}: heap check loaded {loaded}"
-    reports = {tag: DOUBLE_FREE.findall(text) for tag, text in result.heap.items()}
-    assert reports == {"A": [], "B": []}, f"{result.outdir}: {reports}"
 
 
 @pytest.mark.long

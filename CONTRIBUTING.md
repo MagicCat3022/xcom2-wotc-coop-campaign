@@ -640,6 +640,9 @@ check shows both ids.
 ```powershell
 uv run pytest                       # the default suite, two scenarios at once (two pairs of copies)
 uv run pytest -n 0                  # the default suite, one scenario at a time
+uv run pytest --tier smoke           # the smoke tier: 11 runs, for a feature branch
+uv run pytest --tier integration     # the integration tier: the merged head after a batch of merges
+uv run pytest --tier release --rerun # the release tier: every lab test (guide, gallery, long, reference), once per release
 uv run pytest -k facility           # one scenario
 uv run pytest --rerun tests/test_mission.py  # run tests that already passed on this build with these steps too (COOP_RERUN=1 does the same)
 uv run pytest -m long               # the long runs, an hour or more each
@@ -651,6 +654,20 @@ uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the con
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
+- Three tiers (`coopkit/tiers.py`; `--tier` replaces `-m`):
+  - `smoke`: the tests that cover the mod's main paths: `test_join`, `test_joinrefused_dialog`, `test_baton_objects`, `test_edit_gate`,
+    `test_mission`, `test_squad_lend`, `test_shared_turn`, `test_debrief`, `test_dropwait_rejoin`, `test_saveload` and
+    `test_guest_control`. A feature branch runs the smoke tier, its own new or changed lab tests and the lab tests whose
+    scenario drives a class the branch changed.
+  - `integration`: the default suite without the long-content runs in `tiers.RELEASE_ONLY` (the late-game missions,
+    the endings, the saved-campaign joins, `test_soak4`, the guest-clock runs). The integrator runs it on the merged head
+    after a batch of merges.
+  - `release`: every lab test, including the guide, gallery, long and reference marks. A release run leaves out
+    `test_shared_turn` when `test_clips_shared_turn` is in the same session, since the clip runs the same checks.
+  `test_gallery_fixtures` (it makes the gallery's mission fixtures) runs in no tier and in no `-m gallery` run: add
+  `--gallery-fixtures`, or name it by node id, when a fixture needs a refresh (a new fixture format).
+- `COOP_STEP_PAUSE` (seconds, default 1) sets the pause before every step that a scenario spells `1|`; a step with any other
+  delay keeps it.
 - The default suite leaves out three marks: `long` (`test_soak40`, the late-game runs), `reference` (a single-player
   run of what a co-op test compares against, such as `test_interrupt[solo]`) and `guide` (`tests/test_guide.py`, the
   runs that take the player's guide's screenshots on the game's Medium graphics preset; each run writes its
@@ -841,7 +858,7 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   default's critical section, and each frees it. The hook logs it as `engine exit double free`
   and lets the exit go on; `RunResult.notes()` counts it, and it fails no test. Any other stack
   still ends the game. `Scenario(heap_check=False)` runs the game's allocator as it
-  ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak2_heap` also checks
+  ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
 - `COOP_DIAG_DUMPS=<folder>` attaches ProcDump (`COOP_PROCDUMP`, default
   `<workspace>\..\tools\sysinternals\procdump\procdump64.exe`) to each copy. It writes a full dump

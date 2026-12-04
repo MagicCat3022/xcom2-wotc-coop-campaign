@@ -126,12 +126,13 @@ def test_heartbeat_stale_merge(play):
     # engine closes it: run 20261202-103907-test_heartbeat_stale_merge-0gbf4i_w, 19 s). The woken guest leaves the
     # connection and keeps its batch (CoopHeartbeat.CheckOwnBlock, HostLive); the batch is cleared when the connection
     # closes. The host never receives the merge. The host closes the campaign's opening alerts first: an open edit
-    # screen holds the baton back (test_avenger_autosave).
+    # screen holds the baton back (test_avenger_autosave). It signals after its last alert close, and the guest waits
+    # for the signal before it asks.
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["15|@screens", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
-                                   "2|@screens", "1|@waitprompt", "1|@batonanswer yes", "1|@waitloaded 2",
-                                   "1|@sendfp", "1|@histinfo"],
-        "B": BATON_RULES + GUEST + ["50|@time", "1|@ask", "1|@waitbaton", "1|@holdbatch 10", "1|GiveEngineer",
+        "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
+                                   "1|@closescreen UIAlert", "1|@signal", "2|@screens", "1|@waitprompt",
+                                   "1|@batonanswer yes", "1|@waitloaded 2", "1|@sendfp", "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["1|@waitsignal 120", "1|@ask", "1|@waitbaton", "1|@holdbatch 10", "1|GiveEngineer",
                                     "1|@waitloading the host left", "1|@waitfp 600", "1|@histinfo"],
     }, freezes=[("B", "B", "test: holding the batch of", 31)], timeout=1200))
     result.check({
