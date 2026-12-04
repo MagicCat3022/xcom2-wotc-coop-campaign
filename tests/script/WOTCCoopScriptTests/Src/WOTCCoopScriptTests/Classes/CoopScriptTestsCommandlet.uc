@@ -305,4 +305,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_HackClosePress')
 	Tests.Add(class'CoopTest_TestPlayersRoster')
 	Tests.Add(class'CoopTest_ModalPolish')
+	Tests.Add(class'CoopTest_LoadingMissionExtra')
 }

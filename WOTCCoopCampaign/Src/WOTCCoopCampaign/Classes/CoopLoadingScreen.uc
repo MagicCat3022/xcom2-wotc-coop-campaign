@@ -11,7 +11,9 @@
 //           that joins from the main menu its connection attempt and how much of the campaign has arrived. A join
 //           has a Cancel button; a wait for a host that left, and a launch or a return after 2 minutes, a Stop waiting
 //           button (CoopLink.GuestStop). The button is at the bottom right, the hint at its left; the host's warning
-//           (or its movie or load) shows under the time waited, and the box is taller only while it does.
+//           (or its movie or load) shows under the time waited, and the box is taller only while it does. A mission name
+//           that wraps to more lines pushes the steps and everything under them down by the height of the extra lines
+//           (the field's own text height, as Flash lays it out), and the box grows with it.
 //           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake (OnFillMouse).
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
@@ -23,12 +25,16 @@ class CoopLoadingScreen extends UIScreen;
 const BOX_X = 570;
 const BOX_Y = 335;
 const BOX_W = 780;
-const BOX_H = 410;          // with no line from the host; the line adds NOANSWER_H
-const NOANSWER_H = 56;
+const BOX_H = 410;          // with a one-line mission name and no line from the host
+const MISSION_H = 41;       // the one-line mission name's height (37 for its line and 4 of gutter)
+const NOANSWER_H = 56;      // the host's line adds this for one line
+const NOANSWER_ONE_H = 30;  // the one-line host's line's height
 const PAD = 40;             // the box's inset to the header, the list and the bar
 const STOP_W = 180;
 const STEPS_Y = 140;        // the step list's top, in the box
-const HINT_Y = 340;         // the hint and the button, in the box
+const WAITED_Y = 304;       // the time waited, in the box
+const NOANSWER_Y = 334;     // the host's line
+const HINT_Y = 340;         // the hint and the button, in the box, with no host's line
 const HINT_W = 480;         // the hint's room at the left of the button
 
 var UIPanel Fill;
@@ -46,6 +52,8 @@ var int StepSeenAt; // Tick when the current step was first drawn
 var int LastStep;
 var float LastPercent;    // the bar never goes back within a step
 var int ShownExtra;       // the height the host's line adds to the box now
+var int MissionExtra;     // the height a mission name of 2 lines or more adds
+var int LaidMission, LaidExtra;   // what Relayout has applied
 var bool bReplaced; // taken down to be pushed again on top (CoopMissionLoading.Show)
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
@@ -76,8 +84,8 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Progress = Spawn(class'UIProgressBar', self);
 	Progress.bAnimateOnInit = false;
 	Progress.InitProgressBar('CoopLoadingProgress', BOX_X + PAD, BOX_Y + STEPS_Y + 3 * class'CoopPanelStyle'.const.LIST_ROW_H + 20, BOX_W - 2 * PAD, 12);
-	Waited = AddText('CoopLoadingWaited', 304, BOX_X + PAD, BOX_W - 2 * PAD);
-	NoAnswer = AddText('CoopLoadingNoAnswer', 334, BOX_X + PAD, BOX_W - 2 * PAD);
+	Waited = AddText('CoopLoadingWaited', WAITED_Y, BOX_X + PAD, BOX_W - 2 * PAD);
+	NoAnswer = AddText('CoopLoadingNoAnswer', NOANSWER_Y, BOX_X + PAD, BOX_W - 2 * PAD);
 	Hint = AddText('CoopLoadingHint', HINT_Y, BOX_X + PAD, HINT_W);
 
 	StopButton = Spawn(class'UIButton', self);
@@ -143,6 +151,7 @@ simulated function Refresh()
 	// each refresh: the host's launch or return (CoopMissionLoading.Begin) can follow a join or the host leaving
 	class'CoopPanelStyle'.static.SetHeaderText(Title, class'CoopMissionLoading'.static.Title(), "");
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
+	MissionExtra = TextExtra(TextHeightOf(Mission), MISSION_H);
 	Hint.SetHTMLText(class'CoopPanelStyle'.static.Styled(class'CoopMissionLoading'.static.Hint(), 18, "828282"));
 	// the warning when there is one, else the host's movie or load (CoopHeartbeat): the guest can be connected while
 	// the host plays the movie that follows a mission
@@ -156,7 +165,8 @@ simulated function Refresh()
 	{
 		NoAnswer.SetHTMLText(Centered(P, 20, class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false));
 	}
-	SetExtra(P == "" ? 0 : NOANSWER_H);
+	ShownExtra = P == "" ? 0 : NOANSWER_H + TextExtra(TextHeightOf(NoAnswer), NOANSWER_ONE_H);
+	Relayout();
 	P = class'CoopMissionLoading'.static.StopLabel();
 	if (P == "")
 	{
@@ -237,17 +247,35 @@ simulated function Refresh()
 	Waited.SetHTMLText(Centered("Waiting " $ (Seconds / 60) $ ":" $ (Seconds % 60 < 10 ? "0" : "") $ (Seconds % 60), 20, "BFBFBF", false));
 }
 
-// The box is NOANSWER_H taller while the host's line shows under the time waited; the hint and the button go down with it.
-simulated function SetExtra(int Extra)
+// The height a text of TextHeight (its field's own, with the gutter) adds to a box laid out for one line of OneLine.
+static function int TextExtra(float TextHeight, int OneLine)
 {
-	if (Extra == ShownExtra)
+	return TextHeight <= 0.0 ? 0 : Max(0, int(TextHeight) + 4 - OneLine);
+}
+
+// A text's height as Flash laid it out (the field's textHeight, as CoopContentTests logs it): 0 before it has any.
+simulated function float TextHeightOf(UIText T)
+{
+	return Movie.GetVariableNumber(string(T.MCPath) $ ".text.textHeight");
+}
+
+// Everything under the mission name goes down by MissionExtra, the hint and the button by the host's line too, and the
+// box is as much taller. Done when either changes.
+simulated function Relayout()
+{
+	if (MissionExtra == LaidMission && ShownExtra == LaidExtra)
 	{
 		return;
 	}
-	ShownExtra = Extra;
-	BG.SetSize(BOX_W, BOX_H + Extra);
-	Hint.SetY(BOX_Y + HINT_Y + Extra);
-	StopButton.SetY(BOX_Y + HINT_Y + Extra);
+	LaidMission = MissionExtra;
+	LaidExtra = ShownExtra;
+	BG.SetSize(BOX_W, BOX_H + MissionExtra + ShownExtra);
+	Steps.SetY(BOX_Y + STEPS_Y + MissionExtra);
+	Progress.SetY(BOX_Y + STEPS_Y + 3 * class'CoopPanelStyle'.const.LIST_ROW_H + 20 + MissionExtra);
+	Waited.SetY(BOX_Y + WAITED_Y + MissionExtra);
+	NoAnswer.SetY(BOX_Y + NOANSWER_Y + MissionExtra);
+	Hint.SetY(BOX_Y + HINT_Y + MissionExtra + ShownExtra);
+	StopButton.SetY(BOX_Y + HINT_Y + MissionExtra + ShownExtra);
 }
 
 // Clicks are swallowed, not used to hide it: hidden on the main menu a guest returns to, nothing was left on screen
