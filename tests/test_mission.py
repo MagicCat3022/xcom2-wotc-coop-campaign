@@ -525,6 +525,80 @@ def test_squad_lend(play):
         + wait_dialog_problems(result.logs.get("B", "")))
 
 
+# the guest's soldier and the weapon its edit sends, and each copy's "squad weapons" lines (CoopGuestSquadSteps)
+EDIT_SENT = re.compile(r"squad edit sent: player 1 seq 1 soldier (\d+) slot eInvSlot_PrimaryWeapon .* template=(\S+)")
+SQUAD_WEAPONS = re.compile(r"squad weapons: (\d+)/(\d+) primary=(\S*) armor=(\S*)")
+# the Chosen weapons the host adds to the HQ inventory: one primary weapon a rifle, shotgun or sniper rifle soldier can
+# take (the AddItem cheat; the conventional and magnetic weapons are infinite items the cheat cannot add)
+CHOSEN_WEAPONS = ["ChosenRifle_XCOM", "ChosenShotgun_XCOM", "ChosenSniperRifle_XCOM"]
+
+
+def edit_problems(logs: dict[str, str]) -> list[str]:
+    """The guest sent one edit, and the last "squad weapons" line of its soldier on each copy shows the weapon it sent:
+    on the host after the edit's frame, on the guest after the host's batch with it."""
+    sent = EDIT_SENT.search(logs.get("B", ""))
+    if not sent:
+        return ["B: no edit sent"]
+    soldier, template = sent.groups()
+    print(f"the guest's edit: soldier {soldier} takes {template}")
+    found = []
+    for tag in ("A", "B"):
+        last = [m for m in SQUAD_WEAPONS.finditer(logs.get(tag, "")) if m[1] == soldier]
+        if not last:
+            found.append(f"{tag}: no squad weapons line of soldier {soldier}")
+        elif last[-1][3] != template:
+            found.append(f"{tag}: soldier {soldier} holds {last[-1][3]}, not {template}")
+        elif len(last) < 2 or last[0][3] == template:
+            found.append(f"{tag}: soldier {soldier} held {template} before the edit")
+    return found
+
+
+def test_guest_squadselect(play):
+    # Spike Q88: the guest has its own Squad Select while the host picks the squad (CoopGuestSquadSelect). The host
+    # adds a Chosen rifle, shotgun and sniper rifle to the HQ inventory and opens Squad Select; squad slots 3-4 hold the
+    # guest's soldiers (@tagsquad). Once the host's Squad Select has lined up (its @sendfp), the guest opens its own
+    # view of the squad (no Launch button, the host's soldiers read-only), opens the primary weapon of its first soldier
+    # whose class carries one of the Chosen weapons (@gsweapon), and equips another weapon there (@fequip). The guest's
+    # game submits nothing: the edit goes to the host (CoopSquadEdit), which applies it as its own frame with no
+    # dialog and no control lent, and draws its Squad Select again. The guest's screens show the weapon once the
+    # host's batch with that frame arrives. Both copies' "squad weapons" lines show the weapon, and the copies agree
+    # (@sendfp / @waitfp, @histinfo). Shots: the guest's view, its loadout before and after the edit, its view after
+    # the loadout closes, and the host's Squad Select after the edit (normal graphics: the loadout is a 3D screen).
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [f"1|AddItem {item} 1" for item in CHOSEN_WEAPONS] + SQUAD
+        + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitsquadedit 300", "2|@squadweapons", "2|@shot",
+           "1|@screens", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
+           "1|@guestsquad", "1|@waitlineup 120", "1|@squadweapons", "2|@shot", "1|@screens",
+           "1|@gsweapon " + ",".join(CHOSEN_WEAPONS), "1|@waitscreen UIArmory_Loadout 30", "3|@shot", "1|@fequip",
+           "1|@waitsquadedit 60", "2|@shot", "1|@squadweapons", "1|@closescreen UIArmory_Loadout", "3|@shot",
+           "1|@screens", "1|@waitfp 300", "1|@histinfo"],
+    }, normal_graphics=True, timeout=1200))
+    print(f"screenshots: {result.shots}")
+    print("guest frames dropped: " + "; ".join(re.findall(r"squad edit: dropped frame ([^\r\n]*)", result.logs.get("B", ""))))
+    result.check(
+        expect={"A": ["squad edit received: player 1 seq 1", "squad edit applied: player 1 seq 1",
+                      "squad select redrawn after 1 edit(s)", "waitsquadedit applied"],
+                "B": ["guestsquad opened=True", "guest squad select: opened for mission", "gsweapon: soldier",
+                      "edit screen UIArmory_Loadout opened in the guest's Squad Select: its changes go to the host",
+                      "squad edit sent: player 1 seq 1", "squad edit landed: seq 1", "waitsquadedit landed"]},
+        forbid={"A": ["squad select: control lent to player", "squad select: dialog up", "baton prompt",
+                      "squad edit refused"],
+                "B": ["baton requested", "guest closed", "squad edit refused", "Accessed None 'PRES'"]},
+        also=edit_problems(result.logs) + host_screen_problems(result.logs.get("A", ""))
+        + wait_dialog_problems(result.logs.get("B", "")))
+
+
+def host_screen_problems(log: str) -> list[str]:
+    """The host's last @screens line, after the edit: Squad Select with no dialog over it."""
+    stacks = re.findall(r"CoopHarness: screens ([^\r\n]*)", log)
+    if not stacks or "UISquadSelect" not in stacks[-1] or "UIProgressDialogue" in stacks[-1]:
+        return [f"A: the last screens line is not Squad Select without a dialog: {stacks[-1] if stacks else None}"]
+    return []
+
+
 def clock_problems(log: str) -> list[str]:
     """The host's @time lines (its Geoscape clock) in log order: the guest's scan, the host's own scan, then the lend.
     The clock never goes back, the scans move it forward, and the lend's samples stand at the host's last time."""
