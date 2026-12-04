@@ -14,7 +14,7 @@ function Run()
 	ExpectInt("lines before the 3 s are up", Lines.Length, 0);
 	Lines = class'CoopAvengerFeed'.static.TakeDue(3.0);
 	ExpectInt("lines once the 3 s are up", Lines.Length, 1);
-	ExpectStr("the line", Lines.Length > 0 ? Lines[0] : "", "Kim equipped Rk. Anna Ilyushina with Plated Armor and a Medikit");
+	ExpectStr("the line", Lines.Length > 0 ? Lines[0] : "", "Kim equipped Plated Armor and a Medikit on Rk. Anna Ilyushina");
 }
 
 // This machine plays as the host, named Kim, with no loadout line pending.

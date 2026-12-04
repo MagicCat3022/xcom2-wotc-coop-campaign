@@ -10,7 +10,7 @@ from tests.test_strategy import BATON_RULES, GUEST, HOST, NEXT_PART, PART_LINE, 
 SENT = re.compile(r"CoopAvengerFeed: feed sent: ([^\r\n]+)")
 FROM = re.compile(r"CoopAvengerFeed: feed from player (\d+): ([^\r\n]+)")
 # one line per action: the two loadout changes of one soldier, the research, the item
-KINDS = {"equip": re.compile(r" equipped .+ with .+ and "), "research": re.compile(r" started research on "),
+KINDS = {"equip": re.compile(r" equipped .+ and .+ on "), "research": re.compile(r" started research on "),
          "build": re.compile(r" built ")}
 # the watcher's checks: the lines (CoopFeedSteps), drawn as notices once the HUD's timer has handed them over
 WATCH = ["1|@waitfeed 3", "2|@shot"]

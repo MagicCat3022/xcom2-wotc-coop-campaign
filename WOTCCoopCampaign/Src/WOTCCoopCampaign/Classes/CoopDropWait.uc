@@ -650,15 +650,15 @@ static function ShowNote(int Kind, int Slot)
 	}
 	else if ((Kind == NOTE_TAKEN || Kind == NOTE_STARTED || Kind == NOTE_LEFT) && !bMine)
 	{
-		class'CoopRoster'.static.PlayerNews(Slot, (bHost ? "You play " : "The host plays ") $ Name $ "'s soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ (Kind == NOTE_LEFT ? "left:" : "is away:") @ (bHost ? "you play" : "the host plays") @ "for them");
 	}
 	else if (Kind == NOTE_TIMEOUT && !bMine)
 	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not come back in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not return:" @ (bHost ? "you play" : "the host plays") @ "for them");
 	}
 	else if (Kind == NOTE_LAUNCH_TIMEOUT && !bMine)
 	{
-		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not load the mission in time." @ (bHost ? "You play" : "The host plays") @ "their soldiers until they are back");
+		class'CoopRoster'.static.PlayerNews(Slot, Name @ "did not load:" @ (bHost ? "you play" : "the host plays") @ "for them");
 	}
 }
 

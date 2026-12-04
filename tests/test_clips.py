@@ -253,7 +253,7 @@ MISSION_GIFS = (
     # the camera moves the whole time: its frames are the largest. The GIF ends on the take-over toast (4 s on
     # screen), once Bob's soldier moves.
     Gif("drop-takeover", (
-        Cut("mission-host", ("Take over now pressed", 0.5), ("toast shown: You play Bob's soldiers", 3.6)),),
+        Cut("mission-host", ("Take over now pressed", 0.5), ("toast shown: Bob is away: you play for them", 3.6)),),
         crop=(340, 60, 600, 450)))
 
 

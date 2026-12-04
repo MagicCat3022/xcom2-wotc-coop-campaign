@@ -88,8 +88,8 @@ def test_guest_leaves_mission(play):
     shot = Shots()
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast soldiers until they are back",
-           shot("A", "guest-left-mission", 0.5, shows=(TOAST + r"You play \S.*'s soldiers",)),
+        + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waittoast play for them",
+           shot("A", "guest-left-mission", 0.5, shows=(TOAST + r"\S.* left You play for them",)),
            "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@pausemenu", "1|@pausepick Exit to Main Menu",
                       "1|@dialogok", "20|@netinfo"],
