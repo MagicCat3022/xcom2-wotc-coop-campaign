@@ -572,7 +572,8 @@ static function name KeyAction(int Cmd, bool bPanelOpen, bool bPadRoom)
 }
 
 // CoopHeadquartersInput: the key action of Cmd on this machine now. '' while no tag shows, over a screen of the game's
-// own (a text field on it takes the letters), or while the chat's row takes keys.
+// own (a text field on it takes the letters), or while the chat's row takes keys. While this player follows another
+// one the tag is hidden and the follow bar has no chat button: H alone opens the chat.
 static function name KeyFor(int Cmd)
 {
 	local CoopPlayersPanel Panel;
@@ -581,7 +582,15 @@ static function name KeyFor(int Cmd)
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopPlayersPanel', Panel)
 	{
 		Top = class'CoopHUDScreen'.static.PanelScreen(Panel.Movie.Pres.ScreenStack);
-		if (Top == none || !(Panel.PanelState == "open" || Panel.PanelState == "closed") || class'CoopChat'.static.IsTyping())
+		if (Top == none || class'CoopChat'.static.IsTyping())
+		{
+			return '';
+		}
+		if (Panel.PanelState == "hidden while following")
+		{
+			return Cmd == class'UIUtilities_Input'.const.FXS_KEY_H ? 'chat' : '';
+		}
+		if (!(Panel.PanelState == "open" || Panel.PanelState == "closed"))
 		{
 			return '';
 		}
