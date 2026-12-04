@@ -145,3 +145,19 @@ def test_the_loading_screen_is_in_the_modal_movie_and_covers_what_was_made_befor
     text = lines("menu", ("coop", "CoopJoinButton", "box", 100, 900, 200, 40), ("coop", "CoopLoadingFill", "scrim", 0, 0, 1920, 1080),
                  ("coop", "CoopLoadingBox", "box", 570, 335, 780, 410))
     assert checks(text) == []
+
+
+def test_a_text_in_the_games_unit_flag_is_judged_as_part_of_the_flag():
+    # break: drop FLAG_PARTS, so an owner tag over the selected unit's flag fails checks 3 and 5
+    tag = ("coop", "CoopOwnerTag", "text", 1020, 400, 66, 28)
+    text = lines("mission", tag, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45))
+    assert checks(text) == []
+
+
+def test_a_world_label_skips_the_overlap_checks_but_keeps_text_fit_and_backing(monkeypatch):
+    # break: skip a world label in checks 4 and 5 too, or leave it in checks 1 and 3
+    monkeypatch.setattr(ui_layout, "WORLD_LABELS", ("CoopWorldName",))
+    label = ("coop", "CoopWorldName", "text", 1020, 400, 66, 28)
+    text = lines("mission", label, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45), ("coop", "CoopWaitBox", "box", 1000, 380, 100, 80))
+    assert checks(text) == [(3, "CoopWaitBox (1000,380 100x80) overlaps the selected unit's SelectedUnitFlag (1000,388 210x45)")]
+    assert checks(lines("mission", label)) == [(5, "text CoopWorldName (1020,400 66x28) has no box behind it")]

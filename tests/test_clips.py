@@ -281,7 +281,7 @@ def test_clips_mission(play):
     film = Films()
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
         "1|@waitmyturn", "1|@waitloaded 2", film("A", "mission-host", 45), "3|@endturn",
-        "1|@waittoast dropped", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
+        "1|@waitline dropped,", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
         film("B", "launch-guest", 60, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",
@@ -293,13 +293,15 @@ def test_clips_mission(play):
 
 
 SHARED_BANNER = "turn banner: SHARED TURN (player 0)"
-QUEUED_LINE = "status line: Waiting for Ann to finish. Your action goes next."
+QUEUED_LINE = "turn counter: SHARED TURN / Ann acts, you're next / "
 GOES_OFF = "kept action re-issued"
-READY = "Anyone may act. End Turn when you are done. Ready: Ann."
-# the banner, the line and the player box at the top, the soldiers under them
+# Ann pressed End Turn: the dial counts one player less; then Bob holds the token
+READY = "turn counter: SHARED TURN / to finish / 1"
+READY_ACTS = "turn counter: SHARED TURN / You act / 1"
+# the banner at the top, the turn counter and the wait box at the right, the soldiers between them
 SHARED_CROP = (240, 10, 800, 450)
 SHARED_GIFS = (
-    # the banner and the line "anyone may act"
+    # the banner and the turn counter's "to finish"
     Gif("shared-start", (Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2)),), crop=SHARED_CROP),
     Gif("shared-queued", (
         # Bob confirms a shot while Ann holds the token: his line says that it waits
@@ -310,7 +312,7 @@ SHARED_GIFS = (
         Cut("shared-queued", (GOES_OFF, -1.0), (GOES_OFF, 2.0))), crop=SHARED_CROP),
     # Ann pressed End Turn
     Gif("shared-ready", (
-        Cut("shared-ready", (READY, -0.5), ("You act. End Turn when you are done. Ready: Ann.", 0.6)),),
+        Cut("shared-ready", (READY, -0.5), (READY_ACTS, 0.6)),),
         crop=SHARED_CROP))
 SHARED_STILLS = (Still("shared-turn-start", "shared-start", (SHARED_BANNER, 2.7)),
                  Still("shared-turn-queued", "shared-queued", (QUEUED_LINE, 1.5)))
@@ -318,9 +320,9 @@ SHARED_STILLS = (Still("shared-turn-start", "shared-start", (SHARED_BANNER, 2.7)
 
 def test_clips_shared_turn(play):
     # test_shared_turn's steps (run_shared_turn) with Bob's copy filming three moments, on the player's view. At the
-    # turn's start Bob sees the SHARED TURN banner and the line "Anyone may act. End Turn when you are done." While
-    # Ann holds the token Bob confirms a shot: his line says that Ann has to finish and that his action goes next, and
-    # it goes off once Ann gives the token back. After Ann presses End Turn, Bob's line says that she is ready. Each
+    # turn's start Bob sees the SHARED TURN banner and the counter's "to finish". While
+    # Ann holds the token Bob confirms a shot: the counter says that Ann acts and that his action goes next, and
+    # it goes off once Ann gives the token back. After Ann presses End Turn, the counter's dial counts one player less. Each
     # moment is a GIF; the guide gets two stills.
     film = Films()
     run_shared_turn(play, film, lambda result: film.save(result, list(SHARED_GIFS), SHARED_STILLS), **PLAYER_VIEW)

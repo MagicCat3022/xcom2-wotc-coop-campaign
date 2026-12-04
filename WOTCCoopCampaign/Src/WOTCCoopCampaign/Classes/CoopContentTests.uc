@@ -1555,16 +1555,28 @@ static function LogDrawn()
 }
 
 // The second counter of the mission HUD, the turn counter (CoopTurnCounter): "label / line / dial". The counter's own
-// script copy of its texts; what the Flash clip shows is the shot's to prove.
+// script copy of its texts; what the Flash clip shows is the shot's to prove. And the turn banner, the game's turn overlay
+// bar (CoopTurnBannerPanel): "shot: drawn CoopTurnBannerText on UITurnOverlay: YOUR TURN".
 static function LogDrawnCounter()
 {
 	local UISpecialMissionHUD_TurnCounter Counter;
+	local XComPresentationLayer Pres;
+	local CoopTurnBannerPanel Banner;
+
+	Pres = XComPresentationLayer(class'CoopAvengerFeed'.static.LocalPres());
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopTurnBannerPanel', Banner)
+	{
+		if (Banner.BannerShown != "" && Pres != none && Pres.m_kTurnOverlay != none)
+		{
+			LogText('CoopTurnBannerText', Pres.m_kTurnOverlay, Banner.BannerShown);
+		}
+	}
 
 	Counter = class'CoopTurnCounter'.static.Widget();
 	if (Counter != none && Drawn(Counter))
 	{
 		LogText('CoopTurnCounter', Counter.Screen, class'CoopTurnCounter'.static.Describe(Counter.m_sLabel, Counter.m_sSubLabel,
-			int(Counter.m_sCounter)));
+			Counter.m_sCounter));
 	}
 }
 

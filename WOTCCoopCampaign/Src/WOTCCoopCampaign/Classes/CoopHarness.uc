@@ -416,6 +416,10 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) == INDEX_NONE;
 	}
+	else if (WaitKind == 'Counter')
+	{
+		bMet = InStr(Locs(class'CoopTurnCounter'.static.Shown()), Locs(WaitText)) != INDEX_NONE;
+	}
 	else if (WaitKind == 'Activity')
 	{
 		bMet = InStr(Locs(class'CoopActivity'.static.TextOf(WaitArg)), Locs(WaitText)) != INDEX_NONE;
@@ -462,6 +466,30 @@ function PollWait()
 		WaitKind = '';
 		default.NextStep = NextStep;
 		ScheduleNext();
+	}
+}
+
+// @flashprobe: one log line for each name in Names, a clip of the second counter's Flash movie clip.
+function ProbeCounter(string Names)
+{
+	local UISpecialMissionHUD_TurnCounter Counter;
+	local array<string> Parts;
+	local string Path;
+	local int i;
+
+	Counter = class'CoopTurnCounter'.static.Widget();
+	if (Counter == none)
+	{
+		`log("flash probe: no counter",, 'CoopHarness');
+		return;
+	}
+	ParseStringIntoArray(Names, Parts, " ", true);
+	for (i = 0; i < Parts.Length; i++)
+	{
+		Path = string(Counter.MCPath) $ (Parts[i] == "." ? "" : "." $ Parts[i]);
+		`log("flash probe" @ Parts[i] $ ": w=" $ Counter.Movie.GetVariableNumber(Path $ "._width") @ "h=" $ Counter.Movie.GetVariableNumber(Path $ "._height")
+			@ "x=" $ Counter.Movie.GetVariableNumber(Path $ "._x") @ "y=" $ Counter.Movie.GetVariableNumber(Path $ "._y")
+			@ "visible=" $ Counter.Movie.GetVariableBool(Path $ "._visible"),, 'CoopHarness');
 	}
 }
 
@@ -845,6 +873,18 @@ function RunHarnessCommand(string Cmd)
 		// the status line (CoopStatusLine) no longer contains this text (any case)
 		WaitText = Mid(Cmd, 13);
 		StartWait('LineGone', 0);
+	}
+	else if (Left(Cmd, 11) ~= "flashprobe ")
+	{
+		// "@flashprobe NAME NAME ...": the Flash clips of those names inside the mission HUD's second counter, as
+		// "flash probe NAME: w=.. h=.. x=.. y=.. visible=..": how the clips of a widget are found
+		ProbeCounter(Mid(Cmd, 11));
+	}
+	else if (Left(Cmd, 12) ~= "waitcounter ")
+	{
+		// the turn counter's texts (CoopTurnCounter.Shown: "label / line / dial") contain this text (any case)
+		WaitText = Mid(Cmd, 12);
+		StartWait('Counter', 0);
 	}
 	else if (Left(Cmd, 13) ~= "waitactivity ")
 	{

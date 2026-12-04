@@ -5,18 +5,25 @@
 //           of CoopTurnBannerPanel goes after a few seconds; this counter stays for the whole turn.
 //             label  "YOUR TURN", "ANN'S TURN" or "SHARED TURN" (CoopTurnBanner.TurnText)
 //             line   in a turn of one player: "Bob watches" under YOUR TURN, "You watch" under another's turn;
-//                    in a shared turn: "to finish"
-//             dial   in a shared turn, the players the turn still waits for (CoopSharedTurn.Waited); else the XCom turn number
-//           The counter hides in the enemy turns. The shared turn's own status line (who acts, who is ready,
-//           CoopSharedTurn.StatusText) stays in the wait box of CoopStatusLine and is not drawn here.
+//                    in a shared turn the token's state: "to finish", "Bob acts", "You act", "Bob acts, you're next"
+//                    (CoopSharedTurn.CounterLine)
+//             dial   only in a running shared turn: the players the turn still waits for (CoopSharedTurn.StillToFinish).
+//                    In a turn of one player no number counts down: the dial shows none ("-" in the log) and its ring
+//                    is hidden (ShowRing)
+//           The counter hides in the enemy turns. It is the one place of the shared turn's state: the wait box of
+//           CoopStatusLine says only what the machine waits for, and docks under this counter (BottomY).
 //           CoopTurnBanner.Show and CoopHUDScreen's timer call Apply. The widget takes no call before its
 //           Flash side runs (bIsInited): Apply waits, and the timer applies the state once it does.
 //           A plain Object; the state lives in CoopTurnBanner.
 //---------------------------------------------------------------------------------------
 class CoopTurnCounter extends Object config(CoopCampaign);
 
-const SHARED_LINE = "to finish";
 const SHARED_IDLE_LINE = "XCOM turn";
+const START_Y = 75;              // UI y where the mission HUD's counters start (UISpecialMissionHUD)
+const COUNTER1_Y = 75;           // the timer counter's and the turn counter's top and height when Flash gives no y
+const COUNTER1_H = 100;
+const COUNTER2_Y = 185;
+const COUNTER2_H = 90;
 const WATCH_NAMES_MAX = 2;       // more watchers than this are counted, not named
 
 var config string LastLogged;    // config only so the default may be written
@@ -55,23 +62,6 @@ static function array<string> Others()
 	return Names;
 }
 
-// The XCom player's turn count: the turn the XCom side is in (a shared turn has one XCom group; otherwise every
-// player's group begins in the same turn).
-static function int XComTurn()
-{
-	local XComGameState_Player Player;
-	local int Turn;
-
-	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Player', Player)
-	{
-		if (Player.TeamFlag == eTeam_XCom)
-		{
-			Turn = Max(Turn, Player.PlayerTurnCount);
-		}
-	}
-	return Turn;
-}
-
 // The line under the label for the turn of Slot; bShared: a shared XCom turn runs.
 static function string LineText(int Slot, bool bShared)
 {
@@ -81,7 +71,8 @@ static function string LineText(int Slot, bool bShared)
 
 	if (bShared)
 	{
-		return class'CoopSharedTurn'.default.bTurnActive ? SHARED_LINE : SHARED_IDLE_LINE;
+		return class'CoopSharedTurn'.default.bTurnActive
+			? Clean(class'CoopSharedTurn'.static.CounterLine(class'CoopRole'.static.LocalSlot())) : SHARED_IDLE_LINE;
 	}
 	if (Slot != class'CoopRole'.static.LocalSlot())
 	{
@@ -103,16 +94,27 @@ static function string LineText(int Slot, bool bShared)
 	return Joined @ (Names.Length == 1 ? "watches" : "watch");
 }
 
-// The dial: the players still to finish in a running shared turn, else the XCom turn.
-static function int Dial(bool bShared)
+// The dial's text: the players still to finish in a running shared turn, else "" (no dial).
+static function string Dial(bool bShared)
 {
-	return (bShared && class'CoopSharedTurn'.default.bTurnActive) ? class'CoopSharedTurn'.static.StillToFinish() : XComTurn();
+	if (bShared && class'CoopSharedTurn'.default.bTurnActive)
+	{
+		return string(class'CoopSharedTurn'.static.StillToFinish());
+	}
+	return "";
 }
 
-// The counter's three texts as the shot's log line shows them.
-static function string Describe(string Label, string Line, int Dial)
+// The counter's three texts as the shot's log line shows them; "-" for no dial.
+static function string Describe(string Label, string Line, string DialText)
 {
-	return Label $ " / " $ Line $ " / " $ Dial;
+	return Label $ " / " $ Line $ " / " $ (DialText == "" ? "-" : DialText);
+}
+
+// The counter's texts as last applied ("label / line / dial"), "" while the counter is down: the test bot's @waitcounter
+// reads it, since the shared turn's state is on the counter and no longer in the wait box.
+static function string Shown()
+{
+	return Wanted() ? default.LastLogged : "";
 }
 
 // Another player's turn on the counter, "ANN'S TURN (player 0)", else "": the test bot's @waitbanner reads it, since
@@ -151,18 +153,78 @@ static function UISpecialMissionHUD_TurnCounter Widget()
 	return Special.m_kTurnCounter2;
 }
 
-// The UI y under the counter, where the wait box goes in a mission. For now the fixed wait box top.
+// The Flash y of Part's clip in UI units: the clips' _y along its path, since the game moves the counters' container
+// under the comm link's portrait. Fallback when Flash gives none.
+static function int ClipTop(UIPanel Part, int Fallback)
+{
+	local array<string> Names;
+	local string Prefix;
+	local float Y;
+	local int i;
+
+	Names = SplitString(string(Part.MCPath), ".", true);
+	for (i = 0; i < Names.Length; i++)
+	{
+		if (i == 0)
+		{
+			Prefix = Names[0];
+		}
+		else
+		{
+			Prefix = Prefix $ "." $ Names[i];
+		}
+		Y += Part.Movie.GetVariableNumber(Prefix $ "._y");
+	}
+	return (Y > 0 && Y < 600) ? int(Y) : Fallback;
+}
+
+// The bottom of one of the mission HUD's counters, 0 while it is hidden.
+static function int PartBottom(UISpecialMissionHUD_TurnCounter Part, int Fallback, int Height)
+{
+	if (Part == none || !Part.bIsInited || !Part.bIsVisible)
+	{
+		return 0;
+	}
+	return ClipTop(Part, Fallback) + Height;
+}
+
+// The UI y under the counters that show (the mission timer's and this turn counter), where the wait box docks in a
+// mission; START_Y while none shows. Read at each refresh: the comm link moves the counters down, and the turn counter
+// sits higher while no mission timer runs.
 static function int BottomY(Actor AnyActor)
 {
-	return class'CoopWaitPanel'.const.STATUS_Y;
+	local XComPresentationLayer Pres;
+	local UISpecialMissionHUD Special;
+
+	Pres = XComPresentationLayer(class'CoopAvengerFeed'.static.LocalPres());
+	Special = Pres != none ? Pres.GetSpecialMissionHUD() : none;
+	if (Special == none)
+	{
+		return START_Y;
+	}
+	return Max(START_Y, Max(PartBottom(Special.m_kGenericTurnCounter, COUNTER1_Y, COUNTER1_H),
+		PartBottom(Special.m_kTurnCounter2, COUNTER2_Y, COUNTER2_H)));
+}
+
+// The dial's ring (the three rings and the shadow of the counter's Flash clip, as CoopHarness's @flashprobe found them)
+// is drawn only around a number; set after each text, for the widget's own animations may show it again.
+static function ShowRing(UISpecialMissionHUD_TurnCounter Counter, bool bShow)
+{
+	local string Path;
+
+	Path = string(Counter.MCPath);
+	Counter.Movie.SetVariableBool(Path $ ".outerRing._visible", bShow);
+	Counter.Movie.SetVariableBool(Path $ ".middleRing._visible", bShow);
+	Counter.Movie.SetVariableBool(Path $ ".innerRing._visible", bShow);
+	Counter.Movie.SetVariableBool(Path $ ".shadow._visible", bShow);
 }
 
 // Puts this machine's turn on the counter, or takes the counter down in an enemy turn.
 static function Apply()
 {
 	local UISpecialMissionHUD_TurnCounter Counter;
-	local int Slot, DialValue;
-	local string Label, Line;
+	local int Slot;
+	local string Label, Line, DialText, Text;
 	local bool bShared;
 
 	Counter = Widget();
@@ -179,15 +241,18 @@ static function Apply()
 	bShared = class'CoopTactical'.static.SharedTurns();
 	Label = Clean(class'CoopTurnBanner'.static.TurnText(Slot));
 	Line = LineText(Slot, bShared);
-	DialValue = Dial(bShared);
+	DialText = Dial(bShared);
+	Text = Describe(Label, Line, DialText);
 	Counter.SetUIState((bShared || Slot == class'CoopRole'.static.LocalSlot()) ? eUIState_Good : eUIState_Normal);
 	Counter.SetLabel(Label);
 	Counter.SetSubLabel(Line);
-	Counter.SetCounter(string(DialValue));
+	// a dial that starts empty is set by force: the widget skips a text equal to the one it holds (SetCounter)
+	Counter.SetCounter(DialText, Text != default.LastLogged);
+	ShowRing(Counter, DialText != "");
 	Counter.Show();
-	if (Describe(Label, Line, DialValue) != default.LastLogged)
+	if (Text != default.LastLogged)
 	{
-		default.LastLogged = Describe(Label, Line, DialValue);
+		default.LastLogged = Text;
 		`log("turn counter:" @ default.LastLogged,, 'CoopBanner');
 	}
 }

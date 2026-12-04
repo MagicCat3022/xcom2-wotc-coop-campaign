@@ -988,10 +988,11 @@ simulated state TurnPhase_UnitActions
 		{
 			class'CoopSharedTurn'.static.OnInitiativeBegun(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID));
 		}
-		// whose turn it is, for every player (not while a loaded game replays its first begin)
-		if (!bLoadingSavedGame && CachedUnitActionInitiativeRef.ObjectID > 0)
+		// whose turn it is, for every player. A loaded game replays its first begin: the host shows that turn as it
+		// resumes (a guest that joins it is told with the banner of the turn in progress)
+		if (CachedUnitActionInitiativeRef.ObjectID > 0 && (!bLoadingSavedGame || class'CoopRole'.static.IsHost()))
 		{
-			class'CoopTurnBanner'.static.OnLocalInitiativeBegun(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID));
+			class'CoopTurnBanner'.static.OnLocalInitiativeBegun(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID), bLoadingSavedGame);
 		}
 		return bBegun;
 	}

@@ -1,6 +1,6 @@
 // The turn counter's line under the label says who watches: in this player's turn the connected others by name ("Bob
 // watches", "Bob, Cy watch", three or more counted), in another player's turn "You watch", in a running shared turn
-// "to finish".
+// "to finish" (CoopSharedTurn.CounterLine; the idle line between shared turns is "XCOM turn").
 // A player who is loading the mission or on the way back is named too; one who left is not.
 // Break: LineText names this player among the watchers, or only the connected ones, or uses the singular for two, or names all the watchers.
 class CoopTest_TurnCounterLines extends CoopScriptTest;
@@ -34,9 +34,11 @@ function Run()
 	class'CoopRoster'.default.PlayerStates[3] = class'CoopRoster'.const.PS_CONNECTED;
 	ExpectStr("the line with three watchers", class'CoopTurnCounter'.static.LineText(0, false), "3 players watch");
 	ExpectStr("the line in another player's turn", class'CoopTurnCounter'.static.LineText(2, false), "You watch");
+	class'CoopSharedTurn'.static.Reset();
 	class'CoopSharedTurn'.default.bTurnActive = true;
 	ExpectStr("the line in a running shared turn", class'CoopTurnCounter'.static.LineText(0, true), "to finish");
 	class'CoopSharedTurn'.default.bTurnActive = false;
+	ExpectStr("the line between shared turns", class'CoopTurnCounter'.static.LineText(0, true), "XCOM turn");
 	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
 	{
 		class'CoopRoster'.default.PlayerStates[Slot] = class'CoopRoster'.const.PS_NONE;
