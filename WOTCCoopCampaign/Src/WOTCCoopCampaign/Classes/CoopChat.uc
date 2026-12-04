@@ -55,7 +55,7 @@ const TEXT_X = 15;          // the lines start here
 const CHAR_W = 7;           // an average character
 const ROW_CHARS = 70;       // a line wraps after this many characters
 const MAX_ROWS = 10;
-const LINE_SECONDS = 7;     // the window's lines are bright for 5 s and gone 8 s after they came (lab shots every 2 s)
+const LINE_SECONDS = 8;     // the window's lines are bright for 5 s, fade, and are gone 8 s after they came: the backing stays as long as they show
 const INPUT_COLOUR = 12189695;  // 0xB9FFFF, the colour of the game's own chat line
 const FOCUS_TRIES = 2;      // focus calls after an open: the clip's own opening may take the focus again
 
