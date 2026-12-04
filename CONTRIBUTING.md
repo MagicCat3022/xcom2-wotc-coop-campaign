@@ -83,7 +83,7 @@ Windows x64.
 
 - **Player panel** (`CoopPlayersPanel`, `CoopToastPanel`, `CoopRoster`; both sit on `CoopHUDScreen`): every player's Steam name in their
   colour, slot, connection state (connected, loading, reconnecting, left) and what they are
-  doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects. On the Avenger
+  doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects (the game's notices on the Avenger, bottom left, and in a mission, bottom right; a box at the top on the main menu). On the Avenger
   the panel is a drawer docked under the co-op bar (`CoopBatonPanel`: control text, Ask, Follow,
   Players, Chat), at least as wide as the drawer; the bar and the drawer hide while the player
   follows another one (`CoopFollowBar`), and the Host address button stands under the drawer.
@@ -119,8 +119,8 @@ Windows x64.
   "undefined": pass the text when the header is made, and send later changes through `SetHeaderText`.
 - **In missions** (`CoopPresence`, `CoopActionWatch`, `CoopTurnBanner`, `CoopPing`, `CoopPingMark`,
   `CoopWatchHUD`, `CoopTurnCounter`): a turn banner that goes after a few seconds, the turn on the
-  mission HUD's second counter (the label, who watches, and, in a shared turn only, who acts and the
-  players still to finish in the dial; hidden in the aliens' turn; set only once the counter's Flash side
+  mission HUD's second counter (the label, who watches (empty while a wait box runs: it says who is loading), and, in a shared turn only, who acts and the
+  players still to finish in the dial; hidden while the aliens' turn bar is up; set only once the counter's Flash side
   runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`), the active player's cursor marker and selected soldier, a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who

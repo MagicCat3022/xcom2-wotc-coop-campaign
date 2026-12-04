@@ -4,7 +4,7 @@
 //           Two waits. The launch wait: from the host's map load (a mission build, a transfer to the next map, a
 //           loaded save) or a guest's accepted join, until that guest watches the mission; it lasts
 //           CoopLink.WaitForGuestsSeconds, a guest who leaves before it watched the mission keeps only the rest of it,
-//           and the host can end it at once (Start without them, CoopWaitPanel).
+//           and the host can end it at once (Start without <name>, CoopWaitPanel).
 //           The drop wait: a guest who watched this mission ("CoopWatching" arrived) and whose connection closes
 //           (CoopRole's roll call); it lasts CoopLink.ReconnectSeconds, and the host can end it at once (Take over now,
 //           CoopWaitPanel). While a guest is awaited its group's turn waits for it (CoopTacticalRuleset:
@@ -803,6 +803,27 @@ static function bool ShowTakeOver()
 static function bool ShowStartWithout()
 {
 	return HostButtons(KIND_LAUNCH);
+}
+
+// The Start without button's text: it names the guest when one launch wait runs ("Start without Bob"), else "Start
+// without them".
+static function string StartWithoutText()
+{
+	local int Slot, Count, Only;
+
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (IsAwaited(Slot) && default.AwaitKind[Slot] == KIND_LAUNCH)
+		{
+			Count++;
+			Only = Slot;
+		}
+	}
+	if (Count == 1)
+	{
+		return "Start without" @ class'CoopChat'.static.Escape(class'CoopRoster'.static.ShortName(Only));
+	}
+	return "Start without them";
 }
 
 static function bool HostButtons(int Kind)

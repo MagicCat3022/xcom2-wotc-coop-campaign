@@ -35,6 +35,7 @@ var float Speed;            // units per second toward Goal; 0 = at rest
 var float BaseScale;
 var float PulseClock;
 var bool bShown;
+var bool bOwnTag;          // a unit of the ring's player stands on it, so that unit's flag already shows the player's name
 
 static function CoopPresenceRing Make(int RingKind)
 {

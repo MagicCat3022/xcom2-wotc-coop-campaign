@@ -3,7 +3,8 @@
 //  PURPOSE: What the player whose turn it is does, on the machines that watch it (CoopPresence carries the data), as
 //           it would look on their own screen: no text box. On the map, in their colour:
 //             - a ring on the tile under their cursor (hex brackets), with their name over it; it glides between
-//               updates;
+//               updates. A ring that sits on a unit whose flag shows the same player's tag carries no name (the flag
+//               says it); open ground and other units keep it;
 //             - a full ring under the soldier they selected, on the soldier's real tile;
 //             - while they aim at a unit, a pulsing ring under it (the cursor ring hides: it would be the same tile);
 //             - while they plan a move, a ribbon along the path the game computed on their machine.
@@ -149,6 +150,7 @@ simulated function MoveMarks(int Slot)
 	if (bCursor)
 	{
 		CursorRing.Place(CursorSpot, Slot, 1.0);
+		CursorRing.bOwnTag = FlagShowsAt(CursorSpot, Slot);
 	}
 	else
 	{
@@ -157,6 +159,7 @@ simulated function MoveMarks(int Slot)
 	if (bUnit)
 	{
 		UnitRing.Place(UnitSpot, Slot, 1.0);
+		UnitRing.bOwnTag = FlagShows(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(class'CoopPresence'.default.PresUnit)), Slot);
 	}
 	else
 	{
@@ -165,6 +168,7 @@ simulated function MoveMarks(int Slot)
 	if (bAimUnit)
 	{
 		TargetRing.Place(TargetSpot, Slot, 1.0);
+		TargetRing.bOwnTag = FlagShowsAt(TargetSpot, Slot);
 	}
 	else
 	{
@@ -209,8 +213,35 @@ simulated function HideMarks()
 	}
 }
 
+// A unit's flag shows Slot's tag: an XCom unit of that player in a co-op campaign (CoopUnitFlag.OwnerToShow).
+static function bool FlagShows(XComGameState_Unit Unit, int Slot)
+{
+	return Unit != none && !Unit.IsDead() && class'CoopUnitFlag'.static.OwnerToShow(class'CoopRole'.static.CoopActive(), Unit.GetTeam(),
+		class'CoopOwnership'.static.OwnerOf(Unit)) == Slot;
+}
+
+// A unit of Slot's stands on the floor spot Spot, in this machine's history.
+static function bool FlagShowsAt(vector Spot, int Slot)
+{
+	local XComGameState_Unit Unit;
+	local vector UnitSpot;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (FlagShows(Unit, Slot))
+		{
+			UnitSpot = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
+			if (VSize2D(UnitSpot - Spot) < 48.0 && Abs(UnitSpot.Z - Spot.Z) < 96.0)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 // The ring the name stands over: the preferred one (LabelRing) when it is on the screen, else another that is: the
-// watcher's camera need not show where the player looks.
+// watcher's camera need not show where the player looks. A ring on a unit that carries the player's tag has no name.
 simulated function bool NamedRing(out vector2D Screen2D)
 {
 	local array<CoopPresenceRing> Rings;
@@ -222,7 +253,7 @@ simulated function bool NamedRing(out vector2D Screen2D)
 	Rings.AddItem(TargetRing);
 	for (i = 0; i < Rings.Length; i++)
 	{
-		if (Rings[i] != none && Rings[i].bShown && class'UIUtilities'.static.IsOnScreen(Rings[i].Location, Screen2D, 0, 0))
+		if (Rings[i] != none && Rings[i].bShown && !Rings[i].bOwnTag && class'UIUtilities'.static.IsOnScreen(Rings[i].Location, Screen2D, 0, 0))
 		{
 			return true;
 		}

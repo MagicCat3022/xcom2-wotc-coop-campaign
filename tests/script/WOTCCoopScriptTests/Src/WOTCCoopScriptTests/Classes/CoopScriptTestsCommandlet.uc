@@ -268,6 +268,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_StaleForcedMissionIgnored')
 	Tests.Add(class'CoopTest_StaleLoadingIgnored')
 	Tests.Add(class'CoopTest_StaleWatchingIgnored')
+	Tests.Add(class'CoopTest_StartWithoutText')
+	Tests.Add(class'CoopTest_PresenceRingOnPathEnd')
 	Tests.Add(class'CoopTest_SharedStaleCommandsIgnored')
 	Tests.Add(class'CoopTest_SharedProgressFromClosedGuestIgnored')
 	Tests.Add(class'CoopTest_SwitchTurnFromClosedGuestIgnored')
