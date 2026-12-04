@@ -20,8 +20,10 @@ const NOTICE_SECONDS = 10.0;  // a notice banner stays this long (UIEventNotices
 var UIPanel Clip;
 var UIBGBox BG;
 var UIText Text;
-var string Now;                // the toast on screen
+var string Now;                // the toast box on screen
 var float Until;
+var array<string> NoticeLines; // the toasts shown as notices that have not run out
+var array<float> NoticeUntil;
 var int NewsSlot;              // the player whose news (CoopRoster.PlayerNews) the toast on screen is (-1: not news)
 var bool bWaiting;             // a toast waits for the notices (PostNotice)
 
@@ -69,10 +71,15 @@ static function bool NoticesReady()
 simulated function PostNotice()
 {
 	local string Line;
+	local int i;
 
-	if (Until > 0 && WorldInfo.RealTimeSeconds >= Until)
+	for (i = NoticeLines.Length - 1; i >= 0; i--)
 	{
-		Until = 0;
+		if (WorldInfo.RealTimeSeconds >= NoticeUntil[i])
+		{
+			NoticeLines.Remove(i, 1);
+			NoticeUntil.Remove(i, 1);
+		}
 	}
 	if (class'CoopRoster'.default.Toasts.Length == 0)
 	{
@@ -92,8 +99,8 @@ simulated function PostNotice()
 	Line = class'CoopRoster'.default.Toasts[0].Text;
 	class'CoopRoster'.default.Toasts.Remove(0, 1);
 	class'CoopAvengerFeed'.static.PostLine(class'CoopAvengerFeed'.static.LocalPres(), Line);
-	Until = WorldInfo.RealTimeSeconds + NOTICE_SECONDS;
-	Now = Line;
+	NoticeLines.AddItem(Line);
+	NoticeUntil.AddItem(WorldInfo.RealTimeSeconds + NOTICE_SECONDS);
 	`log("toast shown:" @ Line,, 'CoopHUD');
 }
 
@@ -148,17 +155,27 @@ simulated function Refresh()
 	`log("toast shown:" @ Line,, 'CoopHUD');
 }
 
-// The toast on screen now ("" = none), for the test harness.
+// The toasts on screen now, joined with " | " ("" = none), for the test harness: the box's, and each notice that has not
+// run out (two or more show at once).
 static function string ToastShown(Actor AnyActor)
 {
 	local CoopToastPanel Panel;
+	local string Out;
+	local int i;
 
 	foreach AnyActor.AllActors(class'CoopToastPanel', Panel)
 	{
 		if (Panel.Until > 0 && Panel.WorldInfo.RealTimeSeconds < Panel.Until)
 		{
-			return Panel.Now;
+			Out = Panel.Now;
+		}
+		for (i = 0; i < Panel.NoticeLines.Length; i++)
+		{
+			if (Panel.WorldInfo.RealTimeSeconds < Panel.NoticeUntil[i])
+			{
+				Out $= (Out != "" ? " | " : "") $ Panel.NoticeLines[i];
+			}
 		}
 	}
-	return "";
+	return Out;
 }

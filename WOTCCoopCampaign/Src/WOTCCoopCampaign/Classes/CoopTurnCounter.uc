@@ -37,11 +37,11 @@ static function string Clean(string Text)
 	return Repl(Repl(Repl(Text, "<", ""), ">", ""), "&", "");
 }
 
-// The player watches this machine's turn: connected. One who loads the mission or has dropped is not named, since the
-// wait box says it (CoopDropWait).
+// The player watches this machine's turn: connected and not awaited by a wait. One who loads the mission, has dropped or
+// is awaited is not named, since the wait box says it (CoopDropWait).
 static function bool Watches(int Slot)
 {
-	return class'CoopRoster'.static.StateOf(Slot) == class'CoopRoster'.const.PS_CONNECTED;
+	return class'CoopRoster'.static.StateOf(Slot) == class'CoopRoster'.const.PS_CONNECTED && !class'CoopDropWait'.static.IsAwaited(Slot);
 }
 
 // The short names of the players in the session but this machine's own.

@@ -303,7 +303,8 @@ def test_guide_campaign(play):
                "11|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitpresence look",
-               shot("A", "watch", 0.5, shows=(COUNTER + r"BOB'S TURN / You watch / -",), hides=(BANNER,)),
+               # Bob's first look can come with his banner (3 s): the shot waits for the banner to go
+               shot("A", "watch", 3.5, shows=(COUNTER + r"BOB'S TURN / You watch / -",), hides=(BANNER,)),
                "1|@waitnotice Reload", shot("A", "watch-feed", 0.3, shows=(FEED + r"Reload Bob\W+\w+",)),
                "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
                "2|@dismiss", "20|@syncfp", "3|GiveResource Supplies 10", "1|@waittoast the campaign again",
