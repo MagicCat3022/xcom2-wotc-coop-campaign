@@ -143,10 +143,11 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     host += end_mission + ["1|@waitstrategy", "1|@victory", "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo",
                            "2|@finale"]
     # a delay on @finale itself would run again on every map that step reruns on. The guest's connection closes at
-    # the mission's build, at the transfer (with one), at the return to the Avenger and when the host leaves (runs
-    # 20261203-005743, -010638 and 20261129-182437: 3 closes, 4 with a transfer).
+    # the mission's build, at the transfer (with one), at the return to the Avenger (a won mission) and when the host
+    # leaves (runs 20261203-005743, -010638, 20261129-182437 and 20261204-113641: 2 closes for a lost mission, 3 for a
+    # won one, 4 with a transfer).
     guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo",
-              f"1|@waitclosed {3 + bool(transfer)}", "5|@victory", "1|@finale"]
+              f"1|@waitclosed {2 + won + bool(transfer)}", "5|@victory", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)
     shots = result.shots

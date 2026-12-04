@@ -174,7 +174,7 @@ def test_guide_hosting(play):
                drawn(r"CoopHostRow\d", host_screen, r"Tailscale \| not found"),
                drawn(r"CoopHostRow\d", host_screen, r"Internet \| your public IP"),
                copy_button + "Copy same-network address",
-               drawn("CoopHostTurns", host_screen, "Mission turns: each player"),
+               drawn("CoopHostTurns", host_screen, "Mission turns < Each player >"),
                drawn("CoopHostTurnsHelp", host_screen, "Each player: "),
                drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
                drawn("CoopHostClose", host_screen, "Close"))),
