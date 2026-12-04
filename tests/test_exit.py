@@ -110,7 +110,9 @@ def test_guest_leaves_mission(play):
 def test_return_stop_waiting(play):
     # The host wins a mission and stays on its mission summary: for the guest, a host whose game died on the way back.
     # The guest's return screen names the result with no button at first (@shot), offers Stop waiting after 2 minutes
-    # (@shot), and the click closes it (@shot); the guest makes no connection attempt after the click.
+    # (@shot), and the click closes it (@shot); the guest makes no connection attempt after the click. The 2 minutes
+    # come from the loading screen's clock, which @loadclock moves on (the boundary at 120 s is
+    # CoopTest_LoadingStopLabel's), so the run does not wait them out.
     shot = Shots()
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@winmission",
@@ -118,12 +120,15 @@ def test_return_stop_waiting(play):
         "B": GUEST + ["1|@waittactical", "1|@passturns",
                       shot("B", "return-waiting", 10, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",
                                                              MISSION + "Mission successful"), hides=(STOP,)),
-                      shot("B", "return-stop-waiting", 115, shows=(STOP + "Stop waiting",)),
-                      "1|@clickui CoopLoadingStop", shot("B", "return-stopped", 3, hides=(LOADING,)), "20|@netinfo"],
+                      "1|@loadclock 120",
+                      shot("B", "return-stop-waiting", 3, shows=(STOP + "Stop waiting",)),
+                      "1|@clickui CoopLoadingStop", shot("B", "return-stopped", 3, hides=(LOADING,)),
+                      "1|@loadclock off", "20|@netinfo"],
     }, apart=("B",), timeout=1200))
     attempts = attempts_after(result.logs["B"], "guest: stopped (the player stopped waiting for the host)")
     result.check({
         "B": ["mission report: result Mission successful", "loading screen: Stop waiting pressed",
+              "loadclock: the loading screen's clock reads 120 s",
               "guest: stopped (the player stopped waiting for the host): no more connection attempts"],
     }, also=shot.save(result) + shot.problems(result)
         + ([f"B: connection attempts after Stop waiting: {attempts}"] if attempts else []))

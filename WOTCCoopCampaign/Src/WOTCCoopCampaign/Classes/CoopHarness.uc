@@ -901,6 +901,15 @@ function RunHarnessCommand(string Cmd)
 		WaitText = Mid(Cmd, 12);
 		StartWait('Loading', 0);
 	}
+	else if (Left(Cmd, 10) ~= "loadclock ")
+	{
+		// "@loadclock SECONDS": the loading screen has been up this long (the test clock, CoopMissionLoading.bTestClock,
+		// stands at the screen's start plus SECONDS, which is when Stop waiting shows after 120). "@loadclock off"
+		// gives the real clock back.
+		class'CoopMissionLoading'.default.bTestClock = !(Mid(Cmd, 10) ~= "off");
+		class'CoopMissionLoading'.default.TestClock = class'CoopMissionLoading'.default.StartedAt + int(Mid(Cmd, 10));
+		`log("loadclock: the loading screen's clock reads" @ class'CoopMissionLoading'.static.ElapsedSeconds() @ "s",, 'CoopHarness');
+	}
 	else if (Left(Cmd, 10) ~= "waittoast ")
 	{
 		// the toast on screen (CoopToastPanel) contains this text (any case)
