@@ -563,7 +563,7 @@ def test_guestdies_launch(play, dies):
                          "conceal: squad concealed before=",
                          "turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn",
                          "shot: drawn CoopTurnBannerText on UITurnOverlay: YOUR TURN",
-                         "shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without them"]),
+                         "shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without Bob"]),
         "B1": ["loading the host's mission as a watcher:"] if load
         else ["guest: lost the host (a mission is built without connection, or it left)"],
         "B": ["slot wanted=1", "the host gave us player slot 1", "loading the host's mission as a watcher:",
