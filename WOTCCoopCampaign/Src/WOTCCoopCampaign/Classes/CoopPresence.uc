@@ -133,6 +133,10 @@ static function Tick()
 			Points.AddItem(PathPawn.VisualPath.GetPoint(i));
 		}
 		Path = EncodePath(Points);
+		// the game ends the path on the nearest tile it can reach when the cursor is on one it cannot (a wall, a drop):
+		// the ring stands where the ribbon ends, as the game's own cursor puck does
+		Tile = RingTile(Tile, PathPawn.PathTiles);
+		Loc = `XWORLD.GetPositionFromTileCoordinates(Tile);
 	}
 	Encoded = Encode(Unit, Loc, What, Target, UnitPos, TargetPos, Path);
 	Now = class'CoopMissionLoading'.static.ClockSeconds();
@@ -162,6 +166,13 @@ static function SendOff()
 	default.LastSent = "";
 	`log("presence off sent",, 'CoopPresence');
 	Send(class'CoopRole'.static.LocalSlot(), Encode(0, vect(0, 0, 0), DO_OFF, 0, vect(0, 0, 0), vect(0, 0, 0), "-"));
+}
+
+// The tile the player's cursor ring stands on while they plan a move: where the game's path ends (the last of its tiles),
+// which is the cursor's own tile only when the player can walk there. CursorTile when there is no path.
+static function TTile RingTile(TTile CursorTile, array<TTile> PathTiles)
+{
+	return PathTiles.Length > 1 ? PathTiles[PathTiles.Length - 1] : CursorTile;
 }
 
 static function string Encode(int Unit, vector Cursor, int What, int Target, vector UnitPos, vector TargetPos, string Path)
