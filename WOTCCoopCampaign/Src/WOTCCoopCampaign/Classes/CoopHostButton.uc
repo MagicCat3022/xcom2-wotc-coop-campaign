@@ -4,16 +4,18 @@
 //           direct IP and opens the hosting dialog (CoopHostScreen). Once this game hosts, the button reads
 //           "Host address" and opens the dialog again. It checks the server each second, since a load or a
 //           mission's return opens the server without a click. It stands under the co-op bar (CoopBatonPanel), and
-//           under the player panel docked there while that shows (CoopHUDScreen.HostButtonY).
+//           under the player panel docked there while that shows (CoopBatonPanel.BottomY).
 //---------------------------------------------------------------------------------------
 class CoopHostButton extends UIButton;
+
+const GAP = 8;    // under the co-op widget (CoopBatonPanel.BottomY)
 
 simulated function CoopHostButton InitHostButton()
 {
 	InitButton('CoopHostButton', Label(), OnHostClicked);
 	AnchorTopRight();
 	OnSizeRealized = PlaceButton;
-	SetY(class'CoopHUDScreen'.static.HostButtonY(self));
+	SetY(ButtonY(self));
 	SetTimer(1.0, true, nameof(Refresh));
 	return self;
 }
@@ -22,6 +24,12 @@ simulated function CoopHostButton InitHostButton()
 simulated function PlaceButton()
 {
 	SetX(-Width - class'CoopBatonPanel'.const.EdgeGap);
+}
+
+// The UI y of the button's top.
+static function int ButtonY(Actor AnyActor)
+{
+	return class'CoopBatonPanel'.static.BottomY(AnyActor) + GAP;
 }
 
 // A server is open, starting, or reopening after a mission.
@@ -42,9 +50,9 @@ simulated function Refresh()
 	{
 		SetText(Label());
 	}
-	if (Y != class'CoopHUDScreen'.static.HostButtonY(self))
+	if (Y != ButtonY(self))
 	{
-		SetY(class'CoopHUDScreen'.static.HostButtonY(self));
+		SetY(ButtonY(self));
 	}
 }
 

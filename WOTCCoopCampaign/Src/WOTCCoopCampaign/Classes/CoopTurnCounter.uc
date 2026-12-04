@@ -151,6 +151,12 @@ static function UISpecialMissionHUD_TurnCounter Widget()
 	return Special.m_kTurnCounter2;
 }
 
+// The UI y under the counter, where the wait box goes in a mission. For now the fixed wait box top.
+static function int BottomY(Actor AnyActor)
+{
+	return class'CoopWaitPanel'.const.STATUS_Y;
+}
+
 // Puts this machine's turn on the counter, or takes the counter down in an enemy turn.
 static function Apply()
 {

@@ -1,7 +1,7 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHUDSettings.uc
 //  PURPOSE: The player's co-op HUD choices that last across game restarts (XComCoopHUD.ini in the player's config
-//           folder; CoopHUDScreen saves them). Its own class and file: the classes of XComCoopCampaign.ini keep
+//           folder; CoopPlayersPanel saves them). Its own class and file: the classes of XComCoopCampaign.ini keep
 //           runtime state there that must never be saved.
 //---------------------------------------------------------------------------------------
 class CoopHUDSettings extends Object config(CoopHUD);

@@ -5,7 +5,7 @@
 //           sends "CoopActivity"(slot, text, editing, control) when that changes and every 10 s (for players who
 //           join later); editing is 1 while the player has an edit screen open (CoopEditGate), control is 1 while
 //           the player holds control of the Avenger (CoopSession.bHasBaton). The host passes a guest's activity on to
-//           the other guests, and says it again for a guest whose game plays a story movie. CoopHUDScreen shows it; the host's Avenger autosave waits while a guest edits
+//           the other guests, and says it again for a guest whose game plays a story movie. CoopPlayersPanel shows it; the host's Avenger autosave waits while a guest edits
 //           (CoopAutosaveMgr); the Control box names the player with control (CoopBatonPanel); a follower follows the
 //           player with control (CoopFollow).
 //           A plain Object; the state lives in class defaults (they survive map changes).

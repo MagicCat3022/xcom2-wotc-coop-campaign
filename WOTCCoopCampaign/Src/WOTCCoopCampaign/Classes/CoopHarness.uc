@@ -425,7 +425,7 @@ function PollWait()
 	}
 	else if (WaitKind == 'Toast')
 	{
-		bMet = InStr(Locs(class'CoopHUDScreen'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
+		bMet = InStr(Locs(class'CoopToastPanel'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
 	else if (WaitKind == 'Dialog')
 	{
@@ -859,7 +859,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 10) ~= "waittoast ")
 	{
-		// the toast on screen (CoopHUDScreen) contains this text (any case)
+		// the toast on screen (CoopToastPanel) contains this text (any case)
 		WaitText = Mid(Cmd, 10);
 		StartWait('Toast', 0);
 	}

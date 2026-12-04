@@ -44,6 +44,23 @@ simulated function CoopWaitPanel InitWait()
 	return self;
 }
 
+// CoopHUDScreen's timer: what this machine waits for. Not under the loading overlay (CoopLoadingScreen), which says it
+// there. In a mission the box goes under the turn banner's column, else at STATUS_Y.
+simulated function Refresh()
+{
+	local string S;
+	local CoopTurnBannerPanel Banner;
+
+	S = class'CoopStatusLine'.static.Text();
+	class'CoopStatusLine'.static.LogChange(S);
+	if (class'CoopMissionLoading'.default.bActive && !class'CoopSession'.static.InTactical())
+	{
+		S = "";
+	}
+	Banner = CoopHUDScreen(Screen).TurnBanner;
+	ShowLines(S, Banner != none ? Banner.BottomY() : STATUS_Y);
+}
+
 // The box's width for a text whose longest line has Chars characters; Y is the box's top. Off a mission (STATUS_Y) the box
 // stays left of the player panel, and its lines wrap.
 static function int WidthFor(int Chars, int Y)

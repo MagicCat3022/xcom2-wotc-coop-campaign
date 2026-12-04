@@ -3,7 +3,7 @@
 //  PURPOSE: The co-op bar on the Avenger HUD (top right, under the resource bar): the baton's holder (control of the
 //           Avenger), then the buttons, from the left: the one that asks for control ("Take control" on the host,
 //           whose request is forced), "Follow <name>" while another player holds control and this player looks around
-//           the Avenger, "Players (n)" for the player panel, which docks flush under the bar (CoopHUDScreen), and Chat.
+//           the Avenger, "Players (n)" for the player panel, which docks flush under the bar (CoopPlayersPanel), and Chat.
 //           The bar is at least as wide as that panel and keeps the buttons at its right end. It hides while this
 //           player follows another one: the follow bar (CoopFollowBar) has its own control and Chat buttons then.
 //           Added to UIAvengerHUD by CoopEditGate; polls CoopSession twice a second, refreshes at once when the baton
@@ -34,7 +34,7 @@ const PanelY = 62;
 // from the screen's right edge: left of the comm link's portrait (Central, UI x 1777-1908 at 1920 wide, y 22-262);
 // the Host address button and the player panel keep the same edge
 const EdgeGap = 165;
-const MinWidth = 500;    // the player panel's width (CoopHUDScreen.PANEL_W): the bar is never narrower
+const MinWidth = 500;    // the player panel's width (CoopPlayersPanel.PANEL_W): the bar is never narrower
 const Pad = 10;
 const Gap = 8;
 const ButtonY = 7;
@@ -163,7 +163,7 @@ simulated function Refresh()
 	Text = ControlText();
 	bAsk = AskShown();
 	bFollow = FollowShown(Movie.Pres.ScreenStack);
-	PlayersText = class'CoopHUDScreen'.static.BarPlayersText(self);
+	PlayersText = class'CoopPlayersPanel'.static.BarPlayersText(self);
 	bPlayers = PlayersText != "";
 	if (bAsk)
 	{
@@ -214,7 +214,14 @@ static function RefreshAll()
 	{
 		Panel.Refresh();
 	}
-	class'CoopHUDScreen'.static.ControlChanged();
+	class'CoopPlayersPanel'.static.ControlChanged();
+}
+
+// The UI y under the co-op widget on the Avenger: the bar, and under it the player panel while that docks there. The
+// Host address button stands under it (CoopHostButton).
+static function int BottomY(Actor AnyActor)
+{
+	return class'CoopPlayersPanel'.static.DockY() + class'CoopPlayersPanel'.static.DockedHeight(AnyActor);
 }
 
 // The text at the left end, the buttons that show at the right end: control, Follow, Players, Chat.
@@ -269,7 +276,7 @@ simulated function OnFollowClicked(UIButton Button)
 
 simulated function OnPlayersClicked(UIButton Button)
 {
-	class'CoopHUDScreen'.static.TogglePlayers(self);
+	class'CoopPlayersPanel'.static.TogglePlayers(self);
 }
 
 simulated function OnChatClicked(UIButton Button)

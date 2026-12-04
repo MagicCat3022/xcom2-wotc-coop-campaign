@@ -257,7 +257,7 @@ static function Start()
 	Params.Length = 0;    // the command carries no parameters
 	`XCOMNETMANAGER.SendRemoteCommand("CoopResyncStart", Params);
 	`log("resync started: waiting for guests" @ class'CoopLink'.static.SlotList(default.ReadySlots) @ "to release the baton",, 'CoopCampaign');
-	// built with if/else: UCC mis-compiles nested string ternaries (CoopHUDScreen.Refresh)
+	// built with if/else: UCC mis-compiles nested string ternaries (CoopPlayersPanel.ShowRows)
 	for (i = 0; i < default.ReadySlots.Length; i++)
 	{
 		if (i > 0 && i == default.ReadySlots.Length - 1)
