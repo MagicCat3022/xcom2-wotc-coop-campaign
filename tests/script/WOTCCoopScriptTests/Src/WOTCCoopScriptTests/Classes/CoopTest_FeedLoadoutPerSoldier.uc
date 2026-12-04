@@ -11,6 +11,6 @@ function Run()
 	class'CoopAvengerFeed'.static.NoteEquip(8, "Sqd. Ji-woo Park", 102, "a Medikit", 91, 0.5);
 	Lines = class'CoopAvengerFeed'.static.TakeDue(4.0);
 	ExpectInt("lines", Lines.Length, 2);
-	ExpectStr("the first soldier's line", Lines.Length > 0 ? Lines[0] : "", "Kim equipped Rk. Anna Ilyushina with Plated Armor");
-	ExpectStr("the second soldier's line", Lines.Length > 1 ? Lines[1] : "", "Kim equipped Sqd. Ji-woo Park with a Medikit");
+	ExpectStr("the first soldier's line", Lines.Length > 0 ? Lines[0] : "", "Kim equipped Plated Armor on Rk. Anna Ilyushina");
+	ExpectStr("the second soldier's line", Lines.Length > 1 ? Lines[1] : "", "Kim equipped a Medikit on Sqd. Ji-woo Park");
 }

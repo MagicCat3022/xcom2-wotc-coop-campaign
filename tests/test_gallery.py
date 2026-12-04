@@ -67,7 +67,7 @@ for state in ("chat-input", "chat-input-typed", "chat-avenger", "armory-owner", 
 # the Armory and squad slice: the thin follow bar on the top edge and the squad view's framed list
 for state in ("follow-bar", "squad-view", "squad-select"):
     STRICT[state] = ALL
-for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
+for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "notice-texts", "cutscene-wait"):
     STRICT[state] = ALL
 # the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
 for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "shared-enemy", "drop-wait"):
@@ -115,7 +115,11 @@ STATES = [
     ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
     ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
     ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept control"]),
-    ("notice-long", "avenger", ["gallery: toast", r"shot: drawn EventNotice on UIEventNotices: .*differ"]),
+    ("notice-long", "avenger", ["gallery: toast", r"shot: drawn EventNotice on UIEventNotices: Join refused Cleo's co-op mod differs"]),
+    # the notices of the longest texts the mod posts: each shows whole, with no cut
+    ("notice-texts", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Out of sync Loading the host's campaign",
+                                 r"shot: drawn EventNotice on UIEventNotices: Bob Is away\. You play for them\.",
+                                 r"shot: drawn EventNotice on UIEventNotices: Host not back in 10:00 Join again when it returns"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: .*Watching a cutscene"]),
     ("chat-input", "chat", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
     ("chat-input-typed", "chat", ["gallery: chat text typed ok", CHAT_BACKING]),
@@ -320,6 +324,8 @@ def avenger(g: Gallery) -> Scenario:
     guest = ([name_step("B")] + JOIN + [f"{SOON}|@waitstrategy", f"{SOON}|@askbaton", f"{SOON}|@waittoast kept control",
              shot("B", "notice", SOON),
              f"{SOON}|@gallerytoast Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", shot("B", "notice-long", 1),
+             f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@gallerytoast Bob is away. You play for them.",
+             f"{SOON}|@gallerytoast Host not back in 10:00: join again when it returns", shot("B", "notice-texts", 2),
              f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1),
              # Ann's states first: her panel is the one that shows Bob in the movie
              GO, f"{SOON}|@gallerycutscene 15", f"{SOON}|@waitsignal 120"])

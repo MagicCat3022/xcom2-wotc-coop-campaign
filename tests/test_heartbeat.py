@@ -222,7 +222,7 @@ def test_heartbeat_reconnect_deadline(play):
     # (CoopLink.Tick): 25 s of silence, then 20 s, and the toast says that the host did not come back.
     result = play(Scenario({
         "A": HOST + ["1|@waitguests 1", "1|@netinfo", "1|@histinfo"],
-        "B": GUEST + ["1|@reconnectseconds 20", "1|@waitloading the host left", "1|@waittoast did not come back"],
+        "B": GUEST + ["1|@reconnectseconds 20", "1|@waitloading the host left", "1|@waittoast Host not back in"],
     }, freezes=[("A", "A", "net server=", 90)], apart=("B",), timeout=900))
     result.check({
         "B": ["guest: gave up reconnecting to"],

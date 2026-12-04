@@ -302,8 +302,8 @@ def test_guide_campaign(play):
                shot("A", "launch-wait", 11, shows=(
                    WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST)),
-               "1|@clickui CoopStartWithoutButton", "1|@waittoast until they are back",
-               shot("A", "launch-started", 0.5, shows=(TOAST + "You play Bob's soldiers until they are",),
+               "1|@clickui CoopStartWithoutButton", "1|@waittoast You play for them",
+               shot("A", "launch-started", 0.5, shows=(TOAST + r"Bob Is away\. You play for them\.",),
                     hides=(WAIT,)),
                "2|@endturn", "1|@waitmyturn", "2|@endturn",
                # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
@@ -316,8 +316,8 @@ def test_guide_campaign(play):
                shot("A", "watch", 3.5, shows=(COUNTER + r"BOB'S TURN / You watch / -",), hides=(BANNER,)),
                "1|@waitnotice Reload", shot("A", "watch-feed", 0.3, shows=(FEED + r"Reload Bob\W+\w+",)),
                "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
-               "2|@dismiss", "20|@syncfp", "3|GiveResource Supplies 10", "1|@waittoast the campaign again",
-               shot("A", "resync-host", 0.3, shows=(TOAST + r"Your game sends .+ the campaign again",),
+               "2|@dismiss", "20|@syncfp", "3|GiveResource Supplies 10", "1|@waittoast Resending the campaign",
+               shot("A", "resync-host", 0.3, shows=(TOAST + r"Resending the campaign to .+",),
                     hides=(drawn("AvengerCap", "UIAvengerHUD", ""),)),
                "1|@waitresync 1", "1|@sendfp", "1|@histinfo"])
     guest = ([NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's campaign",
@@ -358,8 +358,8 @@ def test_guide_campaign(play):
                shot("B", "return-loading", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",)),
                "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "5|@clickui CoopDebriefClose",
                "1|@waitlinegone reviewing the mission", "1|@waitsynced", "1|@breaksync",
-               "1|@waittoast Out of sync with the host",
-               shot("B", "resync-guest", 0.3, shows=(TOAST + r"Out of sync with the host: loading its(?: campaign|\.\.\.)",)),
+               "1|@waittoast Out of sync: loading",
+               shot("B", "resync-guest", 0.3, shows=(TOAST + r"Out of sync:? [Ll]oading the host's campaign",)),
                "1|@waitfp", "1|@histinfo"])
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": rejoin},
                            start_after={"B": ("A", "the host pressed Start without them after")},
@@ -393,8 +393,8 @@ def test_guide_drops(play):
             WAIT + r"Bob dropped, their soldiers are yours in \d+:\d\d\.", take_over), hides=(TOAST,)),
         "1|@waitline is loading,",
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.", take_over)),
-        "0.5|@clickui CoopTakeOverButton", "1|@waittoast until",
-        shot("A", "drop-takeover", 0.5, shows=(TOAST + "You play Bob's soldiers until they are",)),
+        "0.5|@clickui CoopTakeOverButton", "1|@waittoast You play for them",
+        shot("A", "drop-takeover", 0.5, shows=(TOAST + r"Bob Is away\. You play for them\.",)),
         "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "4.5|@conceal",
         shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]

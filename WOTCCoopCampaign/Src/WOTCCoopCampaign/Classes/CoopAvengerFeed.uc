@@ -1,7 +1,7 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopAvengerFeed.uc
 //  PURPOSE: The Avenger feed: what the player in control does, one line per action on the other machines
-//           ("Kim equipped Rk. Anna Ilyushina with a Magnetic Rifle"). Only the machine that holds control changes
+//           ("Kim equipped a Magnetic Rifle on Rk. Anna Ilyushina"). Only the machine that holds control changes
 //           the campaign. CoopSession.OnNewGameState gives it each frame that machine makes (never the merges it
 //           receives, nor the batch frame it submits for its own merge), and FrameMade sends a line for each action
 //           in it. The frame's change description (the base game's own, e.g. "Equip Item") and its objects against
@@ -129,10 +129,11 @@ static function string ListPhrase(array<string> Parts)
 	return Text;
 }
 
-// "Kim equipped Rk. Anna Ilyushina with Plated Armor and a Medikit"
+// "Kim equipped Plated Armor and a Medikit on Rk. Anna Ilyushina": the items come first, as the notice cuts the end
+// (a soldier's name is the part that may go)
 static function string EquipLine(string ActorName, string UnitText, array<string> Items)
 {
-	return ActorName $ " equipped " $ UnitText $ " with " $ ListPhrase(Items);
+	return ActorName $ " equipped " $ ListPhrase(Items) $ " on " $ UnitText;
 }
 
 // One loadout change: ItemID (ItemText) went on the soldier, in place of ReplacedID (0: none). A change within
@@ -262,8 +263,10 @@ static function string NoticesState()
 }
 
 // A feed line or a toast as the game's notice shows it, as the chat's notices do: the title is the player the line names
-// (or "XCOM", or "Join refused" for the host's refusal toast, else "Co-op"), the body is the rest with a capital, each cut
-// at a word boundary (CoopChat.CutText): "Ann" / "Sent the Avenger to Operation Blood Saga". The text is not escaped yet.
+// (or "XCOM", or "Join refused" for the host's refusal toast), else the words before the first ": " when they fit the
+// title ("Out of sync" / "Loading the host's campaign"), else "Co-op"; the body is the rest with a capital, each cut at a
+// word boundary (CoopChat.CutText): "Ann" / "Is flying to Operation Blood Saga". Every text the mod posts fits the body
+// but the parts a player or the game names (soldier, mission, project); those are cut. The text is not escaped yet.
 static function SplitLine(string Line, out string Title, out string Body)
 {
 	local string Name, Best;
@@ -289,8 +292,19 @@ static function SplitLine(string Line, out string Title, out string Body)
 	}
 	else if (At != INDEX_NONE)
 	{
+		// the build numbers stay in the log and the toast of the menus: "Cleo's mods differ" or "Cleo's co-op mod differs"
 		Title = "Join refused";
-		Body = Left(Line, At) $ Mid(Line, At + Len(REFUSED));
+		Body = Left(Line, At);
+		if (Mid(Line, At + Len(REFUSED)) != "")
+		{
+			Body = Repl(Body, "mods differ", "co-op mod differs");
+		}
+	}
+	else if (InStr(Line, ": ") > 0 && InStr(Line, ": ") <= NOTICE_TITLE_CHARS)
+	{
+		At = InStr(Line, ": ");
+		Title = Left(Line, At);
+		Body = Mid(Line, At + 2);
 	}
 	else
 	{
@@ -331,16 +345,16 @@ static function XComGameState_BaseObject Before(XComGameState Frame, int ObjectI
 	return `XCOMHISTORY.GetGameStateForObjectID(ObjectID, eReturnType_Reference, Frame.HistoryIndex - 1);
 }
 
-// "research on Alien Biotech", "the Proving Ground project Experimental Ammo"
+// "research on Alien Biotech", "Proving Ground: Experimental Ammo"
 static function string ProjectName(XComGameState_Tech Tech)
 {
 	if (Tech.GetMyTemplate().bProvingGround)
 	{
-		return "the Proving Ground project " $ Tech.GetDisplayName();
+		return "Proving Ground: " $ Tech.GetDisplayName();
 	}
 	if (Tech.GetMyTemplate().bShadowProject)
 	{
-		return "the Shadow Chamber project " $ Tech.GetDisplayName();
+		return "Shadow Chamber: " $ Tech.GetDisplayName();
 	}
 	return "research on " $ Tech.GetDisplayName();
 }
@@ -454,7 +468,7 @@ static function HeadquartersLines(XComGameState Frame, string Change)
 	if (Change == "Set Pending Point Of Travel" && HQ.SelectedDestination.ObjectID != 0 && HQ.SelectedDestination.ObjectID != HQ.ObjectID
 		&& PlaceName(HQ.SelectedDestination.ObjectID) != "")
 	{
-		Emit(Actor() @ "sent the Avenger to" @ PlaceName(HQ.SelectedDestination.ObjectID));
+		Emit(Actor() @ "is flying to" @ PlaceName(HQ.SelectedDestination.ObjectID));
 	}
 }
 
@@ -646,7 +660,7 @@ static function UpgradeLines(XComGameState Frame)
 			if (Old.Upgrades.Find('ObjectID', Ref.ObjectID) == INDEX_NONE)
 			{
 				Upgrade = XComGameState_FacilityUpgrade(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID));
-				Emit(Actor() @ "upgraded the" @ Facility.GetMyTemplate().DisplayName @ "with" @ Upgrade.GetMyTemplate().DisplayName);
+				Emit(Actor() @ "upgraded" @ Facility.GetMyTemplate().DisplayName @ "with" @ Upgrade.GetMyTemplate().DisplayName);
 			}
 		}
 	}
@@ -661,7 +675,7 @@ static function CovertActionLines(XComGameState Frame)
 		Old = XComGameState_CovertAction(Before(Frame, Action.ObjectID));
 		if (Action.bStarted && (Old == none || !Old.bStarted))
 		{
-			Emit(Actor() @ "started the covert action" @ Action.GetDisplayName());
+			Emit(Actor() @ "started covert action" @ Action.GetDisplayName());
 		}
 	}
 }
@@ -684,7 +698,7 @@ static function RegionLines(XComGameState Frame, string Change)
 		}
 		else if (Change == "Initiate Making Contact" && Region.bCanScanForContact && !Old.bCanScanForContact)
 		{
-			Emit(Actor() @ "started making contact with" @ Region.GetDisplayName());
+			Emit(Actor() @ "started contact with" @ Region.GetDisplayName());
 		}
 	}
 }
@@ -727,15 +741,15 @@ static function CardLines(array<StateObjectReference> Slots, array<StateObjectRe
 		}
 		if (OldCard == 0)
 		{
-			Emit(Actor() @ "put" @ CardName(Card) @ "in the Resistance orders");
+			Emit(Actor() @ "put" @ CardName(Card) @ "in the orders");
 		}
 		else if (Card == 0)
 		{
-			Emit(Actor() @ "took" @ CardName(OldCard) @ "out of the Resistance orders");
+			Emit(Actor() @ "took" @ CardName(OldCard) @ "out of the orders");
 		}
 		else
 		{
-			Emit(Actor() @ "replaced" @ CardName(OldCard) @ "with" @ CardName(Card) @ "in the Resistance orders");
+			Emit(Actor() @ "swapped" @ CardName(OldCard) @ "for" @ CardName(Card));
 		}
 	}
 }

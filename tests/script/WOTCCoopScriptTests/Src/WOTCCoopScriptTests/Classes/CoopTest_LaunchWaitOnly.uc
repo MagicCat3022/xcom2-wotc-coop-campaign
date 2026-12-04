@@ -25,5 +25,5 @@ function Run()
 	class'CoopDropWait'.static.Tick();
 	Expect(!class'CoopDropWait'.static.IsAwaited(1), "the wait goes on past the launch wait's time limit");
 	ExpectInt("who gives orders to the guest's soldiers", class'CoopRole'.static.ControllerOf(1), 0);
-	ExpectText("toasts", Toasts(), "Player 2 did not load the mission in time");
+	ExpectText("toasts", Toasts(), "Player 2 did not load. You play for them.");
 }

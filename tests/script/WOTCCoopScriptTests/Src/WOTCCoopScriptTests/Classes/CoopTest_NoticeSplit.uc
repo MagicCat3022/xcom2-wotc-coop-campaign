@@ -1,5 +1,5 @@
 // A line of the Avenger feed or a toast shows as a notice with a short title and a body, as the chat's notices do: the
-// player the line names is the title, the rest is the body with a capital, cut at a word boundary. A text cuts at the last
+// player the line names is the title (or the words before a ": " that fit it), the rest is the body with a capital, cut at a word boundary. A text cuts at the last
 // space before the limit, not inside a word. The co-op panel shows nothing at the right of a player who looks around the
 // Avenger, and the state or the activity of any other.
 // Break: CoopAvengerFeed.SplitLine cuts the title or the body inside a word, names the wrong player for "Ann Lee", or
@@ -21,11 +21,15 @@ function Run()
 	class'CoopRoster'.default.PlayerNames.AddItem("Ann");
 	class'CoopRoster'.default.PlayerNames.AddItem("Bob");
 	class'CoopRoster'.default.PlayerNames.AddItem("Ann Lee");
-	ExpectSplit("a short line", "Ann sent the Avenger to Operation Blood Saga", "Ann", "Sent the Avenger to Operation Blood Saga");
+	ExpectSplit("a short line", "Ann is flying to Operation Blood Saga", "Ann", "Is flying to Operation Blood Saga");
 	ExpectSplit("the longer name", "Ann Lee joined as P3", "Ann Lee", "Joined as P3");
-	ExpectSplit("a long line", "Bob equipped Rk. Anna Ilyushina with a Magnetic Rifle", "Bob", "Equipped Rk. Anna Ilyushina with a...");
+	ExpectSplit("a long line", "Bob equipped Plated Armor and a Medikit on Rk. Anna Ilyushina", "Bob", "Equipped Plated Armor and a Medikit on...");
 	ExpectSplit("the game's own line", "XCOM finished research", "XCOM", "Finished research");
-	ExpectSplit("a refusal", "Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", "Join refused", "Cleo's mods differ (co-op mod version...");
+	ExpectSplit("a refusal", "Cleo's mods differ: join refused", "Join refused", "Cleo's mods differ");
+	ExpectSplit("a refusal for another build", "Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", "Join refused", "Cleo's co-op mod differs");
+	ExpectSplit("a toast with its title", "Out of sync: loading the host's campaign", "Out of sync", "Loading the host's campaign");
+	ExpectSplit("a scan toast", "Cleo's scan stopped: you took control for Kim's loadout", "Cleo's scan stopped", "You took control for Kim's loadout");
+	ExpectSplit("a colon too far in for a title", "The host did not come back for a long while: x", "Co-op", "The host did not come back for a long...");
 	ExpectSplit("a line of nobody", "You have control", "Co-op", "You have control");
 
 	ExpectStr("a cut at the last space", class'CoopChat'.static.CutText("I will finish the research first, then the rest", 30), "I will finish the research...");

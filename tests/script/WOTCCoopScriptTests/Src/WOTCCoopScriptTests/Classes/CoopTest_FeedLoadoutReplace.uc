@@ -11,5 +11,5 @@ function Run()
 	class'CoopAvengerFeed'.static.NoteEquip(7, "Rk. Anna Ilyushina", 102, "a Medikit", 91, 0.0);
 	class'CoopAvengerFeed'.static.NoteEquip(7, "Rk. Anna Ilyushina", 103, "a Nanoscale Vest", 102, 1.0);
 	Lines = class'CoopAvengerFeed'.static.TakeDue(3.0);
-	ExpectStr("the line", Lines.Length == 1 ? Lines[0] : "", "Kim equipped Rk. Anna Ilyushina with a Nanoscale Vest");
+	ExpectStr("the line", Lines.Length == 1 ? Lines[0] : "", "Kim equipped a Nanoscale Vest on Rk. Anna Ilyushina");
 }

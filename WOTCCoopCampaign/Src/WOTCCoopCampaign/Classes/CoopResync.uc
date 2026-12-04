@@ -270,7 +270,7 @@ static function Start()
 		}
 		Names $= class'CoopRoster'.static.DisplayName(default.ReadySlots[i]);
 	}
-	class'CoopRoster'.static.Toast("Your game sends" @ Names @ "the campaign again");
+	class'CoopRoster'.static.Toast("Resending the campaign to" @ Names);
 }
 
 // CoopLink.Tick, host: the campaign goes out from here, not from inside the network callback of the last answer (a
@@ -408,8 +408,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		if (class'CoopRole'.static.IsGuest() && !class'CoopSession'.static.InTactical())
 		{
-			class'CoopRoster'.static.Toast(default.bAsked ? "Out of sync with the host: loading its campaign"
-				: "Resyncing with the host: loading its campaign");
+			class'CoopRoster'.static.Toast(default.bAsked ? "Out of sync: loading the host's campaign"
+				: "Resyncing: loading the host's campaign");
 			Release();
 		}
 	}
