@@ -1,9 +1,11 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopLoadingScreen.uc
 //  PURPOSE: The guest's "the host is launching a mission" screen (CoopMissionLoading has the state): the whole
-//           screen dimmed, a framed panel (CoopPanelStyle) with its title in a panel header, the mission's name, the
-//           three steps in shaded rows with the current one marked, a bar for the campaign that arrives (CoopStatusLine.
-//           Fraction), and the time waited.
+//           screen dimmed black, so that the menu under it does not show, a framed panel (CoopPanelStyle) with its title
+//           in a panel header, the mission's name, the three steps as the rows of a list (the game's row, with a tick
+//           that is set once the step is done; the current step in cyan), a progress bar that always shows ((the step
+//           - 1 + the share of the host's campaign that has arrived (CoopStatusLine.Fraction)) / 3), and the time
+//           waited.
 //           The way back from a mission names the result (CoopMissionReport).
 //           The same screen says that the host left, and how long the guest keeps reconnecting, and shows a guest
 //           that joins from the main menu its connection attempt and how much of the campaign has arrived. A join
@@ -18,20 +20,23 @@
 class CoopLoadingScreen extends UIScreen;
 
 const BOX_X = 420;
-const BOX_Y = 300;
+const BOX_Y = 315;
 const BOX_W = 1080;
-const BOX_H = 500;
-const STOP_W = 220;
-const STEPS_Y = 160;        // the first step row's top, in the box
-const STEP_ROW_H = 44;
-const BAR_W = 700;
+const BOX_H = 450;
+const PAD = 40;             // the box's inset to the header, the list and the bar
+const STOP_W = 180;
+const STEPS_Y = 140;        // the step list's top, in the box
+const TEXT_X = 240;         // the lines under the bar are 600 wide and centred, clear of the Stop button at the right
+const TEXT_W = 600;
 
 var UIPanel Fill;
 var UIBGBox BG;
 var UIX2PanelHeader Title;
 var UIText Mission, Waited, NoAnswer, Hint;
-var array<UIText> StepRows;
-var UIProgressBar Progress;   // how much of the campaign has arrived, while the host's campaign comes in
+var UIList Steps;
+var array<CoopListRow> StepRows;
+var array<string> StepShown;  // what each step row shows now: a row is set again only when it changes
+var UIProgressBar Progress;   // how far the join has come: the step, and while the host's campaign arrives, its share
 var UIButton StopButton;
 var int Tick;
 var int ShotStep;   // the step of the last test screenshot (bLoadingTestShots)
@@ -51,34 +56,31 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Fill.SetPosition(0, 0);
 	Fill.SetSize(class'UIMovie'.default.UI_RES_X, class'UIMovie'.default.UI_RES_Y);
 	Fill.SetColor("000000");
-	Fill.SetAlpha(88);
+	Fill.SetAlpha(100);
 	Fill.ProcessMouseEvents(OnFillMouse);    // takes the clicks (the menu under it is not for now); does not hide
 
 	BG = class'CoopPanelStyle'.static.Frame(self, 'CoopLoadingBox', BOX_X, BOX_Y, BOX_W, BOX_H);
-	Title = class'CoopPanelStyle'.static.Header(self, 'CoopLoadingTitle', class'CoopMissionLoading'.static.Title(), "", BOX_X + 40, BOX_Y + 20, BOX_W - 80);
-	Mission = AddText('CoopLoadingMission', 100);
+	Title = class'CoopPanelStyle'.static.Header(self, 'CoopLoadingTitle', class'CoopMissionLoading'.static.Title(), "", BOX_X + PAD, BOX_Y + 20, BOX_W - 2 * PAD);
+	Mission = AddText('CoopLoadingMission', 88, BOX_X + PAD, BOX_W - 2 * PAD);
+	Steps = class'CoopPanelStyle'.static.NewList(self, 'CoopLoadingSteps', BOX_X + PAD, BOX_Y + STEPS_Y, BOX_W - 2 * PAD, 3);
 	for (i = 0; i < 3; i++)
 	{
-		if (i % 2 == 0)
-		{
-			class'CoopPanelStyle'.static.ShadeRow(self, name("CoopLoadingShade" $ i), BOX_X + 40, BOX_Y + STEPS_Y + i * STEP_ROW_H, BOX_W - 80, STEP_ROW_H);
-		}
-		StepRows.AddItem(AddText(name("CoopLoadingStep" $ (i + 1)), STEPS_Y + i * STEP_ROW_H + 7));
+		StepRows.AddItem(class'CoopPanelStyle'.static.NewRow(Steps, name("CoopLoadingStep" $ (i + 1))));
+		StepShown.AddItem("");
 	}
 	Progress = Spawn(class'UIProgressBar', self);
 	Progress.bAnimateOnInit = false;
-	Progress.InitProgressBar('CoopLoadingProgress', BOX_X + (BOX_W - BAR_W) / 2, BOX_Y + 304, BAR_W, 12);
-	Progress.Hide();
-	Waited = AddText('CoopLoadingWaited', 326);
-	NoAnswer = AddText('CoopLoadingNoAnswer', 360);
-	Hint = AddText('CoopLoadingHint', 402);
+	Progress.InitProgressBar('CoopLoadingProgress', BOX_X + PAD, BOX_Y + STEPS_Y + 3 * class'CoopPanelStyle'.const.LIST_ROW_H + 20, BOX_W - 2 * PAD, 12);
+	Waited = AddText('CoopLoadingWaited', 304, BOX_X + TEXT_X, TEXT_W);
+	NoAnswer = AddText('CoopLoadingNoAnswer', 334, BOX_X + TEXT_X, TEXT_W);
+	Hint = AddText('CoopLoadingHint', 398, BOX_X + TEXT_X, TEXT_W);
 
 	StopButton = Spawn(class'UIButton', self);
 	StopButton.bAnimateOnInit = false;
 	StopButton.SetResizeToText(false);
 	StopButton.InitButton('CoopLoadingStop', "", OnStopClicked);
 	StopButton.SetWidth(STOP_W);
-	StopButton.SetPosition(BOX_X + BOX_W - STOP_W - 30, BOX_Y + BOX_H - 60);
+	StopButton.SetPosition(BOX_X + BOX_W - STOP_W - PAD, BOX_Y + 330);
 	StopButton.Hide();
 
 	Refresh();
@@ -88,15 +90,15 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 		@ class'CoopMissionLoading'.static.Hint(),, 'CoopLoading');
 }
 
-simulated function UIText AddText(name TextName, float Y)
+simulated function UIText AddText(name TextName, float Y, float X, float W)
 {
 	local UIText T;
 
 	T = Spawn(class'UIText', self);
 	T.bAnimateOnInit = false;
 	T.InitText(TextName, "");
-	T.SetPosition(BOX_X, BOX_Y + Y);
-	T.SetWidth(BOX_W);
+	T.SetPosition(X, BOX_Y + Y);
+	T.SetWidth(W);
 	return T;
 }
 
@@ -108,9 +110,10 @@ static function string Centered(string Text, int Size, string HexColor, optional
 
 simulated function Refresh()
 {
-	local string Line, Hex, P;
+	local string Line, Hex, P, Shown, Key;
 	local float Fraction;
 	local int i, Step, Seconds;
+	local bool bDone;
 
 	if (bReplaced)
 	{
@@ -155,10 +158,10 @@ simulated function Refresh()
 	for (i = 1; i <= 3; i++)
 	{
 		Line = class'CoopMissionLoading'.static.StepText(i);
+		bDone = i < Step;
 		Hex = "828282";
-		if (i < Step)
+		if (bDone)
 		{
-			Line = "DONE  " $ Line;
 			Hex = "53B45E";
 		}
 		else if (i == Step)
@@ -177,21 +180,20 @@ simulated function Refresh()
 				}
 			}
 			// "..." always: dots that count up each second read as a period in a still image ("Loading the Avenger.")
-			Line = "&gt;  " $ Line $ "...";
+			Line $= "...";
 			Hex = "9ACBCB";
 		}
-		StepRows[i - 1].SetHTMLText(Centered(Line, 22, Hex, i == Step));
+		Shown = class'CoopPanelStyle'.static.Styled(Line, 20, Hex);
+		Key = Shown $ (bDone ? "1" : "0");
+		if (StepShown[i - 1] != Key)
+		{
+			StepShown[i - 1] = Key;
+			StepRows[i - 1].ShowTick(Shown, bDone);
+		}
 	}
 	Fraction = class'CoopStatusLine'.static.Fraction();
-	if (Fraction < 0)
-	{
-		Progress.Hide();
-	}
-	else
-	{
-		Progress.SetPercent(Fraction);
-		Progress.Show();
-	}
+	Progress.Percent = FClamp((float(Step - 1) + FMax(Fraction, 0.0)) / 3.0, 0.0, 1.0);
+	Progress.SetPercent(Progress.Percent);
 	if (Step != LastStep)
 	{
 		LastStep = Step;
