@@ -380,7 +380,7 @@ def armory(g: Gallery) -> Scenario:
              shot("B", "squad-view", 1), f"{SOON}|@clickrow CoopSquadList button", f"{SOON}|@waitscreen CoopGuestSquadSelect 60",
              f"{SOON}|@waitlineup 120", shot("B", "guest-squadselect", SOON),
              f"{SOON}|@gsweapon {','.join(CHOSEN_WEAPONS)}", f"{SOON}|@waitscreen UIArmory_Loadout 30", shot("B", "guest-loadout", SOON),
-             SIGNAL, GO, f"{SOON}|@fequip", shot("B", "guest-pending-loadout", 2), f"{SOON}|@closescreen UIArmory_Loadout", shot("B", "guest-pending", SOON),
+             SIGNAL, GO, f"{SOON}|@fequip", shot("B", "guest-pending-loadout", 2), f"{SOON}|@closescreen UIArmory_Loadout", shot("B", "guest-pending", 2),
              f"{SOON}|@waitsquadedit 90", SIGNAL])
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
 

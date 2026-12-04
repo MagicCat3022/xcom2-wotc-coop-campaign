@@ -5,9 +5,10 @@
 //           Promote of every soldier, and the weapon and utility buttons of every soldier that is not the guest's own,
 //           which read in the disabled colour. A click on one plays the game's refusal sound. The Promote button is
 //           missing: the game draws it for a soldier that can promote and takes no notice of the disabled flags.
-//           The guest's soldier whose loadout change waits for the host (CoopSquadEdit) shows "CHANGE PENDING" in the
-//           card's status line, where the game shows a tired or shaken soldier's state, until the host's batch with the
-//           change arrives. An empty slot reads "Select unit" in the disabled colour: only the host picks the squad.
+//           The guest's soldier whose loadout change waits for the host (CoopSquadEdit) shows "CHANGE PENDING" in warning
+//           yellow in the line under the primary weapon's name, in place of "PRIMARY WEAPON", until the host's batch with
+//           the change arrives. The card's status line is left to the soldier's own state: it sits over the Edit and
+//           Remove bars. An empty slot reads "Select unit" in the disabled colour: only the host picks the squad.
 //---------------------------------------------------------------------------------------
 class CoopGuestSlotItem extends UISquadSelect_ListItem;
 
@@ -29,13 +30,17 @@ simulated function UpdateData(optional int Index = -1, optional bool bDisableEdi
 	super.UpdateData(Index, true, true, bDisableLoadout || !bOwn, CannotEditSlotsList);
 }
 
-// The card without a Promote label: the game's button is missing then
+// The card without a Promote label: the game's button is missing then; with the pending mark in the weapon's line
 simulated function AS_SetFilled(string firstName, string lastName, string nickName,
 								string classIcon, string rankIcon, string editLabel, string dismissLabel,
 								string primaryWeaponLabel, string primaryWeaponDescription,
 								string heavyWeaponLabel, string heavyWeaponDescription,
 								string promoteLabel, bool isPsiPromote, string className)
 {
+	if (bPending)
+	{
+		primaryWeaponDescription = class'UIUtilities_Text'.static.GetColoredText(PENDING_LABEL, eUIState_Warning);
+	}
 	super.AS_SetFilled(firstName, lastName, nickName, classIcon, rankIcon, editLabel, dismissLabel, primaryWeaponLabel,
 		primaryWeaponDescription, heavyWeaponLabel, heavyWeaponDescription, "", isPsiPromote, className);
 }
@@ -43,17 +48,6 @@ simulated function AS_SetFilled(string firstName, string lastName, string nickNa
 simulated function AS_SetEmpty(string label)
 {
 	super.AS_SetEmpty(class'UIUtilities_Text'.static.GetColoredText(label, eUIState_Disabled));
-}
-
-// The card's status line: the pending change over the soldier's own state
-simulated function AS_SetUnitStatus(string strStatusLabel, string strColor)
-{
-	if (bPending)
-	{
-		strStatusLabel = PENDING_LABEL;
-		strColor = class'UIUtilities_Colors'.const.WARNING_HTML_COLOR;
-	}
-	super.AS_SetUnitStatus(strStatusLabel, strColor);
 }
 
 simulated function OnClickedPromote()
