@@ -4,7 +4,8 @@
 //           test_geolaunch): a mission in a neighbouring region (@spawnfar), the mission's map item clicked on the
 //           Geoscape (@openmission), the mission screen's Launch button (@missionlaunch), Squad Select's Launch
 //           button (@squadlaunch) once the squad has lined up (@waitlineup), a click on the arrow of a slot's owner in
-//           Squad Select (@squadowner), and a wait for a screen (@waitscreen).
+//           Squad Select (@squadowner), and waits for a screen (@waitscreen: on the stack; @waitdrawn, @waitundrawn:
+//           drawn or not).
 //           The waits hold the harness's step list (CoopHarness.WaitKind, as CoopSoakSteps does), click Geoscape
 //           alerts away as @geotime does, and log the Geoscape clock and the flights of the Avenger and the
 //           Skyranger each time they change. Result lines use the 'CoopLaunch' tag.
@@ -14,7 +15,7 @@ class CoopLaunchSteps extends Actor;
 const DEFAULT_WAIT_SECONDS = 240;
 
 var CoopHarness Harness;
-var name Mode;  // the wait under way: 'Screen' or 'Lineup'
+var name Mode;  // the wait under way: 'Screen', 'Lineup', 'Drawn' or 'Undrawn'
 var array<name> WaitClasses;
 var float WaitLeft;
 var string LastState;
@@ -72,6 +73,24 @@ static function bool Run(string Cmd)
 	{
 		// "@waitscreen CLASS[,CLASS] [SECONDS]": a screen of one of the classes is on the stack
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Mid(Cmd, 11), 'Screen');
+	}
+	else if (Left(Cmd, 8) ~= "waittop ")
+	{
+		// "@waittop CLASS[,CLASS] [SECONDS]": a screen of one of the classes is the top screen once the alerts over it
+		// are clicked away (the Geoscape for @openmission, a mission screen for @missionlaunch)
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Mid(Cmd, 8), 'Top');
+	}
+	else if (Left(Cmd, 10) ~= "waitdrawn ")
+	{
+		// "@waitdrawn CLASS[,CLASS] [SECONDS]": a screen of one of the classes is drawn (visible, in a shown movie), as
+		// a shot's "shot: drawn ... on CLASS" lines need it; waits for a screen that opens with an animation
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Mid(Cmd, 10), 'Drawn');
+	}
+	else if (Left(Cmd, 12) ~= "waitundrawn ")
+	{
+		// "@waitundrawn CLASS[,CLASS] [SECONDS]": no screen of the classes is drawn any more (a comm link's voice line
+		// has ended)
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Mid(Cmd, 12), 'Undrawn');
 	}
 	else
 	{
@@ -292,6 +311,18 @@ function PollWait()
 		ClearTop();
 		bMet = Found != none && Found == `SCREENSTACK.GetCurrentScreen() && UISquadSelect(Found).bReceivedWalkupEvent;
 	}
+	else if (Mode == 'Top')
+	{
+		ClearTop();
+		bMet = Found != none && Found == `SCREENSTACK.GetCurrentScreen();
+	}
+	else if (Mode == 'Drawn' || Mode == 'Undrawn')
+	{
+		// a red screen or an alert over the screen hides it (the movie loses its focus), as it does in the shot
+		ClearTop();
+		Found = DrawnScreen();
+		bMet = (Mode == 'Drawn') == (Found != none);
+	}
 	else
 	{
 		bMet = Found != none;
@@ -304,7 +335,7 @@ function PollWait()
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
-		if (bMet)
+		if (bMet && Found != none)
 		{
 			`log("wait" $ Locs(Mode) @ "found=" $ Found.Class.Name,, 'CoopLaunch');
 		}
@@ -313,6 +344,40 @@ function PollWait()
 		Harness.WaitKind = '';
 		Harness.ScheduleNext();
 	}
+}
+
+// The first screen of one of the wait's classes that a movie draws (CoopContentTests.Drawn: what a shot of it shows).
+function UIScreen DrawnScreen()
+{
+	local XComPresentationLayerBase Pres;
+	local UIScreen Screen;
+	local name ClassName;
+
+	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
+	foreach Pres.Get2DMovie().Screens(Screen)
+	{
+		foreach WaitClasses(ClassName)
+		{
+			if (Screen.IsA(ClassName) && class'CoopContentTests'.static.Drawn(Screen))
+			{
+				return Screen;
+			}
+		}
+	}
+	if (Pres.GetModalMovie() != none)
+	{
+		foreach Pres.GetModalMovie().Screens(Screen)
+		{
+			foreach WaitClasses(ClassName)
+			{
+				if (Screen.IsA(ClassName) && class'CoopContentTests'.static.Drawn(Screen))
+				{
+					return Screen;
+				}
+			}
+		}
+	}
+	return none;
 }
 
 // Who runs the clock and what flies: the baton, the Geoscape's time scale (0: paused, a watcher's clock), the

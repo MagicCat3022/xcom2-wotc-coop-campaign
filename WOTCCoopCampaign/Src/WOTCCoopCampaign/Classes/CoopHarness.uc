@@ -444,6 +444,14 @@ function PollWait()
 	{
 		bMet = InStr(Locs(class'CoopTurnBannerPanel'.static.Shown(self)), Locs(WaitText)) != INDEX_NONE;
 	}
+	else if (WaitKind == 'AskBaton')
+	{
+		bMet = class'CoopPlayersPanel'.static.Click(self, 'ask');
+	}
+	else if (WaitKind == 'BannerGone')
+	{
+		bMet = class'CoopTurnBannerPanel'.static.Shown(self) == "";
+	}
 	else if (WaitKind == 'ChatSend')
 	{
 		bMet = class'CoopChat'.static.HarnessSend(WaitText);
@@ -1238,6 +1246,18 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "ask")
 	{
 		class'CoopPlayersPanel'.static.Click(self, 'ask');
+	}
+	else if (Cmd ~= "askbaton")
+	{
+		// "@askbaton": the ask row's click, once the row exists (@ask clicks once and ends when it is not there yet)
+		StartWait('AskBaton', 0);
+		WaitLeft = float(SHORT_WAIT_SECONDS);
+	}
+	else if (Cmd ~= "waitbannergone")
+	{
+		// the turn banner of this copy's own turn is gone (CoopTurnBannerPanel.BANNER_SECONDS after it came)
+		StartWait('BannerGone', 0);
+		WaitLeft = float(SHORT_WAIT_SECONDS);
 	}
 	else if (Left(Cmd, 9) ~= "lookroom ")
 	{

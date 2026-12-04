@@ -646,8 +646,8 @@ uv run pytest -m long               # the long runs, an hour or more each
 uv run pytest -m reference          # the single-player runs that co-op tests compare against
 uv run pytest -m guide -n 0 tests/test_guide.py  # the screenshots of the player's guide (docs/guide), two copies on normal graphics
 uv run pytest -m guide -n 0 tests/test_clips.py  # the README's GIFs (docs/media/*.gif); needs ffmpeg on PATH
-uv run pytest -m gallery -n 0 "tests/test_gallery.py::test_gallery[avenger]"  # the UI gallery: one image per state of the co-op screens (also turns, shared)
-uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the contact sheet (--before <folder>, --boxes)
+uv run pytest -m gallery -n 2 tests/test_gallery.py::test_gallery  # the UI gallery: one image per state of the co-op screens, every group on both lab pairs (under 5 min); one group: "...::test_gallery[armory]" (modals, avenger, chat, armory, presence, debrief, shared)
+uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the contact sheet (--before <folder>, --boxes, --group <group>, --state <state>)
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
@@ -660,8 +660,12 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   scenarios; a worker with no tests left takes the waiting tests of a busy one (`--dist worksteal`), so a long run
   holds up no queue of short ones.
 - `gallery` (`tests/test_gallery.py`) is a fourth left-out mark: the UI gallery walks two copies through the co-op
-  screens' states and writes one image and the boxes of its controls per state to `<workspace>\gallery\<branch>-<sha>`;
-  `test_gallery_fixtures` plays the two mission saves its mission runs start from. `tests/ui_layout.py` checks the
+  screens' states and writes one image and the boxes of its controls per state to `<workspace>\gallery\<branch>-<sha>`.
+  The states are split into seven groups (`modals`, `avenger`, `chat`, `armory`, `presence`, `debrief`, `shared`), each a
+  run of its own from the fastest fixture that reaches its screens, so a slice runs only the groups holding its states and
+  the groups of one sha merge into one folder. A group waits for the event it needs (`@waitscreen`, `@waitdrawn`,
+  `@waitline`, `@waitsignal` between the copies) and not for a time; a fixed delay in it carries a comment saying why.
+  `test_gallery_fixtures` plays the two mission saves its mission groups start from. `tests/ui_layout.py` checks the
   boxes (overlap, text in its box, contrast); `tools/gallery_sheet.py` draws the contact sheet.
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
   the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
