@@ -44,7 +44,7 @@ from coopkit.lab import lock, workspace
 from coopkit.runner import RunResult, Scenario
 from tests import ui_layout
 from tests.test_debrief import AFTER_ACTION_STOP
-from tests.test_guide import PLAYER_VIEW, png
+from tests.test_guide import HISTORY_KB, PLAYER_VIEW, png
 from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, NAMES
 from tests.test_strategy import GUEST, HOST
 from tests.test_tactical import SQUAD6
@@ -84,9 +84,6 @@ for state in ("debrief", "host-wait"):
 TURNS = "gallery-turns"
 SHARED_FIXTURE = "gallery-shared"
 SOAK = "soak4"
-# the history of the modals group's host: big enough that Bob's join shows "Receiving the host's campaign" for several polls
-# of @waitline (a second each), small enough that it grows in about 15 s (the game logs a warning per frame)
-HISTORY_KB = 2000
 
 
 def screen(name: str) -> str:
@@ -280,23 +277,27 @@ def modals(g: Gallery) -> Scenario:
     his join: the loading screen while the campaign arrives. Ann's host dialog stands before he connects. Once he is on
     the Avenger Ann launches a mission: Bob's loading screen while the host builds it."""
     shot = g.shot
-    host = (load_fixture(f"{SOON}|@waitstrategy", f"{SOON}|@waitdrawn CoopHUDScreen 60",
-                         f"{SOON}|@hud", f"{SOON}|@galleryaddresses",
+    host = (load_fixture(f"{SOON}|@waitstrategy",
+                         # a second after the map is up (earlier the game is still resuming and loses the new frames) and
+                         # before the campaign hosts again, which opens a connection
+                         f"1|@growhistory {HISTORY_KB}", f"{SOON}|@waitdrawn CoopHUDScreen 60", f"{SOON}|@hud", f"{SOON}|@galleryaddresses",
                          # the panel slides open and fills its list before a row takes a click
                          f"{SOON}|@coopbar open", "1.5|@clickrow CoopPlayersList 1", f"{SOON}|@waitdrawn CoopHostScreen 30",
                          shot("A", "host-dialog", 0.5), f"{SOON}|@closescreen CoopHostScreen",
-                         # the dialog lists no guest yet, and the history grows (no connection may be open) before Bob joins
-                         f"{SOON}|@growhistory {HISTORY_KB}", SIGNAL, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1")
+                         f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1")
             + SQUAD + [f"{SOON}|@launch MissionSource_GuerillaOp", f"{SOON}|@waittactical", f"{SOON}|@missionstart", f"{SOON}|@histinfo"])
     guest = [name_step("B"), "0.1|@remember 127.0.0.1 {port} 1 Ann", "0.1|@remember 192.168.1.20 7778 1 Dan",
              "0.1|@waitscreen UIFinalShell 60", f"{SOON}|@menurebuild", f"{SOON}|@gallerymods",
              f"{SOON}|@waitdrawn CoopModsScreen 30", shot("B", "mods-differ", SOON), f"{SOON}|@closescreen CoopModsScreen",
              f"{SOON}|@clickui CoopJoinButton", f"{SOON}|@waitdrawn CoopJoinScreen 30", shot("B", "join-recent", SOON),
-             f"{SOON}|@closescreen CoopJoinScreen", GO, f"{SOON}|@connect 127.0.0.1 {{port}}",
+             f"{SOON}|@closescreen CoopJoinScreen", f"{SOON}|@connect 127.0.0.1 {{port}}",
              f"{SOON}|@waitline Receiving the host's campaign", shot("B", "loading-join", SOON),
              f"{SOON}|@waitstrategy", f"{SOON}|@waitmapchange", f"{SOON}|@waitdrawn CoopLoadingScreen 120",
              shot("B", "loading-launch", SOON)]
-    return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
+    # Bob's copy starts once the history is grown: Ann's host dialog (which lists no guest yet) is shot while it boots, and
+    # no connection may be open while the history grows. Signals pass over a connection, so Bob cannot wait for one.
+    return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, start_after={"B": ("A", "growhistory: history")},
+                    apart=("B",), timeout=900, **PLAYER_VIEW)
 
 
 def avenger(g: Gallery) -> Scenario:
@@ -362,13 +363,17 @@ def presence(g: Gallery) -> Scenario:
     host = (load_fixture(*MISSION_UP, f"{SOON}|@waitconn",
                          # Bob is still loading the map
                          shot("A", "wait-load", 1.5), f"{SOON}|@waitloaded 1", f"{SOON}|@waitcounter watches", shot("A", "turn-yours", 1),
-                         f"{SOON}|@dropunit AdvTrooperM1 alien 6 seen", f"{SOON}|@hoverunit owner:0 newest:AdvTrooperM1 60",
-                         GO, f"{SOON}|@hovermove owner:0 6 60",
-                         GO, f"{SOON}|@hoverstop", f"{SOON}|@lookshot shooter:owner:0",
-                         GO, f"{SOON}|@cancelaim", f"{SOON}|@useability shooter:owner:0 Reload shooter:owner:0",
+                         # Ann's turn as Bob sees it: the cursor on the ADVENT trooper she looks at (no path shows over it:
+                         # look), on a tile she can walk to (move), the trooper in the shot HUD (aim), two abilities
+                         # (notices). Each ends with Bob's shot. Bob's first shot is of her turn before her presence
+                         # shows on his screen (the ring takes his camera about 3 s to reach): it has no name over it.
+                         GO, f"{SOON}|@dropunit AdvTrooperM1 alien 6 seen", f"{SOON}|@hoverunit owner:0 newest:AdvTrooperM1 60", GO,
+                         f"{SOON}|@hovermove owner:0 6 60", GO,
+                         f"{SOON}|@hoverstop", f"{SOON}|@lookshot shooter:owner:0", GO,
+                         f"{SOON}|@cancelaim", f"{SOON}|@useability shooter:owner:0 Reload shooter:owner:0",
                          f"{SOON}|@useability newest:owner:0 Overwatch newest:owner:0",
                          GO, GO, f"{SOON}|@histinfo"))
-    guest = WATCH + [shot("B", "turn-other", 1),
+    guest = WATCH + [shot("B", "turn-other", SOON), SIGNAL,
              f"{SOON}|@waitpresence look", f"{SOON}|@lookmarks", shot("B", "presence-look", 1), SIGNAL,
              f"{SOON}|@waitpresence move", f"{SOON}|@lookmarks", shot("B", "presence-move", 1), SIGNAL,
              f"{SOON}|@waitpresence aim", f"{SOON}|@lookmarks", shot("B", "presence-aim", 1), SIGNAL,
