@@ -54,7 +54,7 @@ for state in ("chat-input", "chat-input-typed", "chat-avenger", "armory-owner", 
 # the Armory and squad slice: the thin follow bar on the top edge and the squad view's framed list
 for state in ("follow-bar", "squad-view"):
     STRICT[state] = ALL
-for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
+for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
     STRICT[state] = ALL
 # the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
 for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "drop-wait"):
@@ -97,7 +97,10 @@ STATES = [
     ("tag-2p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)",
                                 r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("tag-commlink", "avenger", ["gallery: coop bar closed", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
-    ("tag-commlink-open", "avenger", ["gallery: coop bar open", COMMLINK, r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
+    # the panel is opened while the line plays: it stays out, so the portrait covers none of it (the tag ends above the portrait);
+    # when the line has ended it slides in
+    ("tag-commlink-open", "avenger", ["gallery: coop bar open", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
+    ("tag-commlink-after", "avenger", [r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
     ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
     ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept control"]),
@@ -221,7 +224,7 @@ def avenger(g: Gallery) -> Scenario:
              "1|@waitconn", "1|@waitloaded 1", "1|@waitprompt", "1|@batonanswer no",
              "2|@coopbar closed", shot("A", "tag-2p", 2), "1|@coopbar open", shot("A", "tag-2p-open", 2),
              "1|@coopbar closed", f"1|@narrative {CENTRAL_LINE}", shot("A", "tag-commlink", 1.5), "0.3|@coopbar open",
-             shot("A", "tag-commlink-open", 2),
+             shot("A", "tag-commlink-open", 2), "12|@hud", shot("A", "tag-commlink-after", 2),
              "6|@galleryplayers 4", "3|@coopbar closed", shot("A", "tag-4p", 2), "1|@coopbar open",
              shot("A", "tag-4p-open", 2),
              "1|@waitactivity 1 watching a cutscene", "1|@coopbar open", shot("A", "cutscene-wait", 2),
