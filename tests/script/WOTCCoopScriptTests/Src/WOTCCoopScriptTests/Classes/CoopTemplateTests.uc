@@ -65,4 +65,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_SquadEditPromotionRefusals')
 	Tests.Add(class'CoopTest_SquadEditReadsPromotionFrame')
 	Tests.Add(class'CoopTest_SquadEditQueueArrivalOrder')
+	Tests.Add(class'CoopTest_SquadSlotHandOver')
 }
