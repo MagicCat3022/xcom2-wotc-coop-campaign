@@ -1914,6 +1914,23 @@ static function LogBoxes()
 		LogMissionBoxes(XComPresentationLayer(Pres));
 	}
 	LogCommonBoxes(Pres);
+	LogChatBoxes();
+}
+
+// The chat window's lines as one text box: the window's Flash text field is not readable, so the box is the one the
+// backing was sized for (CoopChat.TextRect), logged while the backing is drawn. The backing itself is a Coop panel
+// and logs as a box in LogBoxes' own loop.
+static function LogChatBoxes()
+{
+	local CoopChatBacking Backing;
+	local int X0, Y0, W, H;
+	local string Html;
+
+	Backing = class'CoopChat'.static.FindBacking();
+	if (Backing != none && Backing.Shade != none && Drawn(Backing.Shade) && class'CoopChat'.static.TextRect(X0, Y0, W, H, Html))
+	{
+		LogRect("coop", "CoopChatText", "text", X0, Y0, W, H, "", Html);
+	}
 }
 
 // The box line of one drawn co-op control; a list also logs its rows.
