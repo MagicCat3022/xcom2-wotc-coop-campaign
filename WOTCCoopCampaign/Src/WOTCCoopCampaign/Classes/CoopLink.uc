@@ -690,9 +690,11 @@ static function Tick()
 	if (class'CoopSession'.static.IsConnected())
 	{
 		class'CoopSquadView'.static.Init();
+		class'CoopSquadEdit'.static.Init();
 		class'CoopHistoryPacer'.static.Ensure();
 	}
 	class'CoopSquadView'.static.HostTick();
+	class'CoopSquadEdit'.static.Tick();
 	// the co-op layers on this map, once its presentation layer is ready (the screen listeners can come too early)
 	if (class'CoopRole'.static.CoopActive())
 	{

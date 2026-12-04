@@ -23,6 +23,15 @@ simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 	bConnected = class'CoopSession'.static.IsConnected();
 	if (WithoutBaton(bConnected))
 	{
+		// a guest's own Squad Select (CoopGuestSquadSelect) sends its loadout changes to the host as edits
+		if (class'CoopSquadEdit'.static.Relays(NewStates))
+		{
+			foreach NewStates(NewState)
+			{
+				CachedHistory.CleanupPendingGameState(NewState);
+			}
+			return false;
+		}
 		// a scan runs on the clock of the Geoscape that starts it, and only the holder's clock runs (CoopGeoWatch).
 		// The Scan button, the scan key and the alerts' "scan" buttons all start it in this frame
 		// (XComGameState_HeadquartersXCom.ToggleSiteScanning); a watcher has no scan of its own to stop.

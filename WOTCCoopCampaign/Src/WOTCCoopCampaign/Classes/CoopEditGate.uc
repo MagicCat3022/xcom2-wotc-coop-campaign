@@ -41,6 +41,11 @@ static function bool IsEditScreen(UIScreen Screen)
 	{
 		return false;
 	}
+	// a guest's own Squad Select changes nothing itself: its soldiers' loadout changes go to the host (CoopSquadEdit)
+	if (CoopGuestSquadSelect(Screen) != none)
+	{
+		return false;
+	}
 	// looking is free: the barracks list, the memorial, a soldier's Armory overview (two-PC play test 2026-11-19:
 	// "players should be able to view the barracks without being the one in control")
 	if (default.ViewScreens.Find(Screen.Class.Name) != INDEX_NONE)
@@ -297,6 +302,12 @@ event OnInit(UIScreen Screen)
 	// a guest may not use this screen at all (CoopGuestRights closes it): do not ask for the baton
 	if (class'CoopGuestRights'.static.Refusal(Screen) != "")
 	{
+		return;
+	}
+	// a guest's own soldier screen above its own Squad Select sends its changes to the host (CoopSquadEdit)
+	if (class'CoopSquadEdit'.static.Relaying())
+	{
+		`log("edit screen" @ Screen.Class.Name @ "opened in the guest's Squad Select: its changes go to the host",, 'CoopSquad');
 		return;
 	}
 	`log("edit screen" @ Screen.Class.Name @ "opened without baton",, 'CoopCampaign');

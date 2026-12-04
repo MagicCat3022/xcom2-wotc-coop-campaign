@@ -74,6 +74,11 @@ static function string Refusal(UIScreen Screen)
 		{
 			return "only the host launches missions";
 		}
+		// a guest's own Squad Select (CoopGuestSquadSelect) shows the host's squad
+		if (Screen.IsA('UIPersonnel_SquadSelect'))
+		{
+			return "only the host picks the squad";
+		}
 		return "";
 	}
 	Unit = SoldierOf(Screen);
