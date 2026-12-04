@@ -455,6 +455,10 @@ function PollWait()
 	else if (WaitKind == 'ChatSend')
 	{
 		bMet = class'CoopChat'.static.HarnessSend(WaitText);
+		if (!bMet && WaitLeft <= 1.0f)
+		{
+			`log("chatsend: no input row opened in time; window hidden by a screen=" $ BoolStr(class'CoopChat'.default.bHidden),, 'CoopHarness');
+		}
 	}
 	else if (WaitKind == 'Shot')
 	{
