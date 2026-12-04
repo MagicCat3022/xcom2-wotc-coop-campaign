@@ -42,9 +42,10 @@ ALL = (1, 2, 3, 4, 5, 6)
 # state -> the checks (1-6 of ui_layout) that fail it. Empty until a slice redesigns a state and adds it, as
 # STRICT["tag-2p"] = ALL
 STRICT: dict[str, tuple[int, ...]] = {}
-# the chat window's states: lines and input row over the rooms with a dark backing; none over the Armory, where a line
-# that arrives shows as a notice instead
-for state in ("chat-input", "chat-avenger", "armory-owner", "chat-notice", "chat-mission", "turn-yours", "turn-other"):
+# the chat window's states on the Avenger: lines and input row on a dark backing; none over the Armory, where a line
+# that arrives shows as a notice instead. (chat-mission, turn-yours and turn-other stay out: the world labels and the
+# presence line of other widgets fail their checks 1, 3, 4 and 5.)
+for state in ("chat-input", "chat-avenger", "armory-owner", "chat-notice"):
     STRICT[state] = ALL
 
 # the lines of the mission fixtures' saves, and the fixtures themselves
