@@ -94,9 +94,12 @@ Windows x64.
   runs and they are active (a room screen over the grid deactivates them, and they never time a banner
   out then); until then the lines wait, at most three show at once. A session's end drops them
   (`CoopAvengerFeed.Reset`).
-- **Armory owner button** (`UIScreenListener_CoopOwnerButton`): under the menu list. It takes the
-  mouse only: `UIArmory.OnUnrealCommand` handles Enter, Space and the pad's A (`OnAccept`) before
-  any control the mod adds to the screen.
+- **Armory owner row** (`CoopOwnerRow`, added by `UIScreenListener_CoopOwnerButton`): the last row of
+  the menu list, "Owner: Ann". Left and Right (arrows, D-pad, left stick) change the owner and a click
+  cycles it; Enter, Space and the pad's A cannot reach the row, because `UIArmory.OnUnrealCommand`
+  handles them (`OnAccept`) before the list does. `PopulateData` clears the list on every focus and
+  soldier change, so the row is added again at each focus; `CoopOwnerHook` wraps the list's click and
+  selection delegates once for the row's click and description.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the

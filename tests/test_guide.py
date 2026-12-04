@@ -269,7 +269,7 @@ def test_guide_campaign(play):
                "5|@input KEY_H",
                shot("A", "chat-input", 2, shows=(HOST_WINDOW_SHOWN,)),
                "1|@chatsend Squad is ready - launching soon", "3|@armory 0",
-               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerButton", "UIArmory_MainMenu", "Owner: HOST Ann"),)), "1|@hud",
+               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerRow", "UIArmory_MainMenu", "Owner: Ann"),)), "1|@hud",
                # the guest's scan; then the Geoscape, where the host opens the mission
                "1|@waitprompt", "12|@batonanswer yes", "10|@batonreq", "1|@waitbaton", "1|@geoscape", "10|@screens"]
             + OPEN_MISSION
@@ -480,12 +480,12 @@ def test_guide_avenger_hud(play):
 
 def test_guide_squad_lend(play):
     # A guest changes its own soldier's loadout in the squad the host picks (test_squad_lend's steps); Ann hosts, Bob
-    # joins. The squad has six soldiers, three each (Squad Size II): the guest's squad panel lists the squad, with a
-    # loadout button for each of the guest's three, and the co-op bar's Follow button shows. A click on the first
+    # joins. The squad has six soldiers, three each (Squad Size II): the guest's squad panel lists the squad in rows,
+    # with a Loadout button on each of the guest's three, and the co-op bar's Follow button shows. A click on the first
     # button opens that soldier's loadout, and the host's Squad Select waits under the lend dialog with Take control
     # back. The guest equips another utility item and closes the loadout: control goes back to the host.
     shot = Shots()
-    loadout_button = drawn(r"CoopSquadLoadout\d", "CoopHUDScreen", "")
+    row = r"CoopSquadRow\d"
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6
             + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
@@ -495,11 +495,9 @@ def test_guide_squad_lend(play):
     guest = [NAME_STEP["B"]] + GUEST + [
         "1|@waitfp 600", "3|@coopbar open",
         shot("B", "squad-view", 2, shows=(
-            drawn("CoopSquadText", "CoopHUDScreen", r"\S"), drawn("CoopSquadBoxFit", "CoopHUDScreen", "fits"),
-            FOLLOW + "Follow .+",
-            loadout_button + "Change .+'s loadout"),
-            hides=(drawn(r"CoopSquadLoadout[123]", "CoopHUDScreen", ""),)),
-        "1|@clickui CoopSquadLoadout4", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+            drawn("CoopSquadHeader", "CoopHUDScreen", r"SQUAD / .+ is picking"), drawn(row, "CoopHUDScreen", r"\d\. .+ \[Loadout\]"),
+            drawn(row, "CoopHUDScreen", r"\d\. .+ \| \S"), FOLLOW + "Follow .+")),
+        "1|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
         "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     result.check({"A": ["squad select: dialog up: Bob is changing", "squad select: control back from player 1"]},
@@ -519,7 +517,7 @@ def test_guide_follow(play):
     button = shot("B", "follow-button", 2.5, shows=(FEED + ".+ started research on ", FOLLOW))
     research = shot("B", "follow-research", 2, shows=(
         BAR + re.escape(f"Watching {SHORT_NAME}"), drawn("CoopFollowStop", "CoopHUDScreen", "Stop following"),
-        drawn("CoopFollowTake", "CoopHUDScreen", "Ask for control"), drawn("CoopFollowChat", "CoopHUDScreen", "Chat"),
+        drawn("CoopFollowTake", "CoopHUDScreen", "Ask for control"),
         drawn("CoopFollowBarFit", "CoopHUDScreen", "fits"), r"shot: screens .*UIChooseResearch"),
         hides=(TAG, CHAT, FOLLOW,
                r"shot: drawn (FacilityHeader|StaffSlots|UpgradeButton) on "))

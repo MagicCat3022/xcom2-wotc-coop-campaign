@@ -52,11 +52,11 @@ SHOT_LINE = re.compile(r"CoopContent: shot: (.*?)\r?$")
 # CoopRoster.MAX_NAME_CHARS
 LONG_NAME = "Meowster's Kitten Extraordinaire"
 SHORT_NAME = "Meowster's Kitten Ext..."
-# the follow bar as a follower's shot draws it (CoopFollowBar): its text, its buttons (a guest's control button asks)
-# and the box around them all (FitText)
+# the follow bar as a follower's shot draws it (CoopFollowBar): its text, its buttons (a guest's control button asks;
+# chat is the H key, not a button) and the box around them all (FitText)
 FOLLOW_BAR = [f"drawn CoopFollowBarText on CoopHUDScreen: Watching {SHORT_NAME}",
               "drawn CoopFollowStop on CoopHUDScreen: Stop following",
-              "drawn CoopFollowTake on CoopHUDScreen: Ask for control", "drawn CoopFollowChat on CoopHUDScreen: Chat",
+              "drawn CoopFollowTake on CoopHUDScreen: Ask for control",
               "drawn CoopFollowBarFit on CoopHUDScreen: fits"]
 # the co-op tag and panel of the Avenger HUD (CoopPlayersPanel: the tag, the header and the rows), which take no clicks
 # while following (CoopFollow.Lock): hidden then, as the follow bar has its own buttons
@@ -302,7 +302,7 @@ def ask_problems(follower_part: str, follower: str) -> list[str]:
 
 
 def chat_problems(holder_log: str, follower_log: str, holder: str, follower: str) -> list[str]:
-    """The follower opened the chat from its follow bar while it followed: the chat window's input row opened and
+    """The follower opened the chat with H while it followed: the chat window's input row opened and
     had the mouse while the stack's input gate stayed shut (the row types through the raw input), and its line
     (CHAT_LINE) reached both copies."""
     found = []
@@ -362,9 +362,9 @@ SHOT = ["1|@shot"]
 SHOTS = [("UIChooseResearch", ["SelectedItem"]), ("UIFacility_Labs", []), ("UIArmory_MainMenu", ["SoldierHeader"]),
          ("UIArmory_Loadout", ["SelectedItem", "SoldierHeader"]), ("UIArmory_MainMenu", [], "UICustomize_SparkMenu"),
          ("UIInventory_BuildItems", ["SelectedItem"])]
-# the guest's chat from its follow bar while it follows, on the Avenger (the chat window hides over game screens)
+# the guest's chat with the H key while it follows, on the Avenger (the chat window hides over game screens)
 # (chat_problems)
-CHAT = ["1|@followbar chat", "1|@followinput", f"1|@chatsend {CHAT_LINE}"]
+CHAT = ["1|@input KEY_H", "1|@followinput", f"1|@chatsend {CHAT_LINE}"]
 
 
 def screen(key: str, top: str, *changes: str) -> list[tuple]:

@@ -1,50 +1,116 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSquadPanel.uc
 //  PURPOSE: The squad view, on CoopHUDScreen: a guest on the Avenger while the host picks the squad sees the mission
-//           and the squad so far (CoopSquadView), over the screens the other panels show over. Each of the guest's own
-//           soldiers in the squad has a button that opens its loadout (CoopSquadLend), except on the Geoscape and
-//           while this player follows another one.
+//           and the squad so far (CoopSquadView) in a framed panel: the game's panel header over a list of one row per
+//           soldier, in the order the host's screen shows them, each with its owner at the right. A soldier of this
+//           player's own has a Loadout button in place of the owner (CoopSquadLend); the button is missing on the
+//           Geoscape and while this player follows another one.
 //---------------------------------------------------------------------------------------
 class CoopSquadPanel extends UIPanel;
 
-const SQUAD_BUTTON_GAP = 6;    // between the squad view's last line and its first loadout button (the line's descenders)
-const SQUAD_BUTTON_STEP = 38;  // the height one loadout button takes in the squad view
-const SQUAD_PAD = 10;          // under the squad view's last line, inside its box
-const SQUAD_FIT_ROOM = 8;      // the least room for the fit check: the last line's descenders reach up to 5 under the
-                               // text's height, and the box's border is 3 high
+const BOX_X = 40;
+const BOX_Y = 250;
+const BOX_W = 560;
+const PAD = 20;               // the list's inset from the frame's sides
+const HEADER_Y = 14;
+const LIST_Y = 86;            // under the header and its label line
+const BOTTOM_PAD = 14;
+const MAX_LABEL = 50;         // the characters of the header's label line that fit its width
 
 var UIBGBox BG;
-var UIText Text;
+var UIX2PanelHeader Head;
+var UIList List;
 var string Shown;
-var array<UIButton> LoadoutButtons;    // the loadout buttons, by squad slot
-var array<int> LoadoutUnits;           // the soldier of each
+var string HeadShown;
+var array<string> RowLabel;    // the rows being shown: what each reads (the host's line), the owner at its right,
+var array<string> RowOwner;
+var array<int> RowUnit;        // and the soldier whose loadout its button opens (0: no button)
 
 simulated function CoopSquadPanel InitSquad()
 {
 	InitPanel('CoopSquad');
-	BG = Spawn(class'UIBGBox', self);
-	BG.InitBG('CoopSquadBox', 40, 250, 560, 100, eUIState_Normal);
-	Text = Spawn(class'UIText', self);
-	Text.InitText('CoopSquadText', "");
-	Text.SetPosition(54, 258);
-	Text.SetWidth(532);
+	BG = class'CoopPanelStyle'.static.Frame(self, 'CoopSquadBox', BOX_X, BOX_Y, BOX_W, LIST_Y + BOTTOM_PAD);
+	Head = class'CoopPanelStyle'.static.Header(self, 'CoopSquadHeader', "SQUAD", "", BOX_X + PAD, BOX_Y + HEADER_Y, BOX_W - 2 * PAD);
+	List = Spawn(class'UIList', self);
+	List.bAnimateOnInit = false;
+	List.bSelectFirstAvailable = false;
+	List.ItemPadding = class'CoopPanelStyle'.const.LIST_ROW_PAD;
+	List.InitList('CoopSquadList', BOX_X + PAD, BOX_Y + LIST_Y, BOX_W - 2 * PAD, class'CoopPanelStyle'.const.LIST_ROW_H);
 	BG.Hide();
-	Text.Hide();
+	Head.Hide();
+	List.Hide();
 	return self;
 }
 
-// The mission and the squad so far, and the loadout buttons of the guest's own soldiers in it.
+// The host's line "1. Rk. Name  <font color='#X'>Owner</font>" as the row's label ("1. Rk. Name") and the owner's HTML
+// (the font tag on, "" for a soldier nobody owns).
+static function SplitLine(string Line, out string Label, out string OwnerHtml)
+{
+	local int At;
+
+	At = InStr(Line, "  <font");
+	if (At == INDEX_NONE)
+	{
+		Label = Line;
+		OwnerHtml = "";
+		return;
+	}
+	Label = Left(Line, At);
+	OwnerHtml = Mid(Line, At + 2);
+}
+
+// The header's second line: who picks the squad and for which mission. The line has room for about 50 characters
+// (the header's width), so a long mission name ends in "...".
+static function string HeaderLabel(string Host, string Mission)
+{
+	local string Line;
+
+	Line = Host @ "is picking";
+	if (Mission != "")
+	{
+		Line @= "-" @ Mission;
+	}
+	return Len(Line) > MAX_LABEL ? Left(Line, MAX_LABEL - 3) $ "..." : Line;
+}
+
+// The soldier's name in a label: what follows the number ("1. Rk. Name" gives "Rk. Name").
+static function string SoldierName(string Label)
+{
+	local int At;
+
+	At = InStr(Label, ". ");
+	return At == INDEX_NONE ? Label : Mid(Label, At + 2);
+}
+
+// The soldier among OwnNames whose name Label shows (that one is then taken: two soldiers may share a name), as its
+// index there, or INDEX_NONE.
+static function int OwnIndexOf(string Label, out array<string> OwnNames)
+{
+	local int i;
+
+	for (i = 0; i < OwnNames.Length; i++)
+	{
+		if (OwnNames[i] != "" && OwnNames[i] == SoldierName(Label))
+		{
+			OwnNames[i] = "";
+			return i;
+		}
+	}
+	return INDEX_NONE;
+}
+
+// The mission and the squad so far, and the Loadout buttons of the guest's own soldiers in it.
 simulated function ShowSquadView()
 {
-	local array<string> Parts;
-	local array<int> Own;
+	local array<string> Parts, OwnNames;
+	local array<int> Own, OwnIds;
 	local UIScreen Top;
-	local UIButton Button;
-	local string S, Key;
-	local int i, Count;
+	local XComGameState_Unit Unit;
+	local UIMechaListItem Item;
+	local string S, Key, Label, OwnerHtml, Title;
+	local int i, At, Count;
 
 	S = "";
-	Count = 0;
 	Top = class'CoopHUDScreen'.static.PanelScreen(Movie.Pres.ScreenStack);
 	if (class'CoopRoster'.static.GuestSide() && Top != none)
 	{
@@ -59,65 +125,84 @@ simulated function ShowSquadView()
 	{
 		Key $= "#" $ Own[i];
 	}
-	if (Key == Shown)
+	// the header and the list take text and rows once their Flash clips exist
+	if (Key == Shown || !Head.bIsInited || !List.bIsInited)
 	{
 		return;
 	}
 	Shown = Key;
-	for (i = 0; i < LoadoutButtons.Length; i++)
-	{
-		if (LoadoutButtons[i] != none)
-		{
-			LoadoutButtons[i].Hide();
-		}
-		LoadoutUnits[i] = 0;
-	}
+	List.ClearItems();
+	RowLabel.Length = 0;
+	RowOwner.Length = 0;
+	RowUnit.Length = 0;
 	if (S == "")
 	{
 		BG.Hide();
-		Text.Hide();
+		Head.Hide();
+		List.Hide();
 		return;
-	}
-	ParseStringIntoArray(S, Parts, "|", false);
-	S = "<font size='16' color='#9ACBCB'><b>" $ Caps(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
-		$ " IS PICKING THE SQUAD</b></font><br/><font size='20' color='#FFFFFF'><b>" $ Parts[0] $ "</b></font>";
-	for (i = 1; i < Parts.Length; i++)
-	{
-		S $= "<br/><font size='18' color='#E0E0E0'>" $ Parts[i] $ "</font>";
 	}
 	for (i = 0; i < Own.Length; i++)
 	{
-		if (Own[i] <= 0)
-		{
-			continue;
-		}
-		Button = LoadoutButton(i);
-		Button.SetText("Change" @ class'CoopActivity'.static.SoldierWork(Own[i], class'CoopActivity'.const.WORK_LOADOUT));
-		Button.Show();
-		LoadoutUnits[i] = Own[i];
-		Count++;
+		Unit = Own[i] > 0 ? XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Own[i])) : none;
+		OwnNames.AddItem(Unit != none ? Repl(Unit.GetName(eNameType_RankFull), "|", "/") : "");
+		OwnIds.AddItem(Own[i]);
 	}
-	Text.SetHTMLText(S, FitBox);
-	FitBox();
+	ParseStringIntoArray(S, Parts, "|", false);
+	for (i = 1; i < Parts.Length; i++)
+	{
+		SplitLine(Parts[i], Label, OwnerHtml);
+		At = OwnIndexOf(Label, OwnNames);
+		RowLabel.AddItem(Label);
+		RowOwner.AddItem(OwnerHtml);
+		RowUnit.AddItem(At == INDEX_NONE ? 0 : OwnIds[At]);
+		if (At != INDEX_NONE)
+		{
+			Count++;
+		}
+	}
+	Title = HeaderLabel(class'CoopRoster'.static.ShortName(class'XComGameState_CoopCampaign'.const.SLOT_HOST), Parts[0]);
+	for (i = 0; i < RowLabel.Length; i++)
+	{
+		Item = UIMechaListItem(List.CreateItem(class'CoopListRow'));
+		Item.bAnimateOnInit = false;
+		Item.metadataInt = i;
+		Item.AddOnInitDelegate(FillRow);
+		Item.InitListItem(name("CoopSquadRow" $ i), BOX_W - 2 * PAD, 340);
+	}
+	List.SetHeight(RowLabel.Length * class'CoopPanelStyle'.const.LIST_ROW_H);
+	BG.SetHeight(LIST_Y + RowLabel.Length * class'CoopPanelStyle'.const.LIST_ROW_H + BOTTOM_PAD);
 	BG.Show();
-	Text.Show();
+	Head.Show();
+	List.Show();
+	// the header's clip takes its label only at its start (a label sent later never shows): a new label, a new header
+	if (Title != HeadShown)
+	{
+		HeadShown = Title;
+		Head.Remove();
+		Head = class'CoopPanelStyle'.static.Header(self, 'CoopSquadHeader', "SQUAD", Title, BOX_X + PAD, BOX_Y + HEADER_Y, BOX_W - 2 * PAD);
+	}
 	`log("squad view shown:" @ Repl(Key, "|", " / ") @ "loadout buttons=" $ Count,, 'CoopHUD');
 }
 
-// The loadout button of squad slot i (the harness clicks it by name: "@clickui CoopSquadLoadout3" for slot 3).
-simulated function UIButton LoadoutButton(int i)
+// A row's text, once its clip exists: the soldier and the owner, or the soldier and its Loadout button.
+simulated function FillRow(UIPanel Panel)
 {
-	if (i >= LoadoutButtons.Length)
+	local CoopListRow Item;
+
+	Item = CoopListRow(Panel);
+	if (Item == none || Item.metadataInt >= RowLabel.Length)
 	{
-		LoadoutButtons.Length = i + 1;
-		LoadoutUnits.Length = i + 1;
+		return;
 	}
-	if (LoadoutButtons[i] == none)
+	if (RowUnit[Item.metadataInt] > 0)
 	{
-		LoadoutButtons[i] = Spawn(class'UIButton', self);
-		LoadoutButtons[i].InitButton(name("CoopSquadLoadout" $ (i + 1)), "", OnLoadoutClicked);
+		Item.ShowButton(RowLabel[Item.metadataInt], "Loadout", OnLoadoutClicked);
 	}
-	return LoadoutButtons[i];
+	else
+	{
+		Item.ShowValue(RowLabel[Item.metadataInt], RowOwner[Item.metadataInt]);
+	}
 }
 
 // A guest's loadout of its own soldier, as Squad Select's loadout button opens it on the host. Its screen asks for
@@ -125,55 +210,14 @@ simulated function UIButton LoadoutButton(int i)
 simulated function OnLoadoutClicked(UIButton Button)
 {
 	local StateObjectReference UnitRef;
-	local int i;
+	local UIMechaListItem Item;
 
-	i = LoadoutButtons.Find(Button);
-	if (i == INDEX_NONE || LoadoutUnits[i] <= 0 || `HQPRES == none)
+	Item = UIMechaListItem(Button.ParentPanel);
+	if (Item == none || Item.metadataInt >= RowUnit.Length || RowUnit[Item.metadataInt] <= 0 || `HQPRES == none)
 	{
 		return;
 	}
-	UnitRef.ObjectID = LoadoutUnits[i];
+	UnitRef.ObjectID = RowUnit[Item.metadataInt];
 	`log("squad view: loadout of soldier" @ UnitRef.ObjectID @ "opened",, 'CoopHUD');
 	`HQPRES.UIArmory_Loadout(UnitRef);
-}
-
-// The squad view's loadout buttons stand under its text's last line, and its box ends under the last button, however
-// many lines the text has.
-simulated function FitBox()
-{
-	local float Bottom;
-	local int i, Count;
-
-	Bottom = Text.Y + Text.Height;
-	for (i = 0; i < LoadoutButtons.Length; i++)
-	{
-		if (LoadoutUnits[i] > 0)
-		{
-			LoadoutButtons[i].SetPosition(54, Bottom + Count * SQUAD_BUTTON_STEP + SQUAD_BUTTON_GAP);
-			Count++;
-		}
-	}
-	BG.SetHeight(BoxBottom(int(Bottom), Count) - BG.Y);
-}
-
-// The UI y where the squad view's box ends: its text ends at TextBottom, and each of Buttons loadout buttons takes a step.
-static function int BoxBottom(int TextBottom, int Buttons)
-{
-	return TextBottom + Buttons * SQUAD_BUTTON_STEP + SQUAD_PAD;
-}
-
-// "fits" while the squad view's last line, its descenders too, ends above its box's border; else where each ends. For
-// the shots (CoopContentTests.LogDrawnControls).
-simulated function string FitText()
-{
-	if (!Text.TextSizeRealized)
-	{
-		return "the text has no size yet";
-	}
-	if (Text.Y + Text.Height + SQUAD_FIT_ROOM > BG.Y + BG.Height)
-	{
-		return "the text ends at" @ int(Text.Y + Text.Height) $ ", less than" @ SQUAD_FIT_ROOM
-			@ "above the box's end at" @ int(BG.Y + BG.Height);
-	}
-	return "fits";
 }

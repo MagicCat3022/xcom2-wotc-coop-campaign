@@ -52,6 +52,9 @@ STRICT: dict[str, tuple[int, ...]] = {
 # presence line of other widgets fail their checks 1, 3, 4 and 5.)
 for state in ("chat-input", "chat-input-typed", "chat-avenger", "armory-owner", "chat-notice", "chat-notice-long"):
     STRICT[state] = ALL
+# the Armory and squad slice: the thin follow bar on the top edge and the squad view's framed list
+for state in ("follow-bar", "squad-view"):
+    STRICT[state] = ALL
 for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
     STRICT[state] = ALL
 # the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
@@ -97,11 +100,13 @@ STATES = [
     ("chat-input", "avenger", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
     ("chat-input-typed", "avenger", ["gallery: chat text typed ok", CHAT_BACKING]),
     ("chat-avenger", "avenger", [CHAT_BACKING, CHAT_TEXT]),
-    ("armory-owner", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: input RIGHT"]),
+    ("armory-owner", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: input RIGHT",
+                                 "shot: drawn CoopOwnerRow on UIArmory_MainMenu: Owner: Bob"]),
     ("chat-notice", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("chat-notice-long", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
-    ("follow-bar", "avenger", [r"shot: screens .*UIArmory_MainMenu"]),
-    ("squad-view", "avenger", [screen("CoopHUDScreen")]),
+    ("follow-bar", "avenger", [r"shot: screens .*UIArmory_MainMenu", r"shot: drawn CoopFollowBarText on CoopHUDScreen: Watching ",
+                                "shot: drawn CoopFollowBarFit on CoopHUDScreen: fits"]),
+    ("squad-view", "avenger", [screen("CoopHUDScreen"), r"shot: drawn CoopSquadRow\d on CoopHUDScreen: .+ \[Loadout\]"]),
     ("loading-launch", "avenger", [screen("CoopLoadingScreen")]),
     ("wait-load", "turns", [screen("CoopHUDScreen")]),
     ("turn-yours", "turns", [COUNTER + r"YOUR TURN / \w+ watches / -"]),
