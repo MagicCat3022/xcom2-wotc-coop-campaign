@@ -77,9 +77,10 @@ OWN_SOLDIER = r"shot: drawn SoldierInfo on UITacticalHUD: (?!\(no soldier\))\S"
 # the chat window in a shot: the game's own on a guest in a mission, ours on the host and on the Avenger
 GUEST_WINDOW_SHOWN = r"shot: shown UIMultiplayerChatManager in the modal movie"
 HOST_WINDOW_SHOWN = r"shot: shown CoopChatWindow in the modal movie"
-# what a copy's shot shows while it watches the other player's turn: that turn's banner, the mission's Chat button and
-# the objectives, and none of the soldier panel, its weapon and its perks (CoopWatchHUD)
-WATCH_HUD = [r"shot: drawn CoopMissionChat on UITacticalHUD: Chat", r"shot: drawn Objectives on UITacticalHUD: \d+ lines"]
+# what a copy's shot shows while it watches the other player's turn: that turn's banner and the objectives, and none
+# of the soldier panel, its weapon and its perks (CoopWatchHUD). The mission has no Chat button: the key H opens the row.
+WATCH_HUD = [r"shot: drawn Objectives on UITacticalHUD: \d+ lines"]
+NO_CHAT_BUTTON = "shot: drawn CoopMissionChat"
 NO_SOLDIER = ["shot: drawn SoldierInfo on", "shot: drawn Weapon on", "shot: drawn Perks on"]
 PANELS = re.compile(r"CoopPanels: panels: watching=(\w+) soldier=(\w+) weapon=(\w+) perks=(\w+) objectives=(\w+)")
 
@@ -195,7 +196,7 @@ def test_mission(play):
     # history it received last (@vischeck).
     # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
     # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
-    # pings and chats with the mission's Chat button; the host sees Bob's ping and line. Once the guest's map is up,
+    # pings and chats with the key H (the chat window is hidden over the Armory); the host sees Bob's ping and line. Once the guest's map is up,
     # the host pings with the player's command (CoopPing, Alt + left click) and the guest sees Ann's ping. The guest
     # pings one of its own soldiers, which the camera shows: a second later its label and marker show and no arrow
     # does. Then it pings the alien farthest off its screen: the arrow shows, and the first ping's marker is gone (a
@@ -220,7 +221,7 @@ def test_mission(play):
            "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
            "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat offscreen:alien",
-           "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@clickui CoopMissionChat",
+           "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@presskey H",
            f"1|@chatsend {CHAT}", "2.5|@shot",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
@@ -241,13 +242,13 @@ def test_mission(play):
               "turn banner: ANN'S TURN (player 0)", "chat Host: Ann is here", f"chat Host: {HOST_CHAT}",
               "chat input opened", f"chatsend field=tfInput.text typed={CHAT} press=true release=false open=false",
               f"chatsend field=tfInput.text typed={EARLY_CHAT} press=true release=false open=false"],
-    }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'"]},
+    }, forbid={"A": ["alien=0 lost=", NO_CHAT_BUTTON], "B": ["Accessed None 'PRES'", NO_CHAT_BUTTON]},
        match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + second_window_problems("B", result.logs.get("B", ""), "guest: leaving the Avenger now")
        + cover_problems("B", result.logs.get("B", ""))
        + panel_problems("A", result.logs.get("A", "")) + panel_problems("B", result.logs.get("B", ""))
-       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], []),
+       + shot_problems("A", result.logs.get("A", ""), [([r"shot: drawn CoopOwnerTag on UIPersonnel_Armory: P2 Bob"], [HOST_WINDOW_SHOWN]),
                                                        ([r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: BOB'S TURN / You watch / \d+"]
                                                         + WATCH_HUD, NO_SOLDIER)])
        + shot_problems("B", result.logs.get("B", ""), [

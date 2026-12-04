@@ -105,7 +105,7 @@ line for each action:
 
 <img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Emily Gibson, and that soldier's flag reads SELECTED BY BOB">
 
-**Talk without voice chat.** Press **H** (or click **Chat (H)**) to open the chat window and type a message, and
+**Talk without voice chat.** Press **H** to open the chat window and type a message, and
 **Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
 when it is off screen:
 

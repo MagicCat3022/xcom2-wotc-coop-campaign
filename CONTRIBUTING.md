@@ -114,7 +114,7 @@ Windows x64.
   runs), the active player's cursor marker and selected soldier, a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
-  watches another player's turn keeps the turn counter, the Chat button and the objectives; the soldier
+  watches another player's turn keeps the turn counter and the objectives; the soldier
   panel, its weapon and its perks stay hidden until the player's own turn. A guest that joins a
   running mission gets the banner of the turn in progress and its HUD without the intro fades.
 - **Chat** (`CoopChat`, `CoopChatWindow`, `CoopChatKeys`): the game's multiplayer chat window
@@ -135,6 +135,15 @@ Windows x64.
   window in the once-a-second warm-up). Our window adds no raw input handler to the input's
   list. The lab steps `@chatsend` and `@chatclose` write into the row's field and send the key
   to the input's raw handler, as the engine does.
+  The window shows over the Avenger's rooms, the Geoscape and a mission's HUD only
+  (`CoopChat.ShowsOver`, read from the screen stack by `UIScreenListener_CoopChat` on every
+  screen event and a 0.25 s timer); over any other screen it hides with its row closed first,
+  and a line from another player that comes meanwhile also shows as the game's own notice
+  (`CoopChat.PostNotices`: three at once on the Avenger, two in a mission). `CoopChatBacking`
+  is the dark panel behind the lines and the row, a screen of its own in the window's movie
+  (the window's Flash clip draws bare text, and its own background shows only with the row
+  open). `CoopChat.KeyOpen` is the key H's entry point on the Avenger. The Flash clip's
+  coordinates are the 1920x1080 stage: the lines end at y 494, the field is at y 496.
 - **Owner tags on unit flags** (`CoopUnitFlag`, `CoopFlagTag`, `UIScreenListener_CoopUnitFlag`):
   a "HOST" or "P2" tag next to each XCom unit's flag. No class replaces `UIUnitFlag`: a screen
   listener checks the flag manager's flags once a second, so a new flag or a new owner shows
