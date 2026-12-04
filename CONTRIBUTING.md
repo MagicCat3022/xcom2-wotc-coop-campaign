@@ -68,9 +68,11 @@ Windows x64.
   again. Strip Gear and Reset Available Equipment never run from a guest.
 - **Loadouts through control** (`CoopSquadLend`): every other edit of a soldier in the
   squad (weapon upgrades and customization, implants, appearance) needs control, and so
-  does a guest whose Squad Select was replaced by the host's. The guests' squad panel has a
-  button for each of their own soldiers in the squad. The host's Squad Select lends control
-  for it at once and waits under a dialog that names the change, with **Take control
+  does a guest whose Squad Select was replaced by the host's. A guest reaches the other edits
+  through its own Armory; when the host's Squad Select is replaced, the guests' squad panel has
+  a Loadout button for each of their own soldiers in the squad instead of Open Squad Select.
+  The host's Squad Select lends control for the edit at once and waits under a dialog that
+  names the change, with **Take control
   back**. The host asks for control back as soon as the guest has it; the guest's screen
   holds it until it closes, and Squad Select then draws the squad again from the history.
   **Take control back** closes the guest's screens. Another guest's request during the lend
