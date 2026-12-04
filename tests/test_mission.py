@@ -912,3 +912,62 @@ def test_parkmatinee(play):
     }, timeout=1500))
     result.check({"A": [MATINEE_STOPPED]}, forbid={"A": [MATINEE_TIMEOUT], "B": [MATINEE_TIMEOUT]})
     assert_park_matinee(result, "A")
+
+
+# the guest's soldier an Armory opened (@gsarmory), and each copy's "squad weapons" lines of the guest's soldiers with
+# the upgrades on their primary weapon (CoopGuestSquadSteps)
+OWN_ARMORY = re.compile(r"gsarmory: soldier (\d+)")
+UPGRADES = re.compile(r"squad weapons: (\d+)/1 primary=\S* armor=\S* utility=\S* upgrades=(\S*)")
+
+
+def upgrade_problems(logs: dict[str, str]) -> list[str]:
+    """The guest's soldier holds one upgrade on both copies after the lend: none in the line before it (the guest's
+    first @squadweapons), the same one in each copy's last line of that soldier (the screen attaches the first upgrade of
+    its list; the HQ has others)."""
+    opened = OWN_ARMORY.search(logs.get("B", ""))
+    if not opened:
+        return ["B: no Armory opened for a soldier of its own"]
+    found = []
+    after = {}
+    for tag in ("A", "B"):
+        lines = [m[2] for m in UPGRADES.finditer(logs.get(tag, "")) if m[1] == opened[1]]
+        if len(lines) < 2:
+            found.append(f"{tag}: {len(lines)} squad weapons lines of soldier {opened[1]}, not 2 or more")
+        elif lines[0] or not lines[-1]:
+            found.append(f"{tag}: soldier {opened[1]}'s upgrades were [{lines[0]}] before and [{lines[-1]}] after")
+        else:
+            after[tag] = lines[-1]
+    if len(after) == 2 and after["A"] != after["B"]:
+        found.append(f"the copies disagree on soldier {opened[1]}'s upgrades: {after}")
+    return found
+
+
+def test_guest_upgrade(play):
+    # A weapon upgrade stays a control edit (CoopSquadLend): the guest has the game's own Squad Select there (no
+    # @squadkind), so it has no Loadout button for a soldier and no Squad Select of its own open. The host adds a
+    # weapon upgrade to the HQ inventory, has the Modular Weapons (@upgradeready) and opens Squad Select, squad slots
+    # 3-4 the guest's (@tagsquad). The guest opens the Armory of its first soldier in the squad (@gsarmory; the
+    # main menu is no edit screen) and its weapon upgrade screen (@fopen weaponupgrade): CoopEditGate asks for
+    # control, the host's Squad Select lends it at once under its dialog, and the guest attaches the upgrade (@fupgrade). It closes both screens: control
+    # comes back to the host with the change. The soldier's primary weapon holds the upgrade on both copies (the
+    # "squad weapons" lines, the fingerprints agree). Shots: the guest's weapon upgrade screen after the upgrade, the
+    # host's Squad Select after control came back (normal graphics: the Armory is a 3D screen).
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + ["1|AddItem CritUpgrade_Bsc 1", "1|@upgradeready"] + SQUAD
+        + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitnobaton", "2|@screens", "1|@waitbaton", "2|@squadweapons", "2|@shot", "1|@screens",
+           "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "1|@histinfo",
+           "1|@squadweapons", "2|@gsarmory", "1|@fopen weaponupgrade", "1|@waitbaton", "2|@fupgrade", "2|@shot",
+           "1|@squadweapons", "1|@closescreen UIArmory_WeaponUpgrade", "1|@closescreen UIArmory_MainMenu",
+           "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],
+    }, normal_graphics=True, timeout=1200))
+    print(f"screenshots: {result.shots}")
+    result.check(
+        expect={"A": ["upgradeready: modular weapons", "squad select: control lent to player 1",
+                      "squad select: dialog up: Bob is changing", "squad select: control back from player 1"],
+                "B": ["gsarmory: soldier", "fdrive: fupgrade top=UIArmory_WeaponUpgrade"]},
+        forbid={"A": ["baton prompt: player 1 asks"],
+                "B": ["squad edit sent:", "opened in the guest's Squad Select", "guestsquad opened", "Accessed None 'PRES'"]},
+        also=upgrade_problems(result.logs))

@@ -13,7 +13,7 @@
 //                               sends it; logs the top screen after it
 //           @playername N       this copy's player name becomes N, from the main menu on and after map changes
 //                               (CoopRoster.TestName); the roster sends it on
-//           @fopen, @fselect, @ftab, @fequip  the holder's screen changes (CoopFollowScreens.Drive)
+//           @fopen, @fselect, @ftab, @fequip, @fupgrade  the holder's screen changes (CoopFollowScreens.Drive)
 //           The waits and the input tests hold the harness's step list (CoopHarness.WaitKind). Result lines use the
 //           'CoopFollow' tag.
 //---------------------------------------------------------------------------------------
@@ -45,7 +45,7 @@ static function bool Run(string Cmd)
 	{
 		return false;
 	}
-	if (Parts[0] ~= "fopen" || Parts[0] ~= "fselect" || Parts[0] ~= "ftab" || Parts[0] ~= "fequip")
+	if (Parts[0] ~= "fopen" || Parts[0] ~= "fselect" || Parts[0] ~= "ftab" || Parts[0] ~= "fequip" || Parts[0] ~= "fupgrade")
 	{
 		// the lab starts the game without -noRedScreens, and the stack keeps a script-warning screen above every
 		// screen pushed after it: the step is for the player's screen under it

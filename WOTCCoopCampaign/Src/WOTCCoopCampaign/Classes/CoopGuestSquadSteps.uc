@@ -83,6 +83,16 @@ static function bool Run(string Cmd)
 		// "@singleitem TEMPLATE" (host): the HQ inventory holds exactly one item of that template
 		`log("singleitem:" @ SingleItem(name(Mid(Cmd, 11))),, 'CoopSquad');
 	}
+	else if (Cmd ~= "gsarmory")
+	{
+		// the Armory main menu of the guest's first soldier in the squad, through the Armory's own opener
+		`log("gsarmory:" @ OwnArmory(),, 'CoopSquad');
+	}
+	else if (Cmd ~= "upgradeready")
+	{
+		// "@upgradeready" (host): the Modular Weapons are researched, so the Armory menu offers weapon upgrades
+		SetModularWeapons();
+	}
 	else if (Cmd ~= "squadweapons")
 	{
 		LogWeapons();
@@ -247,7 +257,62 @@ static function string SingleItem(name TemplateName)
 	return "had" @ Before;
 }
 
-// "squad weapons: <unit>/<owner> primary=<template> armor=<template> utility=<templates>" for each soldier of the squad
+// The Armory main menu of the local player's first soldier in the squad; the soldier, or the reason there is none
+static function string OwnArmory()
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Unit Unit;
+	local StateObjectReference Ref;
+
+	XComHQ = class'UIUtilities_Strategy'.static.GetXComHQ();
+	foreach XComHQ.Squad(Ref)
+	{
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID));
+		if (Unit != none && class'CoopOwnership'.static.OwnerOf(Unit) == class'CoopRole'.static.LocalSlot())
+		{
+			`HQPRES.UIArmory_MainMenu(Ref);
+			return "soldier" @ Unit.ObjectID;
+		}
+	}
+	return "no soldier of the local player in the squad";
+}
+
+static function SetModularWeapons()
+{
+	local XComGameState NewState;
+	local XComGameState_HeadquartersXCom XComHQ;
+
+	NewState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: test researches Modular Weapons");
+	XComHQ = XComGameState_HeadquartersXCom(NewState.ModifyStateObject(class'XComGameState_HeadquartersXCom',
+		class'UIUtilities_Strategy'.static.GetXComHQ().ObjectID));
+	XComHQ.bModularWeapons = true;
+	`XCOMGAME.GameRuleset.SubmitGameState(NewState);
+	`log("upgradeready: modular weapons",, 'CoopSquad');
+}
+
+// The upgrades attached to the soldier's primary weapon, joined with ","
+static function string Upgrades(XComGameState_Unit Unit)
+{
+	local XComGameState_Item Weapon;
+	local array<name> Names;
+	local string Joined;
+	local int i;
+
+	Weapon = Unit.GetPrimaryWeapon();
+	if (Weapon == none)
+	{
+		return "";
+	}
+	Names = Weapon.GetMyWeaponUpgradeTemplateNames();
+	for (i = 0; i < Names.Length; i++)
+	{
+		Joined $= (i > 0 ? "," : "") $ Names[i];
+	}
+	return Joined;
+}
+
+// "squad weapons: <unit>/<owner> primary=<template> armor=<template> utility=<templates> upgrades=<templates>" for each
+// soldier of the squad
 static function LogWeapons()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
@@ -263,7 +328,8 @@ static function LogWeapons()
 			`log("squad weapons:" @ Unit.ObjectID $ "/" $ class'CoopOwnership'.static.OwnerOf(Unit)
 				@ "primary=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_PrimaryWeapon)
 				@ "armor=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_Armor)
-				@ "utility=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_Utility),, 'CoopSquad');
+				@ "utility=" $ class'CoopSquadEdit'.static.HeldTemplate(Unit.ObjectID, eInvSlot_Utility)
+				@ "upgrades=" $ Upgrades(Unit),, 'CoopSquad');
 		}
 	}
 }
