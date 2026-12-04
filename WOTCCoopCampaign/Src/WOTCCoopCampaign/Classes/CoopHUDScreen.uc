@@ -4,9 +4,9 @@
 //           that fixes their Flash depth, and what is not a panel of its own:
 //             - the co-op tag and its panel (CoopPlayersPanel: main menu, Avenger, Geoscape);
 //             - toasts (CoopToastPanel, every map);
-//             - in a mission, the turn banner and under it what the player whose turn it is does (CoopTurnBannerPanel;
-//               the turn itself stays on the game's second turn counter, CoopTurnCounter), and here a marker in their
-//               colour on the tile under their cursor and a tag over the soldier they selected (CoopPresence);
+//             - in a mission, the turn banner (CoopTurnBannerPanel; the turn itself stays on the game's second turn
+//               counter, CoopTurnCounter) and what the player whose turn it is does (CoopPresenceView: rings and a path
+//               on the map, a name over them, their abilities on the game's notices; CoopPresence sends it);
 //             - what this machine waits for (CoopStatusLine, CoopWaitPanel), every map but under the loading overlay;
 //               in a mission the host's buttons that end a guest's wait (CoopDropWait);
 //             - on the Avenger, the squad view of a guest (CoopSquadPanel), the follow bar (CoopFollowBar) and the timer
@@ -22,9 +22,7 @@ class CoopHUDScreen extends UIScreen config(CoopCampaign);
 
 var config bool bHideDebugRedScreens;   // the game's debug red screens off (test copies a person plays)
 
-var UIText MarkerText, UnitTag;
-var UIPanel MarkerDot;
-var string MarkerShown;
+var CoopPresenceView PresenceView;
 var int GeoTicks;                      // GeoTick calls on this map, for the test harness
 var CoopPlayersPanel Players;
 var CoopToastPanel Toast;
@@ -79,19 +77,9 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	if (class'CoopSession'.static.InTactical())
 	{
 		TurnBanner = Spawn(class'CoopTurnBannerPanel', self).InitBanner();
+		PresenceView = Spawn(class'CoopPresenceView', self).InitView();
 	}
-	MarkerDot = Spawn(class'UIPanel', self).InitPanel('CoopMarkerDot', class'UIUtilities_Controls'.const.MC_GenericPixel);
-	MarkerDot.SetSize(16, 16);
-	MarkerText = Spawn(class'UIText', self);
-	MarkerText.InitText('CoopMarkerText', "");
-	MarkerText.SetWidth(300);
-	UnitTag = Spawn(class'UIText', self);
-	UnitTag.InitText('CoopUnitTag', "");
-	UnitTag.SetWidth(300);
 	Squad = Spawn(class'CoopSquadPanel', self).InitSquad();
-	MarkerDot.Hide();
-	MarkerText.Hide();
-	UnitTag.Hide();
 	WaitPanel = Spawn(class'CoopWaitPanel', self).InitWait();
 
 	Refresh();
@@ -111,64 +99,6 @@ simulated function GeoTick()
 {
 	GeoTicks++;
 	class'CoopGeoWatch'.static.GuestTick();
-}
-
-// CoopTurnBannerPanel.PresenceTick: the marker on the tile under the other player's cursor, in their colour, and the tag
-// over the soldier they selected.
-simulated function ShowMarkers(int Slot, string HexColor)
-{
-	local vector2D Screen2D, UIPos;
-	local vector UnitLoc;
-	local XGUnit Visualizer;
-	local bool bOnScreen;
-
-	bOnScreen = class'UIUtilities'.static.IsOnScreen(class'CoopPresence'.default.PresCursor, Screen2D, 0, 0);
-	if (bOnScreen)
-	{
-		UIPos = Movie.ConvertNormalizedScreenCoordsToUICoords(Screen2D.X, Screen2D.Y, false);
-		MarkerDot.SetColor("0x" $ HexColor);
-		MarkerDot.SetPosition(UIPos.X - 8, UIPos.Y - 8);
-		MarkerText.SetPosition(UIPos.X - 150, UIPos.Y - 40);
-		if (MarkerShown != class'CoopRoster'.static.ShortName(Slot))
-		{
-			MarkerShown = class'CoopRoster'.static.ShortName(Slot);
-			MarkerText.SetHTMLText("<p align='CENTER'><font size='18' color='#" $ HexColor $ "'><b>" $ MarkerShown $ "</b></font></p>");
-			`log("presence marker of player" @ Slot @ "on screen at" @ int(UIPos.X) $ "," $ int(UIPos.Y),, 'CoopHUD');
-		}
-		MarkerDot.Show();
-		MarkerText.Show();
-	}
-	else
-	{
-		MarkerDot.Hide();
-		MarkerText.Hide();
-	}
-
-	// the tag over the soldier they selected
-	Visualizer = XGUnit(`XCOMHISTORY.GetVisualizer(class'CoopPresence'.default.PresUnit));
-	if (Visualizer != none && Visualizer.GetPawn() != none)
-	{
-		UnitLoc = Visualizer.GetPawn().Location;
-		UnitLoc.Z += 120;
-		if (class'UIUtilities'.static.IsOnScreen(UnitLoc, Screen2D, 0, 0))
-		{
-			UIPos = Movie.ConvertNormalizedScreenCoordsToUICoords(Screen2D.X, Screen2D.Y, false);
-			UnitTag.SetPosition(UIPos.X - 150, UIPos.Y - 20);
-			UnitTag.SetHTMLText("<p align='CENTER'><font size='16' color='#" $ HexColor $ "'><b>SELECTED BY "
-				$ class'CoopChat'.static.Escape(Caps(class'CoopRoster'.static.ShortName(Slot))) $ "</b></font></p>");
-			UnitTag.Show();
-			return;
-		}
-	}
-	UnitTag.Hide();
-}
-
-simulated function HideMarkers()
-{
-	MarkerDot.Hide();
-	MarkerText.Hide();
-	UnitTag.Hide();
-	MarkerShown = "";
 }
 
 simulated function Refresh()

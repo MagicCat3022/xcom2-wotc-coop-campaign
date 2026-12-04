@@ -13,7 +13,9 @@ mission|menu stage=WxH` opens each shot's lines. The checks look at overlap and 
 6. a text's colours have 4.5:1 contrast against the panel colour (3:1 from 24 px up);
 8. a co-op box that is not part of a modal screen does not show over its scrim: the screen's boxes are the ones logged
    from its scrim on (the lines come in the order the controls were made), so a co-op box logged before the scrim, such as
-   the Avenger's player bar, is drawn over the dimmed screen.
+   the Avenger's player bar, is drawn over the dimmed screen;
+9. in a mission, each banner of the game's event notices (EventNotice) has its left side at UI x 1440 or more and its top below
+   UI y 600: it stays at the right edge, and the overlap checks keep it clear of every other part.
 
 A screen that dims the others (a box of kind scrim, as large as the stage) is modal: the game's parts under it are not
 judged (checks 2, 3 and 5). The loading screen (CoopLoadingFill) is in the modal movie, above every other screen, so
@@ -32,8 +34,10 @@ HEADER_SIZE = 24
 TRANSIENT = ("CoopToast", "CoopTurnBanner")      # shown for seconds: not persistent (check 3)
 UNIT_PARTS = ("SelectedUnitBox", "SelectedUnitFlag")
 TOP_SCRIMS = ("CoopLoadingFill",)                # drawn in the modal movie: nothing is above them
-FLAG_PARTS = ("CoopOwnerTag",)    # text drawn into the game's own unit flag: judged as part of that flag, skipped by checks 1-6
-WORLD_LABELS = ()                 # co-op labels over the 3D world: they move with the camera, so the overlap checks (1-3) skip them
+FLAG_PARTS = ("CoopOwnerTag", "CoopOwnerTagBack")    # text and backing drawn into the game's own unit flag: judged as part of that flag, skipped by checks 1-6
+WORLD_LABELS = ("CoopPresenceName", "CoopPresenceNameBack")   # co-op labels over the 3D world: they move with the camera, so the overlap checks (1-3) skip them
+NOTICE_LEFT = 1440     # a notice of the game's event notices in a mission stands at the right edge, in the bottom half (check 9)
+NOTICE_TOP = 600
 
 LAYER = re.compile(r"CoopContent: shot: boxes layer=(\w+) stage=(\d+)x(\d+)")
 BOX = re.compile(r"CoopContent: shot: box (coop|game) (\S+) (box|text|button|row|scrim) "
@@ -131,7 +135,7 @@ def transient(shot: Shot) -> list:
 
 
 def check(shot: Shot) -> list:
-    """The problems 1-6 and 8 of one shot."""
+    """The problems 1-6, 8 and 9 of one shot."""
     problems = []
     coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0 and b.name not in FLAG_PARTS]
     modal = any(b.kind == "scrim" for b in shot.boxes)
@@ -162,7 +166,15 @@ def check(shot: Shot) -> list:
             problems.append(Problem(4, f"text {text} sticks out of {met[0]}"))
         elif shot.layer in ("avenger", "mission") and not modal:
             problems.append(Problem(5, f"text {text} has no box behind it"))
-    return problems + over_scrim(shot)
+    return problems + over_scrim(shot) + notice_problems(shot)
+
+
+def notice_problems(shot: Shot) -> list:
+    """Check 9 for one shot: in a mission, a banner of the game's event notices left of UI x 1440 or above UI y 600."""
+    if shot.layer != "mission":
+        return []
+    return [Problem(9, f"{b} starts left of UI x {NOTICE_LEFT} or above UI y {NOTICE_TOP}") for b in shot.boxes
+            if b.origin == "game" and b.name == "EventNotice" and (b.x < NOTICE_LEFT or b.y < NOTICE_TOP)]
 
 
 def over_scrim(shot: Shot) -> list:
@@ -189,6 +201,6 @@ def contrast_problems(text: Box, backing) -> list:
     return found
 
 
-def check_text(text: str, checks=(1, 2, 3, 4, 5, 6, 8)) -> list:
+def check_text(text: str, checks=(1, 2, 3, 4, 5, 6, 8, 9)) -> list:
     """The problems of the given checks in every shot of a log's text, in log order."""
     return [problem for shot in parse(text) for problem in check(shot) if problem.check in checks]

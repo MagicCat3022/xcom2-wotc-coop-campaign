@@ -161,3 +161,28 @@ def test_a_world_label_skips_the_overlap_checks_but_keeps_text_fit_and_backing(m
     text = lines("mission", label, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45), ("coop", "CoopWaitBox", "box", 1000, 380, 100, 80))
     assert checks(text) == [(3, "CoopWaitBox (1000,380 100x80) overlaps the selected unit's SelectedUnitFlag (1000,388 210x45)")]
     assert checks(lines("mission", label)) == [(5, "text CoopWorldName (1020,400 66x28) has no box behind it")]
+
+
+def test_a_notice_of_the_games_event_notices_stays_at_the_right_edge_in_the_bottom_half_in_a_mission():
+    # break: judge the Avenger's notices too (they stand at the left), or leave out the top limit or the left limit
+    right = ("game", "EventNotice", "box", 1500, 700, 400, 80)
+    assert checks(lines("mission", right)) == []
+    assert checks(lines("mission", ("game", "EventNotice", "box", 1400, 700, 400, 80))) == [
+        (9, "EventNotice (1400,700 400x80) starts left of UI x 1440 or above UI y 600")]
+    assert checks(lines("mission", ("game", "EventNotice", "box", 1500, 400, 400, 80))) == [
+        (9, "EventNotice (1500,400 400x80) starts left of UI x 1440 or above UI y 600")]
+    assert checks(lines("avenger", ("game", "EventNotice", "box", 10, 700, 400, 80))) == []
+
+
+def test_the_owner_tag_and_its_backing_are_parts_of_the_flag():
+    # break: leave CoopOwnerTagBack out of FLAG_PARTS, so the backing over the selected unit's flag fails check 3
+    back = ("coop", "CoopOwnerTagBack", "box", 1000, 380, 80, 34)
+    tag = ("coop", "CoopOwnerTag", "text", 1010, 382, 60, 28)
+    assert checks(lines("mission", back, tag, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45))) == []
+
+
+def test_the_presence_label_and_its_backing_are_world_labels():
+    # break: leave the pair out of WORLD_LABELS: the label over the selected unit fails checks 1 and 3
+    back = ("coop", "CoopPresenceNameBack", "box", 1000, 380, 80, 30)
+    name = ("coop", "CoopPresenceName", "text", 1000, 381, 80, 27, " html=<font size='18' color='#fdce2b'>ANN</font>")
+    assert checks(lines("mission", back, name, ("game", "SelectedUnitBox", "box", 1010, 360, 80, 160))) == []
