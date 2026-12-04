@@ -1,14 +1,13 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    UIScreenListener_CoopOwnerButton.uc
-//  PURPOSE: Armory soldier screen (UIArmory_MainMenu): the owner row, "Owner: Ann", the last row of the menu list
-//           (CoopOwnerRow). The host changes the owner with Left and Right or a click, and each change gives the soldier
+//  PURPOSE: Armory soldier screen (UIArmory_MainMenu): the owner row, OWNER "< ANN >", the last row of the menu list
+//           (CoopOwnerRow). The host changes the owner with Left and Right or a click on an arrow, and each change gives the soldier
 //           to the next or previous player slot of the campaign, then to nobody, then to the host again
 //           (CoopHostActions.GiveSoldier, one ordinary frame). Guests see who owns the soldier but cannot change it.
 //           Only once the campaign has a co-op object.
 //           The screen's PopulateData clears the list on every focus and soldier change and then signals the focus again
 //           (UIArmory.CycleToSoldier, UIArmory_MainMenu.OnReceiveFocus), so the row is added at the start and at each
-//           focus. CoopOwnerHook stands between the list and the screen once per list, for the row's click and
-//           description.
+//           focus. CoopOwnerHook stands between the list and the screen once per list, for the row's description.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopOwnerButton extends UIScreenListener;
 
@@ -51,18 +50,6 @@ function AddRow(UIScreen Screen)
 		Hooks.AddItem(class'CoopOwnerHook'.static.Install(Armory));
 	}
 	class'CoopOwnerRow'.static.Ensure(Armory);
-}
-
-// The player in Slot for an HTML label (Squad Select's Player button, the Barracks tag): the slot's tag and short name,
-// "HOST Sam" or "P2 Sam" (players may share a name), or "nobody". The Armory's row says the name alone
-// (CoopOwnerRow.OwnerText).
-static function string SlotName(int Slot)
-{
-	if (Slot == class'CoopOwnership'.const.NO_OWNER)
-	{
-		return "nobody";
-	}
-	return class'CoopChat'.static.Escape(class'CoopUnitFlag'.static.OwnerLabel(Slot) @ class'CoopRoster'.static.ShortName(Slot));
 }
 
 defaultproperties

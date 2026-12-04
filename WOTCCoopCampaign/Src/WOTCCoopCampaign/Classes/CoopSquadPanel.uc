@@ -1,8 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSquadPanel.uc
-//  PURPOSE: The squad view, on CoopHUDScreen: a guest on the Avenger while the host picks the squad sees the mission
-//           and the squad so far (CoopSquadView) in a framed panel: the game's panel header over a list of one row per
-//           soldier, in the order the host's screen shows them, each with its owner at the right. A soldier of this
+//  PURPOSE: The squad view, on CoopHUDScreen: a guest on the Avenger while the host picks the squad sees who is
+//           picking and the squad so far (CoopSquadView) in a framed panel: the game's panel header over a list of one
+//           row per soldier, in the order the host's screen shows them, each with its owner at the right. A soldier of this
 //           player's own has a Loadout button in place of the owner (CoopSquadLend); the button is missing on the
 //           Geoscape and while this player follows another one.
 //---------------------------------------------------------------------------------------
@@ -42,7 +42,7 @@ simulated function CoopSquadPanel InitSquad()
 	return self;
 }
 
-// The host's line "1. Rk. Name  <font color='#X'>Owner</font>" as the row's label ("1. Rk. Name") and the owner's HTML
+// The host's line "Rk. Name  <font color='#X'>Owner</font>" as the row's label ("Rk. Name") and the owner's HTML
 // (the font tag on, "" for a soldier nobody owns).
 static function SplitLine(string Line, out string Label, out string OwnerHtml)
 {
@@ -59,27 +59,14 @@ static function SplitLine(string Line, out string Label, out string OwnerHtml)
 	OwnerHtml = Mid(Line, At + 2);
 }
 
-// The header's second line: who picks the squad and for which mission. The line has room for about 50 characters
-// (the header's width), so a long mission name ends in "...".
-static function string HeaderLabel(string Host, string Mission)
+// The header's second line: who picks the squad. The line has room for about 50 characters (the header's width), so a
+// long name ends in "...".
+static function string HeaderLabel(string Host)
 {
 	local string Line;
 
-	Line = Host @ "is picking";
-	if (Mission != "")
-	{
-		Line @= "-" @ Mission;
-	}
+	Line = Host @ "is picking the squad";
 	return Len(Line) > MAX_LABEL ? Left(Line, MAX_LABEL - 3) $ "..." : Line;
-}
-
-// The soldier's name in a label: what follows the number ("1. Rk. Name" gives "Rk. Name").
-static function string SoldierName(string Label)
-{
-	local int At;
-
-	At = InStr(Label, ". ");
-	return At == INDEX_NONE ? Label : Mid(Label, At + 2);
 }
 
 // The soldier among OwnNames whose name Label shows (that one is then taken: two soldiers may share a name), as its
@@ -90,7 +77,7 @@ static function int OwnIndexOf(string Label, out array<string> OwnNames)
 
 	for (i = 0; i < OwnNames.Length; i++)
 	{
-		if (OwnNames[i] != "" && OwnNames[i] == SoldierName(Label))
+		if (OwnNames[i] != "" && OwnNames[i] == Label)
 		{
 			OwnNames[i] = "";
 			return i;
@@ -99,7 +86,7 @@ static function int OwnIndexOf(string Label, out array<string> OwnNames)
 	return INDEX_NONE;
 }
 
-// The mission and the squad so far, and the Loadout buttons of the guest's own soldiers in it.
+// The squad so far, and the Loadout buttons of the guest's own soldiers in it.
 simulated function ShowSquadView()
 {
 	local array<string> Parts, OwnNames;
@@ -149,7 +136,7 @@ simulated function ShowSquadView()
 		OwnIds.AddItem(Own[i]);
 	}
 	ParseStringIntoArray(S, Parts, "|", false);
-	for (i = 1; i < Parts.Length; i++)
+	for (i = 0; i < Parts.Length; i++)
 	{
 		SplitLine(Parts[i], Label, OwnerHtml);
 		At = OwnIndexOf(Label, OwnNames);
@@ -161,7 +148,7 @@ simulated function ShowSquadView()
 			Count++;
 		}
 	}
-	Title = HeaderLabel(class'CoopRoster'.static.ShortName(class'XComGameState_CoopCampaign'.const.SLOT_HOST), Parts[0]);
+	Title = HeaderLabel(class'CoopRoster'.static.ShortName(class'XComGameState_CoopCampaign'.const.SLOT_HOST));
 	for (i = 0; i < RowLabel.Length; i++)
 	{
 		Item = UIMechaListItem(List.CreateItem(class'CoopListRow'));

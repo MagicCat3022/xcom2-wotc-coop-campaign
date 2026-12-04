@@ -3,7 +3,8 @@
 //  PURPOSE: Harness commands for a mission launched as a player launches it (tests/test_mission.py
 //           test_geolaunch): a mission in a neighbouring region (@spawnfar), the mission's map item clicked on the
 //           Geoscape (@openmission), the mission screen's Launch button (@missionlaunch), Squad Select's Launch
-//           button (@squadlaunch) once the squad has lined up (@waitlineup), and a wait for a screen (@waitscreen).
+//           button (@squadlaunch) once the squad has lined up (@waitlineup), a click on the arrow of a slot's owner in
+//           Squad Select (@squadowner), and a wait for a screen (@waitscreen).
 //           The waits hold the harness's step list (CoopHarness.WaitKind, as CoopSoakSteps does), click Geoscape
 //           alerts away as @geotime does, and log the Geoscape clock and the flights of the Avenger and the
 //           Skyranger each time they change. Result lines use the 'CoopLaunch' tag.
@@ -60,6 +61,12 @@ static function bool Run(string Cmd)
 	{
 		// Squad Select's Launch button, as a click on it: the squad boards and the Skyranger leaves
 		SquadLaunch();
+	}
+	else if (Left(Cmd, 11) ~= "squadowner ")
+	{
+		// "@squadowner PLACE next|prev": a click on the right or the left arrow of the owner strip under the soldier
+		// at PLACE, counted from 1 at the left of Squad Select's screen
+		SquadOwner(Mid(Cmd, 11));
 	}
 	else if (Left(Cmd, 11) ~= "waitscreen ")
 	{
@@ -201,6 +208,35 @@ static function SquadLaunch()
 		return;
 	}
 	Button.OnClickedDelegate(Button);
+}
+
+static function SquadOwner(string Args)
+{
+	local array<string> Parts, NoArgs;
+	local array<UISquadSelect_ListItem> Items;
+	local UISquadSelect SquadSelect;
+	local CoopSlotOwner Strip;
+	local UIPanel Arrow;
+	local int Place;
+
+	Parts = SplitString(Args, " ", true);
+	SquadSelect = UISquadSelect(`SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect'));
+	if (SquadSelect == none || Parts.Length < 2)
+	{
+		`log("squadowner: no Squad Select or no arguments" @ Args,, 'CoopLaunch');
+		return;
+	}
+	Items = class'UIScreenListener_CoopSquadAssign'.static.ShownItems(SquadSelect, class'UIScreenListener_CoopSquadAssign'.static.SquadSize());
+	Place = int(Parts[0]);
+	Strip = (Place >= 1 && Place <= Items.Length) ? class'UIScreenListener_CoopSquadAssign'.static.FindStrip(Items[Place - 1]) : none;
+	Arrow = Strip != none ? (Parts[1] ~= "prev" ? Strip.PrevHit : Strip.NextHit) : none;
+	if (Arrow == none || !Strip.bIsVisible)
+	{
+		`log("squadowner: no strip to click at place" @ Place @ "of" @ Items.Length,, 'CoopLaunch');
+		return;
+	}
+	`log("squadowner place" @ Place @ "squad slot" @ Strip.SquadIndex @ Parts[1],, 'CoopLaunch');
+	Arrow.OnMouseEvent(class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, NoArgs);
 }
 
 // Kind 'Screen': a screen of one of the classes is on the stack. Kind 'Lineup': Squad Select is the top screen and

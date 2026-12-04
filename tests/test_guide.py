@@ -268,16 +268,15 @@ def test_guide_campaign(play):
                "5|@input KEY_H",
                shot("A", "chat-input", 2, shows=(HOST_WINDOW_SHOWN,)),
                "1|@chatsend Squad is ready - launching soon", "3|@armory 0",
-               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerRow", "UIArmory_MainMenu", "Owner: Ann"),),
+               shot("A", "armory-owner", 3, shows=(drawn("CoopOwnerRow", "UIArmory_MainMenu", "OWNER < ANN >"),),
                     # the chat window hides over the Armory with its backing, though its line is younger than 8 s
                     hides=(r"shot: box coop CoopChatBacking box ",)), "1|@hud",
                # the guest's scan; then the Geoscape, where the host opens the mission
                "1|@waitprompt", "12|@batonanswer yes", "10|@batonreq", "1|@waitbaton", "1|@geoscape", "10|@screens"]
             + OPEN_MISSION
             + [shot("A", "squad-select", 2, shows=(
-                   drawn("CoopAssignSlot", "UISquadSelect", "Slot 1"),
-                   drawn("CoopAssignOwner", "UISquadSelect", "Player: Ann"),
-                   drawn("CoopAssignLine", "UISquadSelect", r"1 Ann .*2 Ann .*3 Bob .*4 Bob")),
+                   drawn(r"CoopSlotOwner\d", "UISquadSelect", "< ANN >"),
+                   drawn(r"CoopSlotOwner\d", "UISquadSelect", "< BOB >")),
                     hides=(r"shot: box coop CoopChatBacking box ",)),
                "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
@@ -328,8 +327,8 @@ def test_guide_campaign(play):
               shot("B", "baton-requested", 1, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG, TOAST)),
               "2|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@hud",
               shot("B", "chat-received", 7), "2|@barracks",
-              shot("B", "barracks", 3, shows=(drawn("CoopOwnerTag", "UIPersonnel_Armory", "HOST Ann"),
-                                              drawn("CoopOwnerTag", "UIPersonnel_Armory", "P2 Bob"))), "1|@hud",
+              shot("B", "barracks", 3, shows=(drawn("CoopOwnerTag", "UIPersonnel_Armory", "Ann"),
+                                              drawn("CoopOwnerTag", "UIPersonnel_Armory", "Bob"))), "1|@hud",
               "1|@pausemenu",
               shot("B", "save-greyed", 2, shows=tuple(drawn("DisabledItem", "UIPauseMenu", item)
                                                       for item in ("Save Game", "Load Game", "Change Difficulty"))),

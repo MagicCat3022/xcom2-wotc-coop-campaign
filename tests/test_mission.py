@@ -416,23 +416,23 @@ def test_geolaunch(play):
 
 
 def test_squadselect(play):
-    # The host's Squad Select: the Slot and Player buttons sit below the mission's REWARDS, and one line names the
-    # player of each of the four squad slots (hosting split them 1-2 host, 3-4 player 2). Two clicks on Slot pick
-    # slot 3; Player gives it to the next player, the host, by name (@shot before and after).
+    # The host's Squad Select: each of the four soldiers' slots shows its owner under the card, "< ANN >" (hosting split
+    # them 1-2 host, 3-4 player 2). A click on the right arrow of the third slot from the left gives it to the next
+    # player, the host (@shot before and after).
     result = play(Scenario({
         "A": HOST + ["1|@playername Ann"] + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["2|@shot", "1|@clickui CoopAssignSlot", "1|@clickui CoopAssignSlot", "1|@clickui CoopAssignOwner", "2|@shot",
+        + ["2|@shot", "1|@squadowner 3 next", "2|@shot",
            "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
     }, timeout=900))
     print(f"screenshots: {result.shots}")
-    line = r"shot: drawn CoopAssignLine on UISquadSelect: 1 \S.* 2 \S.* 3 \S.* 4 \S"
+    # the guest has no name of its own here: the second player's strips read its default name
+    strip = r"shot: drawn CoopSlotOwner\d on UISquadSelect: < "
+    strips = [strip + "ANN >", strip + r"(?!ANN >)[^<>]+ >"]
     result.check(match={"A": [r"squad slot 2 -> player 0 .*squadOwners=0001"]},
                  also=shot_problems("A", result.logs.get("A", ""), [
-                     ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 1",
-                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Ann", line], []),
-                     ([r"shot: drawn CoopAssignSlot on UISquadSelect: Slot 3",
-                       r"shot: drawn CoopAssignOwner on UISquadSelect: Player: Ann", line], []),
+                     (strips, []),
+                     (strips, []),
                  ]))
 
 

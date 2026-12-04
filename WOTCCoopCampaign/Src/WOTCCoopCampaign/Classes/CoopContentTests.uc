@@ -1663,7 +1663,8 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 // bar drawn (CoopLoadingProgress: "25%"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
 // (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
-// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), the Armory's owner row (CoopOwnerRow: "Owner: Ann")
+// fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), each owner strip of Squad Select
+// (CoopSlotOwner: "shot: drawn CoopSlotOwner1 on UISquadSelect: < ANN >")
 // and where the toast's box is (CoopToastBox: "UI y 108 to 158,
 // x -320 to 320 of the centre", CoopToastPanel.BoxText).
 static function LogDrawnControls()
@@ -1674,7 +1675,7 @@ static function LogDrawnControls()
 	local UIListItemString Item;
 	local CoopListRow Row;
 	local CoopFollowBar Bar;
-	local CoopOwnerRow OwnerRow;
+	local CoopSlotOwner Strip;
 	local CoopHUDScreen HUD;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
@@ -1720,11 +1721,11 @@ static function LogDrawnControls()
 			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
 		}
 	}
-	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopOwnerRow', OwnerRow)
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopSlotOwner', Strip)
 	{
-		if (Drawn(OwnerRow))
+		if (Drawn(Strip.NameText))
 		{
-			LogText(OwnerRow.MCName, OwnerRow.Screen, PlainText(OwnerRow.Text));
+			LogText(Strip.MCName, Strip.Screen, PlainText(Strip.Describe()));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
@@ -2186,7 +2187,7 @@ static function LogAvengerBoxes(XComHQPresentationLayer Pres)
 	{
 		if (Drawn(Armory))
 		{
-			LogPart("ArmoryList", Armory.List, 190, 245, 400, 300);
+			LogPart("ArmoryList", Armory.List, 190, 245, 400, 340);
 			LogPart("SoldierHeader", Armory.Header, 1200, 140, 555, 355);
 			if (ClipRect(Armory.Movie, string(Armory.MCPath) $ ".descriptionText", X0, Y0, W, H))
 			{

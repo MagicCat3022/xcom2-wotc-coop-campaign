@@ -39,8 +39,7 @@ Windows x64.
   loadout" (`CoopGeoWatch.ScanStopped`). When the host's take waits for a guest's edit
   screen, the guest's toast says so, and the host's wait dialog says what the guest does.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
-  (`CoopGeoWatch`) and see the squad the host is picking, with the mission name
-  (`CoopSquadView`).
+  (`CoopGeoWatch`) and see the squad the host is picking (`CoopSquadView`).
 - **Loadouts in the squad** (`CoopSquadLend`): the guests' squad panel has a button for
   each of their own soldiers in the squad, which opens that soldier's loadout. The host's
   Squad Select lends control for it at once and waits under a dialog that names the change,
@@ -95,11 +94,19 @@ Windows x64.
   out then); until then the lines wait, at most three show at once. A session's end drops them
   (`CoopAvengerFeed.Reset`).
 - **Armory owner row** (`CoopOwnerRow`, added by `UIScreenListener_CoopOwnerButton`): the last row of
-  the menu list, "Owner: Ann". Left and Right (arrows, D-pad, left stick) change the owner and a click
-  cycles it; Enter, Space and the pad's A cannot reach the row, because `UIArmory.OnUnrealCommand`
-  handles them (`OnAccept`) before the list does. `PopulateData` clears the list on every focus and
-  soldier change, so the row is added again at each focus; `CoopOwnerHook` wraps the list's click and
-  selection delegates once for the row's click and description.
+  the menu list, a `UIMechaListItem` spinner, OWNER "< ANN >". Left and Right (arrows, D-pad, left stick)
+  and a click on an arrow change the owner; Enter, Space and the pad's A cannot reach the row, because
+  `UIArmory.OnUnrealCommand` handles them (`OnAccept`) before the list does. `PopulateData` clears the
+  list on every focus and soldier change, so the row is added again at each focus; `CoopOwnerHook` wraps
+  the list's click and selection delegates once for the row's description. The row grows the list by
+  its own height, so nine rows show without a scrollbar.
+- **Squad Select owner strips** (`CoopSlotOwner`, made by `UIScreenListener_CoopSquadAssign`): under each
+  soldier's card, a child of the slot's `UISquadSelect_ListItem` (its `SlotIndex` is the squad index, so
+  the order of the screen does not matter), the owner's name in capitals and in the player's colour.
+  The host's is "< ANN >": a click on an arrow, Page Up and Page Down, or the pad's right stick
+  (`CoopHeadquartersInput`; the slot list keeps the arrow keys) give the slot to the previous or next
+  player (`CoopHostActions.AssignSquadSlot`). robojumper's Squad Select hides the game's list: no strip
+  shows there.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
