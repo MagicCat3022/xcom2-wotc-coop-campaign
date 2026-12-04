@@ -1,11 +1,14 @@
 """Start, script and stop test copies of the game.
 
 The first thing the game does is create the mutex "UnrealEngine3_8". When that mutex already exists, the game exits
-with code 1 before it opens its log (XCom2.exe WinMain, RVA 0xac04d0). Two kinds of process hold it: a copy of the
-game, until start() closes the handle inside it (same user, no admin), and the SDK's script compiler (XComGame.exe
-make, the same engine), for its whole run. start() runs under a machine-wide launch lock and the SDK lock that mod
-builds hold (tools\\build_mod.ps1), and starts the game only while the mutex does not exist, so any number of copies
-from any runner can start one after the other, between mod builds.
+with code 1 before it opens its log (XCom2.exe WinMain, RVA 0xac04d0). Two kinds of process create it: a copy of the
+game and a run of the SDK's engine (XComGame.exe: the script compiler of a mod build, the script test commandlet and
+editor). The lab closes the handle inside each of them right after it starts (release_mutex; same user, no admin).
+A process starts only under the machine-wide lock "mutex" (start() here, tools\\sdk_mutex.ps1 for the compiler,
+coopkit.scriptunit for the commandlet), held until its handle is closed. So the mutex exists only inside that lock, any
+number of copies from any runner can start one after the other, and a game start never waits for a whole build.
+Game starts also take the lock "launch" (one start at a time). Builds and script test runs serialize on the SDK lock
+(tools\\build_mod.ps1), which game starts do not take.
 """
 import ctypes
 import os
@@ -39,8 +42,10 @@ NORMAL_SIZE = tuple(int(n) for n in os.environ.get("COOP_NORMAL_SIZE", "1280x720
 MUTEX_NAME = "UnrealEngine3_8"
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)
-# how long a start waits for a holder outside the lab's locks (a compile not run by build_mod.ps1, XCOM 2 started
-# from Steam) to let go of the mutex
+# the longest a handle64 look at one process takes before the start looks again
+HANDLE_SECONDS = 30
+# how long a start waits for a holder outside the lab's locks (a compile by hand, XCOM 2 started from Steam) to let go
+# of the mutex
 MUTEX_WAIT_SECONDS = 300
 # how often a start looks for the mutex that its new game creates: the next copy starts once it is closed
 MUTEX_POLL_SECONDS = 0.2
@@ -107,8 +112,8 @@ def _mutex_holders() -> str:
 
 
 def _wait_for_mutex() -> None:
-    """Wait until the game's single-instance mutex does not exist. Under the SDK lock no mod build compiles, so a
-    holder is a process outside the lab's locks."""
+    """Wait until the game's single-instance mutex does not exist. Under the mutex lock every process of the lab has
+    closed its handle, so a holder is a process outside the lab's locks."""
     deadline = time.monotonic() + MUTEX_WAIT_SECONDS
     said = False
     while _mutex_exists():
@@ -135,6 +140,41 @@ def _close_remote_handle(pid: int, handle: int) -> None:
             raise OSError(f"closing handle {handle:#x} in {pid} failed: {ctypes.get_last_error()}")
     finally:
         _k32.CloseHandle(proc)
+
+
+def _mutex_holder_pids(proc: subprocess.Popen) -> list[int]:
+    """The processes that hold proc's mutex handle: its children when it is a launcher (XComGame.com starts XComGame.exe,
+    behind a conhost.exe), else proc itself (XCom2.exe)."""
+    try:
+        children = [c.pid for c in psutil.Process(proc.pid).children(recursive=True) if c.name().lower() != "conhost.exe"]
+    except psutil.Error:    # proc ended since the caller looked
+        return []
+    return children or [proc.pid]
+
+
+def release_mutex(proc: subprocess.Popen) -> bool:
+    """Close the single-instance mutex handle that proc (or a child of it: XComGame.com starts XComGame.exe) creates
+    right after it starts. Returns False when proc ended first. Call it under lock("mutex") that was taken before proc
+    started. handle64 looks at one process at a time (-p): without -p it asks every process for its handles' names, and
+    one process whose query blocks holds it for minutes."""
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        time.sleep(MUTEX_POLL_SECONDS)
+        if proc.poll() is not None:
+            return False
+        for pid in _mutex_holder_pids(proc):
+            try:
+                out = subprocess.run(
+                    [_handle_exe(), "-accepteula", "-nobanner", "-a", "-p", str(pid), "UnrealEngine3_"],
+                    capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW, timeout=HANDLE_SECONDS,
+                ).stdout
+            except subprocess.TimeoutExpired:
+                continue
+            m = MUTEX.search(out)
+            if m:
+                _close_remote_handle(pid, int(m.group(1), 16))
+                return True
+    raise LabFailure(f"no {MUTEX_NAME} mutex of pid {proc.pid} within 60 s")
 
 
 def _load_dll(pid: int, dll: Path) -> None:
@@ -308,32 +348,23 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
         # with ProcDump attached, the first double free also writes a dump
         env = {**os.environ, "COOPHOOK_DIR": str(heap_check[1]),
                "COOPHOOK_RAISE": "1" if os.environ.get("COOP_DIAG_DUMPS") else "0"}
-    # the SDK lock: no mod build starts its compiler, which creates the same mutex, between the check and the close
-    with lock("launch"), lock("sdk"):
+    # launch: one game start at a time. mutex: no compiler of a build or script test starts between this start's check
+    # of the mutex and the close of its handle (the compiler's start takes the same lock; the SDK lock stays with the
+    # build, which a game start does not wait for)
+    with lock("launch"), lock("mutex"):
         _wait_for_mutex()
         proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, *(PLAYER_MENU_ARGS if player_menu else []),
                                  f"ResX={width}", f"ResY={height}", f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
         desktop.tame(proc.pid, copy.slot)
         try:
-            deadline = time.monotonic() + 60
-            while time.monotonic() < deadline:
-                time.sleep(MUTEX_POLL_SECONDS)
-                if proc.poll() is not None:
-                    cause = (f" before it opened its log: {MUTEX_NAME} existed (it can be held by: {_mutex_holders()})"
-                             if proc.returncode == 1 and not copy.log.exists() else f"; log: {copy.log}")
-                    raise ExitedAtStart(f"{copy.tag} exited at start with code {proc.returncode}{cause}")
-                out = subprocess.run(
-                    [_handle_exe(), "-accepteula", "-nobanner", "-a", "-p", str(proc.pid), "UnrealEngine3_"],
-                    capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
-                ).stdout
-                m = MUTEX.search(out)
-                if m:
-                    _close_remote_handle(proc.pid, int(m.group(1), 16))
-                    if heap_check:
-                        _load_dll(proc.pid, heap_check[0])
-                    _attach_procdump(proc.pid, copy.tag)
-                    return proc
-            raise LabFailure(f"{copy.tag}: no {MUTEX_NAME} mutex within 60 s")
+            if not release_mutex(proc):
+                cause = (f" before it opened its log: {MUTEX_NAME} existed (it can be held by: {_mutex_holders()})"
+                         if proc.returncode == 1 and not copy.log.exists() else f"; log: {copy.log}")
+                raise ExitedAtStart(f"{copy.tag} exited at start with code {proc.returncode}{cause}")
+            if heap_check:
+                _load_dll(proc.pid, heap_check[0])
+            _attach_procdump(proc.pid, copy.tag)
+            return proc
         except BaseException:
             stop(proc)
             raise

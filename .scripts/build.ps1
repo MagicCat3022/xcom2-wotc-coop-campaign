@@ -12,6 +12,13 @@ $common = Join-Path -Path $ScriptDirectory "X2ModBuildCommon\build_common.ps1"
 Write-Host "Sourcing $common"
 . ($common)
 
+# In the lab (tools/build_mod.ps1 sets COOP_WORKSPACE) each compiler process closes its single-instance mutex right after
+# it starts, so a game start does not wait for the build (tools/sdk_mutex.ps1). ModBuddy has no lab: the default start.
+if ($env:COOP_WORKSPACE) {
+    . (Join-Path (Split-Path $ScriptDirectory -Parent) "tools\sdk_mutex.ps1")
+    $global:StartEditorProcess = ${function:Start-EngineProcess}
+}
+
 $builder = [BuildProject]::new($mod, $srcDirectory, $sdkPath, $gamePath)
 if ($include) { $builder.IncludeSrc($include) }
 

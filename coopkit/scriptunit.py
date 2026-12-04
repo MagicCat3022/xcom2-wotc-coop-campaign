@@ -36,6 +36,7 @@ from pathlib import Path
 
 from coopkit import fixtures
 from coopkit.build import REPO, SCRIPT_TESTS, build_script_tests
+from coopkit.game import release_mutex
 from coopkit.lab import MOD, FileLock, lock
 
 COMMANDLET = f"{SCRIPT_TESTS}.CoopScriptTestsCommandlet"
@@ -140,10 +141,24 @@ def _loaded(script: Path) -> str:
     return f"{REPO} at {head.strip()} with its working tree; {hashes}"
 
 
+def _start_engine(command: list[str], cwd: Path, **popen) -> subprocess.Popen:
+    """Starts the SDK's engine. It creates the game's single-instance mutex, and a lab copy that starts meanwhile exits
+    at once (coopkit.game), so it starts under the mutex lock, held until the engine's handle of the mutex is
+    closed."""
+    with lock("mutex"):
+        process = subprocess.Popen(command, cwd=cwd, **popen)
+        try:
+            release_mutex(process)
+        except BaseException:
+            process.kill()
+            raise
+    return process
+
+
 def _run_editor(command: list[str], cwd: Path, log: Path) -> None:
     """Runs the editor until its log reaches EDITOR_END (or RUN_SECONDS pass), then ends it: the editor stays open
     for a user otherwise."""
-    process = subprocess.Popen(command, cwd=cwd)
+    process = _start_engine(command, cwd)
     try:
         deadline = time.monotonic() + RUN_SECONDS
         read = 0
@@ -201,8 +216,8 @@ def run(names: list[str] | tuple[str, ...] = (), templates: bool = False) -> Res
         default_ini.write_text(ini, encoding="utf-8")
         ini_args = [f"-DEFENGINEINI={default_ini}", f"-ENGINEINI={engine_ini}", f"-ABSLOG={log}"]
         loaded = _loaded(script)
-        # the engine creates the game's single-instance mutex, and a lab copy that starts meanwhile exits at once
-        # (coopkit.game); lab starts take the SDK lock as well
+        # the SDK lock keeps a build and another run out of the SDK for the whole run; the engine's mutex is closed
+        # right after its start (_start_engine), so a lab game start does not wait for the run
         with lock("sdk"):
             start = time.monotonic()
             if templates:
@@ -210,10 +225,16 @@ def run(names: list[str] | tuple[str, ...] = (), templates: bool = False) -> Res
                 _run_editor([str(binaries / "XComGame.exe"), "editor", "-unattended", "-nopause", "-nosplash",
                              "-forcelogflush", *ini_args], binaries, log)
             else:
-                subprocess.run([str(binaries / "XComGame.com"), "run", COMMANDLET, *[f"test={n}" for n in names],
-                                "-unattended", "-nopause", *ini_args],
-                               cwd=binaries, capture_output=True, timeout=RUN_SECONDS,
-                               creationflags=subprocess.CREATE_NO_WINDOW)
+                process = _start_engine([str(binaries / "XComGame.com"), "run", COMMANDLET,
+                                         *[f"test={n}" for n in names], "-unattended", "-nopause", *ini_args],
+                                        binaries, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                        creationflags=subprocess.CREATE_NO_WINDOW)
+                try:
+                    process.wait(RUN_SECONDS)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    raise
             seconds = time.monotonic() - start
         text = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
     if f"Caching packages from path {script}:" not in text:

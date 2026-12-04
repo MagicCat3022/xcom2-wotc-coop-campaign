@@ -575,7 +575,7 @@ tools\build_mod.ps1                     # package in .build\Mods\WOTCCoopCampaig
 ```
 
 The build compiles inside the SDK, so `build_mod.ps1` holds `<workspace>\locks\sdk.lock`
-and builds run one at a time. Script test runs and game starts hold the same lock (see the
+and builds run one at a time. Script test runs hold the same lock; game starts do not (see the
 mutex note under [Tests](#tests-several-game-copies-on-one-pc)).
 
 Each build writes a build id into the package. `tools/build_id.ps1` prints it: 8 hex digits of a
@@ -768,15 +768,19 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   ```
 
 - XCOM 2 creates the mutex `UnrealEngine3_8` first; when it already exists, `XCom2.exe` exits
-  with code 1 before it opens its log. The SDK's compiler (`XComGame.exe`: every build and
-  script test run) creates the same mutex for its whole run. The runner starts a copy under
-  `<workspace>\locks\sdk.lock`, only once no process holds the mutex, and closes the handle
-  inside the copy right after start (same user, no admin), found with `handle64.exe`; then
-  the next copy starts. A holder outside the lab's locks (a compile by hand, XCOM 2 from
-  Steam) delays a start up to 5 minutes, and a build up to 10 minutes. Past that, or when a
-  copy still exits at start, the run ends with a `LabFailure` that names the cause: the lock,
-  or the processes that can hold the mutex. pytest reports a `LabFailure` as an error
-  (`LAB FAILURE`), not as a failed test: the run says nothing about the mod.
+  with code 1 before it opens its log. The SDK's engine (`XComGame.exe`: every build and
+  script test run) creates the same mutex. The lab closes the handle inside each process right
+  after it starts (same user, no admin), found with `handle64.exe`: a copy in
+  `coopkit.game.start`, the compiler in `tools\sdk_mutex.ps1`, the script test engine in
+  `coopkit.scriptunit`. Each start holds `<workspace>\locks\mutex.lock` from the process start
+  until the handle is closed (a few seconds), so the mutex exists only inside that lock. A copy
+  also takes `launch.lock` (one game start at a time) and starts only once no process holds the
+  mutex. A copy never waits for a build or script test run; they hold `sdk.lock` for the whole
+  run and do not block a game start. A holder outside the lab's locks (a compile by hand, XCOM 2
+  from Steam) delays a start up to 5 minutes. Past that, or when a copy still exits at start,
+  the run ends with a `LabFailure` that names the cause: the lock, or the processes that can
+  hold the mutex. pytest reports a `LabFailure` as an error (`LAB FAILURE`), not as a failed
+  test: the run says nothing about the mod.
 - Copies stay out of the way: every audio session of a copy stays muted for its whole life,
   their windows sit in a 2x2 grid on the first monitor that is not the primary one
   (`COOP_MONITOR=<index>` picks another), and no console window opens. A copy takes the

@@ -2,7 +2,8 @@
 # the test runner (coopkit) copies the package into the test copies it leases.
 # Env: XCOM2_SDK = "...\XCOM 2 War of the Chosen SDK"; COOP_WORKSPACE (holds locks\ and test-install).
 # The build compiles inside the SDK (Development\Src, XComGame\Script, XComGame\Mods), so one build runs at a
-# time on this PC: the build waits for locks\sdk.lock.
+# time on this PC: the build waits for locks\sdk.lock. Each compiler process closes the game's single-instance mutex right
+# after it starts (tools\sdk_mutex.ps1, under locks\mutex.lock), so a lab game start does not wait for the build.
 # Each build writes the build id of the mod's source (build_id.ps1) into the copies of CoopBuildInfo.uc that the SDK
 # compiles and ships (.scripts\build.ps1); the repo's CoopBuildInfo.uc keeps "unstamped".
 # -ScriptTests builds the script test project instead (tests\script\WOTCCoopScriptTests, compiled with the mod's
