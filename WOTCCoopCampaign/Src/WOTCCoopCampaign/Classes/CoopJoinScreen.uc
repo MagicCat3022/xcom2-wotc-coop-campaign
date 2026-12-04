@@ -71,17 +71,17 @@ static function string HostLabel(CoopGuestMemory.RecentHost Entry)
 		$ " - last joined " $ Entry.JoinedOn;
 }
 
-// A row's left column: the host's name, else where it is.
+// A row's left column: the host's name, else where it is. The colour is the row's own: a focused row inverts it.
 static function string NameColumn(CoopGuestMemory.RecentHost Entry)
 {
-	return class'CoopPanelStyle'.static.Styled(class'CoopChat'.static.Escape(Entry.HostName != "" ? Entry.HostName : AddressOf(Entry)), 20, "FFFFFF");
+	return class'CoopPanelStyle'.static.Sized(class'CoopChat'.static.Escape(Entry.HostName != "" ? Entry.HostName : AddressOf(Entry)), 20);
 }
 
-// A row's right column: its address, bright, and the day of the last join, muted.
+// A row's right column: its address and, smaller, the day of the last join.
 static function string AddressColumn(CoopGuestMemory.RecentHost Entry)
 {
-	return class'CoopPanelStyle'.static.Styled(AddressOf(Entry), 20, "FFFFFF")
-		$ class'CoopPanelStyle'.static.Styled("   last joined " $ Entry.JoinedOn, 18, "9E9E9E");
+	return class'CoopPanelStyle'.static.Sized(AddressOf(Entry), 20)
+		$ class'CoopPanelStyle'.static.Sized("   last joined " $ Entry.JoinedOn, 16);
 }
 
 static function string AddressOf(CoopGuestMemory.RecentHost Entry)

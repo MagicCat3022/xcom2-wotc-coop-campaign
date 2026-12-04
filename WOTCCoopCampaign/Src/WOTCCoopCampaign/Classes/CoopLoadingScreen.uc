@@ -190,6 +190,8 @@ simulated function Refresh()
 			StepShown[i - 1] = Key;
 			StepRows[i - 1].ShowTick(Shown, bDone);
 		}
+		// a click on a tick toggles it: each refresh sets it back
+		StepRows[i - 1].Checkbox.SetChecked(bDone, false);
 	}
 	Fraction = class'CoopStatusLine'.static.Fraction();
 	Progress.Percent = FClamp((float(Step - 1) + FMax(Fraction, 0.0)) / 3.0, 0.0, 1.0);

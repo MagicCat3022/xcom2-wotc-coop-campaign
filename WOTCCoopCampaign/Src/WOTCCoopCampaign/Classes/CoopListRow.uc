@@ -17,11 +17,10 @@ simulated function ShowValue(string Label, string Value)
 	UpdateDataValue(Label, Value);
 }
 
-// A label with a tick box at the right, ticked when bDone. Only the code changes the tick: a click on it does nothing.
+// A label with a tick box at the right, ticked when bDone.
 simulated function ShowTick(string Label, bool bDone)
 {
 	UpdateDataCheckbox(Label, "", bDone);
-	Checkbox.SetReadOnly(true);
 }
 
 // The row as a player reads it, tags and all: "label | value", "label < value >" for a spinner, "label [x]" or

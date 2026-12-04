@@ -76,7 +76,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	// the mission turns: a spinner row, then what the chosen mode means
 	TurnsList = class'CoopPanelStyle'.static.NewList(self, 'CoopHostTurnsList', BoxX + PAD, BoxY + TURNS_Y, BOX_W - 2 * PAD, 1);
 	TurnsRow = class'CoopPanelStyle'.static.NewRow(TurnsList, 'CoopHostTurns');
-	TurnsRow.UpdateDataSpinner(Muted("Mission turns"), TurnsValue(), OnTurnsChanged);
+	TurnsRow.UpdateDataSpinner("Mission turns", TurnsValue(), OnTurnsChanged);
 	TurnsList.SetSelectedIndex(0, true);
 	TurnsHelp = Spawn(class'UIText', self).InitText('CoopHostTurnsHelp');
 	TurnsHelp.SetPosition(BoxX + PAD + 4, BoxY + TURNS_Y + class'CoopPanelStyle'.const.LIST_ROW_H + 6);

@@ -64,6 +64,12 @@ static function UIPanel ShadeRow(UIPanel Owner, name RowName, float X, float Y, 
 	return Row;
 }
 
+// The game's body font at Size, with no colour: the row that shows it colours it, and a focused row inverts it.
+static function string Sized(string Text, int Size)
+{
+	return class'UIUtilities_Text'.static.AddFontInfo(Text, false, false,, Size);
+}
+
 // Flash HTML in the game's body font (the title font when bTitle) at Size, in the colour Hex ("FFFFFF"); Align is
 // "", "CENTER" or "RIGHT".
 static function string Styled(string Text, int Size, string Hex, optional bool bTitle, optional string Align)
