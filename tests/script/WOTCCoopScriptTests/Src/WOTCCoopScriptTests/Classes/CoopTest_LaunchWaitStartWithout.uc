@@ -19,5 +19,5 @@ function Run()
 		$ class'CoopLink'.default.WaitUntil $ ", now " $ class'CoopLink'.static.Now());
 	ExpectStr("CoopLink's line after \"stopped waiting for guests after\"", class'CoopDropWait'.static.GuestWaitEnd(),
 		"30 s: the host pressed Start without them");
-	ExpectText("toasts", Toasts(), "Player 2 is away. You play for them.");
+	ExpectText("toasts", Toasts(), "Player 2 is away: you play for them");
 }

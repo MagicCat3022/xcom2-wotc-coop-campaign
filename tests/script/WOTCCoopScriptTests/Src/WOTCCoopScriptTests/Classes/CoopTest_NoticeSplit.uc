@@ -29,7 +29,9 @@ function Run()
 	ExpectSplit("a refusal for another build", "Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", "Join refused", "Cleo's co-op mod differs");
 	ExpectSplit("a toast with its title", "Out of sync: loading the host's campaign", "Out of sync", "Loading the host's campaign");
 	ExpectSplit("a scan toast", "Cleo's scan stopped: you took control for Kim's loadout", "Cleo's scan stopped", "You took control for Kim's loadout");
-	ExpectSplit("a colon too far in for a title", "The host did not come back for a long while: x", "Co-op", "The host did not come back for a long...");
+	ExpectSplit("a colon inside a line", "Bob is away: you play for them", "Bob is away", "You play for them");
+	ExpectSplit("a long name cuts the title", "Ann Lee did not return: the host plays for them", "Ann Lee did not return", "The host plays for them");
+	ExpectSplit("a colon too far in for a title", "The host did not come back for a long long while: x", "Co-op", "The host did not come back for a long...");
 	ExpectSplit("a line of nobody", "You have control", "Co-op", "You have control");
 
 	ExpectStr("a cut at the last space", class'CoopChat'.static.CutText("I will finish the research first, then the rest", 30), "I will finish the research...");

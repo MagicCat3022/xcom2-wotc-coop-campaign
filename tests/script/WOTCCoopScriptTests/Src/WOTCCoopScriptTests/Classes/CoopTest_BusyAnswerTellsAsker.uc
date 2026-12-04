@@ -22,5 +22,5 @@ function Run()
 
 	Session.OnRemoteCommand("CoopBatonBusy", IntParams(Ints(2, 1)));
 	Expect(!class'CoopSession'.default.bRequestSent, "the request still counts as sent");
-	ExpectStr("toasts", Toasts(), "Ann is answering Bob's request: ask again");
+	ExpectStr("toasts", Toasts(), "Ann is answering Bob's request. Ask again.");
 }

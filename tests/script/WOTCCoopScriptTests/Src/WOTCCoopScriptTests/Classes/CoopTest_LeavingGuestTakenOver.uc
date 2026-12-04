@@ -22,7 +22,7 @@ function Run()
 	RollCallUnanswered();
 	Expect(!class'CoopDropWait'.static.IsAwaited(1), "the soldiers wait for a guest that left from its pause menu");
 	ExpectInt("who gives orders to the guest's soldiers", class'CoopRole'.static.ControllerOf(1), 0);
-	ExpectText("toasts", Toasts(), "Player 2 left. You play for them.");
+	ExpectText("toasts", Toasts(), "Player 2 left: you play for them");
 
 	class'CoopRole'.static.SlotConnected(1, 0);
 	Listener.OnRemoteCommand("CoopWatching", IntParam(1));

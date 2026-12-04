@@ -19,6 +19,7 @@ const LOADOUT_SECONDS = 3.0;
 const MAX_WAITING = 8;    // received lines kept for the notices; the oldest goes first
 const NOTICE_TITLE_CHARS = 28;   // the notice's bar holds about this many characters of its title
 const NOTICE_BODY_CHARS = 40;    // and the line under it about this many
+const NOTICE_COLON_CHARS = 40;   // a colon this far in ends the title of a line (SplitLine)
 const REFUSED = ": join refused"; // the end of the host's refusal toast (CoopRoster.RefusalText)
 
 struct PendingLoadout
@@ -262,15 +263,16 @@ static function string NoticesState()
 		@ "shown=" $ Pres.m_kEventNotices.Notices.Length @ "loading=" $ class'CoopMissionLoading'.default.bActive;
 }
 
-// A feed line or a toast as the game's notice shows it, as the chat's notices do: the title is the player the line names
-// (or "XCOM", or "Join refused" for the host's refusal toast), else the words before the first ": " when they fit the
-// title ("Out of sync" / "Loading the host's campaign"), else "Co-op"; the body is the rest with a capital, each cut at a
-// word boundary (CoopChat.CutText): "Ann" / "Is flying to Operation Blood Saga". Every text the mod posts fits the body
-// but the parts a player or the game names (soldier, mission, project); those are cut. The text is not escaped yet.
+// A feed line or a toast as the game's notice shows it, as the chat's notices do: the title is "Join refused" for the host's
+// refusal toast, else the words before the first ": " when it comes within NOTICE_COLON_CHARS ("Bob is away" / "You play
+// for them"; a line of the feed has no such colon), else the player the line names (or "XCOM"), else "Co-op"; the body is the
+// rest with a capital, each cut at a word boundary (CoopChat.CutText): "Ann" / "Is flying to Operation Blood Saga". A long
+// name cuts the title and leaves the body whole. Every text the mod posts fits the body but the parts a player or the game
+// names (soldier, mission, project); those are cut. The text is not escaped yet.
 static function SplitLine(string Line, out string Title, out string Body)
 {
 	local string Name, Best;
-	local int Slot, At;
+	local int Slot, At, Colon;
 
 	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
 	{
@@ -285,12 +287,8 @@ static function SplitLine(string Line, out string Title, out string Body)
 		Best = "XCOM";
 	}
 	At = InStr(Line, REFUSED);
-	if (Best != "")
-	{
-		Title = Best;
-		Body = Mid(Line, Len(Best) + 1);
-	}
-	else if (At != INDEX_NONE)
+	Colon = InStr(Line, ": ");
+	if (At != INDEX_NONE)
 	{
 		// the build numbers stay in the log and the toast of the menus: "Cleo's mods differ" or "Cleo's co-op mod differs"
 		Title = "Join refused";
@@ -300,11 +298,15 @@ static function SplitLine(string Line, out string Title, out string Body)
 			Body = Repl(Body, "mods differ", "co-op mod differs");
 		}
 	}
-	else if (InStr(Line, ": ") > 0 && InStr(Line, ": ") <= NOTICE_TITLE_CHARS)
+	else if (Colon > 0 && Colon <= NOTICE_COLON_CHARS)
 	{
-		At = InStr(Line, ": ");
-		Title = Left(Line, At);
-		Body = Mid(Line, At + 2);
+		Title = Left(Line, Colon);
+		Body = Mid(Line, Colon + 2);
+	}
+	else if (Best != "")
+	{
+		Title = Best;
+		Body = Mid(Line, Len(Best) + 1);
 	}
 	else
 	{
@@ -345,16 +347,16 @@ static function XComGameState_BaseObject Before(XComGameState Frame, int ObjectI
 	return `XCOMHISTORY.GetGameStateForObjectID(ObjectID, eReturnType_Reference, Frame.HistoryIndex - 1);
 }
 
-// "research on Alien Biotech", "Proving Ground: Experimental Ammo"
+// "research on Alien Biotech", "Proving Ground project Experimental Ammo"
 static function string ProjectName(XComGameState_Tech Tech)
 {
 	if (Tech.GetMyTemplate().bProvingGround)
 	{
-		return "Proving Ground: " $ Tech.GetDisplayName();
+		return "Proving Ground project " $ Tech.GetDisplayName();
 	}
 	if (Tech.GetMyTemplate().bShadowProject)
 	{
-		return "Shadow Chamber: " $ Tech.GetDisplayName();
+		return "Shadow Chamber project " $ Tech.GetDisplayName();
 	}
 	return "research on " $ Tech.GetDisplayName();
 }

@@ -302,8 +302,8 @@ def test_guide_campaign(play):
                shot("A", "launch-wait", 11, shows=(
                    WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST)),
-               "1|@clickui CoopStartWithoutButton", "1|@waittoast You play for them",
-               shot("A", "launch-started", 0.5, shows=(TOAST + r"Bob Is away\. You play for them\.",),
+               "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them",
+               shot("A", "launch-started", 0.5, shows=(TOAST + r"Bob is away You play for them",),
                     hides=(WAIT,)),
                "2|@endturn", "1|@waitmyturn", "2|@endturn",
                # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
@@ -393,8 +393,8 @@ def test_guide_drops(play):
             WAIT + r"Bob dropped, their soldiers are yours in \d+:\d\d\.", take_over), hides=(TOAST,)),
         "1|@waitline is loading,",
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.", take_over)),
-        "0.5|@clickui CoopTakeOverButton", "1|@waittoast You play for them",
-        shot("A", "drop-takeover", 0.5, shows=(TOAST + r"Bob Is away\. You play for them\.",)),
+        "0.5|@clickui CoopTakeOverButton", "1|@waittoast play for them",
+        shot("A", "drop-takeover", 0.5, shows=(TOAST + r"Bob is away You play for them",)),
         "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "4.5|@conceal",
         shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]

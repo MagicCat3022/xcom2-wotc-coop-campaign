@@ -32,7 +32,7 @@ Windows x64.
   soldier's overview are open to everyone. A guest's soldier screen of another player's
   soldier closes, also after its next or previous soldier button. With 3 or 4 players a
   guest asks the guest that has control, which gets the same prompt; a second request
-  while that prompt is open gets "<holder> is answering <asker>'s request: ask
+  while that prompt is open gets "<holder> is answering <asker>'s request. Ask
   again."
 - **Why control moved:** a scan that stops because control leaves gives both players a
   toast with the cause, for example "Your scan stopped: Bob has control for Sgt. Hicks's

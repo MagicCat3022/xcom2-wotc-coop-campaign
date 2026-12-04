@@ -321,8 +321,8 @@ def test_takeover_toasts_behind_a_reconnecting_toast_are_reported():
     # showing, at 52.08, came before the press. break: read the toasts from before the press too, or accept the
     # take-over toast as any toast after the press
     assert takeover_toast_problems("A", excerpt("takeover-red-A.log"), "Bob") == [
-        "A: the first toast after Take over now: 'Bob is reconnecting...' after 1.72 s; expected 'Bob is away."
-        " You play for them.' within 1 s",
+        "A: the first toast after Take over now: 'Bob is reconnecting...' after 1.72 s; expected"
+        " 'Bob is away: you play for them' within 1 s",
         "A: 'Bob is reconnecting...' shown 1.72 s after Take over now"]
 
 
@@ -330,8 +330,8 @@ def test_takeover_toast_that_comes_late_is_reported():
     # run 20261130-094058-test_dropwait_takeover: the toast that the host plays the guest's soldiers showed 3.39 s after
     # Take over now, behind the toast that the guest was back. break: accept the take-over toast at any delay
     assert takeover_toast_problems("A", excerpt("droploading-red-A.log"), "Meowster's Kitten :3") == [
-        "A: the first toast after Take over now: \"Meowster's Kitten :3 is away. You play for them.\" after"
-        " 3.39 s; expected \"Meowster's Kitten :3 is away. You play for them.\" within 1 s"]
+        "A: the first toast after Take over now: \"Meowster's Kitten :3 is away: you play for them\" after"
+        " 3.39 s; expected \"Meowster's Kitten :3 is away: you play for them\" within 1 s"]
 
 
 def test_takeover_toast_shown_at_once_passes():

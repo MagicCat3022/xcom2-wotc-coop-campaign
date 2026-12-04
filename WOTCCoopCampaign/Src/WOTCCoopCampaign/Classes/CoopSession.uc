@@ -1197,7 +1197,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			default.bRequestQueued = false;
 			`log("baton request: the holder answers player" @ Other $ "'s request first",, 'CoopCampaign');
 			class'CoopEditGate'.static.RequestDenied(class'CoopBatonPanel'.static.HolderName() @ "is answering"
-				@ class'CoopRoster'.static.DisplayName(Other) $ "'s request: ask again");
+				@ class'CoopRoster'.static.DisplayName(Other) $ "'s request. Ask again.");
 		}
 		else if (bHost && class'CoopRole'.default.ConnectedSlots.Length > 1 && Other != default.HolderSlot
 			&& class'CoopRole'.default.ConnectedSlots.Find(default.HolderSlot) != INDEX_NONE)

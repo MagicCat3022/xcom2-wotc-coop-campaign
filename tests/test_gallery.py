@@ -118,7 +118,7 @@ STATES = [
     ("notice-long", "avenger", ["gallery: toast", r"shot: drawn EventNotice on UIEventNotices: Join refused Cleo's co-op mod differs"]),
     # the notices of the longest texts the mod posts: each shows whole, with no cut
     ("notice-sync", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Out of sync Loading the host's campaign"]),
-    ("notice-away", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Bob Is away\. You play for them\."]),
+    ("notice-away", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Bob is away You play for them"]),
     ("notice-host", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Host not back in 10:00 Join again when it returns"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: .*Watching a cutscene"]),
     ("chat-input", "chat", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
@@ -327,7 +327,7 @@ def avenger(g: Gallery) -> Scenario:
              f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1),
              # the notices show three at a time: each text waits for room, so each gets its shot once it is drawn
              f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@waitnotice Loading the host", shot("B", "notice-sync", 1),
-             f"{SOON}|@gallerytoast Bob is away. You play for them.", f"{SOON}|@waitnotice You play for them", shot("B", "notice-away", 1),
+             f"{SOON}|@gallerytoast Bob is away: you play for them", f"{SOON}|@waitnotice play for them", shot("B", "notice-away", 1),
              f"{SOON}|@gallerytoast Host not back in 10:00: join again when it returns", f"{SOON}|@waitnotice Join again when", shot("B", "notice-host", 1),
              # Ann's states first: her panel is the one that shows Bob in the movie
              GO, f"{SOON}|@gallerycutscene 15", f"{SOON}|@waitsignal 120"])
