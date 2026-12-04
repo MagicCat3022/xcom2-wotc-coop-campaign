@@ -14,8 +14,10 @@ mission|menu stage=WxH` opens each shot's lines. The checks look at overlap and 
 8. a co-op box that is not part of a modal screen does not show over its scrim: the screen's boxes are the ones logged
    from its scrim on (the lines come in the order the controls were made), so a co-op box logged before the scrim, such as
    the Avenger's player bar, is drawn over the dimmed screen;
-9. in a mission, each banner of the game's event notices (EventNotice) has its left side at UI x 1440 or more and its top below
-   UI y 600: it stays at the right edge, and the overlap checks keep it clear of every other part.
+9. each banner of the game's event notices (EventNotice, logged as the drawn banner, not its Flash clip) stays clear of every
+   other part of the game's screen: the Armory's list and description, the resource bar, a mission's HUD (check 2 keeps the
+   co-op boxes clear of it). In a mission its left side is also at UI x 1440 or more and its top below UI y 600: it stays at
+   the right edge, in the bottom half.
 
 A screen that dims the others (a box of kind scrim, as large as the stage) is modal: the game's parts under it are not
 judged (checks 2, 3 and 5). The loading screen (CoopLoadingFill) is in the modal movie, above every other screen, so
@@ -170,11 +172,17 @@ def check(shot: Shot) -> list:
 
 
 def notice_problems(shot: Shot) -> list:
-    """Check 9 for one shot: in a mission, a banner of the game's event notices left of UI x 1440 or above UI y 600."""
-    if shot.layer != "mission":
-        return []
-    return [Problem(9, f"{b} starts left of UI x {NOTICE_LEFT} or above UI y {NOTICE_TOP}") for b in shot.boxes
-            if b.origin == "game" and b.name == "EventNotice" and (b.x < NOTICE_LEFT or b.y < NOTICE_TOP)]
+    """Check 9 for one shot: a banner of the game's event notices over another part of the game's screen, and in a mission
+    left of UI x 1440 or above UI y 600. The unit's box is the 3D world's, not a part of the screen; a modal screen
+    hides the game's parts."""
+    notices = [b for b in shot.boxes if b.origin == "game" and b.name == "EventNotice"]
+    parts = [] if any(b.kind == "scrim" for b in shot.boxes) else [
+        b for b in shot.boxes if b.origin == "game" and b.name not in UNIT_PARTS and b.name != "EventNotice"]
+    problems = [Problem(9, f"{n} overlaps the game's {part}") for n in notices for part in parts if n.overlaps(part)]
+    if shot.layer == "mission":
+        problems += [Problem(9, f"{n} starts left of UI x {NOTICE_LEFT} or above UI y {NOTICE_TOP}") for n in notices
+                     if n.x < NOTICE_LEFT or n.y < NOTICE_TOP]
+    return problems
 
 
 def over_scrim(shot: Shot) -> list:
