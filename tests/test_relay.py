@@ -100,10 +100,10 @@ def test_relay_bystanderdrops(play):
 # player 2, player 3
 OWNER_CLICKS = ["1|@armory 4", "2|@listselect last", "1|@input RIGHT", "1|@input RIGHT", "1|@input RIGHT",
                 "1|@closescreen UIArmory_MainMenu", "1|@hud"]
-# Squad Select's Player button on Slot 1, the leftmost soldier: squad index 1 of four (UISquadSelect.SlotListOrder 1, 0,
-# 2, 3). Three clicks from the host: player 2, player 3, the host again.
-SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@clickui CoopAssignOwner", "1|@clickui CoopAssignOwner",
-                     "1|@clickui CoopAssignOwner", "1|@closescreen UISquadSelect", "1|@hud"]
+# Squad Select's owner strip under the leftmost soldier: squad index 1 of four (UISquadSelect.SlotListOrder 1, 0, 2, 3).
+# Three clicks on its right arrow from the host: player 2, player 3, the host again.
+SQUAD_SLOT_CLICKS = ["1|@squadselect", "2|@squadowner 1 next", "1|@squadowner 1 next",
+                     "1|@squadowner 1 next", "1|@closescreen UISquadSelect", "1|@hud"]
 JOINED = re.compile(r"partner joined: player slot (\d) \(wanted (\d)\)")
 REOPENED = ("host: mission built, server reopened", "host: back on the Avenger: server reopened")
 # a ping's sound on one machine (CoopPingMark.Show)
@@ -115,8 +115,8 @@ CHAT_LINE = "Bob in the mission"
 
 def test_threeplayers(play):
     # A campaign hosted the way players host one: Host co-op, two guests join (player 2 first), and nobody sets the
-    # number of players. The host gives soldier 4 to player 3 on the Armory's owner row and Squad Select's Slot 1,
-    # its leftmost soldier, to player 3 on the Player button. One mission: the host's group, player 2's, then player
+    # number of players. The host gives soldier 4 to player 3 on the Armory's owner row and Squad Select's leftmost
+    # soldier to player 3 on the owner strip under it. One mission: the host's group, player 2's, then player
     # 3's, who ends the mission in its turn; everyone goes back to the Avenger. The host closes its server for the
     # mission build and the return, and each guest asks for its own slot when it comes back. B tries to reconnect every
     # 45 s and C every 3 s, so C says hello first after a reopen. Player 2 pings one of its soldiers in its turn: the

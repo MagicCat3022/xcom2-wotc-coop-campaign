@@ -52,7 +52,7 @@ STRICT: dict[str, tuple[int, ...]] = {
 for state in ("chat-input", "chat-input-typed", "chat-avenger", "armory-owner", "chat-notice", "chat-notice-long"):
     STRICT[state] = ALL
 # the Armory and squad slice: the thin follow bar on the top edge and the squad view's framed list
-for state in ("follow-bar", "squad-view"):
+for state in ("follow-bar", "squad-view", "squad-select"):
     STRICT[state] = ALL
 for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-4p", "tag-4p-open", "notice", "notice-long", "cutscene-wait"):
     STRICT[state] = ALL
@@ -100,7 +100,8 @@ STATES = [
     ("chat-input-typed", "avenger", ["gallery: chat text typed ok", CHAT_BACKING]),
     ("chat-avenger", "avenger", [CHAT_BACKING, CHAT_TEXT]),
     ("armory-owner", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: input RIGHT",
-                                 "shot: drawn CoopOwnerRow on UIArmory_MainMenu: Owner: Bob"]),
+                                 "shot: drawn CoopOwnerRow on UIArmory_MainMenu: OWNER < BOB >"]),
+    ("squad-select", "avenger", [r"shot: drawn (CoopSlotOwner\d on UISquadSelect|CoopSquadRow\d on CoopHUDScreen): "]),
     ("chat-notice", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("chat-notice-long", "avenger", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("follow-bar", "avenger", [r"shot: screens .*UIArmory_MainMenu", r"shot: drawn CoopFollowBarText on CoopHUDScreen: Watching ",
@@ -234,7 +235,7 @@ def avenger(g: Gallery) -> Scenario:
              "2|@coopbar closed", shot("B", "tag-2p", 2), "1|@coopbar open", shot("B", "tag-2p-open", 2),
              "28|@gallerycutscene 24", "2|@chatopen", "1|@chatsend Ready when you are",
              "20|@follow on", "1|@waitscreen UIArmory_MainMenu 200", shot("B", "follow-bar", 2),
-             "20|@follow off", "1|@waitfp 600", shot("B", "squad-view", 2),
+             "20|@follow off", "1|@waitfp 600", shot("B", "squad-view", 2), shot("B", "squad-select", 1),
              "1|@waitmapchange", shot("B", "loading-launch", 8)]
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, start_after=SOAK_START, apart=("B",), timeout=1500,
                     **PLAYER_VIEW)

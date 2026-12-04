@@ -275,9 +275,8 @@ def test_guide_campaign(play):
                "1|@waitprompt", "12|@batonanswer yes", "10|@batonreq", "1|@waitbaton", "1|@geoscape", "10|@screens"]
             + OPEN_MISSION
             + [shot("A", "squad-select", 2, shows=(
-                   drawn("CoopAssignSlot", "UISquadSelect", "Slot 1"),
-                   drawn("CoopAssignOwner", "UISquadSelect", "Player: Ann"),
-                   drawn("CoopAssignLine", "UISquadSelect", r"1 Ann .*2 Ann .*3 Bob .*4 Bob")),
+                   drawn(r"CoopSlotOwner\d", "UISquadSelect", "< ANN >"),
+                   drawn(r"CoopSlotOwner\d", "UISquadSelect", "< BOB >")),
                     hides=(r"shot: box coop CoopChatBacking box ",)),
                "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
