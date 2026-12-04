@@ -87,6 +87,7 @@ var config bool bHidden;                // a game screen owns the window's area:
 var config bool bWeHid;                 // the window was hidden by Refresh, so Refresh shows it again
 var config array<NoticeLine> NoticeWaiting;  // lines that arrived while hidden, for the game's notices
 var config int FocusTries;              // focus calls left for the row that opened
+var config bool bOpenDropped;           // Open ran while a game screen hid the window: the harness's @chatsend opens the row once it shows
 
 static function Init()
 {
@@ -257,6 +258,7 @@ static function Open()
 
 	if (default.bHidden)
 	{
+		default.bOpenDropped = true;
 		`log("chat input not opened: a game screen owns the window's area",, 'CoopChat');
 		return;
 	}
@@ -316,6 +318,7 @@ static function Reset()
 {
 	default.Waiting.Length = 0;
 	default.bOpenWhenReady = false;
+	default.bOpenDropped = false;
 	default.LineLog.Length = 0;
 	default.NoticeWaiting.Length = 0;
 	default.FocusTries = 0;
@@ -726,7 +729,8 @@ static function PostNotices()
 // Test harness (@chatsend): the text goes into the open row's field and Enter reaches the input's raw handler as
 // the engine sends it, so the window's own handler (or CoopChatKeys on the game's window) sends the line. The
 // field's path in the Flash clip is not in the SDK: the first path that reads back is used and logged. False while no
-// row is open.
+// row is open. A key that came while a screen hid the window opened nothing (Open); the step waits for the screen to
+// go and opens the row then, as the key pressed again would.
 static function bool HarnessSend(string Text)
 {
 	local UIMultiplayerChatManager Chat;
@@ -735,6 +739,7 @@ static function bool HarnessSend(string Text)
 	Chat = Find();
 	if (!IsOpen(Chat))
 	{
+		HarnessOpenDropped();
 		return false;
 	}
 	Field = "tfInput.text";
@@ -751,8 +756,20 @@ static function bool HarnessSend(string Text)
 	return true;
 }
 
+// Test harness: the row's open request was dropped over a screen that hid the window (Open) and the window shows
+// again: open the row, once, and say so.
+static function HarnessOpenDropped()
+{
+	if (default.bOpenDropped && !default.bHidden)
+	{
+		default.bOpenDropped = false;
+		`log("chat harness: the screen that hid the window is gone; opening the input the key asked for",, 'CoopChat');
+		Open();
+	}
+}
+
 // Test harness (@chattype): the text goes into the open row's field and stays there, unsent, as typed characters would
-// (the prompt goes with the next backing sync). False while no row is open.
+// (the prompt goes with the next backing sync). False while no row is open. Waits for the window as @chatsend does.
 static function bool HarnessType(string Text)
 {
 	local UIMultiplayerChatManager Chat;
@@ -760,6 +777,7 @@ static function bool HarnessType(string Text)
 	Chat = Find();
 	if (!IsOpen(Chat))
 	{
+		HarnessOpenDropped();
 		return false;
 	}
 	Chat.Movie.SetVariableString(Chat.MCPath $ ".tfInput.text", Text);
