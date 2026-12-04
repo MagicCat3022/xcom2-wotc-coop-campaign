@@ -121,7 +121,9 @@ kind of address your friends can enter. <span class="ui">Copy same-network addre
 the clipboard and reads <span class="ui">Copied</span> for 2 seconds. When this PC's address is a Tailscale address,
 the button reads <span class="ui">Copy Tailscale address</span>. When the address belongs to a virtual adapter
 (WSL, Hyper-V), which friends cannot reach, the dialog does not show it: the <span class="ui">Same network</span>
-line asks for your Wi-Fi or Ethernet address, and <span class="ui">Copy address</span> is off.
+line reads <span class="ui">not found</span> and the note under the lines asks for your Wi-Fi or Ethernet address, and
+<span class="ui">Copy address</span> is off. A line for an address this PC does not have reads <span class="ui">not found</span>
+in grey; the <span class="ui">Internet</span> line reads <span class="ui">your public IP</span>, since the game cannot see it.
 <span class="ui">Mission turns</span> switches the missions you launch between turns for each player and shared turns
 (experimental); the game remembers the choice, and the line under the button says what the chosen mode means:
 <span class="ui">Each player: the players take their turns one after another</span> or
@@ -191,7 +193,7 @@ through it, so the router needs no open port, and only your friends reach the ga
 address and date. A host you joined by a Steam invite shows <span class="ui">Steam</span> instead of an address.
 When you have joined no host yet, the address box opens at once.</p>
 <figure>
-  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box in a framed panel with the line Click a host you joined before, or enter an address: one recent host, Ann, her address 127.0.0.1:7778 and the date she was last joined, then the Enter an address and Cancel buttons">
+  <img src="img/join-recent.png" width="1280" height="720" alt="The JOIN CO-OP box in a framed panel with the line Click a host you joined before, or enter an address: one recent host, Ann, her address 127.0.0.1:7778 and in grey how long ago she was last joined, then the Enter an address and Cancel buttons">
   <figcaption>The <span class="ui">JOIN CO-OP</span> box with one recent host.</figcaption>
 </figure>
 <div class="do">
@@ -243,12 +245,12 @@ forward, or Tailscale. For a join over Steam, the line says that the host may ne
 <h3>Mods do not match</h3>
 <p>When your mods differ from the host's, the host's game refuses the join. A window named
 <span class="ui">MODS DO NOT MATCH</span> lists the mods that differ in two lists:
-<span class="ui">The host has, you lack:</span> and <span class="ui">You have, the host lacks:</span>, one mod per row,
+<span class="ui">THE HOST HAS, YOU LACK</span> and <span class="ui">YOU HAVE, THE HOST LACKS</span>, one mod per row,
 with the names in red. Each list shows at most 10 mods, then "and N more". When the host runs another build of the co-op
-mod, a line above the lists names both builds: "Co-op mod versions differ. Yours: X. Host's: Y. Install the host's
-version."</p>
+mod, a line above the lists says that your co-op mod is a different build from the host's, and small grey print under it
+names both builds: "Your build: X. Host's build: Y."</p>
 <figure>
-  <img src="img/mods-differ.png" width="1280" height="720" alt="The window MODS DO NOT MATCH in a framed panel: Your game and the host's game need the same mods, then the lines to install or turn off the listed mods, restart the game and join again, and the line about CoopSync. Under them the list You have, the host lacks: with the mod CoopDummyMod in red, and the button OK">
+  <img src="img/mods-differ.png" width="1280" height="720" alt="The window MODS DO NOT MATCH in a framed panel: Your game and the host's game need the same mods, then the lines to install or turn off the listed mods, restart the game and join again, and the line about CoopSync. Under them the list YOU HAVE, THE HOST LACKS with the mod CoopDummyMod in red, and the button OK">
   <figcaption>The guest has one mod the host lacks.</figcaption>
 </figure>
 <p>The host sees a toast with the guest's name: "Bob's mods differ: join refused". The refused guest does not show in

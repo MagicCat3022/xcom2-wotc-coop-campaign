@@ -13,6 +13,8 @@ const ROW_SHADE_ALPHA = 60;     // the shading's strength, 0 to 100
 const LIST_ROW_PAD = 2;         // the units between two list rows
 const LIST_ROW_H = 40;          // a list row's pitch: the game's row (38) and LIST_ROW_PAD
 const MOD_NAME_COLOUR = "FF5A5A";   // a mod's name: a lighter red than the game's (#BF1E2E, 3.4:1 on the panel), 6.9:1
+const LABEL_COLOUR = "9ACBCB";      // a section label: the header's cyan
+const NOTE_COLOUR = "8A8A8A";       // small print: a hash, an age, a footnote (5.9:1 on the panel)
 
 // A framed panel of Owner at X, Y.
 static function UIBGBox Frame(UIPanel Owner, name FrameName, float X, float Y, float W, float H)

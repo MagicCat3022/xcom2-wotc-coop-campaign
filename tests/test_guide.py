@@ -161,9 +161,10 @@ def test_guide_hosting(play):
                drawn("CoopHostTitle", host_screen,
                      r"HOSTING CO-OP / Friends click JOIN CO-OP on the main menu and enter one of these addresses\."),
                drawn("CoopHostJoined", host_screen, "Waiting for players"),
-               # the address ends its row, with no ", or your Wi-Fi"
-               drawn(r"CoopHostRow\d", host_screen, r"Same network: 192\.168\.1\.20:7778\s*(?:\n|$)"),
-               drawn(r"CoopHostRow\d", host_screen, "Tailscale: "), drawn(r"CoopHostRow\d", host_screen, "Internet: "),
+               # the address ends its row, with no ", or your Wi-Fi"; the rows of an address this PC lacks read "not found"
+               drawn(r"CoopHostRow\d", host_screen, r"Same network \| 192\.168\.1\.20:7778\s*(?:\n|$)"),
+               drawn(r"CoopHostRow\d", host_screen, r"Tailscale \| not found"),
+               drawn(r"CoopHostRow\d", host_screen, r"Internet \| your public IP"),
                copy_button + "Copy same-network address",
                drawn("CoopHostTurns", host_screen, "Mission turns: each player"),
                drawn("CoopHostTurnsHelp", host_screen, "Each player: "),
@@ -182,7 +183,7 @@ def test_guide_hosting(play):
               shot("B", "join-recent", 2, shows=(
                   drawn("CoopJoinTitle", "CoopJoinScreen",
                         r"JOIN CO-OP / Click a host you joined before, or enter an address\."),
-                  drawn("CoopRecentHost0", "CoopJoinScreen", r"Ann - 127\.0\.0\.1:\d+ - last joined \d{4}-\d\d-\d\d"),
+                  drawn("CoopRecentHost0", "CoopJoinScreen", r"Ann\s+(?:today|yesterday|\d+ \w+ ago) \| 127\.0\.0\.1:\d+"),
                   drawn("CoopJoinAddress", "CoopJoinScreen", "Enter an address"),
                   drawn("CoopJoinCancel", "CoopJoinScreen", "Cancel"))),
               "1|@clickui CoopJoinAddress",
@@ -205,7 +206,7 @@ def test_guide_hosting(play):
            shot("B", "mods-differ", 2, shows=(
                drawn("CoopModsTitle", "CoopModsScreen", "MODS DO NOT MATCH / Your game and the host's game need the same mods"),
                drawn("CoopModsBody", "CoopModsScreen", r"Install or turn off the listed mods, then restart the game and join again\."),
-               drawn("CoopModsYouHaveLabel", "CoopModsScreen", "You have, the host lacks:"),
+               drawn("CoopModsYouHaveLabel", "CoopModsScreen", "YOU HAVE, THE HOST LACKS"),
                drawn(r"CoopModsYouHave\d", "CoopModsScreen", EXTRA_MOD),
                drawn("CoopModsOk", "CoopModsScreen", "OK")), hides=(r"shot: drawn \w+ on UIDialogueBox",)),
            "1|@closescreen CoopModsScreen", "1|@netinfo"],

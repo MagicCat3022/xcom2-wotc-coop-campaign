@@ -97,9 +97,9 @@ def test_joinrefused_dialog(play):
     }, extra_mods={"B": [EXTRA_MOD]}, apart=("B",), timeout=900))
     print(f"screenshots: {result.shots}")
     result.check({"B": ["the host refused the join: mods differ:"]},
-                 forbid={"B": ["shot: shown CoopLoadingScreen", "The host has, you lack:"]},
+                 forbid={"B": ["shot: shown CoopLoadingScreen", "THE HOST HAS, YOU LACK"]},
                  match={"B": [r"shot: drawn CoopModsTitle on CoopModsScreen: MODS DO NOT MATCH",
-                              r"shot: drawn CoopModsYouHaveLabel on CoopModsScreen: You have, the host lacks:",
+                              r"shot: drawn CoopModsYouHaveLabel on CoopModsScreen: YOU HAVE, THE HOST LACKS",
                               rf"shot: drawn CoopModsYouHave0 on CoopModsScreen: {EXTRA_MOD}",
                               r"mission loading: begin \(connecting to 127\.0\.0\.1:\d+\)"]})
 

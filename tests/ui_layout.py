@@ -129,7 +129,7 @@ def transient(shot: Shot) -> list:
 
 
 def check(shot: Shot) -> list:
-    """The problems 1-6 of one shot."""
+    """The problems 1-6 and 8 of one shot."""
     problems = []
     coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0]
     modal = any(b.kind == "scrim" for b in shot.boxes)

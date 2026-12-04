@@ -15,7 +15,7 @@ function Run()
 	HostBuild = class'CoopJoin'.static.TakeBuild(HostHas);
 	YourBuild = class'CoopJoin'.static.TakeBuild(YouHave);
 	ExpectStr("the build line", class'CoopJoin'.static.VersionLine(HostBuild, YourBuild),
-		"Co-op mod versions differ. Yours: 20261119-215154. Host's: 20261130-090000. Install the host's version.");
+		"Your co-op mod is a different build from the host's. Both players need the same version.");
 	Rows = class'CoopJoin'.static.Listed(HostHas);
 	ExpectStr("the host's mods", Rows[0], "LongWar");
 	ExpectInt("the host's mods, count", Rows.Length, 1);

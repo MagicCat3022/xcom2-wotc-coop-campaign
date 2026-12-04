@@ -73,7 +73,7 @@ CHAT_TEXT = r"shot: box coop CoopChatText text "
 STATES = [
     ("join-recent", "avenger", [screen("CoopJoinScreen")]),
     ("mods-differ", "avenger", ["gallery: mods screen", screen("CoopModsScreen")]),
-    ("host-dialog", "avenger", [screen("CoopHostScreen")]),
+    ("host-dialog", "avenger", ["gallery: addresses", screen("CoopHostScreen")]),
     ("loading-join", "avenger", [screen("CoopLoadingScreen")]),
     ("tag-2p", "avenger", ["gallery: coop bar closed"]),
     ("tag-2p-open", "avenger", ["gallery: coop bar open"]),
@@ -187,7 +187,7 @@ def avenger(g: Gallery) -> Scenario:
     Bob following into it, Squad Select (the squad panel) and the launch."""
     shot = g.shot
     host = ([NAME_STEP["A"], "1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}",
-             "2|@hud", "1|@clickui CoopHostButton", shot("A", "host-dialog", 3), "1|@closescreen CoopHostScreen",
+             "2|@hud", "1|@galleryaddresses", "1|@clickui CoopHostButton", shot("A", "host-dialog", 3), "1|@closescreen CoopHostScreen",
              "1|@waitconn", "1|@waitloaded 1", "1|@waitprompt", "1|@batonanswer no",
              "2|@coopbar closed", shot("A", "tag-2p", 2), "1|@coopbar open", shot("A", "tag-2p-open", 2),
              "6|@galleryplayers 4", "3|@coopbar closed", shot("A", "tag-4p", 2), "1|@coopbar open",
