@@ -74,6 +74,42 @@ static function bool PendingAtXComTurnBegin(XComGameState_AIGroup Group)
 	return false;
 }
 
+// The base game writes the reveal data of a group (XComGameState_AIGroup.InitiateReflexMoveActivate: the instigator, the
+// cause, the units whose concealment broke) into the group version it fetched earlier, in place, and the frame that
+// makes the group pending (ProcessReflexMoveActivate) copies the newest version. A frame submitted in between, such as
+// the group's first sighting (EnemyGroupSighted), makes a newer version, and the pending frame then carries none of the
+// data: the machine that alerted the group queues its scamper from memory, and every other machine reads no instigator
+// and no concealment wait. The older version still holds the data on the machine that alerted the group; it goes into
+// the pending frame before the frame is submitted.
+static function CarryRevealData(XComGameState NewState)
+{
+	local XComGameStateHistory History;
+	local XComGameState_AIGroup Group, Latest, Version;
+
+	History = `XCOMHISTORY;
+	foreach NewState.IterateByClassType(class'XComGameState_AIGroup', Group)
+	{
+		Latest = XComGameState_AIGroup(History.GetGameStateForObjectID(Group.ObjectID));
+		if (!Group.bPendingScamper || Group.RevealInstigatorUnitObjectID > 0 || Latest == none || Latest.bPendingScamper)
+		{
+			continue;
+		}
+		for (Version = Latest; Version != none; Version = XComGameState_AIGroup(Version.GetPreviousVersion()))
+		{
+			if (Version.RevealInstigatorUnitObjectID > 0)
+			{
+				Group.RevealInstigatorUnitObjectID = Version.RevealInstigatorUnitObjectID;
+				Group.DelayedScamperCause = Version.DelayedScamperCause;
+				Group.PreviouslyConcealedUnitObjectIDs = Version.PreviouslyConcealedUnitObjectIDs;
+				`log("group" @ Group.ObjectID @ "is told to scamper: the reveal data (alerted by unit" @ Version.RevealInstigatorUnitObjectID
+					$ ") of its version from frame" @ Version.GetParentGameState().HistoryIndex @ "goes into the frame, the newest version from frame"
+					@ Latest.GetParentGameState().HistoryIndex @ "has none",, 'CoopHandoff');
+				break;
+			}
+		}
+	}
+}
+
 // The player slot whose machine runs an initiative entry: an XCom group belongs to the owner of
 // its members, or to the host while that guest does not play (CoopRole.ControllerOf); players, alien and
 // other groups to the host. With shared turns the host runs every entry.

@@ -380,6 +380,21 @@ simulated event bool SubmitGameStateContexts(array<XComGameStateContext> Context
 	return bResult;
 }
 
+// A frame that makes an AI group pending to scamper carries the group's reveal data (CoopTactical.CarryRevealData).
+simulated function bool SubmitGameStates(array<XComGameState> NewStates)
+{
+	local XComGameState NewState;
+
+	if (class'CoopRole'.static.CoopActive())
+	{
+		foreach NewStates(NewState)
+		{
+			class'CoopTactical'.static.CarryRevealData(NewState);
+		}
+	}
+	return super.SubmitGameStates(NewStates);
+}
+
 // The HUD's confirm submits latently; a refused one calls back with no state, as a failed submission does.
 function LatentSubmitGameStateContext(XComGameStateContext_Ability NewContext, optional delegate<LatentSubmitGameStateContextCallbackFn> CompletionCallback)
 {

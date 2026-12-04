@@ -530,7 +530,7 @@ def test_shared_kept_concealment(play):
         "B": ["mission loading: turn mode Shared", "watching: dropped 1 queued behaviour trees"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
-       match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+"],
+       match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+ \], left out \[ \], concealment wait=true"],
               "B": [r"keptalert: unit \d+ alerted by unit \d+ queued=1 concealmentwait=true squadconcealed=true",
                     r"token returned \((acted|idle)\), grant"]},
        also=shot_reveal_problems(a) + reveal_problems(result.logs, "AB", 1)

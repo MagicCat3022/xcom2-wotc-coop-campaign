@@ -189,6 +189,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedGrantWaitsForRelay')
 	Tests.Add(class'CoopTest_SharedShowWaitFollowsRelay')
 	Tests.Add(class'CoopTest_PendingScamperBeginFrame')
+	Tests.Add(class'CoopTest_PendingScamperCarriesRevealData')
 	Tests.Add(class'CoopTest_SoldierClickToastOnce')
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')
