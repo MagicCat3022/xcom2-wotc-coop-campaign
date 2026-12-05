@@ -282,7 +282,7 @@ GOES_OFF = "kept action re-issued"
 READY = "turn counter: SHARED TURN / to finish / 1"
 READY_ACTS = "turn counter: SHARED TURN / You act / 1"
 # the turn bar low in the middle, the turn counter at the top right, the soldiers between them
-SHARED_CROP = (240, 40, 1040, 585)
+SHARED_CROP = (240, 20, 1040, 650)
 SHARED_GIFS = (
     # the turn bar and the turn counter's "to finish"
     Gif("shared-start", (Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2)),), crop=SHARED_CROP),
