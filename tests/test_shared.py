@@ -556,10 +556,11 @@ def test_shared_hack(play):
     # 20261202-011651-test_shared_alien_turn-wr9l6_ix.
     # 3. Ann drops three troopers whose groups reveal themselves where a soldier of each player can shoot them; both
     #    players press End Turn, and the troopers act in the aliens' turn. Bob's game runs at a twentieth of its speed
-    #    from after the drops until he has shown that turn, so his replay outlasts ShownWaitSeconds (30): at a quarter,
+    #    from after the drops until he has shown that turn, so his replay outlasts ShownWaitSeconds, which is 10 here
+    #    (30 in play; the length of the aliens' turn varies, and Bob's replay took 21.5 s in one run): at a quarter,
     #    an aliens' turn of 3 s on the host took Bob 19 s (run 20261202-024203-test_shared_alien_turn-sx731i6z). His
     #    replay reports its progress, and the host waits until he has shown the turn; the host's cap is 1200 s here
-    #    (@sharedlimits). His longest replay is over 30 s, and the host gave up no show wait.
+    #    (@sharedlimits). His longest replay is over 10 s, and the host gave up no show wait.
     # 4. Bob then takes the token and moves, and both copies hold the same units after his move.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
     drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
@@ -570,7 +571,8 @@ def test_shared_hack(play):
            "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
            "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@unitsnow", "2|@shot", "1|@histinfo", NEXT_PART,
-           "1|@waitsignal 120", "1|@sharedlimits cap 1200", "1|@waitshared"] + drops
+           "1|@waitsignal 120", "1|@sharedlimits shown 10", "1|@sharedlimits cap 1200",
+           "1|@waitshared"] + drops
         + ["1|@sendfp", "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
@@ -614,7 +616,7 @@ def test_shared_hack(play):
                      "A": [ALL_READY],
                      "B": ["game speed 0.05", "kept action re-issued: ability", "token returned (acted), grant"],
                  }, match={"B": [r"show progress: frame \d+ of \d+ hung=false"]})]
-                 + ([] if shown > 30 else [f"aliens' turn part: B: its longest replay took {shown:.1f} s, too short to outlast 30 s"])
+                 + ([] if shown > 10 else [f"aliens' turn part: B: its longest replay took {shown:.1f} s, too short to outlast 10 s"])
                  + [f"aliens' turn part: {p}" for p in same_units(alien, "AB", "StandardMove", "1")]
                  + show_wait_problems(a))
 
