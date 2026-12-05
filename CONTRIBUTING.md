@@ -229,7 +229,7 @@ Windows x64.
   address from `ipconfig`. Another `172.16.0.0/12` or `169.254.0.0/16` address can
   belong to such an adapter, so its line also points to `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
   connected: one server runs at a time.
-- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes `CoopHostButton` host once, on the first Avenger the HUD shows; test `test_newcampaign_coop`.
+- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopHostButton` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1; at the next XCom turn begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). Tests `test_firstmission_coop`, script tests `CoopTest_SquadSplit*`, `CoopTest_NewCampaign*`.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again

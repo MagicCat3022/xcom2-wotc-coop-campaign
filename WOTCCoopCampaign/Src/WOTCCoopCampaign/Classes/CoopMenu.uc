@@ -62,6 +62,11 @@ static function StartCoop()
 		NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: start hosting");
 		Coop = class'XComGameState_CoopCampaign'.static.GetForChange(NewGameState);
 		Coop.SetDefaultSquadSplit(class'X2StrategyGameRulesetDataStructures'.static.GetMaxSoldiersAllowedOnMission());
+		if (class'CoopSession'.static.InTactical())
+		{
+			// the mission began without the object (X2EventListener_CoopCampaign.OnTacticalBeginPlay writes the mode)
+			Coop.TurnMode = class'CoopTactical'.static.ConfiguredTurnMode();
+		}
 		`GAMERULES.SubmitGameState(NewGameState);
 		`log("host: this campaign is now a co-op campaign:" @ Coop.Describe(),, 'CoopMenu');
 	}

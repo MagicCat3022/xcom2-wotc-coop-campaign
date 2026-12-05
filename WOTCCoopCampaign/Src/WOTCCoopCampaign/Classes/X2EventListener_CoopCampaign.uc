@@ -85,7 +85,7 @@ static protected function EventListenerReturn OnAbilityActivated(Object EventDat
 // Each XCom player turn, on the host: soldiers a guest owns that entered play during the mission go to
 // that guest's group (CoopTactical.RegroupOwnedUnits); with shared turns every XCom unit goes into the one
 // XCom group (CoopTactical.MergeXComGroups). At the turn's start, so no soldier acts twice in a round.
-// Guests get the frame like any other.
+// A squad nobody owns yet is split between the players first (CoopSquadSplit). Guests get the frames like any other.
 static protected function EventListenerReturn OnPlayerTurnBegun(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
 {
 	local XComGameState_Player Player;
@@ -101,6 +101,9 @@ static protected function EventListenerReturn OnPlayerTurnBegun(Object EventData
 	{
 		return ELR_NoInterrupt;
 	}
+	// a campaign that became co-op inside its first mission: its unowned soldiers go round the players first, in a
+	// frame of their own, since the regroup below reads the owners from the history
+	class'CoopSquadSplit'.static.Apply();
 	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState(bShared
 		? "Coop: soldiers who joined the mission to the XCom group" : "Coop: soldiers who joined the mission to their owner's group");
 	Moved = bShared ? class'CoopTactical'.static.MergeXComGroups(NewGameState) : class'CoopTactical'.static.RegroupOwnedUnits(NewGameState);

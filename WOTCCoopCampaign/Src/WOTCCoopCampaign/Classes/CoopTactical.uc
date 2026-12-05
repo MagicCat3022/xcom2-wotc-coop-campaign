@@ -268,6 +268,9 @@ static function int RegroupOwnedUnits(XComGameState NewGameState)
 		{
 			SlotGroups[Slot] = XComGameState_AIGroup(NewGameState.CreateNewStateObject(class'XComGameState_AIGroup'));
 			SlotGroups[Slot].bProcessedScamper = true;
+			// the turn's start cleared the flag on the groups that existed (X2TacticalGameRuleset.ResetHitCountersOnPlayerTurnBegin);
+			// left false, the game treats this group's turn as an interrupted one and gives its soldiers no action points
+			SlotGroups[Slot].bSummoningSicknessCleared = true;
 			SlotGroups[Slot].TeamName = eTeam_XCom;
 			SlotGroups[Slot].InitiativePriority = BasePrio + Slot;
 			Created++;

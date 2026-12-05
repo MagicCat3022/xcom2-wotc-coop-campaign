@@ -51,8 +51,10 @@ The hosting window shows the address your friends join at, and its **Copy** butt
 the clipboard.
 
 **To start a campaign as a co-op one**, tick **Co-op campaign** among the options at the bottom of the new
-campaign screen. After the first mission, or the tutorial, the game hosts by itself on the Avenger and
-opens the hosting window. **Host co-op** still works for a campaign you already have.
+campaign screen. The game hosts by itself in the first mission, or the tutorial, and opens the hosting
+window there. A friend who joins the running mission watches the first turn; from the next turn the
+soldiers are shared out between you, the host first, and a notice says who plays whom. **Host co-op**
+still works for a campaign you already have.
 
 **Each friend** clicks **JOIN CO-OP** on the main menu and enters the host's address. Hosts you
 joined before are listed, so next time it is one click:

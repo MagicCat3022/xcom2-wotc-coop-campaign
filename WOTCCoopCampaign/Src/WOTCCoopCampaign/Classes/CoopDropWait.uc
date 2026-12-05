@@ -632,6 +632,19 @@ static function Note(int Kind, int Slot)
 	}
 }
 
+// Host: the squad split between the players in a mission (CoopSquadSplit): every machine shows who plays whom.
+static function NoteSquadSplit(string Text)
+{
+	local array<byte> Params;
+
+	class'CoopRoster'.static.Toast(Text);
+	if (class'CoopSession'.static.IsConnected())
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_String(Text, Params);
+		`XCOMNETMANAGER.SendRemoteCommand("CoopSquadSplit", Params);
+	}
+}
+
 static function ShowNote(int Kind, int Slot)
 {
 	local string Name;
@@ -707,6 +720,13 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		if (class'CoopRoster'.static.GuestSide())
 		{
 			ShowNote(Kind, Slot);
+		}
+	}
+	else if (Command == "CoopSquadSplit")
+	{
+		if (class'CoopRoster'.static.GuestSide())
+		{
+			class'CoopRoster'.static.Toast(class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams));
 		}
 	}
 	else if (Command == "CoopAwayState" && class'CoopRoster'.static.GuestSide())

@@ -5,7 +5,7 @@ import pytest
 
 from coopkit.lab import BASE_PORT, PORT_STEP
 from coopkit.runner import Scenario
-from tests.test_mission import LAUNCH
+from tests.test_mission import LAUNCH, NAME_STEP
 from tests.test_strategy import GUEST, HOST, shot_problems
 
 
@@ -57,31 +57,43 @@ def test_tutorial_host(play, tutorial):
     })
 
 
-def test_newcampaign_coop(play):
+def test_firstmission_coop(play):
     # A campaign started as a co-op one: the main menu's new campaign screen with the "Co-op campaign" box ticked
-    # (@coopbox clicks its row as a mouse does), the first mission (Gatecrasher) won with SimCombat, and then the
-    # Avenger. With the box ticked the host hosts by itself on its first Avenger the HUD shows, as a click on Host co-op
-    # does (CoopHostButton.Refresh, CoopMenu.HostFromAvenger), and the hosting dialog opens once. B joins and compares
-    # fingerprints. The screenshot of the new campaign screen shows the box; open it, since the drawn log cannot tell
-    # where the row stands. Checks: 1. the box adds its row and ticks; 2. the confirmed screen arms the request;
-    # 3. the host hosts by itself and opens the dialog; 4. a guest joins the campaign.
-    steps = list(NEW_GAME["off"][0])
+    # (@coopbox clicks its row as a mouse does). The first mission (Gatecrasher) hosts by itself at its first unit
+    # actions (CoopTacticalRuleset, CoopLink.HostFirstMission) and opens the hosting dialog (the one look at the
+    # address: the co-op panel is not drawn in a mission). B joins the running mission as a watcher; at the next XCom
+    # turn begin the squad's soldiers (all unowned) go round the players, host first (CoopSquadSplit), and each
+    # machine shows who plays whom. B moves one of its soldiers. The screenshots show the box, the hosting dialog,
+    # the host's notice and B's move (B's own notice is gone by its turn: its log says it showed);
+    # open them, since the drawn log cannot tell where a row or a dialog stands.
+    # Checks: 1. the box ticks and arms the request; 2. the first mission hosts and opens the dialog; 3. a guest joins
+    # the running mission; 4. the squad splits once, in the host's second turn, and both machines get the notice;
+    # 5. the guest's soldier moves.
+    steps = list(NEW_GAME["off"][0][:-1])    # without SimCombat: the mission is played
     steps[1:1] = ["3|@coopbox", "1|@shot"]
     result = play(Scenario({
-        "A": ["1|@port {port}"] + steps + ["1|@waitpostmission", "1|@waitconn 900", "1|@waitloaded 1", "5|@sendfp",
-                                           "1|@histinfo", "1|@screens"],
-        "B": GUEST + ["1|@waitfp", "1|@histinfo"],
-    }, start_after={"B": ("A", "new campaign: the co-op box was ticked, hosting by itself")}, timeout=2400))
+        "A": [NAME_STEP["A"], "1|@port {port}"] + steps
+        + ["1|@shot", "1|@closescreen CoopHostScreen",
+           "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "1|@groups", "1|@owned 0", "1|@owned 1", "2|@shot",
+           "1|@endturn", "1|@waitmyturn", "1|@histinfo"],
+        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@owned 1", "1|@move owner:1 4", "2|@shot", "3|@endturn",
+              "1|@histinfo"],
+    }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=2400))
     print(f"screenshots: {result.shots}")
     result.check({
         "A": ["newgame: the difficulty screen at Veteran, tutorial off", "new campaign: co-op box placed at",
               "coopbox: clicked, ticked=true", "new campaign: co-op box ticked",
-              "new campaign: started with the co-op box ticked, it hosts on the first Avenger",
-              "new campaign: the co-op box was ticked, hosting by itself",
-              "host: this campaign is now a co-op campaign", "host: hosting for direct IP on port", "host dialog: address",
-              "partner joined: player slot 1 (wanted", "mods match: sending the campaign history"],
-        "B": ["the host gave us player slot 1", "entering Avenger as mirror", "in sync"],
-    }, forbid={"A": ["coopbox: no visible co-op row", "co-op box skipped"]})
+              "new campaign: started with the co-op box ticked, it hosts in the first mission",
+              "host: the co-op box was ticked: hosting in the first mission", "host: this campaign is now a co-op campaign",
+              "host: hosting for direct IP on port", "host dialog: address",
+              "host: hosting dialog opened in the first mission",
+              "host: player 1 joined the running mission: sending the mission history", " soldiers between 2 players", "owned 0 xcom=", "owned 1 xcom=",
+              "regroup unit="],
+        "B": ["the host gave us player slot 1", "loading the host's mission as a watcher:", "entering the mission as a watcher",
+              "turn banner: YOUR TURN (player 1)", "toast shown: Squad split: Ann plays"],
+    }, forbid={"A": ["coopbox: no visible co-op row", "co-op box skipped", "Accessed None 'PRES'"],
+               "B": ["Accessed None 'PRES'"]})
+    assert result.logs["A"].count(" soldiers between 2 players") == 1, "the squad split more than once"
 
 
 # a mod the host lacks: the guest's mod list differs

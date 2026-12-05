@@ -911,6 +911,13 @@ simulated state TurnPhase_UnitActions
 
 		if (!bResumeAfterHandoff)
 		{
+			// a campaign started with the new campaign screen's co-op box ticked becomes a co-op one in its first
+			// mission, which was built as a single-player one (CoopNewCampaign, CoopLink.HostFirstMission)
+			if (!bMissionSent && class'CoopTactical'.default.bHandoff && !class'CoopRole'.static.CoopActive()
+				&& !class'CoopRole'.static.IsGuest() && class'CoopNewCampaign'.static.TakeHostRequest(true))
+			{
+				class'CoopLink'.static.HostFirstMission();
+			}
 			// host: the first unit actions of the mission bring the guests in. The mission was built
 			// without a connection (CoopLink.HostCloseForMission); reopen it before the base advances
 			// initiative, so a guest's group is handed over once its player is back.

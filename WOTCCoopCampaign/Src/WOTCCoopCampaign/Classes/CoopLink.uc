@@ -49,6 +49,7 @@ var config int TestHoldJoinSends;           // test hook (host): skip the campai
 var config float WaitForGuestsSeconds;      // host: how long the mission waits for guests before sending the history anyway
 var config bool bCloseForMissionBuild;      // host: close the connection while a mission is built (see above)
 var config bool bAutoHostOnLoad;            // host: loading a co-op campaign's save opens the server again by itself
+var config bool bShowHostDialog;            // host: the hosting dialog opens once the screen can take it (HostFirstMission)
 
 // runtime state (config only so the default may be written)
 var config int HostPort;                    // host: port of the server we opened (0 = unknown)
@@ -156,6 +157,53 @@ static function HostLoadedGame(string Where)
 	{
 		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
 	}
+}
+
+// CoopTacticalRuleset, host: the first unit actions of the first mission of a campaign started with the new campaign
+// screen's co-op box ticked (CoopNewCampaign.TakeHostRequest). The mission was built as a single-player one: the
+// campaign gets its co-op object now (with this mission's turn mode) and the server opens as after a load, over Steam
+// sockets when this game's last server was a Steam one. The hosting dialog opens once the screen can take it
+// (OpenHostDialog); in a mission the co-op panel is not drawn, so this is the host's one look at the address.
+static function HostFirstMission()
+{
+	if (class'CoopRole'.static.IsGuest() || `XCOMNETMANAGER.HasServerConnection() || class'CoopSteamJoin'.default.bStarting)
+	{
+		return;
+	}
+	class'CoopMenu'.static.StartCoop();
+	`log("host: the co-op box was ticked: hosting in the first mission" $ (default.bHostSteam ? " over Steam" : ""),, 'CoopLink');
+	if (default.bHostSteam)
+	{
+		class'CoopSteamJoin'.static.HostSteam(false);
+	}
+	else
+	{
+		class'CoopMenu'.static.HostFromAvenger();
+	}
+	default.bShowHostDialog = true;
+	class'CoopLinkTimer'.static.Ensure();
+}
+
+// Each second: the hosting dialog HostFirstMission asked for opens once the presentation layer is ready and, in a
+// mission, its HUD is up.
+static function OpenHostDialog()
+{
+	local XComPresentationLayerBase Pres;
+
+	if (!default.bShowHostDialog)
+	{
+		return;
+	}
+	Pres = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).Pres;
+	if (Pres == none || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited || !Pres.IsPresentationLayerReady()
+		|| !class'CoopMissionLoading'.static.MapSettled()
+		|| (class'CoopSession'.static.InTactical() && (XComPresentationLayer(Pres) == none || XComPresentationLayer(Pres).m_kTacticalHUD == none)))
+	{
+		return;
+	}
+	default.bShowHostDialog = false;
+	class'CoopMenu'.static.OpenHostScreen();
+	`log("host: hosting dialog opened in the first mission",, 'CoopLink');
 }
 
 // The host switches its server between direct IP and Steam sockets (CoopMenu), with nobody connected: close the
@@ -686,6 +734,7 @@ static function Tick()
 	class'CoopRoster'.static.Tick();
 	class'CoopHeartbeat'.static.Tick();
 	class'CoopSteamJoin'.static.HostTick();
+	OpenHostDialog();
 	class'CoopGeoWatch'.static.HostTick();
 	if (class'CoopSession'.static.IsConnected())
 	{
