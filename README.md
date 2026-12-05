@@ -86,8 +86,10 @@ the name, or presses Page Up or Page Down on the selected soldier, to give the s
 
 <img src="docs/media/squad-select.png" width="340" alt="Squad Select with four soldiers and, under each card, a tab with its player's name between two arrows in the player's colour: ANN, ANN, BOB, BOB">
 
-The soldier list tags each soldier with its player. Friends watch the squad as the host picks it,
-and change the loadouts of their own soldiers in it with the **Change** buttons:
+The soldier list tags each soldier with its player. Friends watch the squad as the host picks it.
+**Open Squad Select** in their squad panel opens a Squad Select of their own, where they change the
+loadouts of their own soldiers. Other players' soldiers, Edit, Remove and Promote stay off there, and
+a change shows as pending until the host has it:
 
 <img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout, and at the top right the co-op bar and the player list showing Ann picking the squad">
 
@@ -269,6 +271,8 @@ folder. Updating the mod replaces this file, so change them again after an updat
   screen on their side closes.
 - With three or four players, other players see a friend's Avenger changes when control passes
   on, not while that friend works.
+- With a mod that replaces Squad Select (robojumper's, for one), a friend's squad panel keeps its
+  **Loadout** buttons for their own soldiers and has no Squad Select of their own.
 - Mods that replace the same parts of the game as this mod don't work with it: mission turns, aim
   and suppression, the Geoscape's map items and scan button, autosaves, and the
   Avenger's game setup. The full list is in `Config\XComEngine.ini` in the mod's folder.

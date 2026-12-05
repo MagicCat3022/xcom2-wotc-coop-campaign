@@ -31,6 +31,7 @@
 //             ftab n            loadout, weapon upgrade: slot row n's item list; promotion: ability n of the
 //                               highlighted row; hero promotion: column n
 //             fequip            loadout: equips another item in the selected slot, as a click in its item list
+//             fupgrade          weapon upgrade: attaches the first upgrade of the first slot, as the confirmed click does
 //---------------------------------------------------------------------------------------
 class CoopFollowArmory extends Object;
 
@@ -417,6 +418,10 @@ static function bool Drive(string Cmd)
 	else if (Parts[0] ~= "fequip" && Top != none && Top.Class == class'UIArmory_Loadout')
 	{
 		Failure = Equip(UIArmory_Loadout(Top));
+	}
+	else if (Parts[0] ~= "fupgrade" && UIArmory_WeaponUpgrade(Top) != none)
+	{
+		Failure = Upgrade(UIArmory_WeaponUpgrade(Top));
 	}
 	else
 	{
@@ -915,6 +920,28 @@ static function string DriveTab(UIScreen Top, int N)
 		return "";
 	}
 	return "no tabs on" @ Top.Class.Name;
+}
+
+// "fupgrade": the first slot's list of upgrades opens, and its first upgrade is attached as a click and a "Yes" on the
+// confirm dialog do (UIArmory_WeaponUpgrade.OnItemClicked, EquipUpgradeCallback)
+static function string Upgrade(UIArmory_WeaponUpgrade Screen)
+{
+	if (Screen.ActiveList == Screen.SlotsList)
+	{
+		Screen.SlotsList.SetSelectedIndex(0);
+		Screen.OnItemClicked(Screen.SlotsList, 0);
+	}
+	if (Screen.ActiveList != Screen.UpgradesList)
+	{
+		return "slot 0 cannot be upgraded";
+	}
+	if (Screen.UpgradesList.ItemCount == 0)
+	{
+		return "no upgrade in the list";
+	}
+	Screen.UpgradesList.SetSelectedIndex(0);
+	Screen.EquipUpgradeCallback('eUIAction_Accept');
+	return "";
 }
 
 // "fequip": in the selected slot, the first item of its list with another template than the equipped one (else the

@@ -2,7 +2,8 @@
 //  FILE:    CoopHostActions.uc
 //  PURPOSE: Campaign decisions only the host makes (target design: the host runs the
 //           campaign, guests manage their own soldiers):
-//           - which player gets which squad slot for the next mission;
+//           - which player gets which squad slot for the next mission: an empty slot's owner is whose soldier may fill it;
+//             the owner of a slot that holds a soldier is the soldier's, so giving the slot gives the soldier (HandOverSlot);
 //           - giving a soldier to a player, or taking it back (any time);
 //           - how many players the campaign has: every guest slot given out counts (CountPlayer).
 //           Each is one ordinary frame, so it reaches the guests like any other host change.
@@ -34,6 +35,56 @@ static function bool AssignSquadSlot(int SquadIndex, int Player)
 	Coop.SetSquadSlotOwner(SquadIndex, Player);
 	`GAMERULES.SubmitGameState(NewGameState);
 	`log("squad slot" @ SquadIndex @ "-> player" @ Player @ Coop.Describe(),, 'CoopHost');
+	return true;
+}
+
+// The frame that gives the soldier in squad slot SquadIndex to Player: the soldier's owner, which the mission and the
+// relay of the guests' edits go by, and the slot's owner with it. None when the slot holds no soldier (or not UnitID, when
+// that is given: the squad changed since the host asked) or Player is no player.
+static function XComGameState BuildHandOver(int SquadIndex, int Player, optional int UnitID)
+{
+	local XComGameState NewGameState;
+	local XComGameState_CoopCampaign Coop;
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Unit Unit;
+
+	XComHQ = `XCOMHQ;
+	if (XComHQ == none || SquadIndex < 0 || SquadIndex >= XComHQ.Squad.Length || XComHQ.Squad[SquadIndex].ObjectID == 0
+		|| (UnitID != 0 && XComHQ.Squad[SquadIndex].ObjectID != UnitID) || !class'XComGameState_CoopCampaign'.static.IsValidPlayer(Player))
+	{
+		return none;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: give squad soldier");
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', XComHQ.Squad[SquadIndex].ObjectID));
+	class'CoopOwnership'.static.SetOwner(Unit, Player);
+	Coop = class'XComGameState_CoopCampaign'.static.GetForChange(NewGameState);
+	Coop.SetSquadSlotOwner(SquadIndex, Player);
+	return NewGameState;
+}
+
+// The host gives the soldier of a Squad Select slot to Player, in one ordinary frame (the Squad Select strip, once the
+// host confirmed it).
+static function bool HandOverSlot(int SquadIndex, int Player, optional int UnitID)
+{
+	local XComGameState NewGameState;
+	local XComGameState_CoopCampaign Coop;
+	local int GivenID;
+
+	if (!RequireHost("give squad soldier"))
+	{
+		return false;
+	}
+	NewGameState = BuildHandOver(SquadIndex, Player, UnitID);
+	if (NewGameState == none)
+	{
+		`log("give squad soldier: no soldier in squad slot" @ SquadIndex @ "for player" @ Player,, 'CoopHost');
+		return false;
+	}
+	GivenID = `XCOMHQ.Squad[SquadIndex].ObjectID;
+	`GAMERULES.SubmitGameState(NewGameState);
+	Coop = class'XComGameState_CoopCampaign'.static.Get();
+	`log("squad slot" @ SquadIndex @ "-> player" @ Player @ Coop.Describe(),, 'CoopHost');
+	`log("soldier" @ GivenID @ "-> player" @ Player,, 'CoopHost');
 	return true;
 }
 

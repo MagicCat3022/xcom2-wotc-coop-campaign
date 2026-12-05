@@ -40,15 +40,45 @@ Windows x64.
   screen, the guest's toast says so, and the host's wait dialog says what the guest does.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
   (`CoopGeoWatch`) and see the squad the host is picking (`CoopSquadView`).
-- **Loadouts in the squad** (`CoopSquadLend`): the guests' squad panel has a button for
-  each of their own soldiers in the squad, which opens that soldier's loadout. The host's
-  Squad Select lends control for it at once and waits under a dialog that names the change,
-  with **Take control back**. The host asks for control back as soon as the guest has it;
-  the guest's screen holds it until it closes, and Squad Select then draws the squad again
-  from the history. **Take control back** closes the guest's screens. Another guest's
-  request during the lend gets "busy" and names the host, whose request for control comes
-  first; the host does not pass it on. A guest that gets control while the host picks the
-  squad keeps its Geoscape clock paused (`CoopGeoWatch.SquadPicked`).
+- **A guest's own Squad Select** (`CoopGuestSquadSelect`, `CoopGuestSlotItem`,
+  `UIScreenListener_CoopGuestLoadout`, edits by `CoopSquadEdit`): the guests' squad panel has an
+  Open Squad Select button (no auto-open: a screen over the Avenger takes the whole view and
+  the guest may be in a room or the Armory). The screen is the game's, a subclass drawn from the
+  history, which the host's batches keep current; it redraws only when the squad, an owner or an
+  item of the squad changed (`OnBatch`). Every slot is a `CoopGuestSlotItem`: Edit, Remove,
+  Promote and "Select unit" are off, other players' soldiers have no weapon or item buttons,
+  and the owner labels are drawn by `UIScreenListener_CoopSquadAssign.ShowStrips` (a screen
+  listener does not run for a subclass), without arrows. The loadout above it has no strip
+  buttons (`UIScreenListener_CoopGuestLoadout`: the game's three buttons strip the whole squad).
+  A loadout change shows "CHANGE PENDING" in the soldier's slot and the loadout's row until the
+  host's batch arrives (`PollPending`), and the soldier's model gets the old weapon back (the
+  game's `EquipItem` takes it off before the frame is submitted). The host says in its squad
+  view command what its Squad Select is (`CoopSquadView.KindOf`): a mod's class, or the game's
+  with its slot list hidden (robojumper's), is *replaced*, and a guest then has the lend below.
+- **Loadouts in the squad** (`CoopSquadEdit`): while the host picks the squad, a guest has
+  its own Squad Select (`CoopGuestSquadSelect`) and changes its own soldiers there without
+  control. Its loadout and promotion screens send each change to the host as an edit: an
+  item into a slot, the Drop Item button, or an ability pick. The host applies the edits in
+  the order they arrive, each as its own frame, and its batches bring them to every guest.
+  The host sets the intro flags of an armor or item in that frame. An edit waits while the
+  host's control is lent or its own squad change is pending. The host's history decides: an
+  edit it no longer allows (another player took the item first, the soldier is not the
+  sender's, the host left Squad Select) is refused, and only the sender gets a notice that
+  names the reason. A loadout or promotion screen the host has open on that soldier draws it
+  again. Strip Gear and Reset Available Equipment never run from a guest.
+- **Loadouts through control** (`CoopSquadLend`): every other edit of a soldier in the
+  squad (weapon upgrades and customization, implants, appearance) needs control, and so
+  does a guest whose Squad Select was replaced by the host's. A guest reaches the other edits
+  through its own Armory; when the host's Squad Select is replaced, the guests' squad panel has
+  a Loadout button for each of their own soldiers in the squad instead of Open Squad Select.
+  The host's Squad Select lends control for the edit at once and waits under a dialog that
+  names the change, with **Take control
+  back**. The host asks for control back as soon as the guest has it; the guest's screen
+  holds it until it closes, and Squad Select then draws the squad again from the history.
+  **Take control back** closes the guest's screens. Another guest's request during the lend
+  gets "busy" and names the host, whose request for control comes first; the host does not
+  pass it on. A guest that gets control while the host picks the squad keeps its Geoscape
+  clock paused (`CoopGeoWatch.SquadPicked`).
 - **One editor at a time:** a machine without the baton cannot create game state objects
   (`CoopStrategyRuleset`), otherwise two machines would hand out the same ObjectID.
 - **Out-of-sync copies heal** (`CoopResync`): a guest whose campaign fingerprint differs
@@ -104,9 +134,19 @@ Windows x64.
   soldier's card, a child of the slot's `UISquadSelect_ListItem` (its `SlotIndex` is the squad index, so
   the order of the screen does not matter), the owner's name in capitals and in the player's colour.
   The host's is "< ANN >": a click on an arrow, Page Up and Page Down, or the pad's right stick
-  (`CoopHeadquartersInput`; the slot list keeps the arrow keys) give the slot to the previous or next
-  player (`CoopHostActions.AssignSquadSlot`). robojumper's Squad Select hides the game's list: no strip
-  shows there.
+  (`CoopHeadquartersInput`; the slot list keeps the arrow keys) step to the previous or next player.
+  On an empty slot the step is the change (`CoopHostActions.AssignSquadSlot`: whose soldier may fill the
+  slot). On a slot with a soldier the strip shows the soldier's owner (`CoopSlotOwner.ShownOwner`: the
+  soldier's, else the slot's), the step only previews ("< BOB GIVE >", "< BOB A: GIVE >" with a pad), and a click on GIVE in the
+  middle of the strip asks the game's question (`CoopSlotGive`, `UIRaiseDialog`: "Give Rk. Karl
+  Müller to Cat?", Give or Keep). Enter or the pad's A ask, Escape or B drop the preview
+  (`CoopHeadquartersInput.PreviewKey`); the dialog's own A and B answer. Give hands the soldier and the slot
+  over in one frame (`CoopHostActions.HandOverSlot`), so cycling through three or four players hands nobody
+  over on the way. robojumper's Squad Select hides the game's list: no strip shows there.
+- **Refused edit mark** (`CoopGuestSquadSelect.PollRefused`, `CoopGuestSlotItem`): the soldier's card of the guest
+  whose loadout edit the host refused reads "REFUSED" in warning yellow in place of "CHANGE PENDING" for four
+  seconds on top of the screen; the full notice follows on the Avenger. The lab's `@refuseedit` makes the host
+  refuse the next edit.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the

@@ -280,6 +280,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_PromptPausedScanStops')
 	Tests.Add(class'CoopTest_SoldierRequestPassedOn')
 	Tests.Add(class'CoopTest_SquadLoadoutOwnOnly')
+	Tests.Add(class'CoopTest_GuestSquadSelectOffered')
 	Tests.Add(class'CoopTest_CustomizeOtherRefused')
 	Tests.Add(class'CoopTest_LendEndsWhenGuestLeaves')
 	Tests.Add(class'CoopTest_LendAnswersOthersBusy')
@@ -318,4 +319,9 @@ defaultproperties
 	Tests.Add(class'CoopTest_TestPlayersRoster')
 	Tests.Add(class'CoopTest_ModalPolish')
 	Tests.Add(class'CoopTest_LoadingMissionExtra')
+	Tests.Add(class'CoopTest_SquadEditCommandRoundTrip')
+	Tests.Add(class'CoopTest_SquadEditQueueWaits')
+	Tests.Add(class'CoopTest_SquadEditQueueClosed')
+	Tests.Add(class'CoopTest_SquadEditRefusalOnlyToSender')
+	Tests.Add(class'CoopTest_SquadEditRefusalTexts')
 }

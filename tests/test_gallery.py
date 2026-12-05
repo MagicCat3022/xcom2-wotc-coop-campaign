@@ -10,7 +10,7 @@ pairs take a group each (pytest's default -n 2), and a whole gallery takes under
     modals    join-recent, mods-differ, host-dialog, loading-join, loading-launch   (Avenger fixture, grown history)
     avenger   tag-*, notice*, cutscene-wait                                         (Avenger fixture, two copies)
     chat      chat-input, chat-input-typed, chat-avenger                            (Avenger fixture, one copy)
-    armory    armory-owner, chat-notice*, follow-bar, squad-view, squad-select      (Avenger fixture, two copies)
+    armory    armory-owner, chat-notice*, follow-bar, squad-view, squad-select, guest-*  (Avenger fixture, two copies)
     presence  wait-load, turn-yours, turn-other, presence-*, chat-mission           (mission fixture, host's turn)
     debrief   banner*, debrief, host-wait                                           (mission fixture, host's turn)
     shared    shared-*, presence-shared, drop-wait                                 (shared-turn mission fixture)
@@ -45,7 +45,7 @@ from coopkit.runner import RunResult, Scenario
 from tests import ui_layout
 from tests.test_debrief import AFTER_ACTION_STOP
 from tests.test_guide import HISTORY_KB, PLAYER_VIEW, png
-from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, NAMES
+from tests.test_mission import CHOSEN_WEAPONS, GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, NAMES
 from tests.test_strategy import GUEST, HOST
 from tests.test_tactical import SQUAD6
 
@@ -126,12 +126,25 @@ STATES = [
     ("chat-avenger", "chat", [CHAT_BACKING, CHAT_TEXT]),
     ("armory-owner", "armory", [r"shot: screens .*UIArmory_MainMenu", "gallery: input RIGHT",
                                  "shot: drawn CoopOwnerRow on UIArmory_MainMenu: OWNER < BOB >"]),
-    ("squad-select", "armory", [r"shot: drawn (CoopSlotOwner\d on UISquadSelect|CoopSquadRow\d on CoopHUDScreen): "]),
+    ("squad-select", "armory", [r"shot: drawn CoopSlotOwner\d on UISquadSelect: "]),
+    # the owner strip of a filled slot: a click on its arrow only previews, its middle reads GIVE and asks to give the soldier, the
+    # game's own question follows; Ann answers Give and the soldier of the leftmost card is hers (Bob's screens agree)
+    ("squad-owner-preview", "armory", [r"shot: drawn CoopSlotName\d on UISquadSelect: < +\w+ GIVE +>"]),
+    ("squad-give", "armory", [r"shot: screens .*UIDialogueBox"]),
+    ("squad-given", "armory", [r"shot: drawn CoopSlotOwner4 on UISquadSelect: < ANN >"]),
+    # Bob's own Squad Select (CoopGuestSquadSelect), opened from his squad panel: the owner labels with no arrows, his
+    # loadout of one of his soldiers, and the loadout change he made while it waits for Ann (the batch that carries it is held)
+    ("guest-squadselect", "armory", ["gallery: clickrow CoopSquadList", r"shot: drawn CoopSlotOwner\d on CoopGuestSquadSelect: [A-Z]"]),
+    ("guest-loadout", "armory", [r"shot: screens .*UIArmory_Loadout\(shown\)", r"shot: drawn GuestLoadoutTrimmed on UIArmory_Loadout: "]),
+    ("guest-pending-loadout", "armory", [r"shot: drawn GuestLoadoutPending on UIArmory_Loadout: .*CHANGE PENDING"]),
+    ("guest-pending", "armory", [r"shot: drawn GuestSlotPending on CoopGuestSquadSelect: soldier \d+"]),
+    # Ann refuses Bob's next change (@refuseedit): his soldier's card reads REFUSED for a few seconds
+    ("guest-refused", "armory", [r"shot: drawn GuestSlotRefused on CoopGuestSquadSelect: soldier \d+"]),
     ("chat-notice", "armory", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("chat-notice-long", "armory", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("follow-bar", "armory", [r"shot: screens .*UIArmory_MainMenu", r"shot: drawn CoopFollowBarText on CoopHUDScreen: Watching ",
                                 "shot: drawn CoopFollowBarFit on CoopHUDScreen: fits"]),
-    ("squad-view", "armory", [screen("CoopHUDScreen"), r"shot: drawn CoopSquadRow\d on CoopHUDScreen: .+ \[Loadout\]"]),
+    ("squad-view", "armory", [screen("CoopHUDScreen"), r"shot: drawn CoopSquadRow\d on CoopHUDScreen: .+ \[Open Squad Select\]"]),
     ("loading-launch", "modals", [screen("CoopLoadingScreen")]),
     ("wait-load", "presence", [COUNTER + r"YOUR TURN /\s+/ -", r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ is loading, their soldiers are yours in",
                                r"shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without \w+"]),
@@ -266,6 +279,8 @@ SQUAD = [f"{SOON}|@squad 6", f"{SOON}|@tagsquad", f"{SOON}|@spawnmission Mission
 OPEN_SQUAD_SELECT = [f"{SOON}|@geoscape", f"{SOON}|@waittop UIStrategyMap 60", f"{SOON}|@openmission MissionSource_GuerillaOp",
                      f"{SOON}|@waitbaton", f"{SOON}|@waittop UIMission 60", f"{SOON}|@missionlaunch",
                      f"{SOON}|@waitscreen UISquadSelect 300", f"{SOON}|@waitlineup"]
+# how long Ann holds the batch with Bob's loadout change: his three shots and the loadout's close fit in it
+HOLD_SECONDS = 25
 # a copy's turn on the mission fixtures: the map is up and the copy's group has the initiative
 MISSION_UP = [f"{SOON}|@waittactical", f"{SOON}|@waitmyturn"]
 # Bob's copy on a mission fixture: it joins the running mission and watches Ann's turn
@@ -354,17 +369,31 @@ def chat(g: Gallery) -> Scenario:
 def armory(g: Gallery) -> Scenario:
     """Ann loads the 4-mission campaign and Bob joins it. Ann in the Armory: the OWNER spinner turned to Bob, two chat notices (the
     second a long line). Bob follows her into it (the thin follow bar), then stops following. Ann opens Squad Select
-    for a mission: her screen, and Bob's squad view and Squad Select panel."""
+    for a mission: her screen, and Bob's squad panel with its Open Squad Select button. Bob opens his own Squad Select
+    from it and opens the loadout of one of his soldiers. Ann holds the batch of her next change, Bob equips another
+    weapon: while the change waits, the mark shows in the loadout and in the soldier's slot of his Squad Select."""
     shot = g.shot
     host = (load_fixture(*AVENGER_UP, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1",
                          f"{SOON}|@armory 0", f"{SOON}|@listselect last", f"{SOON}|@input RIGHT", shot("A", "armory-owner", 1),
                          f"{SOON}|@gallerychat 2 Heading to the Armory too", shot("A", "chat-notice", 1),
                          f"{SOON}|@gallerychat 2 {LONG_CHAT}", f"{SOON}|@waitnotice I will finish the research", shot("A", "chat-notice-long", 1),
                          GO, f"{SOON}|@hud")
-            + SQUAD + OPEN_SQUAD_SELECT + [shot("A", "squad-select", 1), f"{SOON}|@sendfp", GO, f"{SOON}|@histinfo"])
+            + SQUAD + [f"{SOON}|AddItem {item} 1" for item in CHOSEN_WEAPONS] + OPEN_SQUAD_SELECT
+            # Bob's change is held for longer than his shots take: the mark shows till they are all taken
+            + [shot("A", "squad-select", 1), f"{SOON}|@squadowner 1 next", shot("A", "squad-owner-preview", 1),
+               f"{SOON}|@squadowner 1 give", shot("A", "squad-give", 1.5), f"{SOON}|@dialogok",
+               shot("A", "squad-given", 1.5),
+               f"{SOON}|@sendfp", GO, f"{SOON}|@holdbatch {HOLD_SECONDS}", SIGNAL, GO,
+               f"{SOON}|@refuseedit", SIGNAL, GO, f"{SOON}|@histinfo"])
     guest = ([name_step("B")] + JOIN + [f"{SOON}|@waitstrategy", f"{SOON}|@follow on", f"{SOON}|@waitscreen UIArmory_MainMenu 200",
              shot("B", "follow-bar", 1), SIGNAL, f"{SOON}|@follow off", f"{SOON}|@waitfp 600",
-             shot("B", "squad-view", 1), shot("B", "squad-select", SOON), SIGNAL])
+             shot("B", "squad-view", 1), f"{SOON}|@clickrow CoopSquadList button", f"{SOON}|@waitscreen CoopGuestSquadSelect 60",
+             f"{SOON}|@waitlineup 120", shot("B", "guest-squadselect", SOON),
+             f"{SOON}|@gsweapon {','.join(CHOSEN_WEAPONS)}", f"{SOON}|@waitscreen UIArmory_Loadout 30", shot("B", "guest-loadout", SOON),
+             SIGNAL, GO, f"{SOON}|@fequip", shot("B", "guest-pending-loadout", 2), f"{SOON}|@closescreen UIArmory_Loadout", shot("B", "guest-pending", 2),
+             f"{SOON}|@waitsquadedit 90", SIGNAL, GO,
+             f"{SOON}|@gsweapon {','.join(CHOSEN_WEAPONS)}", f"{SOON}|@waitscreen UIArmory_Loadout 30", f"{SOON}|@fequip",
+             f"{SOON}|@closescreen UIArmory_Loadout", shot("B", "guest-refused", 1), SIGNAL])
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
 
 

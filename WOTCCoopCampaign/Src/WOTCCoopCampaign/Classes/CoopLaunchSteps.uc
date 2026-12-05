@@ -4,7 +4,8 @@
 //           test_geolaunch): a mission in a neighbouring region (@spawnfar), the mission's map item clicked on the
 //           Geoscape (@openmission), the mission screen's Launch button (@missionlaunch), Squad Select's Launch
 //           button (@squadlaunch) once the squad has lined up (@waitlineup), a click on the arrow of a slot's owner in
-//           Squad Select (@squadowner), and waits for a screen (@waitscreen: on the stack; @waitdrawn, @waitundrawn:
+//           Squad Select, on the GIVE in its middle that asks to give its soldier, or the key that drops the preview (@squadowner),
+//           and waits for a screen (@waitscreen: on the stack; @waitdrawn, @waitundrawn:
 //           drawn or not) or for the co-op tag's text (@waittag).
 //           The waits hold the harness's step list (CoopHarness.WaitKind, as CoopSoakSteps does), click Geoscape
 //           alerts away as @geotime does, and log the Geoscape clock and the flights of the Avenger and the
@@ -66,8 +67,9 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 11) ~= "squadowner ")
 	{
-		// "@squadowner PLACE next|prev": a click on the right or the left arrow of the owner strip under the soldier
-		// at PLACE, counted from 1 at the left of Squad Select's screen
+		// "@squadowner PLACE next|prev|give|cancel": a click on the right or the left arrow of the owner strip under the
+		// soldier at PLACE, counted from 1 at the left of Squad Select's screen; "give": a click on the GIVE in the
+		// middle of the strip that asks to give the previewed soldier (the dialog then waits for @dialogok); "cancel": B or Escape
 		SquadOwner(Mid(Cmd, 11));
 	}
 	else if (Left(Cmd, 11) ~= "waitscreen ")
@@ -255,10 +257,28 @@ static function SquadOwner(string Args)
 	Items = class'UIScreenListener_CoopSquadAssign'.static.ShownItems(SquadSelect, class'UIScreenListener_CoopSquadAssign'.static.SquadSize());
 	Place = int(Parts[0]);
 	Strip = (Place >= 1 && Place <= Items.Length) ? class'UIScreenListener_CoopSquadAssign'.static.FindStrip(Items[Place - 1]) : none;
-	Arrow = Strip != none ? (Parts[1] ~= "prev" ? Strip.PrevHit : Strip.NextHit) : none;
-	if (Arrow == none || !Strip.bIsVisible)
+	if (Strip == none || !Strip.bIsVisible)
 	{
 		`log("squadowner: no strip to click at place" @ Place @ "of" @ Items.Length,, 'CoopLaunch');
+		return;
+	}
+	if (Parts[1] ~= "cancel")
+	{
+		`log("squadowner place" @ Place @ "squad slot" @ Strip.SquadIndex @ "cancel",, 'CoopLaunch');
+		Strip.CancelPreview();
+		return;
+	}
+	if (Parts[1] ~= "give")
+	{
+		Arrow = Strip.GiveHit;
+	}
+	else
+	{
+		Arrow = (Parts[1] ~= "prev") ? Strip.PrevHit : Strip.NextHit;
+	}
+	if (Arrow == none || !Arrow.bIsVisible)
+	{
+		`log("squadowner: no click area for" @ Parts[1] @ "at place" @ Place,, 'CoopLaunch');
 		return;
 	}
 	`log("squadowner place" @ Place @ "squad slot" @ Strip.SquadIndex @ Parts[1],, 'CoopLaunch');
