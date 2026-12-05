@@ -50,6 +50,10 @@ join, and tells both of you which mods differ:
 The hosting window shows the address your friends join at, and its **Copy** button puts it on
 the clipboard.
 
+**To start a campaign as a co-op one**, tick **Co-op campaign** among the options at the bottom of the new
+campaign screen. After the first mission, or the tutorial, the game hosts by itself on the Avenger and
+opens the hosting window. **Host co-op** still works for a campaign you already have.
+
 **Each friend** clicks **JOIN CO-OP** on the main menu and enters the host's address. Hosts you
 joined before are listed, so next time it is one click:
 

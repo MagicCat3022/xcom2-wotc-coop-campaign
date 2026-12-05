@@ -325,4 +325,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SquadEditQueueClosed')
 	Tests.Add(class'CoopTest_SquadEditRefusalOnlyToSender')
 	Tests.Add(class'CoopTest_SquadEditRefusalTexts')
+	Tests.Add(class'CoopTest_NewCampaignCoopCarried')
+	Tests.Add(class'CoopTest_NewCampaignPlainStaysPlain')
+	Tests.Add(class'CoopTest_NewCampaignRequestEndsAtMenu')
 }

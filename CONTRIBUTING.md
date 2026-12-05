@@ -229,6 +229,7 @@ Windows x64.
   address from `ipconfig`. Another `172.16.0.0/12` or `169.254.0.0/16` address can
   belong to such an adapter, so its line also points to `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
   connected: one server runs at a time.
+- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes `CoopHostButton` host once, on the first Avenger the HUD shows; test `test_newcampaign_coop`.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again

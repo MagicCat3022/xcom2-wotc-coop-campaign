@@ -57,6 +57,33 @@ def test_tutorial_host(play, tutorial):
     })
 
 
+def test_newcampaign_coop(play):
+    # A campaign started as a co-op one: the main menu's new campaign screen with the "Co-op campaign" box ticked
+    # (@coopbox clicks its row as a mouse does), the first mission (Gatecrasher) won with SimCombat, and then the
+    # Avenger. With the box ticked the host hosts by itself on its first Avenger the HUD shows, as a click on Host co-op
+    # does (CoopHostButton.Refresh, CoopMenu.HostFromAvenger), and the hosting dialog opens once. B joins and compares
+    # fingerprints. The screenshot of the new campaign screen shows the box; open it, since the drawn log cannot tell
+    # where the row stands. Checks: 1. the box adds its row and ticks; 2. the confirmed screen arms the request;
+    # 3. the host hosts by itself and opens the dialog; 4. a guest joins the campaign.
+    steps = list(NEW_GAME["off"][0])
+    steps[1:1] = ["3|@coopbox", "1|@shot"]
+    result = play(Scenario({
+        "A": ["1|@port {port}"] + steps + ["1|@waitpostmission", "1|@waitconn 900", "1|@waitloaded 1", "5|@sendfp",
+                                           "1|@histinfo", "1|@screens"],
+        "B": GUEST + ["1|@waitfp", "1|@histinfo"],
+    }, start_after={"B": ("A", "new campaign: the co-op box was ticked, hosting by itself")}, timeout=2400))
+    print(f"screenshots: {result.shots}")
+    result.check({
+        "A": ["newgame: the difficulty screen at Veteran, tutorial off", "new campaign: co-op box placed at",
+              "coopbox: clicked, ticked=true", "new campaign: co-op box ticked",
+              "new campaign: started with the co-op box ticked, it hosts on the first Avenger",
+              "new campaign: the co-op box was ticked, hosting by itself",
+              "host: this campaign is now a co-op campaign", "host: hosting for direct IP on port", "host dialog: address",
+              "partner joined: player slot 1 (wanted", "mods match: sending the campaign history"],
+        "B": ["the host gave us player slot 1", "entering Avenger as mirror", "in sync"],
+    }, forbid={"A": ["coopbox: no visible co-op row", "co-op box skipped"]})
+
+
 # a mod the host lacks: the guest's mod list differs
 EXTRA_MOD = "CoopDummyMod"
 

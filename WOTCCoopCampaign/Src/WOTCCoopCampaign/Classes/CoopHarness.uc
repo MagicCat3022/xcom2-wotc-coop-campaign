@@ -617,6 +617,10 @@ function RunHarnessCommand(string Cmd)
 		// or off; its buttons go on (@clickui difficultyLaunchButton, then narrativeLaunchButton or the Ironman screen's)
 		NewGame(Mid(Cmd, 8) ~= "tutorial");
 	}
+	else if (Cmd ~= "coopbox")
+	{
+		CoopBox();
+	}
 	else if (Cmd ~= "waittutorial")
 	{
 		// the tutorial mission waits for the player's first input (XComTutorialMgr)
@@ -1346,6 +1350,23 @@ function NewGame(bool bTutorial)
 	Difficulty.m_TutorialMechaItem.Checkbox.SetChecked(bTutorial, false);
 	Difficulty.m_bShowedFirstTimeTutorialNotice = true;
 	`log("newgame: the difficulty screen at Veteran, tutorial" @ (bTutorial ? "on" : "off"),, 'CoopHarness');
+}
+
+// "@coopbox": a click on the new campaign screen's "Co-op campaign" row (CoopNewCampaignRow), as a mouse click does.
+function CoopBox()
+{
+	local CoopNewCampaignRow Row;
+
+	foreach AllActors(class'CoopNewCampaignRow', Row)
+	{
+		if (Row.bIsVisible)
+		{
+			Row.Click();
+			`log("coopbox: clicked, ticked=" $ BoolStr(class'CoopNewCampaign'.default.bTicked),, 'CoopHarness');
+			return;
+		}
+	}
+	`log("coopbox: no visible co-op row on the screen",, 'CoopHarness');
 }
 
 // One line that two instances can compare to tell whether they hold the same campaign.

@@ -5,6 +5,8 @@
 //           hosts, the co-op panel's "Host address" row opens the dialog again (CoopPlayersPanel). It checks the server
 //           each second, since a load or a mission's return opens the server without a click. It stands where the co-op
 //           tag stands, or under it (CoopBatonPanel.BottomY), and hides over every screen the tag hides over.
+//           A campaign started with the new campaign screen's co-op box clicks it by itself, once, on the first
+//           Avenger the HUD shows (CoopNewCampaign).
 //---------------------------------------------------------------------------------------
 class CoopHostButton extends UIButton;
 
@@ -44,10 +46,19 @@ static function bool Hosting()
 
 simulated function Refresh()
 {
-	SetVisible(!Hosting() && class'CoopHUDScreen'.static.PanelScreen(Movie.Pres.ScreenStack) != none);
+	local bool bShowing;
+
+	bShowing = class'CoopHUDScreen'.static.PanelScreen(Movie.Pres.ScreenStack) != none;
+	SetVisible(!Hosting() && bShowing);
 	if (Y != ButtonY(self))
 	{
 		SetY(ButtonY(self));
+	}
+	// a campaign started with the new campaign screen's co-op box hosts on its first Avenger, as a click does
+	if (class'CoopNewCampaign'.static.TakeHostRequest(bShowing))
+	{
+		`log("new campaign: the co-op box was ticked, hosting by itself",, 'CoopNewCampaign');
+		OnHostClicked(self);
 	}
 }
 
