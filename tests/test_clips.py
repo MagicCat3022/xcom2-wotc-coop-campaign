@@ -112,23 +112,37 @@ class Films:
             files = [result.outdir / name for name in result.shots if name.startswith(f"{tag}-")]
             queue = iter(labels)
             taken = 0
+            logged = sum(len(SHOT.findall(result.logs.get(key, ""))) for key in (f"{tag}1", tag))
+            # a copy the test killed mid-film (its first process: it logged no end for its last film) logged a shot
+            # whose file the game had not written yet: that one shot has no file
+            lost = logged - len(files) == 1 and self.killed(result.logs.get(f"{tag}1", ""))
             for key in (f"{tag}1", tag):
                 text = result.logs.get(key, "")
                 numbered: dict[str, str] = {}
-                for m in STAMPED.finditer(text):
+                matches = list(STAMPED.finditer(text))
+                last_shot = max((n for n, m in enumerate(matches) if SHOT.search(m[2])), default=-1)
+                for n, m in enumerate(matches):
                     if begins := BEGINS.search(m[2]):
                         if (label := next(queue, None)) is not None:
                             numbered[begins[1]] = label
                             found[label] = Film(text, m.start())
                     elif shot := SHOT.search(m[2]):
+                        if lost and key == f"{tag}1" and n == last_shot:
+                            continue
                         if taken < len(files) and shot[1] in numbered:
                             found[numbered[shot[1]]].frames.append((float(m[1]), files[taken]))
                         taken += 1
             # the runner reads a log before it ends its game: a film still running then leaves more files
             if taken > len(files):
-                problems.append(f"{tag}: {len(files)} screenshot files for {taken} logged shots")
+                problems.append(f"{tag}: {len(files)} screenshot files for {logged} logged shots")
             problems += [f"{tag}: film {label} never began" for label in labels if label not in found]
         return found, problems
+
+    @staticmethod
+    def killed(text: str) -> bool:
+        """Whether a process's log ends in a film that began and logged no end: its game was killed in the film."""
+        last = list(re.finditer(r"CoopFilm: film \d+ (begins|ends)", text))
+        return bool(last) and last[-1][1] == "begins"
 
     def save(self, result: RunResult, gifs: list[Gif], stills: tuple[Still, ...] = ()) -> list[str]:
         """Writes each GIF as <outdir>\\clips\\<label>.gif and each still as <outdir>\\guide\\<label>.png. Returns the
