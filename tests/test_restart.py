@@ -213,11 +213,13 @@ def test_menu_trips(play):
     # no block is freed twice while the games run; at the host's exit the engine frees the block once per kept mirror
     # (RunResult.notes).
     result = play(Scenario({
-        "A": HOST + ["1|@waitguests 0", "1|@waitguests 1", "1|@sendfp", "1|@histinfo",
+        # @waitguests clears the leaves it saw when it starts, so the host starts its wait for 0 guests before it
+        # lets B go (@signal): B's trip to the main menu, with a faster load, ended before the wait began
+        "A": HOST + ["1|@signal", "0|@waitguests 0", "1|@waitguests 1", "1|@sendfp", "1|@histinfo",
                      "1|@save", "1|@mainmenu", "5|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp",
                      "1|@histinfo", "3|@quit"],
-        "B": GUEST + ["2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo",
-                      "1|@waitfp 600", "1|@histinfo",
+        "B": GUEST + ["1|@waitsignal 120", "2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+                      "1|@waitfp", "1|@histinfo", "1|@waitfp 600", "1|@histinfo",
                       # the host's exit sends B to the main menu; the host has ended by then
                       "1|@waitmapchange", "5|@netinfo"],
     }, timeout=900))
