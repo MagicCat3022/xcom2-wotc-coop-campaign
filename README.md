@@ -6,7 +6,7 @@ the same Avenger, everyone commands their own soldiers, and each player takes th
 missions.
 </p>
 
-<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the turn box BOB'S TURN, You watch, a box saying Bob has Rk. Sergey Ilyushin selected and that Bob used Reload, and Bob's chat line Moving up on the left at the left edge"></p>
+<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the turn counter at the top right reads BOB'S TURN, You watch; a notice at the bottom right names the Reload Bob used; and Bob's chat line Moving up on the left shows at the left edge"></p>
 
 Works with XCOM 2: War of the Chosen on Steam for Windows. Early testing: friends have played
 it together, and automated tests play long campaigns, but expect rough edges.
@@ -91,7 +91,7 @@ soldier, or use the right stick on a pad.
   Müller to Bob?" with **Keep** and **Give**. **Give** hands over the soldier and the slot together.
   Escape (B) drops the preview.
 
-<img src="docs/media/squad-select.png" width="340" alt="Squad Select with four soldiers and, under each card, a tab with its player's name between two arrows in the player's colour: ANN, ANN, BOB, BOB">
+<img src="docs/media/squad-select.png" width="880" alt="Squad Select with six soldiers and, under each card, a tab with its player's name between two arrows in the player's colour: BOB, ANN, ANN, ANN, BOB, BOB; the first card is selected and shows Edit and Remove">
 
 The soldier list tags each soldier with its player. Friends watch the squad as the host picks it:
 their **SQUAD** panel on the Avenger lists the soldiers with their players and says who is
@@ -102,7 +102,7 @@ on the soldier's card until the host's game has it. When the host's game refuses
 example because another player took the item first, the card reads **REFUSED** in yellow for a few
 seconds and a notice names the reason.
 
-<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout, and at the top right the co-op bar and the player list showing Ann picking the squad">
+<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players, then the line Your loadouts with the button Open Squad Select; at the top right the co-op tag reads Co-op (2) · Control: Ann">
 
 Some changes still need control of the Avenger: weapon upgrades, soldier appearance and implants.
 A friend makes them through their own Armory, which asks the player with control. When another mod
@@ -126,7 +126,7 @@ they picked, a pulsing ring marks the unit they aim at, and a ribbon shows the p
 plan. Each ability they use shows as a notice at the bottom right, for example "Reload" with the
 soldier's name:
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Emily Gibson, and that soldier's flag reads SELECTED BY BOB">
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann's turn ends and her soldier panel hides. The turn bar BOB'S TURN appears, the turn counter at the top right reads BOB'S TURN, You watch, and a green ribbon shows the path of the move Bob plans">
 
 **Talk without voice chat.** Press **H** to open the chat window and type a message: up to 120
 characters, Enter sends, Escape closes. **Alt + left click** on the map drops a ping everyone sees
@@ -136,7 +136,7 @@ and hears. An arrow points to it when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the bar Control: Ann, then THE HOST IS LAUNCHING A MISSION with the mission name Operation Poisoned Jester and its steps, up to Loading the mission map, then the mission map during the host's turn: ANN'S TURN, the line Ann is planning a move with Rk. Igor Malakhov, and that soldier's flag reads SELECTED BY ANN">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Control: Ann and the notice Connected to Ann's game, then THE HOST IS LAUNCHING A MISSION with the mission name Operation Broken Law and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
 
 On the way back, each friend's screen shows how the mission went. Back on the Avenger, each friend
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
@@ -166,15 +166,15 @@ you are done; the aliens move when every player has pressed it. The counter hide
 
 Bob's screen at the start of the turn:
 
-<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the SHARED TURN banner under the squad's REVEALED marker, over the line Anyone may act. End Turn when you are done., with his four soldiers below">
+<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the turn bar SHARED TURN low in the middle, then the turn counter at the top right reads SHARED TURN, to finish, 2">
 
 Bob confirms a shot while Ann acts:
 
-<img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: the lines read Ann is planning a move with Rk. Shen Chen and Ann acts. Bob confirms a shot, and the line reads Waiting for Ann to finish. Your action goes next. Once Ann is done, the camera moves to Bob's soldier, the shot goes off and the line reads You act. End Turn when you are done.">
+<img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: a notice says Ann moves a soldier and the turn counter reads SHARED TURN, Ann acts, you're next, 2. Bob confirms a shot; once Ann is done, the camera moves to Bob's soldier, the shot goes off and the counter reads You act">
 
 Ann presses End Turn:
 
-<img src="docs/media/shared-ready.gif" width="880" alt="Bob's mission in a shared turn: the lines read Ann is planning a move with Rk. Olga Petrova and Ann acts, then Anyone may act. End Turn when you are done. Ready: Ann., then You act. End Turn when you are done. Ready: Ann.">
+<img src="docs/media/shared-ready.gif" width="880" alt="Bob's mission in a shared turn: the turn counter reads SHARED TURN, Ann acts, 2; when Ann presses End Turn it reads to finish, 1, and then You act, 1">
 
 Known limits:
 
@@ -217,12 +217,12 @@ and press Enter (A on a pad). Escape (B) closes the panel. The panel hides over 
 screens, while Central's portrait shows, and while you follow another player; the tag is not drawn
 in missions.
 
-<img src="docs/media/players.png" width="530" alt="The co-op bar: Control: Ann, Ask for control, Follow Ann, Players (2) and Chat, and under it the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected, Looking around the Avenger">
+<img src="docs/media/players.png" width="620" alt="The co-op tag Co-op (2) · Control: Ann, and under it the CO-OP PLAYERS panel: the rows HOST Ann and P2 Bob (you), then ASK FOR CONTROL, FOLLOW ANN and CHAT">
 
 To build or research yourself, click **ASK FOR CONTROL**. The player with control gets the
 question and answers it:
 
-<img src="docs/media/ask-control.gif" width="880" alt="Bob clicks Ask for control in the bar beside Follow Ann, Players and Chat; the button then reads Asked... Ann gets the dialog Hand over control? with the buttons Keep control and Hand over control, and clicks Hand over control. Bob's bar reads Control: you, and his toast says You have control">
+<img src="docs/media/ask-control.gif" width="880" alt="Bob asks for control. Ann's Avenger shows the dialog Hand over control? with the line Bob asks for control of the Avenger and the buttons Keep control and Hand over control; Ann clicks Hand over control. Bob's tag then reads Co-op (2) · Control: you and a notice says You have control">
 
 The host can always take control back. With three or four players, a friend asks whoever has
 control at the moment.
@@ -243,7 +243,7 @@ control and you look around the Avenger. While you follow, the tag and panel hid
 follow bar at the top edge takes their place. It reads "Watching Ann" and has **Stop following** and
 the control button (**Ask for control** or **Take control**). H still opens the chat.
 
-<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the follow bar over the list: Watching and the host's shortened name, Stop following, Ask for control and Chat">
+<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the follow bar at the top edge: Watching and the host's shortened name, Stop following and Ask for control">
 
 ## When someone drops or leaves
 
@@ -251,11 +251,11 @@ the control button (**Ask for control** or **Take control**). H still opens the 
 Their game reconnects by itself and they play their turn again. The host can press **Take over
 now** to play their soldiers until they are back:
 
-<img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: Bob drops, a toast says Bob dropped, and the box Waiting for Bob to reconnect. You take over in 10:00 appears with the Take over now button. The host presses it and the banner changes to YOUR TURN">
+<img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: the turn counter reads BOB'S TURN, You watch. Bob drops, and the WAITING box under the counter says Bob dropped, their soldiers are yours in 10:00, with the Take over now button. The host presses it and the counter changes to YOUR TURN">
 
 Once you press it, you play their soldiers:
 
-<img src="docs/media/drop-takeover.gif" width="880" alt="The host's mission after Take over now: the toast You play Bob's soldiers until they are back above the banner YOUR TURN, and the host moves one of Bob's soldiers">
+<img src="docs/media/drop-takeover.gif" width="880" alt="The host's mission after Take over now: the turn counter reads YOUR TURN, a notice says Bob is away and you play for them, a second notice reads Bob, Left the game, and the host moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
