@@ -87,7 +87,7 @@ def test_firstmission_coop(play):
               "host: the co-op box was ticked: hosting in the first mission", "host: this campaign is now a co-op campaign",
               "host: hosting for direct IP on port", "host dialog: address",
               "host: hosting dialog opened in the first mission",
-              "host: player 1 joined the running mission: sending the mission history", " soldiers between 2 players", "owned 0 xcom=", "owned 1 xcom=",
+              "player 1 joined the running mission", "mission history sent to guests", " soldiers between 2 players", "owned 0 xcom=", "owned 1 xcom=",
               "regroup unit="],
         "B": ["the host gave us player slot 1", "loading the host's mission as a watcher:", "entering the mission as a watcher",
               "turn banner: YOUR TURN (player 1)", "toast shown: Squad split: Ann plays"],
