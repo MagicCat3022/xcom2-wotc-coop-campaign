@@ -111,12 +111,19 @@ Windows x64.
 
 **What players see**
 
-- **Player panel** (`CoopPlayersPanel`, `CoopToastPanel`, `CoopRoster`; both sit on `CoopHUDScreen`): every player's Steam name in their
-  colour, slot, connection state (connected, loading, reconnecting, left) and what they are
-  doing on the Avenger (`CoopActivity`); toasts for joins, leaves and reconnects (the game's notices on the Avenger, bottom left, and in a mission, bottom right; a box at the top on the main menu). On the Avenger
-  the panel is a drawer docked under the co-op bar (`CoopBatonPanel`: control text, Ask, Follow,
-  Players, Chat), at least as wide as the drawer; the bar and the drawer hide while the player
-  follows another one (`CoopFollowBar`), and the Host address button stands under the drawer.
+- **Co-op tag and panel** (`CoopPlayersPanel`, `CoopBatonPanel`, `CoopHeadquartersInput`; on `CoopHUDScreen`): one tag at
+  the top right under the resource bar, "Co-op (2) · Control: Ann" (`CoopBatonPanel` words it), and the panel it
+  opens: the tag, the key C and the pad's Back button (Avenger rooms only) toggle it. A row of the game's own list
+  item for each player (tag HOST or P2, name in the player's colour, and at the right the connection state or
+  what the player does: `CoopRoster`, `CoopActivity`; empty while the player looks around), then one row for each
+  action that applies now (`CoopActionRow`: ask for or take control, follow, chat, and on the host the host
+  address). Up, Down and Enter (A) work the rows, Escape (B) closes. The panel hides over the game's own screens,
+  while Central's portrait shows and while the player follows another one (`CoopFollowBar`, a thin bar at the top
+  edge: "Watching Ann", Stop following, the control button); the tag stands lower off the Avenger rooms and is not
+  drawn in a mission.
+- **Notices** (`CoopToastPanel`, `CoopRoster.Toast`): joins, leaves, reconnects, control, refusals and chat lines are
+  the game's own notices (`PostNotice`): bottom left on the Avenger, bottom right in a mission, 10 seconds, a title
+  (the player's name, the text before ": ", or "Co-op") and a sentence; a box at the top on the main menu.
 - **Avenger feed** (`CoopAvengerFeed`): what the player with control does goes to the others as
   one line per action (one per soldier for a burst of loadout changes), shown as banners of the
   game's notices (`Pres.NotifyBanner`, the stack at the bottom left) once the notices' Flash side
@@ -277,8 +284,8 @@ Windows x64.
   the return holds nothing of the mission's start); a soldier missing from that count shows a
   dash. Until the host's post-mission screens end, the summary, and the status line once the
   guest closes it, say that the guest waits for the host.
-- **Status line** (`CoopStatusLine`, in `CoopWaitPanel`'s box at the right edge: under the turn counter in a mission,
-  under the co-op widget elsewhere): every wait shows what it waits for: guests loading
+- **Status line** (`CoopStatusLine`, in `CoopWaitPanel`'s framed WAITING box at the right edge: under the turn counter in a mission,
+  under the co-op tag elsewhere): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
   the host's mission summary.
 - **Mission start and end:** the connection closes while a map loads and reopens when
@@ -581,6 +588,16 @@ is on the alien team.
 - A guest goes through the main menu during a mission launch (covered by the loading
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
+- Quitting to the main menu can crash the game (not fixed).
+- A "<name> left the game" notice can show for a guest that did not leave.
+- A guest that takes a free seat in the middle of a mission gets no join notice.
+- **Restart Mission** is supported from the host's pause menu only (`CoopLink.HostCloseForRestart`); a guest's
+  is not handled.
+- The base game's own chat on the J key, used by a guest, sends the guest's Steam name, not the co-op name; the
+  co-op chat is on H (`CoopChat`).
+- A guest's own Squad Select cannot make weapon upgrades, appearance changes or implants: those edits need the
+  baton, and the guest makes them in its own Armory. When another mod replaces the host's Squad Select
+  (robojumper's), a guest has the Loadout buttons and no Squad Select of its own.
 - A campaign keeps no record of which player slots have had a player. When the host hosts a
   campaign again on the Avenger (Host co-op, or a loaded save), a new player who joins before a
   returning player takes the lowest free slot, and with it the soldiers of the player who had

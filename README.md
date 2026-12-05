@@ -81,36 +81,56 @@ That player then edits the soldier, picks its gear and plays it in missions.
 
 <img src="docs/media/armory-owner.png" width="290" alt="The end of the Armory soldier menu: Dismiss and the row OWNER, with the name ANN between two arrows, and the help text under the menu">
 
-In Squad Select every soldier shows its player under the card. The host clicks an arrow of
-the name, or presses Page Up or Page Down on the selected soldier, to give the slot to another player:
+In Squad Select every soldier shows its player under the card, in the player's colour. The host
+changes it with the arrows of the name: click one, press Page Up or Page Down on the selected
+soldier, or use the right stick on a pad.
+
+- On an empty slot, the arrows choose whose soldier may fill the slot.
+- On a slot that holds a soldier, the arrows only preview the next player: the strip reads
+  `< BOB GIVE >`. Click **GIVE**, or press Enter (A on a pad), and the game asks "Give Rk. Karl
+  Müller to Bob?" with **Keep** and **Give**. **Give** hands over the soldier and the slot together.
+  Escape (B) drops the preview.
 
 <img src="docs/media/squad-select.png" width="340" alt="Squad Select with four soldiers and, under each card, a tab with its player's name between two arrows in the player's colour: ANN, ANN, BOB, BOB">
 
-The soldier list tags each soldier with its player. Friends watch the squad as the host picks it.
-**Open Squad Select** in their squad panel opens a Squad Select of their own, where they change the
-loadouts of their own soldiers. Other players' soldiers, Edit, Remove and Promote stay off there, and
-a change shows as pending until the host has it:
+The soldier list tags each soldier with its player. Friends watch the squad as the host picks it:
+their **SQUAD** panel on the Avenger lists the soldiers with their players and says who is
+picking. **Open Squad Select** at the end of the panel opens a Squad Select of their own. A friend
+changes the loadouts of their own soldiers there, without asking for control. Edit, Remove, Promote
+and Launch stay off, and other players' soldiers are read-only. A change shows **CHANGE PENDING**
+on the soldier's card until the host's game has it. When the host's game refuses a change, for
+example because another player took the item first, the card reads **REFUSED** in yellow for a few
+seconds and a notice names the reason.
 
 <img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players and the buttons Change Sq. Martin's loadout, Change Rk. Shaw's loadout and Change Rk. Thomas's loadout, and at the top right the co-op bar and the player list showing Ann picking the squad">
 
-The host's Squad Select waits while a friend changes a loadout, and shows the change when the
-friend closes the screen. **Take control back** on the host's dialog closes the friend's screen.
+Some changes still need control of the Avenger: weapon upgrades, soldier appearance and implants.
+A friend makes them through their own Armory, which asks the player with control. When another mod
+replaces Squad Select (robojumper's, for one), the panel has a **Loadout** button for each of the
+friend's soldiers instead of **Open Squad Select**. The button gives the friend control for that
+one change. The host's Squad Select waits under a dialog that names the change, and its **Take
+control back** button ends it.
 
 ## Missions
 
-Everyone takes their own turn: the host first, then each friend, then the aliens. A banner names
-the player whose turn it is for a few seconds; the turn counter under the mission timer keeps the
-name on screen, with the XCom turn number (it hides in the aliens' turn). You select and move only your own soldiers; click a friend's soldier
-and the game tells you whose it is.
+Everyone takes their own turn: the host first, then each friend, then the aliens. The game's own
+turn bar names the player whose turn it starts, for a few seconds. The second turn counter, under
+the mission timer, stays for the whole turn. It reads **YOUR TURN** with a line such as "Bob
+watches", or **ANN'S TURN** with "You watch". It hides in the aliens' turn. A friend who is still
+loading or has dropped is not named there: a **WAITING** box under the counter says it. You select
+and move only your own soldiers; click a friend's soldier and a notice tells you whose it is.
 
-While a friend plays, you watch their turn live: their cursor, the soldier they picked, and a short
-line for each action:
+While a friend plays, you watch their turn live, on the map and without a text box. A ring in their
+colour marks the tile under their cursor, with their name over it. A second ring marks the soldier
+they picked, a pulsing ring marks the unit they aim at, and a ribbon shows the path of a move they
+plan. Each ability they use shows as a notice at the bottom right, for example "Reload" with the
+soldier's name:
 
 <img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann ends her turn and her soldier panel hides. The banner BOB'S TURN appears with the line Bob is planning a move with Rk. Emily Gibson, and that soldier's flag reads SELECTED BY BOB">
 
-**Talk without voice chat.** Press **H** to open the chat window and type a message, and
-**Alt + left click** on the map to drop a ping everyone sees and hears. An arrow points to it
-when it is off screen:
+**Talk without voice chat.** Press **H** to open the chat window and type a message: up to 120
+characters, Enter sends, Escape closes. **Alt + left click** on the map drops a ping everyone sees
+and hears. An arrow points to it when it is off screen:
 
 <img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping appears next to one of Ann's soldiers, a yellow marker on the tile with the label Ping: Bob, then Bob's chat line Bob: Moving up on the left shows at the left edge">
 
@@ -134,14 +154,15 @@ launching a mission. The button switches between turns for each player and share
 game remembers the choice. Friends change nothing: their loading screen names the mode. A mission
 keeps the mode it was launched with, also when a save of it is loaded.
 
-The banner reads **SHARED TURN**, and a line under it says who acts and who is ready. The turn
-counter reads SHARED TURN too, with the number of players the turn still waits for: those who have not pressed End Turn and have a
-soldier that can act. Confirm an
-action with one of your own soldiers. If a friend is acting, your action waits: the line reads
-"Waiting for Ann to finish. Your action goes next." It goes off when they finish, unless their
-action changed the mission: then the game drops your action and asks you to confirm it again. A
-waiting action cannot be cancelled. Press **End Turn** when you are done, as the line says; the
-aliens move when every player has pressed it.
+The turn bar reads **SHARED TURN** when the turn starts. After that, the turn counter under the
+mission timer carries the whole state: **SHARED TURN**, a line, and a number. The number is how
+many players the turn still waits for: those who have not pressed End Turn and have a soldier
+that can act. The line says who acts and who is next: "to finish" while nobody acts, "You act",
+"Ann acts", or "Ann acts, you're next" when your action waits. Confirm an action with one of your
+own soldiers. If a friend is acting, your action waits and goes off when they finish, unless their
+action changed the mission: then the game drops your action and a notice says "The mission
+changed: confirm your action again". A waiting action cannot be cancelled. Press **End Turn** when
+you are done; the aliens move when every player has pressed it. The counter hides while they move.
 
 Bob's screen at the start of the turn:
 
@@ -182,26 +203,45 @@ their own soldiers, such as the loadout, gets control at once. When the player w
 screen open that changes the campaign, that player answers first, and the question names the soldier. The scan waits
 while the question is open and goes on if that player keeps control. While that player answers one friend, another
 friend's request gets no question: the friend is told to ask again in a moment. A scan stops when control moves on, and
-a toast tells both players why.
+a notice tells both players why.
 
-The bar at the top right shows who has control and holds the buttons **Ask for control**, **Follow**,
-**Players** and **Chat**. **Players** opens the list under the bar: who is in the game, what each
-player is doing, and who has control. To build or research yourself, click **Ask for control**:
+**The co-op tag** sits at the top right under the resource bar. It reads "Co-op (2) · Control: Ann":
+how many players are in the game and who has control. A host that nobody has joined reads
+"Co-op (1) · Waiting for players". Click the tag, or press **C** (the Back button on a pad, in the
+Avenger's rooms), to open the **CO-OP PLAYERS** panel under it. The panel has one row for each
+player, with their tag (HOST, P2, and so on), their name, and at the right what they do: "In the
+Armory", "Watching a cutscene", or nothing while they look around the Avenger. Under the players,
+one row for each action that applies now: **ASK FOR CONTROL** (**TAKE CONTROL** on the host),
+**FOLLOW ANN**, **CHAT**, and on the host **HOST ADDRESS**. Click a row, or move with Up and Down
+and press Enter (A on a pad). Escape (B) closes the panel. The panel hides over the game's own
+screens, while Central's portrait shows, and while you follow another player; the tag is not drawn
+in missions.
 
 <img src="docs/media/players.png" width="530" alt="The co-op bar: Control: Ann, Ask for control, Follow Ann, Players (2) and Chat, and under it the CO-OP PLAYERS list: HOST Ann connected, has control, Looking around the Avenger; P2 Bob (you) connected, Looking around the Avenger">
 
-The player with control gets the question and answers it:
+To build or research yourself, click **ASK FOR CONTROL**. The player with control gets the
+question and answers it:
 
 <img src="docs/media/ask-control.gif" width="880" alt="Bob clicks Ask for control in the bar beside Follow Ann, Players and Chat; the button then reads Asked... Ann gets the dialog Hand over control? with the buttons Keep control and Hand over control, and clicks Hand over control. Bob's bar reads Control: you, and his toast says You have control">
 
 The host can always take control back. With three or four players, a friend asks whoever has
 control at the moment.
 
-What the player with control does shows as notices at the bottom left, one line for each action.
+**Notices.** What happens in the co-op shows as the game's own notices at the bottom left of the
+Avenger (the bottom right in a mission). Each has a short title and a whole sentence, for example
+"Ann: Kept control", "Co-op: Connected to Ann's game", or "Join refused: Cleo's co-op mod
+differs". What the player with control does shows the same way, one notice for each action.
+
+**Chat.** Press **H**, or click **CHAT** in the panel, to open the chat window at the left edge.
+Type up to 120 characters; Enter sends and Escape closes the row. Every player sees "name: text" in
+the sender's colour. Over the Armory, Squad Select and other menus the window hides, and a line
+that arrives shows as a notice with the sender as its title.
 
 **Follow** puts you on the same screens as the player with control, so you see the research list
-or the soldier they are looking at. The button is in the bar while a friend has control and you look
-around the Avenger. While you follow, the co-op bar hides and a follow bar with **Stop following** takes its place:
+or the soldier they are looking at. The **FOLLOW ANN** row is in the panel while a friend has
+control and you look around the Avenger. While you follow, the tag and panel hide, and a thin
+follow bar at the top edge takes their place. It reads "Watching Ann" and has **Stop following** and
+the control button (**Ask for control** or **Take control**). H still opens the chat.
 
 <img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the follow bar over the list: Watching and the host's shortened name, Stop following, Ask for control and Chat">
 
@@ -271,8 +311,18 @@ folder. Updating the mod replaces this file, so change them again after an updat
   screen on their side closes.
 - With three or four players, other players see a friend's Avenger changes when control passes
   on, not while that friend works.
-- With a mod that replaces Squad Select (robojumper's, for one), a friend's squad panel keeps its
-  **Loadout** buttons for their own soldiers and has no Squad Select of their own.
+- With a mod that replaces Squad Select (robojumper's, for one), a friend's squad panel has a
+  **Loadout** button for each of their own soldiers and no Squad Select of their own. The button
+  lends them control for that one change.
+- A friend's own Squad Select cannot make weapon upgrades, appearance changes or implants. Those
+  need control, through the friend's Armory.
+- Quitting to the main menu can crash the game.
+- A notice "Bob left the game" can show for a friend who did not leave.
+- A friend who takes a free seat in the middle of a mission gets no join notice.
+- When the PC's clock jumps for daylight saving time, every friend drops once and reconnects.
+- **Restart Mission** works from the host's pause menu only; do not use it from a friend's.
+- The base game's own chat on **J**, used by a friend, sends their Steam name, not their co-op name.
+  Use **H**.
 - Mods that replace the same parts of the game as this mod don't work with it: mission turns, aim
   and suppression, the Geoscape's map items and scan button, autosaves, and the
   Avenger's game setup. The full list is in `Config\XComEngine.ini` in the mod's folder.
