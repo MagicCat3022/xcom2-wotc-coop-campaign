@@ -395,7 +395,7 @@ def test_guide_drops(play):
         shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast play for them",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + r"Bob is away You play for them",)),
-        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "4.5|@conceal",
+        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "10|@conceal",
         shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
@@ -503,7 +503,7 @@ def test_guide_avenger_hud(play):
                "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_control,)),
                "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo",
                "1|@waitsignal 120", film("A", "control-host", 12), "1|@waitprompt", "2|@batonanswer yes",
-               "1|@waitnobaton", "1|@sendfp", "1|@histinfo", "3|@batonreq", "1|@waitbaton"] + SQUAD6
+               "1|@waitnobaton", "1|@sendfp", "1|@histinfo", "3|@batonreq", "1|@waitbaton"] + SQUAD6 + [REPLACED]
             + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
             + ["1|@sendfp", "1|@waitnobaton",
                shot("A", "squad-lend", 2, shows=(r"shot: shown UIProgressDialogue in the \w+ movie",)),
