@@ -13,7 +13,7 @@ follower through the host's receive path.
 The checks read the "CoopFollow" lines of both logs: the follower shows every chain of screens the holder changed to,
 in order; it holds no frame of its own while it follows; the holder never counts it as editing; no CoopFollow class
 accesses None. Both copies take a screenshot at six points (SHOTS), and the follower's shot draws the holder's screen,
-selected row, soldier and room parts, its follow bar inside the bar's box, and no Control box button ("shot:" lines,
+selected row, soldier and room parts, its follow bar at the top edge, and no co-op tag or panel ("shot:" lines,
 shot_problems).
 """
 import math

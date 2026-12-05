@@ -465,14 +465,14 @@ def test_guide_avenger_hud(play):
     #    show the line, and its panel has a Follow row. The guest's pause menu pauses its world: the tag, the panel and
     #    the Follow row hide at once, and the HUD's GeoTick waits until the menu closes (this test's own shots).
     # 3. The ask-control GIF (test_clips_control; its cuts are CONTROL_GIFS in tests/test_clips.py): Bob asks for control
-    #    again (the Control box's Ask for control button, which then reads Asked...); Ann's game asks her (Hand over
+    #    again (the panel's ASK FOR CONTROL row, which then reads Asked...); Ann's game asks her (Hand over
     #    control?) and she hands it over; Bob's toast says he has control. Both copies film (no @shot runs while a film
     #    does: two shots of one frame make one file); the GIF cuts from Bob's screen to Ann's and back. Bob signals
     #    Ann before he asks, so her film is running when the prompt opens. Ann's player panel and Bob's say who has
     #    control as the Control box changes (control_rows_problems, over this handover). Then Ann takes control back.
     # 4. Squad lend (test_guide_squad_lend; test_squad_lend's steps): the squad has six soldiers, three each (Squad
     #    Size II): the guest's squad panel lists the squad in rows, with a Loadout button on each of the guest's
-    #    three, and the co-op bar's Follow button shows (squad-view). A click on the first button opens that soldier's
+    #    three, and the panel's FOLLOW row applies (squad-view). A click on the first button opens that soldier's
     #    loadout, and the host's Squad Select waits under the lend dialog with Take control back (squad-lend). The
     #    guest equips another utility item and closes the loadout: control goes back to the host.
     # The guide's shots: layout-central-host, layout-armory-host, layout-central-guest, control-host, armory-hidden,
@@ -557,9 +557,9 @@ def test_guide_avenger_hud(play):
 
 def test_guide_follow(play):
     # Follow mode (test_follow's steps). The host plays with the longest name Steam allows and starts research: the
-    # guest's notices show the line, its co-op bar has a "Follow <name>" button, and the guest clicks the button. The host opens the
+    # guest's notices show the line, its co-op panel has a "FOLLOW <NAME>" row, and the guest clicks the row. The host opens the
     # research list over the Laboratory and selects a row; the guest shows the same list under the follow bar, which
-    # shortens the name and holds the guest's control button and Chat while the Control box hides its own. The host
+    # shortens the name and holds Stop following and the guest's control button (the key H still opens the chat) while the tag and panel hide. The host
     # opens a soldier in the Armory and then customization, which follow mode does not mirror: the guest stays on the
     # soldier's Armory menu, and the bar says what the host does. The guest asks for control from the bar: after the
     # host's No it still follows; after the Yes following ends.

@@ -228,7 +228,7 @@ CONTROL_GIFS = (Gif("ask-control", (
     Cut("control-guest", ("cmd=@ask", -1.2), ("cmd=@ask", 1.0)),
     Cut("control-host", ("baton prompt: player 1 asks for control", 0), ("baton prompt answered: hand it over", 0.3)),
     Cut("control-guest", ("toast shown: You have control", -0.2), ("toast shown: You have control", 2.0))),
-    # the right of the Avenger: the Control box, the toast, the player panel and the dialog
+    # the right of the Avenger: the co-op tag, the notice, the player panel and the dialog
     crop=(300, 0, 980, 551), hold=1.0),)
 
 
