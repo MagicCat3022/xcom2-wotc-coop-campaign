@@ -543,10 +543,19 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 		CoopTacticalRuleset(`TACTICALRULES).OnHistoryRead("the full history");
 		return;
 	}
-	if (class'CoopRole'.static.IsGuest())
+	if (!class'CoopRole'.static.IsGuest())
 	{
-		SendMissionHistoryAck();
+		// The host receives a whole history only as a guest's resend: the host could not apply the guest's partial
+		// history (a hand-over to a third player ran while the host sent that player the join history, so the base
+		// of the partial history was stale: "Base hash mismatch", run relay_rejoin-20261204-234831) and asked for
+		// the whole one. It carries the same frames, so the same follow-up is due: the ack the sender's handoff
+		// waits for, the frames' effects and the relay to the other guests, whose switch waits for it. Without it
+		// nobody got the turn.
+		`log("full history received from a guest (resent instead of a partial one) frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
+		OnReceivePartialHistory(InHistory, EventManager);
+		return;
 	}
+	SendMissionHistoryAck();
 }
 
 // Guest: the full history arrived; the ack names this guest's slot.
