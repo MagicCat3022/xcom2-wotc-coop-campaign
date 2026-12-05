@@ -228,8 +228,8 @@ CONTROL_GIFS = (Gif("ask-control", (
     Cut("control-guest", ("cmd=@ask", -1.2), ("cmd=@ask", 1.0)),
     Cut("control-host", ("baton prompt: player 1 asks for control", 0), ("baton prompt answered: hand it over", 0.3)),
     Cut("control-guest", ("toast shown: You have control", -0.2), ("toast shown: You have control", 2.0))),
-    # the right of the Avenger: the co-op tag, the notice, the player panel and the dialog
-    crop=(300, 0, 980, 551), hold=1.0),)
+    # the whole Avenger: the co-op tag at the top right, the dialog in the middle and the notice at the bottom left
+    hold=1.0),)
 
 
 MISSION_GIFS = (
@@ -246,15 +246,14 @@ MISSION_GIFS = (
         Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
         # the banner, the soldiers and the chat line at the left edge
         crop=(0, 70, 860, 484)),
-    # the notice, the turn counter and the wait box under it at the top right, the soldiers in the middle; the objectives at the top
-    # left (up to x 333) stay out whole
+    # the turn counter and the wait box under it, at the top right
     Gif("drop-wait", (Cut("mission-host", ("status line: Bob dropped,", -0.5), ("Take over now pressed", 0.4)),),
-        crop=(340, 60, 600, 450)),
-    # the camera moves the whole time: its frames are the largest. The GIF ends on the take-over toast (4 s on
-    # screen), once Bob's soldier moves.
+        crop=(640, 90, 640, 360)),
+    # the camera moves the whole time: its frames are the largest. The GIF ends on the take-over notice (10 s on
+    # screen, bottom right), once Bob's soldier moves.
     Gif("drop-takeover", (
         Cut("mission-host", ("Take over now pressed", 0.5), ("toast shown: Bob is away: you play for them", 3.6)),),
-        crop=(340, 60, 600, 450)))
+        crop=(340, 90, 940, 529)))
 
 
 def test_clips_mission(play):
@@ -282,10 +281,10 @@ GOES_OFF = "kept action re-issued"
 # Ann pressed End Turn: the dial counts one player less; then Bob holds the token
 READY = "turn counter: SHARED TURN / to finish / 1"
 READY_ACTS = "turn counter: SHARED TURN / You act / 1"
-# the banner at the top, the turn counter and the wait box at the right, the soldiers between them
-SHARED_CROP = (240, 10, 800, 450)
+# the turn bar low in the middle, the turn counter at the top right, the soldiers between them
+SHARED_CROP = (240, 40, 1040, 585)
 SHARED_GIFS = (
-    # the banner and the turn counter's "to finish"
+    # the turn bar and the turn counter's "to finish"
     Gif("shared-start", (Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2)),), crop=SHARED_CROP),
     Gif("shared-queued", (
         # Bob confirms a shot while Ann holds the token: his line says that it waits
