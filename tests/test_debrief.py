@@ -82,7 +82,8 @@ def test_debrief(play):
         "A": [NAME_STEP["A"]] + HOST + SQUAD + [f"1|@pastkills newest:ownerany:1 {PAST_KILLS}"] + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@kill alien owner:1", "1|@damage owner:1 2",
            "1|@kill newest:owner:1", "1|@capture newest:owner:0"] + AFTER_ACTION_STOP
-        + ["1|@waitloaded 3", "1|@waitactivity 1 Reading the mission summary", "1|@waitactivity 1 Looking around"]
+        + ["1|@waitloaded 3", "1|@waitactivity 1 Reading the mission summary", "1|@signal",
+           "1|@waitactivity 1 Looking around"]
         + HOST_END,
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitstrategy", f"1|@waitscreen {SUMMARY} 300",
@@ -95,7 +96,9 @@ def test_debrief(play):
                drawn(r"CoopDebriefPromotion\d", SUMMARY, r"Promoted to \w+"),
                drawn("CoopDebriefWait", SUMMARY, re.escape(HOST_WAIT)),
                drawn("CoopDebriefClose", SUMMARY, "Close"))),
-           "1|@clickui CoopDebriefClose",
+           # the guest keeps the summary open until the host has seen it read (its game answers late while its
+           # after-action cinematic runs, and its @waitactivity polls once a second)
+           "1|@waitsignal 120", "1|@clickui CoopDebriefClose",
            shot("B", "debrief-closed", 2, shows=(WAIT + re.escape(HOST_WAIT),), hides=(summary,)),
            "1|@waitlinegone reviewing the mission", "1|@waitfp 600", "1|@histinfo"],
     }, normal_graphics=True, timeout=1500))
