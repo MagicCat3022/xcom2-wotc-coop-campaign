@@ -677,8 +677,8 @@ def geoactions_problems(logs: dict[str, str]) -> list[str]:
     # made without the baton, these frames stay on that machine and its Avenger never moves
     geo_frames = [f"local frame without baton: CC {frame}"
                   for frame in ("Set Pending Point Of Travel", "Airship Course Change", "Update Scanning Site")]
-    # a scan runs on the running clock of the player who started it (an alert can pause a scan seconds later: each
-    # scan click's step logs the clock once a second)
+    # a scan runs on the running clock of the player who started it (an alert can stop a scan half a second after it
+    # starts: each scan click's step reads the clock every 0.1 s and logs each change)
     scanning = r"waitscanclick top=\S+ baton=true timescale=43200 "
     a = logs["A"]
     also = []

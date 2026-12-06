@@ -25,6 +25,9 @@ class CoopGeoActionSteps extends Actor;
 const DEFAULT_WAIT_SECONDS = 180;
 // a click on the Scan button or the scan key: how long its step clicks the time-sensitive mission alert away
 const SCAN_CLICK_SECONDS = 5;
+// a scan click's step: how often it reads the clock. An alert can stop the scan half a second after it starts (run
+// 20261206-102533-test_georegions_geoactions-6k9_yz9y: a new guerrilla op), between two of the once-a-second polls.
+const SCAN_SAMPLE_SECONDS = 0.1;
 
 var CoopHarness Harness;
 var name Mode;      // the wait under way: 'Flying', 'Arrive', 'HolderScan', 'Scanning', 'MapTop', 'Dialog', 'Alert' or 'ScanClick'
@@ -616,6 +619,35 @@ function StartWait(name Kind, int Seconds)
 	Harness.WaitKind = Kind;
 	`log("wait" $ Locs(Kind) @ (Kind == 'Arrive' ? "site=" $ WaitSite : (Kind == 'Alert' ? string(WaitAlert) : "")) @ "seconds=" $ Seconds,, 'CoopGeoAction');
 	SetTimer(1.0f, true, nameof(PollWait));
+	if (Kind == 'ScanClick')
+	{
+		SetTimer(SCAN_SAMPLE_SECONDS, true, nameof(LogState));
+	}
+	else
+	{
+		ClearTimer(nameof(LogState));
+	}
+}
+
+// The wait's state line, logged when it changes: the screen on top, the Avenger's flight, the baton and the time
+// scale (FlightState).
+function LogState()
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local UIStrategyMap Map;
+	local string Seen;
+
+	XComHQ = `XCOMHQ;
+	Map = `HQPRES.StrategyMap2D;
+	Seen = "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen()) @ class'CoopLaunchSteps'.static.FlightState()
+		@ "location=" $ XComHQ.CurrentLocation.ObjectID
+		@ "flightmode=" $ class'CoopHarness'.static.BoolStr(Map != none && Map.m_eUIState == eSMS_Flight)
+		@ "hostscale=" $ int(class'CoopGeoWatch'.default.HostScale);
+	if (Seen != LastState)
+	{
+		LastState = Seen;
+		`log("wait" $ Locs(Mode) @ Seen,, 'CoopGeoAction');
+	}
 }
 
 function PollWait()
@@ -626,7 +658,6 @@ function PollWait()
 	local UIScreen Top;
 	local TDialogueBoxData Dialog;
 	local XGGeoscape Geo;
-	local string Seen;
 	local bool bMet, bDone;
 
 	XComHQ = `XCOMHQ;
@@ -638,15 +669,7 @@ function PollWait()
 		class'CoopLaunchSteps'.static.ClearTop();
 	}
 	Top = `SCREENSTACK.GetCurrentScreen();
-	Seen = "top=" $ class'CoopLaunchSteps'.static.ScreenName(Top) @ class'CoopLaunchSteps'.static.FlightState()
-		@ "location=" $ XComHQ.CurrentLocation.ObjectID
-		@ "flightmode=" $ class'CoopHarness'.static.BoolStr(Map != none && Map.m_eUIState == eSMS_Flight)
-		@ "hostscale=" $ int(class'CoopGeoWatch'.default.HostScale);
-	if (Seen != LastState)
-	{
-		LastState = Seen;
-		`log("wait" $ Locs(Mode) @ Seen,, 'CoopGeoAction');
-	}
+	LogState();
 	switch (Mode)
 	{
 	case 'Flying':
@@ -702,6 +725,7 @@ function PollWait()
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(LogState));
 		`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
 		Harness.WaitKind = '';
