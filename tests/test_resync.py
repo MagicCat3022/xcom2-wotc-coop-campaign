@@ -11,6 +11,10 @@ from coopkit.runner import Scenario
 from tests.test_strategy import BATON_RULES, GUEST, HOST
 
 MIRROR = "entering Avenger as mirror"
+# A guest on a running Avenger pauses the world before it opens the host's campaign (CoopDeparture). Without the pause
+# the game's sound callback could read the world that LoadMap had just cleared: C, which was in sync, crashed so at its
+# resync load (run 20261206-054813-test_resync_three-39_rxw3j, dump XCom2.exe.50808: XCom2.exe+0x6d0695, GWorld null).
+RESYNC_PAUSE = r"leaving the Avenger: paused \d+\.\d s before opening the Avenger with the host's campaign"
 
 
 def counts(text: str, wanted: dict[str, int], key: str) -> list[str]:
@@ -50,8 +54,9 @@ def test_resync(play):
 
 def test_resync_three(play):
     # Three players: B breaks its copy, C stays in sync. The host's next batch shows B the difference. The engine sends a
-    # history to every connection, so B and C both load the host's campaign. C stays in sync and playable: it opens the
-    # pause menu and the Geoscape after its load, and the host's next batch matches on both guests.
+    # history to every connection, so B and C both load the host's campaign, each from its running Avenger after the
+    # world's pause (RESYNC_PAUSE: they joined from the main menu, so this is the resync's load). C stays in sync and
+    # playable: it opens the pause menu and the Geoscape after its load, and the host's next batch matches on both guests.
     def guest(slot: int) -> list[str]:
         return [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp"]
 
@@ -72,4 +77,4 @@ def test_resync_three(play):
         "B": ["DESYNC remote=", "resync requested: fingerprint differs after a batch", "resync done: in sync"],
         "C": ["resync: the host's campaign is coming", "resync done: in sync", "screens UIPauseMenu",
               "screens UIStrategyMap"],
-    }, also=also)
+    }, match={"B": [RESYNC_PAUSE], "C": [RESYNC_PAUSE]}, also=also)
