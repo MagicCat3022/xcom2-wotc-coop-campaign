@@ -341,9 +341,10 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
         "B": ["commit held: player 1 waits for the token (holder 0): StandardShot", "token returned (ready), grant",
               "toast shown: Ann moves this soldier", "look-only input on at frame", "turn counter: SHARED TURN / Ann acts / ",
               "turn counter: SHARED TURN / Ann acts, you're next / "],
-    }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE],
+    }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE,
+                     "toast waits: the notices are not ready: Bob moves this soldier"],
                "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE, "toast shown: Waiting for",
-                     "status line: Shared turn"]},
+                     "status line: Shared turn", "toast waits: the notices are not ready: Ann moves this soldier"]},
        # the shot at the turn's start: the counter on the mission HUD shows the players the turn waits for
        match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true",
                     COUNTER_SHARED],

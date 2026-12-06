@@ -204,6 +204,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_PendingScamperBeginFrame')
 	Tests.Add(class'CoopTest_PendingScamperCarriesRevealData')
 	Tests.Add(class'CoopTest_SoldierClickToastOnce')
+	Tests.Add(class'CoopTest_RefusalToastFirst')
 	Tests.Add(class'CoopTest_ModListCapped')
 	Tests.Add(class'CoopTest_ModRefusalToastNamed')
 	Tests.Add(class'CoopTest_ModRefusalToastBuilds')

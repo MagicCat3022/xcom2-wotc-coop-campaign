@@ -1028,15 +1028,11 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 	return false;
 }
 
+// "Ann moves this soldier": the answer to this player's order to another player's soldier, shown at once
+// (CoopToastPanel.ShowNow).
 static function NotYourSoldier(int Mover)
 {
-	local string Text;
-
-	Text = class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier";
-	if (class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE)
-	{
-		class'CoopRoster'.static.Toast(Text);
-	}
+	class'CoopToastPanel'.static.ShowNow(class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier");
 }
 
 // The confirmed action, to send once the token comes, as the player confirmed it: its path with the player's waypoints,

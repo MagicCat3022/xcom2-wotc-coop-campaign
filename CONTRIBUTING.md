@@ -134,7 +134,10 @@ Windows x64.
   script test `CoopTest_LobbyRows`; lab test `test_firstmission_coop`.
 - **Notices** (`CoopToastPanel`, `CoopRoster.Toast`): joins, leaves, reconnects, control, refusals and chat lines are
   the game's own notices (`PostNotice`): bottom left on the Avenger, bottom right in a mission, 10 seconds, a title
-  (the player's name, the text before ": ", or "Co-op") and a sentence; a box at the top on the main menu.
+  (the player's name, the text before ": ", or "Co-op") and a sentence; a box at the top on the main menu. Toasts wait
+  in order while the notices have no room (two in a mission). The refusal of a click on another player's soldier
+  ("Ann moves this soldier") does not wait: `CoopToastPanel.ShowNow` removes the oldest notice early and posts it,
+  or puts it first in the queue while the notices are off. Script test `CoopTest_RefusalToastFirst`.
 - **Avenger feed** (`CoopAvengerFeed`): what the player with control does goes to the others as
   one line per action (one per soldier for a burst of loadout changes), shown as banners of the
   game's notices (`Pres.NotifyBanner`, the stack at the bottom left) once the notices' Flash side

@@ -376,18 +376,11 @@ simulated function bool UnderMouse(XComGameState_Unit Unit)
 	return MousePawn != none && MousePawn.GetGameUnit() != none && MousePawn.GetGameUnit().ObjectID == Unit.ObjectID;
 }
 
-// A toast for a click on a soldier that player Mover moves: "Ann moves this soldier on their turn". The toast is not
-// queued again while it waits or shows, so repeated clicks show it once.
+// A toast for a click on a soldier that player Mover moves: "Ann moves this soldier on their turn". It answers the
+// click, so it shows at once (CoopToastPanel.ShowNow), and not again while it shows, so repeated clicks show it once.
 static function NotYourSoldier(int Mover)
 {
-	local string Text;
-
-	Text = class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier on their turn";
-	if (class'CoopRoster'.default.Toasts.Find('Text', Text) == INDEX_NONE
-		&& InStr(class'CoopToastPanel'.static.ToastShown(class'WorldInfo'.static.GetWorldInfo()), Text) == INDEX_NONE)
-	{
-		class'CoopRoster'.static.Toast(Text);
-	}
+	class'CoopToastPanel'.static.ShowNow(class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier on their turn");
 }
 
 // A dropped connection in a co-op mission is planned (the host builds missions and loads saves without one) and

@@ -6,6 +6,8 @@
 //           (CoopPresence.MAX_NOTICES at a time, the rest waits). Elsewhere (the main menu) one toast shows at a time,
 //           each for TOAST_SECONDS, in a box at the top that slides in and out (CoopMotion), so it sits in an unanchored
 //           clip of this anchored holder.
+//           A refusal that answers the player's own click ("Ann moves this soldier") shows at once (ShowNow): the
+//           oldest notice goes early to make room for it, and it never waits behind the queue.
 //---------------------------------------------------------------------------------------
 class CoopToastPanel extends UIPanel;
 
@@ -102,6 +104,96 @@ simulated function PostNotice()
 	NoticeLines.AddItem(Line);
 	NoticeUntil.AddItem(WorldInfo.RealTimeSeconds + NOTICE_SECONDS);
 	`log("toast shown:" @ Line,, 'CoopHUD');
+}
+
+// A toast that answers what the player just did ("Ann moves this soldier": CoopSharedTurn and CoopTacticalController
+// NotYourSoldier), shown now and not after the toasts that wait: when the game's notices show but have no room (two
+// in a mission: CoopPresence.MAX_NOTICES), the oldest notice goes early (the game's own time-out removes it the same
+// way, UIEventNotices' Active state) and this one takes its place. While the notices are off (a dialog, the loading
+// overlay) or off the Avenger and missions, it waits at the front of the queue. A line on screen is not shown again;
+// a line that waits moves to the front.
+static function ShowNow(string Line)
+{
+	local CoopRoster.CoopToast Entry;
+	local CoopToastPanel Panel, Each;
+	local XComPresentationLayerBase Pres;
+	local WorldInfo World;
+	local bool bQueued;
+	local int i;
+
+	World = class'WorldInfo'.static.GetWorldInfo();
+	if (InStr(ToastShown(World), Line) != INDEX_NONE)
+	{
+		return;
+	}
+	i = class'CoopRoster'.default.Toasts.Find('Text', Line);
+	bQueued = i != INDEX_NONE;
+	if (bQueued)
+	{
+		class'CoopRoster'.default.Toasts.Remove(i, 1);
+	}
+	else
+	{
+		`log("toast:" @ Line,, 'CoopHUD');
+	}
+	foreach World.AllActors(class'CoopToastPanel', Each)
+	{
+		Panel = Each;
+	}
+	Pres = class'CoopAvengerFeed'.static.LocalPres();
+	if (Panel != none && (XComHeadquartersGame(World.Game) != none || class'CoopSession'.static.InTactical()))
+	{
+		while (!NoticesReady() && NoticesFull(Pres))
+		{
+			Panel.RetireOldest(Pres.m_kEventNotices);
+		}
+		if (NoticesReady())
+		{
+			class'CoopAvengerFeed'.static.PostLine(Pres, Line);
+			Panel.NoticeLines.AddItem(Line);
+			Panel.NoticeUntil.AddItem(World.RealTimeSeconds + NOTICE_SECONDS);
+			`log("toast shown:" @ Line,, 'CoopHUD');
+			return;
+		}
+	}
+	Entry.Text = Line;
+	Entry.Slot = -1;
+	class'CoopRoster'.default.Toasts.InsertItem(0, Entry);
+}
+
+// The game's notices show and have one at least, so that only their room can keep a line from showing (the rest of
+// NoticesReady holds).
+static function bool NoticesFull(XComPresentationLayerBase Pres)
+{
+	return Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none && Pres.m_kEventNotices.bIsInited
+		&& Pres.m_kEventNotices.IsInState('Active') && !class'CoopMissionLoading'.default.bActive
+		&& Pres.m_kEventNotices.Notices.Length > 0;
+}
+
+// The oldest notice on screen goes now, as its time-out would remove it; a toast of ours among them leaves NoticeLines.
+simulated function RetireOldest(UIEventNotices Notices)
+{
+	local string Title, Body;
+	local int i;
+
+	for (i = 0; i < NoticeLines.Length; i++)
+	{
+		class'CoopAvengerFeed'.static.SplitLine(NoticeLines[i], Title, Body);
+		if (class'CoopChat'.static.Escape(Title) == Notices.Notices[0].DisplayString
+			&& class'CoopChat'.static.Escape(Body) == Notices.Notices[0].Label)
+		{
+			NoticeLines.Remove(i, 1);
+			NoticeUntil.Remove(i, 1);
+			break;
+		}
+	}
+	`log("notice retired early for a toast:" @ Notices.Notices[0].DisplayString @ "/" @ Notices.Notices[0].Label,, 'CoopHUD');
+	if (Notices.Notices[0].ListItem != none)
+	{
+		Notices.Notices[0].ListItem.Remove();
+	}
+	Notices.Notices.Remove(0, 1);
+	Notices.UpdateEventNotices();
 }
 
 // Off the Avenger and missions (PostNotice): one toast at a time, each for TOAST_SECONDS; it slides out, and the next one
