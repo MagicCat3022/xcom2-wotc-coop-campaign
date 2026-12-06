@@ -290,8 +290,12 @@ OPEN_SQUAD_SELECT = [f"{SOON}|@geoscape", f"{SOON}|@waittop UIStrategyMap 60", f
                      f"{SOON}|@waitscreen UISquadSelect 300", f"{SOON}|@waitlineup"]
 # how long Ann holds the batch with Bob's loadout change: his three shots and the loadout's close fit in it
 HOLD_SECONDS = 25
-# a copy's turn on the mission fixtures: the map is up and the copy's group has the initiative
-MISSION_UP = [f"{SOON}|@waittactical", f"{SOON}|@waitmyturn"]
+# a copy's turn on the mission fixtures: the map is up and the copy's group has the initiative. Ann's load of the mission
+# save opens the hosting dialog once the mission's HUD is up (CoopLink.HostLoadedGame); she closes it as a player does,
+# so the states show the mission's HUD (run 20261206-044938-test_gallery[presence]-98ggrvf0: every shot of Ann's was the
+# dialog)
+MISSION_UP = [f"{SOON}|@waittactical", f"{SOON}|@waitscreen CoopHostScreen 120", f"{SOON}|@closescreen CoopHostScreen",
+              f"{SOON}|@waitmyturn"]
 # Bob's copy on a mission fixture: it joins the running mission and watches Ann's turn
 WATCH = [name_step("B"), *JOIN, f"{SOON}|@waittactical", f"{SOON}|@waitwatching"]
 # the other copy's signal: its shots are taken
