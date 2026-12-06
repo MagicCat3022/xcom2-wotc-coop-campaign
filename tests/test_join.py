@@ -86,7 +86,7 @@ def test_firstmission_coop(play):
               "new campaign: started with the co-op box ticked, it hosts in the first mission",
               "host: the co-op box was ticked: hosting in the first mission", "host: this campaign is now a co-op campaign",
               "host: hosting for direct IP on port", "host dialog: address",
-              "host: hosting dialog opened in the first mission",
+              "host: hosting dialog opened in the mission",
               "player 1 joined the running mission", "mission history sent to guests", " soldiers between 2 players", "owned 0 xcom=", "owned 1 xcom=",
               "regroup unit="],
         "B": ["the host gave us player slot 1", "loading the host's mission as a watcher:", "entering the mission as a watcher",
@@ -113,7 +113,7 @@ def test_firstmission_coop_shared(play):
               "1|@tokenrequest", "1|@waittoken", "1|@move owner:1 4", "1|@waitshared", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=2400))
     result.check({
-        "A": ["host: hosting dialog opened in the first mission",
+        "A": ["host: hosting dialog opened in the mission",
               "player 1 joined the running mission", "shared turn: every player is ready: the host ends the XCOM turn",
               " soldiers between 2 players", "token granted to player 1"],
         "B": ["entering the mission as a watcher", "toast shown: Squad split: Ann plays"],

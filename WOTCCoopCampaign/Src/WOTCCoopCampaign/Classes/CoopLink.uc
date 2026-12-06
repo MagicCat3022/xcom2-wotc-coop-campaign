@@ -49,7 +49,7 @@ var config int TestHoldJoinSends;           // test hook (host): skip the campai
 var config float WaitForGuestsSeconds;      // host: how long the mission waits for guests before sending the history anyway
 var config bool bCloseForMissionBuild;      // host: close the connection while a mission is built (see above)
 var config bool bAutoHostOnLoad;            // host: loading a co-op campaign's save opens the server again by itself
-var config bool bShowHostDialog;            // host: the hosting dialog opens once the screen can take it (HostFirstMission)
+var config bool bShowHostDialog;            // host: the hosting dialog opens once the screen can take it (HostFirstMission, HostLoadedGame)
 
 // runtime state (config only so the default may be written)
 var config int HostPort;                    // host: port of the server we opened (0 = unknown)
@@ -128,7 +128,8 @@ static function bool HostOpen(int Port, optional bool bSteam)
 // from CoopTacticalRuleset's first unit actions after a load). Only the host saves, so this machine hosts:
 // open the server the way the "Host co-op" button does, or over Steam sockets when this game's last server was
 // a Steam one. Inside a mission there is no such button, and without this the guests could never come back after
-// the host loaded a mid-mission save. Not after a mission's own close/reopen (those reopen by themselves) and not
+// the host loaded a mid-mission save; the hosting dialog opens there too, the host's only way to its address and
+// "Invite a Steam friend" in a mission. Not after a mission's own close/reopen (those reopen by themselves) and not
 // while a server is open or starting.
 static function HostLoadedGame(string Where)
 {
@@ -156,6 +157,8 @@ static function HostLoadedGame(string Where)
 	if (Where == "a mission")
 	{
 		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
+		default.bShowHostDialog = true;
+		class'CoopLinkTimer'.static.Ensure();
 	}
 }
 
@@ -184,8 +187,8 @@ static function HostFirstMission()
 	class'CoopLinkTimer'.static.Ensure();
 }
 
-// Each second: the hosting dialog HostFirstMission asked for opens once the presentation layer is ready and, in a
-// mission, its HUD is up.
+// Each second: the hosting dialog HostFirstMission or HostLoadedGame asked for opens once the presentation layer is
+// ready and, in a mission, its HUD is up.
 static function OpenHostDialog()
 {
 	local XComPresentationLayerBase Pres;
@@ -203,7 +206,7 @@ static function OpenHostDialog()
 	}
 	default.bShowHostDialog = false;
 	class'CoopMenu'.static.OpenHostScreen();
-	`log("host: hosting dialog opened in the first mission",, 'CoopLink');
+	`log("host: hosting dialog opened in the mission",, 'CoopLink');
 }
 
 // The host switches its server between direct IP and Steam sockets (CoopMenu), with nobody connected: close the

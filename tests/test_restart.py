@@ -751,6 +751,7 @@ def test_midsave(play, where):
                 "1|@histinfo"],
     }, restart={
         "A": ["1|@port {port}", "1|@loadnewest tactical" if ironman else "2|@loadfile {saved}", "1|@waittactical",
+              "1|@waitscreen CoopHostScreen 120", "1|@closescreen CoopHostScreen",
               "1|@waitmyturn", "1|@waitloaded 1", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn",
               "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
     }, timeout=1800))
@@ -764,6 +765,7 @@ def test_midsave(play, where):
     result.check({
         "A1": ["autosave requested ironman=true tactical=true client=false"] if ironman else [],
         "A": ([] if ironman else ["load read ok=true"]) + ["host: co-op campaign loaded on a mission: hosting again",
+                                                          "host: hosting dialog opened in the mission",
                                                           "host: guests back [1] of", "mission history sent to guests"],
         "B": ["guest: lost the host", "mission loading: begin (the host left)", "wait Line met"]
              + (["loading screen: Stop waiting pressed",
