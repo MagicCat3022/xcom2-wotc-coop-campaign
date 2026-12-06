@@ -106,6 +106,11 @@ Windows x64.
   suppression, Shadowbind, pausing).
 - **Soldiers who join mid-mission** (Avenger defense reinforcements, rescued soldiers)
   move into their owner's group at the next XCom turn.
+- **A guest that enters a running mission** (a join, a rejoin, a join after the host loads a mid-mission save)
+  sees it as a loaded save shows it: its load (`CoopTacticalRuleset`, `LoadTacticalGame`) puts
+  every unit in its state at the newest frame, so units dead or bleeding out lie on the ground
+  and units that left are gone; deaths in later frames play as the guest watches. Test
+  `test_deadbodies_rejoin`.
 - **Game content covered by tests:** mind control of and by guests' soldiers, the Lost,
   Chosen kidnapping a guest's soldier, retaliation, a story mission, Avenger defense.
 

@@ -2,8 +2,9 @@
 //  FILE:    CoopTacticalSteps.uc
 //  PURPOSE: Harness commands for mission turns that leave a unit's usual group (tests/test_tactical.py): the
 //           Skirmisher's interrupt step, and what a unit carries (effects, group). Harm, kills and captures for the
-//           mission summary (tests/test_debrief.py). Unit specs as in CoopContentTests. Result lines use the
-//           'CoopTacSteps' tag.
+//           mission summary (tests/test_debrief.py), and how this machine shows units that are dead, bleeding out or
+//           removed from play (@deadpose, tests/test_restart.py). Unit specs as in CoopContentTests. Result lines use
+//           the 'CoopTacSteps' tag.
 //---------------------------------------------------------------------------------------
 class CoopTacticalSteps extends Actor;
 
@@ -82,6 +83,12 @@ static function bool Run(string Cmd)
 	{
 		// "@unitsnow": every XCom unit on the map as this machine has it now: owner, tile, health, action points
 		LogUnitsNow();
+	}
+	else if (Cmd ~= "deadpose")
+	{
+		// "@deadpose": every unit that is dead, bleeding out or removed from play, with what its visualizer shows, then
+		// one summary line (LogDeadPose)
+		LogDeadPose();
 	}
 	else if (Left(Cmd, 7) ~= "damage ")
 	{
@@ -215,6 +222,77 @@ static function LogUnitsNow()
 		}
 	}
 	`log("unitsnow end",, 'CoopTacSteps');
+}
+
+// What this machine shows of each unit that is down (dead, bleeding out, unconscious) or removed from play: "lying" (its
+// pawn played a death, as the unit died on screen or as a load lays a dead unit down: XComUnitPawn.PlayDying,
+// DelayPlayDyingOnLoad), "standing" (none of that), "carried" (a body another unit carries), "hidden" or "shown" (a
+// removed unit) and "novisual" (no visualizer). A guest that joined a running mission showed its dead units standing
+// until v0.2.7 (CoopTacticalRuleset LoadTacticalGame.SyncVisualizationMgr).
+static function LogDeadPose()
+{
+	local XComGameState_Unit Unit;
+	local XGUnit Visualizer;
+	local XComUnitPawn Pawn;
+	local string Shows;
+	local int Down, Lying, Standing, Carried, NoVisual, Removed, Hidden;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.GetMyTemplate() == none || Unit.GetMyTemplate().bIsCosmetic || (Unit.IsAlive() && !Unit.IsIncapacitated() && !Unit.bRemovedFromPlay))
+		{
+			continue;
+		}
+		Visualizer = XGUnit(Unit.GetVisualizer());
+		Pawn = (Visualizer != none) ? Visualizer.GetPawn() : none;
+		if (Unit.bRemovedFromPlay)
+		{
+			Removed++;
+			if (Pawn == none || Pawn.bHidden || !Visualizer.IsVisible())
+			{
+				Hidden++;
+				Shows = "hidden";
+			}
+			else
+			{
+				Shows = "shown";
+			}
+		}
+		else
+		{
+			Down++;
+			if (Pawn == none)
+			{
+				NoVisual++;
+				Shows = "novisual";
+			}
+			else if (Unit.GetUnitAffectedByEffectState(class'X2AbilityTemplateManager'.default.BeingCarriedEffectName) != none)
+			{
+				Carried++;
+				Shows = "carried";
+			}
+			else if (Pawn.bPlayedDeath || Pawn.bProcessingDeathOnLoad || !Visualizer.GetIsAliveInVisualizer())
+			{
+				Lying++;
+				Shows = "lying";
+			}
+			else
+			{
+				Standing++;
+				Shows = "standing";
+			}
+		}
+		`log("deadpose unit=" $ Unit.ObjectID @ "template=" $ Unit.GetMyTemplateName()
+			@ "team=" $ class'CoopContentTests'.static.TeamStr(Unit.GetTeam()) @ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead())
+			@ "removed=" $ class'CoopHarness'.static.BoolStr(Unit.bRemovedFromPlay)
+			@ "pawn=" $ ((Pawn != none) ? string(Pawn.GetStateName()) : "none")
+			@ "played=" $ class'CoopHarness'.static.BoolStr(Pawn != none && Pawn.bPlayedDeath)
+			@ "loaddeath=" $ class'CoopHarness'.static.BoolStr(Pawn != none && Pawn.bProcessingDeathOnLoad)
+			@ "alivevis=" $ class'CoopHarness'.static.BoolStr(Visualizer != none && Visualizer.GetIsAliveInVisualizer())
+			@ "shows=" $ Shows,, 'CoopTacSteps');
+	}
+	`log("deadpose summary down=" $ Down @ "lying=" $ Lying @ "standing=" $ Standing @ "carried=" $ Carried
+		@ "novisual=" $ NoVisual @ "removed=" $ Removed @ "hidden=" $ Hidden,, 'CoopTacSteps');
 }
 
 static function string GroupStr(XComGameState_AIGroup Group)

@@ -435,6 +435,66 @@ def test_evac_rejoin(play):
        also=vis_problems("B", result.logs.get("B", "")))
 
 
+# a copy's "@deadpose" summary (CoopTacticalSteps.LogDeadPose): units down (dead, bleeding out) and what they show, and
+# units removed from play and how many of them are hidden
+DEADPOSE = re.compile(r"deadpose summary down=(\d+) lying=(\d+) standing=(\d+) carried=(\d+) novisual=(\d+) "
+                      r"removed=(\d+) hidden=(\d+)")
+
+
+def deadpose_problems(key: str, text: str, down: int, removed: int) -> list[str]:
+    """Each "@deadpose" of a copy counts at least `down` units down and at least `removed` units removed from play;
+    no unit down stands or lacks a visualizer, and every removed unit is hidden."""
+    names = ("down", "lying", "standing", "carried", "novisual", "removed", "hidden")
+    found = [dict(zip(names, map(int, m))) for m in DEADPOSE.findall(text)]
+    if not found:
+        return [f"{key}: no @deadpose summary"]
+    problems = []
+    for n, c in enumerate(found, 1):
+        if c["down"] < down or c["standing"] or c["novisual"]:
+            problems.append(f"{key}: @deadpose {n}: {c['down']} units down (at least {down} expected), "
+                            f"{c['standing']} standing, {c['novisual']} with no visualizer")
+        if c["removed"] < removed or c["hidden"] < c["removed"]:
+            problems.append(f"{key}: @deadpose {n}: {c['removed']} units removed from play (at least {removed} "
+                            f"expected), {c['hidden']} of them hidden")
+    return problems
+
+
+def test_deadbodies_rejoin(play):
+    # Units dead before a guest loads the running mission lie on its screen, as on the host's. Up to v0.2.7 a guest
+    # synced its visualizers to the newest frame only after the load (PerformingReplay), when the pawns no longer take
+    # the death pose a load gives them (XComUnitPawn.GameStateResetVisualizer reads bProcessingLoad), and every unit
+    # killed before the join stood upright (a join to a loaded Gatecrasher save, 2026-12-06). Now the load syncs them
+    # (CoopTacticalRuleset LoadTacticalGame.SyncVisualizationMgr).
+    # The aliens skip their turns (SkipAI). In round 1 the host calls an evac zone and one of its soldiers walks in and
+    # leaves (removed from play), then it kills an alien of the mission's start, an ADVENT trooper it drops (a unit made
+    # mid-mission, which the guest's start-state visuals never had) and one of the guest's soldiers. The guest watches
+    # that turn: at its own turn (process B1) it shows the deaths it watched. The runner kills it then and starts it
+    # again, as in test_evac_rejoin; the host plays its group after 5 s. The restarted guest (B) joins the running
+    # mission with those units dead in the history it loads.
+    # Checks (@deadpose on each copy: down = dead or bleeding out, removed = removed from play): 1. the host and B1
+    # (deaths seen as they happened) show every unit down lying and every removed unit hidden; 2. B, once it watches
+    # and again in its own turn, shows the same; its load logs the units it laid down.
+    result = play(Scenario({
+        "A": ["1|@reconnectseconds 5"] + HOST + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|SkipAI", "1|@waitloaded 2", "1|@placeevac owner:0 3", "5|@evac owner:0",
+           "10|@evac owner:0", "3|@kill alien", "1|@dropunit AdvTrooperM1 alien 6", "2|@kill newest:AdvTrooperM1",
+           "1|@kill owner:1", "6|@deadpose", "1|@endturn", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn",
+           "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "3|@deadpose"],
+    }, rejoin={
+        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitwatching", "5|@deadpose", "1|@waitmyturn",
+              "1|@deadpose", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1500))
+    result.check({
+        "B1": ["joining: visualizers synced during the load to frame"],
+        "B": ["loading the host's mission as a watcher:", "joining: visualizers synced during the load to frame"],
+    }, forbid={"B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
+       match={"A": [r"evac use unit=\d+ owner=0 submitted=true", r"kill unit=\d+ owner=1 dead=true"]},
+       also=deadpose_problems("A", result.logs.get("A", ""), 3, 1)
+       + deadpose_problems("B1", result.logs.get("B1", ""), 3, 1)
+       + deadpose_problems("B", result.logs.get("B", ""), 3, 1))
+
+
 def test_towercopies_solo(play):
     # Single player: a save inside the Wash mission, loaded again in the same process. The load's tower copies all
     # name the states of the towers as the mission built them.

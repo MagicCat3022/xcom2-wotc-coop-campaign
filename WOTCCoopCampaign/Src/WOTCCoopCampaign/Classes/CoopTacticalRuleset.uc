@@ -20,7 +20,8 @@
 //           behaves like the base ruleset. A watching machine's HUD hides the soldier panel (CoopWatchHUD).
 //           Mission entry: the host sends the mission history at its first unit actions; the
 //           guest loads the map with its replay manager in replay (CoopTacticalNet), so
-//           LoadTacticalGame goes to PerformingReplay and it watches from the start.
+//           LoadTacticalGame syncs the visualizers to the newest frame as a save load does (dead units lie
+//           down), then goes to PerformingReplay, and it watches from that frame.
 //           Interrupt at the handoff moment: the resume picks the interrupted group's index as the base
 //           load path does, and notifies the player when the interrupted group resumes. Other gaps:
 //           remote commands may overtake history (the switch is sent only after the ack).
@@ -915,6 +916,48 @@ simulated state LoadTacticalGame
 		super.CreateMapActorGameStates();
 	}
 
+	// A guest that enters a running mission loads it "in replay" (PostBeginPlay), and in replay the base skips the sync
+	// to the newest frame that a save load runs here (X2TacticalGameRuleset.LoadTacticalGame.SyncVisualizationMgr), so
+	// every visualizer would keep the start state. Sync them here, as the game's replay does when it jumps to a frame,
+	// while the load is still processing: a pawn takes its death pose on a sync only then
+	// (XComUnitPawn.GameStateResetVisualizer reads bProcessingLoad), and the begin block waits for the sync's actions
+	// before it clears that flag. Synced after the load (in PerformingReplay, up to v0.2.7), every unit killed before
+	// the join stood upright on the guest, with no flag and no animation (2026-12-06, a join to a loaded Gatecrasher
+	// save). An evac zone placed before the join gets its visualizer and flare here too (the Chosen ambush's
+	// mission-start zone, run 20261129-210201-test_ambush_guestclock; a rejoin, 20261129-220338-test_evac_rejoin).
+	// The replay starts at this frame (PerformingReplay): a death in a frame that comes later plays as it played.
+	function SyncVisualizationMgr()
+	{
+		local XComGameState_Unit Unit;
+		local string Down, Removed;
+		local int Frame;
+
+		super.SyncVisualizationMgr();
+		if (!class'CoopTactical'.default.bEnterMissionWatching)
+		{
+			return;
+		}
+		Frame = CachedHistory.GetNumGameStates() - 1;
+		CoopReplay().JumpReplayToFrame(Frame);
+		foreach CachedHistory.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (Unit.GetMyTemplate() == none || Unit.GetMyTemplate().bIsCosmetic)
+			{
+				continue;
+			}
+			if (Unit.bRemovedFromPlay)
+			{
+				Removed $= ((Removed != "") ? "," : "") $ Unit.ObjectID;
+			}
+			else if (!Unit.IsAlive() || Unit.IsIncapacitated())
+			{
+				Down $= ((Down != "") ? "," : "") $ Unit.ObjectID;
+			}
+		}
+		`log("joining: visualizers synced during the load to frame" @ Frame $ "; units down (death pose):"
+			@ ((Down != "") ? Down : "none") $ "; removed from play:" @ ((Removed != "") ? Removed : "none"),, 'CoopHandoff');
+	}
+
 	// The load's last step clears the camera's black fade (the map shows) and moves on: a guest's loading screen
 	// (CoopMissionLoading) covered the map until then.
 	simulated event EndState(name NextStateName)
@@ -1421,13 +1464,10 @@ simulated state PerformingReplay
 		Replay = CoopReplay();
 		if (!bHandingOver && !Replay.IsInState('PlayingReplay'))
 		{
-			// A guest enters the mission "in replay": LoadTacticalGame builds the visuals of the start state only
-			// (SyncVisualizationMgr syncs nothing in replay), and the replay starts at the join, so no frame between
-			// the two is shown here. An evac zone placed in them gets no visualizer and no flare (the Chosen ambush's
-			// mission-start zone, run 20261129-210201-test_ambush_guestclock; a rejoin, 20261129-220338-test_evac_rejoin).
-			// Sync every visualizer to the newest frame first, as the game's replay does when it jumps to a frame.
-			Frame = CachedHistory.GetNumGameStates() - 1;
-			Replay.JumpReplayToFrame(Frame);
+			// A guest enters the mission "in replay": LoadTacticalGame synced every visualizer to the newest frame it had
+			// (SyncVisualizationMgr there, while the load was processing), and the replay goes on from that frame, so the
+			// frames received since then play as they do for any watcher.
+			Frame = Replay.CurrentHistoryFrame;
 			Replay.StartReplay(Frame);
 			Replay.GotoState('PlayingReplay');
 			`log("watching from frame" @ Frame,, 'CoopHandoff');
