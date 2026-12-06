@@ -127,7 +127,8 @@ STATES = [
     ("tag-commlink-after", "avenger", [r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("pause-coop", "avenger", ["gallery: players 4", "shot: drawn CoopPauseItem on UIPauseMenu: Co-op"]),
     ("coop-screen-host", "avenger", [r"shot: drawn CoopLobbyPlayer3 on CoopLobbyScreen: P4\s"]),
-    ("coop-screen-dialog", "avenger", [screen("CoopHostScreen"), screen("CoopLobbyScreen")]),
+    # the stack hides the co-op screen under the hosting dialog
+    ("coop-screen-dialog", "avenger", [screen("CoopHostScreen"), r"shot: screens .*CoopHostScreen\(shown\).*CoopLobbyScreen\(hidden\)"]),
     ("coop-screen-guest", "avenger", [r"shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You play in \S+'s campaign\."]),
     ("chat-input", "chat", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
     ("chat-input-typed", "chat", ["gallery: chat text typed ok", CHAT_BACKING]),

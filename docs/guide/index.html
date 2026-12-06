@@ -113,6 +113,10 @@ compares the two mod lists and refuses the join when they differ.</p>
 <p>One player hosts. The host starts a new campaign or loads one, presses <kbd>Esc</kbd> on the Avenger and picks
 <span class="ui">Co-op</span> in the pause menu. The co-op screen lists the players: for now, only you. Click
 <span class="ui">HOST CO-OP</span>. The campaign becomes a co-op campaign, and the game hosts for direct IP.</p>
+<figure>
+  <img src="img/coop-screen.png" width="1280" height="720" alt="The CO-OP screen over the Avenger in a framed panel with the line Host to let friends join this campaign. One player row: HOST Ann (you), and not hosting at the right. Under it the rows HOST CO-OP and INVITE A STEAM FRIEND, and the button Close">
+  <figcaption>The co-op screen of a campaign nobody hosts yet, from the pause menu's <span class="ui">Co-op</span>.</figcaption>
+</figure>
 <p>The hosting dialog shows "Waiting for players" until somebody joins, then who joined. It has one line for each
 kind of address your friends can enter. <span class="ui">Copy same-network address</span> puts this PC's address on
 the clipboard and reads <span class="ui">Copied</span> for 2 seconds. When this PC's address is a Tailscale address,
@@ -127,7 +131,7 @@ in grey; the <span class="ui">Internet</span> line reads <span class="ui">your p
 <span class="ui">Shared (experimental): everyone acts in one turn</span>. <span class="ui">Close</span> closes the dialog; the game keeps
 hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
 <figure>
-  <img src="img/host-dialog.png" width="1280" height="720" alt="The HOSTING CO-OP dialog in a framed panel with the line Friends click JOIN CO-OP on the main menu and enter one of these addresses. Under it: Waiting for players, three shaded rows with the same-network address 192.168.1.20:7778, Tailscale and internet, the row Mission turns with an arrow on each side and the value Each player, the line Each player: the players take their turns one after another, and the buttons Copy same-network address, Invite a Steam friend and Close">
+  <img src="img/host-dialog.png" width="1280" height="720" alt="The HOSTING CO-OP dialog in a framed panel with the line Friends click JOIN CO-OP on the main menu and enter one of these addresses. Under it: Waiting for players, three shaded rows with the same-network address 192.168.1.20:7778, Tailscale and internet, a note on the public IP with UDP port 7778 forwarded, the row Mission turns with an arrow on each side and the value Each player, the line Each player: the players take their turns one after another, and the buttons Copy same-network address, Invite a Steam friend and Close">
   <figcaption>The <span class="ui">Hosting co-op</span> dialog. The <span class="ui">Same network</span> line shows
   the example address 192.168.1.20:7778.</figcaption>
 </figure>
@@ -225,8 +229,8 @@ steps, and how much of the campaign has arrived.</p>
 <p>When the host has not answered after 20 seconds, a yellow line says what to check: the address, the port
 forward, or Tailscale. For a join over Steam, the line says that the host may need to send the invite again.</p>
 <figure>
-  <img src="img/join-noanswer.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN dialog: the step Connecting to 127.0.0.1:7990 running, Receiving the campaign and Loading the Avenger waiting, Waiting 0:24, the yellow line No answer yet. Check the address, the port forward, or Tailscale., the line You enter the Avenger automatically., and Cancel">
-  <figcaption>The join screen after 24 seconds with no answer.</figcaption>
+  <img src="img/join-noanswer.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN dialog: the step Connecting to 127.0.0.1:7990 running, Receiving the campaign and Loading the Avenger waiting, Waiting 0:23, the yellow line No answer yet. Check the address, the port forward, or Tailscale., the line You enter the Avenger automatically., and Cancel">
+  <figcaption>The join screen after 23 seconds with no answer.</figcaption>
 </figure>
 <p>After 5 minutes with no answer, your game stops trying. The dialog
 <span class="ui">Co-op: no answer from the host</span> says what to check.</p>
