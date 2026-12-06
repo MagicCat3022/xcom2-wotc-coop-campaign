@@ -331,8 +331,13 @@ Windows x64.
   it (`CoopSaveTags`, `UIScreenListener_CoopLoadScreen`). The tag is on the screen only;
   the save files stay as the game writes them.
 - **Crash fixes:** the game's PvP lost-connection handling is skipped in co-op missions,
-  and a guest leaving the Avenger pauses the world for a second first. Without that, the
-  game's sound callback could run after the map was gone (`CoopHeadquartersController`).
+  and every map change the mod starts from a running Avenger pauses the world for a second
+  first: a guest leaving for the main menu (`CoopLink.StartQuietLeave`), a guest opening the
+  host's campaign again (a player joined, or a resync) or loading the host's mission
+  (`CoopDeparture`), and the test bot's `@loadsaved` and `@mainmenu`. Without that, the game's
+  sound callback could run after the map was gone and crash the game. The guest's leave logs
+  `guest: leaving the Avenger for the main menu in <s> s, world paused=true`, every other one
+  `leaving the Avenger: paused <s> s before <what>`.
 
 ## Shared turns
 
@@ -951,7 +956,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   secure screen saver never starts. It stops when the run ends. `COOP_KEEP_AWAKE=0` turns
   it off; `uv run python -m coopkit.awake [minutes]` holds it by hand.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
-  writes a minidump for them, and `tools/minidump_info.py` reads it without a debugger.
+  writes a minidump for them into `%LOCALAPPDATA%\CrashDumps`, and `tools/minidump_info.py`
+  reads it without a debugger: the fault's module and offset, GWorld, and the cause when it is
+  a known one. When a copy's game exits with an access violation (exit code `0xC0000005`), the
+  runner copies its dump into the run's folder as `<tag>-XCom2.exe.<pid>.dmp`, prints the
+  fault, and lists it in the run's information lines (`RunResult.crashes`).
 - Every lab run loads a double-free detector into every game process (the heap check):
   `tools/coophook`, a Rust DLL the runner builds with cargo, so lab runs need the Rust toolchain.
   It watches the game's allocator (tbbmalloc). At the first block freed twice it logs the native

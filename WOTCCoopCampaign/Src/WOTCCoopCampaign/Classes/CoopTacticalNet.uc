@@ -1053,9 +1053,16 @@ static function ReceiveKismet(array<byte> RawParams)
 	class'CoopTacticalKismet'.static.Receive(RawParams);
 }
 
-// Guest: open the Avenger with the campaign history just received (what the test harness's @mirror does).
+// Guest: open the Avenger with the campaign history just received (what the test harness's @mirror does). From a running
+// Avenger (the host sent its campaign again for a player who joined, or for a resync) the world pauses first, and
+// CoopDeparture calls this again once the pause is over.
 static function EnterAvengerAsGuest()
 {
+	if (class'CoopDeparture'.static.Hold("opening the Avenger with the host's campaign (CoopTacticalNet.EnterAvengerAsGuest)",
+		'EnterAvengerAsGuest'))
+	{
+		return;
+	}
 	ClearShellLiveDelegates();
 	class'CoopSession'.default.bEnterAsMirror = true;
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_LOADING, "loading the Avenger");
@@ -1069,7 +1076,8 @@ static function EnterAvengerAsGuest()
 }
 
 // Guest: open the received history's mission map as a watcher; the loading screen shows a trip that fails
-// (CoopMissionLoading.TripStarted).
+// (CoopMissionLoading.TripStarted). From a running Avenger (a Steam invite accepted there while the host plays a mission)
+// the world pauses first, and CoopDeparture calls this again once the pause is over.
 static function LoadMissionAsWatcher()
 {
 	local XComGameState_BattleData BattleData;
@@ -1079,6 +1087,11 @@ static function LoadMissionAsWatcher()
 	if (BattleData == none || BattleData.m_strMapCommand == "")
 	{
 		`log("load mission: no battle data in the received history",, 'CoopHandoff');
+		return;
+	}
+	if (class'CoopDeparture'.static.Hold("loading the host's mission map (CoopTacticalNet.LoadMissionAsWatcher)",
+		'LoadMissionAsWatcher'))
+	{
 		return;
 	}
 	MapCommand = BattleData.m_strMapCommand;

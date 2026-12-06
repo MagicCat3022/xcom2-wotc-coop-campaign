@@ -132,6 +132,9 @@ def test_threeplayers(play):
     # 2. C's log shows "slot wanted=1", and every slot the host gives C is 2: its first join, the mission build and
     #    the return (C claims slot 2 at the mission build and the return, and keeps it);
     # 3. C's soldier is flagged with owner 2.
+    # When C joins, the host sends its campaign again and B, on the Avenger, opens it again: B pauses the world first
+    # (CoopDeparture). B's game crashed in 3 of 36 runs before that pause (a Wwise callback read GWorld during the map
+    # change, about 2 % of departures with no pause), so no single run shows the crash: the pause line is the check.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
               "1|@hud"] + OWNER_CLICKS
@@ -159,6 +162,7 @@ def test_threeplayers(play):
     }, forbid={"A": ["players 4"]},
        match={"A": [r"soldier \d+ -> player 2", r"squad slot 1 -> player 2 coop id=\d+ players=3 ",
                     r"host: guests back \[\d,\d\] of \[1,2\] : sending the mission"],
+              "B": [r"leaving the Avenger: paused \d+\.\d s before opening the Avenger with the host's campaign"],
               "C": [r"ownerof 4 id=\d+ owner=2", r"flag unit=\d+ owner=2 "]},
        also=[f"{key}: {line!r} {count} times, not 2 (the mission build and the return)"
              for key, line in (("B", "guest: reconnected, given player 1"), ("C", "guest: reconnected, given player 2"))

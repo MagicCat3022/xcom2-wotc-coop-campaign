@@ -57,6 +57,9 @@ var int EndTurnInitiative;
 // index of the step running now
 var int CurrentStep;
 
+// a save load from the running Avenger waits for the world's pause (CoopDeparture): the save it loads then
+var OnlineSaveGame PendingSave;
+
 static function CoopHarness EnsureSpawned(Actor Spawner)
 {
 	local CoopHarness Harness;
@@ -1711,8 +1714,7 @@ function LoadSlot(int SaveID)
 	{
 		if (Saves[i].SaveGames.Length > 0 && `ONLINEEVENTMGR.SaveNameToID(Saves[i].Filename) == SaveID)
 		{
-			`log("load slot=" $ SaveID @ "file=" $ Saves[i].Filename @ "time=" $ Saves[i].SaveGames[0].SaveGameHeader.Time,, 'CoopHarness');
-			`ONLINEEVENTMGR.LoadGame(SaveID, LoadDone);
+			LoadEntry(Saves[i]);
 			return;
 		}
 	}
@@ -1963,30 +1965,64 @@ function LoadSaved()
 
 // "@mainmenu": the pause menu's "Exit to main menu", accepted in its dialog (UIPauseMenu.ExitGameDialogueCallback);
 // it resets the history and disconnects. The next step runs on the main menu's map: the load starts within a second.
+// From the Avenger the answer comes once the world has been paused for a second, as a player's does (AcceptExit).
 function ExitToMainMenu()
 {
-	local UIPauseMenu Menu;
-
 	`PRESBASE.UIPauseMenu();
-	Menu = UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu'));
-	if (Menu == none)
+	if (UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')) == none)
 	{
 		`log("mainmenu: the pause menu did not open",, 'CoopHarness');
 		return;
 	}
-	`log("mainmenu: exit to the main menu accepted",, 'CoopHarness');
-	Menu.ExitGameDialogueCallback('eUIAction_Accept');
 	StartWait('MapChange', 0);
+	AcceptExit();
 }
 
-// The ID comes from the file name right before the load, as the Load screen takes it (UILoadGame.GetSaveID).
+// On a running Avenger the world pauses first, and CoopDeparture calls this again once the pause is over: the bot
+// leaves as a player does, whose pause menu stayed open a while (an answer in the menu's first frame left the Avenger
+// 0.16 s after the pause, and the Wwise callback crashed run 20261201-152400-test_player_menu).
+function AcceptExit()
+{
+	local UIPauseMenu Menu;
+
+	if (class'CoopDeparture'.static.Hold("the main menu (@mainmenu)", 'AcceptExit', self))
+	{
+		return;
+	}
+	Menu = UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu'));
+	if (Menu == none)
+	{
+		`log("mainmenu: the pause menu closed before the exit",, 'CoopHarness');
+		return;
+	}
+	`log("mainmenu: exit to the main menu accepted",, 'CoopHarness');
+	Menu.ExitGameDialogueCallback('eUIAction_Accept');
+}
+
+// The ID comes from the file name right before the load, as the Load screen takes it (UILoadGame.GetSaveID). On a
+// running Avenger the world pauses first, as a player's load from the pause menu does, and CoopDeparture calls
+// LoadPending once the pause is over; the next step waits for the loaded map.
 function LoadEntry(OnlineSaveGame Save)
 {
 	local int SaveID;
 
+	if (class'CoopDeparture'.static.Hold("loading" @ Save.Filename @ "(" $ Steps[CurrentStep].Cmd $ ")", 'LoadPending', self))
+	{
+		PendingSave = Save;
+		if (WaitKind == '')
+		{
+			StartWait('MapChange', 0);
+		}
+		return;
+	}
 	SaveID = `ONLINEEVENTMGR.SaveNameToID(Save.Filename);
 	`log("load slot=" $ SaveID @ "file=" $ Save.Filename @ "time=" $ Repl(Save.SaveGames[0].SaveGameHeader.Time, Chr(10), " "),, 'CoopHarness');
 	`ONLINEEVENTMGR.LoadGame(SaveID, LoadDone);
+}
+
+function LoadPending()
+{
+	LoadEntry(PendingSave);
 }
 
 // "@loadscreen", then "@loadscreenpick": what a player does on the main menu's Load screen. Logs the list in the

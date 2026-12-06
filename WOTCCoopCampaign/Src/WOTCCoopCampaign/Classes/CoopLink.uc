@@ -82,7 +82,7 @@ var config bool bCampaignSent;
 var config float JoinCoalesceSeconds;       // host: a guest joining on the Avenger gets the campaign this long after its slot
 var config bool bJoinSendPending;
 var config float JoinSendAt;
-var config float QuietLeaveSeconds;         // guest: world paused this long before leaving for the main menu
+var config float QuietLeaveSeconds;         // the world paused this long before a guest leaves for the main menu, and before every other map change from a running Avenger (CoopDeparture)
 var config float LeaveAt;                   // guest: leave for the main menu at this time (0 = not leaving)
 
 static function float Now()
@@ -780,20 +780,13 @@ static function bool GuestLostHostOnAvenger()
 // sound (InterpTrackAkEvent) posted in the last frames before a map unload calls back from Wwise's thread
 // (callback type 8, probably AK_Duration), and the game's handler for it reads the world, which is null while the map unloads:
 // the guest died silently (XCom2.exe+0x6d0695, thread AK::EventManager). Pausing the world stops Kismet and
-// matinee updates, so nothing new is posted; after QuietLeaveSeconds the callbacks already queued are done.
+// matinee updates, so nothing new is posted; after QuietLeaveSeconds the callbacks already queued are done. Every other
+// map change from a running Avenger waits the same way (CoopDeparture).
 static function StartQuietLeave(string Where)
 {
-	local WorldInfo WI;
-	local PlayerController PC;
-
-	WI = class'WorldInfo'.static.GetWorldInfo();
-	PC = WI.GetALocalPlayerController();
-	if (WI.Pauser == none && PC != none && PC.PlayerReplicationInfo != none)
-	{
-		WI.Pauser = PC.PlayerReplicationInfo;
-	}
+	class'CoopDeparture'.static.PauseWorld();
 	default.LeaveAt = Now() + default.QuietLeaveSeconds;
-	`log("guest: leaving the" @ Where @ "for the main menu in" @ default.QuietLeaveSeconds @ "s, world paused=" $ (WI.Pauser != none),, 'CoopLink');
+	`log("guest: leaving the" @ Where @ "for the main menu in" @ default.QuietLeaveSeconds @ "s, world paused=" $ (class'WorldInfo'.static.GetWorldInfo().Pauser != none),, 'CoopLink');
 	class'CoopLinkTimer'.static.Ensure();
 }
 
@@ -909,6 +902,11 @@ static function Tick()
 		{
 			FinishQuietLeave();
 		}
+		return;
+	}
+	// the world is paused for a map change from the Avenger (CoopDeparture): nothing new starts on this map
+	if (class'CoopDeparture'.static.Pending())
+	{
 		return;
 	}
 	if (default.bJoinSendPending && Now() >= default.JoinSendAt)

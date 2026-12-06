@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import socket
+import struct
 import tempfile
 import threading
 import time
@@ -22,6 +23,7 @@ import psutil
 
 from coopkit import build, fixtures, game
 from coopkit.lab import TAGS, lease, workspace
+from tools import minidump_info
 
 READY_SECONDS = 60
 LAUNCH_TRIES = 3
@@ -44,6 +46,12 @@ HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a
 HEAP_REPORT = re.compile(r"^(?:double free|realloc of a freed block) .*(?:\n  .*)*", re.M)
 # the heap check's report of the engine's own double free at exit (tools\coophook: engine_exit_free): no failure
 HEAP_EXIT = re.compile(r"^engine exit double free ", re.M)
+# A game process that ended with this exit code crashed (an access violation), mostly with no crash report of the game's
+# own. Windows' LocalDumps setting then writes its dump into CRASH_DUMPS: XCom2.exe.<pid>.dmp, or XCom2.exe(1).<pid>.dmp
+# next to an older file of that name. take_crash_dump copies it into the run's folder and reads its fault.
+ACCESS_VIOLATION = 0xC0000005
+CRASH_DUMPS = Path(os.environ.get("LOCALAPPDATA", "")) / "CrashDumps"
+DUMP_WAIT_SECONDS = 15
 # The start of a STUN binding request (RFC 5389: type, length, magic cookie; 12 random bytes follow). Most internet
 # hosts that the host's game port accepted as connections sent from STUN's port 3478 (runs 20261127-195541-
 # test_guestrestart, 20261129-200533-test_lategame_soak).
@@ -167,6 +175,8 @@ class RunResult:
     shots: list[str] = field(default_factory=list)
     # copies that did not exit within game.QUIT_SECONDS of the runner's request at the end of the run: it killed them
     killed: tuple[str, ...] = ()
+    # the copies whose game crashed with an access violation, their dump and its fault (take_crash_dump), in lines
+    crashes: list[str] = field(default_factory=list)
 
     def events(self, key: str, kind: str | None = None) -> list[dict]:
         return [e for e in events(self.logs[key]) if kind is None or e["event"] == kind]
@@ -212,13 +222,15 @@ class RunResult:
         return found
 
     def notes(self) -> list[str]:
-        """What the run shows that is no failure: the engine's double frees at exit (HEAP_EXIT) per copy, and the
-        copies the runner killed at the end."""
+        """What the run shows that is no failure by itself: the engine's double frees at exit (HEAP_EXIT) per copy,
+        the copies the runner killed at the end, and the crashes and their dumps (a crash before the last step also
+        fails the run)."""
         return [f"{tag}: heap check: {n} engine exit double free(s): UObject::StaticExit destroys every X2EventManager, "
                 f"and each one built from the class default object frees the default's critical section again "
                 f"(an engine defect)"
                 for tag, text in self.heap.items() if (n := len(HEAP_EXIT.findall(text)))] + [
-            f"{tag}: did not exit within {game.QUIT_SECONDS} s of the runner's request: killed" for tag in self.killed]
+            f"{tag}: did not exit within {game.QUIT_SECONDS} s of the runner's request: killed"
+            for tag in self.killed] + self.crashes
 
     def check(self, expect: dict[str, list[str]] | None = None, forbid: dict[str, list[str]] | None = None,
               match: dict[str, list[str]] | None = None, also: list[str] | None = None) -> None:
@@ -293,6 +305,41 @@ def _failure(copies, procs: dict, desync: tuple[str, ...] = (), allow_hang: bool
         if exited and not done:
             return c.tag, f"the game exited with code {p.returncode} before its last step"
     return None
+
+
+def take_crash_dump(key: str, proc, outdir: Path, since: float, folder: Path = CRASH_DUMPS,
+                    wait: float = DUMP_WAIT_SECONDS) -> list[str]:
+    """A game process (key: its log's name, "A", or "B1" for a copy's first process) that ended with an access
+    violation: copies the dump Windows wrote of it since `since` (time.time()) from `folder` into outdir as
+    "<key>-<file>", and reads its fault (tools/minidump_info.py), the known race named. Waits up to `wait` s for the
+    file to appear and stop growing. Returns the lines for the run's notes: none for a process running or ended
+    another way."""
+    if proc.poll() is None or proc.returncode & 0xFFFFFFFF != ACCESS_VIOLATION:
+        return []
+    head = f"{key}: the game crashed (exit code 0x{ACCESS_VIOLATION:08X}, an access violation; pid {proc.pid})"
+    deadline = time.monotonic() + wait
+    dump, size = None, -1
+    while True:
+        found = sorted((p for p in folder.glob(f"XCom2.exe*.{proc.pid}.dmp") if p.stat().st_mtime >= since),
+                       key=lambda p: p.stat().st_mtime)
+        now = found[-1].stat().st_size if found else -1
+        if now > 0 and now == size:
+            dump = found[-1]
+            break
+        if time.monotonic() > deadline:
+            dump = found[-1] if found else None
+            break
+        size = now
+        time.sleep(0.5)
+    if dump is None:
+        return [f"{head}; no dump of it in {folder} within {wait:g} s (Windows' LocalDumps setting off?)"]
+    kept = outdir / f"{key}-{dump.name}"
+    shutil.copyfile(dump, kept)
+    try:
+        fault = minidump_info.read_fault(kept)
+    except (ValueError, KeyError, struct.error) as e:
+        return [f"{head}; dump {kept}: unreadable ({e!r})"]
+    return [f"{head}; dump {kept}", *(f"{key}:   {line}" for line in minidump_info.describe(fault))]
 
 
 def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lambda: False) -> set[str]:
@@ -557,6 +604,19 @@ def run(name: str, mod_package: Path, scenario: Scenario,
         saved: dict[str, str] = {}       # copy tag -> the file of its first process's last save
         fmt = lambda tag, steps: [s.replace("{port}", str(held.port)).replace("{fixture}", installed.get(tag, "{fixture}"))
                                   .replace("{saved}", saved.get(tag, "{saved}")) for s in steps]
+        crashes: list[str] = []
+        dumped: set[int] = set()    # the processes take_crash_dump has looked at
+
+        def note_crash(key: str, proc) -> list[str]:
+            """A process that crashed: its dump into the run's folder, its fault printed and kept for the notes."""
+            if proc is None or proc.pid in dumped or proc.poll() is None:
+                return []
+            dumped.add(proc.pid)
+            lines = take_crash_dump(key, proc, outdir, leased_at)
+            for line in lines:
+                print(f"{name}: {line}")
+            crashes.extend(lines)
+            return lines
 
         def stop_on_failure():
             peaks.raise_over(name)
@@ -564,8 +624,9 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                               outdir / "heap" if hook else None)
             if failed:
                 tag, how = failed
+                crash = note_crash(tag, procs.get(tag))
                 raise RunStopped(f"{name}: stopped at the first failure: {tag}: {how}\n"
-                                 f"  log: {outdir / f'Launch-{tag}.log'}")
+                                 f"  log: {outdir / f'Launch-{tag}.log'}" + "".join(f"\n  {line}" for line in crash))
 
         peaks = _MemoryPeaks(procs, outdir)
         peaks.start()
@@ -622,6 +683,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                                 scenario.player_menu, lambda: peaks.raise_over(name), deadline)
                         continue
                     game.stop(procs[tag])
+                    note_crash(f"{tag}1", procs[tag])    # a restart's first process crashed at its exit
                     logs[f"{tag}1"] = game.read_log(c)
                     peaks.rename(tag, f"{tag}1")
                     slots = fixtures.SAVE_LINE.findall(logs[f"{tag}1"])
@@ -644,6 +706,8 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                 freeze.stop()
             ended = game.end_games(list(procs.values()))
             killed_at_end = tuple(tag for tag, p in procs.items() if p in ended)
+            for tag, p in procs.items():
+                note_crash(tag, p)
             peak_mb = peaks.stop()
             for stranger in strangers:
                 stranger.stop()
@@ -663,4 +727,4 @@ def run(name: str, mod_package: Path, scenario: Scenario,
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
                      games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,
                      allow_warnings=scenario.allow_warnings,
-                     heap=heap, shots=shots, killed=killed_at_end)
+                     heap=heap, shots=shots, killed=killed_at_end, crashes=crashes)
