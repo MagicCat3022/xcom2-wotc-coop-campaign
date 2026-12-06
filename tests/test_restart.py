@@ -215,11 +215,16 @@ def test_menu_trips(play):
     # (RunResult.notes).
     result = play(Scenario({
         # @waitguests clears the leaves it saw when it starts, so the host starts its wait for 0 guests before it
-        # lets B go (@signal): B's trip to the main menu, with a faster load, ended before the wait began
+        # lets B go (@signal)
         "A": HOST + ["1|@signal", "0|@waitguests 0", "1|@waitguests 1", "1|@sendfp", "1|@histinfo",
                      "1|@save", "1|@mainmenu", "5|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp",
                      "1|@histinfo", "3|@quit"],
-        "B": GUEST + ["1|@waitsignal 120", "2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+        # B joins again only after the host's roll call for its closed connection has ended, 5 to 7 s after the close
+        # (RollCallSeconds on a clock of whole seconds, read once a second): a hello of the same game before that end
+        # keeps its slot as a reconnect (CoopJoin.AnswerHello), and the host never counts B gone (runs
+        # 20261205-001804-test_menu_trips-ya3pnz8c, 20261206-035253-test_menu_trips-tjvzrhul: B's hello 4.8 s after the
+        # close). B's close comes 0.05 s after its main menu has loaded.
+        "B": GUEST + ["1|@waitsignal 120", "2|@mainmenu", "12|@connect 127.0.0.1 {port}", "1|@waitstrategy",
                       "1|@waitfp", "1|@histinfo", "1|@waitfp 600", "1|@histinfo",
                       # the host's exit sends B to the main menu; the host has ended by then
                       "1|@waitmapchange", "5|@netinfo"],
