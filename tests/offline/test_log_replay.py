@@ -18,7 +18,7 @@ from tests.test_restart import takeover_toast_problems, tower_problems, towers, 
 from tests.test_shared import STREAM_LEAD_SECONDS, stream_problems
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, play_scan, rows_problems,
-                                 screen_lookup_warnings, split_parts)
+                                 screen_lookup_warnings, split_parts, take_answer_problems)
 
 DATA = Path(__file__).parent / "data"
 # run 20261129-110046-test_desync_guestdoom, Launch-B.log line 1252
@@ -100,21 +100,43 @@ def test_fingerprint_splits_into_hq_summary_and_sections():
          "obj": "1E2E21B3", "bm": "7AF893A5", "sol": "6E847B20"})
 
 
-# box_problems (test_strategy): panel-box-B.log holds the guest's baton and Control box lines of a passing
-# test_panel_replies run; panel-box-late-B.log those of a run whose CoopSession called no CoopBatonPanel.RefreshAll,
-# so the box changed at its next poll, 0.12 s and 0.17 s after the baton
+# box_problems (test_strategy): panel-box-B.log holds the guest's baton, Control box and "You have control" toast lines
+# of a passing test_panel_replies run; panel-box-slow-B.log those of a test_edit_gate run whose box line came 0.01 s
+# after its baton line, in the same call; panel-box-late-B.log those of a run whose CoopSession called no
+# CoopBatonPanel.RefreshAll, so the box changed at its next poll, 0.12 s and 0.17 s after the baton and after the toast
 
 
 def test_box_that_changes_with_the_baton_has_no_problems():
-    # break: keep the baton's time after its box line (no "mine = None"), so the next box line is compared with it
-    assert box_problems("B", excerpt("panel-box-B.log")) == []
+    # break: keep the baton's time after its box line (no "mine = None"), so the next toast is taken for a late box;
+    # or compare the log times of the baton and the box (panel-box-slow-B.log: 0085.81 and 0085.82)
+    assert box_problems("B", excerpt("panel-box-B.log")) + box_problems("B", excerpt("panel-box-slow-B.log")) == []
 
 
 def test_box_that_changes_at_its_next_poll_is_reported():
-    # break: accept a box line within half a second of the baton
+    # break: accept a box line within half a second of the baton, or after the grant's toast
     assert box_problems("B", excerpt("panel-box-late-B.log")) == [
-        "B: baton=mine at 0080.78, the Control box changed at 0080.90",
-        "B: baton=mine at 0096.74, the Control box changed at 0096.91"]
+        "B: baton=mine at 0080.78, the toast at 0080.78 came before the Control box changed",
+        "B: baton=mine at 0096.74, the toast at 0096.74 came before the Control box changed"]
+
+
+# take_answer_problems (test_strategy): take-answer-first-A.log and take-answer-late-A.log hold the host's answer and
+# grant lines of test_guest_control's part 2 in two runs: player 1's answer to the host's take came before player 2's
+# grant in the first, which passed, and after it in the second, which failed on a check that wanted the first order
+
+
+def test_take_answer_in_either_order_has_no_problems():
+    # break: require player 1's answer before the grant (the late excerpt fails)
+    assert take_answer_problems("A", excerpt("take-answer-first-A.log")) == []
+    assert take_answer_problems("A", excerpt("take-answer-late-A.log")) == []
+
+
+def test_take_answer_without_the_grant_is_reported():
+    # break: accept the late answer line with no grant before it
+    late = excerpt("take-answer-late-A.log")
+    without_grant = late[late.index("\r\n") + 2:]
+    assert take_answer_problems("A", without_grant) == [
+        'A: no "baton request answered by player 1 without control; player 2 has it" before "baton grant received '
+        'epoch=3", nor "baton request answered: partner does not hold it" after it']
 
 
 # rows_problems (test_strategy): control-rows-A.log and -B.log hold the Control box and player panel lines of a passing

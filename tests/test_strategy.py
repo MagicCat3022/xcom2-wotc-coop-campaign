@@ -41,8 +41,9 @@ SCREEN_LOOKUP = re.compile(r"(?:^\[([\d.]+)\] ([^\r\n]*)\s+)?^\[([\d.]+)\] Scrip
 # the Avenger flies on the running clock of the player who started the flight
 FLYING = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"
 AVENGER_AUTOSAVE = "Avenger autosave: a guest's changes merged since the last autosave"
-# the guest's baton and its Control box: the box's lines in order with the baton's
-BOX_LINE = re.compile(r"^\[([\d.]+)\] CoopCampaign: (baton=mine|control box: )", re.M)
+# the guest's baton, its Control box, and the toast the grant shows once it set the baton (CoopSession.TryAcceptGrant)
+BOX_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: (baton=mine|control box: )"
+                      r"|CoopRoster: toast: (You have control))", re.M)
 # the holder the Control box names ("you" or a player's name, then the box's button, if any) and the player panel's rows
 HOLDER_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: control box: Control: (.+?)(?: \[[^\]\r\n]*\])?"
                          r"|CoopHUD: co-op HUD rows: ([^\r\n]*))\r?$", re.M)
@@ -73,14 +74,17 @@ def shot_problems(tag: str, log: str, want: list[tuple[list[str], list[str]]]) -
 
 
 def box_problems(tag: str, text: str) -> list[str]:
-    """Each "baton=mine" line of a copy is followed by its Control box's next "control box:" line at the same log time:
-    the box changes with the baton (CoopBatonPanel.RefreshAll), not at its next poll half a second later."""
+    """Each "baton=mine" line of a copy is followed by its Control box's next "control box:" line before the toast "You
+    have control", which the same grant logs once the baton is set: the box changes with the baton
+    (CoopBatonPanel.RefreshAll), not at its next poll half a second later. The log time cannot tell the two apart: in
+    the same call the box's line came 0.01 s after the baton's (run 20261206-023551-test_edit_gate-zrvh4o55)."""
     found, mine = [], None
     for m in BOX_LINE.finditer(text):
         if m[2] == "baton=mine":
             mine = m[1]
         elif mine is not None:
-            found += [] if m[1] == mine else [f"{tag}: baton=mine at {mine}, the Control box changed at {m[1]}"]
+            if m[3]:
+                found.append(f"{tag}: baton=mine at {mine}, the toast at {m[1]} came before the Control box changed")
             mine = None
     found += [] if mine is None else [f"{tag}: baton=mine at {mine}, the Control box did not change"]
     return found + ([] if "baton=mine" in text else [f"{tag}: no baton=mine line"])
@@ -418,6 +422,25 @@ HOST_OF_TWO = BATON_RULES + ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {
                              "1|@waitguests 2", "5|@screens", "1|@closescreen UIAlert", "2|@screens",
                              "1|@closescreen UIAlert", "2|@screens", "1|@hud", "1|@sendfp"]
 
+# test_guest_control, part 2: the host's take while player 2 holds control. Player 1, without control, answers the
+# request too, and its answer and player 2's grant reach the host in either order (each comes 0.01 s after the request)
+TAKE_GRANT = "baton grant received epoch=3"
+TAKE_ANSWER_FIRST = "baton request answered by player 1 without control; player 2 has it"
+TAKE_ANSWER_LATE = "baton request answered: partner does not hold it"
+HOST_TAKES = "baton: nobody held it; the host takes it"
+
+
+def take_answer_problems(tag: str, text: str) -> list[str]:
+    """The host's take of test_guest_control's part 2: player 1's answer, read before player 2's grant, leaves control
+    with player 2 (TAKE_ANSWER_FIRST); read after it, it finds the host holding control (TAKE_ANSWER_LATE after
+    TAKE_GRANT). The host never takes control on player 1's word (run 20261206-020509-test_guest_control-riabsp79: the
+    grant came first)."""
+    grant = text.find(TAKE_GRANT)
+    first = text.find(TAKE_ANSWER_FIRST)
+    found = [] if grant >= 0 and (0 <= first < grant or text.find(TAKE_ANSWER_LATE, grant) >= 0) else [
+        f'{tag}: no "{TAKE_ANSWER_FIRST}" before "{TAKE_GRANT}", nor "{TAKE_ANSWER_LATE}" after it']
+    return found + ([f"{tag}: {HOST_TAKES}"] if HOST_TAKES in text else [])
+
 
 def guest(slot: int) -> list[str]:
     return BATON_RULES + [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
@@ -430,7 +453,7 @@ def test_guest_control(play):
     #    takes no part in the grant to B. B starts research and gets supplies.
     # 2. C asks while B holds control: the host passes the request on, B says yes, and the host passes B's grant on
     #    with B's changes, which reached only the host. C gets supplies; the host takes control back, which brings C's
-    #    changes to B.
+    #    changes to B; B's answer to the take does not make the host take control (take_answer_problems).
     # 3. (the former test_guest_control_promised, from the host holding control again) B asks and gets control, and
     #    holds research open (an edit screen). C asks and B says yes: control is promised to C once B closes the screen.
     #    The host then takes control: its take goes first, C's toast says to ask again and C's Ask button comes back,
@@ -464,7 +487,7 @@ def test_guest_control(play):
     also += shot_problems("C", first["C"], [([r"shot: drawn EventNotice on UIEventNotices: .*[Ii]s answering"], [])])
     also += [f"part 2: {p}" for p in line_problems(second, {
         "A": ["baton request of player 2 passed on to player 1", "baton grant epoch=2 to player 2 passed on",
-              "baton request answered by player 1 without control; player 2 has it", "baton grant received epoch=3"],
+              TAKE_GRANT],
         "B": ["baton prompt: player 2 asks for control", "baton grant epoch=2 to player 2: not ours",
               "baton request ignored: not mine", "in sync"],
         "C": ["baton grant received epoch=2", "baton=mine", "in sync", "baton=partner"],
@@ -473,6 +496,7 @@ def test_guest_control(play):
     # B's batches go on when B hands over to C, C's when C hands back to the host
     relays = second["A"].count("objects of a guest's batches to the guests")
     also += [] if relays == 2 else [f"A: guests' batches relayed {relays} times, not 2"]
+    also += [f"part 2: {p}" for p in take_answer_problems("A", second["A"])]
     # the grants of parts 1 and 2 are epochs 1 to 3: B asks again (epoch 4) and hands control to the host (epoch 5)
     also += [f"part 3: {p}" for p in line_problems(third, {
         "A": ["baton request queued by partner", "baton grant received epoch=5"],

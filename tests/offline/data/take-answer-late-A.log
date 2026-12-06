@@ -1,0 +1,3 @@
+# copied from lab run 20261206-020509-test_guest_control-riabsp79/Launch-A.log: the lines matching /CoopCampaign: baton (request answered|grant received|: nobody held it)/, part 2
+[0087.28] CoopCampaign: baton grant received epoch=3 fp=t2035-3-1h0.sup4010.int1000.all1000.ele1000.crew25#2135.fac19#2172.tech20#303.squad4.ahq:F3BFFAEA.ch:702FB02C.res:2A4DDEA4.ca:36C6B811.ms:FB846274.obj:27EA8010.bm:31D690F7.sol:060C5362.bt:5E1B01ED.set:D9F4D07E maxID=2338
+[0087.29] CoopCampaign: baton request answered: partner does not hold it

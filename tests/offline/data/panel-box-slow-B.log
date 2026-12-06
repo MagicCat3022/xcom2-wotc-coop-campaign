@@ -1,0 +1,19 @@
+# copied from lab run 20261206-023551-test_edit_gate-zrvh4o55/Launch-B.log: the lines matching /CoopCampaign: (baton=mine|control box: )|CoopRoster: toast: You have control/
+[0031.79] CoopCampaign: control box: Control: Meowster's Kitten :3 [Ask for control]
+[0037.76] CoopCampaign: control box: Control: Meowster's Kitten :3 [Asked...]
+[0042.13] CoopCampaign: control box: Meowster's Kitten :3 hands over control after closing their screen
+[0047.14] CoopCampaign: baton=mine
+[0047.14] CoopCampaign: control box: Control: you
+[0047.14] CoopRoster: toast: You have control
+[0052.18] CoopCampaign: control box: Meowster's Kitten :3 takes control when you close this screen
+[0057.75] CoopCampaign: control box: Control: Meowster's Kitten :3 [Ask for control]
+[0069.82] CoopCampaign: control box: Control: Meowster's Kitten :3 [Asked...]
+[0078.19] CoopCampaign: control box: Meowster's Kitten :3 hands over control after closing their screen
+[0083.20] CoopCampaign: baton=mine
+[0083.20] CoopCampaign: control box: Control: you
+[0083.20] CoopRoster: toast: You have control
+[0084.80] CoopCampaign: control box: Control: Meowster's Kitten :3 [Ask for control]
+[0085.80] CoopCampaign: control box: Control: Meowster's Kitten :3 [Asked...]
+[0085.81] CoopCampaign: baton=mine
+[0085.82] CoopCampaign: control box: Control: you
+[0085.82] CoopRoster: toast: You have control
