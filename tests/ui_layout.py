@@ -13,7 +13,8 @@ mission|menu stage=WxH` opens each shot's lines. The checks look at overlap and 
 6. a text's colours have 4.5:1 contrast against the panel colour (3:1 from 24 px up);
 8. a co-op box that is not part of a modal screen does not show over its scrim: the screen's boxes are the ones logged
    from its scrim on (the lines come in the order the controls were made), so a co-op box logged before the scrim, such as
-   the Avenger's player bar, is drawn over the dimmed screen;
+   the Avenger's player bar, is drawn over the dimmed screen. The co-op parts the game draws inside its own controls (an
+   owner tag in a unit flag, the pause menu's Co-op row: FLAG_PARTS, MENU_PARTS) stay under the scrim with them;
 9. each banner of the game's event notices (EventNotice, logged as the drawn banner, not its Flash clip) stays clear of every
    other part of the game's screen: the Armory's list and description, the resource bar, a mission's HUD (check 2 keeps the
    co-op boxes clear of it). In a mission its left side is also at UI x 1440 or more and its top below UI y 600: it stays at
@@ -36,7 +37,8 @@ HEADER_SIZE = 24
 TRANSIENT = ("CoopToast", "CoopTurnBanner")      # shown for seconds: not persistent (check 3)
 UNIT_PARTS = ("SelectedUnitBox", "SelectedUnitFlag")
 TOP_SCRIMS = ("CoopLoadingFill",)                # drawn in the modal movie: nothing is above them
-FLAG_PARTS = ("CoopOwnerTag", "CoopOwnerTagBack")    # text and backing drawn into the game's own unit flag: judged as part of that flag, skipped by checks 1-6
+FLAG_PARTS = ("CoopOwnerTag", "CoopOwnerTagBack")    # text and backing drawn into the game's own unit flag: judged as part of that flag, skipped by checks 1-6 and 8 (a modal screen's scrim covers the flags)
+MENU_PARTS = ("CoopPauseItem",)    # a co-op row of a game menu's own list (the pause menu's Co-op item): the menu draws and places it over the map, so it is judged as part of the menu, skipped by checks 1-6 and 8
 WORLD_LABELS = ("CoopPresenceName", "CoopPresenceNameBack")   # co-op labels over the 3D world: they move with the camera, so the overlap checks (1-3) skip them
 NOTICE_LEFT = 1440     # a notice of the game's event notices in a mission stands at the right edge, in the bottom half (check 9)
 NOTICE_TOP = 600
@@ -139,7 +141,8 @@ def transient(shot: Shot) -> list:
 def check(shot: Shot) -> list:
     """The problems 1-6, 8 and 9 of one shot."""
     problems = []
-    coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0 and b.name not in FLAG_PARTS]
+    coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0
+            and b.name not in FLAG_PARTS + MENU_PARTS]
     modal = any(b.kind == "scrim" for b in shot.boxes)
     game = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name not in UNIT_PARTS]
     unit = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name in UNIT_PARTS]
@@ -186,12 +189,13 @@ def notice_problems(shot: Shot) -> list:
 
 
 def over_scrim(shot: Shot) -> list:
-    """Check 8 for one shot: the co-op boxes logged before the first scrim of a screen that is not in the modal movie."""
+    """Check 8 for one shot: the co-op boxes logged before the first scrim of a screen that is not in the modal movie. The
+    game's own flags and menus are under the scrim with what they hold."""
     first = next((i for i, b in enumerate(shot.boxes) if b.kind == "scrim" and b.name not in TOP_SCRIMS), None)
     if first is None:
         return []
     return [Problem(8, f"{b} is drawn over the scrim {shot.boxes[first].name}") for b in shot.boxes[:first]
-            if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0]
+            if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0 and b.name not in FLAG_PARTS + MENU_PARTS]
 
 
 def contrast_problems(text: Box, backing) -> list:

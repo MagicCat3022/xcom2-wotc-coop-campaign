@@ -183,7 +183,8 @@ simulated function Refresh()
 	Text = "";
 	for (i = 0; i < Actions.Length; i++)
 	{
-		Text $= (i == 0 ? "" : ", ") $ Actions[i].Action $ (Actions[i].bDisabled ? " (off)" : "");
+		// a name prints as the name table first spelled it ('Dialog', 'STEAM'): lower case keeps the log the same
+		Text $= (i == 0 ? "" : ", ") $ Locs(string(Actions[i].Action)) $ (Actions[i].bDisabled ? " (off)" : "");
 	}
 	if (Text == "")
 	{
@@ -235,7 +236,7 @@ simulated function CoopLobbyRow PlayerRow(int Slot, bool bMe)
 		class'CoopMenu'.static.ServerOpenOrPending(), WaitPhase, TimeLeft, bAway, bMission, bPlaying,
 		bMe ? class'CoopActivity'.default.LocalShown : class'CoopActivity'.static.TextOf(Slot), Colour);
 	Soldiers = SoldiersOf(Slot, bMission);
-	Who = class'CoopRoster'.static.ShortName(Slot) $ (bMe ? " (you)" : "");
+	Who = RowName(Slot, bMe) $ (bMe ? " (you)" : "");
 	Row.Slot = Slot;
 	Row.Desc = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopUnitFlag'.static.OwnerLabel(Slot)
 		$ "</b></font>  " $ class'CoopChat'.static.Escape(Who);
@@ -244,6 +245,20 @@ simulated function CoopLobbyRow PlayerRow(int Slot, bool bMe)
 			class'CoopPanelStyle'.const.NOTE_COLOUR));
 	Row.Plain = class'CoopUnitFlag'.static.OwnerLabel(Slot) @ Who $ ":" @ Line $ (Soldiers == "" ? "" : " - " $ Soldiers);
 	return Row;
+}
+
+// A player's name for a row: the roster's; for this player before the roster knows a name (the host before it hosts),
+// the game's own name, cut as CoopRoster.ShortName cuts; else the slot ("Host", "Player 2").
+static function string RowName(int Slot, bool bMe)
+{
+	local string Own;
+
+	Own = class'CoopRoster'.static.LocalName();
+	if (!bMe || Own == "" || (Slot < class'CoopRoster'.default.PlayerNames.Length && class'CoopRoster'.default.PlayerNames[Slot] != ""))
+	{
+		return class'CoopRoster'.static.ShortName(Slot);
+	}
+	return Len(Own) > class'CoopRoster'.const.MAX_NAME_CHARS ? Left(Own, class'CoopRoster'.const.MAX_NAME_CHARS - 3) $ "..." : Own;
 }
 
 // What a player's row says of them, the first that holds, and its colour (Colour, hex):
@@ -541,7 +556,7 @@ simulated function FillAction(UIPanel Panel)
 
 simulated function RunAction(name Action)
 {
-	`log("co-op screen: action" @ Action,, 'CoopMenu');
+	`log("co-op screen: action" @ Locs(string(Action)),, 'CoopMenu');
 	switch (Action)
 	{
 	case 'host':

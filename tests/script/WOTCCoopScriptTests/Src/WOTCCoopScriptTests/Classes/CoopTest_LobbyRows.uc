@@ -1,9 +1,11 @@
 // The co-op screen's player rows say the state that matters most: a wait of the mission for a guest (with its time left)
 // before what the roster says, a guest who left before the host playing for them, and in a mission whose turn it is.
-// The soldiers column lists the squad's soldiers of each owner, three names and a count. The Steam row follows the
-// hosting dialog's states.
+// A row names its player; this player's own row has the game's name before the roster knows one (the host before it
+// hosts). The soldiers column lists the squad's soldiers of each owner, three names and a count. The Steam row follows
+// the hosting dialog's states.
 // Break: CoopLobbyScreen.StateText checks the roster before the wait, bAway before the roster's left, or drops the
-// activity's case change; SoldiersOf lists another owner's soldier; SoldierText cuts at another count; SteamAction labels
+// activity's case change; RowName gives the slot label for this player's own row with no roster name, or the game's name
+// over the roster's; SoldiersOf lists another owner's soldier; SoldierText cuts at another count; SteamAction labels
 // a hosted Switch as an invite, or leaves Starting on.
 class CoopTest_LobbyRows extends CoopScriptTest;
 
@@ -15,6 +17,8 @@ function Run()
 	local XComGameState_HeadquartersXCom XComHQ;
 	local string Colour;
 	local int Connected, Gone, Reconnecting, Dropped, Loading;
+	local string TestName;
+	local array<string> PlayerNames;
 
 	Connected = class'CoopRoster'.const.PS_CONNECTED;
 	Gone = class'CoopRoster'.const.PS_LEFT;
@@ -44,6 +48,20 @@ function Run()
 		false, false, false, "In the Armory", Colour), "in the Armory");
 	ExpectStr("a guest looking around", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0, 0,
 		false, false, false, class'CoopActivity'.const.IDLE_TEXT, Colour), "connected");
+
+	TestName = class'CoopRoster'.default.TestName;
+	PlayerNames = class'CoopRoster'.default.PlayerNames;
+	class'CoopRoster'.default.TestName = "Ann";
+	class'CoopRoster'.default.PlayerNames.Length = 0;
+	class'CoopRoster'.default.PlayerNames.Length = class'CoopRoster'.const.MAX_PLAYERS;
+	ExpectStr("the host's own row before it hosts", class'CoopLobbyScreen'.static.RowName(0, true), "Ann");
+	class'CoopRoster'.default.PlayerNames[0] = "Ann K";
+	class'CoopRoster'.default.PlayerNames[1] = "Bob";
+	ExpectStr("this player's own row with a roster name", class'CoopLobbyScreen'.static.RowName(0, true), "Ann K");
+	ExpectStr("another player's row", class'CoopLobbyScreen'.static.RowName(1, false), "Bob");
+	ExpectStr("another player's row with no name", class'CoopLobbyScreen'.static.RowName(2, false), "Player 3");
+	class'CoopRoster'.default.TestName = TestName;
+	class'CoopRoster'.default.PlayerNames = PlayerNames;
 
 	Names.AddItem("Kim");
 	Names.AddItem("Ito");

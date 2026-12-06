@@ -348,9 +348,10 @@ def avenger(g: Gallery) -> Scenario:
                          f"{SOON}|@waitundrawn UINarrativeCommLink 60", f"{SOON}|@hud",
                          # the panel slides back in once the portrait has gone
                          shot("A", "tag-commlink-after", 1.5),
+                         # the pause menu pauses the world, and the harness's waits with it: fixed delays while it is open
                          f"{SOON}|@galleryplayers 4", f"{SOON}|@waittag Co-op (4)", f"{SOON}|@pausemenu", shot("A", "pause-coop", 1),
-                         f"{SOON}|@pausepick Co-op", f"{SOON}|@waitdrawn CoopLobbyScreen 30", shot("A", "coop-screen-host", 1),
-                         f"{SOON}|@coopaction dialog", f"{SOON}|@waitdrawn CoopHostScreen 30", shot("A", "coop-screen-dialog", 1),
+                         f"{SOON}|@pausepick Co-op", shot("A", "coop-screen-host", 1.5),
+                         f"{SOON}|@coopaction dialog", shot("A", "coop-screen-dialog", 1.5),
                          f"{SOON}|@closescreen CoopHostScreen", f"{SOON}|@closescreen CoopLobbyScreen", f"{SOON}|@closescreen UIPauseMenu",
                          # Bob's lobby lists the two real players
                          f"{SOON}|@galleryplayers 2", f"{SOON}|@waittag Co-op (2)",
@@ -366,8 +367,7 @@ def avenger(g: Gallery) -> Scenario:
              f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@waitnotice Loading the host", shot("B", "notice-sync", 1),
              f"{SOON}|@gallerytoast Bob is away: you play for them", f"{SOON}|@waitnotice play for them", shot("B", "notice-away", 1),
              f"{SOON}|@gallerytoast Host not back in 10:00: join again when it returns", f"{SOON}|@waitnotice Join again when", shot("B", "notice-host", 1),
-             f"{SOON}|@waitsignal 180", f"{SOON}|@pausemenu", f"{SOON}|@pausekey Enter Co-op",
-             f"{SOON}|@waitdrawn CoopLobbyScreen 30", shot("B", "coop-screen-guest", 1),
+             f"{SOON}|@waitsignal 180", f"{SOON}|@pausemenu", f"{SOON}|@pausekey Enter Co-op", shot("B", "coop-screen-guest", 1.5),
              f"{SOON}|@closescreen CoopLobbyScreen", f"{SOON}|@closescreen UIPauseMenu"])
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
 

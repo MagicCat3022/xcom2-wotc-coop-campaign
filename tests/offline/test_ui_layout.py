@@ -193,6 +193,22 @@ def test_the_owner_tag_and_its_backing_are_parts_of_the_flag():
     assert checks(lines("mission", back, tag, ("game", "SelectedUnitFlag", "box", 1000, 388, 210, 45))) == []
 
 
+def test_an_owner_tag_stays_under_a_modal_screens_scrim_with_its_flag():
+    # run 20261206-010411-test_firstmission_coop: the co-op screen in a mission dims the flags with their tags. Break: leave
+    # FLAG_PARTS out of check 8, so each tag made before the screen fails it
+    text = lines("mission", ("coop", "CoopOwnerTagBack", "box", 876, 231, 65, 34), ("coop", "CoopOwnerTag", "text", 879, 232, 55, 28),
+                 ("coop", "CoopLobbyFill", "scrim", 0, 0, 1920, 1080), ("coop", "CoopLobbyBox", "box", 513, 385, 900, 312))
+    assert checks(text) == []
+
+
+def test_the_pause_menus_coop_row_is_part_of_the_menu():
+    # run 20261206-010411-test_firstmission_coop: the pause menu stands over the selected unit, its Co-op row too. Break: drop
+    # MENU_PARTS, so the row fails check 3; judge it in check 8, so it fails under the co-op screen's scrim
+    item = ("coop", "CoopPauseItem", "box", 758, 508, 415, 37)
+    assert checks(lines("mission", item, ("game", "SelectedUnitBox", "box", 920, 378, 80, 137))) == []
+    assert checks(lines("mission", item, ("coop", "CoopLobbyFill", "scrim", 0, 0, 1920, 1080))) == []
+
+
 def test_the_presence_label_and_its_backing_are_world_labels():
     # break: leave the pair out of WORLD_LABELS: the label over the selected unit fails checks 1 and 3
     back = ("coop", "CoopPresenceNameBack", "box", 1000, 380, 80, 30)
