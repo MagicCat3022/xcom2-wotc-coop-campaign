@@ -180,6 +180,7 @@ static function BatonPlayers(int Me, optional array<int> Connected)
 	class'CoopRole'.default.ClosedSlots.Length = 0;
 	class'CoopLink'.default.bReconnecting = false;
 	class'CoopLink'.default.bTearDownPending = false;
+	class'CoopLink'.default.DropReason = "";
 	HeartbeatIdle();    // no host heard: a guest's sends go out (CoopHeartbeat.HostLive)
 	class'CoopSession'.default.TestBatchHoldSeconds = 0;
 	class'CoopSession'.default.BatchHeldUntil = 0;
@@ -450,6 +451,12 @@ static function HeartbeatIdle()
 	class'CoopHeartbeat'.default.HeardAt.Length = 0;
 	class'CoopHeartbeat'.default.Phases.Length = 0;
 	class'CoopHeartbeat'.default.PhaseAt.Length = 0;
+	class'CoopHeartbeat'.default.Numbers.Length = 0;
+	class'CoopHeartbeat'.default.DeafSeconds = 10;
+	class'CoopHeartbeat'.default.Unheard.Length = 0;
+	class'CoopHeartbeat'.default.UnheardAt.Length = 0;
+	class'CoopHeartbeat'.default.DeafFrom = 0;
+	class'CoopHeartbeat'.default.IgnoreFrom = 0;
 }
 
 // A guest of the host "Ann", connected as player 1, nothing heard from the host yet.
@@ -464,6 +471,7 @@ static function GuestWithSlot()
 	class'CoopLink'.default.HostPort = 0;
 	class'CoopLink'.default.bReconnecting = false;
 	class'CoopLink'.default.bTearDownPending = false;
+	class'CoopLink'.default.DropReason = "";
 	class'CoopLink'.default.ReconnectSeconds = 600;
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 	class'CoopRoster'.default.PlayerNames.AddItem("Ann");
@@ -483,6 +491,34 @@ static function Beat(int Slot, int Phase)
 
 	Listener = new class'CoopHeartbeat';
 	Listener.OnRemoteCommand("CoopBeat", IntParams(Ints(Slot, Phase)));
+}
+
+// The host's "CoopBeat" with no phase, reporting the last beat it heard from each guest (HeardList: "slot:number,...")
+static function HostBeatHeard(string HeardList)
+{
+	local CoopHeartbeat Listener;
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(0, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopHeartbeat'.const.PHASE_NONE, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(100, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(HeardList, Params);
+	Listener = new class'CoopHeartbeat';
+	Listener.OnRemoteCommand("CoopBeat", Params);
+}
+
+// The slot and phase of a "CoopBeat" read as ints (its number and the host's report follow)
+static function array<int> SlotAndPhase(array<int> BeatInts)
+{
+	BeatInts.Length = Min(BeatInts.Length, 2);
+	return BeatInts;
+}
+
+// This game's beat Number left Seconds earlier and the host has not reported it as heard yet
+static function UnheardBeat(int Number, int Seconds)
+{
+	class'CoopHeartbeat'.default.Unheard.AddItem(Number);
+	class'CoopHeartbeat'.default.UnheardAt.AddItem(class'CoopDropWait'.static.Clock() - Seconds);
 }
 
 // Player Slot's last beat, and the start of the phase it announced, came Seconds earlier

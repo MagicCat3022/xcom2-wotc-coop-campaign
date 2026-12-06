@@ -17,12 +17,12 @@ function Run()
 	class'CoopLink'.default.bPartialResend = false;
 	class'CoopTacticalNet'.static.HostSendCampaign();
 	ExpectInt("whole histories sent at once", Net.HistorySends, 0);
-	ExpectInts("the beat's slot and phase", Net.LastInts("CoopBeat"), Ints(0, class'CoopHeartbeat'.const.PHASE_SENDING));
+	ExpectInts("the beat's slot and phase", SlotAndPhase(Net.LastInts("CoopBeat")), Ints(0, class'CoopHeartbeat'.const.PHASE_SENDING));
 
 	class'CoopTacticalNet'.default.AnnouncedAt -= 1.0;
 	class'CoopTacticalNet'.static.SendAnnounced();
 	ExpectInt("whole histories sent after the beat left", Net.HistorySends, 1);
-	ExpectInts("the beat's slot and phase after the send", Net.LastInts("CoopBeat"), Ints(0, class'CoopHeartbeat'.const.PHASE_NONE));
+	ExpectInts("the beat's slot and phase after the send", SlotAndPhase(Net.LastInts("CoopBeat")), Ints(0, class'CoopHeartbeat'.const.PHASE_NONE));
 
 	class'CoopTacticalNet'.static.HostSendCampaign();
 	ExpectInt("whole histories sent at once, announced again", Net.HistorySends, 1);

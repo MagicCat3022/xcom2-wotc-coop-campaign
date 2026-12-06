@@ -544,6 +544,12 @@ function RunHarnessCommand(string Cmd)
 	{
 		class'CoopLink'.static.HostOpen(int(Mid(Cmd, 5)));
 	}
+	else if (Left(Cmd, 12) ~= "ignorebeats ")
+	{
+		// "@ignorebeats SLOT SECONDS", host: player SLOT's beats go unheard, as if its sends were lost on the way while
+		// the host's still reach it (CoopHeartbeat.CheckDeaf on that guest)
+		class'CoopHeartbeat'.static.IgnoreBeats(Mid(Cmd, 12));
+	}
 	else if (Left(Cmd, 9) ~= "hostcoop ")
 	{
 		// the Avenger's "Host co-op" button on this port: makes the campaign a co-op one, then opens the server

@@ -17,6 +17,15 @@
 //           tick (BLOCKED_SECONDS). A guest that wakes from a block it did not announce, with its last beat long
 //           enough ago that the host counts it as gone, drops the host and rejoins (CheckOwnBlock): what it sends
 //           on a connection the host closed reaches the host anyway. HostLive gates what a guest sends.
+//           One way only: a guest whose sends stop reaching the host while the host's still arrive (live game
+//           2026-12-05: nothing of the guest's arrived after its presence, the host's beats came on for 25 s until the
+//           host closed it, and the guest waited for an ack with nothing on screen). Each beat carries its number, and
+//           the host's beat carries the number of the last beat it heard from each guest. A guest whose oldest beat
+//           the host has not heard is DeafSeconds old, while the host's beats come on time, leaves the connection and
+//           reconnects (CheckDeaf), with a line on the "host left" screen and the status line. A phase of either
+//           game, a block of this game, a host beat after a gap and this game's own paced transfer (its beats wait
+//           behind it, CoopHistoryPacer) restart that count. The host keeps the guest until its own SilenceSeconds,
+//           and holds its soldiers in the drop wait as for any drop.
 //           The status line shows a partner's announced movie, and on a guest the host's load (Line).
 //           A plain Object (delegates on the network manager must not point at Actors); the state lives in class
 //           defaults.
@@ -34,9 +43,12 @@ const BLOCKED_SECONDS = 5;      // a gap this long between two ticks of this mac
 // seconds, and the first beat after the block leaves up to one tick later (CheckOwnBlock)
 const WAKE_MARGIN = 2;
 const LATE_BEAT_SECONDS = 6;    // a beat this long after the one before it goes to the log
+const MAX_UNHEARD = 256;        // guest: beats kept while the host has not heard them (the oldest stays)
+const DEAF_REASON = "The host stopped hearing this game";
 
 var config int BeatSeconds;
 var config int SilenceSeconds;
+var config int DeafSeconds;      // guest: the host has not heard this game's oldest beat for this long, while its own beats come
 var config int CutsceneSeconds;
 var config int LoadingSeconds;
 var config int ApplyingSeconds;
@@ -57,6 +69,14 @@ var config array<int> Slots;     // the partners heard: the host's guests, or a 
 var config array<int> HeardAt;   // clock seconds of each partner's last beat
 var config array<int> Phases;    // each partner's announced phase
 var config array<int> PhaseAt;   // clock seconds when the partner announced it
+var config array<int> Numbers;   // host: the number of each guest's last beat heard (its beats carry it back)
+var config int BeatNumber;       // the number of this game's last beat
+var config array<int> Unheard;   // guest: the numbers of its beats the host has not reported as heard, oldest first
+var config array<int> UnheardAt; // clock seconds each of them left
+var config int DeafFrom;         // guest: the count of the host's deafness starts no earlier than this (CheckDeaf)
+var config int IgnoreSlot;       // host, test harness (@ignorebeats): beats of this guest go unheard
+var config int IgnoreFrom;
+var config int IgnoreSeconds;
 
 static function Init()
 {
@@ -146,32 +166,92 @@ static function End(int Phase)
 	}
 }
 
+// "CoopBeat"(slot, phase, number, heard): heard is the host's "slot:number,..." of the last beat it heard from each
+// guest ("" from a guest).
 static function Send()
 {
 	local array<byte> Params;
 
+	default.BeatNumber++;
 	// the host's slot is 0, as AssignedSlot is on the host
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.default.AssignedSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.MyPhase, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.BeatNumber, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(OnGuest() ? "" : HeardText(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopBeat", Params);
 	default.SentAt = class'CoopDropWait'.static.Clock();
+	if (OnGuest() && class'CoopRole'.default.AssignedSlot > 0)
+	{
+		if (default.Unheard.Length >= MAX_UNHEARD)
+		{
+			default.Unheard.Remove(1, 1);
+			default.UnheardAt.Remove(1, 1);
+		}
+		default.Unheard.AddItem(default.BeatNumber);
+		default.UnheardAt.AddItem(default.SentAt);
+	}
+}
+
+// Host: the number of the last beat heard from each guest, "slot:number,slot:number".
+static function string HeardText()
+{
+	local string S;
+	local int i;
+
+	for (i = 0; i < default.Slots.Length; i++)
+	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(default.Slots[i]) != INDEX_NONE)
+		{
+			S $= (S == "" ? "" : ",") $ default.Slots[i] $ ":" $ default.Numbers[i];
+		}
+	}
+	return S;
+}
+
+// The number HeardList ("slot:number,...") gives for Slot; -1 when it names no such slot.
+static function int HeardNumber(string HeardList, int Slot)
+{
+	local array<string> Items, Pair;
+	local int i;
+
+	ParseStringIntoArray(HeardList, Items, ",", true);
+	for (i = 0; i < Items.Length; i++)
+	{
+		ParseStringIntoArray(Items[i], Pair, ":", false);
+		if (Pair.Length == 2 && int(Pair[0]) == Slot)
+		{
+			return int(Pair[1]);
+		}
+	}
+	return -1;
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
-	local int Slot;
+	local int Slot, Phase, Number;
+	local string HeardList;
 
 	if (Command == "CoopBeat")
 	{
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		Heard(Slot, class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+		Phase = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		if (RawParams.Length >= 4)
+		{
+			Number = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+		}
+		if (RawParams.Length > 0)
+		{
+			HeardList = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+		}
+		Heard(Slot, Phase, Number, HeardList);
 	}
 }
 
-// A beat of the player in Slot. The host hears only the guests it counts as connected: a guest it dropped is heard
-// again once its hello gives it its slot back. A beat of a guest it does not count as connected goes to the log: a
-// game that wakes after its drop sends on the connection the host closed.
-static function Heard(int Slot, int Phase)
+// A beat of the player in Slot (Number: its number; HeardList: the host's report of the guests' beats). The host hears
+// only the guests it counts as connected: a guest it dropped is heard again once its hello gives it its slot back. A
+// beat of a guest it does not count as connected goes to the log: a game that wakes after its drop sends on the
+// connection the host closed.
+static function Heard(int Slot, int Phase, optional int Number, optional string HeardList)
 {
 	local int i, Gap;
 
@@ -187,7 +267,15 @@ static function Heard(int Slot, int Phase)
 		`log("heartbeat: ignored a beat of player" @ Slot $ ": no connection of this game holds its slot",, 'CoopHeartbeat');
 		return;
 	}
+	else if (Slot == default.IgnoreSlot && class'CoopDropWait'.static.Since(default.IgnoreFrom) < default.IgnoreSeconds)
+	{
+		return;
+	}
 	i = Track(Slot);
+	if (Number > 0)
+	{
+		default.Numbers[i] = Number;
+	}
 	Gap = class'CoopDropWait'.static.Since(default.HeardAt[i]);
 	if (Gap >= LATE_BEAT_SECONDS)
 	{
@@ -200,6 +288,63 @@ static function Heard(int Slot, int Phase)
 		default.Phases[i] = Phase;
 		default.PhaseAt[i] = default.HeardAt[i];
 	}
+	if (OnGuest())
+	{
+		CheckDeaf(HeardList, Gap);
+	}
+}
+
+// Guest, at each beat of the host: the beats of this game the host reports as heard leave Unheard. The oldest one
+// left, DeafSeconds old while the host's beats come on time, has not reached the host: what this game sends is lost on
+// the way, though the host's sends arrive. This game leaves the connection and reconnects (DropHost), long before the
+// host's SilenceSeconds. No count while the host does not report this game (it does not count it as connected yet),
+// after a gap in its beats (HostGap: its game was blocked, and its report may predate the beats it holds), while a
+// phase of either game runs, and while this game's paced transfer holds its beats (CoopHistoryPacer); the count starts
+// again after each of them.
+static function CheckDeaf(string HeardList, int HostGap)
+{
+	local int Last, Age;
+
+	Last = HeardNumber(HeardList, class'CoopRole'.default.AssignedSlot);
+	while (Last >= 0 && default.Unheard.Length > 0 && default.Unheard[0] <= Last)
+	{
+		default.Unheard.Remove(0, 1);
+		default.UnheardAt.Remove(0, 1);
+	}
+	if (Last < 0 || HostGap >= LATE_BEAT_SECONDS || class'CoopRole'.default.AssignedSlot <= 0
+		|| class'CoopLink'.default.bReconnecting || class'CoopLink'.default.bTearDownPending
+		|| default.MyPhase != PHASE_NONE || Covered() || Busy(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		|| class'CoopHistoryPacer'.static.Active())
+	{
+		default.DeafFrom = class'CoopDropWait'.static.Clock();
+		return;
+	}
+	if (default.Unheard.Length == 0)
+	{
+		return;
+	}
+	Age = Min(class'CoopDropWait'.static.Since(default.UnheardAt[0]), class'CoopDropWait'.static.Since(default.DeafFrom));
+	if (Age < default.DeafSeconds)
+	{
+		return;
+	}
+	`log("heartbeat: the host has not heard this game for" @ Age @ "s while its beats arrive (last heard beat" @ Last
+		$ ", this game's" @ default.BeatNumber $ "): leaving the connection",, 'CoopHeartbeat');
+	Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	class'CoopLink'.static.DropHost(DEAF_REASON);
+}
+
+// Test harness ("@ignorebeats SLOT SECONDS"): the host hears no beat of player SLOT for SECONDS, or until SLOT connects
+// again (Reset), as if the sends of its connection were lost on the way.
+static function IgnoreBeats(string Args)
+{
+	local array<string> Parts;
+
+	Parts = SplitString(Args, " ", true);
+	default.IgnoreSlot = Parts.Length > 0 ? int(Parts[0]) : 1;
+	default.IgnoreFrom = class'CoopDropWait'.static.Clock();
+	default.IgnoreSeconds = Parts.Length > 1 ? int(Parts[1]) : 60;
+	`log("heartbeat: beats of player" @ default.IgnoreSlot @ "go unheard for" @ default.IgnoreSeconds @ "s",, 'CoopHeartbeat');
 }
 
 // The index of Slot's entry; a new entry counts as heard now.
@@ -215,6 +360,7 @@ static function int Track(int Slot)
 		default.HeardAt.AddItem(class'CoopDropWait'.static.Clock());
 		default.Phases.AddItem(PHASE_NONE);
 		default.PhaseAt.AddItem(0);
+		default.Numbers.AddItem(0);
 	}
 	return i;
 }
@@ -225,6 +371,10 @@ static function Reset(int Slot)
 {
 	Forget(Slot);
 	Track(Slot);
+	if (Slot == default.IgnoreSlot)
+	{
+		default.IgnoreFrom = 0;    // @ignorebeats loses the sends of one connection
+	}
 }
 
 // Guest (CoopLink.GuestJoined): the host gave this game its slot. The host's silence counts from now; a phase heard on
@@ -236,6 +386,9 @@ static function HostJoined()
 	i = Track(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	default.HeardAt[i] = class'CoopDropWait'.static.Clock();
 	default.TickAt = class'CoopDropWait'.static.Clock();    // the time without a host (the main menu) was no block
+	default.Unheard.Length = 0;    // beats of an earlier connection never reach this host
+	default.UnheardAt.Length = 0;
+	default.DeafFrom = default.TickAt;
 	Send();    // the host counts this game's silence from its slot: SentAt starts here (CheckOwnBlock)
 }
 
@@ -250,6 +403,7 @@ static function Forget(int Slot)
 		default.HeardAt.Remove(i, 1);
 		default.Phases.Remove(i, 1);
 		default.PhaseAt.Remove(i, 1);
+		default.Numbers.Remove(i, 1);
 	}
 }
 
@@ -310,6 +464,7 @@ static function bool CheckOwnBlock()
 		{
 			default.HeardAt[i] = Now;
 		}
+		default.DeafFrom = Now;    // the beats it did not send meanwhile are no sign of a deaf host
 		if (HasPartners())
 		{
 			`log("heartbeat: this game was blocked for" @ Gap @ "s: the partners' silence counts from now",, 'CoopHeartbeat');

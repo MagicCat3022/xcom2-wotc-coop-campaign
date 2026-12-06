@@ -254,7 +254,12 @@ Windows x64.
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
   the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
   comes from a slot whose connection it closed. A guest whose host is silent for 25 s
-  shows "The host left" and reconnects. A guest that wakes from a block it did not announce,
+  shows "The host left" and reconnects. Each beat has a number, and the host's beat reports
+  the last one it heard from each guest: a guest whose beats the host has not heard for 10 s
+  while the host's beats arrive (`DeafSeconds`; its sends are lost on the way) leaves the
+  connection, shows "Connection to the host lost" and reconnects. Phases of either game, a
+  block of the guest, a late host beat and the guest's own paced transfer restart that count.
+  A guest that wakes from a block it did not announce,
   with its last beat 23 s old or more, leaves the connection and rejoins. A guest that has
   not heard its host for 23 s or more sends no changes, baton grants or turn frames until it
   hears the host again (`CoopHeartbeat.HostLive`): the host applies them before the mod sees
@@ -569,6 +574,7 @@ is on the alien team.
 | `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect (an attempt under way closes at the deadline), and how long a dropped guest's turn waits for it |
 | `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for guests after a map load, and how long a guest's soldiers wait for it to load the mission |
 | `CoopHeartbeat.SilenceSeconds` | 25 | How long a game hears nothing from another game before it counts that game as gone |
+| `CoopHeartbeat.DeafSeconds` | 10 | How long the host has not heard a guest's beat, while the host's beats reach the guest, before the guest leaves the connection and reconnects |
 | `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |
 | `CoopLink.bAutoHostOnLoad` | true | Loading a co-op save opens the server |
 | `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
@@ -630,7 +636,9 @@ is on the alien team.
   next beat arrives. The engine's connection timeout is 360 s (`Config/XComEngine.ini`), above the
   longest story movie (212 s); the host's engine has closed a frozen guest's connection 18 to
   23 s after the freeze, before the heartbeat did (cause not known), and the host handles that
-  close as any other. The heartbeat measures a game's own block with the PC's time of day: a
+  close as any other. When the host's heartbeat drops a guest, the engine's own connection
+  to it stays open until the engine closes it (23 s later in a live game): no script call
+  closes one connection (`CoopRole.CloseConnection`). The heartbeat measures a game's own block with the PC's time of day: a
   clock that jumps by an hour (daylight saving) makes every guest drop the host once, or hides a
   freeze for an hour. Over direct IP a game that quits is noticed within about
   7 s, after the host's roll call.

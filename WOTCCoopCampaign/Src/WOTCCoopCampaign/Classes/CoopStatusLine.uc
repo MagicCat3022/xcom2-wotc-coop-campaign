@@ -66,7 +66,8 @@ static function bool HostLeft()
 
 static function string HostLeftLine()
 {
-	return "The host left. Waiting for the host to load the latest save. Reconnecting... ("
+	return (class'CoopMissionLoading'.default.LeftReason != "" ? class'CoopMissionLoading'.default.LeftReason $ "."
+		: "The host left. Waiting for the host to load the latest save.") @ "Reconnecting... ("
 		$ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.ReconnectLeft()) @ "left)";
 }
 

@@ -132,7 +132,10 @@ static function ConnectionGone(int ConnectionIdx)
 
 // Host: closes the connection at Idx as the engine does: the connection delegates for its entry, then the entry
 // leaves the list. When the engine closes it later (its time-out), it finds no entry and calls no delegate
-// (DropStrangers).
+// (DropStrangers). The engine's own connection stays open until then (23 s after this close in the live game of
+// 2026-12-05): no script API closes one connection. The network manager's natives close all of them (Disconnect),
+// ConnectionInfo.NetConnection is a native pointer, and the SDK has no NetConnection class; Steam's
+// CloseP2PSessionWithUser closes the Steam session, not the engine connection that holds the guest's address.
 static function CloseConnection(int Idx)
 {
 	local XComGameStateNetworkManager NetMgr;

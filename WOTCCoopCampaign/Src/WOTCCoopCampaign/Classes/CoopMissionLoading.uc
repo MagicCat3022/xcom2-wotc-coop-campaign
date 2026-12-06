@@ -30,6 +30,7 @@ var config bool bActive;
 var config bool bReturn;    // the way back to the Avenger after a mission ("CoopMissionReturning"), not a launch
 var config bool bHostLeft;  // the host left without a launch or a return (CoopLink.GuestLostHost)
 var config bool bHostAtMenu;    // that host said it went to the main menu (CoopLeaving)
+var config string LeftReason;   // why this game lost the host when the host did not leave ("": it left; CoopLink.DropHost)
 var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
 var config string MissionName;
 var config bool bSharedTurns;   // the host launches the mission with shared turns (CoopTactical.TurnModeName)
@@ -104,7 +105,7 @@ static function Begin(string Name, optional bool bBackToAvenger, optional string
 // CoopLink.GuestLostHost: the connection closed with no launch or return announced. The guest reconnects by itself
 // (CoopLink.ReconnectSeconds); the host comes back once it loads a save or hosts again. bAtMenu: the host said it went
 // to the main menu (CoopLeaving).
-static function BeginHostLeft(optional bool bAtMenu)
+static function BeginHostLeft(optional bool bAtMenu, optional string Reason)
 {
 	if (!class'CoopRoster'.static.GuestSide())
 	{
@@ -114,6 +115,7 @@ static function BeginHostLeft(optional bool bAtMenu)
 	default.bReturn = false;
 	default.bHostLeft = true;
 	default.bHostAtMenu = bAtMenu;
+	default.LeftReason = Reason;
 	default.bJoin = false;
 	default.MissionName = "";
 	default.Step = STEP_BUILDING;
@@ -380,7 +382,7 @@ static function string Title()
 	}
 	if (default.bHostLeft)
 	{
-		return "THE HOST LEFT";
+		return default.LeftReason != "" ? "CONNECTION TO THE HOST LOST" : "THE HOST LEFT";
 	}
 	return default.bReturn ? "THE HOST IS RETURNING TO THE AVENGER" : "THE HOST IS LAUNCHING A MISSION";
 }
@@ -396,6 +398,10 @@ static function string Subtitle()
 	}
 	if (default.bHostLeft)
 	{
+		if (default.LeftReason != "")
+		{
+			return default.LeftReason;
+		}
 		return default.bHostAtMenu
 			? class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "went to the main menu"
 			: "Waiting for the host to load the latest save";

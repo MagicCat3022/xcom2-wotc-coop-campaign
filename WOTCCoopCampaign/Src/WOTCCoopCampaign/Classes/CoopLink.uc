@@ -66,6 +66,7 @@ var config int WantSlot;                    // guest: slot to ask for when recon
 var config bool bReconnecting;
 var config bool bForcePending;              // guest: CreateClient done, ForceConnectionAttempt on the next tick
 var config bool bTearDownPending;           // guest: drop the dead client connection on the next tick
+var config string DropReason;               // guest: why this game left the connection (DropHost; "": the host left)
 var config float ReconnectUntil;           // guest: wall clock (CoopMissionLoading.ClockSeconds) the reconnecting stops
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
 var config float JoinRetryUntil;           // wall clock (CoopMissionLoading.ClockSeconds): a failed attempt reloads the main menu, which resets Now()
@@ -629,8 +630,11 @@ static function bool TryConnect()
 // CoopJoin, guest: the connection to the host closed. Slot is the one we had.
 static function GuestLostHost(int Slot)
 {
+	local string Reason;
 	local int HostKind;
 
+	Reason = default.DropReason;
+	default.DropReason = "";
 	class'CoopHeartbeat'.static.Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);    // its beats came on this connection
 	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the
 	// connection, unless the host has not answered yet (bJoinRetry tries again)
@@ -665,7 +669,7 @@ static function GuestLostHost(int Slot)
 		{
 			class'CoopRoster'.static.GuestLink(false);    // not the planned close for a mission build: tell the player
 		}
-		class'CoopMissionLoading'.static.BeginHostLeft(HostKind == class'CoopLeaving'.const.KIND_MENU);
+		class'CoopMissionLoading'.static.BeginHostLeft(HostKind == class'CoopLeaving'.const.KIND_MENU, Reason);
 	}
 	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting for" @ int(default.ReconnectSeconds) @ "s as player" @ default.WantSlot,, 'CoopLink');
 }
@@ -673,9 +677,11 @@ static function GuestLostHost(int Slot)
 // Guest: the host counts as lost (CoopHeartbeat, or the no-history watchdog in Tick). The teardown in Tick closes the
 // connection, and CoopJoin's close handler runs GuestLostHost. Not GuestLostHost from here: it does nothing before a
 // co-op campaign is active, which a guest on the main menu waiting for its first campaign does not have yet
-// (joinwatchdog 2026-11-17: no reconnect followed).
-static function DropHost()
+// (joinwatchdog 2026-11-17: no reconnect followed). Reason: what the "host left" screen and the status line say
+// instead of the host's leaving ("": the host left).
+static function DropHost(optional string Reason)
 {
+	default.DropReason = Reason;
 	default.JoinedAt = 0;
 	default.bReconnecting = true;
 	default.bTearDownPending = true;

@@ -15,5 +15,5 @@ function Run()
 	Listener.OnRemoteCommand("CoopHistoryMark", IntParams(Ints(7, 20000, 20000)));
 	ExpectInt("phase of the guest", class'CoopHeartbeat'.default.MyPhase, class'CoopHeartbeat'.const.PHASE_APPLYING);
 	ExpectInt("beats sent", Net.Count("CoopBeat"), 1);
-	ExpectInts("the beat's slot and phase", Net.LastInts("CoopBeat"), Ints(1, class'CoopHeartbeat'.const.PHASE_APPLYING));
+	ExpectInts("the beat's slot and phase", SlotAndPhase(Net.LastInts("CoopBeat")), Ints(1, class'CoopHeartbeat'.const.PHASE_APPLYING));
 }

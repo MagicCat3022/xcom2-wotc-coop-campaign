@@ -21,6 +21,10 @@ HOST_LEFT = "mission loading: begin (the host left)"
 WOKE_DROP = "with no phase announced; the host heard nothing for"
 # a beat heard after a silence of LATE_BEAT_SECONDS or more (CoopHeartbeat.Heard)
 BEAT_AGAIN = re.compile(r"heartbeat: player 1 beat again after (\d+) s")
+# the host's line as it stops hearing a guest's beats (@ignorebeats), and the guest's as it leaves a host that does
+# not hear it (CoopHeartbeat.CheckDeaf)
+UNHEARD_FROM = "heartbeat: beats of player 1 go unheard for"
+DEAF_DROP = "heartbeat: the host has not heard this game for"
 # The host's Load screen blocks its game for minutes in a lab copy with many saves, with no beat sent: the guest joins
 # once the screen is built (@screens), and the host waits for it there.
 HOST_LOAD = ["1|@pausemenu", "1|@pausepick Load Game", "1|@screens", "1|@waitconn", "1|@waitloaded 1"]
@@ -101,6 +105,33 @@ def test_heartbeat_host_frozen(play):
         "B": ["heartbeat: no word from the host for", "guest: lost the host", HOST_LEFT,
               "guest: reconnected, given player 1"],
     }, also=delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 23, 35))
+
+
+def test_heartbeat_guest_unheard(play):
+    # The host stops hearing the guest's beats once it watches the host's first turn (@ignorebeats, as if the guest's
+    # sends were lost on the way), while the host's beats reach the guest: live game 2026-12-05, where the host closed
+    # the guest after 25 s of silence and the guest waited with nothing on screen. Each host beat reports the last beat
+    # it heard from the guest. The guest's oldest unheard beat is 10 s old (DeafSeconds) at a host beat 10 to 14 s after
+    # the host stopped hearing, so the guest leaves the connection (CoopHeartbeat.CheckDeaf), shows "Connection to the
+    # host lost", and rejoins the mission before the host's 25 s run out. The host holds its soldiers in the drop wait,
+    # hears the rejoined guest again (a new connection ends @ignorebeats), and hands it its turn in the round.
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@ignorebeats 1 60",
+                                     "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
+                                     "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitloading connection to the host lost", "1|@waitmyturn",
+                      "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1500))
+    ignored = wall_time(result.logs["A"], UNHEARD_FROM)
+    deaf = wall_time(result.logs["B"], DEAF_DROP)
+    seconds = (deaf - ignored).total_seconds() if ignored and deaf else None
+    result.check({
+        "A": [UNHEARD_FROM, DROP_WAIT, "player 1 is back and has loaded the mission after"],
+        "B": [DEAF_DROP, "guest: lost the host", HOST_LEFT, "entering the mission as a watcher",
+              "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost=", "heartbeat: no word from player 1"], "B": ["heartbeat: no word from the host"]},
+        also=[] if seconds is not None and 9 <= seconds <= 16 else
+        [f"B: {DEAF_DROP!r} {seconds} s after the host stopped hearing it; expected 9 to 16 s"])
 
 
 def test_heartbeat_slow_load(play):
