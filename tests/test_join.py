@@ -141,8 +141,11 @@ def test_firstmission_coop_shared(play):
     assert result.logs["A"].count(" soldiers between 2 players") == 1, "the squad split more than once"
 
 
-# the line CoopLink.ForgetCampaign logs at each new campaign
+# the line CoopLink.ForgetCampaign logs at each new campaign; the main menu's own start states log it too (twice at a
+# game's start, run 20261206-011602-test_firstmission_restart)
 NEW_CAMPAIGN_FORGETS = "new campaign: the co-op state of the game played before is gone"
+# a campaign started with the co-op box ticked forgets the one before right before it starts
+COOPBOX_FORGETS = re.escape(NEW_CAMPAIGN_FORGETS) + r"[^\r\n]*\r*\n[^\r\n]*new campaign: started with the co-op box ticked"
 # the squad kismet counts at each mission start (0 on the mission rebuilt from a replay's frame)
 SQUAD_REGISTERED = r"Kismet: +(\d+) : Units registered to XCOM squad list"
 
@@ -185,7 +188,7 @@ def test_firstmission_restart(play):
     host = result.logs["A"]
     squads = re.findall(SQUAD_REGISTERED, host)
     assert len(squads) >= 3 and "0" not in squads, f"a mission's kismet missed the squad: {squads}"
-    assert host.count(NEW_CAMPAIGN_FORGETS) == 2, "each new campaign forgets the one before"
+    assert len(re.findall(COOPBOX_FORGETS, host)) == 2, "each new campaign forgets the one before"
     assert host.count("host: hosting for direct IP on port") == 2, "the restarted first mission hosted again"
     second = host[host.rindex(NEW_CAMPAIGN_FORGETS):]
     assert second.count("host: server opened on port") == 1, "the second campaign opened more than one server"
