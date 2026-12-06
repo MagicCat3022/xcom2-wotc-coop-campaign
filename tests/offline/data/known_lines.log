@@ -26,3 +26,5 @@
 [0130.04] ScriptWarning: Accessed None 'ControllingUnitVisualizer'
 # 20261202-230741-test_restart_mission-2rfoo7aq/Launch-A.log line 1328
 [0048.48] Log: Kismet:  4 : Units registered to XCOM squad list
+# 20261204-142336-test_mission-_ubkvwct/Launch-B.log line 1274
+[0060.95] Log: Tactical Load Debug: Detected loading movie

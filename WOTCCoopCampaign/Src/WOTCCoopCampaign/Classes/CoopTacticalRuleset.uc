@@ -21,7 +21,8 @@
 //           Mission entry: the host sends the mission history at its first unit actions; the
 //           guest loads the map with its replay manager in replay (CoopTacticalNet), so
 //           LoadTacticalGame syncs the visualizers to the newest frame as a save load does (dead units lie
-//           down), then goes to PerformingReplay, and it watches from that frame.
+//           down under the loading screen, which stays up until then), then goes to PerformingReplay, and it
+//           watches from that frame.
 //           Interrupt at the handoff moment: the resume picks the interrupted group's index as the base
 //           load path does, and notifies the player when the interrupted group resumes. Other gaps:
 //           remote commands may overtake history (the switch is sent only after the ack).
@@ -926,10 +927,10 @@ simulated state LoadTacticalGame
 	// save). An evac zone placed before the join gets its visualizer and flare here too (the Chosen ambush's
 	// mission-start zone, run 20261129-210201-test_ambush_guestclock; a rejoin, 20261129-220338-test_evac_rejoin).
 	// The replay starts at this frame (PerformingReplay): a death in a frame that comes later plays as it played.
+	// The loading movie plays on through this sync (CoopAction_HideLoadingScreen), so the begin block then keeps the
+	// map black for 4 s under the loading screen, and the dead lie down 2 s after the sync, before the map shows.
 	function SyncVisualizationMgr()
 	{
-		local XComGameState_Unit Unit;
-		local string Down, Removed;
 		local int Frame;
 
 		super.SyncVisualizationMgr();
@@ -939,30 +940,52 @@ simulated state LoadTacticalGame
 		}
 		Frame = CachedHistory.GetNumGameStates() - 1;
 		CoopReplay().JumpReplayToFrame(Frame);
+		`log("joining: visualizers synced during the load to frame" @ Frame $ "; units down (death pose):"
+			@ UnitList("down") $ "; removed from play:" @ UnitList("removed"),, 'CoopHandoff');
+	}
+
+	// The IDs of the units in one group, or "none": "removed" (removed from play), "down" (dead, bleeding out or
+	// unconscious, still in play) or "standing" (down, not carried, and its pawn has not begun to lie down: a load lays
+	// it down 2 s after the sync, XComUnitPawn.DelayPlayDyingOnLoad).
+	function string UnitList(string Group)
+	{
+		local XComGameState_Unit Unit;
+		local XGUnit Visualizer;
+		local XComUnitPawn Pawn;
+		local string IDs;
+		local bool bIn;
+
 		foreach CachedHistory.IterateByClassType(class'XComGameState_Unit', Unit)
 		{
 			if (Unit.GetMyTemplate() == none || Unit.GetMyTemplate().bIsCosmetic)
 			{
 				continue;
 			}
-			if (Unit.bRemovedFromPlay)
+			bIn = (Group == "removed") ? Unit.bRemovedFromPlay : (!Unit.bRemovedFromPlay && (!Unit.IsAlive() || Unit.IsIncapacitated()));
+			if (bIn && Group == "standing")
 			{
-				Removed $= ((Removed != "") ? "," : "") $ Unit.ObjectID;
+				Visualizer = XGUnit(Unit.GetVisualizer());
+				Pawn = (Visualizer != none) ? Visualizer.GetPawn() : none;
+				bIn = Pawn != none && !Pawn.bPlayedDeath && !Pawn.bProcessingDeathOnLoad
+					&& Unit.GetUnitAffectedByEffectState(class'X2AbilityTemplateManager'.default.BeingCarriedEffectName) == none;
 			}
-			else if (!Unit.IsAlive() || Unit.IsIncapacitated())
+			if (bIn)
 			{
-				Down $= ((Down != "") ? "," : "") $ Unit.ObjectID;
+				IDs $= ((IDs != "") ? "," : "") $ Unit.ObjectID;
 			}
 		}
-		`log("joining: visualizers synced during the load to frame" @ Frame $ "; units down (death pose):"
-			@ ((Down != "") ? Down : "none") $ "; removed from play:" @ ((Removed != "") ? Removed : "none"),, 'CoopHandoff');
+		return (IDs != "") ? IDs : "none";
 	}
 
 	// The load's last step clears the camera's black fade (the map shows) and moves on: a guest's loading screen
-	// (CoopMissionLoading) covered the map until then.
+	// (CoopMissionLoading) covered the map until then, and a joining guest's dead lay down under it.
 	simulated event EndState(name NextStateName)
 	{
 		super.EndState(NextStateName);
+		if (class'CoopTactical'.default.bEnterMissionWatching)
+		{
+			`log("joining: the mission map shows; units down still standing:" @ UnitList("standing"),, 'CoopHandoff');
+		}
 		class'CoopMissionLoading'.static.End("the mission map shows");
 	}
 }
