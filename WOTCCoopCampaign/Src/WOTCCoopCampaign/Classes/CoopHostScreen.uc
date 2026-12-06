@@ -1,6 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHostScreen.uc
-//  PURPOSE: The hosting dialog on the Avenger (CoopHostButton), in the game's framed panel (CoopPanelStyle). It shows
+//  PURPOSE: The hosting dialog (CoopMenu.OpenHostScreen: the co-op screen's Host co-op and "Address and mission turns",
+//           the co-op panel's "Host address", and by itself in a co-op campaign's first mission and after a co-op save
+//           loads: CoopLink), in the game's framed panel (CoopPanelStyle). It shows
 //           who joined ("Waiting for players" until somebody does) and one two-column row per kind of address friends
 //           enter with JOIN CO-OP (a list of the game's rows: the kind in muted text at the left, the address at the
 //           right): same network, Tailscale, internet. A kind this PC has no address for reads "not found" in grey (the

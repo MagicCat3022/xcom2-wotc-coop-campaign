@@ -552,7 +552,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "hostcoop ")
 	{
-		// the Avenger's "Host co-op" button on this port: makes the campaign a co-op one, then opens the server
+		// the co-op screen's "Host co-op" on this port: makes the campaign a co-op one, then opens the server
 		class'CoopLink'.default.DefaultPort = int(Mid(Cmd, 9));
 		class'CoopMenu'.static.HostFromAvenger();
 	}
@@ -818,7 +818,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 5) ~= "port ")
 	{
-		// the port "Host co-op" and hosting again after a load use (CoopLink.DefaultPort)
+		// the port the co-op screen's "Host co-op" and hosting again after a load use (CoopLink.DefaultPort)
 		class'CoopLink'.default.DefaultPort = int(Mid(Cmd, 5));
 		`log("port" @ class'CoopLink'.default.DefaultPort,, 'CoopHarness');
 	}

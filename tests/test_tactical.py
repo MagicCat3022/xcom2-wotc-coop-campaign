@@ -47,7 +47,7 @@ def test_interrupt(play, mode):
     # group's turn the host makes it interrupt that group as the game does when an enemy moves in its view:
     # SkirmisherInterrupt puts the soldier into a one-member group of its own (X2Effect_SkirmisherInterrupt) and that
     # group takes an interrupt step before the aliens go on. At the next XCom turn the effect ends and puts the
-    # soldier back into the group it came from. solo: single player (no "Host co-op"), the game's own order. coop:
+    # soldier back into the group it came from. solo: single player (nobody hosts), the game's own order. coop:
     # the guest's soldier interrupts in round 1 (the host hands the step to the guest and gets the aliens' turn back),
     # the host's in round 2; the host moves guest-owned soldiers into their owner's group and merges its own extra
     # groups as each XCom turn begins (CoopTactical.RegroupOwnedUnits). The aliens skip their actions (SkipAI), so

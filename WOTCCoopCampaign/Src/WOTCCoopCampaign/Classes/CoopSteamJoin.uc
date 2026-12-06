@@ -5,7 +5,7 @@
 //             marked as co-op (squad cost and turn time set to marker values, as Team Dragonpunk did), its Steam
 //             lobby and Steam game server, then a server over Steam sockets (URL option "steamsockets", as
 //             XComShellPresentationLayer does for non-LAN games) and Steam's invite window. The game's lobby holds
-//             2 members, so one friend joins this way; a group of 3 or 4 hosts by address ("Host co-op").
+//             2 members, so one friend joins this way; a group of 3 or 4 hosts by address (the co-op screen's "Host co-op").
 //             The session lasts until this game opens the main menu (UIShell.InitScreen destroys it): missions and
 //             loads keep its game server, so guests reconnect to the same Steam id. Hosting again while this game's
 //             session is up reuses it; any other session is destroyed first.

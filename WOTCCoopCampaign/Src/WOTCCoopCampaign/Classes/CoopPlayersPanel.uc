@@ -88,7 +88,7 @@ simulated function SetOpen(bool bNewOpen)
 simulated function bool PanelWanted()
 {
 	return !class'CoopSession'.static.InTactical() && (class'CoopSession'.static.IsConnected() || class'CoopLink'.default.bReconnecting
-		|| class'CoopMenu'.static.IsHosting() || class'CoopHostButton'.static.Hosting());
+		|| class'CoopMenu'.static.ServerOpenOrPending());
 }
 
 static function string StateColor(int PState)
@@ -290,7 +290,7 @@ simulated function AddActions()
 		Row.bDisabled = false;
 		Model.AddItem(Row);
 	}
-	if (XComHeadquartersGame(WorldInfo.Game) != none && class'CoopRole'.static.IsHost() && class'CoopHostButton'.static.Hosting())
+	if (XComHeadquartersGame(WorldInfo.Game) != none && class'CoopRole'.static.IsHost() && class'CoopMenu'.static.ServerOpenOrPending())
 	{
 		Row.Desc = ActionText("Host address");
 		Row.Action = 'host';
@@ -443,7 +443,6 @@ simulated function SelectRow()
 simulated function ShowPlayers()
 {
 	local UIScreen Top, Blocker;
-	local CoopHostButton HostButton;
 	local string Now, Text;
 	local bool bRoom, bShown;
 
@@ -516,10 +515,6 @@ simulated function ShowPlayers()
 	{
 		PanelState = Now;
 		`log("player panel:" @ Now,, 'CoopHUD');
-	}
-	foreach AllActors(class'CoopHostButton', HostButton)
-	{
-		HostButton.Refresh();    // it stands under the widget: not for up to a second under it as the panel slides in
 	}
 }
 

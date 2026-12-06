@@ -12,9 +12,13 @@ import pytest
 
 from coopkit.runner import RunStopped, Scenario, line_problems
 
-# the host's "Host co-op" button makes the campaign a co-op one and opens the server; the host holds the baton
+# the co-op screen's "Host co-op" (@hostcoop: CoopMenu.HostFromAvenger) makes the campaign a co-op one and opens the
+# server; the host holds the baton
 HOST = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
 GUEST = ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy"]
+# a player's way to host: the pause menu's Co-op item, then HOST CO-OP on the co-op screen, which closes both and opens
+# the hosting dialog (set the port first: @port)
+HOST_FROM_PAUSE = ["1|@pausemenu", "1|@pausepick Co-op", "1|@coopaction host"]
 # guests change the campaign through the baton (the strategy prototype's rules)
 BATON_RULES = ["1|@hostrules 0"]
 POPUPS = re.compile(r"CoopSoak: popups queued=(\d+) units=(\S*) movies=(\S*)")

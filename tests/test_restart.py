@@ -14,7 +14,7 @@ import pytest
 from coopkit.runner import Scenario
 from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, second_window_problems, vis_problems
 from tests.test_guide import CLOSE_ALERTS
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, HOST_FROM_PAUSE
 
 # the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
 GUEST_GROUP_ACTIVE = r"members=( \d+/1)+ runBy={} remote=false <- ACTIVE"
@@ -166,7 +166,8 @@ SAVED = re.compile(r"save done slot=\d+ ok=true file=([^\r\n]+)")
 
 def test_coopsave_tag(play):
     # The Load screen tags only the saves the game wrote while co-op was on. The host saves its new campaign (1, no
-    # co-op), clicks Host co-op (a dialog shows the address guests join at, @shot, and the host closes it), B joins,
+    # co-op), hosts from the pause menu's Co-op item (a dialog shows the address guests join at, @shot, and the host
+    # closes it), B joins,
     # and the host saves (2). It loads save 1 again (no co-op) and saves (3), loads save 2 (co-op; its server stays
     # open through the loads) and saves (4), then quits. Started again, the host opens the Load screen from the main
     # menu: saves 2 and 4 carry the tag with B's player name, 1 and 3 none (@shot). The host clicks save 4 there (the
@@ -174,7 +175,7 @@ def test_coopsave_tag(play):
     # by @port; B rejoins.
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-        + ["1|@save", "1|@port {port}", "1|@clickui CoopHostButton", "3|@shot",
+        + ["1|@save", "1|@port {port}"] + HOST_FROM_PAUSE + ["3|@shot",
               "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1", "1|@save", "1|@loadsaved 1",
               "1|@waitstrategy", "1|@save", "1|@loadsaved 2", "1|@waitstrategy", "1|@waitguests 1", "1|@save",
               "1|@quit"],
@@ -723,7 +724,7 @@ def _last_ustate(text: str) -> list[str]:
 @pytest.mark.parametrize("where", ["hostturn", "guestturn", "ironman", "stopwaiting"])
 def test_midsave(play, where):
     # The host saves inside a mission and quits; the runner starts it again, it loads that save and hosts again by
-    # itself (no "Host co-op" button exists inside a mission); the guest, sent to the main menu, rejoins the running
+    # itself (CoopLink.HostLoadedGame); the guest, sent to the main menu, rejoins the running
     # mission as a watcher and both play on. hostturn: a save in the host's second turn. guestturn: a save while the
     # host watches the guest's first turn (the guest's move in that turn is not in the host's history, so after the
     # reload the guest plays that turn again). ironman: no save of its own; Ironman writes its autosave as the XCom

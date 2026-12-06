@@ -170,7 +170,6 @@ defaultproperties
 	Tests.Add(class'CoopTest_TurnCounterMarkup')
 	Tests.Add(class'CoopTest_TagText')
 	Tests.Add(class'CoopTest_LobbyRows')
-	Tests.Add(class'CoopTest_HostButtonUnderTag')
 	Tests.Add(class'CoopTest_PanelKeys')
 	Tests.Add(class'CoopTest_TagHidesOverModals')
 	Tests.Add(class'CoopTest_FeedWaitsForNotices')

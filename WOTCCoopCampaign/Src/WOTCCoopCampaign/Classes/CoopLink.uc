@@ -136,10 +136,10 @@ static function bool HostOpen(int Port, optional bool bSteam)
 
 // A save of a co-op campaign was loaded on this machine (Where: "the Avenger" from the HUD listener, "a mission"
 // from CoopTacticalRuleset's first unit actions after a load). Only the host saves, so this machine hosts:
-// open the server the way the "Host co-op" button does, or over Steam sockets when this game's last server was
-// a Steam one. Inside a mission there is no such button, and without this the guests could never come back after
-// the host loaded a mid-mission save; the hosting dialog opens there too, the host's only way to its address and
-// "Invite a Steam friend" in a mission. Not after a mission's own close/reopen (those reopen by themselves) and not
+// open the server the way the co-op screen's "Host co-op" does, or over Steam sockets when this game's last server was
+// a Steam one. Without this the guests could never come back after the host loaded a mid-mission save unless the
+// host hosted again from the pause menu; the hosting dialog opens there too, for its address and "Invite a Steam
+// friend". Not after a mission's own close/reopen (those reopen by themselves) and not
 // while a server is open or starting.
 static function HostLoadedGame(string Where)
 {

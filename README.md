@@ -46,15 +46,15 @@ join, and tells both of you which mods differ:
 
 ## Start a co-op campaign
 
-**The host** starts or loads a campaign and clicks **Host co-op** at the top right of the Avenger.
-The hosting window shows the address your friends join at, and its **Copy** button puts it on
-the clipboard.
+**The host** starts or loads a campaign, presses Escape on the Avenger, picks **Co-op** in the pause
+menu, and clicks **HOST CO-OP**. The hosting window shows the address your friends join at, and its
+**Copy** button puts it on the clipboard.
 
 **To start a campaign as a co-op one**, tick **Co-op campaign** among the options at the bottom of the new
 campaign screen. The game hosts by itself in the first mission, or the tutorial, and opens the hosting
 window there. A friend who joins the running mission watches the first turn; from the next turn the
-soldiers are shared out between you, the host first, and a notice says who plays whom. **Host co-op**
-still works for a campaign you already have.
+soldiers are shared out between you, the host first, and a notice says who plays whom. For a
+campaign you already have, host from the pause menu's **Co-op** item.
 
 **Each friend** clicks **JOIN CO-OP** on the main menu and enters the host's address. Hosts you
 joined before are listed, so next time it is one click:
@@ -169,9 +169,10 @@ promotions, deaths and captures, and the rewards:
 Shared turns are experimental and off by default. In a shared turn, all players act in the same
 XCOM turn, one action at a time, and the aliens move after it.
 
-To turn them on, the host clicks **Host co-op** on the Avenger and then **Mission turns** before
-launching a mission. The button switches between turns for each player and shared turns, and the
-game remembers the choice. Friends change nothing: their loading screen names the mode. A mission
+To turn them on, the host opens the hosting window (pause menu, **Co-op**, then **HOST CO-OP** or
+**ADDRESS AND MISSION TURNS**) and sets **Mission turns** before launching a mission. Its arrows
+switch between turns for each player and shared turns, and the game remembers the choice. Friends
+change nothing: their loading screen names the mode. A mission
 keeps the mode it was launched with, also when a save of it is loaded.
 
 The turn bar reads **SHARED TURN** when the turn starts. After that, the turn counter under the
@@ -315,7 +316,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | `AvengerAutosaveSeconds` | 60 | Shortest time between two Avenger autosaves for friends' changes; 0 turns them off |
 | `bHostDecidesCampaign` | true | Friends need control for research, building and the Geoscape |
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |
-| `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window |
+| `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window and on the co-op screen |
 | `TurnMode` | PerPlayer | `Shared` turns on [shared turns](#experimental-shared-turns) (experimental); the host's **Mission turns** button overrides it |
 
 ## Known limits

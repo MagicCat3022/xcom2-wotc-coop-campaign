@@ -2,8 +2,7 @@
 //  FILE:    UIScreenListener_CoopMenu.uc
 //  PURPOSE: The player-facing co-op buttons (CoopMenu does the work):
 //             main menu (UIShell and subclasses): "JOIN CO-OP" in the menu's bar of buttons, and the status line;
-//             Avenger HUD, not for a guest: "Host co-op", "Host address" once hosting (CoopHostButton), and the status
-//             line;
+//             Avenger HUD: the status line (the host hosts from the pause menu's Co-op item: CoopLobbyScreen);
 //             mission HUD (UITacticalHUD) of a co-op campaign: the chat window gets ready, and a guest's window (the game
 //             built it before the HUD) takes the co-op keys (CoopChat.Warm). There is no chat button: the key H opens
 //             the row (CoopTacticalController), and the Control box and the follow bar have a Chat button.
@@ -43,10 +42,6 @@ event OnInit(UIScreen Screen)
 			class'CoopGuestMemory'.static.JoinedCampaign();
 		}
 		class'CoopLink'.static.HostLoadedGame("the Avenger");    // a co-op campaign's save: host again
-		if (!class'CoopRole'.static.IsGuest())
-		{
-			Screen.Spawn(class'CoopHostButton', Screen).InitHostButton();
-		}
 		AddStatus(Screen, -720, 210, false);
 		// the chat window waits for the connection and the presentation, then stays ready
 		Screen.SetTimer(1.0f, true, nameof(WarmAvengerChat), self);

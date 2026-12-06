@@ -144,12 +144,13 @@ def png(bmp: bytes) -> bytes:
 
 
 def test_guide_hosting(play):
-    # The host (Ann) starts a campaign and clicks Host co-op on the Avenger: the hosting dialog shows "Waiting for
+    # The host (Ann) starts a campaign, opens the pause menu on the Avenger, picks Co-op, and clicks HOST CO-OP on the
+    # co-op screen (its lobby has Ann's row only, not hosting): the hosting dialog shows "Waiting for
     # players", the addresses guests join at, the copy button named for this PC's address and "Invite a Steam friend"
     # (never clicked: Steam's window shows the account's friends). The dialog shows the guide's example address
     # (@localaddress): the engine gives the lab PC's first address, which is WSL's. The copy button reads Copied, then
-    # its label again (@hostcopied: a click would change the clipboard of the PC's user). Closed, the button reads Host
-    # address.
+    # its label again (@hostcopied: a click would change the clipboard of the PC's user). Closed, the panel's HOST
+    # ADDRESS row opens it again.
     # The guest (Bob), on the main menu with one mod more than the host, clicks JOIN CO-OP in the menu: its recent
     # hosts (it joined the host before: @remember, as a run starts with no remembered hosts), then the address box. A
     # host name opens the warning with an example. An address nobody answers at shows the joining screen with its
@@ -157,13 +158,19 @@ def test_guide_hosting(play):
     # joins the host through the box, and the host refuses it for the extra mod: the guest's dialog lists the mod, and
     # the host's toast names the guest, whose name stays out of the host's player panel.
     shot = Shots()
-    host_button = drawn("CoopHostButton", "UIAvengerHUD", "")
+    lobby = "CoopLobbyScreen"
     host_screen = "CoopHostScreen"
     copy_button = drawn("CoopHostFirst", host_screen, "")
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-        + ["2|@hud", shot("A", "host-button", 3, shows=(host_button + "Host co-op",)), "1|@port {port}",
-           "1|@localaddress 192.168.1.20", "1|@clickui CoopHostButton", "2|@hostcopied",
+        + ["2|@hud", "1|@pausemenu", shot("A", "pause-coop", 2, shows=(drawn("CoopPauseItem", "UIPauseMenu", "Co-op"),)),
+           "1|@pausepick Co-op",
+           shot("A", "coop-screen", 2, shows=(
+               drawn("CoopLobbyTitle", lobby, r"CO-OP / Host to let friends join this campaign\."),
+               drawn("CoopLobbyPlayer0", lobby, r"HOST\s+Ann \(you\) \| not hosting"),
+               drawn("CoopLobbyAction0", lobby, "HOST CO-OP"),
+               drawn("CoopLobbyClose", lobby, "Close")), hides=(drawn("CoopLobbyPlayer1", lobby, ""),)),
+           "1|@port {port}", "1|@localaddress 192.168.1.20", "1|@coopaction host", "2|@hostcopied",
            shot("A", "host-copied", 0.5, shows=(copy_button + "Copied",)),
            shot("A", "host-dialog", 3, shows=(
                drawn("CoopHostTitle", host_screen,
@@ -179,10 +186,10 @@ def test_guide_hosting(play):
                drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
                drawn("CoopHostClose", host_screen, "Close"))),
            "1|@closescreen CoopHostScreen",
-           # hosting: the button is gone, and the panel's Host address row opens the dialog again
+           # hosting: the panel's Host address row opens the dialog again
            "3|@coopbar open",
            shot("A", "host-address", 2, shows=(TAG + r"Co-op \(1\)", drawn("CoopPanelAction", "CoopHUDScreen", "HOST ADDRESS")),
-                hides=(host_button, r"shot: drawn CoopHost\w+ on CoopHostScreen")),
+                hides=(r"shot: drawn CoopHost\w+ on CoopHostScreen", r"shot: drawn \w+ on (UIPauseMenu|CoopLobbyScreen)")),
            "1|@coopbar closed", "1|@waitrefused", "1|@waittoast mods differ: join refused",
            # the refused guest is no player of the campaign: the tag counts the host only
            "3|@coopbar open",

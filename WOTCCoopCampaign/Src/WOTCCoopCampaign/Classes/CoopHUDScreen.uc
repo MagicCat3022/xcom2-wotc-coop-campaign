@@ -11,7 +11,8 @@
 //               in a mission the host's buttons that end a guest's wait (CoopDropWait);
 //             - on the Avenger, the squad view of a guest (CoopSquadPanel), the follow bar (CoopFollowBar) and the timer
 //               that sends this player's loadout lines and puts the lines of the other players on the game's notices
-//               (CoopAvengerFeed).
+//               (CoopAvengerFeed), and the host-by-itself of a campaign started with the co-op box that skipped its first
+//               mission (CoopNewCampaign.HostOnAvenger).
 //           Loaded into the 2D movie the way the game loads its message managers (UIMovie_2D.OnInit: InitScreen +
 //           LoadScreen), not pushed on the screen stack: a pushed screen takes the focus and the screen under it
 //           (the Avenger HUD) hides itself (UIScreen.bHideOnLoseFocus). So it never takes the focus and stays up
@@ -116,6 +117,7 @@ simulated function Refresh()
 		Squad.ShowSquadView();
 		class'CoopAvengerFeed'.static.Tick(WorldInfo.RealTimeSeconds);
 		class'CoopAvengerFeed'.static.ShowWaiting();
+		class'CoopNewCampaign'.static.HostOnAvenger(Movie.Pres.ScreenStack);
 	}
 	Players.ShowRows();
 }
@@ -128,7 +130,8 @@ static function bool ShowsOver(class<UIScreen> Top)
 		|| ClassIsChildOf(Top, class'UIStrategyMap') || ClassIsChildOf(Top, class'UIShell');
 }
 
-// The screen the co-op tag, panel and Host co-op button show over: the top screen,
+// The screen the co-op tag and panel show over (and a campaign started with the co-op box hosts over, when it skipped its
+// first mission: CoopNewCampaign.HostOnAvenger): the top screen,
 // mouse guards and debug red screens not counted, when ShowsOver accepts it; none under the loading overlay.
 static function UIScreen PanelScreen(UIScreenStack Stack)
 {

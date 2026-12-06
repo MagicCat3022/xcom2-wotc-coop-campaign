@@ -110,12 +110,9 @@ compares the two mod lists and refuses the join when they differ.</p>
 
 <!-- ============================================================ -->
 <h2 id="host">2. Host a campaign</h2>
-<p>One player hosts. The host starts a new campaign or loads one, then clicks <span class="ui">Host co-op</span>
-at the top right of the Avenger. The campaign becomes a co-op campaign, and the game hosts for direct IP.</p>
-<figure>
-  <img src="img/host-button.png" width="1280" height="720" alt="The Avenger with the Host co-op button at the top right">
-  <figcaption>The <span class="ui">Host co-op</span> button at the top right of the Avenger.</figcaption>
-</figure>
+<p>One player hosts. The host starts a new campaign or loads one, presses <kbd>Esc</kbd> on the Avenger and picks
+<span class="ui">Co-op</span> in the pause menu. The co-op screen lists the players: for now, only you. Click
+<span class="ui">HOST CO-OP</span>. The campaign becomes a co-op campaign, and the game hosts for direct IP.</p>
 <p>The hosting dialog shows "Waiting for players" until somebody joins, then who joined. It has one line for each
 kind of address your friends can enter. <span class="ui">Copy same-network address</span> puts this PC's address on
 the clipboard and reads <span class="ui">Copied</span> for 2 seconds. When this PC's address is a Tailscale address,
@@ -135,7 +132,8 @@ hosting. For one friend on Steam, see <a href="#steam">Steam invites</a>.</p>
   the example address 192.168.1.20:7778.</figcaption>
 </figure>
 <p>After <span class="ui">Close</span>, the co-op tag at the top right reads "Co-op (1) · Waiting for players". Click the tag, or
-press <kbd>C</kbd>, to open the player panel. Its row <span class="ui">HOST ADDRESS</span> opens the dialog again.</p>
+press <kbd>C</kbd>, to open the player panel. Its row <span class="ui">HOST ADDRESS</span> opens the dialog again, and
+so does <span class="ui">ADDRESS AND MISSION TURNS</span> on the co-op screen.</p>
 <figure>
   <img src="img/host-address.png" width="1280" height="720" alt="The host's Avenger with the tag Co-op (1) · Waiting for players at the top right and, under it, the CO-OP PLAYERS panel with the row HOST Ann (you) and the row HOST ADDRESS">
   <figcaption>The host's Avenger after <span class="ui">Close</span>, with the panel open.</figcaption>
@@ -802,8 +800,8 @@ reconnect.</p>
   </tr>
   <tr>
     <td><span class="ui">No answer yet. The host may need to send the invite again.</span></td>
-    <td>The host clicks <span class="ui">Host address</span> on the Avenger, then
-      <span class="ui">Invite a Steam friend</span>, and sends a new invite.</td>
+    <td>The host picks <span class="ui">Co-op</span> in the pause menu, clicks
+      <span class="ui">INVITE A STEAM FRIEND</span>, and sends a new invite.</td>
   </tr>
   <tr>
     <td>A friend on the same network cannot connect, and the host's address starts with 172 or 169.254.</td>

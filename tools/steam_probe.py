@@ -6,7 +6,7 @@ joins; its invite handler (CoopSteamJoin) connects to steam.<game server>. Mode 
 B connects to steam.<game server> only (@connectsteam).
 Once B has the campaign (A's @waitguests 1, then the @sendfp/@waitfp barrier) and logs "done", the probe kills B
 and times how long A takes to notice (A's @waitguests 0 <seconds>).
-Mode "button": the player's path, with the game's cutscenes. A clicks Host co-op (direct IP and the hosting dialog,
+Mode "button": the player's path, with the game's cutscenes. A hosts from the pause menu's Co-op item (direct IP and the hosting dialog,
 @shot), then the dialog's "Invite a Steam friend" (the server switches to Steam sockets and Steam's invite window
 opens), and B joins as in "invite". Then a mission and the return to the Avenger (the host's 98 s movie plays), with B
 coming back to the same Steam game server; then A saves and loads that save on the Avenger, and B stays connected.
@@ -29,6 +29,7 @@ from coopkit import game, runner  # noqa: E402
 from coopkit.awake import keep_awake  # noqa: E402
 from coopkit.build import build_mod  # noqa: E402
 from tests.test_guide import CLOSE_ALERTS  # noqa: E402
+from tests.test_strategy import HOST_FROM_PAUSE  # noqa: E402
 
 MODE = sys.argv[1]
 HISTORY_KB = int(sys.argv[2]) if len(sys.argv) > 2 else 0
@@ -45,7 +46,7 @@ GROW = [f"1|@growhistory {HISTORY_KB}"] if HISTORY_KB else []
 if MODE == "button":
     # The game shows DevOnline and DevNet itself once it uses a Steam session (CoopSteamJoin.ShowSteamLogs).
     A = (["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS + GROW
-         + ["1|@port {port}", "1|@steamport {port}", "1|@clickui CoopHostButton", "3|@shot", "1|@clickui CoopHostSteam",
+         + ["1|@port {port}", "1|@steamport {port}"] + HOST_FROM_PAUSE + ["3|@shot", "1|@clickui CoopHostSteam",
             "10|@steaminfo", "1|@waitconn 300", "1|@steaminfo", f"1|@waitguests 1 {JOIN_WAIT}", "1|@waitloaded 1",
             "3|@closescreen CoopHostScreen",
             # the mission round trip (tests/test_mission.py test_missionend)

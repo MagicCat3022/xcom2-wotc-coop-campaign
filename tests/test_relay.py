@@ -115,7 +115,7 @@ CHAT_LINE = "Bob in the mission"
 
 
 def test_threeplayers(play):
-    # A campaign hosted the way players host one: Host co-op, two guests join (player 2 first), and nobody sets the
+    # A campaign hosted as players host one (@hostcoop), two guests join (player 2 first), and nobody sets the
     # number of players. The host gives soldier 4 to player 3 on the Armory's owner row and Squad Select's leftmost
     # soldier to player 3 on the owner strip under it. One mission: the host's group, player 2's, then player
     # 3's, who ends the mission in its turn; everyone goes back to the Avenger. The host closes its server for the

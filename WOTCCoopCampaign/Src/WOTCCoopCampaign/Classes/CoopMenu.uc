@@ -1,12 +1,13 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopMenu.uc
-//  PURPOSE: What the co-op buttons do (UIScreenListener_CoopMenu) and the status line.
-//           Host (Avenger HUD "Host co-op", CoopHostButton): give the campaign its co-op object if it has none
-//             (two players, default squad split), open the server for direct IP on CoopLink.DefaultPort, and show
-//             the hosting dialog (CoopHostScreen): the addresses friends join at, and "Invite a Steam friend",
+//  PURPOSE: What the co-op buttons and the co-op screen's actions do (UIScreenListener_CoopMenu, CoopLobbyScreen) and
+//           the status line.
+//           Host (the co-op screen's "Host co-op", from the pause menu's Co-op item): give the campaign its co-op object
+//             if it has none (two players, default squad split), open the server for direct IP on CoopLink.DefaultPort,
+//             and show the hosting dialog (CoopHostScreen): the addresses friends join at, and "Invite a Steam friend",
 //             which hosts over Steam sockets instead (CoopSteamJoin). One server runs at a time: either button
-//             switches the server only while nobody is connected (SteamButtonState). Once hosting, the HUD button
-//             reads "Host address" and opens the dialog again.
+//             switches the server only while nobody is connected (SteamButtonState). Once hosting, the co-op screen's
+//             "Address and mission turns" and the co-op panel's "Host address" open the dialog again.
 //             Guests that join get the campaign and enter the Avenger by themselves.
 //           Join (main menu "JOIN CO-OP"): the hosts this player joined before (CoopJoinScreen), or, with none,
 //             a text dialog for the host's address ("1.2.3.4" or "1.2.3.4:7778"); then CoopLink.GuestConnect. Text

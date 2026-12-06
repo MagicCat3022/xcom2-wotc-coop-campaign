@@ -3,7 +3,7 @@
 //  PURPOSE: What the co-op tag and panel on the Avenger say of the baton (control of the Avenger), and where they stand:
 //           the holder's name, the tag's control text, the labels of the action that asks for control ("Take control" on
 //           the host, whose request is forced), whether that action and "Follow <name>" apply, and the UI y under the
-//           widget (the host button stands there). The tag and the panel are CoopPlayersPanel's. A plain Object; the state
+//           widget (the wait panel stands there). The tag and the panel are CoopPlayersPanel's. A plain Object; the state
 //           lives in CoopSession.
 //---------------------------------------------------------------------------------------
 class CoopBatonPanel extends Object;
@@ -21,7 +21,7 @@ var localized string m_strChat;
 var localized string m_strAnother;
 
 const PanelY = 62;       // the tag's top on the Avenger, under the resource bar
-// from the screen's right edge: the tag, the panel and the host button end level with the resource bar (UI x about 1910,
+// from the screen's right edge: the tag and the panel end level with the resource bar (UI x about 1910,
 // under INCOME). The comm link's portrait (Central, UI x 1777-1908, y 22-262) may be under them while a voice line plays.
 const EdgeGap = 10;
 
@@ -101,8 +101,8 @@ static function RefreshAll()
 	class'CoopPlayersPanel'.static.ControlChanged();
 }
 
-// The UI y under the co-op widget: the tag, and under it the panel while that is open. The host button stands under it
-// (CoopHostButton).
+// The UI y under the co-op widget: the tag, and under it the panel while that is open. The wait panel stands under it
+// (CoopWaitPanel).
 static function int BottomY(Actor AnyActor)
 {
 	return class'CoopPlayersPanel'.static.WidgetBottomY(AnyActor);

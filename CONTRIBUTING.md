@@ -232,16 +232,16 @@ Windows x64.
   the player reached, newest first, with the host's name, address and date; a click joins.
   A join that never reached the host's campaign is not listed. A guest asks each host for
   the slot it had there, also after a restart of its game.
-- **Hosting dialog** (`CoopHostButton`, `CoopHostScreen`): after Host co-op, a dialog shows
-  what guests enter on the same network, on Tailscale and over the internet, and "Waiting
-  for players" until somebody joins; the button then reads **Host address** and opens it
-  again. The game reads one address of the PC. A `100.64.0.0/10` address goes on the
+- **Hosting dialog** (`CoopHostScreen`, `CoopMenu.OpenHostScreen`): after the co-op screen's Host co-op, a dialog
+  shows what guests enter on the same network, on Tailscale and over the internet, and "Waiting
+  for players" until somebody joins; the co-op screen's "Address and mission turns" and the co-op panel's
+  **Host address** open it again. The game reads one address of the PC. A `100.64.0.0/10` address goes on the
   Tailscale line. A private address ending in `.1` is the PC's side of a WSL, Hyper-V
   or VirtualBox network: the dialog does not offer it and asks for the Wi-Fi or Ethernet
   address from `ipconfig`. Another `172.16.0.0/12` or `169.254.0.0/16` address can
   belong to such an adapter, so its line also points to `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
   connected: one server runs at a time.
-- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopHostButton` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1; at the next XCom turn begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). A Restart Mission of that first mission drops the co-op object (it is newer than the mission's start state), so the rebuilt mission becomes a co-op one again at its first unit actions and reopens the server it closed for the build (`CoopNewCampaign.HostAgainAfterRestart`). Every new campaign drops the co-op state of the game played before it: a pending reopen, waits, the players' names and states, waiting notices (`CoopLink.ForgetCampaign`, from `InstallNewCampaign`). Tests `test_firstmission_coop`, `test_firstmission_restart`, script tests `CoopTest_SquadSplit*`, `CoopTest_NewCampaign*`.
+- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopNewCampaign.HostOnAvenger` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1; at the next XCom turn begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). A Restart Mission of that first mission drops the co-op object (it is newer than the mission's start state), so the rebuilt mission becomes a co-op one again at its first unit actions and reopens the server it closed for the build (`CoopNewCampaign.HostAgainAfterRestart`). Every new campaign drops the co-op state of the game played before it: a pending reopen, waits, the players' names and states, waiting notices (`CoopLink.ForgetCampaign`, from `InstallNewCampaign`). Tests `test_firstmission_coop`, `test_firstmission_restart`, script tests `CoopTest_SquadSplit*`, `CoopTest_NewCampaign*`.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again
@@ -625,7 +625,7 @@ is on the alien team.
   baton, and the guest makes them in its own Armory. When another mod replaces the host's Squad Select
   (robojumper's), a guest has the Loadout buttons and no Squad Select of its own.
 - A campaign keeps no record of which player slots have had a player. When the host hosts a
-  campaign again on the Avenger (Host co-op, or a loaded save), a new player who joins before a
+  campaign again on the Avenger (the co-op screen's Host co-op, or a loaded save), a new player who joins before a
   returning player takes the lowest free slot, and with it the soldiers of the player who had
   that slot. The returning player then gets another slot. Let the returning players join first.
 - A guest that asks for a slot another game still plays joins as a new player: that game
