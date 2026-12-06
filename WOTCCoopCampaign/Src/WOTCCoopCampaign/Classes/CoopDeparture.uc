@@ -12,6 +12,11 @@
 //           callbacks already queued are done. CoopLink.StartQuietLeave, a guest's way to the main menu, pauses the
 //           same way (PauseWorld).
 //           One actor per departure; the map change destroys it. While it exists CoopLink.Tick starts nothing new.
+//           The pause is over when the departure's own timer fires (Fire), not when the wall clock has moved on by it: a
+//           timer also counts the frame it was set in, so after a long frame it fires before WorldInfo.RealTimeSeconds
+//           has moved on by the pause. In run 20261206-044152-test_login_after_block-ls9l1cqq the timers ran 0.11 s
+//           ahead of that clock; the caller's call came 0.89 s into the 1 s pause, a check of the clock took it for an
+//           early second call, and the departure was lost with no line (Answer).
 //---------------------------------------------------------------------------------------
 class CoopDeparture extends Actor;
 
@@ -19,44 +24,42 @@ class CoopDeparture extends Actor;
 // that did not load, a caller that changed its mind) failed: the world runs again.
 const STUCK_SECONDS = 30;
 
+// Answer: what Hold does with a call while a departure is under way
+const ANSWER_WAIT = 0;     // the departure's pause runs: the call waits, and the departure leaves once it is over
+const ANSWER_LEAVE = 1;    // the pause is over: the caller leaves now
+const ANSWER_DROP = 2;     // another departure is under way: this call is dropped
+const ANSWER_GONE = 3;     // the departure has left and this map waits for its change: the caller goes on at once
+
 var string What;           // the departure, for the log
 var name By;               // the function that leaves: it calls Hold again once the pause is over
+var Object Caller;         // the object By belongs to (the test bot); none for the static functions Due knows
 var float PausedAt;        // WorldInfo.RealTimeSeconds when the world was paused for it
-var float LeaveAt;         // ... when the pause is over
 var bool bPausedHere;      // the world ran until this departure paused it (not the pause menu)
+var bool bDue;             // its pause is over (Fire)
 var bool bLeft;            // Hold let its caller leave
 
 // What: the departure, for the log. By: the function that leaves, which calls Hold first. Caller: the object By
 // belongs to (the test bot); none for the static functions Due knows.
 // True: the world is paused now for this departure (or for another one under way), and By runs again once the pause is
 // over. False: leave now: at once off the Avenger, else once the pause is over (the line logged here says how long).
-static function bool Hold(string InWhat, name InBy, optional Object Caller)
+static function bool Hold(string InWhat, name InBy, optional Object InCaller)
 {
 	local WorldInfo WI;
 	local CoopDeparture Departure;
 	local float Pause;
+	local int Reply;
 
 	WI = class'WorldInfo'.static.GetWorldInfo();
 	Departure = Find();
 	if (Departure != none)
 	{
-		// after a departure this map already waits for its change (a save load reads the file first), paused
-		if (Departure.bLeft)
+		Reply = Answer(Departure.By, Departure.What, Departure.bDue, Departure.bLeft, InBy, InWhat,
+			WI.RealTimeSeconds - Departure.PausedAt);
+		if (Reply == ANSWER_LEAVE)
 		{
-			return false;
+			Departure.bLeft = true;
 		}
-		if (Departure.By != InBy)
-		{
-			`log("leaving the Avenger:" @ InWhat @ "dropped:" @ Departure.What @ "is under way",, 'CoopDeparture');
-			return true;
-		}
-		// a second call before the pause is over (the host sent the campaign again) leaves with the first
-		if (WI.RealTimeSeconds < Departure.LeaveAt - 0.1)
-		{
-			return true;
-		}
-		Departure.Leave();
-		return false;
+		return Reply == ANSWER_WAIT || Reply == ANSWER_DROP;
 	}
 	if (XComHeadquartersGame(WI.Game) == none)
 	{
@@ -66,19 +69,38 @@ static function bool Hold(string InWhat, name InBy, optional Object Caller)
 	Departure = WI.Spawn(class'CoopDeparture');
 	Departure.What = InWhat;
 	Departure.By = InBy;
+	Departure.Caller = InCaller;
 	Departure.bPausedHere = PauseWorld();
 	Departure.PausedAt = WI.RealTimeSeconds;
-	Departure.LeaveAt = Departure.PausedAt + Pause;
-	if (Caller != none)
-	{
-		Departure.SetTimer(Pause, false, InBy, Caller);
-	}
-	else
-	{
-		Departure.SetTimer(Pause, false, nameof(Due));
-	}
+	Departure.SetTimer(Pause, false, nameof(Fire));
 	Departure.SetTimer(Pause + STUCK_SECONDS, false, nameof(Stuck));
 	return true;
+}
+
+// Hold, a call while a departure is under way. By, What: the departure's. bDue: its pause is over (its timer fired).
+// bLeft: it has left. InBy, InWhat: the call's. Paused: wall-clock seconds since the pause, for the log only: the
+// timer, not that clock, says when the pause is over (the class header). Every answer but ANSWER_GONE logs a line.
+static function int Answer(name By, string What, bool bDue, bool bLeft, name InBy, string InWhat, float Paused)
+{
+	if (bLeft)
+	{
+		// after a departure this map already waits for its change (a save load reads the file first), paused
+		return ANSWER_GONE;
+	}
+	if (By != InBy)
+	{
+		`log("leaving the Avenger:" @ InWhat @ "dropped:" @ What @ "is under way",, 'CoopDeparture');
+		return ANSWER_DROP;
+	}
+	if (!bDue)
+	{
+		// a second call before the pause is over (the host sent the campaign again) leaves with the first
+		`log("leaving the Avenger:" @ InWhat @ "called again" @ Tenths(Paused) @ "s into the pause: it leaves once the"
+			@ "pause is over",, 'CoopDeparture');
+		return ANSWER_WAIT;
+	}
+	`log("leaving the Avenger: paused" @ Tenths(Paused) @ "s before" @ What,, 'CoopDeparture');
+	return ANSWER_LEAVE;
 }
 
 // What the pause menu's pause does to the world, without the menu: Kismet, matinees and every actor that does not tick
@@ -124,13 +146,22 @@ static function string Tenths(float Seconds)
 	return (T / 10) $ "." $ (T % 10);
 }
 
-function Leave()
+// The departure's pause is over: its function runs again, and Hold lets it leave (Answer). The caller's own function
+// runs from a timer in the next frame, with the pause already over.
+function Fire()
 {
-	bLeft = true;
-	`log("leaving the Avenger: paused" @ Tenths(WorldInfo.RealTimeSeconds - PausedAt) @ "s before" @ What,, 'CoopDeparture');
+	bDue = true;
+	if (Caller != none)
+	{
+		SetTimer(0.001, false, By, Caller);
+	}
+	else
+	{
+		Due();
+	}
 }
 
-// the pause is over: the mod's own departure leaves (its function calls Hold, which lets it go)
+// the mod's own departures (its function calls Hold, which lets it go)
 function Due()
 {
 	switch (By)
@@ -141,13 +172,29 @@ function Due()
 		case 'LoadMissionAsWatcher':
 			class'CoopTacticalNet'.static.LoadMissionAsWatcher();
 			break;
+		default:
+			`log("leaving the Avenger:" @ What @ "dropped: no caller for" @ By,, 'CoopDeparture');
 	}
 }
 
 function Stuck()
 {
-	`log("leaving the Avenger:" @ What @ (bLeft ? "left" : "never left") @ WorldInfo.GetMapName() @ "within"
-		@ STUCK_SECONDS @ "s of the pause: the world runs again",, 'CoopDeparture');
+	local string Why;
+
+	if (bLeft)
+	{
+		Why = "left, but this game is still on";
+	}
+	else if (bDue)
+	{
+		Why = "was dropped: its pause ended and its caller never came back; this game is still on";
+	}
+	else
+	{
+		Why = "was dropped: its pause never ended; this game is still on";
+	}
+	`log("leaving the Avenger:" @ What @ Why @ WorldInfo.GetMapName() @ STUCK_SECONDS
+		@ "s after the pause: the world runs again",, 'CoopDeparture');
 	if (bPausedHere)
 	{
 		WorldInfo.Pauser = none;
