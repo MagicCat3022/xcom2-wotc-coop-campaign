@@ -40,10 +40,11 @@ def test_stranger_handoff(play):
 
 def test_login_after_block(play):
     # A guest reconnects right before the host's game blocks: the host's movie after the first mission blocks it for
-    # 98 s, here a 19 s movie (@blockonaccept) does, and the host's co-op tick runs before the engine reads the login,
-    # as over Steam (run 20261130-090513-steamprobe_button: the host dropped the guest as a stranger, and it stalled
-    # on its loading screen). The login limit counts the seconds the host's game ran: the host keeps the connection,
-    # and the guest loads the Avenger again; both end with the same campaign fingerprint (RunResult.problems).
+    # 98 s, here a 19 s movie (@blockonaccept) does, inside the host's accept of the guest's connection, and the host's
+    # co-op tick runs before the engine reads the login, as over Steam (run 20261130-090513-steamprobe_button: the host
+    # dropped the guest as a stranger, and it stalled on its loading screen). The login limit counts the seconds the
+    # host's game ran: the host keeps the connection, and the guest loads the Avenger again; both end with the same
+    # campaign fingerprint (RunResult.problems).
     result = play(Scenario({
         "A": HOST + ["1|@blockonaccept CIN_TP_PostIntro", "1|@waitguests 0", "1|@waitloaded 2", "1|@sendfp",
                      "1|@histinfo"],

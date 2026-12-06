@@ -14,7 +14,8 @@ var config int LoadedCount;    // host: "CoopLoaded" commands so far (a guest fi
 var config string PartnerFp;  // fingerprint from the partner's last @sendfp, until a @waitfp matches it
 var config int SignalCount;   // "CoopTestSignal" commands not yet taken by a @waitsignal
 var config int MarkCount;     // "CoopHistoryMark" commands so far (one per history batch the host released)
-var config string BlockMovie;  // @blockonaccept: the movie the next accepted connection's next frame blocks the game for
+var config string BlockMovie;  // @blockonaccept: the movie the next accepted connection blocks the game for
+var config bool bBlockHooked;  // @blockonaccept's accept delegate is registered (OnAcceptedBlock)
 
 static function Init()
 {
@@ -63,15 +64,39 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 
 function OnAcceptedConnection(int ConnectionIdx)
 {
+	`log("event AcceptedConnection idx=" $ ConnectionIdx @ "connections:" @ ConnectionNames(),, 'CoopHarness');
+}
+
+// @blockonaccept: the next accepted connection blocks the game for Movie. The network manager calls its accept
+// delegates in the order they were added, and the step comes after the mod's own were added (CoopJoin, CoopRoster,
+// CoopMirrorKeeper): the block comes after the mod has taken the connection in (CoopRole.ConnectionAccepted starts its
+// login count) and before the engine reads anything more.
+static function BlockNextAccept(string Movie)
+{
+	local CoopHarnessNet Net;
+
+	default.BlockMovie = Movie;
+	if (default.bBlockHooked)
+	{
+		return;
+	}
+	default.bBlockHooked = true;
+	Net = new class'CoopHarnessNet';
+	`XCOMNETMANAGER.AddNotifyAcceptedConnectionDelegate(Net.OnAcceptedBlock);
+}
+
+function OnAcceptedBlock(int ConnectionIdx)
+{
 	local CoopHarness Harness;
 
-	`log("event AcceptedConnection idx=" $ ConnectionIdx @ "connections:" @ ConnectionNames(),, 'CoopHarness');
-	if (default.BlockMovie != "")
+	if (default.BlockMovie == "")
 	{
-		foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHarness', Harness)
-		{
-			Harness.SetTimer(0.01f, false, 'BlockForMovie');
-		}
+		return;
+	}
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHarness', Harness)
+	{
+		Harness.BlockForMovie();
+		return;
 	}
 }
 
