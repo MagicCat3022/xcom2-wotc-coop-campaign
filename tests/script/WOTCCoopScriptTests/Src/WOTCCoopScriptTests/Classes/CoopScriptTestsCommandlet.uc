@@ -118,6 +118,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SaveTagOtherCampaign')
 	Tests.Add(class'CoopTest_SaveTagPlayerOnce')
 	Tests.Add(class'CoopTest_SaveTagWrittenInCoop')
+	Tests.Add(class'CoopTest_SaveTagSlotOfPlayer')
 	Tests.Add(class'CoopTest_HostAddressTailscale')
 	Tests.Add(class'CoopTest_HostAddressVirtual')
 	Tests.Add(class'CoopTest_RefusedSaveKeepsMerges')

@@ -460,7 +460,7 @@ static function SetName(int Slot, string PlayerText, bool bLog)
 	}
 	else if (Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST && !GuestSide())
 	{
-		class'CoopSaveTags'.static.NoteThisCampaign(PlayerText);
+		class'CoopSaveTags'.static.NoteThisCampaign(PlayerText, Slot);
 	}
 	if (bLog)
 	{

@@ -18,6 +18,7 @@ struct CoopCampaignPlayers
 	var string StartTime;          // XComGameState_CampaignSettings.StartTime, SaveGameHeader.CampaignStartTime
 	var int GameNum;               // XComGameState_CampaignSettings.GameIndex, SaveGameHeader.GameNum
 	var array<string> Players;     // the guests who joined, by name, in the order they first joined
+	var array<int> Slots;          // the slot each of Players got at their first join (0 or missing: not recorded)
 };
 
 var config array<CoopCampaignPlayers> Campaigns;
@@ -65,8 +66,10 @@ static function int FindCampaign(const out array<CoopCampaignPlayers> List, stri
 	return INDEX_NONE;
 }
 
-// The campaign is a co-op one; PlayerName ("" = none) joined it. Returns true when the list changed.
-static function bool NoteCampaign(out array<CoopCampaignPlayers> List, string StartTime, int GameNum, string PlayerName)
+// The campaign is a co-op one; PlayerName ("" = none) joined it, given Slot (0 = not known). A player keeps the slot
+// of their first join. Returns true when the list changed.
+static function bool NoteCampaign(out array<CoopCampaignPlayers> List, string StartTime, int GameNum, string PlayerName,
+	optional int Slot)
 {
 	local CoopCampaignPlayers Entry;
 	local int i;
@@ -86,8 +89,25 @@ static function bool NoteCampaign(out array<CoopCampaignPlayers> List, string St
 	if (PlayerName != "")
 	{
 		List[i].Players.AddItem(PlayerName);
+		List[i].Slots.Length = List[i].Players.Length;
+		List[i].Slots[List[i].Players.Length - 1] = Slot;
 	}
 	return true;
+}
+
+// The slot PlayerName had in that campaign, 0 when they never joined it. A player listed without a slot joined in the
+// order of the list: the first guest got slot 1.
+static function int SlotIn(const out array<CoopCampaignPlayers> List, string StartTime, int GameNum, string PlayerName)
+{
+	local int i, p;
+
+	i = FindCampaign(List, StartTime, GameNum);
+	p = (i != INDEX_NONE && PlayerName != "") ? List[i].Players.Find(PlayerName) : INDEX_NONE;
+	if (p == INDEX_NONE)
+	{
+		return 0;
+	}
+	return (p < List[i].Slots.Length && List[i].Slots[p] > 0) ? List[i].Slots[p] : p + 1;
 }
 
 // The save's description with the co-op tag in front of its name line, or "" when the game did not write the save
@@ -133,8 +153,8 @@ static function NoteWrittenSave(string FileName)
 	`log("save tags: wrote" @ SaveKey(FileName) @ (bCoop ? "in co-op" : "without co-op"),, 'CoopMenu');
 }
 
-// The host's campaign is a co-op one (CoopMenu.HostFromAvenger); PlayerName joined it (CoopRoster, "" = nobody).
-static function NoteThisCampaign(optional string PlayerName)
+// The host's campaign is a co-op one (CoopMenu.HostFromAvenger); PlayerName joined it as Slot (CoopRoster, "" = nobody).
+static function NoteThisCampaign(optional string PlayerName, optional int Slot)
 {
 	local XComGameState_CampaignSettings Settings;
 
@@ -143,9 +163,18 @@ static function NoteThisCampaign(optional string PlayerName)
 	{
 		return;
 	}
-	if (NoteCampaign(default.Campaigns, Settings.StartTime, Settings.GameIndex, PlayerName))
+	if (NoteCampaign(default.Campaigns, Settings.StartTime, Settings.GameIndex, PlayerName, Slot))
 	{
 		StaticSaveConfig();
 		`log("save tags: campaign" @ Settings.GameIndex @ "of" @ Settings.StartTime @ (PlayerName == "" ? "is a co-op campaign" : "joined by" @ PlayerName),, 'CoopMenu');
 	}
+}
+
+// Host: the slot PlayerName had in the campaign in play (0 = none), for a joining player that asks for no slot.
+static function int SlotOfPlayer(string PlayerName)
+{
+	local XComGameState_CampaignSettings Settings;
+
+	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
+	return (Settings == none) ? 0 : SlotIn(default.Campaigns, Settings.StartTime, Settings.GameIndex, PlayerName);
 }

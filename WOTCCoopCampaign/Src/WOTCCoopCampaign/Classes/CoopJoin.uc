@@ -2,8 +2,10 @@
 //  FILE:    CoopJoin.uc
 //  PURPOSE: Join flow.
 //           Always: the host greets a new connection with "CoopWelcome"; a guest without a slot
-//             answers "CoopHello"(nonce, wanted slot); the host picks the wanted slot if free, else
-//             the lowest free one (1-3) whose guest it does not expect back, and answers "CoopSlotFor"(nonce, slot).
+//             answers "CoopHello"(nonce, wanted slot, player name); the host picks the wanted slot if free, else
+//             the slot that player name had in this campaign (CoopSaveTags.SlotOfPlayer: a guest that rejoins by a new
+//             Steam invite asks for none), else the lowest free one (1-3) whose guest it does not expect back, and
+//             answers "CoopSlotFor"(nonce, slot).
 //             A wanted slot that a connected guest holds may be the claimant's own, held by its old game that hangs:
 //             the claimant waits for a roll call (CoopRole), and gets that slot when its holder does not answer.
 //             The host then closes the holder's connection. With its hello a guest sends its nonce as an engine sync
@@ -110,16 +112,26 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 	}
 }
 
-// Host: "CoopHello"(nonce, wanted slot).
+// Host: "CoopHello"(nonce, wanted slot, player name).
 static function HostOnHello(array<byte> RawParams)
 {
 	local int Nonce, Want;
+	local string PlayerName;
 
 	Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Want = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
+	PlayerName = (RawParams.Length > 0) ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
 	if (class'CoopRole'.static.IsGuest() || default.WaitNonces.Find(Nonce) != INDEX_NONE)
 	{
 		return;    // a guest that waits for a roll call said hello twice (two welcomes): it gets one answer
+	}
+	if (Want <= 0 && PlayerName != "")
+	{
+		Want = class'CoopSaveTags'.static.SlotOfPlayer(PlayerName);
+		if (Want > 0)
+		{
+			`log("partner" @ PlayerName @ "asks for no slot; it had player slot" @ Want @ "in this campaign",, 'CoopJoin');
+		}
 	}
 	AnswerHello(Nonce, Want, false);
 }
@@ -408,6 +420,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MyNonce(), Params);
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopLink'.default.WantSlot, Params);
+			class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopRoster'.static.LocalName(), Params);
 			`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
 			`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
 		}
