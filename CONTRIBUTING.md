@@ -168,7 +168,8 @@ Windows x64.
   `CoopWatchHUD`, `CoopTurnCounter`): a turn banner that goes after a few seconds, the turn on the
   mission HUD's second counter (the label, who watches (empty while a wait box runs: it says who is loading), and, in a shared turn only, who acts and the
   players still to finish in the dial; hidden while the aliens' turn bar is up; set only once the counter's Flash side
-  runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`), the active player's cursor marker and selected soldier, a short
+  runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`), the active player's cursor marker and selected soldier
+  (in a shared turn every other player's, each with its own marks, through the whole turn: `CoopPresence.Plans`), a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
   watches another player's turn keeps the turn counter and the objectives; the soldier
@@ -492,6 +493,12 @@ watcher selects its last soldier again, or one of its player's (`CoopTacticalCon
 New frames close the target picker and take the input back until they are shown. The gate in 5
 refuses a confirm by a non-owner, and by an owner without the token, whose request it queues. Hit
 chances are current because each action reaches every machine before the next one starts.
+
+The look-only input also sends the player's presence: cursor, selected soldier and planned path
+(`CoopPresence.Plans`), so every player sees the others plan while the token is free or another
+player holds it. While a machine shows new frames it repeats its last presence instead (`KeepLive`),
+and its marks stay on the other screens. The token holder alone used to send it: the marks showed
+only between a grant and its release.
 
 A watcher takes no selection that its replay makes while it shows frames: the replay selects each
 XCOM soldier whose move it shows (`X2Action_MoveBegin`). A selection marks every action of the

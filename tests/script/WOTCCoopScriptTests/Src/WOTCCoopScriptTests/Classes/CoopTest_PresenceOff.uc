@@ -1,6 +1,6 @@
-// The player whose turn it is sends "off" once when the turn ends: the marks on the watcher go at once, not when the
-// presence goes stale (4 s). An "off" of another player than the one shown leaves the marks alone.
-// Break: Receive keeps the slot on "off", or ends the presence of whichever player sends it.
+// A player sends "off" once when its turn ends: its marks on the watcher go at once, not when the presence goes stale
+// (4 s). Another player's "off" leaves the marks of this one alone.
+// Break: Receive keeps the presence on "off", or ends the presence of another player than the one that sends it.
 class CoopTest_PresenceOff extends CoopScriptTest;
 
 function Send(CoopPresence Listener, int FromSlot, string Encoded)
@@ -15,15 +15,14 @@ function Send(CoopPresence Listener, int FromSlot, string Encoded)
 function Run()
 {
 	local CoopPresence Listener;
-	local int Slot;
 
 	HostInMission();
-	class'CoopPresence'.default.Slot = -1;
+	class'CoopPresence'.default.Received.Length = 0;
 	Listener = new class'CoopPresence';
 	Send(Listener, 1, "7,96,96,0,0,0,96,96,0,0,0,0,-");
-	Expect(class'CoopPresence'.static.Current(Slot), "the presence is current");
+	Expect(class'CoopPresence'.static.Current(1), "the presence is current");
 	Send(Listener, 2, class'CoopPresence'.static.Encode(0, vect(0, 0, 0), class'CoopPresence'.const.DO_OFF, 0, vect(0, 0, 0), vect(0, 0, 0), "-"));
-	Expect(class'CoopPresence'.static.Current(Slot), "player 3 ending its own presence leaves player 2's");
+	Expect(class'CoopPresence'.static.Current(1), "player 3 ending its own presence leaves player 2's");
 	Send(Listener, 1, class'CoopPresence'.static.Encode(0, vect(0, 0, 0), class'CoopPresence'.const.DO_OFF, 0, vect(0, 0, 0), vect(0, 0, 0), "-"));
-	Expect(!class'CoopPresence'.static.Current(Slot), "the presence ends at once on off");
+	Expect(!class'CoopPresence'.static.Current(1), "the presence ends at once on off");
 }

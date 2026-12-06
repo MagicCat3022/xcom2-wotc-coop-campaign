@@ -1,18 +1,23 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopPresence.uc
-//  PURPOSE: In a mission, what the player whose turn it is does, live on the other machines. The game state only
-//           reaches them when the turn is handed over (the history goes with the handoff), so a watcher used to
-//           see nothing at all during another player's turn (two PCs 2026-11-18).
-//           The machine playing the turn sends, 3 times a second while something changed and every 2 s anyway,
+//  PURPOSE: In a mission, what a player does, live on the other machines: in turns by player, the player whose turn it
+//           is; in a shared turn (CoopSharedTurn), every player through the whole turn, whoever holds the token. The
+//           game state only reaches the others when the turn or the token is handed over, so a watcher used to see
+//           nothing at all during another player's turn (two PCs 2026-11-18), and in a shared turn only the moments
+//           between a grant and its release, around each confirmed action (live game 2026-12-05).
+//           A machine whose player plays (Plans) sends, 3 times a second while something changed and every 2 s anyway,
 //           "CoopPresence"(slot, "unit,cx,cy,cz,doing,target,ux,uy,uz,tx,ty,tz,path"): the soldier selected, the
-//           tile under the cursor (on the player's own turn the 3D cursor follows the mouse), what the player does
+//           tile under the cursor (while the player's input is on, the 3D cursor follows the mouse), what the player does
 //           (-1 off, 0 look around, 1 plan a move, 2 aim an ability), the unit aimed at, where the soldier and the
 //           target stand now in the sender's history (the watcher's own model of them stays where the turn began until
 //           the hand-over), and the planned move's path as "x:y:z;..." (at most MAX_PATH_POINTS corners, "-" for
-//           none). It sends "off" once when its turn ends. It also sends one entry for each ability its units use
-//           ("CoopFeed"(slot, "TemplateName|Unit|Target")), from the game's 'AbilityActivated' event.
-//           The host passes both on to the other guests. CoopPresenceView draws them on the watching machines: rings
-//           and a path on the map (CoopPresenceRing, CoopPresencePath) and the abilities as the game's mission notices.
+//           none). It sends "off" once when its turn ends. In a shared turn, while the machine catches up with another
+//           player's action (its input is off until then), it repeats its last presence, so its marks stay. It also
+//           sends one entry for each ability its units use ("CoopFeed"(slot, "TemplateName|Unit|Target")), from the
+//           game's 'AbilityActivated' event.
+//           The host passes both on to the other guests. CoopPresenceView draws them on the other machines, each
+//           player's own marks: rings and a path on the map (CoopPresenceRing, CoopPresencePath) and the abilities as
+//           the game's mission notices.
 //           A plain Object; the state lives in class defaults.
 //---------------------------------------------------------------------------------------
 class CoopPresence extends Object config(CoopCampaign);
@@ -32,17 +37,21 @@ var config bool bInited;
 var config string LastSent;
 var config int LastSentAt;
 var config bool bLive;       // the last thing this machine sent was a presence, not "off"
-// received: one player at a time plays a turn
-var config int Slot;         // -1 = nobody
-var config int PresUnit;
-var config vector PresCursor;
-var config int Doing;
-var config int TargetID;
-var config vector PresUnitPos;     // the selected soldier's tile in the sender's history
-var config vector PresTargetPos;   // the target's tile in the sender's history
-var config string PresPath;        // the planned move's corners, "x:y:z;..." or "-"
-var config int At;           // clock seconds of the last presence received
-var config int Serial;       // counts the presences received: the view moves its marks when it changes
+// received: what each player does, by player slot (a shared turn has several at once)
+struct PresenceMarks
+{
+	var bool bOn;           // a presence came and no "off" since
+	var int Unit;
+	var vector Cursor;
+	var int Doing;
+	var int Target;
+	var vector UnitPos;     // the selected soldier's tile in the sender's history
+	var vector TargetPos;   // the target's tile in the sender's history
+	var string Path;        // the planned move's corners, "x:y:z;..." or "-"
+	var int At;             // clock seconds of the last presence received
+	var int Serial;         // counts the presences received: the view moves the marks when it changes
+};
+var config array<PresenceMarks> Received;
 var config array<string> Feed;   // entries waiting to be shown as notices (CoopPresenceView takes them)
 var config array<int> FeedSlots; // the player of each entry of Feed
 var config int LeftSlot;         // the player whose connection closed last: its presence and feed are dropped; -1 = none
@@ -56,7 +65,7 @@ static function Init()
 		return;
 	}
 	default.bInited = true;
-	default.Slot = -1;
+	default.Received.Length = 0;
 	default.LeftSlot = -1;
 	Listener = new class'CoopPresence';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
@@ -68,6 +77,44 @@ static function bool MyTurn()
 
 	Rules = CoopTacticalRuleset(`TACTICALRULES);
 	return Rules != none && Rules.LocalPlaysXComTurn();
+}
+
+// A shared XCom turn runs (guests: as the host's last "CoopTokenState" said).
+static function bool SharedTurnRuns()
+{
+	return class'CoopTactical'.static.SharedTurns() && class'CoopSharedTurn'.default.bTurnActive;
+}
+
+// This machine's player plays now, so its presence goes out: on its own turn; in a shared turn whenever the input is the
+// player's: this machine holds the token, the host's turn phase runs (the token is free or the host's), or the look-only
+// input is on while it watches another player's action (CoopSharedTurn.WatcherTick). The holder alone (MyTurn) left
+// each player's marks on the other screens only between a grant and its release.
+static function bool Plans()
+{
+	local CoopTacticalRuleset Rules;
+
+	if (MyTurn())
+	{
+		return true;
+	}
+	Rules = CoopTacticalRuleset(`TACTICALRULES);
+	return Rules != none && SharedTurnRuns()
+		&& (class'CoopSharedTurn'.default.bLookOnly || (class'CoopRole'.static.IsHost() && Rules.IsInState('TurnPhase_UnitActions')));
+}
+
+// A shared turn while this machine catches up with another player's action (its input is off): the last presence goes
+// again every RESEND_SECONDS, so this player's marks stay on the other screens instead of going stale.
+static function KeepLive()
+{
+	local int Now;
+
+	Now = class'CoopMissionLoading'.static.ClockSeconds();
+	if (!default.bLive || (Now - default.LastSentAt < RESEND_SECONDS && Now >= default.LastSentAt))
+	{
+		return;
+	}
+	default.LastSentAt = Now;
+	Send(class'CoopRole'.static.LocalSlot(), default.LastSent);
 }
 
 // CoopPresenceView's timer in a mission, 3 times a second.
@@ -89,9 +136,16 @@ static function Tick()
 		return;
 	}
 	Init();
-	if (!MyTurn())
+	if (!Plans())
 	{
-		SendOff();
+		if (SharedTurnRuns())
+		{
+			KeepLive();
+		}
+		else
+		{
+			SendOff();
+		}
 		return;
 	}
 	PC = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
@@ -155,7 +209,8 @@ static function Tick()
 	Send(class'CoopRole'.static.LocalSlot(), Encoded);
 }
 
-// This machine's turn is over: the marks of this player go from the other screens now, not when they go stale.
+// This machine's turn is over (in a shared turn: the XCom turn): the marks of this player go from the other screens
+// now, not when they go stale.
 static function SendOff()
 {
 	if (!default.bLive)
@@ -251,23 +306,36 @@ static function string DoingText(int What)
 	return "looking around";
 }
 
-// The presence of the player whose turn it is, or false when there is none (it ended, it is stale, or it is this
-// machine's own turn).
-static function bool Current(out int OutSlot)
+// What PlayerSlot's player does, as its last presence said (no bOn: none, or it ended).
+static function PresenceMarks Of(int PlayerSlot)
 {
+	local PresenceMarks Nothing;
+
+	if (PlayerSlot < 0 || PlayerSlot >= default.Received.Length)
+	{
+		return Nothing;
+	}
+	return default.Received[PlayerSlot];
+}
+
+// The marks of PlayerSlot's player show now: a presence came, it did not end or go stale, and, in turns by player, this
+// is not this machine's own turn (in a shared turn every player sees the others all the time).
+static function bool Current(int PlayerSlot)
+{
+	local PresenceMarks Marks;
 	local int Age;
 
-	if (default.Slot < 0 || default.Doing == DO_OFF)
+	Marks = Of(PlayerSlot);
+	if (!Marks.bOn)
 	{
 		return false;
 	}
-	Age = class'CoopMissionLoading'.static.ClockSeconds() - default.At;
-	if (Age < 0 || Age > STALE_SECONDS || MyTurn())
+	Age = class'CoopMissionLoading'.static.ClockSeconds() - Marks.At;
+	if (Age < 0 || Age > STALE_SECONDS)
 	{
 		return false;
 	}
-	OutSlot = default.Slot;
-	return true;
+	return class'CoopTactical'.static.SharedTurns() || !MyTurn();
 }
 
 static function string UnitName(int ObjectID)
@@ -416,13 +484,14 @@ static function bool NoticesReady()
 // it did last is no longer going on. Its presence and its feed entries go at once, not when they go stale.
 static function PlayerLeft(int PlayerSlot)
 {
+	local PresenceMarks Nothing;
 	local int i;
 
 	Init();
 	default.LeftSlot = PlayerSlot;
-	if (default.Slot == PlayerSlot)
+	if (PlayerSlot >= 0 && PlayerSlot < default.Received.Length)
 	{
-		default.Slot = -1;
+		default.Received[PlayerSlot] = Nothing;
 	}
 	for (i = default.Feed.Length - 1; i >= 0; i--)
 	{
@@ -438,7 +507,7 @@ static function PlayerLeft(int PlayerSlot)
 // A new campaign (CoopLink.ForgetCampaign): no presence or ability of the game played before is shown in it.
 static function Forget()
 {
-	default.Slot = -1;
+	default.Received.Length = 0;
 	default.Feed.Length = 0;
 	default.FeedSlots.Length = 0;
 	default.LastSent = "";
@@ -492,20 +561,31 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 }
 
-// A presence of FromSlot (the fields of Encode): "off" ends it at once, the rest is the state the marks show.
+// A presence of FromSlot (the fields of Encode): "off" ends it at once, the rest is the state its marks show.
 static function Receive(int FromSlot, array<string> Parts)
 {
+	local PresenceMarks Marks;
+
+	if (FromSlot < 0 || FromSlot >= class'XComGameState_CoopCampaign'.const.MAX_PLAYERS)
+	{
+		return;
+	}
+	if (default.Received.Length <= FromSlot)
+	{
+		default.Received.Length = FromSlot + 1;
+	}
+	Marks = default.Received[FromSlot];
 	if (int(Parts[4]) == DO_OFF)
 	{
-		if (default.Slot == FromSlot)
+		if (Marks.bOn)
 		{
 			`log("presence of player" @ FromSlot $ ": off",, 'CoopPresence');
-			default.Slot = -1;
-			default.Doing = DO_OFF;
+			Marks.bOn = false;
+			default.Received[FromSlot] = Marks;
 		}
 		return;
 	}
-	if (default.Slot != FromSlot || int(Parts[4]) != default.Doing || int(Parts[0]) != default.PresUnit || int(Parts[5]) != default.TargetID)
+	if (!Marks.bOn || int(Parts[4]) != Marks.Doing || int(Parts[0]) != Marks.Unit || int(Parts[5]) != Marks.Target)
 	{
 		`log("presence of player" @ FromSlot $ ":" @ DoingText(int(Parts[4])) @ "unit" @ Parts[0] @ "target" @ Parts[5],, 'CoopPresence');
 	}
@@ -513,20 +593,21 @@ static function Receive(int FromSlot, array<string> Parts)
 	{
 		default.LeftSlot = -1;
 	}
-	default.Slot = FromSlot;
-	default.PresUnit = int(Parts[0]);
-	default.PresCursor.X = float(Parts[1]);
-	default.PresCursor.Y = float(Parts[2]);
-	default.PresCursor.Z = float(Parts[3]);
-	default.Doing = int(Parts[4]);
-	default.TargetID = int(Parts[5]);
-	default.PresUnitPos.X = float(Parts[6]);
-	default.PresUnitPos.Y = float(Parts[7]);
-	default.PresUnitPos.Z = float(Parts[8]);
-	default.PresTargetPos.X = float(Parts[9]);
-	default.PresTargetPos.Y = float(Parts[10]);
-	default.PresTargetPos.Z = float(Parts[11]);
-	default.PresPath = Parts.Length > 12 ? Parts[12] : "-";
-	default.At = class'CoopMissionLoading'.static.ClockSeconds();
-	default.Serial++;
+	Marks.bOn = true;
+	Marks.Unit = int(Parts[0]);
+	Marks.Cursor.X = float(Parts[1]);
+	Marks.Cursor.Y = float(Parts[2]);
+	Marks.Cursor.Z = float(Parts[3]);
+	Marks.Doing = int(Parts[4]);
+	Marks.Target = int(Parts[5]);
+	Marks.UnitPos.X = float(Parts[6]);
+	Marks.UnitPos.Y = float(Parts[7]);
+	Marks.UnitPos.Z = float(Parts[8]);
+	Marks.TargetPos.X = float(Parts[9]);
+	Marks.TargetPos.Y = float(Parts[10]);
+	Marks.TargetPos.Z = float(Parts[11]);
+	Marks.Path = Parts.Length > 12 ? Parts[12] : "-";
+	Marks.At = class'CoopMissionLoading'.static.ClockSeconds();
+	Marks.Serial++;
+	default.Received[FromSlot] = Marks;
 }

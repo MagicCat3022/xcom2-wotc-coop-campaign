@@ -100,6 +100,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_LaunchWaitStartWithout')
 	Tests.Add(class'CoopTest_PresenceDecode')
 	Tests.Add(class'CoopTest_PresenceOff')
+	Tests.Add(class'CoopTest_PresenceTwoPlayers')
 	Tests.Add(class'CoopTest_PresencePathCap')
 	Tests.Add(class'CoopTest_PresenceGlide')
 	Tests.Add(class'CoopTest_PresenceTint')

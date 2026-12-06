@@ -49,7 +49,7 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "lookmarks")
 	{
-		// "@lookmarks": the camera looks at the middle of the other player's marks for 6 s (for a @shot): the lab's
+		// "@lookmarks": the camera looks at the middle of another player's marks for 6 s (for a @shot): the lab's
 		// watcher has no player to move its camera to where the marks are
 		LookAtMarks();
 	}
@@ -60,7 +60,8 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "waitpresence" && Parts.Length > 1)
 	{
-		// "@waitpresence look|move|aim|off|on [S]": until the marks of the player whose turn it is show that state ("on": any but off)
+		// "@waitpresence look|move|aim|off|on [S]": until the marks of another player show that state ("on": any marks;
+		// "off": no player's)
 		Steps = EnsureSpawned();
 		Steps.WaitText = Locs(Parts[1]);
 		Steps.StartWait('Marks', Parts.Length > 2 ? float(Parts[2]) : float(DEFAULT_WAIT_SECONDS));
@@ -150,26 +151,36 @@ function CancelAim()
 	`log("cancelaim: raised=" $ class'CoopHarness'.static.BoolStr(HUD != none && HUD.IsMenuRaised()),, 'CoopPresence');
 }
 
-// The camera looks at the middle of the soldier and of what the player marks: the target they aim at, else their cursor.
+// The camera looks at the middle of the soldier and of what the first player with marks marks: the target they aim at,
+// else their cursor.
 static function LookAtMarks()
 {
 	local X2Camera_LookAtLocationTimed LookAt;
+	local CoopPresence.PresenceMarks Marks;
 	local vector Sum;
-	local int Count;
+	local int Count, Slot;
 
-	if (!IsZero(class'CoopPresence'.default.PresUnitPos))
+	for (Slot = 0; Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS; Slot++)
 	{
-		Sum += class'CoopPresence'.default.PresUnitPos;
+		if (class'CoopPresence'.static.Current(Slot))
+		{
+			Marks = class'CoopPresence'.static.Of(Slot);
+			break;
+		}
+	}
+	if (!IsZero(Marks.UnitPos))
+	{
+		Sum += Marks.UnitPos;
 		Count++;
 	}
-	if (class'CoopPresence'.default.Doing == class'CoopPresence'.const.DO_AIM && !IsZero(class'CoopPresence'.default.PresTargetPos))
+	if (Marks.Doing == class'CoopPresence'.const.DO_AIM && !IsZero(Marks.TargetPos))
 	{
-		Sum += class'CoopPresence'.default.PresTargetPos;
+		Sum += Marks.TargetPos;
 		Count++;
 	}
-	else if (!IsZero(class'CoopPresence'.default.PresCursor))
+	else if (!IsZero(Marks.Cursor))
 	{
-		Sum += class'CoopPresence'.default.PresCursor;
+		Sum += Marks.Cursor;
 		Count++;
 	}
 	if (Count == 0)
@@ -198,12 +209,10 @@ function StartWait(name Kind, float Seconds)
 function PollWait()
 {
 	local bool bMet;
-	local string Marks;
 
 	if (Mode == 'Marks')
 	{
-		Marks = class'CoopPresenceView'.static.MarksNow(self);
-		bMet = WaitText ~= "on" ? !(Marks ~= "off") : Marks ~= WaitText;
+		bMet = class'CoopPresenceView'.static.MarksShow(self, WaitText);
 	}
 	else
 	{

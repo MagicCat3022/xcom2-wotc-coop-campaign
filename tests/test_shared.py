@@ -356,6 +356,44 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
        + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a) + after(result))
 
 
+def presence_problems(a: str, b: str) -> list[str]:
+    """Each player saw the other's planned move while the token was free: Ann saw Bob's before the host first granted
+    him the token, Bob saw Ann's before he asked for it; and Bob kept seeing Ann's marks while he held the token and
+    after his action (two "@waitpresence on" met)."""
+    found = []
+    bob_move, grant = a.find("marks: Bob move"), next((m.start() for m in GRANT.finditer(a) if m.group(1) == "1"), -1)
+    if bob_move < 0 or (grant >= 0 and grant < bob_move):
+        found.append(f"A: Bob's planned move showed at {bob_move}, his first grant at {grant}")
+    ann_move, asked = b.find("marks: Ann move"), b.find("cmd=@tokenrequest")
+    if ann_move < 0 or ann_move > asked:
+        found.append(f"B: Ann's planned move showed at {ann_move}, the token request at {asked}")
+    if b.count("wait Marks on met") != 2:
+        found.append(f"B: Ann's marks showed in {b.count('wait Marks on met')} of the 2 waits while Bob held the token and after")
+    return found
+
+
+def test_shared_presence(play):
+    # In a shared turn every player sees the others' cursor, selected soldier and planned path through the whole turn,
+    # whoever holds the token (live game 2026-12-05: only between a grant and its release, CoopPresence sent by the
+    # holder alone). With the token free, Bob plans a move on his machine (look-only input) and Ann sees it; Ann plans
+    # one and Bob sees it. Bob takes the token: Ann's marks stay on his screen while he holds it and after his move,
+    # while Ann's machine catches up with it.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitpresence move 120", "1|@hovermove owner:0 5 60",
+           "1|@signal", "1|@waitsignal 180", "1|@sharedready", "1|@waitturn 2", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@hovermove owner:1 5 60", "1|@waitsignal 180",
+           "1|@waitpresence move 120", "1|@tokenrequest", "1|@waittoken", "1|@waitpresence on 10", "1|@move owner:1 4",
+           "1|@waitshared", "1|@waitpresence on 10", "1|@signal", "1|@sharedready", "1|@waitturn 2", "1|@histinfo"],
+    }, timeout=1200))
+    result.check({
+        "A": ["turn mode of this mission: shared", ALL_READY],
+        "B": ["look-only input on at frame"],
+    }, forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+       also=presence_problems(result.logs.get("A", ""), result.logs.get("B", "")))
+
+
 def test_shared_camera(play):
     # A shot that the HUD confirms and the gate keeps or refuses leaves no camera behind. The HUD's confirm commits the
     # targeting and leaves the shooter's targeting camera on the camera stack for the shot's visualization to remove;
