@@ -385,14 +385,25 @@ static function AwaitMissionGuests(array<int> Slots, int Seconds)
 }
 
 // CoopLink, host: the connection closes for a mission's build or its return, or a game was loaded; nobody waits on
-// this map any more, and no guest has loaded the next one yet.
-static function Reset()
+// this map any more, and no guest has loaded the next one yet. Why: what made the reset, for the log line it writes when
+// it drops a wait that ran or a guest the host played for (a reset right after a wait began dropped it once: CoopLink.
+// HostMissionStart).
+static function Reset(optional string Why)
 {
+	local string Dropped;
 	local int Slot;
 
 	Arrays();
 	for (Slot = 0; Slot < MAX_PLAYERS; Slot++)
 	{
+		if (IsAwaited(Slot))
+		{
+			Dropped @= "player" @ Slot @ (default.AwaitKind[Slot] == KIND_DROP ? "drop wait" : "launch wait") $ ",";
+		}
+		else if (default.TakenOver[Slot] != 0)
+		{
+			Dropped @= "player" @ Slot @ "played by the host,";
+		}
 		default.AwaitUntil[Slot] = 0;
 		default.Watching[Slot] = 0;
 		default.MissionAcked[Slot] = 0;
@@ -400,6 +411,10 @@ static function Reset()
 	}
 	default.HostTurnSlot = -1;
 	default.LastSent = "";
+	if (Dropped != "")
+	{
+		`log("waits reset (" $ (Why == "" ? "no mission runs" : Why) $ "): dropped" $ Left(Dropped, Len(Dropped) - 1),, 'CoopDropWait');
+	}
 }
 
 // CoopLeaving, host: the guest said it leaves; its connection closes next.

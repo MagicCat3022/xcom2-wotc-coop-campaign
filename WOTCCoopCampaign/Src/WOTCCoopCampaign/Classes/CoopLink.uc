@@ -143,12 +143,18 @@ static function bool HostOpen(int Port, optional bool bSteam)
 // while a server is open or starting.
 static function HostLoadedGame(string Where)
 {
-	class'CoopDropWait'.static.Reset();    // waits of a game played before the load
+	class'CoopDropWait'.static.Reset("a game was loaded");    // waits of a game played before the load
 	if (default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn)
 	{
+		`log("host: the server closed for a mission's build or return reopens by itself; no hosting again for the load on"
+			@ Where,, 'CoopLink');
 		return;
 	}
 	class'CoopJoin'.default.NewPlayerSlots.Length = 0;    // slots of the campaign played before the load
+	if (!default.bAutoHostOnLoad && class'CoopRole'.static.CoopActive() && !class'CoopRole'.static.IsGuest())
+	{
+		`log("host: a co-op campaign loaded on" @ Where @ "does not host again: bAutoHostOnLoad is off",, 'CoopLink');
+	}
 	if (!default.bAutoHostOnLoad || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
 		|| `XCOMNETMANAGER.HasServerConnection() || class'CoopSteamJoin'.default.bStarting)
 	{
@@ -167,8 +173,7 @@ static function HostLoadedGame(string Where)
 	if (Where == "a mission")
 	{
 		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
-		default.bShowHostDialog = true;
-		class'CoopLinkTimer'.static.Ensure();
+		AskHostDialog(Where);
 	}
 }
 
@@ -182,6 +187,29 @@ static function HostLoadedGame(string Where)
 // the player's, and the next hosting uses them.
 static function ForgetCampaign()
 {
+	local string Dropped;
+
+	// what of the game played before was still live (a stale reopen opened a second server once)
+	if (default.bReopenPending)
+	{
+		Dropped $= (Dropped == "" ? "" : ", ") $ "a reopen of the server for guests" @ SlotList(default.MissionSlots);
+	}
+	if (default.bMissionRunning)
+	{
+		Dropped $= (Dropped == "" ? "" : ", ") $ "a running mission";
+	}
+	if (default.bReturnPending || default.bReopenAfterReturn || default.bCampaignWait || default.bJoinSendPending)
+	{
+		Dropped $= (Dropped == "" ? "" : ", ") $ "a return or campaign send";
+	}
+	if (default.bShowHostDialog)
+	{
+		Dropped $= (Dropped == "" ? "" : ", ") $ "a hosting dialog not opened yet";
+	}
+	if (class'CoopJoin'.default.NewPlayerSlots.Length > 0)
+	{
+		Dropped $= (Dropped == "" ? "" : ", ") $ "new players' slots" @ SlotList(class'CoopJoin'.default.NewPlayerSlots);
+	}
 	default.bReopenPending = false;
 	default.bMissionRunning = false;
 	default.bMissionHistorySent = false;
@@ -195,11 +223,11 @@ static function ForgetCampaign()
 	default.bJoinSendPending = false;
 	default.JoinSendAt = 0;
 	default.bShowHostDialog = false;
-	class'CoopDropWait'.static.Reset();
+	class'CoopDropWait'.static.Reset("a new campaign");
 	class'CoopJoin'.default.NewPlayerSlots.Length = 0;
 	class'CoopRoster'.static.ForgetPlayers();
 	class'CoopPresence'.static.Forget();
-	`log("new campaign: the co-op state of the game played before is gone",, 'CoopLink');
+	`log("new campaign: the co-op state of the game played before is gone; dropped:" @ (Dropped == "" ? "nothing live" : Dropped),, 'CoopLink');
 }
 
 // CoopTacticalRuleset, host: the first unit actions of the first mission of a campaign started with the new campaign
@@ -214,6 +242,9 @@ static function HostFirstMission()
 {
 	if (class'CoopRole'.static.IsGuest() || `XCOMNETMANAGER.HasServerConnection() || class'CoopSteamJoin'.default.bStarting)
 	{
+		`log("host: the first mission does not host: this game is a guest, or its server is open or starting"
+			@ "(guest=" $ class'CoopHarness'.static.BoolStr(class'CoopRole'.static.IsGuest())
+			@ "server=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection()) $ ")",, 'CoopLink');
 		return;
 	}
 	class'CoopMenu'.static.StartCoop();
@@ -231,8 +262,15 @@ static function HostFirstMission()
 	{
 		class'CoopMenu'.static.HostFromAvenger();
 	}
+	AskHostDialog("the first mission");
+}
+
+// HostFirstMission, HostLoadedGame: the hosting dialog opens once the screen can take it (OpenHostDialog, each second).
+static function AskHostDialog(string Where)
+{
 	default.bShowHostDialog = true;
 	class'CoopLinkTimer'.static.Ensure();
+	`log("host: hosting dialog asked for in" @ Where $ "; it opens once the mission's HUD is up",, 'CoopLink');
 }
 
 // Each second: the hosting dialog HostFirstMission or HostLoadedGame asked for opens once the presentation layer is
@@ -312,11 +350,16 @@ static function HostCloseForMission(optional string MissionName)
 	local int Slot;
 	local array<byte> Params;
 
+	if (default.bReopenPending)
+	{
+		`log("host: a reopen still pending from an earlier build is dropped: that mission is gone; its guests"
+			@ SlotList(default.MissionSlots),, 'CoopLink');
+	}
 	default.bReopenPending = false;    // a reopen of an earlier build: that mission is gone (a stale one opened a second server)
 	default.bMissionRunning = false;
 	default.bMissionHistorySent = false;
 	default.MissionSlots.Length = 0;
-	class'CoopDropWait'.static.Reset();
+	class'CoopDropWait'.static.Reset("a mission's build");
 	class'CoopTacticalNet'.static.ForgetRelay();
 	if (class'CoopRole'.static.IsGuest() && class'CoopRole'.static.CoopActive())
 	{
@@ -326,6 +369,11 @@ static function HostCloseForMission(optional string MissionName)
 	if (!default.bCloseForMissionBuild || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
 		|| !`XCOMNETMANAGER.HasServerConnection())
 	{
+		if (class'CoopRole'.static.CoopActive() && !class'CoopRole'.static.IsGuest())
+		{
+			`log("host: the mission is built with no server to close (server=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection())
+				@ "close for build=" $ class'CoopHarness'.static.BoolStr(default.bCloseForMissionBuild) $ "): no guest is brought in at its first turn",, 'CoopLink');
+		}
 		return;
 	}
 	default.MissionSlots.Length = 0;
@@ -384,7 +432,10 @@ static function HostMissionReady()
 	{
 		class'CoopDropWait'.static.AwaitMissionGuests(class'CoopRole'.default.ConnectedSlots, int(default.WaitForGuestsSeconds));
 		HostSendMissionOnce();
+		return;
 	}
+	`log("host: mission ready with no server reopen pending and no guest connected: guests come in as they join"
+		@ "(server=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection()) $ ")",, 'CoopLink');
 }
 
 // CoopTacticalRuleset, host: the mission is over (EndTacticalGame).
@@ -393,7 +444,7 @@ static function HostCloseForReturn()
 	local int Slot;
 
 	default.bMissionRunning = false;
-	class'CoopDropWait'.static.Reset();
+	class'CoopDropWait'.static.Reset("the mission's end");
 	class'CoopTacticalNet'.static.ForgetRelay();
 	if (!class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest() || !`XCOMNETMANAGER.HasServerConnection())
 	{
@@ -538,6 +589,17 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 	default.NoAnswerText = "";
 	// the slot this guest had with this host (its soldiers), 0 for a host it never joined
 	default.WantSlot = class'CoopGuestMemory'.static.SlotFor(Host, Port);
+	if (default.WantSlot > 0)
+	{
+		`log("guest: asks for player slot" @ default.WantSlot $ ", remembered for" @ Host $ ":" $ Port,, 'CoopLink');
+	}
+	else
+	{
+		// a Steam host is remembered by its server's Steam id, which changes with each Steam session: the host's list of
+		// the campaign's players gives such a guest its slot by name (CoopJoin.HostOnHello)
+		`log("guest: no slot remembered for" @ Host $ ":" $ Port @ "(" $ class'CoopGuestMemory'.default.Hosts.Length
+			@ "hosts remembered): asks for any slot",, 'CoopLink');
+	}
 	class'CoopJoin'.static.Init();
 	// a first join retries like a reconnect (the host's server may not be open yet; before 2026-11-15 a failed
 	// first attempt left the guest on the main menu for good)

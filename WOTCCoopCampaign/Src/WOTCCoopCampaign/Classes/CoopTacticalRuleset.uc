@@ -149,19 +149,24 @@ simulated event PostBeginPlay()
 	}
 	if (class'CoopRole'.static.CoopActive())
 	{
-		StartCoopTimers();
+		StartCoopTimers("the mission starts as a co-op one");
+	}
+	else
+	{
+		`log("co-op timers not started: no co-op campaign at the map's start (a first mission that becomes one starts them then)",, 'CoopTactical');
 	}
 }
 
 // The shared-turn token and the hang log run from these timers, in a mission that starts as a co-op one or becomes one
-// (CoopLink.HostFirstMission).
-function StartCoopTimers()
+// (CoopLink.HostFirstMission). Without them a shared turn never hands the token out (v0.2.8 candidate, fd4f158).
+function StartCoopTimers(string Why)
 {
 	class'CoopSharedTurn'.static.Init();
 	class'CoopSharedTurn'.static.Reset();
 	class'CoopTurnBanner'.static.ForgetShown();
 	SetTimer(0.1f, true, nameof(SharedTick));
 	SetTimer(1.0f, true, nameof(LogTimedOutActions));
+	`log("co-op timers started (shared-turn token, hang log):" @ Why $ "; turn mode" @ class'CoopTactical'.static.TurnModeName(),, 'CoopTactical');
 }
 
 // A visualization action that times out ("detected a time out, which will likely result in a hang") is logged once, with
@@ -1005,7 +1010,7 @@ simulated state TurnPhase_UnitActions
 				&& !class'CoopRole'.static.IsGuest() && class'CoopNewCampaign'.static.TakeHostRequest(true))
 			{
 				class'CoopLink'.static.HostFirstMission();
-				StartCoopTimers();
+				StartCoopTimers("the first mission became a co-op one");
 			}
 			// host: the first unit actions of the mission bring the guests in. The mission was built
 			// without a connection (CoopLink.HostCloseForMission); reopen it before the base advances
@@ -1383,6 +1388,7 @@ Begin:
 		class'CoopTacticalKismet'.static.Send();    // ahead of the switch: the receiver begins its turn with it
 		class'CoopTacticalNet'.static.SendSwitchTurn(WatchingSlot, HandedInitiativeID, HandoverIndex, HandoverFlags);
 		`log("handoff: switch sent, watching player" @ WatchingSlot,, 'CoopHandoff');
+		LogReplayJump("handoff");
 		bHandingOver = true;            // ResumeReplay enters PerformingReplay before it starts playback itself
 		CoopReplay().ResumeReplay();    // -> ResumeReplay() -> PerformingReplay, then playback
 		bHandingOver = false;
@@ -1419,6 +1425,7 @@ Begin:
 		class'CoopSharedTurn'.static.SendGrant(LeaseSlot, HandedInitiativeID, HandoverIndex, LeaseEpoch);
 		`log("shared turn: grant" @ LeaseEpoch @ "sent, watching player" @ LeaseSlot,, 'CoopHandoff');
 		WatchingSlot = LeaseSlot;
+		LogReplayJump("token grant");
 		bHandingOver = true;            // ResumeReplay enters PerformingReplay before it starts playback itself
 		CoopReplay().ResumeReplay();
 		bHandingOver = false;
@@ -1457,9 +1464,20 @@ Begin:
 	class'CoopTacticalKismet'.static.Send();    // ahead of the release: the host goes on with it
 	class'CoopSharedTurn'.static.SendRelease();
 	WatchingSlot = class'XComGameState_CoopCampaign'.const.SLOT_HOST;
+	LogReplayJump("token return");
 	bHandingOver = true;
 	CoopReplay().ResumeReplay();
 	bHandingOver = false;
+}
+
+// Each time this machine starts watching another machine's frames, right before the replay resumes at the newest frame:
+// the replay's last frame and the history's current index. A watcher's history index follows the frame its replay shows;
+// a restart that kept that index read frames past the end of the cut history (LeaveReplayForRestart). Logged ahead of
+// ResumeReplay: its GotoState ends the calling state code, so nothing after it runs.
+function LogReplayJump(string Why)
+{
+	`log("replay: watching player" @ WatchingSlot @ "after the" @ Why $ ": replay frame" @ CoopReplay().CurrentHistoryFrame
+		$ ", history index" @ CachedHistory.GetCurrentHistoryIndex() @ "of" @ (CachedHistory.GetNumGameStates() - 1),, 'CoopHandoff');
 }
 
 simulated state PerformingReplay
@@ -1512,7 +1530,8 @@ simulated state PerformingReplay
 			// the manager's own InReplay() check keeps it idle.
 			VisualizationMgr.SetCurrentHistoryFrame(CachedHistory.GetNumGameStates() - 1);
 			VisualizationMgr.EnableBuildVisualization();
-			`log("taking over: visualization of new states enabled at frame" @ (CachedHistory.GetNumGameStates() - 1),, 'CoopHandoff');
+			`log("taking over: visualization of new states enabled at frame" @ (CachedHistory.GetNumGameStates() - 1)
+				$ "; history index" @ CachedHistory.GetCurrentHistoryIndex() @ "replay frame" @ CoopReplay().CurrentHistoryFrame,, 'CoopHandoff');
 			// the replay stops once the visualizer is idle: a rebuild still waiting for that runs before the turn's states
 			if (bVisibilityStale)
 			{

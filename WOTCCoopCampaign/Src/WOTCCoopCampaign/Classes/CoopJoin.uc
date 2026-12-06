@@ -130,7 +130,12 @@ static function HostOnHello(array<byte> RawParams)
 		Want = class'CoopSaveTags'.static.SlotOfPlayer(PlayerName);
 		if (Want > 0)
 		{
-			`log("partner" @ PlayerName @ "asks for no slot; it had player slot" @ Want @ "in this campaign",, 'CoopJoin');
+			`log("partner" @ PlayerName @ "asks for no slot; it had player slot" @ Want @ "in this campaign"
+				@ "(" $ class'CoopSaveTags'.static.SlotSourceOfPlayer(PlayerName) $ ")",, 'CoopJoin');
+		}
+		else
+		{
+			`log("partner" @ PlayerName @ "asks for no slot and is not among this campaign's players",, 'CoopJoin');
 		}
 	}
 	AnswerHello(Nonce, Want, false);
@@ -148,6 +153,8 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
 	if (Coop != none && Want >= Coop.PlayerCount && default.NewPlayerSlots.Find(Want) == INDEX_NONE)
 	{
+		`log("slot choice: the asked player slot" @ Want @ "is not in this campaign of" @ Coop.PlayerCount @ "players"
+			@ "(new players' slots" @ class'CoopLink'.static.SlotList(default.NewPlayerSlots) $ "): it asks for none",, 'CoopJoin');
 		Want = 0;
 	}
 	Idx = default.HelloNonces.Find(Nonce);
@@ -175,6 +182,7 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 			}
 			Slot = (Want > 0 && Want < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && class'CoopRole'.default.ConnectedSlots.Find(Want) == INDEX_NONE)
 				? Want : class'CoopRole'.static.FreeGuestSlot();
+			LogSlotChoice(Want, Slot);
 			// A guest that gets the counted slot it claims is a returning player. Any other guest is a new player, also
 			// one whose claimed slot a live game keeps (it answered the roll call): its slot counts, and the claim of
 			// it holds at the guest's next hello. The slot's last player's name is not this player's: the roster names
@@ -235,6 +243,49 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSlotFor", Params);
+}
+
+// Host, AnswerHello: why a hello got its slot, the asked one or the lowest free one with the reason each lower slot was
+// passed over. A slot whose player the host expects back (its soldiers wait for it in a mission, or it was in the
+// mission being built or left) goes to no other player: in the live game of 2026-12-06 a rejoining player who asked for
+// no slot got slot 2 because slot 1 waited for him, and the log said only "(wanted 0)".
+static function LogSlotChoice(int Want, int Slot)
+{
+	local string Passed;
+	local int i;
+
+	if (Want > 0 && Slot == Want)
+	{
+		`log("slot choice: player slot" @ Slot @ "as asked",, 'CoopJoin');
+		return;
+	}
+	for (i = 1; i < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && (Slot < 0 || i < Slot); i++)
+	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(i) != INDEX_NONE)
+		{
+			Passed $= (Passed == "" ? "" : ", ") $ "slot" @ i @ "is connected";
+		}
+		else if (class'CoopDropWait'.static.IsAwaited(i))
+		{
+			Passed $= (Passed == "" ? "" : ", ") $ "slot" @ i $ "'s soldiers wait for its player";
+		}
+		else if (class'CoopRoster'.static.ExpectedBack(i))
+		{
+			Passed $= (Passed == "" ? "" : ", ") $ "slot" @ i $ "'s player was in the mission and is expected back";
+		}
+	}
+	if (Passed == "")
+	{
+		Passed = "none";
+	}
+	if (Want > 0)
+	{
+		`log("slot choice: the asked player slot" @ Want @ "is not free: the lowest free slot" @ Slot $ "; passed over:" @ Passed,, 'CoopJoin');
+	}
+	else
+	{
+		`log("slot choice: no slot asked: the lowest free slot" @ Slot $ "; passed over:" @ Passed,, 'CoopJoin');
+	}
 }
 
 // Host: a hello that claims a slot a connected guest holds. That guest may be the claimant's old game, which hangs or

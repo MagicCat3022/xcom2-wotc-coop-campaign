@@ -570,14 +570,19 @@ static function RollCallTimeUp()
 	class'CoopRole'.static.Tick();
 }
 
-// A guest's "CoopHello"(nonce, wanted slot), as the host receives it
-static function Hello(int Nonce, int Want)
+// A guest's "CoopHello"(nonce, wanted slot, player name), as the host receives it; a hello with no name is an older
+// guest's
+static function Hello(int Nonce, int Want, optional string PlayerName)
 {
 	local CoopJoin Join;
 	local array<byte> Params;
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Want, Params);
+	if (PlayerName != "")
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_String(PlayerName, Params);
+	}
 	Join = new class'CoopJoin';
 	Join.OnRemoteCommand("CoopHello", Params);
 }

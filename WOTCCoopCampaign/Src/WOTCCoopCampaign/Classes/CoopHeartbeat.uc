@@ -74,6 +74,7 @@ var config int BeatNumber;       // the number of this game's last beat
 var config array<int> Unheard;   // guest: the numbers of its beats the host has not reported as heard, oldest first
 var config array<int> UnheardAt; // clock seconds each of them left
 var config int DeafFrom;         // guest: the count of the host's deafness starts no earlier than this (CheckDeaf)
+var config string DeafWaitWhy;   // guest: why the count waits while the host has not heard a beat, as last logged (CheckDeaf)
 var config int IgnoreSlot;       // host, test harness (@ignorebeats): beats of this guest go unheard
 var config int IgnoreFrom;
 var config int IgnoreSeconds;
@@ -304,6 +305,7 @@ static function Heard(int Slot, int Phase, optional int Number, optional string 
 static function CheckDeaf(string HeardList, int HostGap)
 {
 	local int Last, Age;
+	local string Why;
 
 	Last = HeardNumber(HeardList, class'CoopRole'.default.AssignedSlot);
 	while (Last >= 0 && default.Unheard.Length > 0 && default.Unheard[0] <= Last)
@@ -311,14 +313,21 @@ static function CheckDeaf(string HeardList, int HostGap)
 		default.Unheard.Remove(0, 1);
 		default.UnheardAt.Remove(0, 1);
 	}
-	if (Last < 0 || HostGap >= LATE_BEAT_SECONDS || class'CoopRole'.default.AssignedSlot <= 0
-		|| class'CoopLink'.default.bReconnecting || class'CoopLink'.default.bTearDownPending
-		|| default.MyPhase != PHASE_NONE || Covered() || Busy(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-		|| class'CoopHistoryPacer'.static.Active())
+	Why = DeafWaitReason(Last, HostGap);
+	if (Why != "")
 	{
+		// once per reason, and only while a beat goes unheard: a wait that hides a deaf host shows in the log
+		if (Why != default.DeafWaitWhy && default.Unheard.Length > 0
+			&& class'CoopDropWait'.static.Since(default.UnheardAt[0]) >= LATE_BEAT_SECONDS)
+		{
+			default.DeafWaitWhy = Why;
+			`log("heartbeat: the host has not heard beat" @ default.Unheard[0] @ "of this game for"
+				@ class'CoopDropWait'.static.Since(default.UnheardAt[0]) @ "s; the count to leave waits:" @ Why,, 'CoopHeartbeat');
+		}
 		default.DeafFrom = class'CoopDropWait'.static.Clock();
 		return;
 	}
+	default.DeafWaitWhy = "";
 	if (default.Unheard.Length == 0)
 	{
 		return;
@@ -332,6 +341,40 @@ static function CheckDeaf(string HeardList, int HostGap)
 		$ ", this game's" @ default.BeatNumber $ "): leaving the connection",, 'CoopHeartbeat');
 	Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	class'CoopLink'.static.DropHost(DEAF_REASON);
+}
+
+// CheckDeaf: why the count of the host's deafness does not run now ("" = it runs).
+static function string DeafWaitReason(int Last, int HostGap)
+{
+	if (Last < 0)
+	{
+		return "the host does not report this game";
+	}
+	if (HostGap >= LATE_BEAT_SECONDS)
+	{
+		return "the host's beat came" @ HostGap @ "s after the one before";
+	}
+	if (class'CoopRole'.default.AssignedSlot <= 0)
+	{
+		return "this game has no player slot";
+	}
+	if (class'CoopLink'.default.bReconnecting || class'CoopLink'.default.bTearDownPending)
+	{
+		return "the connection is being left or made again";
+	}
+	if (default.MyPhase != PHASE_NONE || Covered())
+	{
+		return "a phase of this game runs";
+	}
+	if (Busy(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
+	{
+		return "a phase of the host's game runs";
+	}
+	if (class'CoopHistoryPacer'.static.Active())
+	{
+		return "this game's paced transfer holds its beats";
+	}
+	return "";
 }
 
 // Test harness ("@ignorebeats SLOT SECONDS"): the host hears no beat of player SLOT for SECONDS, or until SLOT connects

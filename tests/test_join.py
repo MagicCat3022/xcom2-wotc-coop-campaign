@@ -119,7 +119,8 @@ def test_firstmission_coop_shared(play):
     # actions, after the ruleset began play, and its shared turn still runs the token. A takes the token and ends the
     # first turn (B has no soldier yet); in the second turn the squad splits and B moves one of its soldiers.
     # Checks: 1. the first shared turn ends with every player ready; 2. the squad splits once; 3. B gets the token and
-    # its soldier moves.
+    # its soldier moves; 4. the shared-turn timers start once the mission becomes a co-op one (v0.2.8 candidate: they
+    # ran only in a mission that started as one, and no token went out).
     steps = list(NEW_GAME["off"][0][:-1])
     steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
     result = play(Scenario({
@@ -131,7 +132,7 @@ def test_firstmission_coop_shared(play):
               "1|@tokenrequest", "1|@waittoken", "1|@move owner:1 4", "1|@waitshared", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=2400))
     result.check({
-        "A": ["host: hosting dialog opened in the mission",
+        "A": ["host: hosting dialog opened in the mission", "co-op timers started (shared-turn token, hang log):",
               "player 1 joined the running mission", "shared turn: every player is ready: the host ends the XCOM turn",
               " soldiers between 2 players", "token granted to player 1"],
         "B": ["entering the mission as a watcher", "toast shown: Squad split: Ann plays"],
@@ -173,7 +174,7 @@ def test_firstmission_restart(play):
               "1|@waitmapchange", "1|@waittactical", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=3600))
     result.check({
-        "A": ["set back to the newest frame; watching=true",
+        "A": ["replay: watching player 1 after the token grant", "set back to the newest frame; watching=true",
               "host: Restart Mission: the server closes while the mission is built again",
               "new campaign: Restart Mission drops the co-op object of the first mission",
               "host: the first mission was restarted: a co-op campaign again, its server reopens for the guests at launch",

@@ -37,6 +37,7 @@ var config bool bInited;
 var config string LastSent;
 var config int LastSentAt;
 var config bool bLive;       // the last thing this machine sent was a presence, not "off"
+var config string PlanWhy;   // why this machine sends, keeps or stops its player's presence, as last logged (Tick)
 // received: what each player does, by player slot (a shared turn has several at once)
 struct PresenceMarks
 {
@@ -91,15 +92,32 @@ static function bool SharedTurnRuns()
 // each player's marks on the other screens only between a grant and its release.
 static function bool Plans()
 {
+	return PlanReason() != "";
+}
+
+// Why this machine's player plays now ("" = it does not): Plans.
+static function string PlanReason()
+{
 	local CoopTacticalRuleset Rules;
 
 	if (MyTurn())
 	{
-		return true;
+		return class'CoopTactical'.static.SharedTurns() ? "sent: it holds the token" : "sent: its turn";
 	}
 	Rules = CoopTacticalRuleset(`TACTICALRULES);
-	return Rules != none && SharedTurnRuns()
-		&& (class'CoopSharedTurn'.default.bLookOnly || (class'CoopRole'.static.IsHost() && Rules.IsInState('TurnPhase_UnitActions')));
+	if (Rules == none || !SharedTurnRuns())
+	{
+		return "";
+	}
+	if (class'CoopSharedTurn'.default.bLookOnly)
+	{
+		return "sent: its look-only input is on while another player's action plays";
+	}
+	if (class'CoopRole'.static.IsHost() && Rules.IsInState('TurnPhase_UnitActions'))
+	{
+		return "sent: the host's turn phase runs";
+	}
+	return "";
 }
 
 // A shared turn while this machine catches up with another player's action (its input is off): the last presence goes
@@ -129,14 +147,24 @@ static function Tick()
 	local int Unit, What, Target, Now, i;
 	local vector Loc, UnitPos, TargetPos;
 	local TTile Tile;
-	local string Encoded, Path;
+	local string Encoded, Path, Why;
 
 	if (!class'CoopSession'.static.IsConnected() || !class'CoopSession'.static.InTactical())
 	{
 		return;
 	}
 	Init();
-	if (!Plans())
+	Why = PlanReason();
+	if (Why == "")
+	{
+		Why = SharedTurnRuns() ? "kept: its last marks repeat while it catches up" : "off: not this player's turn";
+	}
+	if (Why != default.PlanWhy)
+	{
+		default.PlanWhy = Why;
+		`log("presence of this player:" @ Why,, 'CoopPresence');    // once per change: the decision, not each send
+	}
+	if (Left(Why, 5) != "sent:")
 	{
 		if (SharedTurnRuns())
 		{
@@ -512,6 +540,7 @@ static function Forget()
 	default.FeedSlots.Length = 0;
 	default.LastSent = "";
 	default.bLive = false;
+	default.PlanWhy = "";
 }
 
 function OnRemoteCommand(string Command, array<byte> RawParams)

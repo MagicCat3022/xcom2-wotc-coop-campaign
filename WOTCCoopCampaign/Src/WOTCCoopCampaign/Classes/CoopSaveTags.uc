@@ -192,3 +192,25 @@ static function int SlotOfPlayer(string PlayerName)
 	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
 	return (Settings == none) ? 0 : SlotIn(default.Campaigns, Settings.StartTime, Settings.GameIndex, PlayerName);
 }
+
+// Host, for the log of a hello (CoopJoin.HostOnHello): where the slot SlotOfPlayer gave PlayerName comes from. A player
+// listed before slots were recorded (v0.2.6 and older) gets the slot of their place in the list, which can be wrong when
+// guests first joined out of slot order.
+static function string SlotSourceOfPlayer(string PlayerName)
+{
+	local XComGameState_CampaignSettings Settings;
+	local int i, p;
+
+	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
+	i = (Settings == none) ? INDEX_NONE : FindCampaign(default.Campaigns, Settings.StartTime, Settings.GameIndex);
+	p = (i == INDEX_NONE) ? INDEX_NONE : default.Campaigns[i].Players.Find(PlayerName);
+	if (p == INDEX_NONE)
+	{
+		return "not listed";
+	}
+	if (p < default.Campaigns[i].Slots.Length && default.Campaigns[i].Slots[p] > 0)
+	{
+		return "recorded at a join";
+	}
+	return "listed without a recorded slot: guest" @ (p + 1) @ "in the order of first joins";
+}

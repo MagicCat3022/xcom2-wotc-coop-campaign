@@ -56,6 +56,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_StrangerCloseIgnored')
 	Tests.Add(class'CoopTest_HelloKeepsGivenSlot')
 	Tests.Add(class'CoopTest_HelloSkipsAwaitedSlot')
+	Tests.Add(class'CoopTest_HelloByNameKeepsSlot')
 	Tests.Add(class'CoopTest_HelloTakenSlotNotReused')
 	Tests.Add(class'CoopTest_JoinCountsPlayer')
 	Tests.Add(class'CoopTest_HelloClaimantOfLiveSlotCounted')
