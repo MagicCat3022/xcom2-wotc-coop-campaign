@@ -48,6 +48,29 @@ HEAP_EXIT = re.compile(r"^engine exit double free ", re.M)
 # hosts that the host's game port accepted as connections sent from STUN's port 3478 (runs 20261127-195541-
 # test_guestrestart, 20261129-200533-test_lategame_soak).
 STUN_BINDING = bytes.fromhex("000100002112a442")
+# A script warning ("Accessed None 'X'", "Attempt to assign variable through None", ...) raised in a function of the
+# mod's own package: the warning, the object's line, then "Function WOTCCoopCampaign.<Class>:<Function>:<offset>". The
+# base game's own warnings name its packages (Function XComGame....) and fail no run. The shipped game logs no script
+# warning, so a player's log never shows these: a lab run is where they are seen.
+MOD_SCRIPT_WARNING = re.compile(
+    r"ScriptWarning: (?P<what>[^\r\n]*)\s*\n\t[^\r\n]*\s*\n\tFunction WOTCCoopCampaign\.(?P<at>\w+:\w+):[0-9A-F]+")
+# The mod's script warnings of a game that exits after its harness's last step ("done" event): its panels refresh while
+# the engine takes the screens down. In the 1582 run folders of 2026-12-01 to 2026-12-06 they came only after "done"
+# (22 of 373 passing runs); every mod warning before "done" came from the test probe CoopActionWatch.LogMatinee, which
+# reads no missing frame since.
+EXIT_SCRIPT_WARNINGS = ("CoopMissionLoading:TopScreen", "CoopPlayersPanel:ShowPlayers", "CoopHUDScreen:ShowPlayers",
+                        "CoopBatonPanel:Refresh", "CoopPlayersPanel:AddActions", "CoopLoadingScreen:Refresh")
+DONE_EVENT = 'CoopTest: {"event":"done"'
+
+
+def script_warning_problems(key: str, text: str, allow: tuple[str, ...] = ()) -> list[str]:
+    """The mod's script warnings in one log (the first 3), but those the test allows (Scenario.allow_warnings:
+    "Class:Function") and those of EXIT_SCRIPT_WARNINGS after the process's last step."""
+    done = text.find(DONE_EVENT)
+    found = [f"{key}: script warning in the mod: {m.group('what').strip()} in {m.group('at')}"
+             for m in MOD_SCRIPT_WARNING.finditer(text)
+             if m.group("at") not in allow and not (0 <= done < m.start() and m.group("at") in EXIT_SCRIPT_WARNINGS)]
+    return found[:3]
 
 
 def events(text: str) -> list[dict]:
@@ -102,7 +125,10 @@ class Scenario:
     freezes: (copy tag, other copy tag, line, seconds) per freeze. Once the other copy's process logs the line, the
     runner suspends the copy's game process for that many seconds, through the handle it started it with
     (game.suspend: a game that hangs, with its socket open), then resumes it. Each freeze writes what it did to
-    Freeze-<n>.log in the run's folder (freeze_times reads it)."""
+    Freeze-<n>.log in the run's folder (freeze_times reads it).
+    allow_warnings: "Class:Function" of the mod's script warnings the test expects (MOD_SCRIPT_WARNING): problems()
+    does not report them. Every other script warning in a function of the mod fails the run, but those of
+    EXIT_SCRIPT_WARNINGS after a process's last step."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -122,6 +148,7 @@ class Scenario:
     player_menu: bool = False
     whole_lab: bool = False
     freezes: list[tuple[str, str, str, float]] = field(default_factory=list)
+    allow_warnings: tuple[str, ...] = ()
 
 
 @dataclass
@@ -133,6 +160,7 @@ class RunResult:
     games: dict[str, Path] = field(default_factory=dict)  # copy tag -> its XComGame folder (SaveData, Config)
     peak_mb: dict[str, tuple[float, float]] = field(default_factory=dict)  # log key -> peak (working set, private) MB
     desync: tuple[str, ...] = ()  # Scenario.desync
+    allow_warnings: tuple[str, ...] = ()  # Scenario.allow_warnings
     heap: dict[str, str] = field(default_factory=dict)  # copy tag -> the heap check's log of all its processes
     # the screenshots the copies took during the run (console "shot", @shot, @film), moved into outdir as
     # "<tag>-ScreenShot<n>.bmp", in the order each copy took them
@@ -173,6 +201,7 @@ class RunResult:
             forbidden = [m for m in FORBIDDEN.finditer(text) if not (m.group(0) == "DESYNC" and key[0] in self.desync)]
             for m in forbidden[:3]:
                 found.append(f"{key}: forbidden: {_line_at(text, m.start())}")
+            found += script_warning_problems(key, text, self.allow_warnings)
         for tag, text in self.heap.items():
             if report := HEAP_REPORT.search(text):
                 found.append(f"{tag}: heap check: {report.group(0)}")
@@ -633,4 +662,5 @@ def run(name: str, mod_package: Path, scenario: Scenario,
     heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if hook else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
                      games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,
+                     allow_warnings=scenario.allow_warnings,
                      heap=heap, shots=shots, killed=killed_at_end)

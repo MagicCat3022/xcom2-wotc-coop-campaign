@@ -193,6 +193,38 @@ def test_final_copy_without_a_fingerprint_is_a_problem():
     assert found == [f"final fingerprints differ: A={DOOMLOSS_FP} B="]
 
 
+# runner.script_warning_problems: the mod's script warnings fail a run (RunResult.problems)
+
+
+def test_mod_script_warning_during_play_is_a_problem():
+    # matinee-warning-A.log: the test probe CoopActionWatch read frames its history lacked, two "Accessed None" per
+    # frame, before the copy's last step. break: skip the mod's warnings, or read only named ones ("Accessed None 'X'")
+    assert runner.script_warning_problems("A", excerpt("matinee-warning-A.log")) == [
+        "A: script warning in the mod: Accessed None in CoopActionWatch:LogMatinee"] * 3
+
+
+def test_mod_script_warning_a_test_allows_is_no_problem():
+    # break: ignore Scenario.allow_warnings
+    assert runner.script_warning_problems("A", excerpt("matinee-warning-A.log"), ("CoopActionWatch:LogMatinee",)) == []
+
+
+def test_game_and_known_exit_script_warnings_after_the_last_step_are_no_problem():
+    # exitwarning-B.log: after B's "done" event the game's XGMissionControlUI and the mod's CoopBatonPanel and
+    # CoopMissionLoading log "Accessed None" while the game exits. break: report the base game's warnings, or the
+    # mod's known exit warnings after the last step
+    assert runner.script_warning_problems("B", excerpt("exitwarning-B.log")) == []
+
+
+def test_known_exit_script_warning_before_the_last_step_is_a_problem():
+    # the same lines without the "done" event: the panels' warnings come while the copy still plays. break: allow
+    # EXIT_SCRIPT_WARNINGS anywhere in the log
+    text = excerpt("exitwarning-B.log").replace(runner.DONE_EVENT, "CoopTest: {")
+    assert runner.script_warning_problems("B", text) == [
+        "B: script warning in the mod: Accessed None 'Movie' in CoopBatonPanel:Refresh",
+        "B: script warning in the mod: Accessed None in CoopBatonPanel:Refresh",
+        "B: script warning in the mod: Accessed None 'Stack' in CoopMissionLoading:TopScreen"]
+
+
 # RunResult.reload_problems
 
 

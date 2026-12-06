@@ -55,6 +55,7 @@ function Note(Actor A, string Kind)
 function LogMatinee(X2Action_PlayMatinee Action)
 {
 	local XComGameStateHistory History;
+	local XComGameState FrameState;
 	local XComGameStateContext Context;
 	local SeqAct_Interp Matinee;
 	local SequenceObject Obj;
@@ -66,9 +67,12 @@ function LogMatinee(X2Action_PlayMatinee Action)
 	Frame = Context.AssociatedState != none ? Context.AssociatedState.HistoryIndex : -1;
 	`log("actionwatch matinee" @ Action.Name @ "frame=" $ Frame @ "chain=" $ Context.EventChainStartIndex
 		@ "now=" $ WorldInfo.TimeSeconds,, 'CoopContent');
+	// a frame this machine's history lacks logs as missing: reading its context logged two "Accessed None" per frame (run
+	// 20261204-232149-test_parkmatinee_solo, frames 224-236 of an intro matinee)
 	for (Index = Max(0, Frame - 12); Index <= Frame; Index++)
 	{
-		`log("actionwatch matinee frame" @ Index $ ":" @ History.GetGameStateFromHistory(Index).GetContext().SummaryString(),, 'CoopContent');
+		FrameState = History.GetGameStateFromHistory(Index);
+		`log("actionwatch matinee frame" @ Index $ ":" @ (FrameState != none ? FrameState.GetContext().SummaryString() : "(missing)"),, 'CoopContent');
 	}
 	foreach Action.Matinees(Matinee)
 	{

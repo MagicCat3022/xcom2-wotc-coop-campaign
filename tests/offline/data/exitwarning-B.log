@@ -1,0 +1,54 @@
+# copied from lab run 20261201-235713-test_guestrestart-_yu_8rbp/Launch-B1.log lines 978-1030: the guest's @quit, its last step, then the game's and the mod's script warnings while it exits
+[0041.24] CoopHarness: event RemoteCommand cmd=CoopActivity bytes=33
+[0041.24] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=8
+[0041.24] CoopHarness: event RemoteCommand cmd=CoopGeoTime bytes=34
+[0041.56] CoopHarness: step 7 cmd=@quit
+[0041.56] CoopTest: {"event":"step","tag":"B","step":7,"cmd":"@quit"}
+[0041.56] Log: Closing by request
+[0041.56] Log: appRequestExit(0)
+[0041.56] CoopHarness: done tag=B
+[0041.56] CoopTest: {"event":"done","tag":"B","steps":8}
+[0041.56] ScriptWarning: Accessed None 'm_kGameCore'
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:UpdateClock:005F
+[0041.56] ScriptWarning: Accessed None
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:UpdateClock:0074
+[0041.56] ScriptWarning: Accessed None 'm_kGameCore'
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:UpdateClock:01BE
+[0041.56] ScriptWarning: Accessed None
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:UpdateClock:01D3
+[0041.56] ScriptWarning: Accessed None 'm_kGameCore'
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:Tick:00B1
+[0041.56] ScriptWarning: Accessed None
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:Tick:00C6
+[0041.56] ScriptWarning: Accessed None 'm_kGameCore'
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:UpdateEvents:00C8
+[0041.56] ScriptWarning: Accessed None
+	XGMissionControlUI Avenger_Root.TheWorld:PersistentLevel.XGMissionControlUI_0
+	Function XComGame.XGMissionControlUI:UpdateEvents:00DD
+[0041.57] Log: ###### OnlineEventMgr waited 0.00 seconds for saves to complete
+[0041.72] NetComeGo: Close IpNetDriverSteamworks_0 IpNetConnectionSteamworks_0 127.0.0.1:7778 12/01/26 23:58:44
+[0041.72] NetComeGo: UXComGameStateNetworkManager::NotifyConnectionClosed XComGameStateNetworkManager_0 12/01/26 23:58:44 127.0.0.1
+[0041.72] CoopHarness: event ConnectionClosed idx=0 closed=1 connections: 0='Meowster's Kitten :3'
+[0041.72] CoopCampaign: connection closed: the host left; this copy of the campaign is no longer shared
+[0041.72] CoopCampaign: baton=partner
+[0041.72] ScriptWarning: Accessed None 'Movie'
+	CoopBatonPanel Avenger_Root.TheWorld:PersistentLevel.CoopBatonPanel_0
+	Function WOTCCoopCampaign.CoopBatonPanel:Refresh:0085
+[0041.72] ScriptWarning: Accessed None
+	CoopBatonPanel Avenger_Root.TheWorld:PersistentLevel.CoopBatonPanel_0
+	Function WOTCCoopCampaign.CoopBatonPanel:Refresh:0099
+[0041.72] ScriptWarning: Accessed None 'Stack'
+	CoopMissionLoading WOTCCoopCampaign.Default__CoopMissionLoading
+	Function WOTCCoopCampaign.CoopMissionLoading:TopScreen:0023
+[0041.72] CoopPresence: presence and feed of player 0 dropped: its connection closed
+[0041.72] CoopRoster: toast: Lost the host - reconnecting...
+[0041.72] CoopLoading: mission loading: begin (the host left)
+[0041.72] CoopLink: guest: lost the host (a mission is built without connection, or it left); reconnecting for 600 s as player 1
+[0041.72] Exit: IpNetDriverSteamworks_0 shut down

@@ -818,7 +818,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   were used which are disallowed in netplay").
 - The bot logs one `CoopTest: {json}` line per event (ready, step, wait, hist, cutscene, done). A run
   checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
-  chain, every expected line, and equal campaign fingerprints at the end. Logs of every run
+  chain, no script warning ("Accessed None", ...) in a function of the mod, every expected line, and
+  equal campaign fingerprints at the end. Logs of every run
   go to `<workspace>\runs\<time>-<test>-<id>`, also when a run fails at start.
 - Tests skip cutscenes. Each copy's bot (`CoopCutsceneSkip`) stops a movie as soon as it starts, as a
   player's skip key does, and skips the matinees of mission actions (the drop-ship intro, Chosen reveals,
@@ -841,7 +842,10 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 - `Scenario(desync=("B",))` lets copy B's `DESYNC` lines pass, for a test that breaks a
   guest's campaign on purpose (`@breaksync`) and expects the resync to heal it
   (`@waitresync N`, `test_resync`). `Scenario(allow_hang=True)` lets a run go on past a hang
-  line, for a test of what follows one.
+  line, for a test of what follows one. `Scenario(allow_warnings=("Class:Function",))` lets the
+  mod's script warnings of that function pass. The warnings of the mod's panels while a game
+  exits pass after its last step (`coopkit.runner.EXIT_SCRIPT_WARNINGS`); the shipped game logs
+  no script warning, so a lab run is the only place they show.
 - A harness wait times out after 180 s unless its step names seconds. `@waitprompt`, `@waitnobaton`,
   `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s: in every passing lab run
   of 1-3 December 2026 they were met within 30 s.

@@ -1,0 +1,15 @@
+# copied from lab run 20261204-232149-test_parkmatinee_solo-0psaysms/Launch-A.log lines 1039-1052: the mod's script warnings during play (CoopActionWatch.LogMatinee)
+[0031.12] CoopContent: actionwatch matinee X2Action_DropshipIntro_0 frame=236 chain=-1 now=5.0202
+[0031.12] ScriptWarning: Accessed None
+	CoopActionWatch Plot_SLM_Guerilla_MdObj_Overpass.TheWorld:PersistentLevel.CoopActionWatch_0
+	Function WOTCCoopCampaign.CoopActionWatch:LogMatinee:01F4
+[0031.12] ScriptWarning: Accessed None
+	CoopActionWatch Plot_SLM_Guerilla_MdObj_Overpass.TheWorld:PersistentLevel.CoopActionWatch_0
+	Function WOTCCoopCampaign.CoopActionWatch:LogMatinee:0209
+[0031.12] CoopContent: actionwatch matinee frame 224: 
+[0031.12] ScriptWarning: Accessed None
+	CoopActionWatch Plot_SLM_Guerilla_MdObj_Overpass.TheWorld:PersistentLevel.CoopActionWatch_0
+	Function WOTCCoopCampaign.CoopActionWatch:LogMatinee:01F4
+[0031.12] ScriptWarning: Accessed None
+	CoopActionWatch Plot_SLM_Guerilla_MdObj_Overpass.TheWorld:PersistentLevel.CoopActionWatch_0
+	Function WOTCCoopCampaign.CoopActionWatch:LogMatinee:0209
