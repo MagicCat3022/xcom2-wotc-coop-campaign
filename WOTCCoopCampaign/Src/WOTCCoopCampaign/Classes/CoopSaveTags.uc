@@ -66,13 +66,13 @@ static function int FindCampaign(const out array<CoopCampaignPlayers> List, stri
 	return INDEX_NONE;
 }
 
-// The campaign is a co-op one; PlayerName ("" = none) joined it, given Slot (0 = not known). A player keeps the slot
-// of their first join. Returns true when the list changed.
+// The campaign is a co-op one; PlayerName ("" = none) joined it, given Slot (0 = not known). A player keeps the first
+// slot recorded for them, also one listed before slots were recorded. Returns true when the list changed.
 static function bool NoteCampaign(out array<CoopCampaignPlayers> List, string StartTime, int GameNum, string PlayerName,
 	optional int Slot)
 {
 	local CoopCampaignPlayers Entry;
-	local int i;
+	local int i, p;
 
 	i = FindCampaign(List, StartTime, GameNum);
 	if (i == INDEX_NONE)
@@ -82,9 +82,23 @@ static function bool NoteCampaign(out array<CoopCampaignPlayers> List, string St
 		List.AddItem(Entry);
 		i = List.Length - 1;
 	}
-	else if (PlayerName == "" || List[i].Players.Find(PlayerName) != INDEX_NONE)
+	else if (PlayerName == "")
 	{
 		return false;
+	}
+	else
+	{
+		p = List[i].Players.Find(PlayerName);
+		if (p != INDEX_NONE)
+		{
+			if (Slot <= 0 || (p < List[i].Slots.Length && List[i].Slots[p] > 0))
+			{
+				return false;
+			}
+			List[i].Slots.Length = Max(List[i].Slots.Length, p + 1);
+			List[i].Slots[p] = Slot;
+			return true;
+		}
 	}
 	if (PlayerName != "")
 	{
