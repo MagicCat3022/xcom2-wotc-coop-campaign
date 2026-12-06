@@ -1009,16 +1009,13 @@ simulated state TurnPhase_UnitActions
 			}
 			// host: the first unit actions of the mission bring the guests in. The mission was built
 			// without a connection (CoopLink.HostCloseForMission); reopen it before the base advances
-			// initiative, so a guest's group is handed over once its player is back.
+			// initiative, so a guest's group is handed over once its player is back. A save made inside the mission
+			// was loaded, or Restart Mission rebuilt it, when bLoadingSavedGame is set (guests watch, they never get
+			// here first).
 			if (!bMissionSent && class'CoopTactical'.default.bHandoff && class'CoopRole'.static.CoopActive() && class'CoopRole'.static.IsHost())
 			{
 				bMissionSent = true;
-				class'CoopLink'.static.HostMissionReady();
-				// a save made inside the mission was loaded (not a guest: guests watch, they never get here first)
-				if (bLoadingSavedGame)
-				{
-					class'CoopLink'.static.HostLoadedGame("a mission");
-				}
+				class'CoopLink'.static.HostMissionStart(bLoadingSavedGame);
 			}
 			super.BeginState(PreviousStateName);
 			return;

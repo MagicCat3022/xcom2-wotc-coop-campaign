@@ -4,7 +4,8 @@
 //           remote command instead of sending it, and counts the history sends and merge states instead of sending
 //           them. A guest's test sets bClientConnection for a connection to the host. A connection attempt
 //           (CreateClient) succeeds and goes nowhere, and Disconnect closes the client connection for every close
-//           delegate.
+//           delegate. A server (CreateServer) opens nowhere and is counted (ServersOpened); it is open until Disconnect,
+//           like the engine's.
 //---------------------------------------------------------------------------------------
 class CoopTestNet extends XComGameStateNetworkManager;
 
@@ -15,8 +16,21 @@ struct SentCommand
 };
 
 var array<SentCommand> Sent;
-var int HistorySends, PartialSends, MergesSent;
-var bool bClientConnection;
+var int HistorySends, PartialSends, MergesSent, ServersOpened;
+var bool bClientConnection, bServerConnection;
+
+// The host's server (CoopLink.HostOpen) opens nowhere
+function bool CreateServer(URL InURL, out String Error)
+{
+	ServersOpened++;
+	bServerConnection = true;
+	return true;
+}
+
+function bool HasServerConnection()
+{
+	return bServerConnection;
+}
 
 // The guest's connection attempt (CoopLink.TryConnect) goes nowhere
 function bool CreateClient(URL InURL, out String Error)
@@ -31,6 +45,7 @@ function Disconnect()
 	local delegate<OnNotifyConnectionClosed> Closed;
 
 	bClientConnection = false;
+	bServerConnection = false;
 	foreach NotifyConnectionClosedDelegates(Closed)
 	{
 		Closed(0);

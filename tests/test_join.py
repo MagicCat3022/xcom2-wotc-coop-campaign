@@ -156,7 +156,9 @@ def test_firstmission_restart(play):
     # engine crashed when the guest connected.
     # Checks: 1. the restart leaves the replay first; 2. the rebuilt mission is a co-op one again and reopens the
     # server for B, which comes back; 3. kismet counts the squad; 4. the next campaign forgets the first one's state and
-    # opens one server; B joins it, and no toast of the first campaign's players shows.
+    # opens one server; B joins it, and no toast of the first campaign's players shows; 5. B's soldiers wait for it
+    # from the reopen until it is back (v0.2.8 candidate: the rebuilt mission's load reset dropped that wait right after
+    # the reopen began it, and B's return counted as a new join of the running mission).
     steps = list(NEW_GAME["off"][0][:-1])
     steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
     result = play(Scenario({
@@ -188,6 +190,9 @@ def test_firstmission_restart(play):
     assert second.count("host: server opened on port") == 1, "the second campaign opened more than one server"
     assert "left the game" not in second, "the second campaign showed a player of the first one leaving"
     assert result.logs["B"].count("entering the mission as a watcher") >= 3, "B missed a mission"
+    restarted = host[host.index("host: Restart Mission: the server closes"):host.rindex(NEW_CAMPAIGN_FORGETS)]
+    assert "player 1 has to load the mission" in restarted, "the reopen after the restart did not wait for B"
+    assert "player 1 joined the running mission" not in restarted, "the wait for B was dropped before B was back"
 
 
 # a mod the host lacks: the guest's mod list differs

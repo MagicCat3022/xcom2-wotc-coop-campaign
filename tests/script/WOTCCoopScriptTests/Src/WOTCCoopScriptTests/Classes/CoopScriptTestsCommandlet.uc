@@ -60,6 +60,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_JoinCountsPlayer')
 	Tests.Add(class'CoopTest_HelloClaimantOfLiveSlotCounted')
 	Tests.Add(class'CoopTest_HelloForgetsOtherCampaign')
+	Tests.Add(class'CoopTest_RestartKeepsLaunchWait')
 	Tests.Add(class'CoopTest_RefusedJoinUncounted')
 	Tests.Add(class'CoopTest_RefusedJoinNoLaunchWait')
 	Tests.Add(class'CoopTest_HelloClaimSilentHolder')

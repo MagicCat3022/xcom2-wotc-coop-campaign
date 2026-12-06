@@ -351,7 +351,22 @@ static function HostCloseForMission(optional string MissionName)
 		@ "single=" $ class'CoopHarness'.static.BoolStr(class'Engine'.static.GetEngine().IsSinglePlayerGame()),, 'CoopLink');
 }
 
-// CoopTacticalRuleset, host's first unit actions of the mission.
+// CoopTacticalRuleset, host: the first unit actions of a co-op mission on this map. bLoaded: the ruleset came through
+// LoadTacticalGame (bLoadingSavedGame), which a save loaded inside a mission and a Restart Mission both take. The load
+// goes first: a restart's server reopen is pending, so HostLoadedGame does nothing there but its reset, and the wait for
+// the mission's guests that HostMissionReady starts next stays. Called the other way round, the load's reset dropped that
+// wait at once (v0.2.8 candidate): a guest's group whose turn came before its player was back was played by the host.
+static function HostMissionStart(bool bLoaded)
+{
+	if (bLoaded)
+	{
+		HostLoadedGame("a mission");
+	}
+	HostMissionReady();
+}
+
+// HostMissionStart: the mission's guests come in. A mission built with the server closed reopens it and waits for the
+// guests that were connected at its launch; guests still connected get the mission now.
 static function HostMissionReady()
 {
 	default.bMissionRunning = true;
