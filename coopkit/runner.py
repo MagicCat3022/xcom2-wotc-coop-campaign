@@ -69,6 +69,11 @@ MOD_SCRIPT_WARNING = re.compile(
 EXIT_SCRIPT_WARNINGS = ("CoopMissionLoading:TopScreen", "CoopPlayersPanel:ShowPlayers", "CoopHUDScreen:ShowPlayers",
                         "CoopBatonPanel:Refresh", "CoopPlayersPanel:AddActions", "CoopLoadingScreen:Refresh")
 DONE_EVENT = 'CoopTest: {"event":"done"'
+# How often the runner reads the log of a rejoin copy's first process for its "done", which makes its kill due. A test
+# that kills a guest during an action needs the kill within a second of it: a 6-tile move gave the token back 1.9 s
+# after the guest's "done", and the 2 s look at the logs killed it after that (run
+# 20261206-010137-test_shared_holder_drop-oymz3k0l).
+KILL_POLL_SECONDS = 0.2
 
 
 def script_warning_problems(key: str, text: str, allow: tuple[str, ...] = ()) -> list[str]:
@@ -90,8 +95,8 @@ def events(text: str) -> list[dict]:
 class Scenario:
     """steps: copy tag -> "delay|command" lines ("{port}" becomes the lease's host port).
     rejoin: copy tag -> steps for a second process of that copy. Once the first process logs "done" it is
-    killed without a clean disconnect (like a crash), and the second one starts with these steps (once the copy's
-    start_after line is there, if it has one: the line holds back the start, not the kill).
+    killed without a clean disconnect (like a crash) within about KILL_POLL_SECONDS, and the second one starts with
+    these steps (once the copy's start_after line is there, if it has one: the line holds back the start, not the kill).
     restart: copy tag -> steps for a second process of that copy, started once the first one has exited by
     itself (its last step is "@quit"). "{saved}" in them becomes the file of the save the first process made last
     ("@loadfile {saved}"): the Load screen's time order (@loadnewest) has minutes only, and a save made in the same
@@ -354,6 +359,16 @@ def _wait_for(copies, kind: str, deadline: float, check=lambda: None, ended=lamb
         if len(met) == len(copies) or ended() or time.monotonic() > deadline:
             return met
         time.sleep(2)
+
+
+def _sleep_until_done(copies, seconds: float) -> None:
+    """Sleep `seconds`, or less once one of these copies' logs holds its "done" event (read every KILL_POLL_SECONDS)."""
+    end = time.monotonic() + seconds
+    while copies and time.monotonic() < end:
+        if any(DONE_EVENT in game.read_log(c) for c in copies):
+            return
+        time.sleep(KILL_POLL_SECONDS)
+    time.sleep(max(0.0, end - time.monotonic()))
 
 
 def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool, player_menu: bool,
@@ -693,7 +708,8 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
                             scenario.player_menu, lambda: peaks.raise_over(name), deadline)
                 if second:
-                    time.sleep(2)
+                    _sleep_until_done([copies[tag] for tag, (_, how) in second.items()
+                                       if how == "rejoin" and tag not in killed], 2)
             end_tag, end_line = scenario.end_on or (None, "")
             _wait_for(list(copies.values()), "done", deadline, stop_on_failure,
                       lambda: end_tag is not None and end_line in game.read_log(copies[end_tag]))
