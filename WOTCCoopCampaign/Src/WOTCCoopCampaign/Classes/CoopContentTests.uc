@@ -72,13 +72,16 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "dropunit ")
 	{
-		// "@dropunit TEMPLATE TEAM [TILES] [scamper] [seen|hidden] [reach:SPEC]": a unit of TEAM (alien | lost |
+		// "@dropunit TEMPLATE TEAM [TILES] [scamper] [seen|hidden] [noshadow] [reach:SPEC]": a unit of TEAM (alien | lost |
 		// resistance) about TILES (default 6) tiles from the first host soldier, as the DropUnit cheat does. "scamper": its
 		// group reveals itself and scampers as a pod does when it meets XCom (the cheat's bAllowScamper); otherwise it
 		// never does. "seen": on a tile TILES to TILES + 2 tiles out that a soldier with a standard shot of each player
-		// sees. "hidden": on a tile TILES to TILES + 2 tiles out with no line of sight to or from an XCom unit in its sight
-		// radius (a unit dropped where it sees XCom reveals its group at once). "reach:SPEC": the unit also sees a tile
-		// that unit SPEC can move to (CoopSharedSteps.PathSeenFrom, the tile @clickmove SPEC seenby: takes)
+		// sees. "noshadow" (with "seen"): only soldiers without a Reaper's Shadow count, whose attacks break the squad's
+		// concealment (@shoot noshadow:SPEC); in run 20261206-055158-test_shared_camera-_r_5ascr Bob's Reaper alone had
+		// the dropped Muton as a target. "hidden": on a tile TILES to TILES + 2 tiles out with no line of sight to or from
+		// an XCom unit in its sight radius (a unit dropped where it sees XCom reveals its group at once). "reach:SPEC": the
+		// unit also sees a tile that unit SPEC can move to (CoopSharedSteps.PathSeenFrom, the tile @clickmove SPEC seenby:
+		// takes)
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
 		{
@@ -95,7 +98,7 @@ static function bool Run(string Cmd)
 				}
 			}
 			DropUnitNearSquad(name(Args[0]), Args[1], (Args.Length > 2) ? int(Args[2]) : 6, Args.Find("scamper") > 2,
-				Args.Find("seen") > 2, Args.Find("hidden") > 2, Reach);
+				Args.Find("seen") > 2, Args.Find("hidden") > 2, Reach, Args.Find("noshadow") > 2);
 		}
 	}
 	else if (Left(Cmd, 5) ~= "mark ")
@@ -649,7 +652,8 @@ static function UseAbility(string SourceSpec, name AbilityName, string TargetSpe
 		@ "(" $ TeamStr(Target.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Target) $ ") submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
-static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper, bool bSeen, bool bHidden, string Reach)
+static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper, bool bSeen, bool bHidden, string Reach,
+	optional bool bNoShadow)
 {
 	local XComGameStateHistory History;
 	local XComGameState_BattleData BattleData;
@@ -793,7 +797,7 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		if (bSeen)
 		{
 			// each player with a soldier here has one with a standard shot that sees the tile from its own tile, as the
-			// game's sight counts it
+			// game's sight counts it (bNoShadow: one without a Reaper's Shadow)
 			Players.Length = 0;
 			Seeing.Length = 0;
 			foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
@@ -806,7 +810,8 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 				{
 					Players.AddItem(class'CoopOwnership'.static.OwnerOf(Unit));
 				}
-				if (Unit.FindAbility('StandardShot').ObjectID > 0 && `XWORLD.CanSeeTileToTile(Unit.TileLocation, Tile, Info)
+				if (!(bNoShadow && Unit.bHasSuperConcealment)
+					&& Unit.FindAbility('StandardShot').ObjectID > 0 && `XWORLD.CanSeeTileToTile(Unit.TileLocation, Tile, Info)
 					&& Info.bClearLOS && Info.bVisibleDefaultToDefault
 					&& Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()))
 					&& Seeing.Find(class'CoopOwnership'.static.OwnerOf(Unit)) == INDEX_NONE)
@@ -842,7 +847,7 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		if (bPlaced && bSeen)
 		{
 			// the sight above is the world's; the game's own targeting decides whether a soldier can shoot the unit
-			Shooting = ShootingPlayers(NewUnit.ObjectID, Shots);
+			Shooting = ShootingPlayers(NewUnit.ObjectID, Shots, bNoShadow);
 			bPlaced = Shooting.Length >= Players.Length;
 			if (!bPlaced)
 			{
@@ -855,13 +860,13 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	`log("dropunit" @ Template @ "team=" $ ((Dropped != none) ? TeamStr(Dropped.GetTeam()) : "none") @ "unit=" $ NewUnit.ObjectID
 		@ "group=" $ ((Dropped != none && Dropped.GetGroupMembership() != none) ? string(Dropped.GetGroupMembership().ObjectID) : "none")
 		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper) @ "seen=" $ class'CoopHarness'.static.BoolStr(bSeen)
-		@ "hidden=" $ class'CoopHarness'.static.BoolStr(bHidden)
+		@ "hidden=" $ class'CoopHarness'.static.BoolStr(bHidden) @ "noshadow=" $ class'CoopHarness'.static.BoolStr(bNoShadow)
 		@ "tile=" $ ((Dropped != none) ? TileStr(Dropped.TileLocation) : "none"),, 'CoopContent');
 }
 
 // The players with a soldier whose standard shot the game offers at the target now; Shots lists each soldier's
-// availability and whether the target is among its targets.
-static function array<int> ShootingPlayers(int TargetID, out string Shots)
+// availability and whether the target is among its targets. bNoShadow: soldiers with a Reaper's Shadow do not count.
+static function array<int> ShootingPlayers(int TargetID, out string Shots, optional bool bNoShadow)
 {
 	local XComGameState_Unit Unit;
 	local XComGameState_Ability Ability;
@@ -874,7 +879,7 @@ static function array<int> ShootingPlayers(int TargetID, out string Shots)
 	Shots = "";
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
 	{
-		if (!UnitMatches(Unit, "xcom") || class'CoopOwnership'.static.OwnerOf(Unit) < 0
+		if (!UnitMatches(Unit, "xcom") || class'CoopOwnership'.static.OwnerOf(Unit) < 0 || (bNoShadow && Unit.bHasSuperConcealment)
 			|| !`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
 		{
 			continue;

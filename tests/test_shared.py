@@ -29,6 +29,8 @@ LOOK = re.compile(r"lookshot unit=(\d+) owner=(-?\d+) controller=(-?\d+) local=(
 SHOWN = re.compile(r"lookshot shown unit=(\d+) aim=(\w+) raised=(\w+)")
 # the look-only input without a selected soldier: XComTacticalInput's ActiveUnit_Moving logs it on each tick
 NO_ACTIVE = "Accessed None 'ControllingUnitVisualizer'"
+# a Muton dropped where a soldier of each player without a Reaper's Shadow can shoot it (@dropunit ... seen noshadow)
+NOSHADOW_DROP = r"dropunit Muton team=eTeam_Alien unit=\d+ group=\d+ scamper=true seen=true hidden=false noshadow=true tile="
 
 
 def last_ustate(text: str, ability: str, who: str) -> list[str]:
@@ -406,6 +408,9 @@ def test_shared_camera(play):
     #    20261201-212940-test_shared_camera-uwajqffd); one that only Ann's first soldier saw left Bob with no target
     #    (run 20261201-215151-test_shared_camera-nfd5yai_). Bob's shot killed a trooper (6 HP) in three of five runs,
     #    and a dead unit reveals nothing (run 20261202-043449-test_shared_camera-e2cvf0c5); a Muton survives a shot.
+    #    The soldiers that count have no Reaper's Shadow (noshadow), as Bob's shot in 3 needs: in run
+    #    20261206-055158-test_shared_camera-_r_5ascr only Bob's Reaper had the Muton as a target, and his @shoot found
+    #    no shooter.
     # 2. Bob looks at the shot of one of his soldiers without confirming it, then confirms the shot of Ann's soldier at
     #    the Muton through the HUD: the gate refuses it, and no targeting camera stays on Bob's camera stack
     #    (@cameras). Bob first waits until his machine has the Muton: a harness drop is no action, so @waitshared and
@@ -430,7 +435,7 @@ def test_shared_camera(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
-           "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp",
+           "1|@dropunit Muton alien 12 scamper seen noshadow", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0",
            "1|@waitshared", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared",
            "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
@@ -448,6 +453,7 @@ def test_shared_camera(play):
         "B": ["kept action re-issued: ability", "token returned (acted), grant"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       match={"A": [NOSHADOW_DROP]},
        also=camera_problems("B", b)
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
@@ -459,7 +465,8 @@ def test_shared_kept_concealment(play):
     # until the squad's concealment breaks, and the game lets the player act meanwhile. Bob's shot from a Reaper's
     # Shadow did so: his turn never came to a decision point, he kept the token, and the host's recall did not free it
     # (run 20261202-032642-test_shared_camera-wdvkwlzl). Ann conceals the squad and drops a Muton that a soldier of each
-    # player sees. Bob takes the token, and his soldier's attack alerts the Muton while the squad stays concealed
+    # player sees, one of Ann's without a Reaper's Shadow, whose shot breaks the concealment (as in test_shared_camera).
+    # Bob takes the token, and his soldier's attack alerts the Muton while the squad stays concealed
     # (@keptalert). Bob does nothing more: the token goes back to the host after TokenIdleSeconds (15), and Bob drops
     # the queued scamper as he watches again. The host queues the Muton's pending scamper as it takes the turn back.
     # Ann's shot breaks the squad's concealment, and the Muton's group reveals itself in her shot on both machines.
@@ -471,7 +478,7 @@ def test_shared_kept_concealment(play):
         + ["1|@port {port}"] + HOST_FROM_PAUSE + ["1|@input RIGHT", "2|@shot",
            "1|@closescreen CoopHostScreen", "1|@waitconn", "1|@waitloaded 1"] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900", "1|@conceal", "1|@waitshared",
-           "1|@dropunit Muton alien 12 scamper seen", "1|@waitshared", "1|@sendfp", "1|@waitfp 600",
+           "1|@dropunit Muton alien 12 scamper seen noshadow", "1|@waitshared", "1|@sendfp", "1|@waitfp 600",
            "1|@waitshared 300", "1|@sharedstate", "1|@shoot noshadow:owner:0", "1|@waitshared", "1|@ustate * any",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
@@ -489,7 +496,8 @@ def test_shared_kept_concealment(play):
         "B": ["mission loading: turn mode Shared", "watching: dropped 1 queued behaviour trees"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
-       match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+ \], left out \[ \], concealment wait=true"],
+       match={"A": [r"pending scamper of group \d+ \(alerted by unit \d+\): queued units \[ \d+ \], left out \[ \], concealment wait=true",
+                    NOSHADOW_DROP],
               "B": [r"keptalert: unit \d+ alerted by unit \d+ queued=1 concealmentwait=true squadconcealed=true",
                     r"token returned \((acted|idle)\), grant"]},
        also=shot_reveal_problems(a) + reveal_problems(result.logs, "AB", 1)
