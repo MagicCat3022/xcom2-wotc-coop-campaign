@@ -132,12 +132,19 @@ simulated event PostBeginPlay()
 	}
 	if (class'CoopRole'.static.CoopActive())
 	{
-		class'CoopSharedTurn'.static.Init();
-		class'CoopSharedTurn'.static.Reset();
-		class'CoopTurnBanner'.static.ForgetShown();
-		SetTimer(0.1f, true, nameof(SharedTick));
-		SetTimer(1.0f, true, nameof(LogTimedOutActions));
+		StartCoopTimers();
 	}
+}
+
+// The shared-turn token and the hang log run from these timers, in a mission that starts as a co-op one or becomes one
+// (CoopLink.HostFirstMission).
+function StartCoopTimers()
+{
+	class'CoopSharedTurn'.static.Init();
+	class'CoopSharedTurn'.static.Reset();
+	class'CoopTurnBanner'.static.ForgetShown();
+	SetTimer(0.1f, true, nameof(SharedTick));
+	SetTimer(1.0f, true, nameof(LogTimedOutActions));
 }
 
 // A visualization action that times out ("detected a time out, which will likely result in a hang") is logged once, with
@@ -917,6 +924,7 @@ simulated state TurnPhase_UnitActions
 				&& !class'CoopRole'.static.IsGuest() && class'CoopNewCampaign'.static.TakeHostRequest(true))
 			{
 				class'CoopLink'.static.HostFirstMission();
+				StartCoopTimers();
 			}
 			// host: the first unit actions of the mission bring the guests in. The mission was built
 			// without a connection (CoopLink.HostCloseForMission); reopen it before the base advances

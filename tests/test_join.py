@@ -96,6 +96,32 @@ def test_firstmission_coop(play):
     assert result.logs["A"].count(" soldiers between 2 players") == 1, "the squad split more than once"
 
 
+def test_firstmission_coop_shared(play):
+    # test_firstmission_coop with shared turns (@turnmode shared): the mission becomes a co-op one at its first unit
+    # actions, after the ruleset began play, and its shared turn still runs the token. A takes the token and ends the
+    # first turn (B has no soldier yet); in the second turn the squad splits and B moves one of its soldiers.
+    # Checks: 1. the first shared turn ends with every player ready; 2. the squad splits once; 3. B gets the token and
+    # its soldier moves.
+    steps = list(NEW_GAME["off"][0][:-1])
+    steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "1|@port {port}"] + steps
+        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitshared", "1|@sharedready",
+           "1|@waitturn 2", "1|@waitshared", "1|@owned 0", "1|@owned 1", "1|@sharedstate",
+           "1|@tokenrequest", "1|@waittoken", "1|@sharedready", "1|@histinfo"],
+        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitturn 2", "1|@waitshared",
+              "1|@tokenrequest", "1|@waittoken", "1|@move owner:1 4", "1|@waitshared", "1|@histinfo"],
+    }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=2400))
+    result.check({
+        "A": ["host: hosting dialog opened in the first mission",
+              "player 1 joined the running mission", "shared turn: every player is ready: the host ends the XCOM turn",
+              " soldiers between 2 players", "token granted to player 1"],
+        "B": ["entering the mission as a watcher", "toast shown: Squad split: Ann plays"],
+    }, forbid={"A": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
+       match={"B": [r"move unit=\d+ owner=1 .* submitted=true"]})
+    assert result.logs["A"].count(" soldiers between 2 players") == 1, "the squad split more than once"
+
+
 # a mod the host lacks: the guest's mod list differs
 EXTRA_MOD = "CoopDummyMod"
 
