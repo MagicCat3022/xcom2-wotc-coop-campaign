@@ -351,7 +351,7 @@ simulated function BuildList()
 		else
 		{
 			ActionRow = CoopActionRow(List.CreateItem(class'CoopActionRow'));
-			ActionRow.Handler = self;
+			ActionRow.OnAction = RunAction;
 			ActionRow.Action = Model[i].Action;
 			Item = ActionRow;
 		}

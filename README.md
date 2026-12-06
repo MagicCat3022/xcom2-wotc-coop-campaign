@@ -65,6 +65,20 @@ joined before are listed, so next time it is one click:
 and clicks **Invite a Steam friend** in the hosting window instead, before anyone joins. Your
 friend accepts the invite in Steam and joins with no address and no router setup.
 
+### The co-op screen
+
+Press Escape (Start on a pad) and pick **Co-op** in the pause menu, on the Avenger or in a mission.
+The screen lists each player: their tag, their name, what they are doing, and the soldiers they
+move. A friend who dropped out of a mission shows how long the mission still waits for them.
+
+The host also gets these actions:
+
+- **HOST CO-OP** hosts the campaign and opens the hosting window.
+- **INVITE A STEAM FRIEND** invites a friend through Steam, as in the hosting window.
+- **ADDRESS AND MISSION TURNS** opens the hosting window again while you host.
+
+Friends see the same list, with no actions.
+
 ### Playing over the internet without Steam
 
 Friends on the same home network use the address the hosting window shows. Friends elsewhere

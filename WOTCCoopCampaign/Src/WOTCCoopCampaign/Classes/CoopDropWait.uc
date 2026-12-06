@@ -162,6 +162,35 @@ static function int SecondsLeft(int Slot)
 	return Max(0, -Since(default.AwaitUntil[Slot]));
 }
 
+// What this machine knows of a wait for the guest in Slot, as Lines shows it: its phase and the seconds left. The host
+// has the waits themselves; a guest has the host's last word on them ("CoopAwayState") while it is fresh. False when
+// nobody waits for that guest.
+static function bool WaitOf(int Slot, out int WaitPhase, out int TimeLeft)
+{
+	local int i, Elapsed;
+
+	if (!class'CoopRoster'.static.GuestSide())
+	{
+		if (!class'CoopLink'.default.bMissionRunning || !IsAwaited(Slot))
+		{
+			return false;
+		}
+		WaitPhase = Phase(Slot);
+		TimeLeft = SecondsLeft(Slot);
+		return true;
+	}
+	Elapsed = Since(default.SeenAt);
+	i = default.SeenSlots.Find(Slot);
+	if (Elapsed > SEEN_SECONDS || !class'CoopSession'.static.IsConnected() || i == INDEX_NONE
+		|| i >= default.SeenPhases.Length || i >= default.SeenLeft.Length)
+	{
+		return false;
+	}
+	WaitPhase = default.SeenPhases[i];
+	TimeLeft = Max(0, default.SeenLeft[i] - Elapsed);
+	return true;
+}
+
 // Host: the guest watches this mission: connected, its map loaded ("CoopLoaded" after its "CoopLoading") and its
 // ruleset watching the turns ("CoopWatching").
 static function bool IsReady(int Slot)

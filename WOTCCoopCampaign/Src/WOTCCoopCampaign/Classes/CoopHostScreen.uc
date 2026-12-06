@@ -398,4 +398,5 @@ defaultproperties
 {
 	InputState = eInputState_Consume;
 	bConsumeMouseEvents = true;
+	bAlwaysTick = true;     // the co-op screen opens it over the pause menu, which pauses the world: Refresh's timer
 }

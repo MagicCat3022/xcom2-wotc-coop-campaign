@@ -17,6 +17,8 @@
 //           host's game loads the save while its guests wait. The listener announces the load to them first
 //           (CoopHeartbeat) and holds it for QUIT_DELAY. A load that does not start (the player cancels the version
 //           or DLC question, refuses an out-of-date save, or the save fails to read) ends that phase (WatchLoad).
+//           The menu has a "Co-op" item, before Exit, that opens the co-op screen (CoopLobbyScreen) while the screen is
+//           offered (CoopLobbyScreen.Offered: a co-op campaign, or the host's Avenger); CoopPauseHook adds it.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopPauseMenu extends UIScreenListener;
 
@@ -24,10 +26,19 @@ const QUIT_DELAY = 0.5;    // seconds: the network manager sends queued commands
 
 event OnInit(UIScreen Screen)
 {
-	if (UIPauseMenu(Screen) != none && UIShellStrategy(Screen) == none && class'CoopRules'.static.CoopMP())
+	if (UIPauseMenu(Screen) == none || UIShellStrategy(Screen) != none)
+	{
+		return;
+	}
+	if (class'CoopRules'.static.CoopMP())
 	{
 		Screen.PC.SetPause(true);
 		`log("pause menu: paused (co-op campaign)",, 'CoopRules');
+	}
+	// the menu built its rows in its own OnInit, before the listeners hear of it
+	if (class'CoopLobbyScreen'.static.Offered())
+	{
+		class'CoopPauseHook'.static.AddCoopItem(UIPauseMenu(Screen));
 	}
 }
 

@@ -859,6 +859,18 @@ function RunHarnessCommand(string Cmd)
 	{
 		PausePick(Mid(Cmd, 10));
 	}
+	else if (Left(Cmd, 11) ~= "coopaction ")
+	{
+		// "@coopaction host": a click on the open co-op screen's action row (host, steam, dialog; CoopLobbyScreen)
+		if (class'CoopLobbyScreen'.static.Click(self, name(Mid(Cmd, 11))))
+		{
+			`log("coopaction" @ Mid(Cmd, 11) @ "clicked",, 'CoopHarness');
+		}
+		else
+		{
+			`log("coopaction" @ Mid(Cmd, 11) @ "not shown or off",, 'CoopHarness');
+		}
+	}
 	else if (Left(Cmd, 8) ~= "holdack ")
 	{
 		// "@holdack 6": the next partial history's ack waits 6 s, so the sender's hand-over lasts that long
@@ -1762,7 +1774,8 @@ function RaiseDialog()
 }
 
 // "@pausepick Load Game": a click on the open pause menu's item with this label, disabled or not (a disabled item still
-// reports clicks): UIPauseMenu.OnChildClicked, which the list calls for a click.
+// reports clicks): the list's OnItemClicked, as a click calls it (UIPauseMenu.OnChildClicked; for the mod's "Co-op"
+// item, CoopPauseHook).
 function PausePick(string Label)
 {
 	local UIPauseMenu Menu;
@@ -1776,7 +1789,7 @@ function PausePick(string Label)
 		if (Item != none && Item.Text ~= Label)
 		{
 			`log("pausepick" @ Label @ "disabled=" $ BoolStr(Item.bDisabled),, 'CoopHarness');
-			Menu.OnChildClicked(Menu.List, i);
+			Menu.List.OnItemClicked(Menu.List, i);
 			return;
 		}
 	}

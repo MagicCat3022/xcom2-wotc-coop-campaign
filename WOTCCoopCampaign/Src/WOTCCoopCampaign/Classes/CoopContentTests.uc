@@ -1672,7 +1672,9 @@ static function LogHUDPart(string Part, UIScreen Screen, string Text)
 // More of what a screenshot shows: each co-op panel title drawn (UIX2PanelHeader: "title / label"), each co-op progress
 // bar drawn (CoopLoadingProgress: "25%"), the open text
 // input dialog's title and the text it opened with (InputTitle, InputText), each disabled list item drawn
-// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), whether the follow bar's text and buttons
+// (DisabledItem: "shot: drawn DisabledItem on UIPauseMenu: Load Game"), each item the mod added to a game's list
+// (CoopPauseItem: "shot: drawn CoopPauseItem on UIPauseMenu: Co-op"), each co-op list row with a name of its own
+// (CoopLobbyPlayer0: "shot: drawn CoopLobbyPlayer0 on CoopLobbyScreen: HOST Ann (you) | hosting"), whether the follow bar's text and buttons
 // fit its box (CoopFollowBarFit: "fits", CoopFollowBar.FitText), each owner strip of Squad Select
 // (CoopSlotOwner: "shot: drawn CoopSlotOwner1 on UISquadSelect: < ANN >")
 // and where the toast's box is on the main menu (CoopToastBox: "UI y 190 to 240,
@@ -1697,7 +1699,9 @@ static function LogDrawnControls()
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopListRow', Row)
 	{
-		if (Left(string(Row.MCName), 4) == "Coop" && Drawn(Row))
+		// a row the code gave no name is named for its class and number (UIPanel.InitPanel): the co-op panel's action
+		// rows, which LogDrawnPlayers logs
+		if (Left(string(Row.MCName), 4) == "Coop" && Row.MCName != Row.Name && Drawn(Row))
 		{
 			LogText(Row.MCName, Row.Screen, PlainText(Row.Describe()));
 		}
@@ -1722,6 +1726,10 @@ static function LogDrawnControls()
 		if (Item.bDisabled && Drawn(Item))
 		{
 			LogText('DisabledItem', Item.Screen, PlainText(Item.Text));
+		}
+		else if (Left(string(Item.MCName), 4) == "Coop" && Drawn(Item))
+		{
+			LogText(Item.MCName, Item.Screen, PlainText(Item.Text));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopFollowBar', Bar)

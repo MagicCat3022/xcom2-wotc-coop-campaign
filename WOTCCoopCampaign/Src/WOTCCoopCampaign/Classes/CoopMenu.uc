@@ -22,6 +22,14 @@ static function bool IsHosting()
 	return `XCOMNETMANAGER.HasServerConnection();
 }
 
+// A server is open, starting, or reopens by itself after a mission's build or after the return to the Avenger: a Host
+// would open a second one.
+static function bool ServerOpenOrPending()
+{
+	return IsHosting() || class'CoopSteamJoin'.default.bStarting || class'CoopLink'.default.bReopenAfterReturn
+		|| class'CoopLink'.default.bReopenPending;
+}
+
 // Players on this host's server, or coming back to it after a mission (the server reopens a few seconds after
 // the Avenger loads); a connection that has not logged in yet counts too.
 static function int Players()
@@ -30,8 +38,8 @@ static function int Players()
 		+ (class'CoopLink'.default.bReopenAfterReturn ? class'CoopLink'.default.MissionSlots.Length : 0);
 }
 
-// Host by direct IP ("Host co-op", the hosting dialog's "Host by address", @hostcoop, a load of a co-op save). A
-// server over Steam sockets with nobody connected closes first.
+// Host by direct IP (the co-op screen's "Host co-op", the hosting dialog's "Host by address", @hostcoop, a load of a
+// co-op save). A server over Steam sockets with nobody connected closes first.
 static function HostFromAvenger()
 {
 	if (class'CoopRole'.static.IsGuest() || class'CoopSteamJoin'.default.bStarting)
@@ -49,6 +57,21 @@ static function HostFromAvenger()
 	StartCoop();
 	`log("host: hosting for direct IP on port" @ class'CoopLink'.default.DefaultPort,, 'CoopMenu');
 	class'CoopLink'.static.HostOpen(class'CoopLink'.default.DefaultPort);
+}
+
+// The co-op screen's "Host co-op" (CoopLobbyScreen), and a campaign started with the co-op box that skipped its first
+// mission (CoopNewCampaign.HostOnAvenger): host for direct IP unless a server is up or on its way, then show the
+// hosting dialog.
+static function HostAndShow()
+{
+	if (!ServerOpenOrPending())
+	{
+		HostFromAvenger();
+	}
+	if (ServerOpenOrPending())
+	{
+		OpenHostScreen();
+	}
 }
 
 // The campaign becomes a co-op one, if it is not one yet.

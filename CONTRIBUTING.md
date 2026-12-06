@@ -121,6 +121,17 @@ Windows x64.
   while Central's portrait shows and while the player follows another one (`CoopFollowBar`, a thin bar at the top
   edge: "Watching Ann", Stop following, the control button); the tag stands lower off the Avenger rooms and is not
   drawn in a mission.
+- **Co-op screen** (`CoopLobbyScreen`, `CoopPauseHook`, `UIScreenListener_CoopPauseMenu`): the pause menu's "Co-op"
+  item, before Exit, in missions and on the Avenger (offered to a co-op campaign's players and to the host on the
+  Avenger: `CoopLobbyScreen.Offered`). `CoopPauseHook` adds the row to the menu's list, moves the menu's item indices
+  past it, and stands between the list's click delegates and `UIPauseMenu.OnChildClicked`. The screen is the game's
+  framed panel: one `CoopListRow` per player (tag, name, and at the right the state and the soldiers they move), then
+  the host's actions as `CoopActionRow`s (`BuildActions`, `RunAction`): Host co-op (`CoopMenu.HostAndShow`), the Steam
+  row (`CoopMenu.SteamFromAvenger`) and, while hosting, the hosting dialog. A guest's lobby has no actions. The rows
+  read `CoopRoster`, `CoopDropWait.WaitOf`, `CoopDropWait.GuestPlays`, `CoopActivity`, the turn banner's player,
+  `CoopOwnership` and `CoopRole.ControllerOf`; the screen keeps no state of its own. A new co-op action is an entry
+  in `BuildActions` and a case in `RunAction`. Harness steps `@pausepick Co-op`, `@coopaction <host|steam|dialog>`;
+  script test `CoopTest_LobbyRows`; lab test `test_firstmission_coop`.
 - **Notices** (`CoopToastPanel`, `CoopRoster.Toast`): joins, leaves, reconnects, control, refusals and chat lines are
   the game's own notices (`PostNotice`): bottom left on the Avenger, bottom right in a mission, 10 seconds, a title
   (the player's name, the text before ": ", or "Co-op") and a sentence; a box at the top on the main menu.
