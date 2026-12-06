@@ -313,13 +313,28 @@ SHARED_GIFS = (
         crop=SHARED_CROP))
 SHARED_STILLS = (Still("shared-turn-start", "shared-start", (SHARED_BANNER, 2.7)),
                  Still("shared-turn-queued", "shared-queued", (QUEUED_LINE, 1.5)))
+# The mission and map of the README's shared-turn GIFs (run 20261204-224417-test_clips_shared_turn-sgns2g48, 6.5 MB). On a
+# random map a GIF's size follows what moves in view: run 20261206-030154-test_clips_shared_turn-vd8tkr0s drew the
+# Abandoned City (Plot_ABN_Sabotage_Waterfront), whose plot type brings the Lost, and a horde shambling in view made
+# shared-queued 11.8 MB, past GitHub's limit (MAX_GIF_BYTES). The steps of SQUAD6 (tests/test_tactical.py) with the
+# mission's type and plot forced.
+SHARED_PLOT = "Plot_TUN_SubwayExit_Guerilla_TLE"
+SHARED_SQUAD = ["1|@squad 6", "1|@tagsquad", "1|@forcemission ProtectDevice",
+                "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies", f"1|@forceplot {SHARED_PLOT}"]
 
 
 def test_clips_shared_turn(play):
-    # test_shared_turn's steps (run_shared_turn) with Bob's copy filming three moments, on the player's view. At the
-    # turn's start Bob sees the SHARED TURN banner and the counter's "to finish". While
+    # test_shared_turn's steps (run_shared_turn) with Bob's copy filming three moments, on the player's view, on the
+    # map of SHARED_SQUAD. At the turn's start Bob sees the SHARED TURN banner and the counter's "to finish". While
     # Ann holds the token Bob confirms a shot: the counter says that Ann acts and that his action goes next, and
     # it goes off once Ann gives the token back. After Ann presses End Turn, the counter's dial counts one player less. Each
     # moment is a GIF; the guide gets two stills.
     film = Films()
-    run_shared_turn(play, film, lambda result: film.save(result, list(SHARED_GIFS), SHARED_STILLS), **PLAYER_VIEW)
+
+    def after(result: RunResult) -> list[str]:
+        a = result.logs.get("A", "")
+        pinned = [] if f"forceplot {SHARED_PLOT} mission=" in a and "type=ProtectDevice" in a else [
+            f"A: the mission was not pinned to ProtectDevice on {SHARED_PLOT}"]
+        return pinned + film.save(result, list(SHARED_GIFS), SHARED_STILLS)
+
+    run_shared_turn(play, film, after, squad=SHARED_SQUAD, **PLAYER_VIEW)

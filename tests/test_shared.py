@@ -271,10 +271,11 @@ def test_shared_turn(play):
     run_shared_turn(play)
 
 
-def run_shared_turn(play, film=None, after=lambda result: [], **view):
+def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **view):
     # The scenario of test_shared_turn. `film` (tests/test_clips.py's Films) makes Bob's copy film the turn's start, his
     # kept shot and the ready marks; `view` are Scenario's options for the shots (PLAYER_VIEW); `after` returns the
-    # problems of what the caller makes of the run.
+    # problems of what the caller makes of the run; `squad` are the host's steps that pick the squad and spawn the mission
+    # (the clip pins the mission's map).
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
     #    6 tiles out goes on overwatch (no token: it is an alien's). Both drops are "seen": a tile where a soldier of
@@ -304,7 +305,7 @@ def run_shared_turn(play, film=None, after=lambda result: [], **view):
         return [film(tag, label, seconds)] if film else []
 
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + squad + LAUNCH
         + ["1|@waitmyturn", "0|@panelwatch 1500", "1|@waitloaded 2", "1|@waitshared", "0.5|@shot",
            "1|@dropunit AdvTrooperM1 alien 4 seen", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
            "1|@dropunit AdvTrooperM1 alien 6 seen", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
