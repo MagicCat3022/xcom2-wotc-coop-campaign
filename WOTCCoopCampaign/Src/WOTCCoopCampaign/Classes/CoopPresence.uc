@@ -435,6 +435,16 @@ static function PlayerLeft(int PlayerSlot)
 	`log("presence and feed of player" @ PlayerSlot @ "dropped: its connection closed",, 'CoopPresence');
 }
 
+// A new campaign (CoopLink.ForgetCampaign): no presence or ability of the game played before is shown in it.
+static function Forget()
+{
+	default.Slot = -1;
+	default.Feed.Length = 0;
+	default.FeedSlots.Length = 0;
+	default.LastSent = "";
+	default.bLive = false;
+}
+
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local array<string> Parts;

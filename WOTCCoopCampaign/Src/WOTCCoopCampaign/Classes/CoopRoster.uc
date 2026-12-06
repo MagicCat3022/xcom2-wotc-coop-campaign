@@ -344,6 +344,27 @@ static function SetTestPlayers(int Total)
 	`log("test players:" @ Total,, 'CoopRoster');
 }
 
+// A new campaign (CoopLink.ForgetCampaign): the players of the game played before are in none of its toasts or panels.
+// The test harness's name and pretend players stay.
+static function ForgetPlayers()
+{
+	default.PlayerNames.Length = 0;
+	default.PlayerStates.Length = 0;
+	if (default.bInited)
+	{
+		default.PlayerNames.Length = MAX_PLAYERS;
+		default.PlayerStates.Length = MAX_PLAYERS;
+	}
+	default.WaitedFor.Length = 0;
+	default.Toasts.Length = 0;
+	default.JoinSeenAt.Length = 0;
+	default.LoadingFlags.Length = 0;
+	default.LoadingSince.Length = 0;
+	default.LastSent = "";
+	default.RefusedSlot = 0;
+	default.RefusedDiff = "";
+}
+
 // Host: a guest that was connected when the connection closed for a mission build or the way back to the
 // Avenger, while the host still waits for it; or a guest whose soldiers wait for it in the mission (CoopDropWait).
 static function bool ExpectedBack(int Slot)

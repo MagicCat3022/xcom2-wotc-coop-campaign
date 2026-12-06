@@ -24,3 +24,5 @@
 [0052.24] CoopLoading: loading screen up: step 3: Loading the mission map / You join the mission automatically.
 # 20261201-201306-test_shared_turn-ynqkv8d0/Launch-B.log line 1624
 [0130.04] ScriptWarning: Accessed None 'ControllingUnitVisualizer'
+# 20261202-230741-test_restart_mission-2rfoo7aq/Launch-A.log line 1328
+[0048.48] Log: Kismet:  4 : Units registered to XCOM squad list

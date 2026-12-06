@@ -116,6 +116,21 @@ function int ShownFrame()
 	return (IsInState('PerformingReplay') && CoopReplay().bInReplay) ? CoopReplay().CurrentHistoryFrame : -1;
 }
 
+// Restart Mission (UIScreenListener_CoopPauseMenu), before the restart. While this machine watches another player's turn,
+// the replay holds the history's current index at the frame it shows (XComMPReplayMgr.StartReplay,
+// XComReplayMgr.StepReplayForward); only its StopReplay sets it back to -1. RestartLevel cuts the history back to the
+// mission's start state and keeps that index (XCom2.exe ObliterateGameStatesFromHistory, 0x140ccfd40, never writes it).
+// The rebuilt map's LoadTacticalGame then syncs its visualizers to GetGameStateFromHistory(-1), which turns -1 into that
+// index after its bounds check and reads a frame past the end of the cut history (0x140cb44e4): in the live game of
+// 2026-12-05 (restart at 389.28 while the host watched player 1) the rebuilt mission's kismet counted 0 XCOM units, every
+// initiative was passed over and each autosave said turn 0. Drop the index first, as StopReplay does.
+function LeaveReplayForRestart()
+{
+	`log("Restart Mission: history index" @ CachedHistory.GetCurrentHistoryIndex() @ "of" @ (CachedHistory.GetNumGameStates() - 1)
+		@ "set back to the newest frame; watching=" $ class'CoopHarness'.static.BoolStr(ShownFrame() >= 0),, 'CoopHandoff');
+	CachedHistory.SetCurrentHistoryIndex(-1);
+}
+
 simulated event PostBeginPlay()
 {
 	super.PostBeginPlay();

@@ -11,7 +11,8 @@
 //           time for the word to leave; the quit ends the game in the same call, so the listener holds it for
 //           QUIT_DELAY.
 //           Restart Mission (the menu's question) closes the host's server first, as a mission launch does
-//           (CoopLink.HostCloseForRestart): a mission built with a connection open has no aliens.
+//           (CoopLink.HostCloseForRestart): a mission built with a connection open has no aliens. A restart while this
+//           machine watches another player's turn leaves the replay first (CoopTacticalRuleset.LeaveReplayForRestart).
 //           A load from the menu's Load screen (UILoadGame's "lost progress" question) keeps the connection: the
 //           host's game loads the save while its guests wait. The listener announces the load to them first
 //           (CoopHeartbeat) and holds it for QUIT_DELAY. A load that does not start (the player cancels the version
@@ -101,12 +102,19 @@ function QuitNow()
 	UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).QuitGameDialogueCallback('eUIAction_Accept');
 }
 
-// Restart Mission rebuilds the mission: the host closes the server first, as for a launch (CoopLink.HostCloseForRestart).
-// The menu's own callback restores the narrative counters and restarts the level.
+// Restart Mission rebuilds the mission: a watching machine leaves the replay, and the host closes the server, as for a
+// launch (CoopLink.HostCloseForRestart). The menu's own callback restores the narrative counters and restarts the level.
 function OnRestartAnswer(name Action)
 {
+	local CoopTacticalRuleset Rules;
+
 	if (Action == 'eUIAction_Accept')
 	{
+		Rules = CoopTacticalRuleset(`TACTICALRULES);
+		if (Rules != none)
+		{
+			Rules.LeaveReplayForRestart();
+		}
 		class'CoopLink'.static.HostCloseForRestart();
 	}
 	UIPauseMenu(`SCREENSTACK.GetScreen(class'UIPauseMenu')).RestartMissionDialgoueCallback(Action);

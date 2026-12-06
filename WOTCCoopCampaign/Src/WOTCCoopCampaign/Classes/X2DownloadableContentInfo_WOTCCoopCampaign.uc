@@ -8,8 +8,10 @@ static event OnLoadedSavedGame()
 {
 }
 
+// A new campaign starts on this machine: the co-op state of the game played before goes (CoopLink.ForgetCampaign).
 static event InstallNewCampaign(XComGameState StartState)
 {
+	class'CoopLink'.static.ForgetCampaign();
 }
 
 // Strategy, just before the map travel to a mission: the host builds the mission without a connection

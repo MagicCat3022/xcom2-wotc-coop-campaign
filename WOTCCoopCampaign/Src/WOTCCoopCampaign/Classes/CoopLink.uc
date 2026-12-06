@@ -97,11 +97,20 @@ static function int ReconnectLeft()
 
 // ---------------------------------------------------------------- host
 
+// One server at a time: a second CreateServer while one is open put two servers on one port ("RedirectNetDriver failed to
+// listen ... (10022)"), the engine then logged "Empty slot" thousands of times and crashed when a guest connected (live
+// game 2026-12-05, crash log 711.34 and 714.58). The callers that open on a timer (CoopSteamJoin.OpenServer, the reopen
+// on the Avenger in Tick) checked for an open server when they were scheduled, not when they run.
 static function bool HostOpen(int Port, optional bool bSteam)
 {
 	local URL ServerURL;
 	local string Error;
 
+	if (`XCOMNETMANAGER.HasServerConnection())
+	{
+		`log("WARNING host: a server is open already on port" @ default.HostPort $ ": no second one opens on port" @ Port,, 'CoopLink');
+		return false;
+	}
 	ServerURL.Port = Port;
 	if (bSteam)
 	{
@@ -162,11 +171,44 @@ static function HostLoadedGame(string Where)
 	}
 }
 
+// X2DownloadableContentInfo.InstallNewCampaign: a new campaign starts on this machine (the new campaign screen, with or
+// without the co-op box). It shares no mission, wait, player or notice with the game played before it, but the class
+// defaults that hold them outlive map loads and the main menu: in the live game of 2026-12-05 a reopen left pending by a
+// restarted mission opened a second server in the next new campaign's first mission (crash), and that campaign showed the
+// old guest's "left the game" toast and a waiting notice of one of the old guest's shots. The main menu is no end of a
+// session: the host's Exit to Main Menu is often a reload, and its guests keep reconnecting (CoopLeaving); a load drops
+// what belongs to the game loaded over (HostLoadedGame). The kind and port of this game's last server stay: they are
+// the player's, and the next hosting uses them.
+static function ForgetCampaign()
+{
+	default.bReopenPending = false;
+	default.bMissionRunning = false;
+	default.bMissionHistorySent = false;
+	default.MissionSlots.Length = 0;
+	default.WaitUntil = 0;
+	default.bReturnPending = false;
+	default.bReopenAfterReturn = false;
+	default.ReopenAt = 0;
+	default.bCampaignWait = false;
+	default.bCampaignSent = false;
+	default.bJoinSendPending = false;
+	default.JoinSendAt = 0;
+	default.bShowHostDialog = false;
+	class'CoopDropWait'.static.Reset();
+	class'CoopJoin'.default.NewPlayerSlots.Length = 0;
+	class'CoopRoster'.static.ForgetPlayers();
+	class'CoopPresence'.static.Forget();
+	`log("new campaign: the co-op state of the game played before is gone",, 'CoopLink');
+}
+
 // CoopTacticalRuleset, host: the first unit actions of the first mission of a campaign started with the new campaign
 // screen's co-op box ticked (CoopNewCampaign.TakeHostRequest). The mission was built as a single-player one: the
 // campaign gets its co-op object now (with this mission's turn mode) and the server opens as after a load, over Steam
 // sockets when this game's last server was a Steam one. The hosting dialog opens once the screen can take it
 // (OpenHostDialog); in a mission the co-op panel is not drawn, so this is the host's one look at the address.
+// After a Restart Mission of that mission (HostCloseForRestart) the server closed for the build is pending: the campaign
+// gets its co-op object again here, and HostMissionReady, right after, reopens that server for the guests who were in
+// the mission. Opening one here too would put a second server on the port.
 static function HostFirstMission()
 {
 	if (class'CoopRole'.static.IsGuest() || `XCOMNETMANAGER.HasServerConnection() || class'CoopSteamJoin'.default.bStarting)
@@ -174,6 +216,11 @@ static function HostFirstMission()
 		return;
 	}
 	class'CoopMenu'.static.StartCoop();
+	if (default.bReopenPending)
+	{
+		`log("host: the first mission was restarted: a co-op campaign again, its server reopens for the guests at launch" @ SlotList(default.MissionSlots),, 'CoopLink');
+		return;
+	}
 	`log("host: the co-op box was ticked: hosting in the first mission" $ (default.bHostSteam ? " over Steam" : ""),, 'CoopLink');
 	if (default.bHostSteam)
 	{
@@ -231,19 +278,30 @@ static function HostClose()
 
 // Host (UIScreenListener_CoopPauseMenu.OnRestartAnswer): Restart Mission builds the mission again. A mission built with
 // a connection open is a multiplayer one (see the top of this file), so the server closes as for a launch and reopens
-// at the first turn.
+// at the first turn. The restart cuts the history back to the mission's start state: in the first mission of a campaign
+// started with the co-op box, the co-op object came later (HostFirstMission), so the rebuilt mission asks for it again
+// (CoopNewCampaign.HostAgainAfterRestart). Without that, the rebuilt mission ran solo and its pending reopen outlived
+// it (live game 2026-12-05).
 static function HostCloseForRestart()
 {
+	local XComGameStateHistory History;
 	local XComGameState_BattleData BattleData;
+	local XComGameState_CoopCampaign Coop;
 
 	if (class'CoopRole'.static.IsGuest())
 	{
 		return;    // HostCloseForMission would reset a guest's mission state
 	}
 	`log("host: Restart Mission: the server closes while the mission is built again",, 'CoopLink');
-	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	History = `XCOMHISTORY;
+	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
 	HostCloseForMission(class'X2DownloadableContentInfo_WOTCCoopCampaign'.static.MissionLabel(
-		XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(BattleData.m_iMissionID))));
+		XComGameState_MissionSite(History.GetGameStateForObjectID(BattleData.m_iMissionID))));
+	Coop = class'XComGameState_CoopCampaign'.static.Get();
+	if (Coop != none && History.GetGameStateForObjectID(Coop.ObjectID,, History.FindStartStateIndex()) == none)
+	{
+		class'CoopNewCampaign'.static.HostAgainAfterRestart();
+	}
 }
 
 // X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
@@ -253,6 +311,7 @@ static function HostCloseForMission(optional string MissionName)
 	local int Slot;
 	local array<byte> Params;
 
+	default.bReopenPending = false;    // a reopen of an earlier build: that mission is gone (a stale one opened a second server)
 	default.bMissionRunning = false;
 	default.bMissionHistorySent = false;
 	default.MissionSlots.Length = 0;

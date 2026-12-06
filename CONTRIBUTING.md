@@ -229,7 +229,7 @@ Windows x64.
   address from `ipconfig`. Another `172.16.0.0/12` or `169.254.0.0/16` address can
   belong to such an adapter, so its line also points to `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
   connected: one server runs at a time.
-- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopHostButton` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1; at the next XCom turn begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). Tests `test_firstmission_coop`, script tests `CoopTest_SquadSplit*`, `CoopTest_NewCampaign*`.
+- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopHostButton` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1; at the next XCom turn begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). A Restart Mission of that first mission drops the co-op object (it is newer than the mission's start state), so the rebuilt mission becomes a co-op one again at its first unit actions and reopens the server it closed for the build (`CoopNewCampaign.HostAgainAfterRestart`). Every new campaign drops the co-op state of the game played before it: a pending reopen, waits, the players' names and states, waiting notices (`CoopLink.ForgetCampaign`, from `InstallNewCampaign`). Tests `test_firstmission_coop`, `test_firstmission_restart`, script tests `CoopTest_SquadSplit*`, `CoopTest_NewCampaign*`.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, and every player sees who is missing and for how
   long. The guest reconnects by itself, loads the running mission, and plays its turn again
@@ -290,9 +290,10 @@ Windows x64.
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
   the host's mission summary.
 - **Mission start and end:** the connection closes while a map loads and reopens when
-  everyone is back (`CoopLink`). The host's **Restart Mission** on the pause menu closes it
-  the same way: a mission built with a connection open has no aliens
-  (`CoopLink.HostCloseForRestart`).
+  everyone is back (`CoopLink`); one server runs at a time (`CoopLink.HostOpen` refuses a second). The host's
+  **Restart Mission** on the pause menu closes it the same way: a mission built with a connection open has no aliens
+  (`CoopLink.HostCloseForRestart`). A restart while the host watches a guest's turn leaves the replay first: the replay's
+  history index would outlive the restart and break the rebuilt mission (`CoopTacticalRuleset.LeaveReplayForRestart`).
 - **Saves:** host only, mid-mission and Ironman included (`CoopAutosaveMgr`,
   `CoopSaveGate`). In a mission the host autosaves at the start of every XCom turn. On the
   Avenger it also autosaves once a guest's changes have merged, at most once a minute

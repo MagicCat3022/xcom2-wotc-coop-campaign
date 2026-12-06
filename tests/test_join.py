@@ -122,6 +122,56 @@ def test_firstmission_coop_shared(play):
     assert result.logs["A"].count(" soldiers between 2 players") == 1, "the squad split more than once"
 
 
+# the line CoopLink.ForgetCampaign logs at each new campaign
+NEW_CAMPAIGN_FORGETS = "new campaign: the co-op state of the game played before is gone"
+# the squad kismet counts at each mission start (0 on the mission rebuilt from a replay's frame)
+SQUAD_REGISTERED = r"Kismet: +(\d+) : Units registered to XCOM squad list"
+
+
+def test_firstmission_restart(play):
+    # test_firstmission_coop_shared up to B holding the token, then the host's Restart Mission while it watches B's
+    # actions (live game 2026-12-05). The restart cuts the history back to the start state, but the replay's history
+    # index stayed: the rebuilt mission synced its visualizers to a frame past the end (no XCOM unit for kismet, every
+    # initiative passed over), and it ran solo, its co-op object dropped with the frames after the start state. Then
+    # the host leaves for the main menu and starts another co-op campaign; B, still reconnecting, joins its first
+    # mission. In the live game a reopen left pending by the restarted mission opened a second server there, and the
+    # engine crashed when the guest connected.
+    # Checks: 1. the restart leaves the replay first; 2. the rebuilt mission is a co-op one again and reopens the
+    # server for B, which comes back; 3. kismet counts the squad; 4. the next campaign forgets the first one's state and
+    # opens one server; B joins it, and no toast of the first campaign's players shows.
+    steps = list(NEW_GAME["off"][0][:-1])
+    steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
+    result = play(Scenario({
+        "A": [NAME_STEP["A"], "1|@port {port}"] + steps
+        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitshared", "1|@sharedready",
+           "1|@waitturn 2", "1|@waitshared", "1|@waitwatching", "2|@pausemenu", "1|@restartdialog", "1|@dialogok",
+           "1|@waittactical", "1|@missionstart", "1|@waitloaded 2", "1|@waitshared", "1|@histinfo",
+           "1|@mainmenu", "5|@screens"] + steps
+        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 3", "1|@histinfo"],
+        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitturn 2", "1|@waitshared",
+              "1|@tokenrequest", "1|@waittoken", "1|@waitmapchange", "1|@waittactical", "1|@waitshared", "1|@histinfo",
+              "1|@waitmapchange", "1|@waittactical", "1|@histinfo"],
+    }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=3600))
+    result.check({
+        "A": ["set back to the newest frame; watching=true",
+              "host: Restart Mission: the server closes while the mission is built again",
+              "new campaign: Restart Mission drops the co-op object of the first mission",
+              "host: the first mission was restarted: a co-op campaign again, its server reopens for the guests at launch",
+              "host: mission built, server reopened"],
+        "B": ["the host is building the mission; the connection closes until its first turn"],
+    }, forbid={"A": ["WARNING host: a server is open already", "Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
+       match={"A": [SQUAD_REGISTERED]})
+    host = result.logs["A"]
+    squads = re.findall(SQUAD_REGISTERED, host)
+    assert len(squads) >= 3 and "0" not in squads, f"a mission's kismet missed the squad: {squads}"
+    assert host.count(NEW_CAMPAIGN_FORGETS) == 2, "each new campaign forgets the one before"
+    assert host.count("host: hosting for direct IP on port") == 2, "the restarted first mission hosted again"
+    second = host[host.rindex(NEW_CAMPAIGN_FORGETS):]
+    assert second.count("host: server opened on port") == 1, "the second campaign opened more than one server"
+    assert "left the game" not in second, "the second campaign showed a player of the first one leaving"
+    assert result.logs["B"].count("entering the mission as a watcher") >= 3, "B missed a mission"
+
+
 # a mod the host lacks: the guest's mod list differs
 EXTRA_MOD = "CoopDummyMod"
 
