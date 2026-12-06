@@ -64,15 +64,17 @@ def test_firstmission_coop(play):
     # address: the co-op panel is not drawn in a mission). B joins the running mission as a watcher; at the next XCom
     # turn begin the squad's soldiers (all unowned) go round the players, host first (CoopSquadSplit), and each
     # machine shows who plays whom. B moves one of its soldiers. Then each player opens the co-op screen from the pause
-    # menu's Co-op item: the host's lobby lists both players with their soldiers and opens the hosting dialog through
-    # its ADDRESS AND MISSION TURNS row; the guest's lists both and has no actions. The screenshots show the box, the
-    # hosting dialog, the host's notice, B's move, the pause menu's Co-op item and both lobbies (B's own notice is
-    # gone by its turn: its log says it showed);
+    # menu's Co-op item, A with a click, B with Enter on the selected item: the host's lobby lists both players with
+    # their soldiers and opens the hosting dialog through its ADDRESS AND MISSION TURNS row; the guest's lists both and
+    # has no actions. The screenshots show the box, the hosting dialog, the host's notice, B's move, the pause menu's
+    # Co-op item and both lobbies (B's own notice is gone by its turn: its log says it showed);
     # open them, since the drawn log cannot tell where a row or a dialog stands.
     # Checks: 1. the box ticks and arms the request; 2. the first mission hosts and opens the dialog; 3. a guest joins
     # the running mission; 4. the squad splits once, in the host's second turn, and both machines get the notice;
     # 5. the guest's soldier moves; 6. the pause menu has the Co-op item; the host's co-op screen has a row per player,
-    # its own "hosting", B's with B's soldiers, and opens the hosting dialog; 7. the guest's co-op screen has no actions.
+    # its own "hosting", B's with B's soldiers, and opens the hosting dialog; 7. Enter on the selected Co-op item opens
+    # the co-op screen, the key taken before the menu's own Enter (CoopPauseHook.OnRawKey), and the guest's co-op screen
+    # has no actions.
     steps = list(NEW_GAME["off"][0][:-1])    # without SimCombat: the mission is played
     steps[1:1] = ["3|@coopbox", "1|@shot"]
     result = play(Scenario({
@@ -82,7 +84,7 @@ def test_firstmission_coop(play):
            "1|@endturn", "1|@waitmyturn", "1|@pausemenu", "2|@shot", "1|@pausepick Co-op", "2|@shot",
            "1|@coopaction dialog", "2|@shot", "1|@closescreen UIPauseMenu", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@owned 1", "1|@move owner:1 4", "2|@shot", "3|@endturn",
-              "1|@pausemenu", "1|@pausepick Co-op", "2|@shot", "1|@closescreen UIPauseMenu", "1|@histinfo"],
+              "1|@pausemenu", "1|@pausekey Enter Co-op", "2|@shot", "1|@closescreen UIPauseMenu", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=2400))
     print(f"screenshots: {result.shots}")
     result.check({
@@ -98,7 +100,8 @@ def test_firstmission_coop(play):
               "shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You host this campaign.",
               "coopaction dialog clicked", "co-op screen: action dialog"],
         "B": ["the host gave us player slot 1", "loading the host's mission as a watcher:", "entering the mission as a watcher",
-              "turn banner: YOUR TURN (player 1)", "toast shown: Squad split: Ann plays", "pause menu: Co-op picked",
+              "turn banner: YOUR TURN (player 1)", "toast shown: Squad split: Ann plays",
+              "raw handler took press=true release=true", "pause menu: the Co-op item took Enter", "pause menu: Co-op picked",
               "co-op screen: opened, guest view", "co-op screen actions: none"],
     }, forbid={"A": ["coopbox: no visible co-op row", "co-op box skipped", "Accessed None 'PRES'"],
                "B": ["Accessed None 'PRES'", "co-op screen: action"]},

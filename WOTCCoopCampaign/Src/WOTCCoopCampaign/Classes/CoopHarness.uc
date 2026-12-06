@@ -859,6 +859,10 @@ function RunHarnessCommand(string Cmd)
 	{
 		PausePick(Mid(Cmd, 10));
 	}
+	else if (Left(Cmd, 9) ~= "pausekey ")
+	{
+		PauseKey(Mid(Cmd, 9));
+	}
 	else if (Left(Cmd, 11) ~= "coopaction ")
 	{
 		// "@coopaction host": a click on the open co-op screen's action row (host, steam, dialog; CoopLobbyScreen)
@@ -1794,6 +1798,51 @@ function PausePick(string Label)
 		}
 	}
 	`log("pausepick" @ Label @ "not found",, 'CoopHarness');
+}
+
+// "@pausekey Enter Co-op": the open pause menu's item with this label selected, as the arrow keys select it
+// (UIPauseMenu.SetSelected), then the key (Enter, SpaceBar or XboxTypeS_A) pressed and released as the engine sends a
+// key: to the input's raw handler first (XComInputBase.RawInputListener), and to the UI as its command
+// (XComInputBase.InputEvent) when the handler did not take it.
+function PauseKey(string Args)
+{
+	local UIPauseMenu Menu;
+	local UIListItemString Item;
+	local XComInputBase Input;
+	local string Label;
+	local name Key;
+	local int i, Command;
+	local bool bPress, bRelease;
+
+	Key = name(Left(Args, InStr(Args, " ")));
+	Label = Mid(Args, InStr(Args, " ") + 1);
+	Command = Key == 'Enter' ? class'UIUtilities_Input'.const.FXS_KEY_ENTER
+		: (Key == 'SpaceBar' ? class'UIUtilities_Input'.const.FXS_KEY_SPACEBAR : class'UIUtilities_Input'.const.FXS_BUTTON_A);
+	Menu = UIPauseMenu(`SCREENSTACK.GetFirstInstanceOf(class'UIPauseMenu'));
+	Input = XComInputBase(GetALocalPlayerController().PlayerInput);
+	for (i = 0; Menu != none && Input != none && i < Menu.List.ItemCount; i++)
+	{
+		Item = UIListItemString(Menu.List.GetItem(i));
+		if (Item != none && Item.Text ~= Label)
+		{
+			Menu.SetSelected(Menu.List, i);
+			bPress = Input.RawInputListener != none
+				&& Input.RawInputListener(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS, false, false, false);
+			if (!bPress)
+			{
+				Input.InputEvent(Command, class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
+			}
+			bRelease = Input.RawInputListener != none
+				&& Input.RawInputListener(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE, false, false, false);
+			if (!bRelease)
+			{
+				Input.InputEvent(Command, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
+			}
+			`log("pausekey" @ Key @ Label @ "selected" @ i $ ": raw handler took press=" $ BoolStr(bPress) @ "release=" $ BoolStr(bRelease),, 'CoopHarness');
+			return;
+		}
+	}
+	`log("pausekey" @ Key @ Label @ "not found",, 'CoopHarness');
 }
 
 // "@inputaccept 127.0.0.1:7778": accept the open text input dialog with this text (typing it in Flash is not

@@ -3,11 +3,16 @@
 //  PURPOSE: The pause menu's "Co-op" item (UIScreenListener_CoopPauseMenu.AddCoopItem). The menu picks its items by
 //           index (UIPauseMenu.OnChildClicked, a switch over its m_opt indices), so the item is one more row of its
 //           list, its indices past the row moved down by one, and a hook between the list and the menu: the list calls
-//           its OnItemClicked (a click) and OnItemDoubleClicked (a double click; Enter and the pad's A, through the
-//           menu's navigator) delegates, which the menu sets once when it starts. The hook keeps the menu's own
-//           delegates and calls them for every row but the Co-op one, which opens the co-op screen (CoopLobbyScreen).
-//           Enter also reaches the menu's own OnChildClicked first, which finds no item at that index and does nothing.
-//           A plain Object; the list's delegates keep it alive.
+//           its OnItemClicked (a click) and OnItemDoubleClicked (a double click) delegates, which the menu sets once
+//           when it starts. The hook keeps the menu's own delegates and calls them for every row but the Co-op one,
+//           which opens the co-op screen (CoopLobbyScreen).
+//           Enter, Space and the pad's A go to the menu's OnUnrealCommand, which calls its OnChildClicked with the
+//           selected index before the list hears of the key: on the Co-op row its switch finds no item and warns
+//           "Pause menu cannot accept an unexpected index". The hook takes those keys first, as the input's raw handler
+//           (XComInputBase.RawInputListener, which sees a key before the UI does), while the menu is the top screen with
+//           the Co-op row selected. The handler it stands in for (the chat window's) gets every other key, and gets
+//           its place back when the menu goes (UIPanel.AddOnRemovedDelegate).
+//           A plain Object; the list's delegates and the input's handler keep it alive.
 //---------------------------------------------------------------------------------------
 class CoopPauseHook extends Object;
 
@@ -16,6 +21,8 @@ const ITEM_NAME = 'CoopPauseItem';
 var UIPauseMenu Menu;
 var delegate<UIList.OnItemSelectedCallback> MenuClicked;
 var delegate<UIList.OnItemSelectedCallback> MenuDoubleClicked;
+var XComInputBase Input;
+var delegate<XComInputBase.RawInputHandler> OtherKeys;    // the input's raw handler before the hook's
 
 // The "Co-op" row of Menu's list, before Exit (the game's Exit to Main Menu): the row goes in last and every row after
 // it moves under it; then the menu's indices from there on move down by one.
@@ -54,6 +61,7 @@ static function AddCoopItem(UIPauseMenu Menu)
 	Hook.MenuDoubleClicked = Menu.List.OnItemDoubleClicked;
 	Menu.List.OnItemClicked = Hook.OnClicked;
 	Menu.List.OnItemDoubleClicked = Hook.OnDoubleClicked;
+	Hook.TakeKeys();
 	`log("pause menu: Co-op item added at" @ At $ ", rows" @ Menu.List.GetItemCount(),, 'CoopMenu');
 }
 
@@ -109,4 +117,47 @@ function OnDoubleClicked(UIList ContainerList, int ItemIndex)
 	{
 		MenuDoubleClicked(ContainerList, ItemIndex);
 	}
+}
+
+// The input's raw handler while the menu lives: OnRawKey in place of the one there (OtherKeys), until the menu goes.
+function TakeKeys()
+{
+	Input = XComInputBase(Menu.PC.PlayerInput);
+	if (Input == none)
+	{
+		return;
+	}
+	OtherKeys = Input.RawInputListener;
+	Input.RawInputListener = OnRawKey;
+	Menu.AddOnRemovedDelegate(OnMenuRemoved);
+}
+
+// The menu goes: the handler that was there before gets its place back, unless another one took it since.
+function OnMenuRemoved(UIPanel Panel)
+{
+	local delegate<XComInputBase.RawInputHandler> Mine;
+
+	Mine = OnRawKey;
+	if (Input != none && Input.RawInputListener == Mine)
+	{
+		Input.RawInputListener = OtherKeys;
+	}
+}
+
+// Enter, Space and the pad's A on the Co-op row while the menu is the top screen: the press and the release are the
+// hook's (the menu acts on the release, and a press it never sees would leave the input waiting for its release), and
+// the release opens the co-op screen. Every other key goes to the handler that was there before.
+function bool OnRawKey(Name Key, int ActionMask, bool bCtrl, bool bAlt, bool bShift)
+{
+	if ((Key == 'Enter' || Key == 'SpaceBar' || Key == 'XboxTypeS_A') && Menu != none
+		&& Menu.Movie.Stack.GetCurrentScreen() == Menu && Menu.m_iCurrentSelection == IndexIn(Menu.List))
+	{
+		if ((ActionMask & class'UIUtilities_Input'.const.FXS_ACTION_RELEASE) != 0)
+		{
+			`log("pause menu: the Co-op item took" @ Key,, 'CoopMenu');
+			PickCoop(Menu.List, Menu.m_iCurrentSelection);
+		}
+		return true;
+	}
+	return OtherKeys != none && OtherKeys(Key, ActionMask, bCtrl, bAlt, bShift);
 }

@@ -69,6 +69,10 @@ for state in ("follow-bar", "squad-view", "squad-select"):
     STRICT[state] = ALL
 for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "notice-sync", "notice-away", "notice-host", "cutscene-wait"):
     STRICT[state] = ALL
+# the co-op screen on the Avenger: the pause menu's Co-op item, the host's lobby with four players, the hosting dialog over
+# it, and the guest's lobby
+for state in ("pause-coop", "coop-screen-host", "coop-screen-dialog", "coop-screen-guest"):
+    STRICT[state] = ALL
 # the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
 for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "shared-enemy", "drop-wait"):
     STRICT[state] = ALL
@@ -121,6 +125,10 @@ STATES = [
     # when the line has ended it slides in
     ("tag-commlink-open", "avenger", ["gallery: coop bar open", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
     ("tag-commlink-after", "avenger", [r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
+    ("pause-coop", "avenger", ["gallery: players 4", "shot: drawn CoopPauseItem on UIPauseMenu: Co-op"]),
+    ("coop-screen-host", "avenger", [r"shot: drawn CoopLobbyPlayer3 on CoopLobbyScreen: P4\s"]),
+    ("coop-screen-dialog", "avenger", [screen("CoopHostScreen"), screen("CoopLobbyScreen")]),
+    ("coop-screen-guest", "avenger", [r"shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You play in \S+'s campaign\."]),
     ("chat-input", "chat", ["gallery: chat input opened", "gallery: chat line of slot 3", CHAT_BACKING]),
     ("chat-input-typed", "chat", ["gallery: chat text typed ok", CHAT_BACKING]),
     ("chat-avenger", "chat", [CHAT_BACKING, CHAT_TEXT]),
@@ -323,7 +331,8 @@ def avenger(g: Gallery) -> Scenario:
     """Ann loads the 4-mission campaign and Bob joins it. Bob asks for control and Ann refuses (his notice), a long notice, then
     the player panel on both Avengers, closed and open: with two players, with four (Cleo and Dan are pretend), Ann's panel
     with Bob in a story movie, then with Central's voice line playing (the panel slides out of the portrait's way and back
-    in)."""
+    in). Last the co-op screen from the pause menu: Ann's with four players (her Co-op item clicked) and the hosting dialog
+    over it, then Bob's (Enter on his Co-op item)."""
     shot = g.shot
     host = (load_fixture(*AVENGER_UP, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1", f"{SOON}|@waitprompt", f"{SOON}|@batonanswer no",
                          f"{SOON}|@coopbar closed", shot("A", "tag-2p", 1), f"{SOON}|@coopbar open", shot("A", "tag-2p-open", 1),
@@ -339,6 +348,12 @@ def avenger(g: Gallery) -> Scenario:
                          f"{SOON}|@waitundrawn UINarrativeCommLink 60", f"{SOON}|@hud",
                          # the panel slides back in once the portrait has gone
                          shot("A", "tag-commlink-after", 1.5),
+                         f"{SOON}|@galleryplayers 4", f"{SOON}|@waittag Co-op (4)", f"{SOON}|@pausemenu", shot("A", "pause-coop", 1),
+                         f"{SOON}|@pausepick Co-op", f"{SOON}|@waitdrawn CoopLobbyScreen 30", shot("A", "coop-screen-host", 1),
+                         f"{SOON}|@coopaction dialog", f"{SOON}|@waitdrawn CoopHostScreen 30", shot("A", "coop-screen-dialog", 1),
+                         f"{SOON}|@closescreen CoopHostScreen", f"{SOON}|@closescreen CoopLobbyScreen", f"{SOON}|@closescreen UIPauseMenu",
+                         # Bob's lobby lists the two real players
+                         f"{SOON}|@galleryplayers 2", f"{SOON}|@waittag Co-op (2)",
                          SIGNAL, f"{SOON}|@histinfo"))
     guest = ([name_step("B")] + JOIN + [f"{SOON}|@waitstrategy", f"{SOON}|@askbaton", f"{SOON}|@waittoast kept control",
              shot("B", "notice", SOON),
@@ -351,7 +366,9 @@ def avenger(g: Gallery) -> Scenario:
              f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@waitnotice Loading the host", shot("B", "notice-sync", 1),
              f"{SOON}|@gallerytoast Bob is away: you play for them", f"{SOON}|@waitnotice play for them", shot("B", "notice-away", 1),
              f"{SOON}|@gallerytoast Host not back in 10:00: join again when it returns", f"{SOON}|@waitnotice Join again when", shot("B", "notice-host", 1),
-             f"{SOON}|@waitsignal 120"])
+             f"{SOON}|@waitsignal 180", f"{SOON}|@pausemenu", f"{SOON}|@pausekey Enter Co-op",
+             f"{SOON}|@waitdrawn CoopLobbyScreen 30", shot("B", "coop-screen-guest", 1),
+             f"{SOON}|@closescreen CoopLobbyScreen", f"{SOON}|@closescreen UIPauseMenu"])
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
 
 
