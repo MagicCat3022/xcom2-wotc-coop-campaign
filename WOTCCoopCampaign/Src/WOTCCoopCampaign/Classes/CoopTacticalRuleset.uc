@@ -927,9 +927,9 @@ simulated state LoadTacticalGame
 	// every visualizer would keep the start state. Sync them here, as the game's replay does when it jumps to a frame,
 	// while the load is still processing: a pawn takes its death pose on a sync only then
 	// (XComUnitPawn.GameStateResetVisualizer reads bProcessingLoad), and the begin block waits for the sync's actions
-	// before it clears that flag. Synced after the load (in PerformingReplay, up to v0.2.7), every unit killed before
-	// the join stood upright on the guest, with no flag and no animation (2026-12-06, a join to a loaded Gatecrasher
-	// save). An evac zone placed before the join gets its visualizer and flare here too (the Chosen ambush's
+	// before it clears that flag. A sync after the load (in PerformingReplay) leaves every unit killed before the join
+	// upright on the guest, with no flag and no animation (a join to a loaded Gatecrasher save). An evac zone placed
+	// before the join gets its visualizer and flare here too (the Chosen ambush's
 	// mission-start zone, run 20261129-210201-test_ambush_guestclock; a rejoin, 20261129-220338-test_evac_rejoin).
 	// The replay starts at this frame (PerformingReplay): a death in a frame that comes later plays as it played.
 	// The loading movie plays on through this sync (CoopAction_HideLoadingScreen), so the begin block then keeps the

@@ -227,8 +227,8 @@ static function LogUnitsNow()
 // What this machine shows of each unit that is down (dead, bleeding out, unconscious) or removed from play: "lying" (its
 // pawn played a death, as the unit died on screen or as a load lays a dead unit down: XComUnitPawn.PlayDying,
 // DelayPlayDyingOnLoad), "standing" (none of that), "carried" (a body another unit carries), "hidden" or "shown" (a
-// removed unit) and "novisual" (no visualizer). A guest that joined a running mission showed its dead units standing
-// until v0.2.7 (CoopTacticalRuleset LoadTacticalGame.SyncVisualizationMgr).
+// removed unit) and "novisual" (no visualizer). A guest that joins a running mission lays its dead units down during
+// the load (CoopTacticalRuleset LoadTacticalGame.SyncVisualizationMgr).
 static function LogDeadPose()
 {
 	local XComGameState_Unit Unit;

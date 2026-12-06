@@ -465,11 +465,10 @@ def deadpose_problems(key: str, text: str, down: int, removed: int) -> list[str]
 
 
 def test_deadbodies_rejoin(play):
-    # Units dead before a guest loads the running mission lie on its screen, as on the host's. Up to v0.2.7 a guest
-    # synced its visualizers to the newest frame only after the load (PerformingReplay), when the pawns no longer take
-    # the death pose a load gives them (XComUnitPawn.GameStateResetVisualizer reads bProcessingLoad), and every unit
-    # killed before the join stood upright (a join to a loaded Gatecrasher save, 2026-12-06). Now the load syncs them
-    # (CoopTacticalRuleset LoadTacticalGame.SyncVisualizationMgr).
+    # Units dead before a guest loads the running mission lie on its screen, as on the host's. A sync to the newest
+    # frame after the load (PerformingReplay) leaves them standing: the pawns take the death pose a load gives them
+    # only while the load runs (XComUnitPawn.GameStateResetVisualizer reads bProcessingLoad), so the load syncs them
+    # (CoopTacticalRuleset LoadTacticalGame.SyncVisualizationMgr; seen on a join to a loaded Gatecrasher save).
     # The aliens skip their turns (SkipAI). In round 1 the host calls an evac zone and one of its soldiers walks in and
     # leaves (removed from play), then it kills an alien of the mission's start, an ADVENT trooper it drops (a unit made
     # mid-mission, which the guest's start-state visuals never had) and one of the guest's soldiers. The guest watches
