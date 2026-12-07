@@ -1,0 +1,80 @@
+# copied from the host log of a live game (campaign 9, shared turns, host and one guest), host-20261206-loadcrash.log, 117 s to 150 s: its CoopShared and CoopHarness lines. The first aliens' turn: shared turn ends 119.99, shared turn begins 134.93, the guest's replay shown after 14 s, no aliens' frames streamed
+[0117.27] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=74
+[0117.39] CoopShared: shared turn: token granted to player 0 (grant 1)
+[0117.39] CoopShared: commit allowed: player 0 took the free token: overwatch of unit 409
+[0117.42] CoopShared: shared turn: streamed frames up to 167 to 1 guests
+[0117.50] CoopShared: shared turn: player 0 returns the token (acted)
+[0117.52] CoopHarness: event RemoteCommand cmd=CoopHistoryAck bytes=4
+[0117.67] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0117.77] CoopShared: commit held: player 0 waits for the token (holder -1): overwatch of unit 415 on 415
+[0117.77] CoopShared: shared turn: player 0 asks for the token (queue: [0])
+[0117.87] CoopHarness: event RemoteCommand cmd=CoopShown bytes=8
+[0117.87] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=49
+[0117.90] CoopShared: shared turn: every watching guest has shown frames up to 167 after 0 s
+[0117.90] CoopShared: shared turn: token granted to player 0 (grant 2)
+[0118.00] CoopShared: kept action re-issued: ability 1032 of unit 415 on 415
+[0118.00] CoopShared: commit allowed: player 0 holds the token: overwatch of unit 415
+[0118.12] CoopShared: shared turn: streamed frames up to 168 to 1 guests
+[0118.22] CoopHarness: event RemoteCommand cmd=CoopHistoryAck bytes=4
+[0118.57] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0118.77] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0118.90] CoopShared: shared turn: kept action of player 0 went from frame 168 to frame 168
+[0118.90] CoopShared: shared turn: player 0 returns the token (acted)
+[0118.90] CoopShared: shared turn: every frame up to 168 went out streamed
+[0118.97] CoopHarness: event RemoteCommand cmd=CoopShown bytes=8
+[0119.00] CoopShared: shared turn: every watching guest has shown frames up to 168 after 1 s
+[0119.04] CoopShared: shared turn: token granted to player 0 (grant 3)
+[0119.04] CoopShared: commit allowed: player 0 took the free token: overwatch of unit 421
+[0119.12] CoopShared: shared turn: streamed frames up to 169 to 1 guests
+[0119.23] CoopHarness: event RemoteCommand cmd=CoopHistoryAck bytes=4
+[0119.40] CoopShared: shared turn: player 0 returns the token (acted)
+[0119.40] CoopShared: shared turn: every frame up to 169 went out streamed
+[0119.47] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0119.67] CoopHarness: event RemoteCommand cmd=CoopShown bytes=8
+[0119.68] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0119.70] CoopShared: shared turn: every watching guest has shown frames up to 169 after 0 s
+[0119.95] CoopShared: shared turn: token granted to player 0 (grant 4)
+[0119.96] CoopShared: commit allowed: player 0 took the free token: overwatch of unit 427
+[0119.98] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0119.99] CoopShared: shared turn ends
+[0120.27] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=35
+[0120.58] CoopHarness: event RemoteCommand cmd=CoopName bytes=20
+[0120.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0122.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0124.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0126.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0128.59] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0130.59] CoopHarness: event RemoteCommand cmd=CoopName bytes=20
+[0130.59] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0132.57] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0134.57] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0134.93] CoopShared: shared turn begins: initiative 897 with 4 units
+[0134.97] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0135.02] CoopShared: shared turn: frames up to 281 sent to 1 guests
+[0135.23] CoopHarness: event RemoteCommand cmd=CoopHistoryAck bytes=4
+[0135.37] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0136.47] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0136.57] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0137.38] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0138.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0138.58] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0139.38] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0140.38] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0140.58] CoopHarness: event RemoteCommand cmd=CoopName bytes=20
+[0140.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0141.38] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0142.47] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0142.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0143.38] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0144.57] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0144.58] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0145.38] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0146.57] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0146.67] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0147.47] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0148.47] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=50
+[0148.57] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=16
+[0149.37] CoopHarness: event RemoteCommand cmd=CoopShowProgress bytes=16
+[0149.77] CoopHarness: event RemoteCommand cmd=CoopShown bytes=8
+[0149.80] CoopShared: shared turn: every watching guest has shown frames up to 281 after 14 s
+[0149.97] CoopHarness: event RemoteCommand cmd=CoopPresence bytes=85

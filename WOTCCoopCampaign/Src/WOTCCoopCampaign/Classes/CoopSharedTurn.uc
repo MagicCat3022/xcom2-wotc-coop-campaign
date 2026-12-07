@@ -16,6 +16,9 @@
 //           ("CoopTokenRecall"), then returns it at its next decision point; the host on its own.
 //           The holder's frames go to the watchers while it acts, one send in flight (HostStreamDue, GuestStreamDue). The
 //           release (a guest) or the decision point (the host) ends the action and sends the frames not streamed yet.
+//           The aliens' turn streams the same way: while the host runs an initiative outside the shared turn (bAlienTurn),
+//           it sends the frames of each finished event chain, one send in flight (AlienStreamDue), so the guests show the
+//           aliens about when the host does and the XCOM turn's first wait is short.
 //           Every machine: an ability its player confirms without the token is refused by the ruleset's submission
 //           gate (MayCommit), kept here, and re-issued once the token comes (FirePending).
 //           It stands while no frame came since the confirm but those of kept actions that fired first (the host tells every
@@ -61,6 +64,9 @@ var config int SyncedFrames;        // the history length every guest acknowledg
 var config bool bShownNeeded;       // an action reached the guests since the last shown wait
 var config int ReleasedSlot;        // a guest returned the token; the host takes the turn back after the relay (NOBODY: none)
 var config bool bEnding;            // the host asked the game to end the XCOM turn
+var config bool bAlienTurn;         // host: an initiative outside the shared turn runs (the aliens', Lost, Chosen, Resistance)
+var config int AlienSends;          // host: the sends since bAlienTurn turned on
+var config string AlienHold;        // host: why the aliens' frames wait, as LogAlienHold last said ("": no reason logged)
 var config bool bDirty;             // the token's state changed in this host tick: the guests hear of it at its end
 var config int LeaseOutAt;          // clock seconds of the last grant to a guest
 var config int RecalledEpoch;       // the last grant the host recalled
@@ -116,6 +122,9 @@ static function Init()
 static function Reset()
 {
 	default.bTurnActive = false;
+	default.bAlienTurn = false;
+	default.AlienSends = 0;
+	default.AlienHold = "";
 	default.Holder = NOBODY;
 	default.Phase = PHASE_FREE;
 	default.Queue.Length = 0;
@@ -308,6 +317,12 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 	Group = XComGameState_AIGroup(Entry);
 	if (Group != none && Group.TeamName == eTeam_XCom && Group.m_arrMembers.Length > 0)
 	{
+		if (default.bAlienTurn)
+		{
+			`log("shared turn: the aliens' turn went out in" @ default.AlienSends @ "sends while it ran",, 'CoopShared');
+			default.bAlienTurn = false;
+			default.AlienHold = "";
+		}
 		default.bTurnActive = true;
 		default.Holder = NOBODY;
 		default.Phase = PHASE_START;
@@ -322,8 +337,9 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.bEnding = false;
 		`log("shared turn begins: initiative" @ Group.ObjectID @ "with" @ Group.m_arrMembers.Length @ "units",, 'CoopShared');
 		Broadcast();
+		return;
 	}
-	else if (default.bTurnActive)
+	if (default.bTurnActive)
 	{
 		default.bTurnActive = false;
 		default.Holder = NOBODY;
@@ -331,6 +347,13 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		EndLocalRequest("the shared turn ended");
 		`log("shared turn ends",, 'CoopShared');
 		Broadcast();
+	}
+	// every initiative outside the shared turn is the aliens' turn to the guests: its frames stream (AlienStreamDue)
+	if (!default.bAlienTurn)
+	{
+		default.bAlienTurn = true;
+		default.AlienSends = 0;
+		default.AlienHold = "";
 	}
 }
 
@@ -426,6 +449,20 @@ static function HostStep(CoopTacticalRuleset R)
 		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
 		class'CoopHistoryPacer'.static.TakeOver();
 		`log("shared turn: streamed frames up to" @ (default.SentFrames - 1) @ "to" @ default.SyncAckSlots.Length @ "guests",, 'CoopShared');
+	}
+	if (AlienStreamDue(Frames(), R.SubmittingNow()))
+	{
+		default.SentFrames = Frames();
+		default.SyncAckSlots = class'CoopRole'.default.ConnectedSlots;
+		default.AlienSends++;
+		default.AlienHold = "";
+		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+		class'CoopHistoryPacer'.static.TakeOver();
+		`log("shared turn: streamed the aliens' frames up to" @ (default.SentFrames - 1) @ "to" @ default.SyncAckSlots.Length @ "guests",, 'CoopShared');
+	}
+	else if (default.bAlienTurn)
+	{
+		LogAlienHold(Frames(), R.SubmittingNow());
 	}
 	if (!default.bTurnActive || !R.AtDecisionPoint())
 	{
@@ -599,6 +636,71 @@ static function bool HostStreamDue(int FrameCount, bool bSubmitting)
 	return default.bTurnActive && default.Holder == class'XComGameState_CoopCampaign'.const.SLOT_HOST
 		&& default.Phase == PHASE_HELD && default.bActed && FrameCount > Max(default.SentFrames, default.SyncedFrames)
 		&& default.SyncAckSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length > 0 && !bSubmitting && MaySync();
+}
+
+// Host, the aliens' turn: the frames of each finished event chain go to the guests while the aliens act, one send in
+// flight. !bSubmitting: the AI submits its abilities latently, and an action's chain (interrupts, reaction fire) is whole
+// in the history once nothing is being built or submitted, so a send never splits one. MaySync: every guest holds the
+// same base the partial history is a delta against.
+static function bool AlienStreamDue(int FrameCount, bool bSubmitting)
+{
+	return default.bAlienTurn && !default.bTurnActive && FrameCount > Max(default.SentFrames, default.SyncedFrames)
+		&& default.SyncAckSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length > 0 && !bSubmitting && MaySync();
+}
+
+// Host, the aliens' turn: frames are due but only MaySync keeps them. The reason is logged once, when the hold begins or
+// its reason changes. The wait for an acknowledgement, for a chain to end and for a guest is normal and logs nothing.
+static function LogAlienHold(int FrameCount, bool bSubmitting)
+{
+	local string Reason;
+	local int Slot;
+
+	if (FrameCount <= Max(default.SentFrames, default.SyncedFrames) || default.SyncAckSlots.Length > 0
+		|| class'CoopRole'.default.ConnectedSlots.Length == 0 || bSubmitting)
+	{
+		return;
+	}
+	if (class'CoopTacticalNet'.default.MissionAckSlots.Length > 0)
+	{
+		Reason = "mission" $ SlotList(class'CoopTacticalNet'.default.MissionAckSlots);
+		if (default.AlienHold != Reason)
+		{
+			`log("shared turn: the aliens' frames wait for the mission history's acknowledgement from players"
+				@ SlotList(class'CoopTacticalNet'.default.MissionAckSlots),, 'CoopShared');
+		}
+	}
+	else if (class'CoopTacticalNet'.default.HeldSend != "")
+	{
+		Reason = "held";
+		if (default.AlienHold != Reason)
+		{
+			`log("shared turn: the aliens' frames wait for a whole history held for a join",, 'CoopShared');
+		}
+	}
+	else if (class'CoopTacticalNet'.static.RelayInFlight())
+	{
+		Reason = "relay";
+		if (default.AlienHold != Reason)
+		{
+			`log("shared turn: the aliens' frames wait for the relay of a guest's frames",, 'CoopShared');
+		}
+	}
+	else
+	{
+		foreach class'CoopRole'.default.ConnectedSlots(Slot)
+		{
+			if (!class'CoopDropWait'.static.HasMission(Slot))
+			{
+				Reason = "player" $ Slot;
+				if (default.AlienHold != Reason)
+				{
+					`log("shared turn: the aliens' frames wait until player" @ Slot @ "holds the mission",, 'CoopShared');
+				}
+				break;
+			}
+		}
+	}
+	default.AlienHold = Reason;
 }
 
 // The host sends frames only while every connected guest holds the mission and no whole history goes out.

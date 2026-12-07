@@ -1,0 +1,41 @@
+# copied from the host log of a lab run with the aliens' turn streamed, test_shared_turn (run 20261206-233359-test_shared_turn-8uzn1vtc, Launch-A.log), 209 s to 266 s: its CoopShared lines. The aliens' turn: shared turn ends 228.78, shared turn begins 261.10 (32 s), 8 sends of the aliens' frames while it ran, the guest's replay shown 3 s after the XCOM turn began
+[0209.06] CoopShared: shared turn: every watching guest has shown frames up to 598 after 1 s
+[0209.06] CoopShared: shared turn: token granted to player 1 (grant 8)
+[0209.16] CoopShared: look-only input on at frame 598
+[0210.79] CoopShared: look-only input off at frame 603
+[0212.63] CoopShared: shared turn: player 1 returns the token (grant 8)
+[0212.66] CoopShared: shared turn: player 1 returned the token; the host runs the turn again
+[0213.07] CoopShared: shared turn: every watching guest has shown frames up to 603 after 0 s
+[0216.53] CoopShared: waitsharedfree 180
+[0218.03] CoopShared: token request step by player 0
+[0218.03] CoopShared: shared turn: player 0 asks for the token (queue: [0])
+[0218.06] CoopShared: shared turn: token granted to player 0 (grant 9)
+[0219.03] CoopShared: waittoken 60
+[0220.54] CoopShared: shared turn: player 0 is ready (ready: [0])
+[0220.54] CoopShared: ready step: End Turn returned true
+[0220.57] CoopShared: shared turn: player 0 returns the token (ready)
+[0221.54] CoopShared: waitsharedfree 180
+[0223.04] CoopShared: shared state: active=true holder=-1 phase=0 queue=[] ready=[0] lease=false requested=false pending=false lookonly=false frames=604 rules=TurnPhase_UnitActions: TurnPhase_UnitActions: Available Actions
+[0225.97] CoopShared: shared turn: player 1 asks for the token (queue: [1])
+[0226.06] CoopShared: shared turn: token granted to player 1 (grant 10)
+[0226.16] CoopShared: look-only input on at frame 603
+[0228.48] CoopShared: shared turn: player 1 is ready (ready: [0,1])
+[0228.53] CoopShared: shared turn: player 1 returns the token (grant 10)
+[0228.56] CoopShared: shared turn: player 1 returned the token; the host runs the turn again
+[0228.66] CoopShared: look-only input off at frame 603
+[0228.76] CoopShared: shared turn: every watching guest has shown frames up to 603 after 0 s
+[0228.76] CoopShared: shared turn: every player is ready: the host ends the XCOM turn
+[0228.78] CoopShared: shared turn ends
+[0228.94] CoopShared: shared turn: streamed the aliens' frames up to 623 to 1 guests
+[0230.33] CoopShared: shared turn: streamed the aliens' frames up to 675 to 1 guests
+[0240.92] CoopShared: shared turn: streamed the aliens' frames up to 684 to 1 guests
+[0241.43] CoopShared: shared turn: streamed the aliens' frames up to 743 to 1 guests
+[0252.28] CoopShared: shared turn: streamed the aliens' frames up to 747 to 1 guests
+[0253.28] CoopShared: shared turn: streamed the aliens' frames up to 757 to 1 guests
+[0258.58] CoopShared: shared turn: streamed the aliens' frames up to 758 to 1 guests
+[0260.90] CoopShared: shared turn: streamed the aliens' frames up to 792 to 1 guests
+[0261.10] CoopShared: shared turn: the aliens' turn went out in 8 sends while it ran
+[0261.10] CoopShared: shared turn begins: initiative 2334 with 6 units
+[0261.59] CoopShared: shared turn: frames up to 838 sent to 1 guests
+[0262.80] CoopShared: waitsharedfree 180
+[0264.92] CoopShared: shared turn: every watching guest has shown frames up to 838 after 3 s

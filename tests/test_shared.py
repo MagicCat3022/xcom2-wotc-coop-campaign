@@ -208,6 +208,91 @@ def show_wait_problems(text: str) -> list[str]:
     return [f"A: show waits given up: {stalls}"] if stalls else []
 
 
+ALIENS_END = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn ends")
+TURN_BEGIN_LINE = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn begins: initiative")
+ALIEN_STREAMED = "CoopShared: shared turn: streamed the aliens' frames up to"
+SHOWN_AFTER = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn: every watching guest has shown frames up to (\d+) after (\d+) s")
+SYNC_AT_BEGIN = re.compile(r"CoopShared: shared turn: frames up to (\d+) sent to")
+LAST_SHOWN = re.compile(r"CoopShared: shared turn: every watching guest has shown frames up to (\d+) after")
+LONG_ALIEN_TURN = 5       # an aliens' turn of this many seconds has frames to stream whatever the aliens did
+EMPTY_ALIEN_FRAMES = 40   # frames a round's end and begin make with no alien action in them
+MAX_FIRST_SHOW = 3        # the first show wait of an XCOM turn after the aliens', seconds: it waits for the last action only
+
+
+def alien_turns(text: str) -> list[tuple[float, float, int, int]]:
+    """The aliens' turns of a host log: (start, end, begin, end of its log text), from "shared turn ends" to the next
+    "shared turn begins". A turn the mission's end cut short has no next begin and is left out."""
+    turns = []
+    for ends in ALIENS_END.finditer(text):
+        begins = TURN_BEGIN_LINE.search(text, ends.end())
+        if begins:
+            turns.append((float(ends.group(1)), float(begins.group(1)), ends.start(), begins.start()))
+    return turns
+
+
+def alien_stream_problems(text: str) -> list[str]:
+    """Host log: each aliens' turn went to the guests while it ran. Between "shared turn ends" and the next "shared turn
+    begins" the host streamed the aliens' frames (CoopSharedTurn.AlienStreamDue), unless the turn was shorter than
+    LONG_ALIEN_TURN seconds and made no frames beyond a round's own (EMPTY_ALIEN_FRAMES). The first show wait after the
+    XCOM turn begins lasted at most MAX_FIRST_SHOW seconds: the guest had shown the aliens' turn by then. Breaks: no
+    aliens' stream (the guest replays the turn after it, 14 s in the live game's first aliens' turn)."""
+    problems = []
+    for start, end, at, begin_at in alien_turns(text):
+        streamed = text.count(ALIEN_STREAMED, at, begin_at)
+        sync = SYNC_AT_BEGIN.search(text, begin_at, begin_at + 20000)
+        shown = LAST_SHOWN.findall(text, 0, at)
+        made = (int(sync.group(1)) - int(shown[-1])) if sync and shown else 0
+        if not streamed and (end - start >= LONG_ALIEN_TURN or made > EMPTY_ALIEN_FRAMES):
+            problems.append(f"A: the aliens' turn at {start:.1f}-{end:.1f} s streamed no frames to the guests "
+                            f"({end - start:.1f} s long, {made} frames sent after it)")
+        wait = SHOWN_AFTER.search(text, begin_at)
+        if wait is None:
+            problems.append(f"A: no show wait after the aliens' turn that ended at {end:.1f} s")
+        elif int(wait.group(3)) > MAX_FIRST_SHOW:
+            problems.append(f"A: the guest showed the aliens' turn that ended at {end:.1f} s only {wait.group(3)} s after the "
+                            f"XCOM turn began (limit {MAX_FIRST_SHOW} s)")
+    return problems
+
+
+def alien_guest_problems(a: str, guests: int) -> list[str]:
+    """Every send of the aliens' frames went to `guests` guests (one send reaches every connected guest)."""
+    sent = re.findall(r"shared turn: streamed the aliens' frames up to \d+ to (\d+) guests", a)
+    return [f"A: the aliens' frames went to {n} guests, not {guests}" for n in sorted(set(sent)) if int(n) != guests]
+
+
+WAITALIEN = re.compile(r"\[(\d+\.\d+)\] CoopShared: waitalien: the aliens' turn is here at frame (\d+)")
+ACTION_SEEN = re.compile(r"\[(\d+\.\d+)\] CoopContent: actionwatch instance (X2Action_\w+) \(")
+MIN_ALIEN_LEAD = 3        # seconds a guest knows of the aliens' turn before the host's XCOM turn asks it to show it
+LONG_ALIEN_LEAD = 8       # an aliens' turn of this many seconds on the host gives a guest that lead
+
+
+def alien_lead_problems(a: str, b: str) -> list[str]:
+    """Guest B (@waitalien: its history holds the aliens' turn's first frame) had the aliens' turn at least MIN_ALIEN_LEAD
+    seconds before its first "CoopShowQuery" of the next XCOM turn, when that turn lasted LONG_ALIEN_LEAD seconds or more
+    on the host A (one clock, B's), and its @actionwatch saw the Chosen's reveal and three other actions in that time.
+    Break: the host sends the aliens' turn after it ends, so B holds it only with the XCOM turn's first send."""
+    turns = alien_turns(a)
+    if not turns:
+        return ["A: no aliens' turn"]
+    start, end = turns[0][:2]
+    met = WAITALIEN.search(b)
+    if met is None:
+        return ["B: @waitalien never met"]
+    since = float(met.group(1))
+    queries = [t for t in (float(q) for q in QUERY.findall(b)) if t > since]
+    if not queries:
+        return ["B: no show query after the aliens' turn came"]
+    problems = []
+    if end - start >= LONG_ALIEN_LEAD and queries[0] - since < MIN_ALIEN_LEAD:
+        problems.append(f"B: the aliens' turn ({end - start:.1f} s on the host) came {queries[0] - since:.1f} s before the "
+                        f"XCOM turn's show query, below {MIN_ALIEN_LEAD} s")
+    seen = [name for t, name in ACTION_SEEN.findall(b) if since <= float(t) <= queries[0]]
+    if "X2Action_RevealAIBegin" not in seen or len(seen) < 4:
+        problems.append(f"B: its @actionwatch saw {len(seen)} actions while the aliens acted, the Chosen's reveal among them: "
+                        f"{'X2Action_RevealAIBegin' in seen}")
+    return problems
+
+
 HOST_COMMIT = "CoopShared: commit allowed: player 0 "
 HOST_STREAMED = "CoopShared: shared turn: streamed frames up to"
 HOST_RETURN = "CoopShared: shared turn: player 0 returns the token (acted)"
@@ -380,7 +465,8 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
-       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a) + after(result))
+       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a)
+       + alien_stream_problems(a) + after(result))
 
 
 def presence_problems(a: str, b: str) -> list[str]:
@@ -732,10 +818,10 @@ def test_shared_hack(play):
     #    machine (CoopOwnership.InheritOwners). Both copies hold the same units after the domination, and Ann's has the
     #    trooper as Bob's. Each copy shows the trooper's flag with Bob's name tag (BOB) in its last @shot: the flag
     #    check of the unit flag listener, which has no other test of a flag that changes sides.
-    # Part 2, aliens' turn (from test_shared_alien_turn): the first shown wait of an XCOM turn covers the watcher's
-    # replay of the aliens' turn, which lasts about as long as that turn did on the host: 40 s on the host and 37 s on
-    # Bob in the run 20261201-223002-test_shared_turn-9yx782is, 9.6 s in the run
-    # 20261202-011651-test_shared_alien_turn-wr9l6_ix.
+    # Part 2, aliens' turn (from test_shared_alien_turn): the host streams the aliens' frames while the turn runs, so
+    # the first shown wait of an XCOM turn covers only what Bob's replay has left of the aliens' turn when the turn
+    # begins. Slowed to a twentieth, his replay trails the host's turn by far (before the stream, the whole replay came
+    # after the turn: 40 s on the host and 37 s on Bob in the run 20261201-223002-test_shared_turn-9yx782is).
     # 3. Ann drops three troopers whose groups reveal themselves where a soldier of each player can shoot them; both
     #    players press End Turn, and the troopers act in the aliens' turn. Bob's game runs at a twentieth of its speed
     #    from after the drops until he has shown that turn, so his replay outlasts ShownWaitSeconds, which is 10 here
@@ -801,6 +887,93 @@ def test_shared_hack(play):
                  + ([] if shown > 10 else [f"aliens' turn part: B: its longest replay took {shown:.1f} s, too short to outlast 10 s"])
                  + [f"aliens' turn part: {p}" for p in same_units(alien, "AB", "StandardMove", "1")]
                  + show_wait_problems(a))
+
+
+def drop_problems(a: str) -> list[str]:
+    """Part 2, host A: Bob's game left in the aliens' turn (between "shared turn ends" and the next "shared turn
+    begins"), the stream held while his mission history was on its way when he connected before that turn ended, and the
+    next XCOM turn began."""
+    ends = a.find("shared turn ends")
+    begins = a.find(TURN_BEGINS, ends)
+    left = a.find("shared turn: player 1 left", ends)
+    problems = []
+    if not 0 <= ends < left < begins:
+        problems.append(f"A: Bob left at {left}, not in the aliens' turn ({ends} to {begins})")
+        return problems
+    connected = a.find("player 1 joined the running mission", left)
+    if 0 <= connected < begins:
+        if "shared turn: the aliens' frames wait" not in a[connected:begins]:
+            problems.append("A: Bob joined in the aliens' turn and the stream logged no hold for his mission")
+    else:
+        problems.append(f"A: Bob joined at {connected}, after the aliens' turn ended at {begins}: the aliens' turn was too short")
+    return problems
+
+
+def test_shared_alien_stream(play):
+    # Two parts in one mission, one after the other (split_parts); Bob's signal after the first part's last step holds
+    # Ann's second part back until the first part's log is cut on both machines. Cutscenes play (Scenario.cutscenes):
+    # the Chosen's reveal card and the pods' reveal matinees are part of what the guest shows.
+    # Part 1, a live aliens' turn: the guests see the aliens as the host's game plays them, not after it.
+    # 1. Ann drops the Warlock 8 tiles out with its group's scamper and shoots it (its reveal and the Chosen card on both
+    #    machines), and drops two troopers hidden 10 tiles out with scamper (a pod that may walk into sight). Bob puts
+    #    two soldiers on overwatch (the token goes to him for each). Both run @actionwatch 900 and press ready.
+    # 2. The aliens' turn runs. On Ann's machine the host streams the aliens' frames (alien_stream_problems) and the
+    #    guest has shown them when the XCOM turn begins; Bob's history holds the aliens' turn at least 3 s before the
+    #    host's first show query of turn 2 when the turn took the host 8 s or more (alien_lead_problems, Bob's clock),
+    #    his @actionwatch saw the Chosen's reveal and alien actions in that time, and the Chosen card closed on his
+    #    machine while he watched (the bot closes it as a player does). Both copies hold the same units at turn 2.
+    # Part 2, a drop in the aliens' turn: Ann's game runs at a twentieth of its speed from before the aliens' turn, so it
+    # outlasts Bob's restart. Ann drops three troopers that reveal themselves (as in test_shared_hack), both press
+    # ready, and Bob's game, which holds the aliens' first frames (@waitalien), is killed. Ann notes he left, Bob's
+    # second process connects and loads the mission as a watcher while the aliens' turn goes on (the stream holds until
+    # his mission history is acknowledged), Ann's game goes back to full speed, turn 3 begins and Bob takes the token and
+    # moves in it. Both copies hold the same units after his move.
+    drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
+           "1|@dropunit ChosenWarlock alien 8 scamper seen", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600", "1|@waitshared", "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@ustate * any",
+           "1|@sendfp", "1|@histinfo", NEXT_PART, "1|@waitsignal 120", "1|@waitshared"] + drops
+        + ["1|@slomo 0.05", "1|@signal", "1|@sharedready", "1|@waittoast Bob is back", "1|@slomo 1", "1|@waitturn 3",
+           "1|@waitshared 1500", "1|@sendfp", "1|@waitfp 900", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
+           "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@actionwatch 900",
+           "1|@useability owner:1 Overwatch owner:1", "1|@waitshared", "1|@useability newest:owner:1 Overwatch newest:owner:1",
+           "1|@waitshared", "1|@sendfp", "1|@sharedready", "1|@waitalien", "1|@waitturn 2", "1|@waitfp 900",
+           "1|@waitshared 1500", "1|@ustate * any", "1|@histinfo", NEXT_PART, "1|@signal", "1|@waitsignal 300",
+           "1|@sharedready", "1|@waitalien"],
+    }, rejoin={
+        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitturn 3",
+              "1|@waitshared 900", "1|@move mover:owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
+              "1|@histinfo"],
+    }, start_after={"B": ("A", "shared turn: player 1 left")}, cutscenes=True, timeout=2400))
+    one, two = split_parts(result.logs, 2)
+    a1, b1 = one.get("A", ""), one.get("B1", "")
+    a2, b = two.get("A", ""), result.logs.get("B", "")
+    first = {"A": a1, "B": b1}
+    result.check({"A": [PART_LINE], "B1": [PART_LINE]},
+                 forbid={"A": ["shared turn: stopped waiting after", NO_ACTIVE, "visualization action timed out:"],
+                         "B1": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE],
+                         "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE]},
+                 also=[f"aliens' turn part: {p}" for p in line_problems(first, {
+                     "A": ["shared turn: streamed the aliens' frames up to", "shared turn: the aliens' turn went out in", TURN_BEGINS,
+                           "closed UIChosenReveal (as a player would)"],
+                     "B": ["waitalien: the aliens' turn is here at frame", "kept action re-issued: ability",
+                           "closed UIChosenReveal (as a player would)"]},
+                     match={"A": [r"actionwatch instance X2Action_RevealAIBegin \("],
+                            "B": [r"actionwatch instance X2Action_RevealAIBegin \("]})]
+                 + [f"aliens' turn part: {p}" for p in alien_stream_problems(a1) + alien_lead_problems(a1, b1)
+                    + same_units(first, "AB", "*", "any") + show_wait_problems(a1)]
+                 + [f"drop part: {p}" for p in drop_problems(a2)
+                    + line_problems({"A": a2, "B": b}, {
+                        "A": ["shared turn: player 1 left", "player 1 watches the mission", TURN_BEGINS,
+                              "shared turn: token granted to player 1"],
+                        "B": ["loading the host's mission as a watcher:", "token returned (acted), grant"]})
+                    + same_units({"A": a2, "B": b}, "AB", "StandardMove", "1") + show_wait_problems(a2)])
 
 
 def test_shared_solo_launch(play):
@@ -890,18 +1063,21 @@ def test_shared_threeplayers(play):
            "1|@ustate StandardMove 1", "1|@ustate StandardMove 2",
            "1|@dropunit AdvCaptainM1 alien 3 seen reach:owner:1", "1|@waitshared", "1|@sendfp", "1|@tokenrequest",
            "1|@waittoken",
-           "1|@waitfp 600", "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
+           "1|@waitfp 600", "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo",
+           "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest(1)
         + ["1|@waitturn 1", "1|@waitfp 600", "1|@waitcounter Ann acts", "1|@move owner:1 4", "1|@waitshared", "1|@sendfp",
            "1|@ustate StandardMove 1", "1|@ustate StandardMove 2", "1|@waitfp 600", "1|@waitcounter Ann acts",
            "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1",
            "1|@waitscreen UIHackingScreen 120", "2|@hackscreen", "3|@hackscreen", "1|@waitshared",
-           "1|@ustate FinalizeSKULLJACK 1", "1|@sendfp", "1|@histinfo"],
+           "1|@ustate FinalizeSKULLJACK 1", "1|@sendfp", "1|@histinfo",
+           "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@histinfo"],
         "C": ["1|@playername Cat"] + guest(2)
         + ["1|@waitturn 1", "1|@waitcounter Ann acts", "4|@move owner:2 2", "1|@waitshared", "1|@ustate StandardMove 1",
            "1|@ustate StandardMove 2", "1|@waitcounter Ann acts", "8|@shoot owner:2", "1|@waitcounter Bob acts",
-           "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo"],
-    }, timeout=1800))
+           "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo",
+           "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@histinfo"],
+    }, timeout=2400))
     result.check({
         "A": ["shared turn: player 1 returned the token; the host runs the turn again",
               "shared turn: kept action of player 1 went from frame", "shared turn: kept action of player 2 went from frame"],
@@ -916,4 +1092,5 @@ def test_shared_threeplayers(play):
                "C": ["Accessed None 'PRES'", NO_ACTIVE, "status line: Shared turn", "toast shown: Waiting for"]},
        also=same_units(result.logs, "ABC", "StandardMove", "1") + same_units(result.logs, "ABC", "StandardMove", "2")
        + same_units(result.logs, "ABC", "FinalizeSKULLJACK", "1")
-       + show_wait_problems(result.logs.get("A", "")) + relay_problems(result.logs.get("A", "")))
+       + show_wait_problems(result.logs.get("A", "")) + relay_problems(result.logs.get("A", ""))
+       + alien_stream_problems(result.logs.get("A", "")) + alien_guest_problems(result.logs.get("A", ""), 2))

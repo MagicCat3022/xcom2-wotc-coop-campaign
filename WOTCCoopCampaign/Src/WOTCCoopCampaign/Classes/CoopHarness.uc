@@ -355,6 +355,7 @@ function PollWait()
 	}
 	else if (WaitKind == 'Fp')
 	{
+		CloseChosenReveal();    // a shared mission's Chosen card holds the game (the host waits for this machine to show it)
 		// a merge can arrive after the command that follows it, so compare until the merge is in
 		bMet = class'CoopHarnessNet'.default.PartnerFp != "" && class'CoopHarnessNet'.default.PartnerFp == class'CoopSession'.static.Fingerprint();
 		if (bMet)

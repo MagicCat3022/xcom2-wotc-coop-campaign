@@ -15,7 +15,8 @@ from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
-from tests.test_shared import STREAM_LEAD_SECONDS, lease_close_problems, pathmove_problems, stream_problems
+from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
+                               alien_stream_problems, lease_close_problems, pathmove_problems, stream_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, play_scan, rows_problems,
                                  screen_lookup_warnings, split_parts, take_answer_problems)
@@ -804,6 +805,73 @@ def test_targeting_closed_only_after_the_look_only_input_is_reported_by_the_leas
     # any close after the grant, or the first look-only line of the log
     assert lease_close_problems(excerpt("leaseclose-red-A.log")) == [
         "A: the targeting closed at 0097.24, after the look-only input came on at 0096.73 (grant at 0096.63)"]
+
+
+def alien_turn(streamed: str = "[0122.00] CoopShared: shared turn: streamed the aliens' frames up to 230 to 1 guests\n",
+               length: float = 15.0, sent: int = 281, shown_after: int = 0, shown_before: int = 169) -> str:
+    """A host log with one aliens' turn of the given length, the aliens' frames it streamed (a line, or none), the frames
+    its XCOM turn's first send held, and the first show wait's seconds."""
+    begin = 120.0 + length
+    return (f"[0117.90] CoopShared: shared turn: every watching guest has shown frames up to {shown_before} after 0 s\n"
+            "[0120.00] CoopShared: shared turn ends\n" + streamed
+            + f"[{begin:07.2f}] CoopShared: shared turn begins: initiative 897 with 4 units\n"
+            f"[{begin + 0.1:07.2f}] CoopShared: shared turn: frames up to {sent} sent to 1 guests\n"
+            f"[{begin + 1:07.2f}] CoopShared: shared turn: every watching guest has shown frames up to {sent} after {shown_after} s\n")
+
+
+def test_aliens_turn_the_host_did_not_stream_is_reported_by_the_alien_stream_check():
+    # alienturn-prestream-A.log, the host log of a live game before the fix (host-20261206-loadcrash.log, 117 s to 150 s):
+    # the aliens' turn lasted 14.9 s, no frame of it went out while it ran, and the guest took 14 s to replay it after the
+    # XCOM turn began. break: alien_stream_problems returns no problem, or MAX_FIRST_SHOW above 14
+    assert MAX_FIRST_SHOW == 3
+    found = alien_stream_problems(excerpt("alienturn-prestream-A.log"))
+    assert [p for p in found if "streamed no frames to the guests" in p and "14.9 s long" in p and "112 frames" in p]
+    assert [p for p in found if "only 14 s after the XCOM turn began" in p]
+
+
+def test_aliens_turn_the_host_streamed_has_no_alien_stream_problem_in_a_live_log():
+    # alienturn-stream-A.log, the host log of test_shared_turn with the stream (run 20261206-233359-test_shared_turn): the
+    # aliens' turn lasted 32 s, went out in 8 sends and the guest had shown it 3 s after the XCOM turn began.
+    # break: ALIEN_STREAMED no longer the line the host logs, or MAX_FIRST_SHOW below 3
+    assert alien_stream_problems(excerpt("alienturn-stream-A.log")) == []
+
+
+def test_aliens_turn_that_streamed_and_was_shown_at_once_has_no_alien_stream_problem():
+    assert alien_stream_problems(alien_turn()) == []
+
+
+def test_aliens_turn_shown_after_the_limit_is_reported_even_when_it_streamed():
+    # break: MAX_FIRST_SHOW raised to 4
+    assert alien_stream_problems(alien_turn(shown_after=MAX_FIRST_SHOW)) == []
+    assert alien_stream_problems(alien_turn(shown_after=MAX_FIRST_SHOW + 1))
+
+
+def test_short_aliens_turn_with_no_frames_of_its_own_needs_no_stream():
+    # break: the 5 s and the 40 frames of a round's own frames dropped from the check
+    assert alien_stream_problems(alien_turn("", length=4.0, sent=200, shown_before=169)) == []
+    assert alien_stream_problems(alien_turn("", length=6.0, sent=200, shown_before=169))
+    assert alien_stream_problems(alien_turn("", length=4.0, sent=169 + 41, shown_before=169))
+
+
+def test_stream_to_the_wrong_number_of_guests_is_reported():
+    log = "[0122.00] CoopShared: shared turn: streamed the aliens' frames up to 230 to 1 guests\n"
+    assert alien_guest_problems(log, 1) == []
+    assert alien_guest_problems(log, 2) == ["A: the aliens' frames went to 1 guests, not 2"]
+
+
+def test_guest_that_knew_the_aliens_turn_late_is_reported_by_the_alien_lead_check():
+    # the host's aliens' turn lasts 15 s; B met its first frame (waitalien) 4 s or 2 s before its first show query
+    host = alien_turn()
+    guest = ("[0121.00] CoopShared: waitalien: the aliens' turn is here at frame 170\n"
+             + "".join(f"[{t}] CoopContent: actionwatch instance {name} (X_1)\n" for t, name in [
+                 ("0122.00", "X2Action_RevealAIBegin"), ("0123.00", "X2Action_Move"), ("0124.00", "X2Action_Fire"),
+                 ("0125.00", "X2Action_Move")])
+             + "[0125.00] CoopHarness: event RemoteCommand cmd=CoopShowQuery bytes=8\n")
+    assert alien_lead_problems(host, guest) == []
+    late = guest.replace("[0121.00] CoopShared: waitalien", "[0123.50] CoopShared: waitalien")
+    assert [p for p in alien_lead_problems(host, late) if "below 3 s" in p]
+    quiet = guest.replace("X2Action_RevealAIBegin", "X2Action_Other")
+    assert [p for p in alien_lead_problems(host, quiet) if "the Chosen's reveal among them: False" in p]
 
 
 def test_alert_over_the_scan_before_the_second_request_is_found():

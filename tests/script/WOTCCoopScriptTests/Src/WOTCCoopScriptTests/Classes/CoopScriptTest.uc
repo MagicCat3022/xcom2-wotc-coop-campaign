@@ -447,6 +447,23 @@ static function SharedTurnHost(array<int> Watching)
 	class'CoopSharedTurn'.default.bTurnActive = true;
 }
 
+// The host in the aliens' turn (an initiative outside the shared turn) with the guests Connected connected; the guests
+// Holding hold the mission. The guests have the frames up to 3, the last send went up to 9, nothing is in flight.
+static function AlienTurnHost(array<int> Connected, array<int> Holding)
+{
+	local int Slot;
+
+	SharedTurnHost(Connected);
+	foreach Holding(Slot)
+	{
+		class'CoopDropWait'.static.NoteMissionAck(Slot);
+	}
+	class'CoopSharedTurn'.default.bTurnActive = false;
+	class'CoopSharedTurn'.default.bAlienTurn = true;
+	class'CoopSharedTurn'.default.SyncedFrames = 4;
+	class'CoopSharedTurn'.default.SentFrames = 10;
+}
+
 // The host of a shared XCom turn waits for the guests Watching to show the frames of query 3, which it asked Waited
 // seconds ago; ShownWaitSeconds 30, ShownCapSeconds 300.
 static function SharedShowWait(array<int> Watching, int Waited)

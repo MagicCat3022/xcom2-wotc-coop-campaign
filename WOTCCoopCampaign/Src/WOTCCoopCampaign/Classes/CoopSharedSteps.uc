@@ -5,8 +5,8 @@
 //           selected soldier through the input state the machine is in (@pathmove), a look at another player's soldier
 //           through the HUD's targeting, the camera stack, the token's time limits, a frame whose visualization hangs on
 //           one player's machine, an alert that keeps the squad's concealment, and the game's speed. The waits
-//           @waitshared, @waittoken and @waitunit hold the harness's step list (CoopHarness.WaitKind). Unit specs as in
-//           CoopContentTests. Result lines use the 'CoopShared' tag.
+//           @waitshared, @waittoken, @waitunit and @waitalien hold the harness's step list (CoopHarness.WaitKind). Unit
+//           specs as in CoopContentTests. Result lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -19,7 +19,7 @@ const LOOK_STEP_SECONDS = 1.5;
 const PATH_HOLD_SECONDS = 4.0;
 
 var CoopHarness Harness;
-var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit', 'LookShot' or 'PathMove'
+var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit', 'Alien', 'LookShot' or 'PathMove'
 var string WaitSpec;    // @waitunit: the unit spec it waits for
 var float WaitLeft;
 var int LookPhase;      // @lookshot: 1 = targeting opened, 2 = confirm sent
@@ -29,6 +29,7 @@ var bool bLookConfirm;
 var int PathPhase;      // @pathmove: 1 = cursor held, 2 = move pressed
 var float PathAt;       // @pathmove: WaitLeft when the next phase is due
 var int PathUnit, PathFrames;
+var int AlienFrom;      // @waitalien: the history length when the step began
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -91,6 +92,12 @@ static function bool Run(string Cmd)
 		// first target the game offers, open the HUD's targeting for it and read the hit chance it shows; "confirm"
 		// then confirms the shot as the HUD's fire button does
 		EnsureSpawned().StartLook(Parts[1], Parts.Length > 2 && Parts[2] ~= "confirm");
+	}
+	else if (Parts[0] ~= "waitalien")
+	{
+		// "@waitalien [S]": until this machine's history holds the turn-begin frame of a player outside XCom that came after
+		// the step began, i.e. the aliens' turn is here (a watcher gets it with the host's first send of that turn)
+		EnsureSpawned().StartAlienWait(Parts.Length > 1 ? float(Parts[1]) : float(DEFAULT_WAIT_SECONDS));
 	}
 	else if (Parts[0] ~= "clickmove" && Parts.Length > 2)
 	{
@@ -337,14 +344,54 @@ function StartWait(name Kind, float Seconds)
 	SetTimer(0.5f, true, nameof(PollWait));
 }
 
+function StartAlienWait(float Seconds)
+{
+	AlienFrom = class'CoopSharedTurn'.static.Frames();
+	StartWait('Alien', Seconds);
+}
+
+// The newest turn-begin frame, after the history length From, of a player who is not on the XCom team: -1 when none.
+static function int AlienTurnFrame(int From)
+{
+	local XComGameStateHistory History;
+	local XComGameStateContext_TacticalGameRule Context;
+	local XComGameState_Player Player;
+	local int i;
+
+	History = `XCOMHISTORY;
+	for (i = History.GetNumGameStates() - 1; i >= From; --i)
+	{
+		Context = XComGameStateContext_TacticalGameRule(History.GetGameStateFromHistory(i).GetContext());
+		if (Context == none || Context.GameRuleType != eGameRule_PlayerTurnBegin)
+		{
+			continue;
+		}
+		Player = XComGameState_Player(History.GetGameStateForObjectID(Context.PlayerRef.ObjectID,, i));
+		if (Player != none && Player.GetTeam() != eTeam_XCom)
+		{
+			return i;
+		}
+	}
+	return -1;
+}
+
 function PollWait()
 {
 	local bool bMet;
 
+	// a Chosen's first reveal card holds the game until a player clicks it away; the bot does
+	Harness.CloseChosenReveal();
 	switch (Mode)
 	{
 	case 'SharedFree':
 		bMet = SharedFree();
+		break;
+	case 'Alien':
+		bMet = AlienTurnFrame(AlienFrom) >= 0;
+		if (bMet)
+		{
+			`log("waitalien: the aliens' turn is here at frame" @ AlienTurnFrame(AlienFrom),, 'CoopShared');
+		}
 		break;
 	case 'Token':
 		bMet = class'CoopSharedTurn'.static.LocalHolds(Rules()) && Rules().AtDecisionPoint();
@@ -621,4 +668,6 @@ function bool LookStep()
 
 defaultproperties
 {
+	// waits go on while a Chosen's card pauses the game (CoopHarness.CloseChosenReveal)
+	bAlwaysTick=true
 }

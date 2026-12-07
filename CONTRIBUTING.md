@@ -494,10 +494,25 @@ before that point, on the acting machine.
   went up or no action is past its time-out. The token comes free when every watching guest has
   answered. The host stops waiting for a guest that showed no progress for `ShownWaitSeconds`
   (30), and for every guest after `ShownCapSeconds` (300), and logs whom it stopped waiting for
-  and why. A completed wait logs its length. The first wait of an XCOM turn covers the guest's
-  replay of the aliens' turn, which lasts about as long as that turn did on the host. A guest
-  that the host stopped waiting for acts again once its replay has reached the newest frame; its
-  takeover finishes the actions past their time-out, as at a hand-over.
+  and why. A completed wait logs its length. The first wait of an XCOM turn covers only the last
+  alien action, as the host streams the aliens' turn (below). A guest that the host stopped waiting
+  for acts again once its replay has reached the newest frame; its takeover finishes the actions
+  past their time-out, as at a hand-over.
+- **Streaming the aliens' turn.** The host streams the aliens' frames as it streams a holder's, so a
+  guest shows the aliens' turn while it runs and not after it. `CoopSharedTurn.OnInitiativeBegun`
+  sets `bAlienTurn` at the first initiative that is not the XCom group's, and clears it at the next
+  XCOM turn's begin, which logs `the aliens' turn went out in N sends while it ran`. While
+  `bAlienTurn` is set, `HostStep` sends the frames past the last send whenever
+  `CoopSharedTurn.AlienStreamDue` says so (log `streamed the aliens' frames up to N to M guests`),
+  on the same path as a holder's streamed send (`CoopTacticalNet.SendTurnFrames`, a partial history
+  by `WriteHistory`). A send goes out when the XCOM turn is not running, no latent submission builds
+  or runs (`SubmittingNow`: an alien action's chain is complete only then), no send of the
+  turn is unacknowledged (`SyncAckSlots`), and `MaySync` holds. Otherwise the frames wait and the
+  host logs the reason once per change (`the aliens' frames wait for ...`: the mission history's
+  acknowledgement from players, a whole history held for a join, the relay of a guest's frames, a
+  player who does not hold the mission yet). A guest that joins in the aliens' turn is
+  handled as in any turn: its mission history goes first and the stream waits for its acknowledgement. The
+  test step `@waitalien` waits on a guest for the aliens' turn's first frame.
 - A holder whose visualization hangs never reaches a decision point to act or give the token
   back. After `LeaseLimitSeconds` (120) of a grant, the host sends `CoopTokenRecall`(slot, grant).
   The holder finishes the actions past their time-out
@@ -574,7 +589,7 @@ is still in flight when its frames go out. A player whose soldiers have no actio
 ready. Once the token is free and every connected player is ready, the host ends the XCOM turn with
 the game's own end of turn. A guest whose drop or launch wait runs counts as not ready. The game's
 loop ends the turn by itself once no XCOM soldier has an action left. The aliens' turn runs on the
-host as in `PerPlayer`.
+host as in `PerPlayer`, and its frames stream to the guests while it runs (4).
 
 **8. Drops.** When the holder's connection closes, the host takes the turn back at once, as when a
 guest leaves in its turn in `PerPlayer`; that action is lost. The token comes free and the dropped
@@ -620,7 +635,12 @@ is on the alien team.
   second XCom group) begins the shared turn again: the ready marks clear, the banner shows again,
   and the players press End Turn again.
 - A rejoining guest acknowledges histories only once it is on the mission map, so every grant
-  waits until its load ends.
+  waits until its load ends, and so does the stream of the aliens' frames: a guest that rejoins in the
+  aliens' turn holds the stream until its mission history is acknowledged (the next XCOM turn begins
+  with the frames that were held).
+- The stream sends an alien action only once its chain is complete, so a guest shows an alien action
+  after the host played it, by the length of the send and the guest's own replay. A turn of a few
+  seconds with no alien action in it streams nothing.
 
 ## Settings
 
