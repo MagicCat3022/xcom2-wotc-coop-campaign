@@ -7,6 +7,13 @@ and 512 bytes of the faulting thread's stack, copied out of the 14-20 MB file):
 - crash-other-46540.dmp: XCom2.exe.46540.dmp, 2026-12-05 23:37: XCom2.exe+0xcac2fc, GWorld set.
 - crash-null-world-151368.dmp: XCom2.exe.151368.dmp, 2026-12-04 10:23: XCom2.exe+0xa952f3 during a map load, GWorld
   null too, at another address.
+- crash-texture-array-race-76120.dmp: B-XCom2.exe.76120.dmp of run 20261207-113315-test_soak4-v0kf2e1l, 2026-12-07
+  11:34, a guest that had just entered the Avenger. The render thread faulted at XCom2.exe+0xa8f1d4 after D3D11 refused
+  a texture array of 256x256 with 10 mips (the Avenger's AvengerTechArray, cooked at 512 and lowered by the lab's
+  texture LOD bias between two reads of its size). The game's own minidump of run
+  20261129-204317-test_stranger_probe-e5y1g2jo holds the same request.
+- crash-texture-valid-request-20261128.dmp: the game's own minidump of test-install-d, 2026-11-28 17:35 (its Logs
+  folder, 192 MB): the same address after a 4096x2048 request with 13 mips, which D3D11 accepts; cause not known.
 
 Every test names its break: the change to the code under test that turns it red.
 """
@@ -48,6 +55,22 @@ def test_other_crash_is_not_taken_for_the_race(name, where, gworld):
     # break: name the race on a null GWorld alone, or on any XCom2.exe fault
     fault = minidump_info.read_fault(DATA / name)
     assert (fault.where, fault.gworld, minidump_info.known(fault)) == (where, gworld, None)
+
+
+def test_texture_array_race_dump_names_the_race():
+    # break: read the request at another offset from RBP, or leave the request or the race out of the runner's lines
+    fault = minidump_info.read_fault(DATA / "crash-texture-array-race-76120.dmp")
+    assert (fault.where, fault.texture) == ("XCom2.exe+0xa8f1d4", (256, 256, 10, 5, 76))
+    lines = minidump_info.describe(fault)
+    assert "texture request 256x256, 10 mips, 5 slices, DXGI format 76" in lines
+    assert any(line.startswith("known race: the engine's texture array race: ") for line in lines)
+
+
+def test_valid_texture_request_at_the_same_address_is_not_taken_for_the_race():
+    # break: name the race on the address alone, or count the mips that fit on the smaller side
+    fault = minidump_info.read_fault(DATA / "crash-texture-valid-request-20261128.dmp")
+    assert (fault.where, fault.texture, minidump_info.known(fault)) == (
+        "XCom2.exe+0xa8f1d4", (4096, 2048, 13, 1, 76), None)
 
 
 def test_crashed_copy_gets_its_dump_copied_and_its_fault_read(tmp_path):

@@ -1062,8 +1062,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   it off; `uv run python -m coopkit.awake [minutes]` holds it by hand.
 - Some crashes leave no game crash report. With Windows' `LocalDumps` setting on, Windows
   writes a minidump for them into `%LOCALAPPDATA%\CrashDumps`, and `tools/minidump_info.py`
-  reads it without a debugger: the fault's module and offset, GWorld, and the cause when it is
-  a known one. When a copy's game exits with an access violation (exit code `0xC0000005`), the
+  reads it without a debugger: the fault's module and offset, GWorld, the D3D11 texture request
+  behind a failed texture creation, and the cause when it is a known one: the race of a map
+  change that leaves a running Avenger (`CoopDeparture`), or the engine's texture array race, a
+  base-game crash that needs a texture LOD bias above 0, as the lab copies' low graphics set
+  (`TextureLODBias=2`). When a copy's game exits with an access violation (exit code `0xC0000005`), the
   runner copies its dump into the run's folder as `<tag>-XCom2.exe.<pid>.dmp`, prints the
   fault, and lists it in the run's information lines (`RunResult.crashes`).
 - Every lab run loads a double-free detector into every game process (the heap check):

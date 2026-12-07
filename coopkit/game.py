@@ -53,7 +53,9 @@ MUTEX_WAIT_SECONDS = 300
 # how often a start looks for the mutex that its new game creates: the next copy starts once it is closed
 MUTEX_POLL_SECONDS = 0.2
 # [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
-# the tests check game logic, not rendering. Scenario.normal_graphics writes the game's Medium preset instead.
+# the tests check game logic, not rendering. Scenario.normal_graphics writes the game's Medium preset instead. A
+# TextureLODBias above 0 lets the engine's texture array race crash a copy now and then (2 of 4,476 guest Avenger
+# entries up to 2026-12-07; tools/minidump_info.py names it).
 LOW_GRAPHICS = {
     "TextureLODBias": "2", "DetailMode": "0", "DecalDetailMode": "0", "MaxAnisotropy": "1", "FXAAQuality": "0",
     "DynamicShadows": "False", "LightEnvironmentShadows": "False", "bAllowWholeSceneDominantShadows": "False",

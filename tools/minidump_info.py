@@ -1,15 +1,35 @@
 """Exception code/address of a Windows minidump, mapped to module+offset.
 Usage: minidump_info.py <file.dmp>. Also scans the crashing thread's stack for return
 addresses inside loaded modules (heuristic: values that fall into a module's range), reads
-the engine's GWorld when the dump holds it, and names a crash whose cause is known.
+the engine's GWorld when the dump holds it, reads the D3D11 texture request behind a failed
+texture creation, and names a crash whose cause is known.
 The lab runner (coopkit.runner) prints the same lines for a copy that crashed."""
 import struct
 import sys
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 GAME = 'XCom2.exe'
 GWORLD_RVA = 0x1E27388      # the engine's GWorld (UWorld*) in XCom2.exe
 STACK_CANDIDATES = 25
+# XCom2.exe+0xa8f1b0 reads the texture that ID3D11Device::CreateTexture2D (+0xa89e50) returned, with no check of the
+# call's HRESULT: a failed call faults at +0xa8f1d4 on the null texture. Its only caller (+0xa8a27f) is the creating
+# function +0xa89c10, whose RBP it keeps; that function's D3D11_TEXTURE2D_DESC is at RBP+0x20.
+TEXTURE_FAULT = 0xa8f1d4
+TEXTURE_DESC = 0x20
+
+
+class TextureRequest(NamedTuple):
+    """The first fields of the D3D11_TEXTURE2D_DESC the engine asked for."""
+    width: int
+    height: int
+    mips: int
+    slices: int             # ArraySize
+    format: int             # DXGI_FORMAT (76: BC3_TYPELESS)
+
+    def fitting_mips(self) -> int:
+        """The most mips the size has room for: log2 of its larger side, plus one."""
+        return max(self.width, self.height).bit_length()
 
 
 @dataclass
@@ -23,6 +43,7 @@ class Fault:
     rsp: int
     gworld: int | None      # GWorld at the crash; None when the dump lacks that memory
     stack: list[str] = field(default_factory=list)    # "rsp+0x28: XCom2.exe+0x4e11b7" return-address candidates
+    texture: TextureRequest | None = None   # the request of a failed texture creation (TEXTURE_FAULT), if in the dump
 
 
 def read_fault(path) -> Fault:
@@ -57,6 +78,7 @@ def read_fault(path) -> Fault:
     params = list(struct.unpack_from('<15Q', d, rva + 8 + 32)[:nparams])
     ctx_size, ctx_rva = struct.unpack_from('<II', d, rva + 8 + 152)
     rsp, = struct.unpack_from('<Q', d, ctx_rva + 0x98)
+    rbp, = struct.unpack_from('<Q', d, ctx_rva + 0xA0)
     rip, = struct.unpack_from('<Q', d, ctx_rva + 0xF8)
     # captured process memory (MemoryListStream 5 or Memory64ListStream 9)
     mem = []
@@ -75,10 +97,10 @@ def read_fault(path) -> Fault:
             mem.append((start, d[off:off + dsize]))
             off += dsize
 
-    def qword(a):
+    def read(a, n):
         for start, blob in mem:
-            if start <= a and a + 8 <= start + len(blob):
-                return struct.unpack_from('<Q', blob, a - start)[0]
+            if start <= a and a + n <= start + len(blob):
+                return blob[a - start:a - start + n]
         return None
     game = next((b for b, e, nm in mods if nm.lower() == GAME.lower()), None)
     stack = []
@@ -92,8 +114,11 @@ def read_fault(path) -> Fault:
                     stack.append(f'rsp+0x{k - (rsp - start):x}: {w}')
                 k += 8
             break
+    gworld = read(game + GWORLD_RVA, 8) if game is not None else None
+    desc = read(rbp + TEXTURE_DESC, 20) if game is not None and addr == game + TEXTURE_FAULT else None
     return Fault(code, addr, where(addr), tid, params, where(rip), rsp,
-                 qword(game + GWORLD_RVA) if game is not None else None, stack)
+                 struct.unpack('<Q', gworld)[0] if gworld else None, stack,
+                 TextureRequest(*struct.unpack('<5I', desc)) if desc else None)
 
 
 def known(fault: Fault) -> str | None:
@@ -102,6 +127,13 @@ def known(fault: Fault) -> str | None:
         return ('known race: a matinee sound\'s Wwise callback (XCom2.exe+0xa7d5b0, thread AK::EventManager) read '
                 'GWorld while LoadMap had it null: a map change that left a running Avenger without pausing the '
                 'world first (CoopDeparture)')
+    texture = fault.texture
+    if texture and texture.mips > texture.fitting_mips():
+        return (f'known race: the engine\'s texture array race: the render thread\'s InitRHI (XCom2.exe+0x349100) '
+                f'read a texture array\'s size while UTexture2DArray::PostLoad (+0x350080) on the game thread lowered '
+                f'it by the texture LOD bias, and asked D3D11 for {texture.width}x{texture.height} with '
+                f'{texture.mips} mips, where {texture.fitting_mips()} fit; CreateTexture2D failed and the engine read '
+                f'the null texture (base game, only with a texture LOD bias above 0)')
     return None
 
 
@@ -111,6 +143,9 @@ def describe(fault: Fault) -> list[str]:
              'params ' + str([hex(p) for p in fault.params]),
              f'rip {fault.rip} rsp 0x{fault.rsp:x}',
              'GWorld ' + ('not in the dump' if fault.gworld is None else f'0x{fault.gworld:x}')]
+    if texture := fault.texture:
+        lines.append(f'texture request {texture.width}x{texture.height}, {texture.mips} mips, {texture.slices} '
+                     f'slices, DXGI format {texture.format}')
     if cause := known(fault):
         lines.append(cause)
     if fault.stack:
