@@ -4,9 +4,10 @@
 //           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, a move of the
 //           selected soldier through the input state the machine is in (@pathmove), a look at another player's soldier
 //           through the HUD's targeting, the camera stack, the token's time limits, a frame whose visualization hangs on
-//           one player's machine, an alert that keeps the squad's concealment, and the game's speed. The waits
-//           @waitshared, @waittoken, @waitunit and @waitalien hold the harness's step list (CoopHarness.WaitKind). Unit
-//           specs as in CoopContentTests. Result lines use the 'CoopShared' tag.
+//           one player's machine, a frame this machine shows with a look at a unit (@lookvis), an alert that keeps the
+//           squad's concealment, and the game's speed. The waits @waitshared, @waittoken, @waitunit, @waitalien and
+//           @lookvis hold the harness's step list (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines
+//           use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -17,9 +18,11 @@ const LOOK_STEP_SECONDS = 1.5;
 // @pathmove: how long the 3D cursor stays on the path's end; the press comes about 2 s after the step, and the result
 // LOOK_STEP_SECONDS after the press, so the path stands while the move is pressed
 const PATH_HOLD_SECONDS = 4.0;
+// @lookvis: the look's action times out after 10 s (X2Action.TimeoutSeconds) and then holds the visualizer for good
+const LOOK_VIS_WAIT_SECONDS = 60;
 
 var CoopHarness Harness;
-var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit', 'Alien', 'LookShot' or 'PathMove'
+var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit', 'Alien', 'LookShot', 'PathMove' or 'LookVis'
 var string WaitSpec;    // @waitunit: the unit spec it waits for
 var float WaitLeft;
 var int LookPhase;      // @lookshot: 1 = targeting opened, 2 = confirm sent
@@ -30,6 +33,8 @@ var int PathPhase;      // @pathmove: 1 = cursor held, 2 = move pressed
 var float PathAt;       // @pathmove: WaitLeft when the next phase is due
 var int PathUnit, PathFrames;
 var int AlienFrom;      // @waitalien: the history length when the step began
+var int LookFrame;      // @lookvis: the frame of the look
+var float LookStartedAt;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -131,8 +136,17 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "hangvis" && Parts.Length > 1)
 	{
-		// "@hangvis SLOT": a frame whose visualization never ends by itself on player SLOT's machine (CoopHangAction)
-		HangFrame(int(Parts[1]));
+		// "@hangvis SLOT [camera]": a frame whose visualization never ends by itself on player SLOT's machine
+		// (CoopHangAction); "camera": the action first puts a camera with no end of its own on a soldier of that player,
+		// as the hidden-movement indicator does
+		HangFrame(int(Parts[1]), Parts.Length > 2 && Parts[2] ~= "camera");
+	}
+	else if (Parts[0] ~= "lookvis" && Parts.Length > 1)
+	{
+		// "@lookvis SPEC [S]": a frame this machine shows with a look at unit SPEC that ends once its camera has the unit
+		// on screen, as the hidden-movement indicator's look does (CoopTestContext.LookSlot), and a wait until this
+		// machine has shown it. A camera of a higher priority left on the stack keeps the look's camera from arriving.
+		EnsureSpawned().StartLookVis(Parts[1], Parts.Length > 2 ? float(Parts[2]) : float(LOOK_VIS_WAIT_SECONDS));
 	}
 	else if (Parts[0] ~= "keptalert" && Parts.Length > 2)
 	{
@@ -190,21 +204,56 @@ static function SetLimit(string Kind, int Seconds)
 }
 
 // A frame of this machine (it changes nothing) that player Slot's machine shows with a visualization action that never
-// ends by itself (CoopTestContext.HangSlot).
-static function HangFrame(int Slot)
+// ends by itself (CoopTestContext.HangSlot); bCamera: with a camera on a soldier of that player.
+static function HangFrame(int Slot, bool bCamera)
 {
 	local CoopTestContext Context;
-	local XComGameState NewGameState;
-	local XComGameState_BattleData BattleData;
+	local XComGameState_Unit Unit;
 
 	Context = CoopTestContext(class'CoopTestContext'.static.CreateXComGameStateContext());
 	Context.ChangeInfo = "Coop test: a visualization that hangs for player" @ Slot;
 	Context.HangSlot = Slot;
+	if (bCamera)
+	{
+		Unit = class'CoopContentTests'.static.FindUnit("owner:" $ Slot);
+	}
+	Context.HangCameraUnit = (Unit != none) ? Unit.ObjectID : 0;
+	`log("hangvis: frame" @ `XCOMHISTORY.GetNumGameStates() @ "hangs on player" @ Slot $ "'s machine, submitted="
+		$ class'CoopHarness'.static.BoolStr(SubmitTestFrame(Context)) @ "camera unit=" $ Context.HangCameraUnit,, 'CoopShared');
+}
+
+// Submits a frame of the context that changes nothing (it writes the battle data unchanged).
+static function bool SubmitTestFrame(CoopTestContext Context)
+{
+	local XComGameState NewGameState;
+	local XComGameState_BattleData BattleData;
+
 	NewGameState = `XCOMHISTORY.CreateNewGameState(true, Context);
 	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
 	NewGameState.ModifyStateObject(class'XComGameState_BattleData', BattleData.ObjectID);
-	`log("hangvis: frame" @ `XCOMHISTORY.GetNumGameStates() @ "hangs on player" @ Slot $ "'s machine, submitted="
-		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
+	return `TACTICALRULES.SubmitGameState(NewGameState);
+}
+
+function StartLookVis(string Spec, float Seconds)
+{
+	local CoopTestContext Context;
+	local XComGameState_Unit Unit;
+	local bool bSubmitted;
+
+	LookFrame = `XCOMHISTORY.GetNumGameStates();
+	LookStartedAt = WorldInfo.RealTimeSeconds;
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit != none)
+	{
+		Context = CoopTestContext(class'CoopTestContext'.static.CreateXComGameStateContext());
+		Context.ChangeInfo = "Coop test: a look at unit" @ Unit.ObjectID;
+		Context.LookSlot = class'CoopRole'.static.LocalSlot();
+		Context.LookUnit = Unit.ObjectID;
+		bSubmitted = SubmitTestFrame(Context);
+	}
+	`log("lookvis: frame" @ LookFrame @ "looks at unit" @ ((Unit != none) ? Unit.ObjectID : 0) @ "on this machine, submitted="
+		$ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopShared');
+	StartWait('LookVis', Seconds);
 }
 
 static function KeptAlert(string Spec, string By)
@@ -404,6 +453,14 @@ function PollWait()
 		break;
 	case 'PathMove':
 		bMet = PathStep();
+		break;
+	case 'LookVis':
+		bMet = !class'XComGameStateVisualizationMgr'.static.VisualizerBusy()
+			&& `XCOMVISUALIZATIONMGR.GetCurrenHistoryFrame() >= LookFrame;
+		if (bMet)
+		{
+			`log("lookvis: frame" @ LookFrame @ "shown after" @ (WorldInfo.RealTimeSeconds - LookStartedAt) @ "s",, 'CoopShared');
+		}
 		break;
 	}
 	WaitLeft -= 0.5f;

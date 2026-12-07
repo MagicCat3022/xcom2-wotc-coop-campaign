@@ -733,12 +733,16 @@ def test_shared_show_stall(play):
     # ShownWaitSeconds (30), not after ShownCapSeconds (300).
     # 1. Ann submits a frame whose visualization hangs on Bob's machine (@hangvis): Bob's replay reports a hung action
     #    at the same frame, and the host goes on after 30 s without progress (under 60 s in all; the cap's own line,
-    #    "(the limit of", does not come); Ann moves.
-    # 2. Bob then asks for the token: his takeover finishes the hung action, he moves, and both copies hold the same
-    #    units. Bob asks after a blind 45 s, as he always did: his request comes while the host waits for his show of
-    #    Ann's move (a second stall in the runs), and the host grants it as that wait ends. A signal from Ann after her
-    #    move would not change the timing, and one after the move's @waitshared would put the request after the
-    #    second stall, so the delay stays.
+    #    "(the limit of", does not come); Ann moves. The hung action first puts a camera with no end of its own on one
+    #    of Bob's soldiers, as the hidden-movement indicator does (@hangvis 1 camera).
+    # 2. Bob then asks for the token: his takeover finishes the hung action and takes its camera off the stack, and the
+    #    look at one of his soldiers that he shows next (@lookvis, the hidden-movement indicator's look) ends once its
+    #    camera arrives; he moves, and both copies hold the same units. A camera left on the stack outranks the look's
+    #    and the look waits for good: the host's visualizer stayed busy after a takeover that way (run
+    #    20261207-045240-test_evac_rejoin-o4jvqtks). Bob asks after a blind 45 s, as he always did: his request comes
+    #    while the host waits for his show of Ann's move (a second stall in the runs), and the host grants it as that
+    #    wait ends. A signal from Ann after her move would not change the timing, and one after the move's @waitshared
+    #    would put the request after the second stall, so the delay stays.
     # Part 2, holder hang (from test_shared_holder_hang): a guest whose visualization hangs while it holds the token.
     # 3. Bob takes the token and submits a frame whose visualization hangs on his machine (@hangvis): the host recalls
     #    the token after LeaseLimitSeconds (45 here, @sharedlimits lease), Bob finishes the hung action (a
@@ -748,13 +752,14 @@ def test_shared_show_stall(play):
     #    no stall in this part (show_wait_problems).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@hangvis 1", "1|@sendfp", "1|@waitshared 150",
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@hangvis 1 camera", "1|@sendfp", "1|@waitshared 150",
            "1|@move owner:0 2", "1|@waitshared 150", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1",
            "1|@histinfo", NEXT_PART, "1|@waitsignal 120", "1|@sharedlimits lease 45", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 900", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "45|@tokenrequest", "1|@waittoken 300",
-           "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo", NEXT_PART,
+           "1|@lookvis owner:1", "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
+           "1|@histinfo", NEXT_PART,
            "1|@signal", "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken 300", "1|@hangvis 1", "1|@waitshared 300",
            "1|@tokenrequest", "1|@waittoken 300", "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1",
            "1|@sendfp", "1|@histinfo"],
@@ -768,9 +773,13 @@ def test_shared_show_stall(play):
                  forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
                  also=[f"show stall part: {p}" for p in line_problems(stall, {
                      "A": ["hangvis: frame", "commit allowed: player 0 took the free token: StandardMove"],
-                     "B": ["hang visualization built for frame", "hang action runs on frame", "token returned (acted), grant"],
+                     "B": ["hang visualization built for frame", "hang action runs on frame", "token returned (acted), grant",
+                           "hang action holds a camera on unit", "hang action took its camera off the stack",
+                           "look visualization built for frame"],
                  }, forbid={"A": ["(the limit of"]}, match={"B": [r"show progress: frame \d+ of \d+ hung=true",
-                                                                 r"takeover: finished \d+ timed-out visualization action\(s\)"]})]
+                                                                 r"takeover: finished \d+ timed-out visualization action\(s\)",
+                                                                 r"its cameras taken off the stack: CoopHangAction_\d+ on frame",
+                                                                 r"lookvis: frame \d+ shown after"]})]
                  + ([] if waits and max(waits) < 60 else [f"show stall part: A: waits given up for Bob after {waits} s, expected under 60 s"])
                  + [f"show stall part: {p}" for p in same_units(stall, "AB", "StandardMove", "1")]
                  + [f"holder hang part: {p}" for p in line_problems(holder, {
