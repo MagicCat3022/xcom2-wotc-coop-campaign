@@ -9,11 +9,15 @@ class CoopHarness extends Actor config(CoopHarness);
 
 // Default time of the waits that every passing lab run met within 30 s (see StartWait). Every other wait keeps 180 s.
 const SHORT_WAIT_SECONDS = 60;
-// The turn banner's wait (@waitbanner) looks this often: the banner shows for CoopTurnBannerPanel.BANNER_SECONDS (3 s),
-// and a once-a-second poll met it up to a second late, so a shot after the wait came after the banner had gone
-// (guide run 20261207-063447-test_guide_campaign: the wait met 0.95 s after the banner showed). Every other wait looks
+// The waits for a state that lasts a moment look this often. The turn banner's (@waitbanner): the banner shows for
+// CoopTurnBannerPanel.BANNER_SECONDS (3 s), and a once-a-second poll met it up to a second late, so a shot after the
+// wait came after the banner had gone (guide run 20261207-063447-test_guide_campaign: the wait met 0.95 s after the
+// banner showed). A rejoined guest's watch of the host's turn (@waitwatching): it lasted 0.9 s, from the mission map's
+// first frame to the host's end of turn, and a once-a-second poll missed it (run
+// 20261207-160154-test_deadbodies_rejoin-j_x0ey2b); the 11 runs before met it 0.05 to 2.0 s into watches of 0.85 to
+// 5.6 s, one in the watch's last frame (20261207-050438-test_deadbodies_rejoin-0fxmuvh9). Every other wait looks
 // once a second.
-const BANNER_POLL_SECONDS = 0.1;
+const FAST_POLL_SECONDS = 0.1;
 
 struct HarnessStep
 {
@@ -187,7 +191,7 @@ function StartWait(name Kind, int Arg)
 	{
 		default.NextStep = CurrentStep;
 	}
-	PollSeconds = (Kind == 'Banner') ? BANNER_POLL_SECONDS : 1.0f;
+	PollSeconds = (Kind == 'Banner' || Kind == 'Watching') ? FAST_POLL_SECONDS : 1.0f;
 	SetTimer(PollSeconds, true, nameof(PollWait));
 }
 
