@@ -20,6 +20,7 @@ import re
 
 import pytest
 
+from coopkit import fixtures
 from coopkit.runner import RunResult, Scenario
 from tests.test_soak import MISSION_SECONDS, check_missions, completed_sends, mission_steps, report_sizes
 from tests.test_strategy import GUEST
@@ -203,7 +204,7 @@ def test_lategame_size(play, mb):
         generator.append(f"A1: history grown to {grown[-1]} KB, short of {mb * 1024} KB")
     saved = re.search(r"save slot=(\d+)", first)
     save_s = first_stamp(first, "save done slot=") - first_stamp(first, "CoopHarness: save slot=")
-    save_file = result.games["A"] / "SaveData" / f"save_Save {saved.group(1)}" if saved else None
+    save_file = fixtures.run_saves(result.outdir, "A") / f"save_Save {saved.group(1)}" if saved else None
     save_mb = save_file.stat().st_size / 2**20 if save_file and save_file.exists() else -1.0
     load_s = first_stamp(second, "hosting again") - first_stamp(second, "CoopHarness: load slot=")
     sends, drops, join = transfers(second)

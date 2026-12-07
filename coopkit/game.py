@@ -301,6 +301,17 @@ def clear_saves(copy: Copy) -> None:
         save.unlink()
 
 
+def keep_saves(copy: Copy, folder: Path, fixture: str | None) -> None:
+    """Move the copy's saves (SaveData\\save_*) into folder, all but the file of the fixture installed for the run.
+    The runner keeps a run's saves in its run folder before the lease ends: the next lease's start clears the copy's
+    saves (clear_saves), and a test reads them after the run (fixtures.store; run
+    20261207-112918-test_heartbeat_load_failed-6_3w4jug lost its save to the next run's start that way)."""
+    for save in (copy.game / "SaveData").glob("save_*"):
+        if save.name != fixture:
+            folder.mkdir(exist_ok=True)
+            shutil.move(save, folder / save.name)
+
+
 def drop_cut_photobooth(copy: Copy) -> None:
     """Move the copy's PhotoboothData.x2 aside when its content names fewer campaigns than its header counts (the u32
     at byte 12). A game killed while it writes the file leaves it cut, and every later start of that copy hangs after

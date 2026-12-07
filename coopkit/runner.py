@@ -170,7 +170,7 @@ class RunResult:
     outdir: Path
     logs: dict[str, str]  # "A", "B", ...; a restarted or rejoined copy's first process is "B1"
     final: list[str]      # the logs of the processes still running at the end
-    games: dict[str, Path] = field(default_factory=dict)  # copy tag -> its XComGame folder (SaveData, Config)
+    games: dict[str, Path] = field(default_factory=dict)  # copy tag -> its XComGame folder (Config, Photobooth)
     peak_mb: dict[str, tuple[float, float]] = field(default_factory=dict)  # log key -> peak (working set, private) MB
     desync: tuple[str, ...] = ()  # Scenario.desync
     allow_warnings: tuple[str, ...] = ()  # Scenario.allow_warnings
@@ -703,7 +703,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                     peaks.rename(tag, f"{tag}1")
                     slots = fixtures.SAVE_LINE.findall(logs[f"{tag}1"])
                     if slots and any("{saved}" in s for s in steps):
-                        saved[tag] = fixtures.saved_file(c.game, int(slots[-1][0]), outdir.stat().st_ctime).name
+                        saved[tag] = fixtures.saved_file(c.game / "SaveData", int(slots[-1][0]), outdir.stat().st_ctime).name
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
                             scenario.player_menu, lambda: peaks.raise_over(name), deadline)
@@ -739,6 +739,9 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                 for shot in sorted(taken, key=lambda p: p.stat().st_mtime):
                     shutil.move(shot, outdir / f"{tag}-{shot.name}")
                     shots.append(f"{tag}-{shot.name}")
+            # after the games' exit, before the lease ends: the next lease's start clears the copies' saves
+            for tag, c in copies.items():
+                game.keep_saves(c, fixtures.run_saves(outdir, tag), installed.get(tag))
     heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if hook else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
                      games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,

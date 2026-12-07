@@ -24,6 +24,7 @@ from coopkit.lab import LabFailure, lock, workspace
 from coopkit.runner import run
 
 LEDGER = "ledger.jsonl"
+FAILURE = "failure.txt"   # in a failed test's run folder: the exception and pytest's failure text
 BUILD_LINE = re.compile(r"CoopModCheck: build ([0-9a-f]{8})")
 REPO = Path(__file__).resolve().parent.parent
 
@@ -137,6 +138,10 @@ def pytest_runtest_makereport(item, call):
         if call.when == "call" and folder and RUN_KEY in item.stash and not report.skipped and not lab_failure:
             ledger_add({"node": item.nodeid, "build": logged_build_id(folder), "key": item.stash[RUN_KEY],
                         "outcome": report.outcome, "folder": str(folder), "at": f"{datetime.now():%Y-%m-%d %H:%M:%S}"})
+        if call.when == "call" and folder and report.failed:
+            # pytest prints a failure's text at the session's end only: the run folder has it while the session runs
+            (folder / FAILURE).write_text(f"{item.nodeid}\n{call.excinfo.typename}: {call.excinfo.value}\n\n"
+                                          f"{report.longreprtext}\n", encoding="utf-8")
     return report
 
 

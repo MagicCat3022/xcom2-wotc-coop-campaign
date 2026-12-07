@@ -926,7 +926,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
   chain, no script warning ("Accessed None", ...) in a function of the mod, every expected line, and
   equal campaign fingerprints at the end. Logs of every run
-  go to `<workspace>\runs\<time>-<test>-<id>`, also when a run fails at start.
+  go to `<workspace>\runs\<time>-<test>-<id>`, also when a run fails at start. Before the
+  runner frees the copies, it moves the saves each copy made in the run into `<tag>-SaveData`
+  in that folder, as the next run starts by deleting the copies' saves; a test reads a run's
+  saves there (`coopkit.fixtures.store`). A failed test also writes `failure.txt` there: its
+  error and pytest's failure text, which pytest prints only at the end of the session.
 - Tests skip cutscenes. Each copy's bot (`CoopCutsceneSkip`) stops a movie as soon as it starts, as a
   player's skip key does, and skips the matinees of mission actions (the drop-ship intro, Chosen reveals,
   ADVENT troop drops) with `CANCELMATINEE`, the command the Escape key runs. A matinee that is not skippable

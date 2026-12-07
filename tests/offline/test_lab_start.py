@@ -332,6 +332,48 @@ def test_pytest_reports_a_lab_failure_as_an_error_not_a_failed_test(tmp_path):
     assert "1 failed, 1 error" in out.splitlines()[-1]
 
 
+def test_a_failed_lab_test_writes_its_failure_text_into_its_run_folder(tmp_path):
+    # break: drop the write (pytest prints the text only at the session's end), or write it for a skipped test too (its
+    # folder is the run that passed on this build)
+    (tmp_path / "conftest.py").write_text(textwrap.dedent("""
+        from pathlib import Path
+
+        import pytest
+
+        from coopkit.labplugin import RUN_FOLDER, pytest_runtest_makereport
+
+        @pytest.fixture
+        def play(request):
+            def _play():
+                folder = Path(request.config.rootpath) / request.node.name
+                folder.mkdir()
+                request.node.stash[RUN_FOLDER] = folder
+            return _play
+    """))
+    (tmp_path / "test_lab.py").write_text(textwrap.dedent("""
+        import pytest
+
+        def test_fingerprints_differ(play):
+            play()
+            raise AssertionError("final fingerprints differ: A 1f2e B 3c4d")
+
+        def test_already_passed(play):
+            play()
+            pytest.skip("already passed on build efc851ca")
+
+        def test_passes(play):
+            play()
+    """))
+    subprocess.run([sys.executable, "-m", "pytest", "-p", "no:cacheprovider", "-p", "no:xdist", str(tmp_path)],
+                   cwd=tmp_path, capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(REPO)})
+    text = (tmp_path / "test_fingerprints_differ" / "failure.txt").read_text(encoding="utf-8")
+    assert text.startswith("test_lab.py::test_fingerprints_differ\n"
+                           "AssertionError: final fingerprints differ: A 1f2e B 3c4d\n")
+    assert 'raise AssertionError("final fingerprints differ: A 1f2e B 3c4d")' in text
+    for name in ("test_already_passed", "test_passes"):
+        assert (tmp_path / name).is_dir() and not (tmp_path / name / "failure.txt").exists()
+
+
 def test_a_shot_the_game_has_not_finished_or_started_writing_is_not_written(tmp_path):
     # break: return True without reading the header, or without counting the log's shot steps, so the runner kills a
     # rejoin copy before its last shot is on disk

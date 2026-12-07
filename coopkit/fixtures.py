@@ -52,12 +52,17 @@ def header_save_id(path: Path) -> int:
         return struct.unpack("<6i", f.read(24))[5]
 
 
-def saved_file(game: Path, slot: int, since: float) -> Path:
-    """The save file written in `slot` at or after `since` (a timestamp) in this XComGame folder's SaveData."""
-    found = [p for p in (game / "SaveData").glob("save_*")
-             if p.stat().st_mtime >= since and header_save_id(p) == slot]
+def run_saves(outdir: Path, tag: str) -> Path:
+    """The folder of a run's folder that holds the saves copy `tag` made in the run (game.keep_saves)."""
+    return outdir / f"{tag}-SaveData"
+
+
+def saved_file(saves: Path, slot: int, since: float) -> Path:
+    """The save file written in `slot` at or after `since` (a timestamp) in this saves folder (a copy's SaveData, or a
+    run's run_saves)."""
+    found = [p for p in saves.glob("save_*") if p.stat().st_mtime >= since and header_save_id(p) == slot]
     if not found:
-        raise FileNotFoundError(f"{game / 'SaveData'}: no save in slot {slot} written since {datetime.fromtimestamp(since)}")
+        raise FileNotFoundError(f"{saves}: no save in slot {slot} written since {datetime.fromtimestamp(since)}")
     return max(found, key=lambda p: p.stat().st_mtime)
 
 
@@ -77,7 +82,7 @@ def store(result, tag: str, name: str, meta: dict) -> Path:
         raise RuntimeError(f"{result.outdir}: copy {tag} made no save")
     slot, frames, fp = saves[-1]
     since = result.outdir.stat().st_ctime
-    save = saved_file(result.games[tag], int(slot), since)
+    save = saved_file(run_saves(result.outdir, tag), int(slot), since)
     git = lambda *args: subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True).stdout.strip()
     info = {
         **meta,

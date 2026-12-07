@@ -118,7 +118,7 @@ def test_saved_file_is_the_newest_save_of_the_slot_since_the_run_started(tmp_pat
                               ("save_Save 4", other_slot, 400)]:
         saves.joinpath(name).write_bytes(data)
         os.utime(saves / name, (mtime, mtime))
-    assert fixtures.saved_file(tmp_path, 500, since=150).name == "save_Save 2"
+    assert fixtures.saved_file(saves, 500, since=150).name == "save_Save 2"
 
 
 def test_fixture_install_replaces_the_copy_without_writing_through_a_hard_link(tmp_path, monkeypatch):
