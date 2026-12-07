@@ -14,7 +14,7 @@ function Run()
 	ExpectStr("the button with one launch wait", class'CoopDropWait'.static.StartWithoutText(), "Start without Bob");
 	class'CoopDropWait'.static.Await(2, class'CoopDropWait'.const.KIND_DROP, "dropped");
 	ExpectStr("the button with a launch wait and a drop wait", class'CoopDropWait'.static.StartWithoutText(), "Start without Bob");
-	class'CoopDropWait'.static.AwaitMissionGuests(Ints(2));
+	class'CoopDropWait'.static.Await(2, class'CoopDropWait'.const.KIND_LAUNCH, "joined the running mission");
 	ExpectStr("the button with two launch waits", class'CoopDropWait'.static.StartWithoutText(), "Start without them");
 	class'CoopDropWait'.static.Reset();
 	class'CoopRoster'.default.PlayerNames[1] = "A<b>&";

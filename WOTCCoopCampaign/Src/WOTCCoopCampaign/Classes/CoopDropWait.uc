@@ -19,9 +19,11 @@
 //           A guest that drops again before it watches the mission again stays in the wait it has, its time away
 //           counted from the wait's start. A guest that reconnects after its wait ended gets the launch wait, as any
 //           guest joining the running mission. A guest that left from its pause menu (CoopLeaving) gets no wait: the
-//           host plays its soldiers at once. A map change drops every wait (Reset): the mission's end; a transfer to
-//           the next map or a restart, which then await the guests connected at its build; a loaded save, which then
-//           awaits every soldier owner (AwaitSoldierOwners).
+//           host plays its soldiers at once. A transfer to the next map or a restart keeps every wait and every guest
+//           the host plays for (Reset with bKeepAway): on the new map (ResumeAway) a guest away at the map change is
+//           still awaited, in the wait it had and with its time away counted from that wait's start, and the guests
+//           connected at the build get the launch wait. The mission's end drops every wait, and so does a loaded save,
+//           which then awaits every soldier owner (AwaitSoldierOwners).
 //           The host sends the waits to the guests ("CoopAwayState", with each guest's time away) and tells everyone
 //           what happened to a guest or its turn ("CoopDropNote"): its return once it watches the mission after a drop
 //           wait or after the host played its soldiers ("<name> is back"), and how a wait ended. CoopStatusLine shows
@@ -58,6 +60,7 @@ var config array<int> Watching;      // 1 once the guest's ruleset watches this 
 var config array<int> MissionAcked;  // 1 once the guest acknowledged a whole history of this mission since it took its slot (CoopTacticalNet)
 var config array<int> Leaving;       // 1 once the guest said it leaves (CoopLeaving), until its connection closes
 var config array<int> TakenOver;     // 1 while the host plays the guest's soldiers in its place (TakeOver, a leave from the pause menu), until the guest watches the mission again
+var config array<int> Carried;       // 1 while the guest's wait goes on to the next map of this mission (Reset with bKeepAway), until that map is up (ResumeAway)
 var config int HostTurnSlot;         // the guest whose group the host plays right now (-1 = none): it stays the host's turn
 var config string LastSent;
 var config int SentAt;
@@ -133,6 +136,7 @@ static function Arrays()
 		default.MissionAcked.Length = MAX_PLAYERS;
 		default.Leaving.Length = MAX_PLAYERS;
 		default.TakenOver.Length = MAX_PLAYERS;
+		default.Carried.Length = MAX_PLAYERS;
 	}
 }
 
@@ -381,13 +385,19 @@ static function NewPlayer(int Slot)
 	}
 }
 
-// CoopLink, host: the mission's map is up and the server open; these guests have yet to load the mission.
+// CoopLink, host: the mission's map is up and the server open; these guests have yet to load the mission. A guest in a
+// wait already (one carried over from the map before, ResumeAway) keeps that wait and its time away.
 static function AwaitMissionGuests(array<int> Slots)
 {
 	local int Slot;
 
 	foreach Slots(Slot)
 	{
+		if (IsAwaited(Slot))
+		{
+			`log("player" @ Slot @ "has to load the mission: it keeps the wait it has, away" @ MinSec(GoneFor(Slot)),, 'CoopDropWait');
+			continue;
+		}
 		Await(Slot, KIND_LAUNCH, "has to load the mission");
 	}
 }
@@ -395,33 +405,84 @@ static function AwaitMissionGuests(array<int> Slots)
 // CoopLink, host: the connection closes for a mission's build or its return, or a game was loaded; nobody waits on
 // this map any more, and no guest has loaded the next one yet. Why: what made the reset, for the log line it writes when
 // it drops a wait that ran or a guest the host played for (a reset right after a wait began dropped it once: CoopLink.
-// HostMissionStart).
-static function Reset(optional string Why)
+// HostMissionStart). bKeepAway: the map changes inside the mission (a transfer to the next map, a restart): each wait
+// goes on to the new map (Carried, with its kind and its start) and the host still plays for the guests it played for.
+// Dropping them there let the host play a dropped guest's soldiers on the new map at once (v0.2.8): only the host's
+// buttons hand a guest's soldiers over.
+static function Reset(optional string Why, optional bool bKeepAway)
 {
-	local string Dropped;
+	local string Dropped, Kept;
 	local int Slot;
 
 	Arrays();
 	for (Slot = 0; Slot < MAX_PLAYERS; Slot++)
 	{
-		if (IsAwaited(Slot))
+		if (bKeepAway && (IsAwaited(Slot) || default.Carried[Slot] != 0))
 		{
-			Dropped @= "player" @ Slot @ (default.AwaitKind[Slot] == KIND_DROP ? "drop wait" : "launch wait") $ ",";
+			if (IsAwaited(Slot))
+			{
+				Kept @= "player" @ Slot @ (default.AwaitKind[Slot] == KIND_DROP ? "drop wait" : "launch wait") @ "away" @ MinSec(GoneFor(Slot)) $ ",";
+			}
+			default.Carried[Slot] = 1;
 		}
-		else if (default.TakenOver[Slot] != 0)
+		else if (bKeepAway && default.TakenOver[Slot] != 0)
 		{
-			Dropped @= "player" @ Slot @ "played by the host,";
+			Kept @= "player" @ Slot @ "played by the host,";
+		}
+		else
+		{
+			if (IsAwaited(Slot) || default.Carried[Slot] != 0)
+			{
+				Dropped @= "player" @ Slot @ (default.AwaitKind[Slot] == KIND_DROP ? "drop wait" : "launch wait") $ ",";
+			}
+			else if (default.TakenOver[Slot] != 0)
+			{
+				Dropped @= "player" @ Slot @ "played by the host,";
+			}
+			default.Carried[Slot] = 0;
+			default.TakenOver[Slot] = 0;
 		}
 		default.Awaited[Slot] = 0;
 		default.Watching[Slot] = 0;
 		default.MissionAcked[Slot] = 0;
-		default.TakenOver[Slot] = 0;
 	}
 	default.HostTurnSlot = -1;
 	default.LastSent = "";
 	if (Dropped != "")
 	{
 		`log("waits reset (" $ (Why == "" ? "no mission runs" : Why) $ "): dropped" $ Left(Dropped, Len(Dropped) - 1),, 'CoopDropWait');
+	}
+	if (Kept != "")
+	{
+		`log("waits kept for the new map of this mission (" $ Why $ "):" $ Left(Kept, Len(Kept) - 1),, 'CoopDropWait');
+	}
+}
+
+// CoopLink.HostMissionReady, host: the new map of a transfer or a restart is up. Each wait that ran when the map changed
+// (Reset with bKeepAway) goes on with its kind and its guest's time away: the guest's soldiers wait for it on this map
+// too, until it watches the mission or the host presses the wait's button.
+static function ResumeAway()
+{
+	local int Slot;
+
+	Arrays();
+	for (Slot = 1; Slot < MAX_PLAYERS; Slot++)
+	{
+		if (default.Carried[Slot] == 0)
+		{
+			continue;
+		}
+		default.Carried[Slot] = 0;
+		default.Awaited[Slot] = 1;
+		default.Watching[Slot] = 0;
+		if (default.AwaitKind[Slot] == KIND_DROP)
+		{
+			`log("player" @ Slot @ "dropped" @ MinSec(GoneFor(Slot)) @ "ago and is still away on the new map: its soldiers wait for it until it watches the mission again or the host presses Take over now",, 'CoopDropWait');
+		}
+		else
+		{
+			`log("player" @ Slot @ "has yet to load the mission on the new map, its wait began" @ MinSec(GoneFor(Slot)) @ "ago: its soldiers wait for it until it watches the mission or the host presses Start without them",, 'CoopDropWait');
+		}
 	}
 }
 

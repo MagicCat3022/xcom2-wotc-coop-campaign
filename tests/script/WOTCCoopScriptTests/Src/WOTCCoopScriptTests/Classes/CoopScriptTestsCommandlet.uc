@@ -112,6 +112,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_ChatEscapesHtml')
 	Tests.Add(class'CoopTest_LostForPastMidnight')
 	Tests.Add(class'CoopTest_DropAgainKeepsAwayTime')
+	Tests.Add(class'CoopTest_MapChangeKeepsDropWait')
 	Tests.Add(class'CoopTest_RosterWaitedFor')
 	Tests.Add(class'CoopTest_RecentHostsNewestFirst')
 	Tests.Add(class'CoopTest_RecentHostsCapped')

@@ -274,9 +274,11 @@ Windows x64.
   flow stops at that guest: in `PerPlayer` its group's turn waits (`TurnPhase_CoopAwait`, or
   the turn it dropped in, which the host keeps watching); a shared turn does not end
   (`CoopSharedTurn.Waited`, logged as "the XCOM turn waits with no time limit"). The aliens'
-  turn and the other players' turns run on. The mission's end, a transfer to the next map, a
-  restart and a loaded save end every wait (`CoopDropWait.Reset`); the next map waits for
-  the guests connected at its build, a loaded save for every soldier's owner.
+  turn and the other players' turns run on. A transfer to the next map and a restart keep
+  every wait (`CoopDropWait.Reset` with `bKeepAway`, then `ResumeAway`): a guest away at the
+  map change is still awaited on the new map, with its time away counted from its wait's
+  start, and the guests connected at the build get the launch wait. The mission's end and a
+  loaded save end every wait; a loaded save then waits for every soldier's owner.
 - **The host leaves:** each guest's screen names the host, says how it left and how the
   guest gets back, and shows the time since the connection was lost (`CoopLeaving`,
   `CoopMissionLoading`). When the host picks **Exit to Main Menu**, the guest sees "<host>

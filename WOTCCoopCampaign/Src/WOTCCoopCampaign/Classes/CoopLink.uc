@@ -158,7 +158,8 @@ static function HostLoadedGame(string Where)
 {
 	local bool bAfterLoad;
 
-	class'CoopDropWait'.static.Reset("a game was loaded");    // waits of a game played before the load
+	// waits of a game played before the load; a restart's load (its server closed for the build) keeps the waits the build carried over
+	class'CoopDropWait'.static.Reset("a game was loaded", default.bReopenPending);
 	if (default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn)
 	{
 		`log("host: the server closed for a mission's build or return reopens by itself; no hosting again for the load on"
@@ -572,10 +573,11 @@ static function HostCloseForMission(optional string MissionName)
 			@ SlotList(default.MissionSlots),, 'CoopLink');
 	}
 	default.bReopenPending = false;    // a reopen of an earlier build: that mission is gone (a stale one opened a second server)
+	// a transfer to the next map or a restart (the mission runs) carries its waits over to the new map
+	class'CoopDropWait'.static.Reset("a mission's build", default.bMissionRunning);
 	default.bMissionRunning = false;
 	default.bMissionHistorySent = false;
 	default.MissionSlots.Length = 0;
-	class'CoopDropWait'.static.Reset("a mission's build");
 	class'CoopTacticalNet'.static.ForgetRelay();
 	if (class'CoopRole'.static.IsGuest() && class'CoopRole'.static.CoopActive())
 	{
@@ -631,10 +633,12 @@ static function HostMissionStart(bool bLoaded)
 
 // HostMissionStart: the mission's guests come in. A mission built with the server closed reopens it and waits for the
 // guests that were connected at its launch; guests still connected get the mission now, unless they are on the game
-// played before a load (HostLoadedKeptOpen).
+// played before a load (HostLoadedKeptOpen). First the waits that a transfer to this map or a restart carried over go
+// on (CoopDropWait.ResumeAway): a guest away at the map change is still awaited here.
 static function HostMissionReady()
 {
 	default.bMissionRunning = true;
+	class'CoopDropWait'.static.ResumeAway();
 	if (default.LoadCloseAt > 0)
 	{
 		class'CoopDropWait'.static.AwaitSoldierOwners();

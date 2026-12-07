@@ -414,6 +414,53 @@ def test_dropwait_toasts(play):
                  also=wait_toast_problems("A", a) + takeover_toast_problems("A", a, "Bob"))
 
 
+def test_dropwait_restart(play):
+    # Ann hosts, Bob joins. Bob's game dies while he watches Ann's first turn; started again, it stays on the main menu.
+    # His soldiers wait for him, and Ann picks Restart Mission. On the rebuilt mission they still wait for him: the box
+    # says how long ago he dropped, counted from the drop, with its Take over now button (@shot), the pause menu's Co-op
+    # screen has the Take over now row (@shot), and once Ann ends her turn Bob's group's turn waits for him. There Ann
+    # presses Take over now in the box and plays Bob's group.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
+            "1|@waitmyturn", "1|@waitloaded 2", "1|@waitline ago. Their soldiers wait",
+            "1|@pausemenu", "1|@restartdialog", "1|@dialogok", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
+            "1|@waitline ago. Their soldiers wait", "0.5|@shot",
+            "1|@pausemenu", "1|@pausepick Co-op", "1|@shot", "1|@closescreen CoopLobbyScreen",
+            "1|@closescreen UIPauseMenu", "2|@endturn", "3|@shot", "1|@clickui CoopTakeOverButton",
+            "1|@waittoast play for them", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitwatching", "3|@groups"],
+    }, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1500))
+    print(f"screenshots: {result.shots}")
+    a = result.logs["A"]
+    restart = a.find("host: Restart Mission: the server closes while the mission is built again")
+    also = [f"A: {line!r} not after the restart" for line in (
+        "is still away on the new map", "shot: drawn CoopWaitText on CoopHUDScreen: Bob dropped",
+        "shot: drawn CoopLobbyAction", "waits for it with no time limit, until it watches the mission",
+        "Take over now pressed") if restart == -1 or a.find(line, restart) == -1]
+    # the time away on the rebuilt mission counts from the drop, before the restart
+    away = re.search(r"player 1 dropped (\d+):(\d\d) ago and is still away on the new map", a)
+    if away and int(away[1]) * 60 + int(away[2]) < 10:
+        also.append(f"A: time away on the rebuilt mission {away[1]}:{away[2]}, expected the time since the drop")
+    result.check({
+        "A": ["player 1 left the mission: its soldiers wait for it with no time limit, until it watches the mission"
+              " again or the host presses Take over now",
+              "waits kept for the new map of this mission (a mission's build): player 1 drop wait away",
+              "ago and is still away on the new map: its soldiers wait for it until it watches the mission again or"
+              " the host presses Take over now",
+              "host: mission built, server reopened; waiting for guests",
+              "waits for it with no time limit, until it watches the mission or the host presses Take over now or Start"
+              " without them",
+              "player 1: the host pressed Take over now after", "the host plays the turn of player 1",
+              "shot: drawn CoopTakeOverButton on CoopHUDScreen: Take over now"],
+        "B1": ["told the host: watching the mission"],
+    }, forbid={"A": ["alien=0 lost=", "waits reset (a mission's build): dropped",
+                     "waits reset (a game was loaded): dropped"]},
+       match={"A": [GUEST_GROUP_ACTIVE.format(0),
+                    r"shot: drawn CoopWaitText on CoopHUDScreen: Bob dropped \d+:\d\d ago\. Their soldiers wait for them\.",
+                    r"shot: drawn CoopLobbyAction\d+ on CoopLobbyScreen: TAKE OVER NOW"]},
+       also=also + wait_toast_problems("A", a) + takeover_toast_problems("A", a, "Bob"))
+
+
 def test_evac_rejoin(play):
     # A guest joins a mission whose evac zone is already placed. In its first turn the host calls an evac zone a few
     # tiles from its first soldier; the guest, watching, is shown it with the host's frames. The runner kills the guest
