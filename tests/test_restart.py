@@ -12,6 +12,7 @@ import struct
 import pytest
 
 from coopkit.runner import Scenario
+from tests.test_heartbeat import GUEST_SEES_LOAD
 from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, second_window_problems, vis_problems
 from tests.test_guide import CLOSE_ALERTS
 from tests.test_strategy import GUEST, HOST, HOST_FROM_PAUSE
@@ -884,23 +885,26 @@ def test_load_kept_contexts(play):
     # after the save the host's last kept shot gets its target's mesh as a touch (@touchmesh), the live game's
     # reference. The map's unload drops what the network manager and the screen listeners keep of it
     # (CoopWorldCleanup), the load ends on the mission, and the network manager keeps nothing. The next step after
-    # @loadsaved runs on the loaded map. The guest stays out of the final fingerprints: after a load with its
-    # connection open it never gets the loaded mission (run 20261207-012046-test_load_kept_contexts-j8mgqwhv: @waitfp
-    # timed out).
+    # @loadsaved runs on the loaded map. After the load the host tells its guest, closes its server and opens it again
+    # (CoopLink.HostLoadedKeptOpen): the guest leaves the mission map for the main menu ("The host is loading a save"),
+    # rejoins, and gets the loaded mission, the host's fingerprint. Before HostLoadedKeptOpen the guest never got the
+    # loaded mission (run 20261207-012046-test_load_kept_contexts-j8mgqwhv: @waitfp timed out).
     # Break: CoopWorldCleanup.ForgetWorld leaves ContextHistory as it is: the host's game stops at the load (run
     # 20261207-005340-test_load_kept_contexts-vqhc4ev9).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@dropunit AdvTrooperM1 alien 4 seen",
                                      "1|@shoot owner:0", "4|@shoot owner:0", "6|@save", "1|@touchmesh",
                                      "1|@keptcontexts", "1|@loadsaved", "1|@waittactical", "1|@keptcontexts",
-                                     "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical"],
-    }, apart=("B",), timeout=1200))
+                                     "1|@waitmyturn", "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmapchange", "1|@waitloading is loading a save", "1|@waittactical",
+                      "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1200))
     kept = [(int(count), int(hits)) for count, hits in KEPT.findall(result.logs.get("A", ""))]
     also = [] if len(kept) == 2 and kept[0][0] >= 1 and kept[0][1] >= 1 and kept[1] == (0, 0) else [
         f"A: kept contexts (count, hits) {kept}: wanted a shot's context kept before the load, and none after it"]
     result.check({
         "A": ["touchmesh: kept context", "load read ok=true"],
+        "B": GUEST_SEES_LOAD,
     }, forbid={"A": ["Shortest reachability from root to World"]},
        match={"A": [r"save done slot=\d+ ok=true",
                     r"world cleanup: map \S+ unloads; dropped what outlives it so its world can be collected: [1-9]\d*"
