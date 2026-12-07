@@ -41,16 +41,17 @@ ENDS_PAUSED = {"A": [CREDITS_PAUSE], "B": [CREDITS_PAUSE]}
 
 
 def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS,
-                   grown: bool = False) -> tuple[list[str], list[str]]:
+                   grown: bool = False, skip_ai: bool = False) -> tuple[list[str], list[str]]:
     """Host and guest steps up to the host's turn after `rounds` full rounds (the host's campaign grown to HISTORY_KB
     first when `grown`). The host waits until the guest
     watches the mission (a guest map load after @markloaded) before it ends its first turn. Each copy waits for its
     turn of each round by the XCom turn number (@waitturn): the game passes over a group none of whose soldiers can
     act (run 20261129-174706: the host's soldiers in stasis and unconscious in turn 3), and both copies count that
-    turn too. The host's last wait is for a turn it can play."""
+    turn too. The host's last wait is for a turn it can play. skip_ai: the aliens skip their actions from the host's
+    first turn on (SkipAI on the host, which runs their turns)."""
     host = (GROWN_HOST if grown else HOST) + SQUAD + spawn + [
         "1|@missions", f"2|@launch {source}", "1|@waittactical", "1|@markloaded",
-        "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@groups"]
+        "1|@missionstart", "1|@waitmyturn"] + (["1|SkipAI"] if skip_ai else []) + ["1|@waitloadedsince 1", "1|@groups"]
     host += [step for turn in range(2, rounds + 1) for step in ("2|@endturn", f"1|@waitturn {turn}")]
     host += ["2|@endturn", "1|@waitmyturn"]
     guest = GUEST + ["1|@waittactical"] + [step for turn in range(1, rounds + 1)
@@ -129,9 +130,14 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     # showdown map: @waitturn counts the turns after the map's start state.
     # The copy that waits for the other's transfer or win ends every further turn it gets (@passturns): the game
     # passes over a group none of whose soldiers can act, which gives the other copy its turn a round later.
-    host, guest = mission_rounds([], "MissionSource_Final")
-    showdown_round = ["1|@waittactical", "1|@waitmyturn", "1|@waitloadedsince 1", "1|@objectives", "1|@groups",
-                      "2|@endturn", "1|@waitmyturn"]
+    # The aliens skip their actions on both maps (SkipAI on the host, again on the showdown's new battle): the squad
+    # stands idle, and where the lead-up starts near a Muton pod its grenades killed all four soldiers by the third
+    # aliens' turn (run 20261207-091111-test_finaltransfer[guest]-tai1slf_; two of four in runs
+    # 20261128-232922-test_finaltransfer[guest]-n0qafytv and 20261129-184042-test_finaltransfer[guest]-nf7pysla). A
+    # player with no soldier left gets no turn, so the guest's transfer never came and the squad lost the mission.
+    host, guest = mission_rounds([], "MissionSource_Final", skip_ai=True)
+    showdown_round = ["1|@waittactical", "1|@waitmyturn", "1|SkipAI", "1|@waitloadedsince 1", "1|@objectives",
+                      "1|@groups", "2|@endturn", "1|@waitmyturn"]
     if transfer == "host":
         # 10 s into the host's turn, as a player completes the lead-up: the turn's autosave is written by then
         # (test_transfer_during_save transfers while it is written)
