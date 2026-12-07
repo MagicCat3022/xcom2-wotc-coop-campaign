@@ -251,10 +251,14 @@ static function WriteHistory(string Kind)
 	default.bWrote = true;
 	default.WroteAt = class'CoopLink'.static.Now();
 	`log("host: the" @ Kind @ "history goes out now",, 'CoopTacticalNet');
-	if (Kind == "relay" || Kind == "handoff")
+	if (Kind == "relay" || Kind == "handoff" || Kind == "shared")
 	{
 		`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
 		class'CoopHistoryPacer'.static.TakeOver();
+		if (Kind == "shared")
+		{
+			class'CoopSharedTurn'.default.SentFrames = `XCOMHISTORY.GetNumGameStates();    // the whole history holds every frame so far
+		}
 		return;
 	}
 	class'CoopSession'.static.SweepInPlace(true);
@@ -300,6 +304,10 @@ static function bool HoldSend(string Kind)
 // its pieces ("CoopHistoryDropped"), so without it their acks never come: a switch held for them stays held, and the
 // list takes the acks of the host's next handoff, which then waits for good.
 // 3-4 players: so does the host's own handoff, which waits for those guests' acks (ResendHandoff).
+// Shared turns: so does a send of the shared turn (the host's streamed frames, the aliens' frames, the frames at the
+// turn's start) that guests have not acknowledged: the guests still connected get the whole history, which a watching
+// guest acknowledges like the partial one (OnReceiveHistory). Without it the host waits in PHASE_SYNC, or streams no
+// more, until some other whole send comes.
 static function TransferDropped()
 {
 	local CoopTacticalRuleset Rules;
@@ -319,6 +327,14 @@ static function TransferDropped()
 		default.bRelayPending = true;
 		`log("host: the relay transfer was dropped: it goes out again to the guests still connected",, 'CoopHandoff');
 		class'CoopLinkTimer'.static.Ensure();
+	}
+	if (class'CoopLink'.default.bMissionRunning && class'CoopSharedTurn'.default.SyncAckSlots.Length > 0
+		&& class'CoopRole'.default.ConnectedSlots.Length > 0)
+	{
+		class'CoopSharedTurn'.default.SyncAckSlots = class'CoopRole'.default.ConnectedSlots;
+		Announce("shared");
+		`log("host: the shared turn's send was dropped with a closing connection: the whole history goes out to players"
+			@ class'CoopLink'.static.SlotList(class'CoopRole'.default.ConnectedSlots),, 'CoopHandoff');
 	}
 	if (default.MissionAckSlots.Length > 0)
 	{

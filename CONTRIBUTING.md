@@ -599,6 +599,9 @@ Once the host plays them, they stay the host's until their player watches the mi
 reconnect gets a launch wait, but the host keeps moving them while the guest loads
 (`CoopDropWait.GuestPlays`). A rejoining guest loads the mission as a watcher through the existing
 path, gets the token's state when it starts to watch, then asks for the token like any player.
+A host's send that the pacer dropped with a closing connection (`TransferDropped`, kind `shared`)
+goes out again as a whole history to every connected player, since a guest that dropped it holds a
+history with a gap (`host: the shared turn's send was dropped with a closing connection`).
 
 **9. Start, end, evac, timers and new units.** The host plays from the first turn; a guest asks for
 the token once it watches the mission (`CoopWatching`). An action that ends the mission on a guest

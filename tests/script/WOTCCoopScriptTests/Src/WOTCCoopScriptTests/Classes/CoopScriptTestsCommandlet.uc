@@ -204,6 +204,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedAlienStreamWaitsForAck')
 	Tests.Add(class'CoopTest_SharedAlienStreamWaitsForChain')
 	Tests.Add(class'CoopTest_SharedAlienStreamWaitsForMission')
+	Tests.Add(class'CoopTest_SharedDroppedSendGoesAgain')
 	Tests.Add(class'CoopTest_SharedRelayWaitsForRelease')
 	Tests.Add(class'CoopTest_SharedGrantWaitsForRelay')
 	Tests.Add(class'CoopTest_HostAcksGuestFullHistory')
