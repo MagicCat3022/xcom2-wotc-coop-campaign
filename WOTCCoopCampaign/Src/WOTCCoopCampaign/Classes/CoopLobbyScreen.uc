@@ -22,8 +22,11 @@
 //           guest's wait runs (CoopDropWait: no time limit ends one, and the box's buttons take only the mouse; here the
 //           keyboard and a controller reach them too). A later co-op action is one more entry in Actions
 //           (BuildActions) and one more case in RunAction; a per-player fact is one more part of a player row (PlayerRow).
-//           The screen follows the game each half second, also while the pause menu pauses the world (bAlwaysTick),
-//           and builds its rows again only when what they read changed (Signature).
+//           The screen follows the game each half second, also while the pause menu pauses the world (bAlwaysTick).
+//           It builds its lists again only when a row or an action comes, goes or changes its label (Signature); a
+//           row whose state alone changed, as a time away does each second, gets its new text in place (ShowValues).
+//           Rebuilt each second, the lists blinked while a guest was away and a click on TAKE OVER NOW could land on
+//           a row that was gone (run 20261207-051749-test_dropwait_restart: the shot found no action row).
 //---------------------------------------------------------------------------------------
 class CoopLobbyScreen extends UIScreen;
 
@@ -60,7 +63,8 @@ struct CoopLobbyAction
 
 var array<CoopLobbyRow> Rows;
 var array<CoopLobbyAction> Actions;
-var string Built;             // Signature of the rows on screen
+var string Built;             // Signature of the lists on screen
+var string BuiltValues;       // Values of the player rows on screen
 var string LoggedRows, LoggedActions;
 var string ShownLabel;        // the line under the title, as sent to the header
 var UIBGBox BoxFrame;
@@ -166,9 +170,16 @@ simulated function Refresh()
 
 	BuildRows();
 	BuildActions();
-	if (Signature() != Built && PlayerList.bIsInited && ActionList.bIsInited)
+	if (PlayerList.bIsInited && ActionList.bIsInited)
 	{
-		BuildLists();
+		if (Signature() != Built)
+		{
+			BuildLists();
+		}
+		else if (Values() != BuiltValues)
+		{
+			ShowValues();
+		}
 	}
 	for (i = 0; i < Rows.Length; i++)
 	{
@@ -454,7 +465,7 @@ static function CoopLobbyAction SteamAction(name State, bool bHosting)
 	return Entry;
 }
 
-// The rows and actions as one string, to tell whether the lists need to be built again.
+// The rows' labels and the actions as one string, to tell whether the lists need to be built again.
 simulated function string Signature()
 {
 	local string S;
@@ -462,7 +473,7 @@ simulated function string Signature()
 
 	for (i = 0; i < Rows.Length; i++)
 	{
-		S $= Rows[i].Desc $ "|" $ Rows[i].Value $ ";";
+		S $= Rows[i].Desc $ ";";
 	}
 	S $= "#";
 	for (i = 0; i < Actions.Length; i++)
@@ -470,6 +481,36 @@ simulated function string Signature()
 		S $= Actions[i].Action $ "|" $ Actions[i].Label $ "|" $ Actions[i].bDisabled $ ";";
 	}
 	return S;
+}
+
+// The player rows' right column as one string, to tell whether a row's text changed.
+simulated function string Values()
+{
+	local string S;
+	local int i;
+
+	for (i = 0; i < Rows.Length; i++)
+	{
+		S $= Rows[i].Value $ ";";
+	}
+	return S;
+}
+
+// The player rows' new text in the rows on screen; a row whose clip does not exist yet reads it in FillPlayer.
+simulated function ShowValues()
+{
+	local CoopListRow Row;
+	local int i;
+
+	for (i = 0; i < PlayerList.GetItemCount() && i < Rows.Length; i++)
+	{
+		Row = CoopListRow(PlayerList.GetItem(i));
+		if (Row != none && Row.bIsInited)
+		{
+			Row.ShowValue(Rows[i].Desc, Rows[i].Value);
+		}
+	}
+	BuiltValues = Values();
 }
 
 // The lists from the model, then the box around them. A row's text is set once its Flash clip exists (FillPlayer,
@@ -522,6 +563,7 @@ simulated function BuildLists()
 	Why.SetHTMLText(WhyText == "" ? "" : class'CoopPanelStyle'.static.Styled(WhyText, 18, NORMAL_COLOUR));
 	Layout(WhyText != "");
 	Built = Signature();
+	BuiltValues = Values();
 }
 
 // The box is as tall as what it shows, in the middle of the screen: the title, the lobby, the actions, the line that
