@@ -5,11 +5,13 @@ as guest 1.
 Each game sends its partners a beat every 2 s, and a partner silent for 25 s is gone (CoopHeartbeat): the host closes a
 frozen guest's connection, and its roll call starts the drop wait 5 s later; a guest whose host froze shows "Connection
 to the host lost" with the host's name and its silence, and reconnects. A game that announced a map load is waited for
-up to the load's bound (300 s). A host that loads a save from its pause menu says so and closes its server for the load;
-its guests show "The host is loading a save" and rejoin once the save has loaded.
+up to the load's bound (300 s). A host that loads a save says so and closes its server for the load, also after a load
+that kept it open; its guests show "The host is loading a save" and rejoin once the save has loaded.
 """
 import json
 import re
+
+import pytest
 
 from coopkit import fixtures
 from coopkit.runner import Scenario, freeze_times, wall_time
@@ -286,28 +288,43 @@ def test_heartbeat_host_load(play):
         + ([] if sends == 1 else [f"A: the campaign went out {sends} times after the load, expected once"]))
 
 
-def test_host_load_mission(play):
-    # The host loads a save of the running mission from its pause menu while its guest watches the mission. In the
-    # live game of 2026-12-06 the server stayed open through such a load: the host did not host again, and its guest
-    # never got the loaded mission while the host's game waited for it. Now the host tells the guest that it loads a
-    # save and closes its server for the load; the guest leaves the mission map for the main menu ("The host is loading
-    # a save") and reconnects; the host hosts again in the loaded mission without the hosting dialog (the guest comes
-    # back by itself) and sends the mission once its guest of the load is back. The guest joins the running mission
-    # once the host's Load screen is built.
+@pytest.mark.parametrize("how", ["pausemenu", "kept"])
+def test_host_load_mission(play, how):
+    # The host loads a save of the running mission while its guest watches the mission. In the live game of 2026-12-06
+    # the server stayed open through such a load: the host did not host again, and its guest never got the loaded
+    # mission while the host's game waited for it. pausemenu: the host loads from its pause menu's Load screen; it tells
+    # the guest that it loads a save and closes its server for the load, and hosts again in the loaded mission without
+    # the hosting dialog (the guest comes back by itself). The guest joins the running mission once the host's Load
+    # screen is built. kept: the host loads with @loadsaved, a load that keeps the server open, as the quick load key
+    # does (run 20261207-012046-test_load_kept_contexts: the guest never got the loaded mission); after the load the
+    # host tells the guest, closes its server and opens it again (CoopLink.HostLoadedKeptOpen). Either way the guest
+    # leaves the mission map for the main menu ("The host is loading a save") and reconnects, and the host sends the
+    # mission once its guest of the load is back.
+    kept = how == "kept"
+    if kept:
+        host = HOST + [SQUAD[0], SQUAD[2]] + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@save", "1|@loadsaved",
+                                                       "1|@waittactical", "1|@waitmyturn", "1|@waitloaded 3"]
+        guest = GUEST + ["1|@waittactical"]
+        lines = [HOST_LOADS[0], "with the server open (not from the pause menu's Load screen);",
+                 "host: mission ready after a load with the server open: the guests get it once they rejoin,",
+                 "host: the server closed after the load on a mission; it opens again in",
+                 "host: a save loaded with the server open: the server reopened on this map"]
+    else:
+        host = (["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", SQUAD[0], SQUAD[2]] + LAUNCH
+                + ["1|@waitmyturn", "1|@save"] + HOST_LOAD
+                + ["1|@loadscreenpicksaved", "1|@dialogok", "1|@waittactical", "1|@waitmyturn", "1|@waitloaded 2"])
+        guest = ["1|@connect 127.0.0.1 {port}", "1|@waittactical"]
+        lines = HOST_LOADS + ["host: co-op campaign loaded on a mission: hosting again",
+                              "host: no hosting dialog after a load from the pause menu"]
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", SQUAD[0], SQUAD[2]] + LAUNCH
-             + ["1|@waitmyturn", "1|@save"] + HOST_LOAD
-             + ["1|@loadscreenpicksaved", "1|@dialogok", "1|@waittactical", "1|@waitmyturn", "1|@waitloaded 2",
-                "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
-        "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange", "1|@waitloading is loading a save",
-              "1|@waittactical", "1|@waitfp 600", "1|@histinfo"],
-    }, start_after=LOAD_JOIN, timeout=1500))
+        "A": host + ["2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+        "B": guest + ["1|@waitmapchange", "1|@waitloading is loading a save", "1|@waittactical", "1|@waitfp 600",
+                      "1|@histinfo"],
+    }, start_after={} if kept else LOAD_JOIN, timeout=1500))
     watched = result.logs.get("B", "").count("loading the host's mission as a watcher:")
     result.check({
-        "A": HOST_LOADS + ["host: co-op campaign loaded on a mission: hosting again",
-                           "host: waiting for the guests connected at the load [1] on a mission",
-                           "host: no hosting dialog after a load from the pause menu",
-                           "host: guests back [1] of [1] : sending the mission"],
+        "A": lines + ["host: waiting for the guests connected at the load [1] on a mission",
+                      "host: guests back [1] of [1] : sending the mission"],
         "B": GUEST_SEES_LOAD,
     }, forbid={"A": ["alien=0 lost=", "host: hosting dialog opened in the mission"],
                "B": ["heartbeat: no word from the host", "Accessed None 'PRES'"]},

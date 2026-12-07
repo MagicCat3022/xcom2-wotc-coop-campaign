@@ -276,8 +276,11 @@ Windows x64.
   (`CoopLink.HostCloseForLoad`): each guest sees "The host is loading a save" and rejoins once
   the save has loaded, and the host sends the campaign or the mission once the guests of the
   load are back, or after `WaitForGuestsSeconds`. A load that does not start opens the server
-  again. When the host picks **Quit to Desktop**, the guest goes to the main menu with
-  "<host> quit the game and ended the session". A host whose game closes the connection
+  again. A load that keeps the server open (the quick load key) does the same once the save
+  has loaded: the host tells its guests, closes the server and opens it again a second later
+  (`CoopLink.HostLoadedKeptOpen`). When the host picks **Quit to Desktop**, the guest goes to
+  the main menu with "<host> quit the game and ended the session". A host whose game closes
+  the connection
   without a word (a crash) shows "The host left", one that goes silent "Connection to the
   host lost", and the guest reconnects by itself once the host loads the latest save. The
   guest keeps reconnecting with no time limit until it connects or the player presses

@@ -3,7 +3,9 @@
 //  PURPOSE: A player who leaves from the pause menu (Exit to Main Menu, Quit to Desktop) tells the others first:
 //           "CoopLeaving"(slot, kind). UIScreenListener_CoopPauseMenu sends it when the player accepts the menu's
 //           question, before the game closes the connection. The host sends it too when it loads a save from its
-//           pause menu (KIND_LOAD): its server closes for the load (CoopLink.HostCloseForLoad).
+//           pause menu (KIND_LOAD): its server closes for the load (CoopLink.HostCloseForLoad). A load that kept the
+//           server open (the quick load key) sends it after the load, and the server closes then
+//           (CoopLink.HostLoadedKeptOpen).
 //           The host's Exit to Main Menu is often a reload: its guests keep reconnecting as for any closed
 //           connection, and their "the host left" screen says that the host went to the main menu
 //           (CoopMissionLoading). The host's load keeps them reconnecting too, and their screen says that the host
@@ -38,8 +40,8 @@ static function Init()
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
 }
 
-// The pause menu: this player accepted Exit to Main Menu or Quit to Desktop, or the host a load (KIND_LOAD). True when a
-// connection carries the word.
+// The pause menu: this player accepted Exit to Main Menu or Quit to Desktop, or the host a load (KIND_LOAD); or
+// CoopLink.HostLoadedKeptOpen: the host loaded a save with its server open. True when a connection carries the word.
 static function bool Announce(int Kind)
 {
 	local array<byte> Params;

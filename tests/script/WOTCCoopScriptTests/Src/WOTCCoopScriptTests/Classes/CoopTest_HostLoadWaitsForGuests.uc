@@ -44,6 +44,8 @@ static function HostLoading(CoopTestNet Net, array<int> Connected)
 	class'CoopLink'.default.HostPort = 7777;
 	class'CoopLink'.default.bLoadClosed = false;
 	class'CoopLink'.default.LoadSlots.Length = 0;
+	class'CoopLink'.default.LoadCloseAt = 0;
+	class'CoopLink'.default.LoadReopenAt = 0;
 	class'CoopLink'.default.bCampaignSent = false;
 	Net.bServerConnection = true;
 	class'CoopRole'.default.ConnectedSlots = Connected;
