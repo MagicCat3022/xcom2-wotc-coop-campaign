@@ -1,5 +1,6 @@
 """What an UnrealScript source tree defines, read as text: the harness commands a scenario step can name, the log
-lines the code can write, and the console commands (exec functions) a step can run.
+lines the code can write, the console commands (exec functions) a step can run, and for the source rules the class
+tree, each file's function and state bodies, its fields and its calls.
 
 A log line comes from a string expression: literals joined by @ (a space) and $ (nothing) with values in between
 (`log("baton granted epoch=" $ Epoch,, 'CoopCampaign') writes "CoopCampaign: baton granted epoch=1"). Every such
@@ -485,3 +486,208 @@ def exec_functions(sdk: Path | None) -> frozenset[str]:
         if "exec" in text:
             names.update(n.lower() for n in EXEC.findall(text))
     return frozenset(names)
+
+
+# --- classes, bodies, fields and calls -----------------------------------------------------------------------------
+
+CLASS_DECL = re.compile(r"\b(?:class|interface)\s+(\w+)(?:\s+extends\s+(?:\w+\.)?(\w+))?", re.I)
+COMMENTS = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+HEAD_BYTES = 16384
+
+
+def sdk_class_folders(sdk: Path) -> tuple[Path, ...]:
+    """Every package's Classes folder of the SDK's original sources (Core, Engine, XComGame, the DLCs ...)."""
+    return tuple(sorted(p for p in sdk.glob("*/Classes") if p.is_dir()))
+
+
+@cache
+def class_parents(folders: tuple[Path, ...]) -> dict[str, str | None]:
+    """Each class's parent, by lower-case name (None for Object and a parentless interface), from the `.uc` files of
+    these folders. A file holds one class, declared before any code."""
+    parents: dict[str, str | None] = {}
+    for folder in folders:
+        for path in folder.glob("*.uc"):
+            with open(path, "rb") as f:
+                head = f.read(HEAD_BYTES)
+            m = CLASS_DECL.search(COMMENTS.sub(" ", head.decode("utf-8", "replace")))
+            if m is None and len(head) == HEAD_BYTES:
+                m = CLASS_DECL.search(COMMENTS.sub(" ", path.read_text(encoding="utf-8", errors="replace")))
+            if m:
+                parents[m.group(1).lower()] = m.group(2).lower() if m.group(2) else None
+    return parents
+
+
+def derives(name: str, base: str, parents: dict[str, str | None]) -> bool:
+    """The class is `base` or one of its subclasses."""
+    seen, cls = set(), name.lower()
+    while cls and cls not in seen:
+        if cls == base.lower():
+            return True
+        seen.add(cls)
+        cls = parents.get(cls)
+    return False
+
+
+@dataclass(frozen=True)
+class Span:
+    """A function's body or a state's, from its "{" to its "}" (token indices). A state's body holds its functions;
+    the tokens outside them are its state code (labels and latent calls)."""
+    name: str
+    start: int
+    end: int
+    state: bool = False
+
+
+def _header_end(toks: list[Token], i: int) -> tuple[int, int] | None:
+    """A function header that starts at toks[i] (function, event, delegate): (index of its name, index of the "{" or
+    ";" after its parameters), or None when the word starts no header (a delegate<...> type)."""
+    if i + 1 < len(toks) and toks[i + 1].text == "<":
+        return None
+    j, name = i + 1, -1
+    while j < len(toks) and toks[j].text not in ("(", ";", "{", "="):
+        if toks[j].kind == "word":
+            name = j
+        j += 1
+    if name < 0 or j >= len(toks) or toks[j].text != "(":
+        return None
+    level = 0
+    while j < len(toks):
+        level += {"(": 1, ")": -1}.get(toks[j].text, 0)
+        if level == 0:
+            break
+        j += 1
+    while j < len(toks) and toks[j].text not in ("{", ";"):
+        j += 1
+    return (name, j) if j < len(toks) else None
+
+
+@dataclass
+class Code:
+    """One `.uc` file: its tokens, its function and state bodies, and the index of each function header's name."""
+    cls: str
+    toks: list[Token]
+    spans: list[Span]
+    headers: frozenset[int]
+
+    def span_at(self, i: int) -> Span | None:
+        """The innermost body holding token i: its function's, or its state's for state code."""
+        holding = [s for s in self.spans if s.start < i < s.end]
+        return min(holding, key=lambda s: s.end - s.start) if holding else None
+
+    def body(self, function: str) -> Span | None:
+        return next((s for s in self.spans if not s.state and s.name.lower() == function.lower()), None)
+
+    def calls(self, function: str) -> list[int]:
+        """The index of each call of a function of this name (UnrealScript names ignore case); headers left out."""
+        name = function.lower()
+        return [i for i, t in enumerate(self.toks[:-1]) if t.kind == "word" and t.text.lower() == name
+                and self.toks[i + 1].text == "(" and i not in self.headers]
+
+    def qualifier(self, i: int) -> str | None:
+        """The class a call at toks[i] names before it: class'X'.static.F( and X(DefaultObject(class'X')).F( give X."""
+        t = self.toks
+        if i < 3 or t[i - 1].text != ".":
+            return None
+        j = i - 2
+        if t[j].text.lower() == "static" and t[j - 1].text == ".":
+            j -= 2
+        while j > 0 and t[j].text == ")":
+            j -= 1
+        if j > 0 and t[j].kind == "name" and t[j - 1].text.lower() == "class":
+            return t[j].text[1:-1]
+        return None
+
+
+@cache
+def code(path: Path) -> Code:
+    toks = tokens(path)
+    spans, headers, open_spans, depth, i = [], set(), [], 0, 0
+    while i < len(toks):
+        word = toks[i].text.lower() if toks[i].kind == "word" else ""
+        if word in ("function", "event", "delegate") and (header := _header_end(toks, i)):
+            name, i = header
+            headers.add(name)
+            if toks[i].text == "{":
+                open_spans.append((toks[name].text, i, depth, False))
+                depth += 1
+            i += 1
+            continue
+        if word == "state" and depth == 0:
+            j = i + 3 if i + 1 < len(toks) and toks[i + 1].text == "(" else i + 1
+            if j + 1 < len(toks) and toks[j].kind == "word":
+                k = j + 3 if toks[j + 1].text.lower() == "extends" else j + 1
+                if k < len(toks) and toks[k].text == "{":
+                    open_spans.append((toks[j].text, k, depth, True))
+                    depth += 1
+                    i = k + 1
+                    continue
+        if toks[i].text == "{":
+            depth += 1
+        elif toks[i].text == "}":
+            depth -= 1
+            if open_spans and open_spans[-1][2] == depth:
+                name, start, _, state = open_spans.pop()
+                spans.append(Span(name, start, i, state))
+        i += 1
+    return Code(path.stem, toks, spans, frozenset(headers))
+
+
+# a field declaration's words before its type
+VAR_MODIFIERS = frozenset("""
+    config globalconfig localized const private protected privatewrite protectedwrite public transient native noexport
+    editconst editinline editinlineuse editfixedsize edithide edittextbox editoronly export noclear noimport repnotify
+    deprecated instanced input interp init duplicatetransient databinding notforconsole serializetext nontransactional
+    crosslevelpassive crosslevelactive archetype
+""".split())
+
+
+@dataclass(frozen=True)
+class Field:
+    """A `var` the class declares (a struct's members too): its name and type, an array's element type for an array."""
+    name: str
+    type: str
+    where: str
+
+
+def fields(c: Code) -> list[Field]:
+    found, toks = [], c.toks
+    for i, t in enumerate(toks):
+        if t.kind != "word" or t.text.lower() != "var":
+            continue
+        j = i + 1
+        if j < len(toks) and toks[j].text == "(":
+            while toks[j].text != ")":
+                j += 1
+            j += 1
+        while j < len(toks) and toks[j].text.lower() in VAR_MODIFIERS:
+            j += 1
+        if j >= len(toks) or toks[j].kind != "word" or toks[j].text.lower() in ("enum", "struct"):
+            continue
+        kind = toks[j].text
+        j += 1
+        if j < len(toks) and toks[j].text == "<":
+            inner, level = [], 0
+            while j < len(toks):
+                level += {"<": 1, ">": -1}.get(toks[j].text, 0)
+                if level == 0:
+                    break
+                inner.append(toks[j].text)
+                j += 1
+            j += 1
+            if kind.lower() == "array":
+                kind = inner[1] if inner[2:3] != ["<"] else inner[1] + "<" + inner[3] + ">"
+            else:
+                kind = kind + "<" + "".join(inner[1:]) + ">"
+        named = False    # the declarator before the next comma has its name
+        while j < len(toks) and toks[j].text != ";":
+            if toks[j].text in ("[", "{"):    # a static array's size, a C++ type
+                closer = "]" if toks[j].text == "[" else "}"
+                while toks[j].text != closer:
+                    j += 1
+            elif toks[j].text == ",":
+                named = False
+            elif not named and toks[j].kind == "word":
+                found.append(Field(toks[j].text, kind, toks[j].where))
+                named = True
+            j += 1
+    return found
