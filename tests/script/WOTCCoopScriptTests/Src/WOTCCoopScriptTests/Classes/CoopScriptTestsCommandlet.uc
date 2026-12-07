@@ -340,4 +340,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_SquadSplitOnlyUnowned')
 	Tests.Add(class'CoopTest_SquadSplitHostFirst')
 	Tests.Add(class'CoopTest_DepartureLeavesOnItsTimer')
+	Tests.Add(class'CoopTest_WorldCleanupDropsKept')
 }

@@ -338,6 +338,11 @@ Windows x64.
   sound callback could run after the map was gone and crash the game. The guest's leave logs
   `guest: leaving the Avenger for the main menu in <s> s, world paused=true`, every other one
   `leaving the Avenger: paused <s> s before <what>`.
+  At every map change the objects that outlive the map drop what they hold of it (`CoopWorldCleanup`): the network
+  manager keeps each context of a player's input while a connection is open (a shot's context holds the mesh its
+  projectile hit), and a screen listener is a class default object. A load with the connection open kept the old
+  mission map, and the game stopped at "World ... not cleaned up by garbage collection!". The unload logs
+  `world cleanup: map <map> unloads; dropped what outlives it so its world can be collected: ...`.
 
 ## Shared turns
 

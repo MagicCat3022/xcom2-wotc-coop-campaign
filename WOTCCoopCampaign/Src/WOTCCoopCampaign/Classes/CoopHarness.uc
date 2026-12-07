@@ -543,6 +543,12 @@ function RunHarnessCommand(string Cmd)
 		`log("net server=" $ BoolStr(`XCOMNETMANAGER.HasServerConnection()) @ "client=" $ BoolStr(`XCOMNETMANAGER.HasClientConnection())
 			@ "connections=" $ BoolStr(`XCOMNETMANAGER.HasConnections()) @ "list:" @ class'CoopHarnessNet'.static.ConnectionNames(),, 'CoopHarness');
 	}
+	else if (Cmd ~= "keptcontexts")
+	{
+		// "@keptcontexts": the contexts the network manager keeps until a map change (CoopWorldCleanup), and how many
+		// hold a component a projectile touched, an actor of the map
+		LogKeptContexts();
+	}
 	else if (Left(Cmd, 5) ~= "host ")
 	{
 		class'CoopLink'.static.HostOpen(int(Mid(Cmd, 5)));
@@ -1535,6 +1541,15 @@ function LogGeoTicks()
 		return;
 	}
 	`log("geo ticks: no co-op HUD",, 'CoopHarness');
+}
+
+// "@keptcontexts"
+function LogKeptContexts()
+{
+	local int Kept, Hits;
+
+	Kept = class'CoopWorldCleanup'.static.KeptContexts(`XCOMNETMANAGER, Hits);
+	`log("keptcontexts count=" $ Kept @ "hits=" $ Hits,, 'CoopHarness');
 }
 
 // The network manager's send/receive queues: per entry type, state (0 not handled,

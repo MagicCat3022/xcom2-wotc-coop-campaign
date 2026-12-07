@@ -8,6 +8,9 @@
 //           The screen's PopulateData clears the list on every focus and soldier change and then signals the focus again
 //           (UIArmory.CycleToSoldier, UIArmory_MainMenu.OnReceiveFocus), so the row is added at the start and at each
 //           focus. CoopOwnerHook stands between the list and the screen once per list, for the row's description.
+//           A listener is its class's default object, which outlives every map: a hook holds an Armory list and the
+//           screen's delegates, so the hooks are dropped when the map unloads (ForgetWorld), or the map is never
+//           collected (for example when a guest's Avenger opens again from the host's campaign with its Armory up).
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopOwnerButton extends UIScreenListener;
 
@@ -50,6 +53,16 @@ function AddRow(UIScreen Screen)
 		Hooks.AddItem(class'CoopOwnerHook'.static.Install(Armory));
 	}
 	class'CoopOwnerRow'.static.Ensure(Armory);
+}
+
+// CoopWorldCleanup: the map unloads. Returns how many hooks of its lists this listener held.
+function int ForgetWorld()
+{
+	local int Held;
+
+	Held = Hooks.Length;
+	Hooks.Length = 0;
+	return Held;
 }
 
 defaultproperties

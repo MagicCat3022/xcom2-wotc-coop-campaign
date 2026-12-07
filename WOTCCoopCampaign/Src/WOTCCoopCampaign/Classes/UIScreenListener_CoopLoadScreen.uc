@@ -4,6 +4,8 @@
 //           (CoopSaveTags). An entry fills its text once its Flash clip is ready (UISaveLoadGameListItem.OnInit), and
 //           the list is built again after a delete, so a timer on the screen tags each entry once it is ready. Only the
 //           text an entry shows changes: the screen loads the save from its own list.
+//           A listener is its class's default object, which outlives every map: the screen and its entries are
+//           actors of the map, so they are dropped when the map unloads (ForgetWorld), or the map is never collected.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopLoadScreen extends UIScreenListener;
 
@@ -28,6 +30,18 @@ event OnRemoved(UIScreen Screen)
 		LoadScreen = none;
 		Done.Length = 0;
 	}
+}
+
+// CoopWorldCleanup: the map unloads, the Load screen of a load started from it among others. Returns how many of the
+// map's actors this listener held.
+function int ForgetWorld()
+{
+	local int Held;
+
+	Held = Done.Length + (LoadScreen != none ? 1 : 0);
+	LoadScreen = none;
+	Done.Length = 0;
+	return Held;
 }
 
 function TagEntries()

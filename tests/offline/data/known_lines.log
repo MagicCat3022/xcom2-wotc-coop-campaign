@@ -28,3 +28,5 @@
 [0048.48] Log: Kismet:  4 : Units registered to XCOM squad list
 # 20261204-142336-test_mission-_ubkvwct/Launch-B.log line 1274
 [0060.95] Log: Tactical Load Debug: Detected loading movie
+# C:\xcom-coop\live\host-20261206-loadcrash.log line 9556 (the live game of 2026-12-06: the load whose old world stayed)
+[0886.16] Log: Shortest reachability from root to World Flatbed_4x2_On.TheWorld:

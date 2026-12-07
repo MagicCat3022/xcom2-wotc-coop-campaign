@@ -866,6 +866,44 @@ def _stopwait_problems(log: str) -> list[str]:
     return problems
 
 
+# "@keptcontexts": the contexts the network manager keeps, and how many hold a component a projectile touched
+KEPT = re.compile(r"keptcontexts count=(\d+) hits=(\d+)")
+
+
+def test_load_kept_contexts(play):
+    # A load in the mission with the guest's connection open. The host's soldiers shoot (as the HUD's fire button does,
+    # @shoot), the host saves and loads that save (@loadsaved: a load that leaves the connection open; the pause menu's
+    # closes it first, CoopLeaving). While a connection is open the network manager keeps every context of a player's
+    # input, and a shot's context holds the components its projectile's path touched: in the live game of 2026-12-06
+    # one held an alien's mesh, it kept the old mission map, and the host's load stopped at "World ... not cleaned up
+    # by garbage collection!" (C:\xcom-coop\live\host-20261206-loadcrash.log). A shot in the open touches nothing, so
+    # after the save the host's last kept shot gets its target's mesh as a touch (@touchmesh), the live game's
+    # reference. The map's unload drops what the network manager and the screen listeners keep of it
+    # (CoopWorldCleanup), the load ends on the mission, and the network manager keeps nothing. The next step after
+    # @loadsaved runs on the loaded map. The guest stays out of the final fingerprints: after a load with its
+    # connection open it never gets the loaded mission (run 20261207-012046-test_load_kept_contexts-j8mgqwhv: @waitfp
+    # timed out).
+    # Break: CoopWorldCleanup.ForgetWorld leaves ContextHistory as it is: the host's game stops at the load (run
+    # 20261207-005340-test_load_kept_contexts-vqhc4ev9).
+    result = play(Scenario({
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@dropunit AdvTrooperM1 alien 4 seen",
+                                     "1|@shoot owner:0", "4|@shoot owner:0", "6|@save", "1|@touchmesh",
+                                     "1|@keptcontexts", "1|@loadsaved", "1|@waittactical", "1|@keptcontexts",
+                                     "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical"],
+    }, apart=("B",), timeout=1200))
+    kept = [(int(count), int(hits)) for count, hits in KEPT.findall(result.logs.get("A", ""))]
+    also = [] if len(kept) == 2 and kept[0][0] >= 1 and kept[0][1] >= 1 and kept[1] == (0, 0) else [
+        f"A: kept contexts (count, hits) {kept}: wanted a shot's context kept before the load, and none after it"]
+    result.check({
+        "A": ["touchmesh: kept context", "load read ok=true"],
+    }, forbid={"A": ["Shortest reachability from root to World"]},
+       match={"A": [r"save done slot=\d+ ok=true",
+                    r"world cleanup: map \S+ unloads; dropped what outlives it so its world can be collected: [1-9]\d*"
+                    r" kept contexts of the network manager, [1-9]\d* with a hit component;"]},
+       also=also)
+
+
 def test_end_closes_the_game(play):
     # The game writes PhotoboothData.x2 about 11 s after a new campaign starts. Run
     # 20261130-093946-test_joinrefused_dialog was done 30.85 s into copy A's log, the runner killed A as it wrote that

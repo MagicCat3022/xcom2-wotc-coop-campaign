@@ -297,9 +297,13 @@ static function bool Run(string Cmd)
 	else if (Left(Cmd, 6) ~= "shoot ")
 	{
 		// "@shoot SPEC": a unit matching SPEC that can take a standard shot at a unit fires at the first unit the game
-		// offers as a target, through the call the HUD's fire button makes (normal validation and hit roll); when none
-		// has a unit to shoot, the first one that can shoot fires at the first target (an object)
+		// offers as a target, as the HUD's fire button fires (the context marked as a player's input, normal validation
+		// and hit roll); when none has a unit to shoot, the first one that can shoot fires at the first target (an object)
 		Shoot(Mid(Cmd, 6));
+	}
+	else if (Cmd ~= "touchmesh")
+	{
+		TouchMesh();
 	}
 	else if (Left(Cmd, 7) ~= "ustate ")
 	{
@@ -1243,6 +1247,7 @@ static function Shoot(string Spec)
 	local XComGameStateHistory History;
 	local XComGameState_Unit Unit, Target;
 	local XComGameState_Ability Ability;
+	local XComGameStateContext InputFrame;
 	local GameRulesCache_Unit Cache;
 	local AvailableAction Action;
 	local string Seen;
@@ -1287,7 +1292,14 @@ static function Shoot(string Spec)
 					continue;
 				}
 				Target = XComGameState_Unit(History.GetGameStateForObjectID(Action.AvailableTargets[Index].PrimaryTarget.ObjectID));
+				// a player's input, as the HUD's confirm marks it (UITacticalHUD_AbilityContainer.ConfirmAbility) on the
+				// ability's last frame and clears it after: the context BuildContextFromAbility makes takes the mark, and
+				// the ruleset hands a marked context to the network manager, which keeps it while a connection is open
+				// (CoopWorldCleanup)
+				InputFrame = Ability.GetParentGameState().GetContext();
+				InputFrame.SetSendGameState(true);
 				bSubmitted = class'XComGameStateContext_Ability'.static.ActivateAbility(Action, Index);
+				InputFrame.SetSendGameState(false);
 				`log("shoot unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 					@ "target=" $ Action.AvailableTargets[Index].PrimaryTarget.ObjectID
 					@ "(" $ ((Target != none) ? TeamStr(Target.GetTeam()) @ "hp=" $ Target.GetCurrentStat(eStat_HP) : "?") $ ")"
@@ -1297,6 +1309,38 @@ static function Shoot(string Spec)
 		}
 	}
 	`log("shoot failed: no unit matching" @ Spec @ "can take a standard shot (unit:code/targets" $ Seen $ ")",, 'CoopContent');
+}
+
+// "@touchmesh": the newest context the network manager keeps (a shot of @shoot) gets a projectile touch of its target's
+// mesh, the touch a shot records when its projectile's path crosses a unit (GetProjectileTouchEvents). A shot in the
+// open records none, so a lab mission does not get the live game's reference by chance: on 2026-12-06 a kept shot's
+// touch held XComAlienPawn_19's mesh, and that kept the mission map past the load (CoopWorldCleanup).
+static function TouchMesh()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local XComGameStateContext_Ability Context;
+	local XGUnit Target;
+	local ProjectileTouchEvent Touch;
+
+	NetMgr = `XCOMNETMANAGER;
+	if (NetMgr.ContextHistory.Length > 0)
+	{
+		Context = XComGameStateContext_Ability(NetMgr.ContextHistory[NetMgr.ContextHistory.Length - 1].ContextRef);
+	}
+	if (Context != none)
+	{
+		Target = XGUnit(`XCOMHISTORY.GetVisualizer(Context.InputContext.PrimaryTarget.ObjectID));
+	}
+	if (Target == none || Target.GetPawn() == none)
+	{
+		`log("touchmesh: the network manager keeps no shot at a unit (" $ NetMgr.ContextHistory.Length @ "kept contexts)",, 'CoopContent');
+		return;
+	}
+	Touch.bEntry = true;
+	Touch.HitLocation = Target.GetPawn().Location;
+	Touch.TraceInfo.HitComponent = Target.GetPawn().Mesh;
+	Context.InputContext.ProjectileEvents.AddItem(Touch);
+	`log("touchmesh: kept context" @ PathName(Context) @ "holds" @ PathName(Touch.TraceInfo.HitComponent),, 'CoopContent');
 }
 
 static function InteractWithObjective(name AbilityName, string Spec)
