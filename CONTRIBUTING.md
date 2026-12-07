@@ -848,7 +848,8 @@ uv run pytest                       # the default suite, two scenarios at once (
 uv run pytest -n 0                  # the default suite, one scenario at a time
 uv run pytest --tier smoke           # the smoke tier: 11 runs, for a feature branch
 uv run pytest --tier integration     # the integration tier: the merged head after a batch of merges
-uv run pytest --tier release --rerun # the release tier: every lab test (guide, gallery, long, reference), once per release
+uv run pytest --tier release --rerun # the release tier: every lab test (guide, gallery, long, reference) less the docs-only runs and tiers.NO_TIER, once per release
+uv run pytest --tier docs-only       # the docs-only tier: the guide shots and README clips of tiers.DOCS, when the guide or the clips change
 uv run pytest -k facility           # one scenario
 uv run pytest --rerun tests/test_mission.py  # run tests that already passed on this build with these steps too (COOP_RERUN=1 does the same)
 uv run pytest -m long               # the long runs, an hour or more each
@@ -860,7 +861,7 @@ uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the con
 uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 ```
 
-- Three tiers (`coopkit/tiers.py`; `--tier` replaces `-m`):
+- Four tiers (`coopkit/tiers.py`; `--tier` replaces `-m`):
   - `smoke`: the tests that cover the mod's main paths: `test_join`, `test_joinrefused_dialog`, `test_baton_objects`, `test_edit_gate`,
     `test_mission`, `test_squad_lend`, `test_shared_turn`, `test_debrief`, `test_dropwait_rejoin`, `test_saveload` and
     `test_guest_control`. A feature branch runs the smoke tier, its own new or changed lab tests and the lab tests whose
@@ -868,8 +869,14 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   - `integration`: the default suite without the long-content runs in `tiers.RELEASE_ONLY` (the late-game missions,
     the endings, the saved-campaign joins, `test_soak4`, the guest-clock runs). The integrator runs it on the merged head
     after a batch of merges.
-  - `release`: every lab test, including the guide, gallery, long and reference marks. A release run leaves out
-    `test_shared_turn` when `test_clips_shared_turn` is in the same session, since the clip runs the same checks.
+  - `release`: every lab test, including the guide, gallery, long and reference marks, less the docs-only tier and the runs
+    of `tiers.NO_TIER`: `test_soak40_solo`, `test_lategame_soak`, `test_fixture_join[soak4]`, `[soak16]` and
+    `[soak40]`, and `test_lategame_size[64]`. Their checks repeat other release runs (`test_soak40`,
+    `test_fixture_join[grown12mb-m4]`, `test_lategame_busyjoin`); run one by its node id when its subject changes.
+  - `docs-only`: `test_clips_shared_turn`, `test_clips_mission`, `test_guide_cutscene`, `test_guide_avenger_hud`,
+    `test_guide_drops` and `test_guide_follow`, for a change to the player's guide or the README's clips. The release
+    tier keeps `test_guide_campaign` and `test_guide_hosting`, and `test_shared_turn` for the clip's checks. (The tier
+    is not called `docs`: pytest would read that as the repo's `docs` folder to test and not know `--tier`.)
   `test_gallery_fixtures` (it makes the gallery's mission fixtures) runs in no tier and in no `-m gallery` run: add
   `--gallery-fixtures`, or name it by node id, when a fixture needs a refresh (a new fixture format).
 - `COOP_STEP_PAUSE` (seconds, default 1) sets the pause before every step that a scenario spells `1|`; a step with any other

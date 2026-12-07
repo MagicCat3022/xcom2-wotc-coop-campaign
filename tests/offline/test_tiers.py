@@ -1,4 +1,4 @@
-"""The lab tiers (coopkit.tiers): which collected lab tests `pytest --tier smoke|integration|release` selects."""
+"""The lab tiers (coopkit.tiers): which collected lab tests `pytest --tier smoke|integration|release|docs-only` selects."""
 import re
 from pathlib import Path
 
@@ -15,10 +15,11 @@ def names(chosen: list[Candidate]) -> list[str]:
 
 
 def test_every_listed_test_is_defined_in_a_lab_test_file():
-    # a rename or a drop must reach the tier lists. break: leave a dropped test's name in SMOKE or RELEASE_ONLY
+    # a rename or a drop must reach the tier lists. break: leave a dropped test's name in SMOKE, RELEASE_ONLY, DOCS
+    # or NO_TIER
     defined = {m[1] for path in Path(__file__).resolve().parents[1].glob("test_*.py")
                for m in re.finditer(r"^def (test_\w+)\(", path.read_text(encoding="utf-8"), re.M)}
-    listed = {name.split("[")[0] for name in tiers.SMOKE + tiers.RELEASE_ONLY}
+    listed = {name.split("[")[0] for name in tiers.SMOKE + tiers.RELEASE_ONLY + tiers.DOCS + tiers.NO_TIER}
     assert sorted(listed - defined) == []
 
 
@@ -39,11 +40,24 @@ def test_integration_is_the_default_suite_less_the_release_only_runs():
     assert names(chosen) == ["test_join", "test_transfer_during_save[solo]"]
 
 
-def test_release_takes_every_mark_and_drops_the_run_a_clip_repeats():
-    # break: drop test_shared_turn when the clip is absent, or keep it beside the clip
-    both = [candidate("test_shared_turn"), candidate("test_clips_shared_turn", "guide"), candidate("test_soak40", "long")]
-    assert names(tiers.select("release", both)) == ["test_clips_shared_turn", "test_soak40"]
-    assert names(tiers.select("release", both[:1] + both[2:])) == ["test_shared_turn", "test_soak40"]
+def test_release_takes_every_mark_less_the_docs_and_untiered_runs():
+    # test_shared_turn runs although the clip that repeats its checks is collected: the clip is a docs-only run.
+    # break: keep a DOCS or NO_TIER run, drop test_shared_turn beside the clip, or drop every run of a function NO_TIER
+    # names by id
+    tests = [candidate("test_shared_turn"), candidate("test_clips_shared_turn", "guide"),
+             candidate("test_guide_campaign", "guide"), candidate("test_guide_follow", "guide"),
+             candidate("test_soak40", "long"), candidate("test_soak40_solo", "reference"),
+             candidate("test_fixture_join[soak4]"), candidate("test_fixture_join[grown12mb-m4]"),
+             candidate("test_lategame_size[64]", "long")]
+    assert names(tiers.select("release", tests)) == ["test_shared_turn", "test_guide_campaign", "test_soak40",
+                                                    "test_fixture_join[grown12mb-m4]"]
+
+
+def test_docs_only_takes_only_the_docs_runs():
+    # break: take every guide-marked test (test_guide_campaign), or a test of another tier
+    tests = [candidate("test_guide_campaign", "guide"), candidate("test_clips_mission", "guide"),
+             candidate("test_guide_drops", "guide"), candidate("test_shared_turn")]
+    assert names(tiers.select("docs-only", tests)) == ["test_clips_mission", "test_guide_drops"]
 
 
 def test_the_gallery_fixture_maker_runs_only_when_asked():

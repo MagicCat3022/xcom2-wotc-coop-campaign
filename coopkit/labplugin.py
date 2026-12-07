@@ -119,7 +119,7 @@ def play(mod_package, lab_build_id, lab_code_hash, request):
 def pytest_addoption(parser):
     parser.addoption("--rerun", action="store_true",
                      help="run lab tests that already passed on this build with these steps (COOP_RERUN=1 does too)")
-    parser.addoption("--tier", choices=("smoke", "integration", "release"),
+    parser.addoption("--tier", choices=tiers.TIERS,
                      help="run a tier of the lab tests (coopkit/tiers.py); replaces the -m selection")
     parser.addoption("--gallery-fixtures", action="store_true",
                      help=f"also run {tiers.FIXTURE_MAKER}, which makes the gallery's mission fixtures (needed only when "

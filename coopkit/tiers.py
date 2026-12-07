@@ -1,14 +1,19 @@
-"""The lab's three test tiers, as a selection of lab tests (`pytest --tier smoke|integration|release`).
+"""The lab's test tiers, as a selection of lab tests (`pytest --tier smoke|integration|release|docs-only`).
 
 - smoke: the tests that cover the main paths of the mod, for a feature branch (with the branch's own tests and the
   tests whose scenario drives a class it changed: lab skill rule 1).
 - integration: the default suite less the long-content runs of RELEASE_ONLY; the integrator runs it on the merged head
   after a batch of merges.
-- release: every lab test (the guide, gallery, long and reference marks too), once per release.
+- release: every lab test (the guide, gallery, long and reference marks too) less DOCS and NO_TIER, once per release.
+- docs-only: the guide shots and README clips of DOCS, when the player's guide or the README's clips change. (A bare
+  "docs" would name the repo's docs folder: pytest would read it as the path to test and never load the --tier option.)
 
+A run of NO_TIER is in no tier: run it by its node id, or with its mark (-m long, -m reference).
 A name below is a test function name, or "name[id]" for one parametrized run.
 """
 from typing import NamedTuple
+
+TIERS = ("smoke", "integration", "release", "docs-only")
 
 SMOKE = (
     "test_join",                    # join, mod check, chat
@@ -38,9 +43,18 @@ RELEASE_ONLY = (
     "test_story_objectives", "test_missionend",
 )
 
-# a test a release run leaves out: the clip runs the same checks (run_shared_turn), so the session that has the clip
-# needs no second run
-DUPLICATED_BY = {"test_shared_turn": "test_clips_shared_turn"}
+# the docs-only tier: guide shots and README clips that caught no player bug (test value audit, 2026-12-07). The
+# release tier keeps test_guide_campaign and test_guide_hosting, which caught 8, and test_shared_turn, whose checks
+# test_clips_shared_turn repeats.
+DOCS = ("test_clips_shared_turn", "test_clips_mission", "test_guide_cutscene", "test_guide_avenger_hud",
+        "test_guide_drops", "test_guide_follow")
+# in no tier: another release run carries their checks (test value audit, 2026-12-07: no catch since 12-04)
+NO_TIER = (
+    "test_soak40_solo",         # the single-player reference of test_soak40
+    "test_lategame_soak",       # test_soak40 is the long session: memory at each of its 40 missions, not one peak
+    "test_fixture_join[soak4]", "test_fixture_join[soak16]", "test_fixture_join[soak40]",  # [grown12mb-m4] stays
+    "test_lategame_size[64]",   # test_fixture_join[grown12mb-m4] joins a 12 MB history
+)
 # makes the gallery's mission fixtures: run it when a fixture needs a refresh (a new FixtureParts format), not per run
 FIXTURE_MAKER = "test_gallery_fixtures"
 MARKS = ("long", "reference", "guide", "gallery")
@@ -65,8 +79,9 @@ def select(tier: str, tests: list[Candidate], gallery_fixtures: bool = False) ->
     elif tier == "integration":
         chosen = [t for t in tests if not t.marks.intersection(MARKS) and not listed(t, RELEASE_ONLY)]
     elif tier == "release":
-        bases = {t.base for t in tests}
-        chosen = [t for t in tests if DUPLICATED_BY.get(t.base) not in bases]
+        chosen = [t for t in tests if not listed(t, DOCS + NO_TIER)]
+    elif tier == "docs-only":
+        chosen = [t for t in tests if listed(t, DOCS)]
     else:
         raise ValueError(f"unknown tier {tier!r}")
     return [t for t in chosen if gallery_fixtures or t.base != FIXTURE_MAKER]
