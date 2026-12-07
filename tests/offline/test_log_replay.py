@@ -10,7 +10,7 @@ import pytest
 
 from coopkit import runner
 from coopkit.lab import Copy
-from tests.test_endgame import counts_down, kismet_counters
+from tests.test_endgame import CREDITS_PAUSE, ENDS_PAUSED, counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
@@ -354,6 +354,19 @@ def test_kismet_counters_of_each_round():
 def test_turn_timer_that_loses_one_per_round_counts_down():
     # the same run. break: require an equal timer each round
     assert counts_down(kismet_counters(excerpt("missiontimer-hack-A.log"), ["Timer.TurnsRemaining"]))
+
+
+def test_credits_back_without_the_worlds_pause_is_reported():
+    # run 20261207-090321-test_finaltransfer[host]-0tsvzi9g: the guest's credits Back loaded the main menu at once, and
+    # the copy crashed 0.04 s later. break: a pattern that also matches the credits' own lines ("credits Back")
+    found = runner.line_problems({"B": excerpt("credits-unpaused-B.log")}, match={"B": ENDS_PAUSED["B"]})
+    assert found == [f"B: no line matches: {CREDITS_PAUSE}"]
+
+
+def test_credits_back_after_the_worlds_pause_passes():
+    # run 20261207-120446-test_finaltransfer[host]-pcmygfhb (build 429d92d8, CoopCredits): the guest paused 1 s before
+    # the main menu's load. break: a pattern that differs from the mod's line (whole seconds, another destination)
+    assert runner.line_problems({"B": excerpt("credits-paused-B.log")}, match={"B": ENDS_PAUSED["B"]}) == []
 
 
 def test_tower_copies_with_states_of_their_own_are_reported():

@@ -1,0 +1,12 @@
+# copied from run 20261207-120446-test_finaltransfer[host]-pcmygfhb, Launch-B.log 191.00 to 196.04 (the guest, build 429d92d8): the credits and their Back button, the world's pause of 1 s, then the main menu's map load
+[0191.00] CoopEndgame: finale screen=CoopCredits
+[0191.00] CoopEndgame: finale: credits gameOver=true (shot)
+[0195.00] CoopEndgame: finale: credits Back
+[0195.99] CoopDeparture: leaving the Avenger: paused 1.0 s before the main menu (the credits' Back button)
+[0195.99] CoopChat: chat window shown again with the stack  UIFacilityGrid UIAvengerHUD UIEventNotices
+[0195.99] CoopHUD: player panel: closed
+[0196.01] ScriptWarning: Accessed array 'UIFacilityGrid_1.shortcutRoomIndices' out of bounds (-1/0)
+[0196.01] ScriptWarning: Attempt to assign variable through None
+[0196.01] Log: Failed; returning to Entry
+[0196.04] Log: ###### OnlineEventMgr waited 0.00 seconds for saves to complete
+[0196.04] Log: LoadMap: XPACK_Shell_Intro?closed?Name=Player?Team=255

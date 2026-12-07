@@ -1,0 +1,11 @@
+# copied from run 20261207-090321-test_finaltransfer[host]-0tsvzi9g, Launch-B.log 191.24 to 195.28 (the guest, build efc851ca): the credits and their Back button, then the main menu's map load at once, without the world's pause; the copy crashed 0.04 s later at XCom2.exe+0x6d0695 with GWorld null
+[0191.24] CoopEndgame: finale screen=UICredits
+[0191.25] CoopEndgame: finale: credits gameOver=true (shot)
+[0195.24] CoopEndgame: finale: credits Back
+[0195.25] CoopChat: chat window shown again with the stack  UIFacilityGrid UIAvengerHUD UIEventNotices
+[0195.25] CoopHUD: player panel: closed
+[0195.26] ScriptWarning: Accessed array 'UIFacilityGrid_1.shortcutRoomIndices' out of bounds (-1/0)
+[0195.26] ScriptWarning: Attempt to assign variable through None
+[0195.26] Log: Failed; returning to Entry
+[0195.28] Log: ###### OnlineEventMgr waited 0.00 seconds for saves to complete
+[0195.28] Log: LoadMap: XPACK_Shell_Intro?closed?Name=Player?Team=255
