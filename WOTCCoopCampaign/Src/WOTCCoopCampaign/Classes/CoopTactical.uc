@@ -5,8 +5,9 @@
 //           Per-player turns (TurnMode=PerPlayer): each guest's soldiers move into a group of
 //           their own with InitiativePriority = host group + guest slot, so the game runs
 //           host -> guest 1 -> guest 2 -> guest 3 -> aliens (only the group with initiative
-//           may act). Unowned soldiers stay with the host. The host splits the group only when
-//           guests were connected at launch (bSplitXComGroupAtStart).
+//           may act). Unowned soldiers stay with the host. The host splits the group only for a
+//           mission with guests (MissionHasGuests): connected at launch, or awaited over a transfer
+//           or a restart (bSplitXComGroupAtStart).
 //           Shared turns (TurnMode=Shared): the XCom group stays whole and the host runs every
 //           initiative; the players act in it one action at a time (CoopSharedTurn,
 //           CONTRIBUTING "Shared turns").
@@ -120,6 +121,17 @@ static function int ControllerOfInitiative(XComGameState_BaseObject Entry)
 		return class'XComGameState_CoopCampaign'.const.SLOT_HOST;
 	}
 	return class'CoopRole'.static.ControllerOf(GuestOfInitiative(Entry));
+}
+
+// Host: this mission has guests, so the XCom group splits by owner at its start and soldiers go to their owner's group at
+// each XCom turn (X2EventListener_CoopCampaign): guests connected at the launch (CoopLink.MissionSlots) or now, or guests
+// away at a transfer or a restart whose soldiers wait for them on the new map (CoopDropWait: Carried before that map is
+// up, awaited after). Without the last, a guest away at a restart left its soldiers in the host's group, which counted as
+// that guest's group: the host's own turn waited for the absent guest (run 20261207-043447-test_dropwait_restart).
+static function bool MissionHasGuests()
+{
+	return class'CoopLink'.default.MissionSlots.Length > 0 || class'CoopRole'.default.ConnectedSlots.Length > 0
+		|| class'CoopDropWait'.static.AnyCarried() || class'CoopDropWait'.static.AnyAwaited();
 }
 
 // The guest whose soldiers make up an XCom group (the owner of its first guest-owned member), or the host.

@@ -164,6 +164,21 @@ static function bool AnyAwaited()
 	return false;
 }
 
+// Host: a wait goes on to the new map of a transfer or a restart that is not up yet (Reset with bKeepAway; ResumeAway).
+static function bool AnyCarried()
+{
+	local int Slot;
+
+	for (Slot = 1; Slot < MAX_PLAYERS && Slot < default.Carried.Length; Slot++)
+	{
+		if (default.Carried[Slot] != 0)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 static function bool InDropWait(int Slot)
 {
 	return IsAwaited(Slot) && default.AwaitKind[Slot] == KIND_DROP;

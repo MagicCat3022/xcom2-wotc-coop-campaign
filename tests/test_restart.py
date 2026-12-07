@@ -418,8 +418,9 @@ def test_dropwait_restart(play):
     # Ann hosts, Bob joins. Bob's game dies while he watches Ann's first turn; started again, it stays on the main menu.
     # His soldiers wait for him, and Ann picks Restart Mission. On the rebuilt mission they still wait for him: the box
     # says how long ago he dropped, counted from the drop, with its Take over now button (@shot), the pause menu's Co-op
-    # screen has the Take over now row (@shot), and once Ann ends her turn Bob's group's turn waits for him. There Ann
-    # presses Take over now in the box and plays Bob's group.
+    # screen has the Take over now row (@shot), and once Ann ends her turn Bob's group's turn waits for him (the rebuilt
+    # mission's XCom group splits for Bob though he is away). There Ann presses Take over now in the box and plays Bob's
+    # group.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
             "1|@waitmyturn", "1|@waitloaded 2", "1|@waitline ago. Their soldiers wait",
@@ -436,7 +437,8 @@ def test_dropwait_restart(play):
     also = [f"A: {line!r} not after the restart" for line in (
         "is still away on the new map", "shot: drawn CoopWaitText on CoopHUDScreen: Bob dropped",
         "shot: drawn CoopLobbyAction", "waits for it with no time limit, until it watches the mission",
-        "Take over now pressed") if restart == -1 or a.find(line, restart) == -1]
+        "split XCom group at mission start for the guests away at the map change", "Take over now pressed")
+        if restart == -1 or a.find(line, restart) == -1]
     # the time away on the rebuilt mission counts from the drop, before the restart
     away = re.search(r"player 1 dropped (\d+):(\d\d) ago and is still away on the new map", a)
     if away and int(away[1]) * 60 + int(away[2]) < 10:

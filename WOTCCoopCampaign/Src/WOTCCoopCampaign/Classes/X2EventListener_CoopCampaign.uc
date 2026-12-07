@@ -97,7 +97,7 @@ static protected function EventListenerReturn OnPlayerTurnBegun(Object EventData
 	bShared = class'CoopTactical'.static.SharedTurns();
 	if (Player == none || Player.GetTeam() != eTeam_XCom || !class'CoopRole'.static.IsHost()
 		|| (!class'CoopTactical'.default.bSplitXComGroupAtStart && !bShared) || class'XComGameState_CoopCampaign'.static.Get() == none
-		|| (class'CoopLink'.default.MissionSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length == 0))
+		|| !class'CoopTactical'.static.MissionHasGuests())
 	{
 		return ELR_NoInterrupt;
 	}
@@ -127,9 +127,9 @@ static protected function EventListenerReturn OnTacticalBeginPlay(Object EventDa
 	local bool bRecord, bSplit;
 
 	// The history keeps the turn mode of every mission of a co-op campaign, a mission launched without guests too:
-	// a guest may join it while it runs. The XCom group is split only for a co-op mission: guests were connected when
-	// the host launched it (CoopLink closes the connection while the mission is built, so this is remembered, not
-	// checked now).
+	// a guest may join it while it runs. The XCom group is split only for a co-op mission (CoopTactical.MissionHasGuests):
+	// guests were connected when the host launched it (CoopLink closes the connection while the mission is built, so
+	// this is remembered, not checked now), or their soldiers wait for them over a transfer or a restart.
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
 	if (Coop == none || class'CoopRole'.static.IsGuest())
 	{
@@ -138,7 +138,11 @@ static protected function EventListenerReturn OnTacticalBeginPlay(Object EventDa
 	Mode = class'CoopTactical'.static.ConfiguredTurnMode();
 	bRecord = Coop.TurnMode != Mode;
 	bSplit = Mode == class'XComGameState_CoopCampaign'.const.TURNS_PER_PLAYER && class'CoopTactical'.default.bSplitXComGroupAtStart
-		&& (class'CoopLink'.default.MissionSlots.Length > 0 || class'CoopRole'.default.ConnectedSlots.Length > 0);
+		&& class'CoopTactical'.static.MissionHasGuests();
+	if (bSplit && class'CoopLink'.default.MissionSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length == 0)
+	{
+		`log("split XCom group at mission start for the guests away at the map change: each of their groups waits for its player",, 'CoopTactical');
+	}
 	if (!bRecord && !bSplit)
 	{
 		return ELR_NoInterrupt;
