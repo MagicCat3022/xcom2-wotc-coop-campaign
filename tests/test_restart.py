@@ -804,6 +804,9 @@ def test_midsave(play, where):
     # joins again itself (@connect). The guest moves a soldier in its first turn, so the units' last ability frame
     # differs between the two variants. After the reload the host's units as of its last ability frame (@ustate,
     # before it hands over in its second turn) equal the guest's (in its second turn, once it has the host's frames).
+    # The host's fingerprint right after the load (@histinfo before it plays) is the saved one: the turns after it can
+    # change a soldier (run 20261206-232933-test_midsave[hostturn]: an alien shot in the alien turn changed the
+    # soldiers' part).
     ironman = where == "ironman"
     before = {"hostturn": ["2|@endturn", "1|@waitmyturn", "2|@save", "1|@quit"],
               "guestturn": ["2|@endturn", "10|@save", "1|@quit"],
@@ -823,7 +826,7 @@ def test_midsave(play, where):
                 "1|@histinfo"],
     }, restart={
         "A": ["1|@port {port}", "1|@loadnewest tactical" if ironman else "2|@loadfile {saved}", "1|@waittactical",
-              "1|@waitscreen CoopHostScreen 120", "1|@closescreen CoopHostScreen",
+              "1|@waitscreen CoopHostScreen 120", "1|@closescreen CoopHostScreen", "1|@histinfo",
               "1|@waitmyturn", "1|@waitloaded 1", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn",
               "1|@groups", "2|@endturn", "1|@sendfp", "1|@histinfo"],
     }, timeout=1800))
