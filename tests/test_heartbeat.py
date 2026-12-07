@@ -66,7 +66,8 @@ def test_heartbeat_guest_frozen(play):
     # "Connection to the host lost", leaves the mission map and rejoins the mission. The host says that it is back and
     # hands it its turn in the round.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitline dropped,", "1|@shot",
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitline ago. Their soldiers wait",
+                                     "1|@shot",
                                      "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
                                      "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitloading connection to the host lost", "1|@waitmyturn", "2|@endturn",
@@ -89,7 +90,7 @@ def test_heartbeat_guest_frozen_rollcall(play):
     # once and rejoins (CoopHeartbeat.CheckOwnBlock). The host ignores an answer that comes on the closed connection
     # (CoopRole.OnHere); the roll call ends with player 1 gone, and its soldiers wait for it until it is back.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitline dropped,",
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitline ago. Their soldiers wait",
                                      "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
                                      "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitloading connection to the host lost", "1|@waitmyturn", "2|@endturn",
@@ -212,7 +213,8 @@ def test_heartbeat_handoff_frozen(play):
     # its ack wait ends, so it sends no kismet state and no switch on the closed connection (a stale one is ignored:
     # test_heartbeat_stale_tactical_commands). It rejoins and plays its turn again.
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitline dropped,",
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
+                                     "1|@waitline ago. Their soldiers wait",
                                      "1|@waittoast is back", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitloading connection to the host lost",
                       "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
@@ -330,18 +332,19 @@ def test_host_load_mission(play, how):
         also=[] if watched >= 2 else [f"B: loaded the host's mission {watched} times; expected before and after the load"])
 
 
-def test_heartbeat_reconnect_deadline(play):
-    # The host's game freezes for 90 s and the guest reconnects with a deadline of 20 s. Its attempt at the frozen host
-    # stays open, and would connect when the host wakes. The guest gives up at the deadline with the attempt under way
-    # (CoopLink.Tick): 25 s of silence, then 20 s, and the toast says that the host did not come back.
+def test_heartbeat_reconnect_no_limit(play):
+    # The host's game freezes for 90 s. The guest hears no beat for 25 s, counts the host as gone and reconnects with no
+    # time limit: its status line says how long ago the connection was lost. Its attempt at the frozen host stays open
+    # and connects when the host wakes; the guest gets its slot back and the campaign again. (Up to v0.2.8 the guest
+    # gave up at a deadline with the attempt under way.)
     result = play(Scenario({
-        "A": HOST + ["1|@waitguests 1", "1|@netinfo", "1|@histinfo"],
-        "B": GUEST + ["1|@reconnectseconds 20", "1|@waitloading the host left", "1|@waittoast Host not back in"],
-    }, freezes=[("A", "A", "net server=", 90)], apart=("B",), timeout=900))
+        "A": HOST + ["1|@waitguests 1", "1|@netinfo", "1|@waitjoins 2", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitline ago. Reconnecting", "1|@waitfp 300", "1|@histinfo"],
+    }, freezes=[("A", "A", "net server=", 90)], timeout=900))
     result.check({
-        "B": ["guest: gave up reconnecting to"],
-    }, forbid={"B": ["guest: reconnected, given player"]},
-       also=delay_problems(result.outdir, "B", result.logs["B"], "guest: gave up reconnecting to", 40, 60))
+        "B": ["reconnecting with no time limit, until it connects or the player presses Stop waiting",
+              "guest: reconnected, given player 1"],
+    }, also=delay_problems(result.outdir, "B", result.logs["B"], "guest: reconnected, given player", 85, 200))
 
 
 def test_heartbeat_host_send_frozen(play):

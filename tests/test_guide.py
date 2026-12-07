@@ -301,13 +301,13 @@ def test_guide_campaign(play):
                "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
                shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
                                                  COUNTER + r"YOUR TURN /\s+/ -",
-                                                 WAIT + "Bob is loading, their soldiers are yours in")),
+                                                 WAIT + r"Bob is loading the mission \(")),
                "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
                shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN /\s+/ -",
-                                                 WAIT + "Bob is loading, their soldiers are yours in"),
+                                                 WAIT + r"Bob is loading the mission \("),
                     hides=(BANNER,)),
                shot("A", "launch-wait", 11, shows=(
-                   WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.",
+                   WAIT + r"Bob is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them",
                shot("A", "launch-started", 0.5, shows=(TOAST + r"Bob is away You play for them",),
@@ -395,11 +395,12 @@ def test_guide_drops(play):
     shot = Shots()
     take_over = drawn("CoopTakeOverButton", "CoopHUDScreen", "Take over now")
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
-        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitline dropped,",
+        "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitline ago. Their soldiers wait",
         shot("A", "drop-wait", 0.5, shows=(
-            WAIT + r"Bob dropped, their soldiers are yours in \d+:\d\d\.", take_over), hides=(TOAST,)),
-        "1|@waitline is loading,",
-        shot("A", "drop-loading", 0.5, shows=(WAIT + r"Bob is loading, their soldiers are yours in \d+:\d\d\.", take_over)),
+            WAIT + r"Bob dropped \d+:\d\d ago\. Their soldiers wait for them\.", take_over), hides=(TOAST,)),
+        "1|@waitline is loading the mission (",
+        shot("A", "drop-loading", 0.5, shows=(
+            WAIT + r"Bob is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast play for them",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + r"Bob is away You play for them",)),
         "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "10|@conceal",
@@ -408,7 +409,9 @@ def test_guide_drops(play):
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange",
               "1|@waitline closed the connection",
-              shot("B", "host-left", 4, shows=(LOADING + "THE HOST LEFT", STOP + "Stop waiting")),
+              shot("B", "host-left", 4, shows=(LOADING + "THE HOST LEFT", STOP + "Stop waiting",
+                                               drawn("CoopLoadingWaited", "CoopLoadingScreen", "")
+                                               + r"Connection lost \d+:\d\d ago\. Your game keeps trying\.")),
               "1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]
     restart = [NAME_STEP["A"], "1|@port {port}", "2|@loadscreen", shot("A", "load-screen", 5), "1|@loadscreenpick {saved}",
                "1|@waittactical", "1|@waitscreen CoopHostScreen 120", "1|@closescreen CoopHostScreen",

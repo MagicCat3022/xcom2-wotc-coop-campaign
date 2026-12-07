@@ -8,17 +8,20 @@
 //           that apply now, one row each (CoopActionRow), a muted line that says why an action is off, and Close.
 //           The rows read the sources the co-op panel and the drop waits read; this screen keeps no state of its own:
 //             state: CoopRoster (connected, loading, reconnecting, left), CoopDropWait.WaitOf (a guest the mission
-//               waits for: "dropped, 9:52 left", "loading, 1:32 left"), CoopDropWait.GuestPlays (the host plays for
-//               a guest: "away"), the turn banner's player in a mission (playing or watching), CoopActivity on the
-//               Avenger ("in the Armory"), and the host's own row: hosting or not;
+//               waits for, with the time it has been away: "dropped 2:31 ago", "loading, 1:32 so far"),
+//               CoopDropWait.GuestPlays (the host plays for a guest: "away"), the turn banner's player in a mission
+//               (playing or watching), CoopActivity on the Avenger ("in the Armory"), and the host's own row: hosting
+//               or not;
 //             soldiers: the squad (XComHQ.Squad) by owner on the Avenger (CoopOwnership), by the player who gives
 //               them orders in a mission (CoopRole.ControllerOf), the living ones still on the map.
 //           Actions, the host's only (a guest's lobby is read-only): HOST CO-OP while no server is up or on its way
 //           (the screen and the pause menu close, then CoopMenu.HostAndShow: direct IP and the hosting dialog), the
 //           Steam row (CoopMenu.SteamFromAvenger, labelled for CoopMenu.SteamButtonState: invite, switch to Steam, or
-//           off with the hosting dialog's reason) and, while hosting, ADDRESS AND MISSION TURNS (the hosting dialog,
-//           over this screen). A later co-op action is one more entry in Actions (BuildActions) and one more case in
-//           RunAction; a per-player fact is one more part of a player row (PlayerRow).
+//           off with the hosting dialog's reason), while hosting ADDRESS AND MISSION TURNS (the hosting dialog,
+//           over this screen), and in a mission the wait box's buttons TAKE OVER NOW and START WITHOUT BOB while a
+//           guest's wait runs (CoopDropWait: no time limit ends one, and the box's buttons take only the mouse; here the
+//           keyboard and a controller reach them too). A later co-op action is one more entry in Actions
+//           (BuildActions) and one more case in RunAction; a per-player fact is one more part of a player row (PlayerRow).
 //           The screen follows the game each half second, also while the pause menu pauses the world (bAlwaysTick),
 //           and builds its rows again only when what they read changed (Signature).
 //---------------------------------------------------------------------------------------
@@ -49,7 +52,7 @@ struct CoopLobbyRow
 
 struct CoopLobbyAction
 {
-	var name Action;          // what RunAction does: host, steam, dialog
+	var name Action;          // what RunAction does: host, steam, dialog, takeover, startwithout
 	var string Label;
 	var bool bDisabled;
 	var string Why;           // why it is off, under the actions
@@ -217,12 +220,12 @@ simulated function CoopLobbyRow PlayerRow(int Slot, bool bMe)
 {
 	local CoopLobbyRow Row;
 	local string Who, Line, Colour, Soldiers;
-	local int WaitPhase, TimeLeft;
+	local int WaitPhase, Gone;
 	local bool bMission, bGuestSide, bAway, bPlaying;
 
 	bMission = class'CoopSession'.static.InTactical();
 	bGuestSide = class'CoopRoster'.static.GuestSide();
-	if (!class'CoopDropWait'.static.WaitOf(Slot, WaitPhase, TimeLeft))
+	if (!class'CoopDropWait'.static.WaitOf(Slot, WaitPhase, Gone))
 	{
 		WaitPhase = 0;
 	}
@@ -233,7 +236,7 @@ simulated function CoopLobbyRow PlayerRow(int Slot, bool bMe)
 		&& class'CoopTurnBanner'.default.ShownMap == WorldInfo.GetMapName()
 		&& (class'CoopTactical'.static.SharedTurns() || class'CoopTurnBanner'.default.ShownSlot == Slot);
 	Line = StateText(class'CoopRoster'.static.StateOf(Slot), bMe, Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST,
-		class'CoopMenu'.static.ServerOpenOrPending(), WaitPhase, TimeLeft, bAway, bMission, bPlaying,
+		class'CoopMenu'.static.ServerOpenOrPending(), WaitPhase, Gone, bAway, bMission, bPlaying,
 		bMe ? class'CoopActivity'.default.LocalShown : class'CoopActivity'.static.TextOf(Slot), Colour);
 	Soldiers = SoldiersOf(Slot, bMission);
 	Who = RowName(Slot, bMe) $ (bMe ? " (you)" : "");
@@ -263,13 +266,13 @@ static function string RowName(int Slot, bool bMe)
 
 // What a player's row says of them, the first that holds, and its colour (Colour, hex):
 //   this player's own row: the host's "hosting" or "not hosting", a guest's "connected";
-//   a wait of the mission for that guest (WaitPhase, CoopDropWait.PHASE_*): "dropped, 9:52 left" while its connection is
-//     closed, else "loading, 1:32 left";
+//   a wait of the mission for that guest (WaitPhase, CoopDropWait.PHASE_*), with the seconds it has been away (Gone):
+//     "dropped 2:31 ago" while its connection is closed, else "loading, 1:32 so far";
 //   the roster's left, reconnecting, loading;
 //   bAway: the host plays for that guest: "away, you play for them";
 //   in a mission (bMission): "playing" in that player's turn (bPlaying), else "watching";
 //   on the Avenger what that player does (CoopActivity: "in the Armory"), nothing out of the ordinary: "connected".
-static function string StateText(int PState, bool bMe, bool bHostRow, bool bHosting, int WaitPhase, int TimeLeft,
+static function string StateText(int PState, bool bMe, bool bHostRow, bool bHosting, int WaitPhase, int Gone,
 	bool bAway, bool bMission, bool bPlaying, string Activity, out string Colour)
 {
 	Colour = NORMAL_COLOUR;
@@ -284,12 +287,12 @@ static function string StateText(int PState, bool bMe, bool bHostRow, bool bHost
 	if (WaitPhase == class'CoopDropWait'.const.PHASE_RECONNECTING)
 	{
 		Colour = class'CoopPlayersPanel'.static.StateColor(class'CoopRoster'.const.PS_RECONNECTING);
-		return "dropped," @ class'CoopDropWait'.static.MinSec(TimeLeft) @ "left";
+		return "dropped" @ class'CoopDropWait'.static.MinSec(Gone) @ "ago";
 	}
 	if (WaitPhase != 0)
 	{
 		Colour = class'CoopPlayersPanel'.static.StateColor(class'CoopRoster'.const.PS_LOADING);
-		return "loading," @ class'CoopDropWait'.static.MinSec(TimeLeft) @ "left";
+		return "loading," @ class'CoopDropWait'.static.MinSec(Gone) @ "so far";
 	}
 	if (PState == class'CoopRoster'.const.PS_LEFT)
 	{
@@ -411,6 +414,23 @@ simulated function BuildActions()
 		Entry.Label = "Get guests' logs";
 		Entry.bDisabled = class'CoopRole'.default.ConnectedSlots.Length == 0;
 		Entry.Why = Entry.bDisabled ? "No guest is connected" : "";
+		Actions.AddItem(Entry);
+	}
+	// a guest's wait in a mission has no time limit: the host ends it here as with the wait box's buttons
+	if (class'CoopDropWait'.static.ShowTakeOver())
+	{
+		Entry.Action = 'takeover';
+		Entry.Label = "Take over now";
+		Entry.bDisabled = false;
+		Entry.Why = "";
+		Actions.AddItem(Entry);
+	}
+	if (class'CoopDropWait'.static.ShowStartWithout())
+	{
+		Entry.Action = 'startwithout';
+		Entry.Label = class'CoopDropWait'.static.StartWithoutText(true);
+		Entry.bDisabled = false;
+		Entry.Why = "";
 		Actions.AddItem(Entry);
 	}
 }
@@ -577,6 +597,14 @@ simulated function RunAction(name Action)
 		break;
 	case 'logs':
 		class'CoopGuestLogLink'.static.AskGuests();
+		break;
+	case 'takeover':
+		class'CoopDropWait'.static.TakeOverAll();
+		Refresh();
+		break;
+	case 'startwithout':
+		class'CoopDropWait'.static.StartWithoutAll();
+		Refresh();
 		break;
 	}
 }

@@ -261,7 +261,7 @@ MISSION_GIFS = (
         # the banner, the soldiers and the chat line at the left edge
         crop=(0, 70, 860, 484)),
     # the turn counter and the wait box under it, at the top right
-    Gif("drop-wait", (Cut("mission-host", ("status line: Bob dropped,", -0.5), ("Take over now pressed", 0.4)),),
+    Gif("drop-wait", (Cut("mission-host", ("status line: Bob dropped ", -0.5), ("Take over now pressed", 0.4)),),
         crop=(640, 90, 640, 360)),
     # the camera moves the whole time: its frames are the largest. The GIF ends on the take-over notice (10 s on
     # screen, bottom right), once Bob's soldier moves.
@@ -278,7 +278,7 @@ def test_clips_mission(play):
     film = Films()
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
         "1|@waitmyturn", "1|@waitloaded 2", film("A", "mission-host", 45), "3|@endturn",
-        "1|@waitline dropped,", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
+        "1|@waitline ago. Their soldiers wait", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
         film("B", "launch-guest", 60, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",

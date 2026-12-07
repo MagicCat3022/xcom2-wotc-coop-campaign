@@ -70,6 +70,7 @@ var config string AlienHold;        // host: why the aliens' frames wait, as Log
 var config bool bDirty;             // the token's state changed in this host tick: the guests hear of it at its end
 var config int LeaseOutAt;          // clock seconds of the last grant to a guest
 var config int RecalledEpoch;       // the last grant the host recalled
+var config string HeldFor;          // host: the awaited guests the ready XCOM turn waits for, as last logged ("": none)
 // this machine as the holder
 var config int GrantedAt;           // clock seconds of the grant
 var config int FramesAtGrant;       // history length as the grant came, before this machine took the turn
@@ -147,6 +148,7 @@ static function Reset()
 	default.AnsweredShow = 0;
 	default.ShownStalled.Length = 0;
 	default.bRecalled = false;
+	default.HeldFor = "";
 	default.bLookOnly = false;
 	default.KnownQueue = "";
 	default.KnownReady = "";
@@ -607,6 +609,10 @@ static function HostStep(CoopTacticalRuleset R)
 		`log("shared turn: every player is ready: the host ends the XCOM turn",, 'CoopShared');
 		CoopTacticalController(R.GetALocalPlayerController()).EndSharedTurn();
 	}
+	else if (!default.bEnding)
+	{
+		NoteAwaitedHold();
+	}
 }
 
 // Host: the show wait starts once the relay of a guest's frames is out and acknowledged, so the guests show the frames
@@ -866,6 +872,37 @@ static function TakeBack(CoopTacticalRuleset R, string Why)
 static function bool AllReady()
 {
 	return Waited() == 0;
+}
+
+// Host: every player is ready but guests whose soldiers wait for them (CoopDropWait): the XCOM turn does not end, with no
+// time limit, until they are back or the host presses Take over now or Start without them. Logged once per change.
+static function NoteAwaitedHold()
+{
+	local string Held;
+	local int Slot, Count;
+
+	for (Slot = 1; Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS; Slot++)
+	{
+		if (class'CoopDropWait'.static.IsAwaited(Slot))
+		{
+			Count++;
+			Held $= (Held == "" ? "" : ", ") $ Slot;
+		}
+	}
+	if (Count == 0 || Waited() != Count)
+	{
+		Held = "";
+	}
+	if (Held == default.HeldFor)
+	{
+		return;
+	}
+	default.HeldFor = Held;
+	if (Held != "")
+	{
+		`log("shared turn: every other player is ready; the XCOM turn waits with no time limit for player" @ Held
+			@ "until it is back or the host presses Take over now or Start without them",, 'CoopShared');
+	}
 }
 
 // Host: the players the shared turn waits for: each guest whose drop or launch wait runs, and each player who has not

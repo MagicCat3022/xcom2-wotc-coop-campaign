@@ -93,7 +93,7 @@ static function Closed()
 	default.bUnread = false;
 }
 
-// This guest's session ends (CoopLink.GuestStop, GuestGaveUp, a join to another host, CoopLeaving.HostQuit): the
+// This guest's session ends (CoopLink.GuestStop, a join to another host, CoopLeaving.HostQuit): the
 // summary it had not closed is of a campaign it has left. A new campaign can reuse the mission's ObjectID, so the
 // mission goes too.
 static function Forget()

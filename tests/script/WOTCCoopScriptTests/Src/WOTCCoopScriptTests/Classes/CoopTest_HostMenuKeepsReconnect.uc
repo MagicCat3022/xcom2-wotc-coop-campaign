@@ -31,7 +31,6 @@ static function GuestOnAvenger()
 	class'CoopLink'.default.WantSlot = 1;
 	class'CoopLink'.default.bReconnecting = false;
 	class'CoopLink'.default.bTearDownPending = false;
-	class'CoopLink'.default.ReconnectSeconds = 600;
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 	class'CoopRoster'.default.PlayerNames.AddItem("Ann");
 	class'CoopRoster'.default.Toasts.Length = 0;

@@ -58,17 +58,18 @@ static function string Progress()
 	return Megabytes(default.ProgressDone) @ "of" @ Megabytes(default.ProgressTotal) @ "MB";
 }
 
-// Guest: the host left and this machine tries to reconnect.
+// Guest: the host left and this machine tries to reconnect, with no time limit (the loading screen's Stop waiting ends it).
 static function bool HostLeft()
 {
 	return class'CoopRoster'.static.GuestSide() && class'CoopLink'.default.bReconnecting && class'CoopMissionLoading'.default.bHostLeft;
 }
 
+// "Ann went to the main menu. Connection lost 2:31 ago. Reconnecting...": how the host left (BeginHostLeft always names
+// it) and the time since the connection was lost.
 static function string HostLeftLine()
 {
-	return (class'CoopMissionLoading'.default.LeftReason != "" ? class'CoopMissionLoading'.default.LeftReason $ "."
-		: "The host left. Waiting for the host to load the latest save.") @ "Reconnecting... ("
-		$ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.ReconnectLeft()) @ "left)";
+	return class'CoopMissionLoading'.default.LeftReason $ "." @ "Connection lost"
+		@ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.LostFor()) @ "ago. Reconnecting...";
 }
 
 static function string Text()
@@ -182,7 +183,7 @@ static function string TacticalLine()
 	return "Handing the turn to" @ Name $ "...";
 }
 
-// CoopWaitPanel.Refresh, when its box changes: one log line per new text (countdowns do not count).
+// CoopWaitPanel.Refresh, when its box changes: one log line per new text (the times that count up in it do not count).
 static function LogChange(string S)
 {
 	local string Shape;

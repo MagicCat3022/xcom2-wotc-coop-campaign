@@ -7,7 +7,8 @@
 //           moves ((the step - 1 + the share of the step done) / 3: the share of the host's campaign that has arrived
 //           (CoopStatusLine.Fraction), else one that grows with the time on the step), and the time waited.
 //           The way back from a mission names the result (CoopMissionReport).
-//           The same screen says that the host left, and how long the guest keeps reconnecting, and shows a guest
+//           The same screen says that the host left and how long ago the connection was lost (the guest reconnects
+//           until it connects or its player presses Stop waiting; no time limit), and shows a guest
 //           that joins from the main menu its connection attempt and how much of the campaign has arrived. A join
 //           has a Cancel button; a wait for a host that left, and a launch or a return after 2 minutes, a Stop waiting
 //           button (CoopLink.GuestStop). The button is at the bottom right, the hint at its left; the host's warning
@@ -239,7 +240,7 @@ simulated function Refresh()
 	}
 	if ((class'CoopMissionLoading'.default.bHostLeft || class'CoopMissionLoading'.default.bJoin) && class'CoopLink'.default.bReconnecting)
 	{
-		Waited.SetHTMLText(Centered("Your game stops trying in" @ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.ReconnectLeft()) $ ".",
+		Waited.SetHTMLText(Centered("Connection lost" @ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.LostFor()) @ "ago. Your game keeps trying.",
 			20, "BFBFBF", false));
 		return;
 	}

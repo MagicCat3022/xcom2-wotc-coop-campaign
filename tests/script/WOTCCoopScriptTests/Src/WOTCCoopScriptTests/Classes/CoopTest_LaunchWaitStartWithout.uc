@@ -1,4 +1,4 @@
-// The host's Start without them ends a launch wait as its time limit does: the host plays the guest's soldiers until the
+// The host's Start without them ends a launch wait (no time limit ends one): the host plays the guest's soldiers until the
 // guest watches the mission, CoopLink stops waiting for the mission's guests and logs how long it waited and why, and
 // the host is told with the guest's name once.
 // Break: CoopDropWait.StartWithoutAll leaves the launch wait running, leaves CoopLink.WaitUntil ahead, GuestWaitEnd
@@ -8,7 +8,7 @@ class CoopTest_LaunchWaitStartWithout extends CoopScriptTest;
 function Run()
 {
 	HostInMission();
-	class'CoopDropWait'.static.AwaitMissionGuests(Ints(1), int(class'CoopLink'.default.WaitForGuestsSeconds));
+	class'CoopDropWait'.static.AwaitMissionGuests(Ints(1));
 	// the wait for the mission's guests started 30 s ago
 	class'CoopLink'.default.WaitUntil = class'CoopLink'.static.Now() + class'CoopLink'.default.WaitForGuestsSeconds - 30;
 

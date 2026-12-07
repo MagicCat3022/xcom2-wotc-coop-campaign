@@ -67,7 +67,7 @@ for state in ("chat-input", "chat-input-typed", "chat-avenger", "armory-owner", 
 # the Armory and squad slice: the thin follow bar on the top edge and the squad view's framed list
 for state in ("follow-bar", "squad-view", "squad-select"):
     STRICT[state] = ALL
-for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "notice-sync", "notice-away", "notice-host", "cutscene-wait"):
+for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-commlink-open", "tag-commlink-after", "tag-4p", "tag-4p-open", "notice", "notice-long", "notice-sync", "notice-away", "cutscene-wait"):
     STRICT[state] = ALL
 # the co-op screen on the Avenger: the pause menu's Co-op item, the host's lobby with four players, the hosting dialog over
 # it, and the guest's lobby
@@ -118,7 +118,6 @@ STATES = [
     # the notices of the longest texts the mod posts: each shows whole, with no cut
     ("notice-sync", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Out of sync Loading the host's campaign"]),
     ("notice-away", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Bob is away You play for them"]),
-    ("notice-host", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Host not back in 10:00 Join again when it returns"]),
     ("cutscene-wait", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: .*Watching a cutscene"]),
     ("tag-commlink", "avenger", ["gallery: coop bar closed", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
     # the panel is opened while the line plays: it stays out, so the portrait covers none of it (the tag ends above the portrait);
@@ -155,7 +154,7 @@ STATES = [
                                 "shot: drawn CoopFollowBarFit on CoopHUDScreen: fits"]),
     ("squad-view", "armory", [screen("CoopHUDScreen"), r"shot: drawn CoopSquadRow\d on CoopHUDScreen: .+ \[Open Squad Select\]"]),
     ("loading-launch", "modals", [screen("CoopLoadingScreen")]),
-    ("wait-load", "presence", [COUNTER + r"YOUR TURN /\s+/ -", r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ is loading, their soldiers are yours in",
+    ("wait-load", "presence", [COUNTER + r"YOUR TURN /\s+/ -", r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.",
                                r"shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without \w+"]),
     ("turn-yours", "presence", [COUNTER + r"YOUR TURN / \w+ watches / -"]),
     ("turn-other", "presence", [COUNTER + r"\w+'S TURN / You watch / -"]),
@@ -173,7 +172,7 @@ STATES = [
     ("presence-shared", "shared", [r"shot: drawn CoopPresenceRing on the map: Bob unit", r"shot: box coop CoopPresenceName text "]),
     ("shared-enemy", "shared", [r"shot: screens "]),
     ("shared-start", "shared", [COUNTER + r"SHARED TURN / "]),
-    ("drop-wait", "shared", [r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ dropped, their soldiers are yours in"]),
+    ("drop-wait", "shared", [r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ dropped \d+:\d\d ago\. Their soldiers wait for them\."]),
 ]
 ORDER = {name: i for i, (name, _, _) in enumerate(STATES)}
 MARKERS = {name: markers for name, _, markers in STATES}
@@ -371,7 +370,6 @@ def avenger(g: Gallery) -> Scenario:
              # the notices show three at a time: each text waits for room, so each gets its shot once it is drawn
              f"{SOON}|@gallerytoast Out of sync: loading the host's campaign", f"{SOON}|@waitnotice Loading the host", shot("B", "notice-sync", 1),
              f"{SOON}|@gallerytoast Bob is away: you play for them", f"{SOON}|@waitnotice play for them", shot("B", "notice-away", 1),
-             f"{SOON}|@gallerytoast Host not back in 10:00: join again when it returns", f"{SOON}|@waitnotice Join again when", shot("B", "notice-host", 1),
              f"{SOON}|@waitsignal 180", f"{SOON}|@pausemenu", f"{SOON}|@pausekey Enter Co-op", shot("B", "coop-screen-guest", 1.5),
              f"{SOON}|@closescreen CoopLobbyScreen", f"{SOON}|@closescreen UIPauseMenu"])
     return Scenario({"A": host, "B": guest}, fixtures={"A": SOAK}, apart=("B",), timeout=900, **PLAYER_VIEW)
@@ -477,7 +475,7 @@ def shared(g: Gallery) -> Scenario:
                          shot("A", "presence-shared", 1), SIGNAL,
                          f"{SOON}|@waittoken", f"{SOON}|@sharedready", f"{SOON}|@waitshared",
                          f"{SOON}|@waitturn 2", shot("A", "shared-start", 0.5), SIGNAL,
-                         f"{SOON}|@waitline dropped,", shot("A", "drop-wait", 1), f"{SOON}|@sendfp", f"{SOON}|@histinfo"))
+                         f"{SOON}|@waitline ago. Their soldiers wait", shot("A", "drop-wait", 1), f"{SOON}|@sendfp", f"{SOON}|@histinfo"))
     guest = WATCH[:-1] + [f"{SOON}|@waitshared", shot("B", "shared-running", 1), f"{SOON}|@tokenrequest", f"{SOON}|@waittoken",
              f"{SOON}|@hovermove owner:1 5 40", SIGNAL, GO,
              f"{SOON}|@move owner:1 4", f"{SOON}|@sharedready", f"{SOON}|@waitturn 2", shot("B", "shared-enemy", 0.5),

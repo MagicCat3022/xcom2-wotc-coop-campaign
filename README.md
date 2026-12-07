@@ -271,9 +271,9 @@ the control button (**Ask for control** or **Take control**). H still opens the 
 
 ## When someone drops or leaves
 
-**A friend drops in a mission.** Their soldiers wait for them, and everyone sees who is missing.
-Their game reconnects by itself and they play their turn again. The host can press **Take over
-now** to play their soldiers until they are back:
+**A friend drops in a mission.** Their soldiers wait for them, with no time limit, and everyone sees
+who is missing and for how long. Their game reconnects by itself and they play their turn again.
+Only the host can end the wait: **Take over now** plays their soldiers until they are back:
 
 <img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: the turn counter reads BOB'S TURN, You watch. Bob drops, and the WAITING box under the counter says Bob dropped, their soldiers are yours in 10:00, with the Take over now button. The host presses it and the counter changes to YOUR TURN">
 
@@ -284,8 +284,8 @@ Once you press it, you play their soldiers:
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
 **The host goes to the main menu or crashes.** Friends wait on this screen and rejoin by
-themselves once the host loads the latest save. If the host quits the game, friends are told the
-session ended.
+themselves once the host loads the latest save; their game keeps trying until then, or until they
+press **Stop waiting**. If the host quits the game, friends are told the session ended.
 
 <img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Waiting for the host to load the latest save, reconnecting, Your game stops trying in 9:50, and a Stop waiting button">
 
@@ -314,8 +314,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `DefaultPort` | 7778 | The port the host uses. Friends then join at `address:port` |
-| `ReconnectSeconds` | 600 | How long a dropped friend's turn waits, and how long their game keeps trying |
-| `WaitForGuestsSeconds` | 120 | How long the host waits for friends to load a mission |
+| `WaitForGuestsSeconds` | 120 | How long the host waits for friends to load a mission before the friends already back get it; a friend's soldiers wait for them with no time limit |
 | `AvengerAutosaveSeconds` | 60 | Shortest time between two Avenger autosaves for friends' changes; 0 turns them off |
 | `bHostDecidesCampaign` | true | Friends need control for research, building and the Geoscape |
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |

@@ -832,13 +832,6 @@ function RunHarnessCommand(string Cmd)
 		class'CoopLink'.default.DefaultPort = int(Mid(Cmd, 5));
 		`log("port" @ class'CoopLink'.default.DefaultPort,, 'CoopHarness');
 	}
-	else if (Left(Cmd, 17) ~= "reconnectseconds ")
-	{
-		// how long a guest keeps reconnecting to its host, and how long a guest's soldiers wait for it in a
-		// mission (CoopLink.ReconnectSeconds)
-		class'CoopLink'.default.ReconnectSeconds = float(Mid(Cmd, 17));
-		`log("reconnectseconds" @ int(class'CoopLink'.default.ReconnectSeconds),, 'CoopHarness');
-	}
 	else if (Left(Cmd, 18) ~= "reconnectinterval ")
 	{
 		// seconds between a guest's connection attempts while it reconnects or retries a join
@@ -875,7 +868,8 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 11) ~= "coopaction ")
 	{
-		// "@coopaction host": a click on the open co-op screen's action row (host, steam, dialog; CoopLobbyScreen)
+		// "@coopaction host": a click on the open co-op screen's action row (host, steam, dialog, takeover,
+		// startwithout; CoopLobbyScreen)
 		if (class'CoopLobbyScreen'.static.Click(self, name(Mid(Cmd, 11))))
 		{
 			`log("coopaction" @ Mid(Cmd, 11) @ "clicked",, 'CoopHarness');

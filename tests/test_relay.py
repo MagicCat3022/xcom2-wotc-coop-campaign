@@ -15,8 +15,12 @@ RELAY_KB = 3000
 MISSION = ["1|@squad 3", "1|@tagowners 0 1 2", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
            "2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
            "1|@waitmyturn", "1|@waitloadedsince 2"]
-# the host plays a group whose guest is gone: right away once its drop wait ran out (is away), or later (has left)
+# the host plays a group whose guest is gone: right away once the host pressed Take over now (is away), or later (has
+# left)
 TAKEOVER = r"player 2 (has left|is away): the host takes over initiative"
+# a dropped guest's soldiers wait for it with no time limit: the host presses Take over now 5 s after its wait box says
+# that the guest dropped
+TAKE_OVER = ["1|@waitline ago. Their soldiers wait", "5|@clickui CoopTakeOverButton"]
 HANDOFF = "handoff: switch sent, watching player 1"
 
 
@@ -30,16 +34,17 @@ def test_relay(play):
     # the host's first handoff completes (B's first @waitmyturn there times out when it does not).
     # Mission 2: player 1 ends its turn; the host relays its frames to both guests and holds its switch to player 2.
     # Player 2 quits while the relay arrives (its InGameData holds two batches) and stays offline; its soldiers wait
-    # 5 s for it (@reconnectseconds). The host sends the relay again to player 1 and, once player 1 has the frames and
-    # the wait ran out, plays player 2's group itself (A's @waitmyturn after its first handoff times out when it does
-    # not). The host's next handoff to player 1 completes, and player 1's switch to player 2 goes back to the host.
+    # for it until the host presses Take over now, 5 s after the drop. The host sends the relay again to player 1 and,
+    # once player 1 has the frames and the host pressed the button, plays player 2's group itself (A's @waitmyturn
+    # after its first handoff times out when it does not). The host's next handoff to player 1 completes, and player
+    # 1's switch to player 2 goes back to the host.
     # At player 1's second turn in mission 2, its visibility manager holds no frame from before the history it received
     # last (@vischeck, vis_problems).
     result = play(Scenario({
-        "A": ["1|@reconnectseconds 5", "2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}",
+        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}",
               "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2", "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@passturns", "1|@waitpostmission", "1|@waitguests 2"] + MISSION
-             + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
+             + ["2|@endturn"] + TAKE_OVER + ["1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
                 "1|@waitmyturn", "1|@histinfo"],
         "B": guest(1) + ["1|@waitmyturn", "2|EndBattle true", "1|@waitstrategy", "1|@waittactical", "1|@waitmyturn",
                          "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
@@ -62,20 +67,22 @@ def test_relay(play):
 def test_relay_bystanderdrops(play):
     # Four players on a Hack-family Guerrilla Op. Player 1 sets the kismet probe in its turn and hands over to
     # player 2: the host relays player 1's frames to the three guests and holds the switch. Player 3, who is not the
-    # switch's target, quits while the relay arrives and stays offline; its soldiers wait 5 s for it
-    # (@reconnectseconds). The host sends the relay again to players 1 and 2, then forwards the switch with the kismet
-    # state it applied from player 1: player 2 plays its turn with the probe (C's @waitmyturn times out when the switch
-    # never comes) and hands over to player 3, whose group the host plays (A's second @waitmyturn). The host ends that
-    # turn and its round-2 turn, then sends its fingerprint; players 1 and 2 compare in their round-2 turns.
+    # switch's target, quits while the relay arrives and stays offline; its soldiers wait for it until the host presses
+    # Take over now, 5 s after the drop. The host sends the relay again to players 1 and 2, then forwards the switch
+    # with the kismet state it applied from player 1: player 2 plays its turn with the probe (C's @waitmyturn times out
+    # when the switch never comes) and hands over to player 3, whose group the host plays (A's second @waitmyturn). The
+    # host ends that turn and its round-2 turn, then sends its fingerprint; players 1 and 2 compare in their round-2
+    # turns.
     launch, names = TIMED_MISSIONS["hack"]
     result = play(Scenario({
-        "A": ["1|@reconnectseconds 5", "2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}",
+        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}",
               "1|@hostcoop {port}",
               "0.01|@players 4", "1|@waitguests 3", "1|@waitloaded 3", "1|@hud", "1|@squad 4",
               "1|@tagowners 0 1 2 3"] + launch
              + ["1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 3",
-                "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@kismetvars", "2|@endturn", "1|@waitmyturn",
-                "2|@endturn", "1|@sendfp", "1|@histinfo"],
+                "1|@kismetvars", "2|@endturn"] + TAKE_OVER
+             + ["1|@waitmyturn", "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
+                "1|@histinfo"],
         "B": guest(1) + ["1|@waitmyturn", "1|@kismetvars", f"1|@kismetset {PROBE} 7", "2|@endturn", "1|@waitmyturn",
                          "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitmyturn", "1|@kismetvars", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
@@ -190,7 +197,7 @@ def test_relay_rejoin(play):
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
-        "B": guest(1) + ["1|@waitmyturn", "1|@waitline is loading,", "1|@endturn", "1|@waitmyturn",
+        "B": guest(1) + ["1|@waitmyturn", "1|@waitline is loading the mission (", "1|@endturn", "1|@waitmyturn",
                          "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn"],
         "C": guest(2) + ["1|@waitbanner 'S TURN (player 1)", "0.01|@quit"],
     }, restart={"C": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "2|@endturn",

@@ -1,4 +1,4 @@
-// The co-op screen's player rows say the state that matters most: a wait of the mission for a guest (with its time left)
+// The co-op screen's player rows say the state that matters most: a wait of the mission for a guest (with its time away)
 // before what the roster says, a guest who left before the host playing for them, and in a mission whose turn it is.
 // A row names its player; this player's own row has the game's name before the roster knows one (the host before it
 // hosts). The soldiers column lists the squad's soldiers of each owner, three names and a count. The Steam row follows
@@ -33,9 +33,9 @@ function Run()
 	ExpectStr("a guest's own row", class'CoopLobbyScreen'.static.StateText(Connected, true, false, false, 0, 0,
 		false, true, false, "", Colour), "connected");
 	ExpectStr("a dropped guest the mission waits for", class'CoopLobbyScreen'.static.StateText(Reconnecting, false, false,
-		true, Dropped, 592, true, true, false, "", Colour), "dropped, 9:52 left");
+		true, Dropped, 151, true, true, false, "", Colour), "dropped 2:31 ago");
 	ExpectStr("a loading guest the mission waits for", class'CoopLobbyScreen'.static.StateText(Connected, false, false,
-		true, Loading, 92, false, true, false, "", Colour), "loading, 1:32 left");
+		true, Loading, 92, false, true, false, "", Colour), "loading, 1:32 so far");
 	ExpectStr("a guest who left, the host playing for them", class'CoopLobbyScreen'.static.StateText(Gone, false, false,
 		true, 0, 0, true, true, false, "", Colour), "left");
 	ExpectStr("a guest the host plays for", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0, 0,

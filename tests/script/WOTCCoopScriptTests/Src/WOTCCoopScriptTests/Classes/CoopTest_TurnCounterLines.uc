@@ -12,6 +12,7 @@ function Run()
 
 	class'CoopLink'.default.GuestHost = "";
 	class'CoopRole'.default.LocalSlotOverride = 0;
+	class'CoopDropWait'.static.Reset();    // a wait an earlier test left running would hide its guest
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 	class'CoopRoster'.default.PlayerNames.Length = class'CoopRoster'.const.MAX_PLAYERS;
 	class'CoopRoster'.default.PlayerNames[0] = "Ann";
@@ -25,7 +26,7 @@ function Run()
 	ExpectStr("the line with one watcher", class'CoopTurnCounter'.static.LineText(0, false), "Bob watches");
 	class'CoopRoster'.default.PlayerStates[2] = class'CoopRoster'.const.PS_CONNECTED;
 	ExpectStr("the line with two watchers", class'CoopTurnCounter'.static.LineText(0, false), "Bob, Cy watch");
-	class'CoopDropWait'.static.AwaitMissionGuests(Ints(1), 60);
+	class'CoopDropWait'.static.AwaitMissionGuests(Ints(1));
 	ExpectStr("the line with a connected player a wait still awaits", class'CoopTurnCounter'.static.LineText(0, false), "Cy watches");
 	class'CoopDropWait'.static.Reset();
 	class'CoopRoster'.default.PlayerStates[1] = class'CoopRoster'.const.PS_LOADING;

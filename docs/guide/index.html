@@ -702,8 +702,8 @@ finishes its after-action screens, the WAITING box at the top right says that yo
 
 <h3>A guest drops during a mission</h3>
 <p>When a guest's game drops, the guest's turn starts again from its start. The moves the guest
-made before the drop are lost. The turn waits for the guest, up to 10 minutes. A WAITING box under the turn counter says whom
-the game waits for and when the host takes over. On the host's screen the box has the button
+made before the drop are lost. The turn waits for the guest, with no time limit. A WAITING box under the turn counter
+says whom the game waits for and how long ago they dropped. On the host's screen the box has the button
 <span class="ui">Take over now</span>. A guest's game that freezes counts as dropped after about 30 seconds.</p>
 <figure>
   <img src="img/drop-wait.png" width="1280" height="720" alt="The host's mission: the turn counter reads BOB'S TURN, You watch, and under it the WAITING box Bob dropped, their soldiers are yours in 9:58, with the button Take over now">
@@ -718,8 +718,9 @@ the mission. A guest whose game crashed starts it again and joins the host from
 </figure>
 <div class="do">
 <p><b>What you do:</b> the host waits, or clicks <span class="ui">Take over now</span> to play the guest's soldiers.
-The guest gets its soldiers back at its next turn after it is back. After 10 minutes the host takes over by
-itself.</p>
+The guest gets its soldiers back at its next turn after it is back. Nothing else gives the host the guest's soldiers:
+the wait lasts until the guest is back or the host clicks the button. With the keyboard or a controller, the same
+action is on the pause menu's <span class="ui">Co-op</span> screen.</p>
 </div>
 <figure>
   <img src="img/drop-takeover.png" width="1280" height="720" alt="The host's mission after Take over now: the notice Bob is away: You play for them at the bottom right, and the turn counter YOUR TURN, Bob watches">
@@ -727,13 +728,13 @@ itself.</p>
 </figure>
 
 <h3>A guest misses the launch</h3>
-<p>When a guest has not loaded the mission at the start, the host's game waits for it, up to 2 minutes. A WAITING box
+<p>When a guest has not loaded the mission at the start, the host's game waits for it, with no time limit. A WAITING box
 under the turn counter says so. On the host's screen the box has the button <span class="ui">Start without Bob</span>, with the name of the guest. When two or more guests are late, the button reads <span class="ui">Start without them</span>.</p>
 <figure>
   <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: the WAITING box Bob is loading, their soldiers are yours in 1:42, with Start without Bob, under the turn counter YOUR TURN">
   <figcaption>The host's game waits for the guest.</figcaption>
 </figure>
-<p>After a click on <span class="ui">Start without Bob</span>, or after 2 minutes, the host plays the guest's
+<p>After a click on <span class="ui">Start without Bob</span>, the host plays the guest's
 soldiers until the guest is back. A notice says so.</p>
 <figure>
   <img src="img/launch-started.png" width="1280" height="720" alt="The host's mission with two notices at the bottom right: Bob is away, You play for them, and Bob, Left the game">
@@ -746,16 +747,16 @@ turn.</p>
 
 <h3>The host leaves</h3>
 <p>When the host's game closes, each guest's game shows <span class="ui">THE HOST LEFT</span> and keeps reconnecting
-for 10 minutes. A host's game that freezes counts as closed after about 30 seconds. The screen says when the game
-stops trying.</p>
+until it connects or the guest clicks <span class="ui">Stop waiting</span>. A host's game that freezes counts as closed
+after about 30 seconds. The screen says how long ago the connection was lost.</p>
 <figure>
   <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen THE HOST LEFT: Waiting for the host to load the latest save, the step Reconnecting to the host, Your game stops trying in 9:50, You rejoin the game automatically, and Stop waiting">
   <figcaption>The guest waits for the host.</figcaption>
 </figure>
 <div class="do">
 <p><b>What you do:</b> the host starts the game again and loads the latest save. The host's game hosts again by
-itself, and the guests come back by themselves. After 10 minutes a guest's game stops trying.
-<span class="ui">Stop waiting</span> stops it at once and shows the main menu. The guest then joins from
+itself, and the guests come back by themselves.
+A guest who does not want to wait clicks <span class="ui">Stop waiting</span>, which shows the main menu. The guest then joins from
 <span class="ui">JOIN CO-OP</span> once the host is back.</p>
 </div>
 
@@ -859,13 +860,13 @@ reconnect.</p>
   <tr>
     <td>A <span class="ui">WAITING</span> box that reads <span class="ui">dropped</span> or
       <span class="ui">is loading</span> with a player's name.</td>
-    <td>The player's game comes back by itself, or the player starts it again and joins. The host can click
-      <span class="ui">Take over now</span> or <span class="ui">Start without Bob</span> meanwhile.</td>
+    <td>The player's game comes back by itself, or the player starts it again and joins. The wait has no time limit:
+      only the host's click on <span class="ui">Take over now</span> or <span class="ui">Start without Bob</span> ends it before the player is back.</td>
   </tr>
   <tr>
     <td><span class="ui">THE HOST LEFT</span></td>
-    <td>The host starts the game again and loads the latest save. Guests reconnect by themselves within 10
-      minutes. <span class="ui">Stop waiting</span> shows the main menu at once.</td>
+    <td>The host starts the game again and loads the latest save. Guests reconnect by themselves, with no time
+      limit. <span class="ui">Stop waiting</span> shows the main menu at once.</td>
   </tr>
   <tr>
     <td>A player's name and <span class="ui">is watching a cutscene.</span> or

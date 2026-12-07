@@ -135,7 +135,8 @@ Windows x64.
   the menu goes). The screen is the game's
   framed panel: one `CoopListRow` per player (tag, name, and at the right the state and the soldiers they move), then
   the host's actions as `CoopActionRow`s (`BuildActions`, `RunAction`): Host co-op (`CoopMenu.HostAndShow`), the Steam
-  row (`CoopMenu.SteamFromAvenger`) and, while hosting, the hosting dialog. A guest's lobby has no actions. The rows
+  row (`CoopMenu.SteamFromAvenger`), while hosting the hosting dialog, and in a mission Take over now and Start without
+  Bob while a guest's wait runs (the wait box's buttons, which take only the mouse). A guest's lobby has no actions. The rows
   read `CoopRoster`, `CoopDropWait.WaitOf`, `CoopDropWait.GuestPlays`, `CoopActivity`, the turn banner's player,
   `CoopOwnership` and `CoopRole.ControllerOf`; the screen keeps no state of its own. A new co-op action is an entry
   in `BuildActions` and a case in `RunAction`. Harness steps `@pausepick Co-op` (a click), `@pausekey Enter Co-op`
@@ -255,19 +256,27 @@ Windows x64.
   connected: one server runs at a time.
 - **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopNewCampaign.HostOnAvenger` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1; at the next XCom turn begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). A Restart Mission of that first mission drops the co-op object (it is newer than the mission's start state), so the rebuilt mission becomes a co-op one again at its first unit actions and reopens the server it closed for the build (`CoopNewCampaign.HostAgainAfterRestart`). Every new campaign drops the co-op state of the game played before it: a pending reopen, waits, the players' names and states, waiting notices (`CoopLink.ForgetCampaign`, from `InstallNewCampaign`). Tests `test_firstmission_coop`, `test_firstmission_restart`, script tests `CoopTest_SquadSplit*`, `CoopTest_NewCampaign*`.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
-  soldiers. Its group's turn waits for it, and every player sees who is missing and for how
-  long. The guest reconnects by itself, loads the running mission, and plays its turn again
-  from the hand-over; moves made before the drop are lost. The host
-  can press **Take over now**; after `ReconnectSeconds` the host takes over by itself. A
+  soldiers. Its group's turn waits for it, with no time limit, and every player sees who is
+  missing and how long ago it dropped. The guest reconnects by itself, loads the running
+  mission, and plays its turn again from the hand-over; moves made before the drop are lost.
+  Only the host ends the wait: **Take over now** in the wait's box (or the same row on the
+  pause menu's Co-op screen) gives it the guest's soldiers until the guest is back. Nothing
+  hands them over on a timer. A
   toast about the guest's soldiers (the drop, Take over now, the end of a wait, the guest
   back in the mission) shows at once in place of the older toasts about that guest. While
   the mission waits for a guest, also at the mission's start, the wait's box says where it
   is, a toast says each time its connection closes ("<name> dropped"), and no toast says
   that it is reconnecting. "<name> is back" shows once it watches the mission after a drop
   wait or after the host played its soldiers. A guest that never loaded the mission has the
-  launch wait only (`WaitForGuestsSeconds`), and then the host plays its soldiers until it
-  is back. A guest that drops again while it loads keeps the rest of its wait: the deadline
-  does not start again.
+  launch wait: its soldiers wait for it, with no time limit, until it watches the mission or
+  the host presses **Start without Bob**. A guest that drops again while it loads stays in its
+  wait, and its time away counts from the wait's start. While a wait runs, the host's turn
+  flow stops at that guest: in `PerPlayer` its group's turn waits (`TurnPhase_CoopAwait`, or
+  the turn it dropped in, which the host keeps watching); a shared turn does not end
+  (`CoopSharedTurn.Waited`, logged as "the XCOM turn waits with no time limit"). The aliens'
+  turn and the other players' turns run on. The mission's end, a transfer to the next map, a
+  restart and a loaded save end every wait (`CoopDropWait.Reset`); the next map waits for
+  the guests connected at its build, a loaded save for every soldier's owner.
 - **The host leaves:** each guest's screen names the host, says how it left and how the
   guest gets back, and shows the time since the connection was lost (`CoopLeaving`,
   `CoopMissionLoading`). When the host picks **Exit to Main Menu**, the guest sees "<host>
@@ -610,7 +619,7 @@ host as in `PerPlayer`, and its frames stream to the guests while it runs (4).
 **8. Drops.** When the holder's connection closes, the host takes the turn back at once, as when a
 guest leaves in its turn in `PerPlayer`; that action is lost. The token comes free and the dropped
 player leaves the queue. Its soldiers follow `CoopDropWait`: its wait holds the end of the turn (7),
-the host can press Take over now, and after the wait the host plays them (`CoopRole.ControllerOf`).
+the host can press Take over now, and then the host plays them (`CoopRole.ControllerOf`); no time limit ends the wait.
 Once the host plays them, they stay the host's until their player watches the mission again: a
 reconnect gets a launch wait, but the host keeps moving them while the guest loads
 (`CoopDropWait.GuestPlays`). A rejoining guest loads the mission as a watcher through the existing
@@ -668,8 +677,7 @@ is on the alien team.
 | Key | Default | What it does |
 |---|---|---|
 | `CoopLink.DefaultPort` | 7778 | Port the host listens on |
-| `CoopLink.ReconnectSeconds` | 600 | How long a guest keeps trying to reconnect (an attempt under way closes at the deadline), and how long a dropped guest's turn waits for it |
-| `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for guests after a map load, and how long a guest's soldiers wait for it to load the mission |
+| `CoopLink.WaitForGuestsSeconds` | 120 | How long the host waits for the guests that were connected before a mission's build, or before the return to the Avenger, before it sends the history to those back. A later guest gets the history when it comes; its soldiers wait for it with no time limit |
 | `CoopHeartbeat.SilenceSeconds` | 25 | How long a game hears nothing from another game before it counts that game as gone |
 | `CoopHeartbeat.DeafSeconds` | 10 | How long the host has not heard a guest's beat, while the host's beats reach the guest, before the guest leaves the connection and reconnects |
 | `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |

@@ -17,10 +17,12 @@
 //                  were connected, close the server -> the mission is built as single player ->
 //                  first unit actions (CoopTacticalRuleset) -> reopen the server on the same port ->
 //                  guests reconnect -> once every guest that was connected at launch is back (or
-//                  after WaitForGuestsSeconds) the mission history goes out (CoopTacticalNet).
+//                  after WaitForGuestsSeconds) the mission history goes out (CoopTacticalNet); the
+//                  soldiers of a guest not back yet wait for it with no time limit (CoopDropWait).
 //                  A guest that joins later during the mission gets the mission history then.
 //           Guest: when the connection to the host closes, keep trying to reconnect to the same
-//                  address for ReconnectSeconds. The guest goes back to the main menu (the game's
+//                  address until it connects or the player presses Stop waiting (CoopLoadingScreen;
+//                  no time limit). The guest goes back to the main menu (the game's
 //                  ReturnToMPMainMenu, after a quiet second with the world paused: StartQuietLeave); it
 //                  reconnects from there and loads the mission from there.
 //                  Its hello names its old slot; the host gives it back if it is free (CoopJoin).
@@ -42,14 +44,13 @@ const KEPT_LOAD_CLOSE_DELAY = 0.5;    // seconds: the network manager sends queu
 const KEPT_LOAD_REOPEN_DELAY = 1.0;   // seconds: no new server opens in the frame its port's server closed in
 
 var config int DefaultPort;                 // used when the server was opened some other way (console MPCreateServer)
-var config float ReconnectSeconds;          // guest: how long to keep trying after losing the host; host: how long a dropped guest's soldiers wait for it in a mission (CoopDropWait)
 var config float ReconnectInterval;         // guest: seconds between attempts
 var config float JoinRetrySeconds;          // guest: how long a first join keeps trying
 var config float JoinNoHistorySeconds;      // guest: slot given but no history this long: reconnect
 var config bool bPartialResend;              // host: after the first whole history, send later ones as a delta (experiment)
 var config int WholeSendCount;              // host: whole histories sent this session (runtime)
 var config int TestHoldJoinSends;           // test hook (host): skip the campaign send for this many joins on the Avenger
-var config float WaitForGuestsSeconds;      // host: how long the mission waits for guests before sending the history anyway
+var config float WaitForGuestsSeconds;      // host: how long the mission, or the Avenger after it, waits for its guests before sending the history to those connected; the soldiers of a guest not back yet wait for it in the mission (CoopDropWait, no time limit)
 var config bool bCloseForMissionBuild;      // host: close the connection while a mission is built (see above)
 var config bool bAutoHostOnLoad;            // host: loading a co-op campaign's save opens the server again by itself
 var config bool bShowHostDialog;            // host: the hosting dialog opens once the screen can take it (HostFirstMission, HostLoadedGame)
@@ -76,7 +77,7 @@ var config bool bForcePending;              // guest: CreateClient done, ForceCo
 var config bool bTearDownPending;           // guest: drop the dead client connection on the next tick
 var config int DropHow;                    // guest: how this game lost the host when it left the connection itself (DropHost; CoopMissionLoading.LEFT_*)
 var config string DropReason;               // guest: why this game left the connection (DropHost; "": the host left)
-var config float ReconnectUntil;           // guest: wall clock (CoopMissionLoading.ClockSeconds) the reconnecting stops
+var config int LostAt;                      // guest: wall clock (CoopMissionLoading.ClockSeconds) the connection to the host was lost; it reconnects with no time limit
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
 var config float JoinRetryUntil;           // wall clock (CoopMissionLoading.ClockSeconds): a failed attempt reloads the main menu, which resets Now()
 var config string NoAnswerText;            // guest: the dialog's text after a first join got no answer, shown once the main menu is up
@@ -99,10 +100,11 @@ static function float Now()
 	return class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
 }
 
-// Guest: seconds left to reconnect (wall clock: the guest changes maps meanwhile, which resets Now()).
-static function int ReconnectLeft()
+// Guest: seconds since the connection to the host was lost (wall clock: the guest changes maps meanwhile, which resets
+// Now()).
+static function int LostFor()
 {
-	return -class'CoopDropWait'.static.Since(int(default.ReconnectUntil));
+	return Max(0, class'CoopDropWait'.static.Since(default.LostAt));
 }
 
 // ---------------------------------------------------------------- host
@@ -208,7 +210,7 @@ static function HostLoadedGame(string Where)
 	}
 	if (Where == "a mission")
 	{
-		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
+		class'CoopDropWait'.static.AwaitSoldierOwners();
 		if (bAfterLoad)
 		{
 			`log("host: no hosting dialog after a load from the pause menu: the guests of the load rejoin by themselves",, 'CoopLink');
@@ -325,7 +327,7 @@ static function HostReopenAfterFailedLoad()
 	ReopenForLoadGuests("the load did not start", class'CoopSession'.static.InTactical() ? "the same mission" : "the same Avenger");
 	if (class'CoopSession'.static.InTactical())
 	{
-		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
+		class'CoopDropWait'.static.AwaitSoldierOwners();
 	}
 }
 
@@ -635,7 +637,7 @@ static function HostMissionReady()
 	default.bMissionRunning = true;
 	if (default.LoadCloseAt > 0)
 	{
-		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
+		class'CoopDropWait'.static.AwaitSoldierOwners();
 		`log("host: mission ready after a load with the server open: the guests get it once they rejoin,"
 			@ "not on the connection of the game before the load",, 'CoopLink');
 		return;
@@ -646,13 +648,13 @@ static function HostMissionReady()
 		HostOpen(default.HostPort, default.bHostSteam);
 		default.WaitUntil = Now() + default.WaitForGuestsSeconds;
 		`log("host: mission built, server reopened; waiting for guests" @ SlotList(default.MissionSlots),, 'CoopLink');
-		class'CoopDropWait'.static.AwaitMissionGuests(default.MissionSlots, int(default.WaitForGuestsSeconds));
+		class'CoopDropWait'.static.AwaitMissionGuests(default.MissionSlots);
 		class'CoopLinkTimer'.static.Ensure();
 		return;
 	}
 	if (class'CoopRole'.default.ConnectedSlots.Length > 0)
 	{
-		class'CoopDropWait'.static.AwaitMissionGuests(class'CoopRole'.default.ConnectedSlots, int(default.WaitForGuestsSeconds));
+		class'CoopDropWait'.static.AwaitMissionGuests(class'CoopRole'.default.ConnectedSlots);
 		HostSendMissionOnce();
 		return;
 	}
@@ -968,7 +970,7 @@ static function GuestLostHost(int Slot)
 		return;
 	}
 	default.bReconnecting = true;
-	default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
+	default.LostAt = class'CoopMissionLoading'.static.ClockSeconds();
 	// The loading screen's first step has no connection by plan (the mission's build, the way back, a rejoin not answered
 	// yet). From its second step on the host had taken this game back, and a close is the host leaving: with the
 	// launch's screen kept there, the guest showed no "host left" screen and loaded the mission alone 20 s later (run
@@ -994,7 +996,7 @@ static function GuestLostHost(int Slot)
 			class'CoopRoster'.static.Toast(class'CoopMissionLoading'.static.LeftToast());    // not the planned close for a mission build
 		}
 	}
-	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting for" @ int(default.ReconnectSeconds) @ "s as player" @ default.WantSlot,, 'CoopLink');
+	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting with no time limit, until it connects or the player presses Stop waiting, as player" @ default.WantSlot,, 'CoopLink');
 }
 
 // Guest: the host counts as lost (CoopHeartbeat, or the no-history watchdog in Tick). The teardown in Tick closes the
@@ -1010,7 +1012,7 @@ static function DropHost(int How, string Reason)
 	default.JoinedAt = 0;
 	default.bReconnecting = true;
 	default.bTearDownPending = true;
-	default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
+	default.LostAt = class'CoopMissionLoading'.static.ClockSeconds();
 	class'CoopLinkTimer'.static.Ensure();
 }
 
@@ -1095,20 +1097,6 @@ static function GuestStopTrying()
 	}
 	default.bReconnecting = false;
 	default.bJoinRetry = false;
-}
-
-// The host did not come back within ReconnectSeconds: this guest's session with it is over, and so is the mission
-// summary it had not closed (GuestStop, CoopDebrief.Forget). The deadline holds with an attempt under way too: an
-// attempt at a host that does not answer stays open for the engine's InitialConnectTimeout (360 s), and connects if the
-// host comes back meanwhile (run q7xf2h67 gave up 739 s after the drop with ReconnectSeconds 600).
-static function GuestGaveUp()
-{
-	`log("guest: gave up reconnecting to" @ default.GuestHost @ "after" @ int(default.ReconnectSeconds) @ "s"
-		$ (`XCOMNETMANAGER.HasClientConnection() ? "; the attempt under way closes" : ""),, 'CoopLink');
-	default.bReconnecting = false;
-	class'CoopRoster'.static.Toast("Host not back in" @ class'CoopDropWait'.static.MinSec(int(default.ReconnectSeconds))
-		$ ": join again when it returns");
-	GuestStop("gave up reconnecting");
 }
 
 // ---------------------------------------------------------------- timer (CoopLinkTimer, every second)
@@ -1237,11 +1225,7 @@ static function Tick()
 		`XCOMNETMANAGER.ForceConnectionAttempt();
 		return;
 	}
-	if (default.bReconnecting && ReconnectLeft() < 0)
-	{
-		GuestGaveUp();
-	}
-	else if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection()
+	if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection()
 		&& int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)
 	{
 		TryConnect();

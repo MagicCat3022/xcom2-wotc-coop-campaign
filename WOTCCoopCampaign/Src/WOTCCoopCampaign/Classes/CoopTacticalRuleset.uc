@@ -638,7 +638,7 @@ function OnGuestDisconnected(int Slot)
 		if (class'CoopDropWait'.static.IsAwaited(Slot))
 		{
 			`log("player" @ Slot @ "left during its turn: the turn waits for it and starts again from the hand-over (initiative"
-				@ HandedInitiativeID $ ")",, 'CoopHandoff');
+				@ HandedInitiativeID $ "); no time limit: it waits until the player is back or the host presses Take over now",, 'CoopHandoff');
 			return;
 		}
 		TakeTurnBack("player" @ Slot @ "left during its turn");
@@ -1158,15 +1158,16 @@ simulated state TurnPhase_UnitActions
 	}
 }
 
-// Host: the next group's player is away (CoopDropWait): its turn waits. The other groups and the aliens played on until this
-// turn came. Nothing is recorded in the history: the wait is this machine's. Its end hands the turn over, or the host begins
-// it itself (Take over now, or the wait's time limit).
+// Host: the next group's player is away (CoopDropWait): its turn waits, with no time limit. The other groups and the
+// aliens played on until this turn came. Nothing is recorded in the history: the wait is this machine's. Its end hands
+// the turn over (the player is back), or the host begins it itself (it pressed Take over now or Start without them).
 simulated state TurnPhase_CoopAwait
 {
 	simulated event BeginState(name PreviousStateName)
 	{
 		AwaitSlot = class'CoopTactical'.static.ControllerOfInitiative(CachedHistory.GetGameStateForObjectID(CachedUnitActionInitiativeRef.ObjectID));
-		`log("the turn of player" @ AwaitSlot @ "(initiative" @ CachedUnitActionInitiativeRef.ObjectID $ ") waits for it",, 'CoopHandoff');
+		`log("the turn of player" @ AwaitSlot @ "(initiative" @ CachedUnitActionInitiativeRef.ObjectID
+			$ ") waits for it with no time limit, until it watches the mission or the host presses Take over now or Start without them",, 'CoopHandoff');
 	}
 
 Begin:

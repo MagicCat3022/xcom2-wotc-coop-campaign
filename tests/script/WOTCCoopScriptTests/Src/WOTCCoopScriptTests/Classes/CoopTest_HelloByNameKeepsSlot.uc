@@ -25,7 +25,7 @@ function Run()
 	class'CoopSaveTags'.default.Campaigns = List;
 	class'CoopLink'.default.bMissionRunning = true;
 	class'CoopDropWait'.static.Reset();
-	class'CoopDropWait'.static.AwaitMissionGuests(Ints(1), 120);
+	class'CoopDropWait'.static.AwaitMissionGuests(Ints(1));
 
 	Hello(41, 0, "Kitten");
 	class'CoopSaveTags'.default.Campaigns = Saved;
