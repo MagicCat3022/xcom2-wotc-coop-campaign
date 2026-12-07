@@ -418,7 +418,7 @@ function bool AimStep()
 	local XCom3DCursor Cursor;
 	local XComGameState_Unit Unit;
 	local XComGameStateContext_Ability Context;
-	local UIDialogueBox Box;
+	local UIDialogueBox DialogScreen;
 	local TDialogueBoxData Dialog;
 	local array<vector> Locations;
 	local vector Aimed, Target, From, Chained, Feet;
@@ -445,8 +445,8 @@ function bool AimStep()
 				return true;
 			}
 		}
-		Box = UIDialogueBox(PC.Pres.ScreenStack.GetFirstInstanceOf(class'UIDialogueBox'));
-		if (Box != none && Box.GetTopDialogBoxData(Dialog))
+		DialogScreen = UIDialogueBox(PC.Pres.ScreenStack.GetFirstInstanceOf(class'UIDialogueBox'));
+		if (DialogScreen != none && DialogScreen.GetTopDialogBoxData(Dialog))
 		{
 			`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=none: the dialog \"" $ Dialog.strTitle $ "\" holds the throw",, 'CoopPresence');
 			return true;
