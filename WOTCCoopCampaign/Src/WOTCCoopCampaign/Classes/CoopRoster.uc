@@ -780,9 +780,3 @@ static function GuestLoading(bool bLoading)
 		class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING);
 	}
 }
-
-// The guest itself lost or found the host (CoopLink), for its own toasts.
-static function GuestLink(bool bUp)
-{
-	Toast(bUp ? "Connected to the host" : "Lost the host - reconnecting...");
-}

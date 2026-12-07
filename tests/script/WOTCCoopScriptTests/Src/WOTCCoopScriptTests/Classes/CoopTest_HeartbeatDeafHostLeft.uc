@@ -18,6 +18,7 @@ function Run()
 	HostBeatHeard("2:9,1:4");
 	Expect(class'CoopLink'.default.bTearDownPending, "no teardown of the connection the host stopped hearing");
 	Expect(class'CoopLink'.default.bReconnecting, "the guest does not reconnect when the host stops hearing it");
-	ExpectStr("the reason on the guest's screen", class'CoopLink'.default.DropReason, class'CoopHeartbeat'.const.DEAF_REASON);
+	ExpectStr("the reason on the guest's screen", class'CoopLink'.default.DropReason, "Ann" @ class'CoopHeartbeat'.const.DEAF_REASON);
+	ExpectInt("how the guest lost the host", class'CoopLink'.default.DropHow, class'CoopMissionLoading'.const.LEFT_HERE);
 	ExpectInt("entries of the host in the heartbeat", class'CoopHeartbeat'.default.Slots.Find(0), INDEX_NONE);
 }

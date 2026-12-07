@@ -59,6 +59,8 @@ var config bool bMissionRunning;            // host: the mission reached unit ac
 var config bool bMissionHistorySent;
 var config array<int> MissionSlots;         // host: guest slots connected when the mission launched
 var config float WaitUntil;                 // host: give up waiting for MissionSlots at this time
+var config bool bLoadClosed;               // host: the server closed for a load from the pause menu (HostCloseForLoad), not open again yet
+var config array<int> LoadSlots;           // host: guest slots connected when that load began
 var config string GuestHost;                // guest: address of the host we joined ("" = none)
 var config int GuestPort;
 var config bool bGuestSteam;
@@ -66,6 +68,7 @@ var config int WantSlot;                    // guest: slot to ask for when recon
 var config bool bReconnecting;
 var config bool bForcePending;              // guest: CreateClient done, ForceConnectionAttempt on the next tick
 var config bool bTearDownPending;           // guest: drop the dead client connection on the next tick
+var config int DropHow;                    // guest: how this game lost the host when it left the connection itself (DropHost; CoopMissionLoading.LEFT_*)
 var config string DropReason;               // guest: why this game left the connection (DropHost; "": the host left)
 var config float ReconnectUntil;           // guest: wall clock (CoopMissionLoading.ClockSeconds) the reconnecting stops
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
@@ -140,9 +143,13 @@ static function bool HostOpen(int Port, optional bool bSteam)
 // a Steam one. Without this the guests could never come back after the host loaded a mid-mission save unless the
 // host hosted again from the pause menu; the hosting dialog opens there too, for its address and "Invite a Steam
 // friend". Not after a mission's own close/reopen (those reopen by themselves) and not
-// while a server is open or starting.
+// while a server is open or starting. A load from the pause menu closed the server first (HostCloseForLoad): the game
+// waits for the guests connected at that load (AwaitLoadGuests), and no hosting dialog opens, since they rejoin by
+// themselves.
 static function HostLoadedGame(string Where)
 {
+	local bool bAfterLoad;
+
 	class'CoopDropWait'.static.Reset("a game was loaded");    // waits of a game played before the load
 	if (default.bReopenPending || default.bReturnPending || default.bReopenAfterReturn)
 	{
@@ -151,6 +158,8 @@ static function HostLoadedGame(string Where)
 		return;
 	}
 	class'CoopJoin'.default.NewPlayerSlots.Length = 0;    // slots of the campaign played before the load
+	bAfterLoad = default.bLoadClosed;
+	default.bLoadClosed = false;
 	if (!default.bAutoHostOnLoad && class'CoopRole'.static.CoopActive() && !class'CoopRole'.static.IsGuest())
 	{
 		`log("host: a co-op campaign loaded on" @ Where @ "does not host again: bAutoHostOnLoad is off",, 'CoopLink');
@@ -158,6 +167,18 @@ static function HostLoadedGame(string Where)
 	if (!default.bAutoHostOnLoad || !class'CoopRole'.static.CoopActive() || class'CoopRole'.static.IsGuest()
 		|| `XCOMNETMANAGER.HasServerConnection() || class'CoopSteamJoin'.default.bStarting)
 	{
+		if (bAfterLoad && !class'CoopRole'.static.CoopActive())
+		{
+			DropLoadGuests("the save loaded on" @ Where @ "is no co-op campaign");
+		}
+		else if (bAfterLoad && !default.bAutoHostOnLoad)
+		{
+			DropLoadGuests("bAutoHostOnLoad is off");
+		}
+		else if (bAfterLoad)
+		{
+			DropLoadGuests("a server is open or starting");
+		}
 		return;
 	}
 	`log("host: co-op campaign loaded on" @ Where $ ": hosting again" $ (default.bHostSteam ? " over Steam" : ""),, 'CoopLink');
@@ -170,10 +191,125 @@ static function HostLoadedGame(string Where)
 	{
 		class'CoopMenu'.static.HostFromAvenger();
 	}
+	if (bAfterLoad)
+	{
+		AwaitLoadGuests(Where);
+	}
 	if (Where == "a mission")
 	{
 		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
-		AskHostDialog(Where);
+		if (bAfterLoad)
+		{
+			`log("host: no hosting dialog after a load from the pause menu: the guests of the load rejoin by themselves",, 'CoopLink');
+		}
+		else
+		{
+			AskHostDialog(Where);
+		}
+	}
+}
+
+// Host: the server is open for a co-op campaign, so a load from the pause menu closes it (HostCloseForLoad).
+static function bool HostClosesForLoad()
+{
+	return class'CoopRole'.static.CoopActive() && !class'CoopRole'.static.IsGuest() && `XCOMNETMANAGER.HasServerConnection();
+}
+
+// Host (UIScreenListener_CoopPauseMenu.LoadNow): the player loads a save from the pause menu, and the guests heard so
+// (CoopLeaving.KIND_LOAD). The server closes as for a mission's build, and the guests rejoin from the main menu as they
+// do after the host's Exit to Main Menu: the save may hold another day of the campaign, another map or another
+// mission, which a guest gets whole only as a joining guest. With the server kept through the load (live game
+// 2026-12-06), HostLoadedGame found it open and did not host again, and in a mission HostMissionReady sent the
+// connected guest nothing, since the mission before the load had sent its history: the guest never got the loaded
+// mission, while the host's game waited for it to load it. After the load HostLoadedGame hosts again and waits for
+// these guests; a load that does not start opens the server again (HostReopenAfterFailedLoad).
+static function HostCloseForLoad()
+{
+	local int Slot;
+
+	if (!HostClosesForLoad())
+	{
+		return;
+	}
+	default.LoadSlots.Length = 0;
+	foreach class'CoopRole'.default.ConnectedSlots(Slot)
+	{
+		default.LoadSlots.AddItem(Slot);
+	}
+	if (default.HostPort <= 0)
+	{
+		default.HostPort = default.DefaultPort;
+	}
+	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
+	class'CoopRole'.default.ConnectionSlots.Length = 0;
+	`XCOMNETMANAGER.Disconnect();
+	`XCOMNETMANAGER.ResetConnectionData();
+	default.bLoadClosed = true;
+	`log("host: loading a save from the pause menu: the server closed; the guests at the load rejoin once it has loaded:"
+		@ SlotList(default.LoadSlots),, 'CoopLink');
+}
+
+// UIScreenListener_CoopPauseMenu.WatchLoad: the load this host closed its server for did not start (a question
+// cancelled, a save that failed to read). The server opens again on this map, and the game waits for the guests of
+// the load as after a load.
+static function HostReopenAfterFailedLoad()
+{
+	if (!default.bLoadClosed)
+	{
+		return;
+	}
+	default.bLoadClosed = false;
+	HostOpen(default.HostPort, default.bHostSteam);
+	`log("host: the load did not start: the server reopened on this map",, 'CoopLink');
+	AwaitLoadGuests(class'CoopSession'.static.InTactical() ? "the same mission" : "the same Avenger");
+	if (class'CoopSession'.static.InTactical())
+	{
+		class'CoopDropWait'.static.AwaitSoldierOwners(int(default.WaitForGuestsSeconds));
+	}
+}
+
+// HostLoadedGame, HostReopenAfterFailedLoad: the game waits for the guests connected at the load as for a mission's
+// guests (MissionSlots): the mission or the campaign goes out once they are all back, or after WaitForGuestsSeconds
+// (Tick), so that guests coming back one by one share one send.
+static function AwaitLoadGuests(string Where)
+{
+	if (default.LoadSlots.Length == 0)
+	{
+		`log("host: no guest was connected at the load: guests come in as they join on" @ Where,, 'CoopLink');
+		return;
+	}
+	default.MissionSlots = default.LoadSlots;
+	default.LoadSlots.Length = 0;
+	default.WaitUntil = Now() + default.WaitForGuestsSeconds;
+	if (class'CoopSession'.static.InTactical())
+	{
+		default.bMissionHistorySent = false;
+	}
+	else
+	{
+		default.bCampaignSent = false;
+		default.bCampaignWait = true;
+	}
+	`log("host: waiting for the guests connected at the load" @ SlotList(default.MissionSlots) @ "on" @ Where
+		@ "for up to" @ int(default.WaitForGuestsSeconds) @ "s",, 'CoopLink');
+	class'CoopLinkTimer'.static.Ensure();
+}
+
+// The guests connected at a load from the pause menu are not brought back (Why); their screens keep waiting for the host.
+static function DropLoadGuests(string Why)
+{
+	`log("host: the guests connected at the load are not brought back:" @ Why $ "; guests" @ SlotList(default.LoadSlots),, 'CoopLink');
+	default.bLoadClosed = false;
+	default.LoadSlots.Length = 0;
+}
+
+// UIScreenListener_CoopMenu, the tactical HUD of a loaded map: a mission save that is no co-op campaign, loaded from the
+// pause menu by a host (HostLoadedGame runs for co-op missions only).
+static function HostLoadedMission()
+{
+	if (default.bLoadClosed && !class'CoopRole'.static.CoopActive())
+	{
+		DropLoadGuests("the save loaded in a mission is no co-op campaign");
 	}
 }
 
@@ -223,6 +359,8 @@ static function ForgetCampaign()
 	default.bJoinSendPending = false;
 	default.JoinSendAt = 0;
 	default.bShowHostDialog = false;
+	default.bLoadClosed = false;    // a load from the pause menu ends in HostLoadedGame, before any new campaign
+	default.LoadSlots.Length = 0;
 	class'CoopDropWait'.static.Reset("a new campaign");
 	class'CoopJoin'.default.NewPlayerSlots.Length = 0;
 	class'CoopRoster'.static.ForgetPlayers();
@@ -432,6 +570,12 @@ static function HostMissionReady()
 	{
 		class'CoopDropWait'.static.AwaitMissionGuests(class'CoopRole'.default.ConnectedSlots, int(default.WaitForGuestsSeconds));
 		HostSendMissionOnce();
+		return;
+	}
+	if (default.MissionSlots.Length > 0 && !default.bMissionHistorySent)
+	{
+		`log("host: mission ready with no guest connected: the mission goes out once the guests" @ SlotList(default.MissionSlots)
+			@ "are back, or when the wait ends",, 'CoopLink');
 		return;
 	}
 	`log("host: mission ready with no server reopen pending and no guest connected: guests come in as they join"
@@ -708,9 +852,10 @@ static function bool TryConnect()
 static function GuestLostHost(int Slot)
 {
 	local string Reason;
-	local int HostKind;
+	local int HostKind, How;
 
 	Reason = default.DropReason;
+	How = default.DropHow;
 	default.DropReason = "";
 	class'CoopHeartbeat'.static.Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);    // its beats came on this connection
 	// a close for a mission build or the way back is planned; any other one sends this game's log at the next join
@@ -745,11 +890,19 @@ static function GuestLostHost(int Slot)
 	// leaving, not the mission build
 	if (!class'CoopMissionLoading'.default.bActive || class'CoopMissionLoading'.default.Step == class'CoopMissionLoading'.const.STEP_LOADING)
 	{
-		if (HostKind != class'CoopLeaving'.const.KIND_MENU)
+		// this game left the connection itself (DropHost: Reason says why), or the host's word decides how the
+		// screen tells it
+		if (Reason == "")
 		{
-			class'CoopRoster'.static.GuestLink(false);    // not the planned close for a mission build: tell the player
+			How = HostKind == class'CoopLeaving'.const.KIND_MENU ? class'CoopMissionLoading'.const.LEFT_MENU
+				: (HostKind == class'CoopLeaving'.const.KIND_LOAD ? class'CoopMissionLoading'.const.LEFT_LOAD
+				: class'CoopMissionLoading'.const.LEFT_CLOSED);
 		}
-		class'CoopMissionLoading'.static.BeginHostLeft(HostKind == class'CoopLeaving'.const.KIND_MENU, Reason);
+		class'CoopMissionLoading'.static.BeginHostLeft(How, Reason);
+		if (class'CoopMissionLoading'.static.LeftToast() != "")
+		{
+			class'CoopRoster'.static.Toast(class'CoopMissionLoading'.static.LeftToast());    // not the planned close for a mission build
+		}
 	}
 	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting for" @ int(default.ReconnectSeconds) @ "s as player" @ default.WantSlot,, 'CoopLink');
 }
@@ -757,10 +910,12 @@ static function GuestLostHost(int Slot)
 // Guest: the host counts as lost (CoopHeartbeat, or the no-history watchdog in Tick). The teardown in Tick closes the
 // connection, and CoopJoin's close handler runs GuestLostHost. Not GuestLostHost from here: it does nothing before a
 // co-op campaign is active, which a guest on the main menu waiting for its first campaign does not have yet
-// (joinwatchdog 2026-11-17: no reconnect followed). Reason: what the "host left" screen and the status line say
-// instead of the host's leaving ("": the host left).
-static function DropHost(optional string Reason)
+// (joinwatchdog 2026-11-17: no reconnect followed). How: CoopMissionLoading.LEFT_SILENT for a host that went silent,
+// LEFT_HERE when this game left a host that is still there; Reason: what the "host left" screen and the status line
+// say, naming the host.
+static function DropHost(int How, string Reason)
 {
+	default.DropHow = How;
 	default.DropReason = Reason;
 	default.JoinedAt = 0;
 	default.bReconnecting = true;
@@ -824,7 +979,7 @@ static function GuestJoined(int Slot)
 		default.bReconnecting = false;
 		if (!class'CoopMissionLoading'.default.bActive)
 		{
-			class'CoopRoster'.static.GuestLink(true);
+			class'CoopRoster'.static.Toast("Connected to the host");
 		}
 		`log("guest: reconnected, given player" @ Slot,, 'CoopLink');
 	}
@@ -1007,7 +1162,9 @@ static function Tick()
 		&& Now() - default.JoinedAt > default.JoinNoHistorySeconds)
 	{
 		`log("guest: no history" @ int(Now() - default.JoinedAt) @ "s since the slot or the last history batch: reconnecting",, 'CoopLink');
-		DropHost();
+		DropHost(class'CoopMissionLoading'.const.LEFT_HERE, "No campaign from"
+			@ class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "for"
+			@ int(Now() - default.JoinedAt) @ "s after the join");
 		return;
 	}
 	// the deadline counts with an attempt under way too: an attempt at an address nobody answers stays open for the

@@ -52,6 +52,7 @@ event OnInit(UIScreen Screen)
 		{
 			class'CoopGuestMemory'.static.JoinedCampaign();
 		}
+		class'CoopLink'.static.HostLoadedMission();    // a save loaded from the pause menu that is no co-op campaign
 		// armed also for a campaign that turns co-op later (the first mission of a new co-op campaign)
 		Screen.SetTimer(1.0f, true, nameof(WarmMissionChat), self);
 	}

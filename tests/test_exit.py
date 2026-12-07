@@ -53,7 +53,7 @@ def test_host_menu_reload(play):
               "host: co-op campaign loaded on the Avenger: hosting again"],
         "B": ["guest: lost the host", "mission loading: begin (the host left)",
               "guest: reconnected, given player 1", "entering the Avenger with the host's campaign"],
-    }, forbid={"B": ["toast: Lost the host - reconnecting...", "the host quit the game: no reconnect"]},
+    }, forbid={"B": ["toast: Lost the connection to", "the host quit the game: no reconnect"]},
         also=shot.save(result) + shot.problems(result))
 
 
@@ -61,14 +61,16 @@ def test_host_menu_reload(play):
 def test_host_quit(play, where):
     # The host quits to the desktop from its pause menu, on the Avenger or in the mission's first turn. That ends the
     # session: its guest leaves for the main menu with no connection attempt, and a dialog there says that the host
-    # ended the session (@shot); the guest closes it.
+    # quit the game and ended the session, and that the guest can join again once the host hosts (@shot); the guest
+    # closes it.
     shot = Shots()
     mission = SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] if where == "mission" else []
     result = play(Scenario({
         "A": HOST + mission + ["1|@histinfo", "2|@pausemenu", "1|@pausepick Quit to Desktop", "1|@dialogok"],
         "B": GUEST + (["1|@waittactical"] if where == "mission" else [])
         + ["1|@waitmapchange", "1|@waitdialog Co-op session ended",
-           shot("B", f"host-quit-{where}", 1, shows=(DIALOG + "Co-op session ended", DIALOG_TEXT + r"\S.* ended the session\.")),
+           shot("B", f"host-quit-{where}", 1, shows=(DIALOG + "Co-op session ended",
+                                                     DIALOG_TEXT + r"\S.* quit the game and ended the session\. Join again")),
            "1|@dialogok", "10|@netinfo"],
     }, apart=("B",), normal_graphics=where == "avenger", timeout=1200 if where == "mission" else 600))
     attempts = attempts_after(result.logs["B"], "the host quit the game: no reconnect")

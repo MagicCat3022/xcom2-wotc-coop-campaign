@@ -112,7 +112,8 @@ static function string ProgressLine()
 	return "Receiving the host's campaign:" @ P;
 }
 
-// Host on the Avenger after a mission: the guests of that mission come back before the campaign goes out.
+// Host on the Avenger after a mission or a load from the pause menu: the guests of that mission or load come back before
+// the campaign goes out (CoopLink.AwaitLoadGuests).
 static function string AvengerWaitLine()
 {
 	local string Names;

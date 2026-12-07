@@ -268,16 +268,26 @@ Windows x64.
   launch wait only (`WaitForGuestsSeconds`), and then the host plays its soldiers until it
   is back. A guest that drops again while it loads keeps the rest of its wait: the deadline
   does not start again.
-- **The host leaves:** when the host picks **Exit to Main Menu**, the guest sees "<host> went
-  to the main menu" with a countdown and rejoins by itself once the host loads a save. When
-  the host picks **Quit to Desktop**, the guest goes to the main menu with "<host> ended the
-  session". A host crash shows "The host left" with a countdown, and the guest reconnects by
-  itself once the host loads the latest save (`CoopLeaving`, `CoopMissionLoading`).
+- **The host leaves:** each guest's screen names the host, says how it left and how the
+  guest gets back, and shows the time since the connection was lost (`CoopLeaving`,
+  `CoopMissionLoading`). When the host picks **Exit to Main Menu**, the guest sees "<host>
+  went to the main menu" and rejoins by itself once the host loads a save. When the host
+  loads a save from the pause menu, it tells its guests and closes its server for the load
+  (`CoopLink.HostCloseForLoad`): each guest sees "The host is loading a save" and rejoins once
+  the save has loaded, and the host sends the campaign or the mission once the guests of the
+  load are back, or after `WaitForGuestsSeconds`. A load that does not start opens the server
+  again. When the host picks **Quit to Desktop**, the guest goes to the main menu with
+  "<host> quit the game and ended the session". A host whose game closes the connection
+  without a word (a crash) shows "The host left", one that goes silent "Connection to the
+  host lost", and the guest reconnects by itself once the host loads the latest save. The
+  guest keeps reconnecting with no time limit until it connects or the player presses
+  **Stop waiting**.
 - **Frozen games** (`CoopHeartbeat`, `CoopNarrativeMgr`): each game sends the others a beat
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
   the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
   comes from a slot whose connection it closed. A guest whose host is silent for 25 s
-  shows "The host left" and reconnects. Each beat has a number, and the host's beat reports
+  shows "Connection to the host lost" and reconnects. Each beat has a number, and the
+  host's beat reports
   the last one it heard from each guest: a guest whose beats the host has not heard for 10 s
   while the host's beats arrive (`DeafSeconds`; its sends are lost on the way) leaves the
   connection, shows "Connection to the host lost" and reconnects. Phases of either game, a

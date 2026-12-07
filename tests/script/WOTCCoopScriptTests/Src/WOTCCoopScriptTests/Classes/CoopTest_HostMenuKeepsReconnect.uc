@@ -39,6 +39,7 @@ static function GuestOnAvenger()
 	class'CoopMissionLoading'.default.bJoin = false;
 	class'CoopLeaving'.default.HostKind = 0;
 	class'CoopLeaving'.default.EndedBy = "";
+	class'CoopLink'.default.DropReason = "";    // no drop of this game's own (CoopLink.DropHost)
 }
 
 // The host's "CoopLeaving"(0, Kind).

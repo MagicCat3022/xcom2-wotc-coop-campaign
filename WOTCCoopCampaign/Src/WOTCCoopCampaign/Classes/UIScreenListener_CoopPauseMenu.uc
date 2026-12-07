@@ -13,10 +13,12 @@
 //           Restart Mission (the menu's question) closes the host's server first, as a mission launch does
 //           (CoopLink.HostCloseForRestart): a mission built with a connection open has no aliens. A restart while this
 //           machine watches another player's turn leaves the replay first (CoopTacticalRuleset.LeaveReplayForRestart).
-//           A load from the menu's Load screen (UILoadGame's "lost progress" question) keeps the connection: the
-//           host's game loads the save while its guests wait. The listener announces the load to them first
-//           (CoopHeartbeat) and holds it for QUIT_DELAY. A load that does not start (the player cancels the version
-//           or DLC question, refuses an out-of-date save, or the save fails to read) ends that phase (WatchLoad).
+//           A load from the menu's Load screen (UILoadGame's "lost progress" question) is announced to the partners
+//           first (CoopHeartbeat) and held for QUIT_DELAY. A host tells its guests that it loads a save
+//           (CoopLeaving.KIND_LOAD) and closes its server right before the load starts (CoopLink.HostCloseForLoad):
+//           the guests rejoin once the save has loaded, as after the host's Exit to Main Menu. A load that does not
+//           start (the player cancels the version or DLC question, refuses an out-of-date save, or the save fails to
+//           read) ends that phase and opens the host's server again (WatchLoad).
 //           The menu has a "Co-op" item, before Exit, that opens the co-op screen (CoopLobbyScreen) while the screen is
 //           offered (CoopLobbyScreen.Offered: a co-op campaign, or the host's Avenger); CoopPauseHook adds it.
 //---------------------------------------------------------------------------------------
@@ -134,33 +136,42 @@ function OnRestartAnswer(name Action)
 function OnLoadAnswer(name Action)
 {
 	local UILoadGame LoadScreen;
+	local bool bTold;
 
 	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
-	if (Action != 'eUIAction_Accept' || !class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING))
+	if (Action != 'eUIAction_Accept')
 	{
 		LoadScreen.ProgressCheckCallback(Action);
-		if (Action == 'eUIAction_Accept')
-		{
-			LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
-		}
 		return;
 	}
-	LoadScreen.SetTimer(QUIT_DELAY, false, nameof(LoadNow), self);
+	bTold = class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING);
+	if (class'CoopLink'.static.HostClosesForLoad())
+	{
+		bTold = class'CoopLeaving'.static.Announce(class'CoopLeaving'.const.KIND_LOAD) || bTold;
+	}
+	if (bTold)
+	{
+		LoadScreen.SetTimer(QUIT_DELAY, false, nameof(LoadNow), self);
+		return;
+	}
+	LoadNow();
 }
 
+// The word has left: the host's server closes (CoopLink.HostCloseForLoad), and the load starts.
 function LoadNow()
 {
 	local UILoadGame LoadScreen;
 
 	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	class'CoopLink'.static.HostCloseForLoad();
 	LoadScreen.ProgressCheckCallback('eUIAction_Accept');
 	LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
 }
 
 // The load announced to the partners has not started, or did not finish: the player cancelled the version or DLC
-// question, refused an out-of-date save, or the save failed to read. The phase ends, and the next pick asks again.
-// While the load runs (m_bLoadInProgress) or the screen asks about the save, the watch goes on. A load that succeeds
-// pops this screen.
+// question, refused an out-of-date save, or the save failed to read. The phase ends, the host's server opens again
+// (CoopLink.HostReopenAfterFailedLoad), and the next pick asks again. While the load runs (m_bLoadInProgress) or the
+// screen asks about the save, the watch goes on. A load that succeeds pops this screen.
 function WatchLoad()
 {
 	local UILoadGame LoadScreen;
@@ -179,6 +190,7 @@ function WatchLoad()
 	`log("pause menu: the load did not start: telling the partners",, 'CoopRules');
 	LoadScreen.m_bPlayerHasConfirmedLosingProgress = false;
 	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_LOADING);
+	class'CoopLink'.static.HostReopenAfterFailedLoad();
 }
 
 defaultproperties

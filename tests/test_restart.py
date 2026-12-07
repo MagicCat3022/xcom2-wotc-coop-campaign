@@ -817,7 +817,7 @@ def test_midsave(play, where):
             if where == "stopwaiting" else [])
     result = play(Scenario({
         "A": host + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + before,
-        "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waitline The host left", "4|@shot"] + stop
+        "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waitline closed the connection", "4|@shot"] + stop
              + ["1|@waittactical"] + guest_replay
              + ["1|@waitmyturn", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
                 "1|@histinfo"],
@@ -839,7 +839,8 @@ def test_midsave(play, where):
         "A": ([] if ironman else ["load read ok=true"]) + ["host: co-op campaign loaded on a mission: hosting again",
                                                           "host: hosting dialog opened in the mission",
                                                           "host: guests back [1] of", "mission history sent to guests"],
-        "B": ["guest: lost the host", "mission loading: begin (the host left)", "wait Line met"]
+        "B": ["guest: lost the host", "mission loading: begin (the host left)",
+              "'s game closed the connection: it quit or crashed", "wait Line met"]
              + (["loading screen: Stop waiting pressed",
                  "guest: stopped (the player stopped waiting for the host): no more connection attempts"]
                 if where == "stopwaiting" else []),

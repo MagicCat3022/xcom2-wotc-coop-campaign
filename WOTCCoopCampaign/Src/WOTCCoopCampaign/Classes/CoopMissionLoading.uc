@@ -6,8 +6,9 @@
 //           the host's "CoopMissionBuilding" until the mission map shows (CoopTacticalRuleset ends the game's load),
 //           CoopLoadingScreen covers every screen with the mission's name and the step the guest is at, the main
 //           menu on the way and the mission map's black screen after its loading movie included. When the host
-//           leaves without such a launch (it quit, lost its game, or loads a save), the same screen tells the guest
-//           so while it reconnects (BeginHostLeft), and says when the host went to the main menu (CoopLeaving). A
+//           leaves without such a launch (it went to the main menu, loads a save, quit its game or crashed, or the
+//           network dropped), the same screen tells the guest how it lost the host while it reconnects
+//           (BeginHostLeft, LEFT_*), naming the host and what the guest can do. A
 //           guest that joins from the main menu gets the same screen from the moment it confirms the host
 //           (BeginConnect) until the Avenger loads or, in a running mission, until the mission map shows, with how
 //           much of the campaign has arrived. A join, a wait for a host that left, and a launch or a return after
@@ -25,12 +26,18 @@ const GIVE_UP_SECONDS = 1200;
 const NO_ANSWER_SECONDS = 20;    // a join's connection attempt this long without an answer: the screen says what to check
 const STOP_SECONDS = 120;        // a launch or a return this long: the screen offers Stop waiting (a host that crashed)
 const TRIP_SECONDS = 3;          // the map a trip to the mission map left from still ticks this long: the trip failed
+// how the guest lost its host (BeginHostLeft)
+const LEFT_CLOSED = 0;    // the connection closed without a word from the host: its game closed or crashed
+const LEFT_MENU = 1;      // the host said it went to the main menu (CoopLeaving.KIND_MENU)
+const LEFT_LOAD = 2;      // the host said it loads a save (CoopLeaving.KIND_LOAD)
+const LEFT_SILENT = 3;    // no beat from the host for SilenceSeconds: its game froze or crashed, or the network dropped
+const LEFT_HERE = 4;      // this game left a host that is still there (CoopLink.DropHost): it froze, its sends were lost, or no history came
 
 var config bool bActive;
 var config bool bReturn;    // the way back to the Avenger after a mission ("CoopMissionReturning"), not a launch
 var config bool bHostLeft;  // the host left without a launch or a return (CoopLink.GuestLostHost)
-var config bool bHostAtMenu;    // that host said it went to the main menu (CoopLeaving)
-var config string LeftReason;   // why this game lost the host when the host did not leave ("": it left; CoopLink.DropHost)
+var config int LeftHow;     // how this game lost the host (LEFT_*)
+var config string LeftReason;   // how this game lost the host, naming it: the screen's line under its title (LeftText)
 var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
 var config string MissionName;
 var config bool bSharedTurns;   // the host launches the mission with shared turns (CoopTactical.TurnModeName)
@@ -102,10 +109,10 @@ static function Begin(string Name, optional bool bBackToAvenger, optional string
 	Show();
 }
 
-// CoopLink.GuestLostHost: the connection closed with no launch or return announced. The guest reconnects by itself
-// (CoopLink.ReconnectSeconds); the host comes back once it loads a save or hosts again. bAtMenu: the host said it went
-// to the main menu (CoopLeaving).
-static function BeginHostLeft(optional bool bAtMenu, optional string Reason)
+// CoopLink.GuestLostHost: the connection closed with no launch or return announced. The guest reconnects by itself;
+// the host comes back once it loads a save or hosts again. How: how this game lost the host (LEFT_*); Reason: why, for
+// LEFT_SILENT and LEFT_HERE (CoopLink.DropHost).
+static function BeginHostLeft(int How, optional string Reason)
 {
 	if (!class'CoopRoster'.static.GuestSide())
 	{
@@ -114,16 +121,51 @@ static function BeginHostLeft(optional bool bAtMenu, optional string Reason)
 	default.bActive = true;
 	default.bReturn = false;
 	default.bHostLeft = true;
-	default.bHostAtMenu = bAtMenu;
-	default.LeftReason = Reason;
+	default.LeftHow = How;
+	default.LeftReason = LeftText(How, Reason);
 	default.bJoin = false;
 	default.MissionName = "";
 	default.Step = STEP_BUILDING;
 	default.Attempts = 0;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
-	`log("mission loading: begin (the host left)",, 'CoopLoading');
+	`log("mission loading: begin (the host left):" @ default.LeftReason $ ";" @ Hint(),, 'CoopLoading');
 	Show();
+}
+
+// The line under the "host left" screen's title, and the status line's (CoopStatusLine.HostLeftLine): how this game
+// lost the host, naming it.
+static function string LeftText(int How, string Reason)
+{
+	local string HostName;
+
+	HostName = class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	switch (How)
+	{
+	case LEFT_MENU:
+		return HostName @ "went to the main menu";
+	case LEFT_LOAD:
+		return HostName @ "is loading a save";
+	case LEFT_CLOSED:
+		return HostName $ "'s game closed the connection: it quit or crashed";
+	}
+	return Reason;
+}
+
+// GuestLostHost's toast as the screen goes up: how this game lost the host ("" = none: the screen says it).
+static function string LeftToast()
+{
+	local string HostName;
+
+	HostName = class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	switch (default.LeftHow)
+	{
+	case LEFT_MENU:
+		return "";
+	case LEFT_LOAD:
+		return HostName @ "is loading a save - you rejoin after it";
+	}
+	return "Lost the connection to" @ HostName @ "- reconnecting...";
 }
 
 // CoopLink.GuestConnect on the main menu: the player confirmed a host. The screen shows the connection attempt until
@@ -382,7 +424,15 @@ static function string Title()
 	}
 	if (default.bHostLeft)
 	{
-		return default.LeftReason != "" ? "CONNECTION TO THE HOST LOST" : "THE HOST LEFT";
+		switch (default.LeftHow)
+		{
+		case LEFT_LOAD:
+			return "THE HOST IS LOADING A SAVE";
+		case LEFT_SILENT:
+		case LEFT_HERE:
+			return "CONNECTION TO THE HOST LOST";
+		}
+		return "THE HOST LEFT";
 	}
 	return default.bReturn ? "THE HOST IS RETURNING TO THE AVENGER" : "THE HOST IS LAUNCHING A MISSION";
 }
@@ -398,13 +448,7 @@ static function string Subtitle()
 	}
 	if (default.bHostLeft)
 	{
-		if (default.LeftReason != "")
-		{
-			return default.LeftReason;
-		}
-		return default.bHostAtMenu
-			? class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "went to the main menu"
-			: "Waiting for the host to load the latest save";
+		return default.LeftReason;
 	}
 	if (default.MissionName != "")
 	{
@@ -428,7 +472,19 @@ static function string Hint()
 	}
 	if (default.bHostLeft)
 	{
-		return default.bHostAtMenu ? "You rejoin when they load a save." : "You rejoin the game automatically.";
+		switch (default.LeftHow)
+		{
+		case LEFT_MENU:
+			return "You rejoin when they load a save.";
+		case LEFT_LOAD:
+			return "You rejoin once the save has loaded.";
+		case LEFT_HERE:
+			return "You rejoin the game automatically.";
+		}
+		// a Steam host whose game restarted has a new Steam game server: the old one never answers again
+		return class'CoopLink'.default.bGuestSteam
+			? "You rejoin once they are back in the campaign. If their game restarted, accept their new Steam invite."
+			: "You rejoin once they are back in the campaign.";
 	}
 	return default.bReturn ? "You rejoin the Avenger automatically." : "You join the mission automatically.";
 }

@@ -407,7 +407,7 @@ def test_guide_drops(play):
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange",
-              "1|@waitline The host left",
+              "1|@waitline closed the connection",
               shot("B", "host-left", 4, shows=(LOADING + "THE HOST LEFT", STOP + "Stop waiting")),
               "1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]
     restart = [NAME_STEP["A"], "1|@port {port}", "2|@loadscreen", shot("A", "load-screen", 5), "1|@loadscreenpick {saved}",
@@ -419,7 +419,8 @@ def test_guide_drops(play):
     result.check({
         "A1": ["Take over now pressed", "conceal: squad concealed before="],
         "A": ["loadscreen pick entry=", "host: co-op campaign loaded on a mission: hosting again"],
-        "B": ["guest: lost the host", "mission loading: begin (the host left)"],
+        "B": ["guest: lost the host", "mission loading: begin (the host left)",
+              "'s game closed the connection: it quit or crashed", "You rejoin once they are back in the campaign."],
     }, match={"A": [r"load screen: tagged save_[^:\r\n]+: [^\r\n]*\| CO-OP "]},
         also=shot.save(result) + shot.problems(result))
 
