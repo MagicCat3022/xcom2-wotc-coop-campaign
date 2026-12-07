@@ -711,7 +711,12 @@ def test_shared_grenade(play):
     # soldier, not from the thrower (CoopReplayMgr.StartReplay chains it back).
     # 1. Bob selects a soldier of his with a grenade and moves it 5 tiles (the token comes and goes: a replay starts).
     # 2. Ann clicks that soldier and aims its grenade at a floor tile 1.5 to 3 tiles short of its range, the farthest
-    #    such tile from the first soldier that the grenade's arc reaches (@aimgrenade far): the reference.
+    #    such tile from the first soldier that the grenade's arc reaches (@aimgrenade far): the reference. A far tile
+    #    out of the arc is the base game's: in run 20261207-110538-test_shared_grenade-wwdrbcpi both copies' arc from
+    #    18,14,1 to 11,19,2 (a level up, Plot_TUN_SubwayExit_Guerilla_TLE) ended at 17,14,1, beside the thrower, and a
+    #    solo control on that map with no co-op (one copy, no hosting, no replay, no token; the thrower put on 18,14,1
+    #    by the TeleportUnit cheat) ended at 17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test
+    #    removed after: it can break only with a game patch).
     # 3. Bob, the soldier still selected, aims at the same tile and throws: the aim, his cursor's chain and the throw
     #    match Ann's reference, and both copies hold the same units after the throw.
     thrower = "with:ThrowGrenade:owner:1"
@@ -732,55 +737,6 @@ def test_shared_grenade(play):
                "B": ["Accessed None 'PRES'", NO_ACTIVE, "visualization action timed out:"]},
        also=grenade_problems(result.logs.get("A", ""), result.logs.get("B", ""))
        + same_units(result.logs, "AB", "*", "any"))
-
-
-# Run 20261207-110538-test_shared_grenade-wwdrbcpi, on Plot_TUN_SubwayExit_Guerilla_TLE (a NeutralizeFieldCommander
-# mission): the thrower stood on 18,14,1, both copies' cursor on the far tile 11,19,2 (one level up) at
-# -912.00,-1393.00,80.50, and both copies' grenade target ended at 17,14,1, beside the thrower.
-ARC_PLOT = "Plot_TUN_SubwayExit_Guerilla_TLE"
-ARC_FROM, ARC_AIMED, ARC_FLOOR, ARC_COOP_TARGET = "18,14,1", "11,19,2", "-912.00,-1393.00,80.50", "17,14,1"
-ARC_PLACED = re.compile(r"placeunit unit=(\d+) tile=(\S+) at ")
-ARC_READ = re.compile(r"aimgrenade aim unit=(\d+) ability=(\w+) aimed=(\S+) target=(\S+) cursor=(\S+) at (\S+) ")
-
-
-def arc_control_problems(a: str) -> list[str]:
-    """The solo control of the far tile out of the arc: the same map and tiles as run wwdrbcpi (the cursor on the aimed
-    tile stands where it stood there), and the base game's target ends beside the thrower as both co-op copies' did. A
-    target at or near the aimed tile would mean co-op code moves it."""
-    placed, read = ARC_PLACED.search(a), ARC_READ.search(a)
-    if f"LoadMap: {ARC_PLOT}?" not in a:
-        return [f"A: the mission's map is not {ARC_PLOT}"]
-    if not placed or placed.group(2) != ARC_FROM:
-        return [f"A: the thrower does not stand on {ARC_FROM}: {placed.group(0) if placed else 'no placeunit line'}"]
-    if not read:
-        return ["A: no grenade aim"]
-    unit, ability, aimed, target, cursor, at = read.groups()
-    found = []
-    if unit != placed.group(1) or ability != "ThrowGrenade" or aimed != ARC_AIMED or cursor != aimed:
-        found.append(f"A: not a ThrowGrenade aim of unit {placed.group(1)} with the cursor on {ARC_AIMED}: {read.group(0)}")
-    if at != ARC_FLOOR:
-        found.append(f"A: the floor of {aimed} stands at {at}, not at {ARC_FLOOR} as in run wwdrbcpi: another layout")
-    (tx, ty, _), (fx, fy, _) = ([int(v) for v in tile.split(",")] for tile in (target, ARC_FROM))
-    if ((tx - fx) ** 2 + (ty - fy) ** 2) ** 0.5 > 1.5:
-        found.append(f"A: the solo grenade's target is {target}, not beside the thrower on {ARC_FROM}; the co-op copies' "
-                     f"was {ARC_COOP_TARGET}: co-op code moves it ({read.group(0)})")
-    return found
-
-
-def test_grenade_arc_solo(play):
-    # The control of test_shared_grenade's far tile out of the grenade's arc (run wwdrbcpi): one copy and no co-op (no
-    # hosting, no shared turn, so no replay starts and no token changes hands), on that run's plot and mission type.
-    # Its first soldier with a grenade is put on the thrower's tile there (@placeunit) and aims at the same tile one
-    # level up, without a throw; the step logs the target tile. The base game ends the target beside the thrower, as
-    # both co-op copies did, so test_shared_grenade's next far tile is no detour around a co-op flaw.
-    thrower = "with:ThrowGrenade:xcom"
-    result = play(Scenario({"A": [
-        "2|@newcampaign", "1|@waitstrategy", "1|@squad 6", "1|@forcemission NeutralizeFieldCommander",
-        "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies", f"1|@forceplot {ARC_PLOT}"] + LAUNCH + [
-        "1|@waitmyturn", f"1|@placeunit {thrower} {ARC_FROM}", f"2|@aimgrenade {thrower} {ARC_AIMED}", "1|@histinfo"]},
-        timeout=900))
-    result.check({"A": ["placeunit unit=", "aimgrenade aim unit="]}, forbid={"A": ["placeunit failed"]},
-                 also=arc_control_problems(result.logs.get("A", "")))
 
 
 def test_shared_show_stall(play):

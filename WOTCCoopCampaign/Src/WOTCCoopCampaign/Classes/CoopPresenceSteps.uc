@@ -2,9 +2,9 @@
 //  FILE:    CoopPresenceSteps.uc
 //  PURPOSE: Harness commands for the presence marks and notices of a mission (CoopPresenceView; the gallery and the
 //           lab tests that watch another player's turn): the cursor on a tile as a mouse puts it there (@hovermove),
-//           a grenade's aim at a tile (@aimgrenade) and a unit put on a tile to aim from (@placeunit), and waits for
-//           what the watcher's screen shows (@waitpresence, @waitnotice). The waits hold the harness's step list
-//           (CoopHarness.WaitKind). Result lines use the 'CoopPresence' tag.
+//           a grenade's aim at a tile (@aimgrenade), and waits for what the watcher's screen shows (@waitpresence,
+//           @waitnotice). The waits hold the harness's step list (CoopHarness.WaitKind). Result lines use the
+//           'CoopPresence' tag.
 //---------------------------------------------------------------------------------------
 class CoopPresenceSteps extends Actor;
 
@@ -80,12 +80,6 @@ static function bool Run(string Cmd)
 		// AIM_LOOK_SECONDS the step logs the aim. Without confirm it then closes the targeting; with it, it confirms
 		// the throw and logs the tile the thrown grenade's ability went to
 		EnsureSpawned().StartAim(Parts[1], Parts[2], Parts.Length > 3 && Parts[3] ~= "confirm");
-	}
-	else if (Parts[0] ~= "placeunit" && Parts.Length > 2)
-	{
-		// "@placeunit SPEC X,Y,Z": the unit of SPEC stands on the floor of the tile, put there as the cheat
-		// TeleportToCursor puts the selected unit (XComCheatManager.TeleportUnit): a solo aim from a co-op run's tile
-		EnsureSpawned().PlaceUnit(Parts[1], Parts[2]);
 	}
 	else if (Parts[0] ~= "waitpresence" && Parts.Length > 1)
 	{
@@ -178,35 +172,6 @@ function CancelAim()
 		HUD.CancelTargetingAction();
 	}
 	`log("cancelaim: raised=" $ class'CoopHarness'.static.BoolStr(HUD != none && HUD.IsMenuRaised()),, 'CoopPresence');
-}
-
-function PlaceUnit(string Spec, string Where)
-{
-	local XComGameState_Unit Unit;
-	local XComCheatManager Cheats;
-	local array<string> XYZ;
-	local TTile Tile;
-	local vector Floor;
-	local bool bFloor;
-
-	Unit = class'CoopContentTests'.static.FindUnit(Spec);
-	Cheats = (Controller() != none) ? XComCheatManager(Controller().CheatManager) : none;
-	XYZ = SplitString(Where, ",", true);
-	if (XYZ.Length == 3)
-	{
-		Tile.X = int(XYZ[0]);
-		Tile.Y = int(XYZ[1]);
-		Tile.Z = int(XYZ[2]);
-		bFloor = `XWORLD.GetFloorPositionForTile(Tile, Floor);
-	}
-	if (Unit == none || XGUnit(Unit.GetVisualizer()) == none || Cheats == none || !bFloor)
-	{
-		`log("placeunit failed: unit=" $ (Unit != none) @ "cheats=" $ (Cheats != none) @ "floor=" $ bFloor,, 'CoopPresence');
-		return;
-	}
-	Cheats.TeleportUnit(XGUnit(Unit.GetVisualizer()), Floor);
-	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Unit.ObjectID));
-	`log("placeunit unit=" $ Unit.ObjectID @ "tile=" $ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "at" @ Floor,, 'CoopPresence');
 }
 
 // The camera looks at the middle of the soldier and of what the first player with marks marks: the target they aim at,
