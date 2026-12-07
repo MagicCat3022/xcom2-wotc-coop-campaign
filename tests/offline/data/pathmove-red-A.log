@@ -1,0 +1,4 @@
+# copied from lab run 20261206-230253-test_shared_presence-j8ez0glg/Launch-A.log, built with the give-back's call reverted: the lines matching /CoopShared: pathmove /
+[0098.14] CoopShared: pathmove unit=409 from 10,10,5 to 10,13,5 input=Multiplayer_Inactive pathcursor=hidden cursor=shown path=0
+[0100.13] CoopShared: pathmove press unit=409 input=Multiplayer_Inactive pathcursor=hidden cursor=shown path=0
+[0101.63] CoopShared: pathmove result unit=409 confirmed=false kept=false frames before=406 after=406

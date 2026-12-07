@@ -1,0 +1,7 @@
+# copied from lab run 20261206-230141-test_shared_presence-s1rvz7b_/Launch-B.log: the lines matching /CoopShared: pathmove /
+[0085.52] CoopShared: pathmove unit=427 from 9,45,13 to 9,49,13 input=ActiveUnit_Moving pathcursor=shown cursor=shown path=8
+[0087.52] CoopShared: pathmove press unit=427 input=ActiveUnit_Moving pathcursor=shown cursor=shown path=5
+[0089.02] CoopShared: pathmove result unit=427 confirmed=true kept=false frames before=466 after=468
+[0093.02] CoopShared: pathmove unit=427 from 9,49,13 to 9,51,13 input=ActiveUnit_Moving pathcursor=hidden cursor=hidden path=0
+[0095.03] CoopShared: pathmove press unit=427 input=ActiveUnit_Moving pathcursor=shown cursor=shown path=2
+[0096.52] CoopShared: pathmove result unit=427 confirmed=true kept=false frames before=468 after=470

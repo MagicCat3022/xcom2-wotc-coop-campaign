@@ -401,22 +401,25 @@ def test_shared_presence(play):
     # one and Bob sees it. Bob takes the token: Ann's marks stay on his screen while he holds it and after his move,
     # while Ann's machine catches up with it.
     # The moves go through the input as a player makes them (@pathmove: the 3D cursor on a tile, the move button):
-    # Bob moves with the token he asked for (a grant's take-over), then with the token free (look-only input: the gate
-    # keeps the move and it goes out with the token), and Ann moves after Bob's action. A machine that takes the turn
-    # back from watching keeps its selected soldier, and the game gives the active-unit input only with a new
+    # Bob moves with the token he asked for (a grant's take-over), Ann moves, Bob moves with the token free (look-only
+    # input: the gate keeps the move and it goes out with the token), and Ann moves again. A machine that takes the
+    # turn back from watching keeps its selected soldier, and the game gives the active-unit input only with a new
     # selection: in the live game of 2026-12-06 the host had no path cursor and no move after its guest's action
     # (CoopTacticalController.GiveInputBack). The race goes either way: look-only input came back before the host's
-    # take-over in 14 of 151 lab take-overs of Dec 2-6, and then the input was there.
+    # take-over in 14 of 151 lab take-overs of Dec 2-6, and then the input was there (run
+    # 20261206-230141-test_shared_presence-s1rvz7b_: the give-back at the first take-over, look-only input first at the
+    # second), so Ann moves after each of Bob's actions.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitpresence move 120", "1|@hovermove owner:0 5 60",
-           "1|@signal", "1|@waitsignal 180", "1|@waitshared", "1|@pathmove 3", "1|@waitshared", "1|@sharedready",
-           "1|@waitturn 2", "1|@histinfo"],
+           "1|@signal", "1|@waitsignal 180", "1|@waitshared", "1|@pathmove 3", "1|@waitshared", "1|@signal",
+           "1|@waitsignal 180", "1|@waitshared", "1|@pathmove 2", "1|@waitshared", "1|@sharedready", "1|@waitturn 2",
+           "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@hovermove owner:1 5 60", "1|@waitsignal 180",
            "1|@waitpresence move 120", "1|@tokenrequest", "1|@waittoken", "1|@waitpresence on 10", "1|@pathmove 4",
-           "1|@waitshared", "1|@waitpresence on 10", "1|@pathmove 2", "1|@waitshared", "1|@signal", "1|@sharedready",
-           "1|@waitturn 2", "1|@histinfo"],
+           "1|@waitshared", "1|@waitpresence on 10", "1|@signal", "1|@waitsignal 180", "1|@waitshared",
+           "1|@pathmove 2", "1|@waitshared", "1|@signal", "1|@sharedready", "1|@waitturn 2", "1|@histinfo"],
     }, timeout=1200))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     result.check({
@@ -424,7 +427,7 @@ def test_shared_presence(play):
         "B": ["look-only input on at frame", "commit allowed: player 1 holds the token: StandardMove",
               "commit held: player 1 waits for the token", "kept action re-issued:"],
     }, forbid={"A": [NO_ACTIVE, "pathmove failed:"], "B": ["Accessed None 'PRES'", NO_ACTIVE, "pathmove failed:"]},
-       also=presence_problems(a, b) + pathmove_problems("A", a, 1) + pathmove_problems("B", b, 2))
+       also=presence_problems(a, b) + pathmove_problems("A", a, 2) + pathmove_problems("B", b, 2))
 
 
 def test_shared_camera(play):

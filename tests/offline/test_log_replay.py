@@ -15,7 +15,7 @@ from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
-from tests.test_shared import STREAM_LEAD_SECONDS, stream_problems
+from tests.test_shared import STREAM_LEAD_SECONDS, pathmove_problems, stream_problems
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, play_scan, rows_problems,
                                  screen_lookup_warnings, split_parts, take_answer_problems)
@@ -774,6 +774,22 @@ def test_frames_sent_only_with_the_return_are_reported_by_the_stream_check():
     assert [p for p in found if "the host streamed no frames" in p]
     assert [p for p in found if p.startswith("A: grant 2:") and "0.02 s before its return" in p]
     assert [p for p in found if p.startswith("A: grant 8:") and "0.02 s before its return" in p]
+
+
+def test_moves_pressed_with_the_path_shown_pass_the_pathmove_check():
+    # pathmove-A.log and pathmove-B.log, run 20261206-230141: each press had the active-unit input and a path, and each
+    # move went out. Bob's second step began with no path (the cursor had not reached its tile yet). break: read the
+    # step's first line instead of its press, or count the presses of both steps of a copy as one
+    assert pathmove_problems("A", excerpt("pathmove-A.log"), 1) == []
+    assert pathmove_problems("B", excerpt("pathmove-B.log"), 2) == []
+
+
+def test_move_press_without_the_active_unit_input_is_reported_by_the_pathmove_check():
+    # pathmove-red-A.log, run 20261206-230253 with the give-back reverted: after Bob's action the host pressed the move
+    # with the input the watch left, no path cursor and no path, and nothing moved. break: read only confirmed=, or
+    # only the input state
+    assert pathmove_problems("A", excerpt("pathmove-red-A.log"), 1) == [
+        "A: pathmove of unit 409: input Multiplayer_Inactive, path cursor hidden, path of 0 tiles, confirmed=false"]
 
 
 def test_alert_over_the_scan_before_the_second_request_is_found():
