@@ -505,6 +505,79 @@ def test_shared_kept_concealment(play):
        + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
 
 
+# @aimgrenade (CoopPresenceSteps): the targeting opened, the aim read after the cursor stood on the tile, the throw
+AIM_OPEN = re.compile(r"aimgrenade unit=(\d+) ability=(\w+) range=([\d.-]+) tile=(\S+) from \S+ first=(-?\d+) selected=(\w+) "
+                      r"opened=(\w+) raised=(\w+)")
+AIM_READ = re.compile(r"aimgrenade aim unit=(\d+) ability=\w+ aimed=(\S+) target=(\S+) cursor=\S+ at .*? chained=(-?\d+) "
+                      r"maxchain=([\d.-]+) off=(\S+) ")
+AIM_FAR = re.compile(r"aimgrenade far tile (\S+) for unit (\d+) range ([\d.]+) tiles from first unit (-?\d+): ([\d.]+)")
+AIM_THROWN = re.compile(r"aimgrenade thrown unit=(\d+) ability=\w+ tile=(\S+)")
+
+
+def grenade_problems(a: str, b: str) -> list[str]:
+    """Ann's aim of Bob's grenade (a soldier she clicked) is the reference: Bob, who kept that soldier selected through
+    his move, aims at the same far tile with the same range, the grenade's aim lands on Ann's target tile, his cursor
+    is chained to the thrower, and the thrown grenade goes to that tile. The far tile lies beyond the grenade's range
+    from the soldier a replay's start chains the cursor to, so a cursor left chained there stops short of it."""
+    found = []
+    opened = {key: AIM_OPEN.search(text) for key, text in (("A", a), ("B", b))}
+    read = {key: AIM_READ.search(text) for key, text in (("A", a), ("B", b))}
+    for key in "AB":
+        if not opened[key] or not read[key]:
+            return found + [f"{key}: no grenade aim (opened {bool(opened[key])}, read {bool(read[key])})"]
+        if opened[key].group(7) != "true" or opened[key].group(8) != "true":
+            found.append(f"{key}: the grenade's targeting did not open: {opened[key].group(0)}")
+    unit, ability, rng, tile, first, selected = opened["B"].groups()[:6]
+    if opened["A"].groups()[:4] != (unit, ability, rng, tile):
+        found.append(f"unit, ability, range, tile: A {opened['A'].groups()[:4]}, B {(unit, ability, rng, tile)}")
+    if opened["A"].group(6) != "clicked" or selected != "kept":
+        found.append(f"selection: A {opened['A'].group(6)} (expected clicked), B {selected} (expected kept)")
+    far = AIM_FAR.search(b)
+    if first in ("-1", unit) or not far or float(far.group(5)) <= float(rng):
+        found.append(f"B: the far tile tells no cursor chained to the first unit {first} from one chained to "
+                     f"the thrower {unit}: {far.group(0) if far else 'no far tile'}")
+    target_a, target_b = read["A"].group(3), read["B"].group(3)
+    if target_b != target_a or target_a == "none":
+        found.append(f"target tile: A {target_a}, B {target_b} ({read['B'].group(0)})")
+    if read["B"].group(4) != unit:
+        found.append(f"B: the cursor is chained to unit {read['B'].group(4)}, not to the thrower {unit}")
+    thrown = AIM_THROWN.search(b)
+    if not thrown or thrown.group(2) != target_a:
+        found.append(f"B: the grenade went to {thrown.group(2) if thrown else 'nowhere'}, A aimed at {target_a}")
+    return found
+
+
+def test_shared_grenade(play):
+    # A guest's grenade aim in a shared turn (live game 2026-12-06: "the aim is off, doesn't move where they want it
+    # to, and it is shorter"). Each hand-over starts a replay (XComMPReplayMgr.StartReplay), whose start camera
+    # chains the 3D cursor to the history's first soldier (X2Action_InitCamera), and a shared turn keeps the selected
+    # soldier while a machine watches: a grenade's targeting then capped the cursor at its range from that first
+    # soldier, not from the thrower (CoopReplayMgr.StartReplay chains it back).
+    # 1. Bob selects a soldier of his with a grenade and moves it 5 tiles (the token comes and goes: a replay starts).
+    # 2. Ann clicks that soldier and aims its grenade at a floor tile 1.5 to 3 tiles short of its range, the farthest
+    #    such tile from the first soldier (@aimgrenade far): the reference.
+    # 3. Bob, the soldier still selected, aims at the same tile and throws: the aim, his cursor's chain and the throw
+    #    match Ann's reference, and both copies hold the same units after the throw.
+    thrower = "with:ThrowGrenade:owner:1"
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitsignal 600", "1|@waitshared",
+           f"1|@aimgrenade {thrower} far", "1|@signal", "1|@waitsignal 600", "1|@waitshared", "1|@ustate * any",
+           "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", f"1|@trysel {thrower}", f"1|@clickmove {thrower} 5",
+           "1|@waitshared", "1|@signal", "1|@waitsignal 600", f"1|@aimgrenade {thrower} far confirm", "1|@waitshared",
+           "1|@ustate * any", "1|@signal", "1|@histinfo"],
+    }, timeout=1200))
+    result.check({
+        "A": ["turn mode of this mission: shared", "shared turn: player 1 returned the token; the host runs the turn again"],
+        "B": ["token returned (acted), grant", "replay start: the 3D cursor chained back to the selected unit"],
+    }, forbid={"A": [NO_ACTIVE, "visualization action timed out:"],
+               "B": ["Accessed None 'PRES'", NO_ACTIVE, "visualization action timed out:"]},
+       also=grenade_problems(result.logs.get("A", ""), result.logs.get("B", ""))
+       + same_units(result.logs, "AB", "*", "any"))
+
+
 def test_shared_show_stall(play):
     # Two parts in one mission, one after the other (split_parts): the show stall, then the holder hang (the former
     # test_shared_holder_hang). Each part's checks read only its part of the logs; Bob's signal after the first part's

@@ -2,18 +2,27 @@
 //  FILE:    CoopPresenceSteps.uc
 //  PURPOSE: Harness commands for the presence marks and notices of a mission (CoopPresenceView; the gallery and the
 //           lab tests that watch another player's turn): the cursor on a tile as a mouse puts it there (@hovermove),
-//           and waits for what the watcher's screen shows (@waitpresence, @waitnotice). The waits hold the harness's
-//           step list (CoopHarness.WaitKind). Result lines use the 'CoopPresence' tag.
+//           a grenade's aim at a tile (@aimgrenade), and waits for what the watcher's screen shows (@waitpresence,
+//           @waitnotice). The waits hold the harness's step list (CoopHarness.WaitKind). Result lines use the
+//           'CoopPresence' tag.
 //---------------------------------------------------------------------------------------
 class CoopPresenceSteps extends Actor;
 
 const DEFAULT_WAIT_SECONDS = 60;
 const HOVER_SECONDS = 14;
+const AIM_LOOK_SECONDS = 2.0;    // @aimgrenade: the aim is read this long after the targeting opened
+const AIM_THROW_SECONDS = 90.0;  // @aimgrenade ... confirm: the throw may wait for the token
 
 var CoopHarness Harness;
-var name Mode;          // the wait under way: 'Marks' or 'Notice'
+var name Mode;          // the wait under way: 'Marks', 'Notice' or 'AimGrenade'
 var string WaitText;
 var float WaitLeft;
+var int AimPhase;       // @aimgrenade: 1 = targeting opened, 2 = confirm sent
+var float AimAt;        // @aimgrenade: WaitLeft when the aim is read
+var int AimUnit, AimAbility, AimFrames;
+var name AimTemplate;
+var TTile AimTile;
+var bool bAimConfirm, bAimKept;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -57,6 +66,15 @@ static function bool Run(string Cmd)
 	{
 		// "@cancelaim": a player's Escape in the shot HUD (@lookshot leaves it raised)
 		EnsureSpawned().CancelAim();
+	}
+	else if (Parts[0] ~= "aimgrenade" && Parts.Length > 2)
+	{
+		// "@aimgrenade SPEC far|X,Y,Z [confirm]": the soldier of SPEC is selected (kept when it already is, as a player
+		// keeps it), its grenade's targeting opens as a click on the ability's icon opens it, and the cursor is held at
+		// the floor of the tile (far: a tile near the grenade's range, away from the history's first soldier); after
+		// AIM_LOOK_SECONDS the step logs the aim. Without confirm it then closes the targeting; with it, it confirms
+		// the throw and logs the tile the thrown grenade's ability went to
+		EnsureSpawned().StartAim(Parts[1], Parts[2], Parts.Length > 3 && Parts[3] ~= "confirm");
 	}
 	else if (Parts[0] ~= "waitpresence" && Parts.Length > 1)
 	{
@@ -196,6 +214,257 @@ static function LookAtMarks()
 	`log("lookmarks at" @ LookAt.LookAtLocation,, 'CoopPresence');
 }
 
+// The grenade ability (ThrowGrenade, LaunchGrenade) the HUD of the selected unit offers first, or -1.
+function int GrenadeIndex(UITacticalHUD HUD)
+{
+	local int Index;
+
+	HUD.m_kAbilityHUD.UpdateAbilitiesArray();
+	Index = HUD.m_kAbilityHUD.GetAbilityIndexByName('LaunchGrenade');
+	return (Index >= 0) ? Index : HUD.m_kAbilityHUD.GetAbilityIndexByName('ThrowGrenade');
+}
+
+// @aimgrenade, at once: the unit selected, its grenade's targeting opened, the cursor held on the tile.
+function StartAim(string Spec, string Where, bool bConfirm)
+{
+	local XComGameState_Unit Unit;
+	local CoopTacticalController PC;
+	local UITacticalHUD HUD;
+	local XComGameState_Ability Ability;
+	local array<string> XYZ;
+	local vector Floor;
+	local float RangeTiles;
+	local int Index, First;
+	local bool bOpened;
+
+	AimPhase = 0;
+	bAimConfirm = bConfirm;
+	PC = Controller();
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	HUD = (PC != none) ? XComPresentationLayer(PC.Pres).GetTacticalHUD() : none;
+	if (Unit == none || HUD == none || HUD.m_kAbilityHUD == none)
+	{
+		`log("aimgrenade failed: unit=" $ (Unit != none) @ "hud=" $ (HUD != none),, 'CoopPresence');
+		StartWait('AimGrenade', 0.5f);
+		return;
+	}
+	bAimKept = PC.GetActiveUnitStateRef().ObjectID == Unit.ObjectID;
+	if (!bAimKept)
+	{
+		// a player closes a raised targeting (Escape) before selecting another soldier
+		if (HUD.IsMenuRaised())
+		{
+			HUD.CancelTargetingAction();
+		}
+		PC.Visualizer_SelectUnit(Unit);
+	}
+	Index = GrenadeIndex(HUD);
+	Ability = (Index >= 0) ? XComGameState_Ability(`XCOMHISTORY.GetGameStateForObjectID(HUD.m_kAbilityHUD.m_arrAbilities[Index].AbilityObjectRef.ObjectID)) : none;
+	if (Ability == none)
+	{
+		`log("aimgrenade failed: unit" @ Unit.ObjectID @ "has no grenade on the HUD (selected=" $ (bAimKept ? "kept" : "clicked") $ ")",, 'CoopPresence');
+		StartWait('AimGrenade', 0.5f);
+		return;
+	}
+	AimUnit = Unit.ObjectID;
+	AimAbility = Ability.ObjectID;
+	AimTemplate = Ability.GetMyTemplateName();
+	RangeTiles = `UNITSTOTILES(`METERSTOUNITS(Ability.GetAbilityCursorRangeMeters()));
+	First = CameraFirstUnit();
+	if (Where ~= "far")
+	{
+		AimTile = FarTile(Unit, RangeTiles, First);
+	}
+	else
+	{
+		XYZ = SplitString(Where, ",", true);
+		AimTile.X = int(XYZ[0]);
+		AimTile.Y = int(XYZ[1]);
+		AimTile.Z = int(XYZ[2]);
+	}
+	if (!`XWORLD.GetFloorPositionForTile(AimTile, Floor))
+	{
+		Floor = `XWORLD.GetPositionFromTileCoordinates(AimTile);
+	}
+	bOpened = HUD.m_kAbilityHUD.AbilityClicked(Index);
+	PC.HoldCursor(Floor, AIM_THROW_SECONDS);
+	`log("aimgrenade unit=" $ AimUnit @ "ability=" $ AimTemplate @ "range=" $ RangeTiles @ "tile=" $ class'CoopContentTests'.static.TileStr(AimTile)
+		@ "from" @ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "first=" $ First @ "selected=" $ (bAimKept ? "kept" : "clicked")
+		@ "opened=" $ class'CoopHarness'.static.BoolStr(bOpened) @ "raised=" $ class'CoopHarness'.static.BoolStr(HUD.IsMenuRaised()),, 'CoopPresence');
+	AimPhase = 1;
+	StartWait('AimGrenade', AIM_THROW_SECONDS + AIM_LOOK_SECONDS + 5.0f);
+	AimAt = WaitLeft - AIM_LOOK_SECONDS;
+}
+
+// The unit X2Action_InitCamera.InitCamera chains the cursor to as a replay starts (XComMPReplayMgr.StartReplay): the
+// first unit of the history whose player is not remote (a unit of no player counts, as it does there), -1 when that
+// unit has no visualizer and the cursor stays where it was.
+static function int CameraFirstUnit()
+{
+	local XComGameState_Unit Unit;
+	local XGPlayer PlayerVis;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		PlayerVis = XGPlayer(`XCOMHISTORY.GetVisualizer(Unit.ControllingPlayer.ObjectID));
+		if (PlayerVis == none || !PlayerVis.IsRemote())
+		{
+			break;
+		}
+	}
+	return (Unit != none && XGUnit(Unit.GetVisualizer()) != none) ? Unit.ObjectID : -1;
+}
+
+// A floor tile the unit's grenade reaches with a tile to spare, the farthest such tile from unit First (the soldier a
+// replay's start chains the cursor to) of those 3 to 1.5 tiles short of the range, in directions up to 90 degrees off
+// the line from First through the unit, at the unit's floor or one above or below. The same tile on every machine:
+// it depends on the units' tiles and the map only.
+function TTile FarTile(XComGameState_Unit Unit, float RangeTiles, int First)
+{
+	local XComGameState_Unit FirstUnit;
+	local vector From, FirstPos, Away, Dir, Spot, Floor;
+	local TTile Tile, Best;
+	local float Angle, Score, BestScore, Reach;
+	local int Turn, Step, Level;
+
+	From = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
+	FirstUnit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(First));
+	if (FirstUnit != none && FirstUnit.ObjectID != Unit.ObjectID)
+	{
+		FirstPos = `XWORLD.GetPositionFromTileCoordinates(FirstUnit.TileLocation);
+		Away = From - FirstPos;
+		Away.Z = 0;
+	}
+	if (VSize(Away) < 1.0f)
+	{
+		FirstPos = From;
+		Away = vect(1, 0, 0);
+	}
+	Away = Normal(Away);
+	Best = Unit.TileLocation;
+	BestScore = -1;
+	for (Turn = 0; Turn <= 18; Turn++)
+	{
+		Angle = float((Turn + 1) / 2) * 10.0f * ((Turn % 2 == 1) ? 1.0f : -1.0f) * Pi / 180.0f;
+		Dir.X = Away.X * Cos(Angle) - Away.Y * Sin(Angle);
+		Dir.Y = Away.X * Sin(Angle) + Away.Y * Cos(Angle);
+		Dir.Z = 0;
+		for (Step = 0; Step < 4; Step++)
+		{
+			Reach = RangeTiles - 1.5f - Step * 0.5f;
+			Spot = From + Dir * `TILESTOUNITS(Reach);
+			Tile = `XWORLD.GetTileCoordinatesFromPosition(Spot);
+			for (Level = 0; Level < 3; Level++)
+			{
+				Tile.Z = Unit.TileLocation.Z + ((Level == 0) ? 0 : ((Level == 1) ? 1 : -1));
+				if (Tile.Z >= 0 && !`XWORLD.IsTileOutOfRange(Tile) && `XWORLD.GetFloorPositionForTile(Tile, Floor)
+					&& !`XWORLD.IsTileOccupied(Tile) && VSize(Floor - From) <= `TILESTOUNITS(RangeTiles - 1.0f))
+				{
+					Score = VSize2D(Floor - FirstPos);
+					if (Score > BestScore)
+					{
+						Best = Tile;
+						BestScore = Score;
+					}
+					break;
+				}
+			}
+		}
+	}
+	`log("aimgrenade far tile" @ class'CoopContentTests'.static.TileStr(Best) @ "for unit" @ Unit.ObjectID @ "range" @ RangeTiles
+		@ "tiles from first unit" @ First $ ":" @ `UNITSTOTILES(BestScore),, 'CoopPresence');
+	return Best;
+}
+
+// @aimgrenade, then: the aim read and the targeting closed or confirmed; after a confirm, the throw. True once done.
+function bool AimStep()
+{
+	local CoopTacticalController PC;
+	local UITacticalHUD HUD;
+	local XCom3DCursor Cursor;
+	local XComGameState_Unit Unit;
+	local XComGameStateContext_Ability Context;
+	local array<vector> Locations;
+	local vector Aimed, Target, From, Chained, Feet;
+	local TTile TargetTile, CursorTile;
+	local bool bRaised, bResult;
+	local int i;
+
+	if (AimPhase == 0)
+	{
+		return true;
+	}
+	PC = Controller();
+	if (AimPhase == 2)
+	{
+		for (i = `XCOMHISTORY.GetNumGameStates() - 1; i >= AimFrames; i--)
+		{
+			Context = XComGameStateContext_Ability(`XCOMHISTORY.GetGameStateFromHistory(i).GetContext());
+			if (Context != none && Context.InputContext.SourceObject.ObjectID == AimUnit && Context.InputContext.AbilityRef.ObjectID == AimAbility
+				&& Context.InputContext.TargetLocations.Length > 0)
+			{
+				Target = Context.InputContext.TargetLocations[0];
+				`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=" $ class'CoopContentTests'.static.TileStr(`XWORLD.GetTileCoordinatesFromPosition(Target))
+					@ "frame=" $ i,, 'CoopPresence');
+				return true;
+			}
+		}
+		if (WaitLeft <= 0.5f)
+		{
+			`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=none: no throw in the history",, 'CoopPresence');
+		}
+		return false;
+	}
+	if (WaitLeft > AimAt)
+	{
+		return false;
+	}
+	HUD = XComPresentationLayer(PC.Pres).GetTacticalHUD();
+	bRaised = HUD != none && HUD.IsMenuRaised();
+	if (bRaised && HUD.m_kAbilityHUD.TargetingMethod != none)
+	{
+		HUD.m_kAbilityHUD.TargetingMethod.GetTargetLocations(Locations);
+	}
+	Cursor = PC.GetCursor();
+	Feet = Cursor.GetCursorFeetLocation();
+	CursorTile = `XWORLD.GetTileCoordinatesFromPosition(Feet);
+	Aimed = `XWORLD.GetPositionFromTileCoordinates(AimTile);
+	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(AimUnit));
+	From = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
+	if (Locations.Length > 0)
+	{
+		Target = Locations[0];
+		TargetTile = `XWORLD.GetTileCoordinatesFromPosition(Target);
+	}
+	if (Cursor.ChainedPawn != none)
+	{
+		Chained = Cursor.ChainedPawn.Location;
+	}
+	`log("aimgrenade aim unit=" $ AimUnit @ "ability=" $ AimTemplate @ "aimed=" $ class'CoopContentTests'.static.TileStr(AimTile)
+		@ "target=" $ ((Locations.Length > 0) ? class'CoopContentTests'.static.TileStr(TargetTile) : "none")
+		@ "cursor=" $ class'CoopContentTests'.static.TileStr(CursorTile) @ "at" @ Feet
+		@ "chained=" $ class'CoopReplayMgr'.static.UnitIdOf(Cursor.ChainedPawn) @ "maxchain=" $ `UNITSTOTILES(Cursor.m_fMaxChainedDistance)
+		@ "off=" $ ((Locations.Length > 0) ? string(`UNITSTOTILES(VSize2D(Target - Aimed))) : "none")
+		@ "thrower-cursor=" $ `UNITSTOTILES(VSize2D(Feet - From)) @ "chained-cursor=" $ ((Cursor.ChainedPawn != none) ? string(`UNITSTOTILES(VSize2D(Feet - Chained))) : "none")
+		@ "raised=" $ class'CoopHarness'.static.BoolStr(bRaised) @ "input=" $ PC.PlayerInput.GetStateName()
+		@ "selected=" $ (bAimKept ? "kept" : "clicked") @ "frame=" $ (class'CoopSharedTurn'.static.Frames() - 1),, 'CoopPresence');
+	if (!bAimConfirm || !bRaised)
+	{
+		if (bRaised)
+		{
+			HUD.CancelTargetingAction();
+		}
+		PC.HoldCursor(vect(0, 0, 0), 0);
+		return true;
+	}
+	AimFrames = class'CoopSharedTurn'.static.Frames();
+	bResult = HUD.m_kAbilityHUD.ConfirmAbility(HUD.m_kAbilityHUD.GetSelectedAction());
+	PC.HoldCursor(vect(0, 0, 0), 0);
+	`log("aimgrenade confirm returned=" $ class'CoopHarness'.static.BoolStr(bResult),, 'CoopPresence');
+	AimPhase = 2;
+	return false;
+}
+
 function StartWait(name Kind, float Seconds)
 {
 	Mode = Kind;
@@ -213,6 +482,10 @@ function PollWait()
 	if (Mode == 'Marks')
 	{
 		bMet = class'CoopPresenceView'.static.MarksShow(self, WaitText);
+	}
+	else if (Mode == 'AimGrenade')
+	{
+		bMet = AimStep();
 	}
 	else
 	{
