@@ -453,6 +453,10 @@ def test_shared_camera(play):
     #    and the reveal's wait for their arrival on Bob's machine, the holder's, and on Ann's, who watches. A Reaper's
     #    shot from Shadow may keep the squad's concealment, and the reveal then waits for a later break (run
     #    20261202-032642-test_shared_camera-wdvkwlzl; test_shared_kept_concealment).
+    #    Ann meanwhile looks at the shot of one of her soldiers and leaves the HUD's targeting open. As Bob's kept shot
+    #    takes the token, the host's input goes to watching and her targeting closes; no targeting camera stays on her
+    #    camera stack after Bob's action (@cameras). The host's input used to go to watching with the targeting open:
+    #    the HUD stayed raised with no aim through Bob's action.
     # 4. Ann drops a trooper 10 to 12 tiles out on a tile that no soldier sees, that sees no soldier, and that sees a
     #    tile her last soldier can move to; she moves that soldier to the nearest such tile: the trooper's group
     #    reveals itself in her move, and Bob watches the move and the reveal. A move next to the trooper ended on a roof
@@ -466,7 +470,8 @@ def test_shared_camera(play):
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit Muton alien 12 scamper seen noshadow", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0",
+           "1|@lookshot shooter:owner:0", "1|@waitfp 600", "1|@waitshared", "1|@cameras",
+           "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0",
            "1|@waitshared", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared",
            "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
@@ -476,18 +481,18 @@ def test_shared_camera(play):
            "1|@shoot noshadow:owner:1", "1|@waitshared", "1|@cameras", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
     }, timeout=1200))
-    b = result.logs.get("B", "")
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
     result.check({
         "A": ["shared turn: player 1 returned the token; the host runs the turn again",
-              "commit allowed: player 0 took the free token: StandardMove"],
+              "commit allowed: player 0 took the free token: StandardMove", "input: targeting closed for soldier"],
         "B": ["kept action re-issued: ability", "token returned (acted), grant"],
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [NOSHADOW_DROP]},
-       also=camera_problems("B", b)
+       also=camera_problems("A", a) + camera_problems("B", b)
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
-       + move_reveal_problems(result.logs.get("A", "")) + show_wait_problems(result.logs.get("A", "")))
+       + move_reveal_problems(a) + show_wait_problems(a))
 
 
 def test_shared_kept_concealment(play):

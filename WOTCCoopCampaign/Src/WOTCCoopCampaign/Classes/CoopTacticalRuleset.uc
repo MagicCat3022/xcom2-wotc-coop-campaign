@@ -1400,7 +1400,9 @@ Begin:
 
 // Host, shared turns: the token goes to guest LeaseSlot. The guest holds every frame (CoopSharedTurn grants only
 // after the sync), so the hand-over is the kismet state and "CoopTokenGrant"; the host then watches that guest. The
-// guest continues the initiative without beginning it.
+// guest continues the initiative without beginning it. The host's input goes to watching as a watcher's does
+// (CoopTacticalController.LookOnly): a targeting the host's player has open closes, or its HUD stays raised with no aim
+// through the guest's action and the take-back gives the active-unit input under it.
 simulated state TurnPhase_CoopLeaseOut
 {
 Begin:
@@ -1408,7 +1410,7 @@ Begin:
 	{
 		sleep(0.0);
 	}
-	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+	CoopTacticalController(GetALocalPlayerController()).LookOnly(false);
 	HandedInitiativeID = CachedUnitActionInitiativeRef.ObjectID;
 	HandoverIndex = UnitActionInitiativeIndex;
 	HandoverFlags = 0;

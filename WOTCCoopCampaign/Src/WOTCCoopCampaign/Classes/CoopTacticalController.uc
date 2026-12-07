@@ -271,11 +271,12 @@ static function bool InputNeedsGivingBack(name Current, bool bSelected, bool bSq
 	return bSelected && bSquadActs && Current == 'Multiplayer_Inactive';
 }
 
-// Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick): with On, the player selects soldiers and opens
-// abilities and targeting as on their own turn; without, the input goes back to watching and targeting closes. On keeps
-// the selected soldier, unless it is one of this player's with no action left while another of theirs can act: then
-// that one, as after an action in the player's own turn. With no soldier selected (a guest that entered the mission),
-// On selects one of this player's soldiers that can act, or any of theirs, or any soldier.
+// Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick, and the host as the token goes to a guest:
+// CoopTacticalRuleset.TurnPhase_CoopLeaseOut): with On, the player selects soldiers and opens abilities and targeting as
+// on their own turn; without, the input goes back to watching and targeting closes. On keeps the selected soldier,
+// unless it is one of this player's with no action left while another of theirs can act: then that one, as after an
+// action in the player's own turn. With no soldier selected (a guest that entered the mission), On selects one of this
+// player's soldiers that can act, or any of theirs, or any soldier.
 function LookOnly(bool On)
 {
 	local array<XComGameState_Unit> Own;
@@ -288,6 +289,7 @@ function LookOnly(bool On)
 		if (HUD != none && HUD.IsMenuRaised())
 		{
 			HUD.CancelTargetingAction();
+			`log("input: targeting closed for soldier" @ ControllingUnit.ObjectID $ ": the input goes to watching, and the HUD would stay raised with no aim",, 'CoopShared');
 		}
 		SetInputState('Multiplayer_Inactive', true);
 		return;
