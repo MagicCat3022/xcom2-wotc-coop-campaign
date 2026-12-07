@@ -11,7 +11,7 @@ import re
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_endgame import after
+from tests.test_endgame import ENDS_PAUSED, after
 from tests.test_strategy import GUEST, HOST
 
 # two soldiers per player in the squad: the soldiers the covert action and Squad Select take
@@ -106,4 +106,5 @@ def test_doomloss_guestclock(play):
         also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
     result.check({"A": ["host: the campaign is lost on player 1's clock", "victory xcomVictory=false alienVictory=true"] + end,
                   "B": ["guest: this copy's clock lost the campaign", "guest: the campaign is over (xcomVictory=false)"] + end},
-                 forbid={"B": ["Accessed None 'PRES'", "Movie Started Event: CIN_Loss", "lost the host"]}, also=also)
+                 forbid={"B": ["Accessed None 'PRES'", "Movie Started Event: CIN_Loss", "lost the host"]},
+                 match=ENDS_PAUSED, also=also)

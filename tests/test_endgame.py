@@ -32,6 +32,12 @@ SQUAD = ["1|@hud", "1|@squad 4", "1|@tagsquad"]
 HISTORY_SENT = re.compile(r"Wrote entire history to network queue: ([\d.]+) kb \((\d+) states\)")
 WON = re.compile(r"winmission mission=(\S+) objectives=\d+ strategy=\d+ allDone=(\w+)")
 TRANSFER = re.compile(r"history transfer done: .*")
+# the credits' Back button leaves each copy's running Avenger for the main menu after the world's pause (CoopCredits):
+# without it a sound callback read the unloaded world, and the guest of run
+# 20261207-090321-test_finaltransfer[host]-0tsvzi9g crashed at XCom2.exe+0x6d0695 (the race happens in about 2 % of
+# departures, so the pause line is the check)
+CREDITS_PAUSE = r"leaving the Avenger: paused \d+\.\d s before the main menu \(the credits' Back button\)"
+ENDS_PAUSED = {"A": [CREDITS_PAUSE], "B": [CREDITS_PAUSE]}
 
 
 def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS,
@@ -186,7 +192,7 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
         "B": ["loading the host's mission as a watcher:", "guest: reconnected, given player 1",
               "guest: the campaign is over"] + guest_transfer + showdown + end,
     }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
-        also=also)
+        match=ENDS_PAUSED, also=also)
 
 
 def test_finalmission_lost(play):
@@ -276,7 +282,7 @@ def test_doomloss(play):
     result.check({"A": ["doomloss before xcomVictory=false alienVictory=false",
                         "victory xcomVictory=false alienVictory=true"] + end,
                   "B": ["guest: the campaign is over (xcomVictory=false)"] + end},
-                 forbid={"B": ["Accessed None 'PRES'"]}, also=also)
+                 forbid={"B": ["Accessed None 'PRES'"]}, match=ENDS_PAUSED, also=also)
 
 
 def test_avengerdefense_guestends(play):
