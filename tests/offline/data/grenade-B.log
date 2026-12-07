@@ -1,0 +1,6 @@
+# copied from run 20261207-003754-test_shared_grenade-3v85ih2t, Launch-B.log (the guest, build 922db6d4): the lines of @aimgrenade
+[0077.59] CoopPresence: aimgrenade far tile 11,19,1 for unit 428 range 10.0000 tiles from first unit 410: 15.6525
+[0077.60] CoopPresence: aimgrenade unit=428 ability=ThrowGrenade range=10.0000 tile=11,19,1 from 19,15,1 first=410 selected=kept opened=true raised=true
+[0080.09] CoopPresence: aimgrenade aim unit=428 ability=ThrowGrenade aimed=11,19,1 target=11,19,1 cursor=11,19,1 at -2161.00,-1393.00,16.50 chained=428 maxchain=10.0000 off=0.0000 thrower-cursor=8.9443 chained-cursor=9.0306 raised=true input=UsingTargetingMethod selected=kept frame=459
+[0080.09] CoopPresence: aimgrenade confirm returned=true
+[0080.59] CoopPresence: aimgrenade thrown unit=428 ability=ThrowGrenade tile=11,19,1 frame=460

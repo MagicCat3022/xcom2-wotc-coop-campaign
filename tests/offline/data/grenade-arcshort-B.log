@@ -1,0 +1,7 @@
+# copied from run 20261207-110538-test_shared_grenade-wwdrbcpi, Launch-B.log (the guest, build efc851ca): the lines of @aimgrenade and the dialog box its confirm raised (the friendly-fire warning); no throw follows
+[0076.64] CoopPresence: aimgrenade far tile 11,19,2 for unit 427 range 10.0000 tiles from first unit 409: 13.0384
+[0076.64] CoopPresence: aimgrenade unit=427 ability=ThrowGrenade range=10.0000 tile=11,19,2 from 18,14,1 first=409 selected=kept opened=true raised=true
+[0079.12] CoopPresence: aimgrenade aim unit=427 ability=ThrowGrenade aimed=11,19,2 target=17,14,1 cursor=11,19,2 at -912.00,-1393.00,80.50 chained=427 maxchain=10.0000 off=7.8102 thrower-cursor=8.6023 chained-cursor=8.6023 raised=true input=UsingTargetingMethod selected=kept frame=392
+[0079.13] CoopPresence: aimgrenade confirm returned=true
+[0079.16] CoopChat: chat window hidden with the stack  UIRedScreen UIDialogueBox UIMouseGuard UISpecialMissionHUD UITurnOverlay UITacticalHUD UIMultiplayerChatManager UIUnitFlagManager UIEventNotices
+[0173.62] CoopPresence: aimgrenade thrown unit=427 ability=ThrowGrenade tile=none: no throw in the history

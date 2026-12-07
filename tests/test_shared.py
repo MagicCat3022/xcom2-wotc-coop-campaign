@@ -652,20 +652,23 @@ def test_shared_kept_concealment(play):
        + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
 
 
-# @aimgrenade (CoopPresenceSteps): the targeting opened, the aim read after the cursor stood on the tile, the throw
+# @aimgrenade (CoopPresenceSteps): the targeting opened, the aim read after the cursor stood on the tile, the throw;
+# a far tile out of the grenade's arc logs "arc short" and the next far tile
 AIM_OPEN = re.compile(r"aimgrenade unit=(\d+) ability=(\w+) range=([\d.-]+) tile=(\S+) from \S+ first=(-?\d+) selected=(\w+) "
                       r"opened=(\w+) raised=(\w+)")
-AIM_READ = re.compile(r"aimgrenade aim unit=(\d+) ability=\w+ aimed=(\S+) target=(\S+) cursor=\S+ at .*? chained=(-?\d+) "
+AIM_READ = re.compile(r"aimgrenade aim unit=(\d+) ability=\w+ aimed=(\S+) target=(\S+) cursor=(\S+) at .*? chained=(-?\d+) "
                       r"maxchain=([\d.-]+) off=(\S+) ")
 AIM_FAR = re.compile(r"aimgrenade far tile (\S+) for unit (\d+) range ([\d.]+) tiles from first unit (-?\d+): ([\d.]+)")
-AIM_THROWN = re.compile(r"aimgrenade thrown unit=(\d+) ability=\w+ tile=(\S+)")
+AIM_THROWN = re.compile(r"aimgrenade thrown unit=(\d+) ability=\w+ tile=([^\s:]+)(?:: ([^\r\n]*))?")
 
 
 def grenade_problems(a: str, b: str) -> list[str]:
     """Ann's aim of Bob's grenade (a soldier she clicked) is the reference: Bob, who kept that soldier selected through
     his move, aims at the same far tile with the same range, the grenade's aim lands on Ann's target tile, his cursor
     is chained to the thrower, and the thrown grenade goes to that tile. The far tile lies beyond the grenade's range
-    from the soldier a replay's start chains the cursor to, so a cursor left chained there stops short of it."""
+    from the soldier a replay's start chains the cursor to, so a cursor left chained there stops short of it. The
+    grenade's arc reaches the far tile both aim at: a throw that falls short beside the thrower raises the
+    friendly-fire warning and is never thrown (run 20261207-110538-test_shared_grenade-wwdrbcpi)."""
     found = []
     opened = {key: AIM_OPEN.search(text) for key, text in (("A", a), ("B", b))}
     read = {key: AIM_READ.search(text) for key, text in (("A", a), ("B", b))}
@@ -679,18 +682,24 @@ def grenade_problems(a: str, b: str) -> list[str]:
         found.append(f"unit, ability, range, tile: A {opened['A'].groups()[:4]}, B {(unit, ability, rng, tile)}")
     if opened["A"].group(6) != "clicked" or selected != "kept":
         found.append(f"selection: A {opened['A'].group(6)} (expected clicked), B {selected} (expected kept)")
-    far = AIM_FAR.search(b)
+    far = ([None] + list(AIM_FAR.finditer(b)))[-1]
     if first in ("-1", unit) or not far or float(far.group(5)) <= float(rng):
         found.append(f"B: the far tile tells no cursor chained to the first unit {first} from one chained to "
                      f"the thrower {unit}: {far.group(0) if far else 'no far tile'}")
     target_a, target_b = read["A"].group(3), read["B"].group(3)
     if target_b != target_a or target_a == "none":
         found.append(f"target tile: A {target_a}, B {target_b} ({read['B'].group(0)})")
-    if read["B"].group(4) != unit:
-        found.append(f"B: the cursor is chained to unit {read['B'].group(4)}, not to the thrower {unit}")
+    if read["B"].group(5) != unit:
+        found.append(f"B: the cursor is chained to unit {read['B'].group(5)}, not to the thrower {unit}")
+    for key in "AB":
+        aimed, target, cursor = read[key].group(2, 3, 4)
+        if cursor == aimed != target:
+            found.append(f"{key}: the grenade's arc ends at {target}, not at the far tile {aimed} the cursor "
+                         f"stands on: {read[key].group(0)}")
     thrown = AIM_THROWN.search(b)
     if not thrown or thrown.group(2) != target_a:
-        found.append(f"B: the grenade went to {thrown.group(2) if thrown else 'nowhere'}, A aimed at {target_a}")
+        went = (thrown.group(2) + (f" ({thrown.group(3)})" if thrown.group(3) else "")) if thrown else "nowhere"
+        found.append(f"B: the grenade went to {went}, A aimed at {target_a}")
     return found
 
 
@@ -702,7 +711,7 @@ def test_shared_grenade(play):
     # soldier, not from the thrower (CoopReplayMgr.StartReplay chains it back).
     # 1. Bob selects a soldier of his with a grenade and moves it 5 tiles (the token comes and goes: a replay starts).
     # 2. Ann clicks that soldier and aims its grenade at a floor tile 1.5 to 3 tiles short of its range, the farthest
-    #    such tile from the first soldier (@aimgrenade far): the reference.
+    #    such tile from the first soldier that the grenade's arc reaches (@aimgrenade far): the reference.
     # 3. Bob, the soldier still selected, aims at the same tile and throws: the aim, his cursor's chain and the throw
     #    match Ann's reference, and both copies hold the same units after the throw.
     thrower = "with:ThrowGrenade:owner:1"

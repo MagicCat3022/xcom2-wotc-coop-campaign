@@ -16,7 +16,8 @@ from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
-                               alien_stream_problems, lease_close_problems, pathmove_problems, stream_problems)
+                               alien_stream_problems, grenade_problems, lease_close_problems, pathmove_problems,
+                               stream_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, play_scan, rows_problems,
                                  screen_lookup_warnings, split_parts, take_answer_problems)
@@ -805,6 +806,24 @@ def test_targeting_closed_only_after_the_look_only_input_is_reported_by_the_leas
     # any close after the grant, or the first look-only line of the log
     assert lease_close_problems(excerpt("leaseclose-red-A.log")) == [
         "A: the targeting closed at 0097.24, after the look-only input came on at 0096.73 (grant at 0096.63)"]
+
+
+def test_grenade_whose_arc_reaches_the_far_tile_has_no_problems():
+    assert grenade_problems(excerpt("grenade-A.log"), excerpt("grenade-B.log")) == []
+
+
+def test_far_tile_out_of_the_grenades_arc_is_reported_on_both_copies():
+    # grenade-arcshort-*.log, run 20261207-110538-test_shared_grenade-wwdrbcpi: the far tile sat a level above the
+    # thrower, the cursor stood on it, the arc ended beside the thrower on both copies, and the guest's confirm raised
+    # the friendly-fire warning: no throw. break: compare only the two copies' targets, or the target with the cursor
+    assert grenade_problems(excerpt("grenade-arcshort-A.log"), excerpt("grenade-arcshort-B.log")) == [
+        "A: the grenade's arc ends at 17,14,1, not at the far tile 11,19,2 the cursor stands on: aimgrenade aim unit=427 "
+        "ability=ThrowGrenade aimed=11,19,2 target=17,14,1 cursor=11,19,2 at -912.00,-1393.00,80.50 chained=427 "
+        "maxchain=10.0000 off=7.8102 ",
+        "B: the grenade's arc ends at 17,14,1, not at the far tile 11,19,2 the cursor stands on: aimgrenade aim unit=427 "
+        "ability=ThrowGrenade aimed=11,19,2 target=17,14,1 cursor=11,19,2 at -912.00,-1393.00,80.50 chained=427 "
+        "maxchain=10.0000 off=7.8102 ",
+        "B: the grenade went to none (no throw in the history), A aimed at 17,14,1"]
 
 
 def alien_turn(streamed: str = "[0122.00] CoopShared: shared turn: streamed the aliens' frames up to 230 to 1 guests\n",

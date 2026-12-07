@@ -1,0 +1,4 @@
+# copied from run 20261207-110538-test_shared_grenade-wwdrbcpi, Launch-A.log (the host, build efc851ca): the lines of @aimgrenade; the far tile 11,19,2 sits a level above the thrower and the grenade's arc ends at 17,14,1, beside it
+[0072.57] CoopPresence: aimgrenade far tile 11,19,2 for unit 427 range 10.0000 tiles from first unit 409: 13.0384
+[0072.57] CoopPresence: aimgrenade unit=427 ability=ThrowGrenade range=10.0000 tile=11,19,2 from 18,14,1 first=409 selected=clicked opened=true raised=true
+[0075.06] CoopPresence: aimgrenade aim unit=427 ability=ThrowGrenade aimed=11,19,2 target=17,14,1 cursor=11,19,2 at -912.00,-1393.00,80.50 chained=427 maxchain=10.0000 off=7.8102 thrower-cursor=8.6023 chained-cursor=8.6023 raised=true input=UsingTargetingMethod selected=clicked frame=392

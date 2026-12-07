@@ -12,6 +12,7 @@ const DEFAULT_WAIT_SECONDS = 60;
 const HOVER_SECONDS = 14;
 const AIM_LOOK_SECONDS = 2.0;    // @aimgrenade: the aim is read this long after the targeting opened
 const AIM_THROW_SECONDS = 90.0;  // @aimgrenade ... confirm: the throw may wait for the token
+const AIM_FAR_TRIES = 6;         // @aimgrenade far: the far tiles tried, in turn, for one the grenade's arc reaches
 
 var CoopHarness Harness;
 var name Mode;          // the wait under way: 'Marks', 'Notice' or 'AimGrenade'
@@ -22,6 +23,10 @@ var float AimAt;        // @aimgrenade: WaitLeft when the aim is read
 var int AimUnit, AimAbility, AimFrames;
 var name AimTemplate;
 var TTile AimTile;
+var array<TTile> AimFar;  // @aimgrenade far: the far tiles, farthest from the first unit first (FarTiles)
+var array<float> AimFarScore;
+var int AimFarFirst, AimFarTry;
+var float AimRange;
 var bool bAimConfirm, bAimKept;
 
 // Returns false for commands this class does not know.
@@ -232,7 +237,6 @@ function StartAim(string Spec, string Where, bool bConfirm)
 	local UITacticalHUD HUD;
 	local XComGameState_Ability Ability;
 	local array<string> XYZ;
-	local vector Floor;
 	local float RangeTiles;
 	local int Index, First;
 	local bool bOpened;
@@ -269,11 +273,18 @@ function StartAim(string Spec, string Where, bool bConfirm)
 	AimUnit = Unit.ObjectID;
 	AimAbility = Ability.ObjectID;
 	AimTemplate = Ability.GetMyTemplateName();
-	RangeTiles = `UNITSTOTILES(`METERSTOUNITS(Ability.GetAbilityCursorRangeMeters()));
+	AimRange = `UNITSTOTILES(`METERSTOUNITS(Ability.GetAbilityCursorRangeMeters()));
+	RangeTiles = AimRange;
 	First = CameraFirstUnit();
+	AimFar.Length = 0;
+	AimFarScore.Length = 0;
+	AimFarFirst = First;
+	AimFarTry = 0;
 	if (Where ~= "far")
 	{
-		AimTile = FarTile(Unit, RangeTiles, First);
+		FarTiles(Unit, RangeTiles, First);
+		AimTile = AimFar[0];
+		LogFarTile();
 	}
 	else
 	{
@@ -282,18 +293,32 @@ function StartAim(string Spec, string Where, bool bConfirm)
 		AimTile.Y = int(XYZ[1]);
 		AimTile.Z = int(XYZ[2]);
 	}
-	if (!`XWORLD.GetFloorPositionForTile(AimTile, Floor))
-	{
-		Floor = `XWORLD.GetPositionFromTileCoordinates(AimTile);
-	}
 	bOpened = HUD.m_kAbilityHUD.AbilityClicked(Index);
-	PC.HoldCursor(Floor, AIM_THROW_SECONDS);
+	HoldAim(PC);
 	`log("aimgrenade unit=" $ AimUnit @ "ability=" $ AimTemplate @ "range=" $ RangeTiles @ "tile=" $ class'CoopContentTests'.static.TileStr(AimTile)
 		@ "from" @ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "first=" $ First @ "selected=" $ (bAimKept ? "kept" : "clicked")
 		@ "opened=" $ class'CoopHarness'.static.BoolStr(bOpened) @ "raised=" $ class'CoopHarness'.static.BoolStr(HUD.IsMenuRaised()),, 'CoopPresence');
 	AimPhase = 1;
+}
+
+// The cursor held at the floor of AimTile, and the aim read AIM_LOOK_SECONDS later.
+function HoldAim(CoopTacticalController PC)
+{
+	local vector Floor;
+
+	if (!`XWORLD.GetFloorPositionForTile(AimTile, Floor))
+	{
+		Floor = `XWORLD.GetPositionFromTileCoordinates(AimTile);
+	}
+	PC.HoldCursor(Floor, AIM_THROW_SECONDS);
 	StartWait('AimGrenade', AIM_THROW_SECONDS + AIM_LOOK_SECONDS + 5.0f);
 	AimAt = WaitLeft - AIM_LOOK_SECONDS;
+}
+
+function LogFarTile()
+{
+	`log("aimgrenade far tile" @ class'CoopContentTests'.static.TileStr(AimTile) @ "for unit" @ AimUnit @ "range" @ AimRange
+		@ "tiles from first unit" @ AimFarFirst $ ":" @ `UNITSTOTILES(AimFarScore[AimFarTry]),, 'CoopPresence');
 }
 
 // The unit X2Action_InitCamera.InitCamera chains the cursor to as a replay starts (XComMPReplayMgr.StartReplay): the
@@ -315,17 +340,19 @@ static function int CameraFirstUnit()
 	return (Unit != none && XGUnit(Unit.GetVisualizer()) != none) ? Unit.ObjectID : -1;
 }
 
-// A floor tile the unit's grenade reaches with a tile to spare, the farthest such tile from unit First (the soldier a
-// replay's start chains the cursor to) of those 3 to 1.5 tiles short of the range, in directions up to 90 degrees off
-// the line from First through the unit, at the unit's floor or one above or below. The same tile on every machine:
-// it depends on the units' tiles and the map only.
-function TTile FarTile(XComGameState_Unit Unit, float RangeTiles, int First)
+// The floor tiles the unit's grenade reaches with a tile to spare, 3 to 1.5 tiles short of the range, in directions up
+// to 90 degrees off the line from unit First (the soldier a replay's start chains the cursor to) through the unit, at
+// the unit's floor or one above or below, in AimFar: the farthest from First first (AimFarScore), at most one per
+// direction and reach; the unit's own tile when none is. The same tiles on every machine: they depend on the units'
+// tiles and the map only. A tile on a roof or behind a wall can be out of the grenade's arc: AimStep then tries the
+// next.
+function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First)
 {
 	local XComGameState_Unit FirstUnit;
 	local vector From, FirstPos, Away, Dir, Spot, Floor;
-	local TTile Tile, Best;
-	local float Angle, Score, BestScore, Reach;
-	local int Turn, Step, Level;
+	local TTile Tile;
+	local float Angle, Score, Reach;
+	local int Turn, Step, Level, i;
 
 	From = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
 	FirstUnit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(First));
@@ -341,8 +368,6 @@ function TTile FarTile(XComGameState_Unit Unit, float RangeTiles, int First)
 		Away = vect(1, 0, 0);
 	}
 	Away = Normal(Away);
-	Best = Unit.TileLocation;
-	BestScore = -1;
 	for (Turn = 0; Turn <= 18; Turn++)
 	{
 		Angle = float((Turn + 1) / 2) * 10.0f * ((Turn % 2 == 1) ? 1.0f : -1.0f) * Pi / 180.0f;
@@ -361,22 +386,31 @@ function TTile FarTile(XComGameState_Unit Unit, float RangeTiles, int First)
 					&& !`XWORLD.IsTileOccupied(Tile) && VSize(Floor - From) <= `TILESTOUNITS(RangeTiles - 1.0f))
 				{
 					Score = VSize2D(Floor - FirstPos);
-					if (Score > BestScore)
+					for (i = 0; i < AimFar.Length && AimFarScore[i] >= Score && AimFar[i] != Tile; i++)
 					{
-						Best = Tile;
-						BestScore = Score;
+					}
+					if (i == AimFar.Length || AimFar[i] != Tile)
+					{
+						AimFar.InsertItem(i, Tile);
+						AimFarScore.InsertItem(i, Score);
 					}
 					break;
 				}
 			}
 		}
 	}
-	`log("aimgrenade far tile" @ class'CoopContentTests'.static.TileStr(Best) @ "for unit" @ Unit.ObjectID @ "range" @ RangeTiles
-		@ "tiles from first unit" @ First $ ":" @ `UNITSTOTILES(BestScore),, 'CoopPresence');
-	return Best;
+	if (AimFar.Length == 0)
+	{
+		AimFar.AddItem(Unit.TileLocation);
+		AimFarScore.AddItem(-1);
+	}
 }
 
 // @aimgrenade, then: the aim read and the targeting closed or confirmed; after a confirm, the throw. True once done.
+// A far tile out of the grenade's arc (the cursor stands on it, the target lands elsewhere) gives way to the next far
+// tile: confirmed, a throw that falls short beside the thrower raises the friendly-fire warning and is never thrown. A
+// cursor kept off the tile (a chain to another unit caps it) keeps the tile, for the test to see. A dialog that holds
+// the throw ends the wait with its title.
 function bool AimStep()
 {
 	local CoopTacticalController PC;
@@ -384,6 +418,8 @@ function bool AimStep()
 	local XCom3DCursor Cursor;
 	local XComGameState_Unit Unit;
 	local XComGameStateContext_Ability Context;
+	local UIDialogueBox Box;
+	local TDialogueBoxData Dialog;
 	local array<vector> Locations;
 	local vector Aimed, Target, From, Chained, Feet;
 	local TTile TargetTile, CursorTile;
@@ -408,6 +444,12 @@ function bool AimStep()
 					@ "frame=" $ i,, 'CoopPresence');
 				return true;
 			}
+		}
+		Box = UIDialogueBox(PC.Pres.ScreenStack.GetFirstInstanceOf(class'UIDialogueBox'));
+		if (Box != none && Box.GetTopDialogBoxData(Dialog))
+		{
+			`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=none: the dialog \"" $ Dialog.strTitle $ "\" holds the throw",, 'CoopPresence');
+			return true;
 		}
 		if (WaitLeft <= 0.5f)
 		{
@@ -435,6 +477,16 @@ function bool AimStep()
 	{
 		Target = Locations[0];
 		TargetTile = `XWORLD.GetTileCoordinatesFromPosition(Target);
+	}
+	if (Locations.Length > 0 && CursorTile == AimTile && TargetTile != AimTile && AimFarTry + 1 < Min(AimFar.Length, AIM_FAR_TRIES))
+	{
+		`log("aimgrenade arc short: aimed=" $ class'CoopContentTests'.static.TileStr(AimTile) @ "target="
+			$ class'CoopContentTests'.static.TileStr(TargetTile) $ "; the next far tile",, 'CoopPresence');
+		AimFarTry++;
+		AimTile = AimFar[AimFarTry];
+		LogFarTile();
+		HoldAim(PC);
+		return false;
 	}
 	if (Cursor.ChainedPawn != none)
 	{
