@@ -14,7 +14,7 @@ var float MissionStartLeft;   // @missionstart: seconds left to wait for the mis
 var float RulesLocLeft;       // @rulesloc: seconds left to keep logging
 var Vector CamTestStart;      // @camtest: view point before panning
 var int CamTestTicks;         // @camtest: key presses left
-var int PendingLaunchID;      // @launch: the mission launched after the one-second pause
+var int PendingLaunchID;      // @launch: the mission it launches (in a single-player campaign after the one-second pause)
 var name LastAfterActionScreen;   // AfterAction: the screen it logged last
 
 static function CoopExperiments EnsureSpawned(Actor Spawner)
@@ -791,15 +791,21 @@ function LaunchFirstMission(optional name Source)
 		return;
 	}
 	`log("launch id=" $ Pick.ObjectID @ "source=" $ Pick.Source @ "squad=" $ `XCOMHQ.Squad.Length,, 'CoopExp');
-	// The bot launches from the Avenger while its matinees play; a player launches after the Skyranger flight
-	// from the Geoscape. One host crashed in that unload (mission3-20261115: XCom2.exe+0x6d0695, the Wwise
-	// matinee sound callback after the map unload, as the guest's Avenger exit before its fix). As that fix
-	// does: the world paused (no new sounds posted), the launch one second later (bAlwaysTick).
+	PendingLaunchID = Pick.ObjectID;
+	// A co-op campaign's launch waits for the world's pause itself (CoopStrategy), as a player's does. In a
+	// single-player campaign the bot launches from the Avenger while its matinees play; a player launches after the
+	// Skyranger flight from the Geoscape. One host crashed in that unload (mission3-20261115: XCom2.exe+0x6d0695, the
+	// Wwise race of CoopDeparture's header). There the bot pauses the world as CoopDeparture does: no new sounds
+	// posted, the launch one second later (bAlwaysTick).
+	if (class'CoopStrategy'.static.HoldsLaunch())
+	{
+		FinishLaunch();
+		return;
+	}
 	if (WorldInfo.Pauser == none && GetALocalPlayerController() != none && GetALocalPlayerController().PlayerReplicationInfo != none)
 	{
 		WorldInfo.Pauser = GetALocalPlayerController().PlayerReplicationInfo;
 	}
-	PendingLaunchID = Pick.ObjectID;
 	SetTimer(1.0, false, nameof(FinishLaunch));
 }
 

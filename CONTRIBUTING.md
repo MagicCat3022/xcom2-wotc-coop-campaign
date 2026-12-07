@@ -370,8 +370,10 @@ Windows x64.
   and every map change the mod starts from a running Avenger pauses the world for a second
   first: a guest leaving for the main menu (`CoopLink.StartQuietLeave`), a guest opening the
   host's campaign again (a player joined, or a resync) or loading the host's mission
-  (`CoopDeparture`), the credits' Back button at the campaign's end (`CoopCredits`), and the
-  test bot's `@loadsaved` and `@mainmenu`. Without that, the game's
+  (`CoopDeparture`), the credits' Back button at the campaign's end (`CoopCredits`), the host's
+  mission launch (`CoopStrategy`: the pause runs under the launch's loading movie or black screen,
+  so the movie starts as soon after the click as before), and the test bot's `@loadsaved` and
+  `@mainmenu`. Without that, the game's
   sound callback could run after the map was gone and crash the game. The guest's leave logs
   `guest: leaving the Avenger for the main menu in <s> s, world paused=true`, every other one
   `leaving the Avenger: paused <s> s before <what>`.
@@ -763,7 +765,8 @@ is on the alien team.
 - Mods that replace `UINarrativeMgr` conflict with the announcement of story movies. Mods
   that replace `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that
   replace `UICredits` conflict with the pause before the credits' Back button leaves the
-  Avenger. Mods that replace
+  Avenger. Mods that replace `XGStrategy` conflict with the pause before the host's mission
+  launch leaves the Avenger. Mods that replace
   `UIStrategyMapItem_Region`, `UIStrategyMapItem_POI`, `UIStrategyMapItem_BlackMarket`,
   `UIStrategyMapItem_ResourceCache`, `UIStrategyMapItem_ResistanceHQ`, `UIScanButton`,
   `UIStrategyMapItem3D`, `UIStrategyMapItemAnim3D` or `UIStrategyMap_MissionIcon` conflict

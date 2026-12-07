@@ -12,7 +12,7 @@ import pytest
 
 from coopkit.runner import Scenario
 from tests.test_endgame import ENDS_PAUSED, after
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, launch_paused
 
 # two soldiers per player in the squad: the soldiers the covert action and Squad Select take
 TAGGED = ["1|@squad 4", "1|@tagsquad"]
@@ -67,10 +67,12 @@ def test_avengerattack_guestclock(play, kind):
     # the guest in control makes the attack happen on its clock: a UFO that intercepts at once (SpawnUFO's
     # bForceAttack) or a Chosen's attack on the Avenger (the HQ cheat a Chosen's monthly action matches). The
     # defense goes to the host, whose Squad Select launches it once the squad has lined up: an alert over Squad
-    # Select (eAlert_SparkSquadSelectInfo) holds the lineup, and a launch before it loaded no mission
+    # Select (eAlert_SparkSquadSelectInfo) holds the lineup, and a launch before it loaded no mission. Squad Select's
+    # Launch leaves the Avenger after the world's pause, under the defense's loading movie (launch_paused)
     setup = {"ufo": ["2|SpawnUFO 1"], "chosen": ["1|MeetAllChosen 1", "2|@chosenassault"]}[kind]
     screen = {"ufo": "UIUFOAttack", "chosen": "UIMission_ChosenAvengerAssault"}[kind]
     site = {"ufo": "XComGameState_MissionSiteAvengerDefense", "chosen": "XComGameState_MissionSiteChosenAssault"}[kind]
+    source = {"ufo": "MissionSource_AvengerDefense", "chosen": "MissionSource_ChosenAvengerAssault"}[kind]
     result = play(Scenario({
         "A": HOST + TAGGED + ["1|@grant", f"1|@waitgeoscreen {screen} 420", "2|@forcedlaunch",
                               "1|@waitgeoscreen UISquadSelect 60", "1|@waitlineup 60", "2|@launchsquad"]
@@ -81,7 +83,7 @@ def test_avengerattack_guestclock(play, kind):
         "A": [f"host: forced mission {site}", "launchsquad squad=", "guests at launch: [1] single=true",
               "winmission mission="],
         "B": ["guest: forced mission", "holdclock: control left this copy", "loading the host's mission as a watcher:"],
-    }, forbid={"A": ["alien=0 lost=", "alienVictory=true"], "B": GUEST_FORBID})
+    }, forbid={"A": ["alien=0 lost=", "alienVictory=true"], "B": GUEST_FORBID}, match={"A": launch_paused(source)})
 
 
 def test_doomloss_guestclock(play):

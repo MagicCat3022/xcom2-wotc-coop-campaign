@@ -10,8 +10,8 @@ import re
 import pytest
 
 from coopkit.runner import Scenario, line_problems
-from tests.test_strategy import (FIXTURE_HOST, FIXTURE_START, GUEST, HOST, HOST_TIME, NEXT_PART, SCAN_HOST, shot_problems,
-                                 split_parts)
+from tests.test_strategy import (FIXTURE_HOST, FIXTURE_START, GUEST, HOST, HOST_TIME, NEXT_PART, SCAN_HOST, launch_paused,
+                                 shot_problems, split_parts)
 
 # squad of four, two soldiers per player, and a mission to launch
 SQUAD = ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"]
@@ -211,6 +211,8 @@ def test_mission(play):
     # or the game's loading movies (@coverwatch): the mission map's load waits for the launch screen to be up before it
     # stops its loading movie (in run 20261207-131700-test_mission-hduwi0zl the movie ended first and the map showed
     # black for 0.05 s).
+    # The host's launch leaves the Avenger after the world's pause, under the launch's loading movie (CoopStrategy;
+    # launch_paused).
     # A player who watches the other's turn sees that turn's banner, the Chat button and the objectives, the guest
     # from the first frame it watches (a shot as it begins) as the host does (a shot in Bob's turn), and in no frame
     # the soldier panel, its weapon or its perks, which show again in the player's own turn (@panelwatch, and the
@@ -263,7 +265,8 @@ def test_mission(play):
               "mission loading: the loading screen is up under the loading movie"],
     }, forbid={"A": ["alien=0 lost=", NO_CHAT_BUTTON],
                "B": ["Accessed None 'PRES'", NO_CHAT_BUTTON, "mission loading: the loading screen is not up after"]},
-       match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
+       match={"A": [PING_CUES] + launch_paused("MissionSource_GuerillaOp"),
+              "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + [f"third turn: {p}" for p in line_problems(
            third_turn, {"A": ["handoff: switch sent, watching player 1", "active units: none"]},

@@ -12,7 +12,8 @@ stats, the credits, the main menu). test_finaltransfer goes on from the lead-up 
 (GP_FortressShowdown) by the lead-up's own kismet action, and wins there; test_doomloss loses the campaign on the
 Geoscape (the doom timer's loss). Only test_transfer_during_save grows the campaign to 12 MB (its check needs a save
 that takes seconds to write); the other runs play on a campaign of normal size, since test_bighistory_join,
-test_fixture_join[grown12mb-m4] and test_lategame_soak cover the large history.
+test_fixture_join[grown12mb-m4] and test_lategame_soak cover the large history. The host's launch of each mission
+leaves the Avenger after the world's pause, under the launch's loading movie or black screen (launch_paused).
 """
 import re
 
@@ -20,7 +21,7 @@ import pytest
 
 from coopkit.runner import RunResult, Scenario
 from tests.test_soak import mission_turns
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, launch_paused
 
 HISTORY_KB = 12288
 ROUNDS = 3
@@ -95,6 +96,7 @@ def play_mission(play, spawn: list[str], source: str, mission_type: str, rounds:
         "A": ["guests at launch: [1] single=true", "split moved=2", "host: guests back [1] of [1] : sending the campaign"],
         "B": ["loading the host's mission as a watcher:", "guest: reconnected, given player 1"],
     }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
+        match={"A": launch_paused(source)},
         also=turn_problems(result, WON.findall(result.logs["A"]), mission_type, rounds))
 
 
@@ -198,7 +200,7 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
         "B": ["loading the host's mission as a watcher:", "guest: reconnected, given player 1",
               "guest: the campaign is over"] + guest_transfer + showdown + end,
     }, forbid={"A": ["launch: no available mission", "winmission failed"], "B": ["Accessed None 'PRES'"]},
-        match=ENDS_PAUSED, also=also)
+        match={"A": ENDS_PAUSED["A"] + launch_paused("MissionSource_Final"), "B": ENDS_PAUSED["B"]}, also=also)
 
 
 def test_finalmission_lost(play):

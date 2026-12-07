@@ -11,7 +11,8 @@ ConsoleCommand("open ..."), ConsoleCommand of a map command (m_strMapCommand), C
 trips (ReturnToStartScreen, ReturnToMPMainMenu*), and the "exit" and "quit" commands that end the process. It leaves out
 the classes whose name marks a layer that never runs on the Avenger (OTHER_LAYERS). VERDICTS gives each function that
 holds such a call one verdict, for each of its calls:
-- routed: an override (by) of the class, registered in ModClassOverrides, calls CoopDeparture.Hold in that function;
+- routed: an override (by) of the class, registered in ModClassOverrides, calls CoopDeparture.Hold in that function,
+  or in the override's function that function hands its travel to (at);
 - paused: a screen listener (by) pauses the world while that screen is open;
 - exit: the process ends, no map loads;
 - debug: only a cheat, console command or test automation reaches it;
@@ -50,6 +51,7 @@ class Verdict(NamedTuple):
     verdict: str    # one of KINDS
     reason: str
     by: str = ""    # routed: the override class; paused: the screen listener
+    at: str = ""    # routed: the override's function that holds the departure, when it is not the site's function
 
 
 VERDICTS = {
@@ -60,8 +62,10 @@ VERDICTS = {
         "paused", "Exit to Main Menu: the listener pauses the world while the menu is open in a co-op campaign",
         "UIScreenListener_CoopPauseMenu"),
     "XGStrategy.LaunchTacticalBattle": Verdict(
-        "open", "the host's mission launch (Avenger defense and Chosen assault included) loads the mission map "
-        "unpaused. The user decided (Q109) to fix it in v0.2.10; lab rate 1 of 965 host launches (run hlmj3gtg)"),
+        "routed", "the host's mission launch in a co-op campaign, from XComGameState_MissionSite.ConfirmMission: the "
+        "Skyranger's arrival, Squad Select's launch of the Avenger defense or a Chosen's assault, the final mission, a "
+        "Chosen's ambush. Its map command waits for the pause under the launch's loading movie (Q109; lab rate 1 of 965 "
+        "unpaused host launches, run hlmj3gtg)", "CoopStrategy", "LeaveForMission"),
     # --- the process ends ---
     "UIPauseMenu.QuitGameDialogueCallback": Verdict("exit", "Quit to Desktop"),
     "UIPauseMenu.QuitGameMPRankedDialogueCallback": Verdict("exit", "Quit to Desktop from a ranked match"),
@@ -221,14 +225,19 @@ def test_a_routed_site_has_its_override_registered():
 
 
 def test_a_routed_site_holds_its_departure():
-    # break: remove CoopCredits.OnCancel's CoopDeparture.Hold call
+    # break: remove CoopCredits.OnCancel's or CoopStrategy.LeaveForMission's CoopDeparture.Hold call, or
+    # CoopStrategy.LaunchTacticalBattle's call of LeaveForMission
     problems = []
     for cls, function, v in routed():
         c = ucsource.code(ucsource.MOD_CLASSES / f"{v.by}.uc")
-        body = c.body(function)
+        holder = v.at or function
+        body = c.body(holder)
         if body is None or not any(body.start < i < body.end and c.qualifier(i) == "CoopDeparture"
                                    for i in c.calls("Hold")):
-            problems.append(f"{v.by}.{function} (for {cls}) does not call CoopDeparture.Hold")
+            problems.append(f"{v.by}.{holder} (for {cls}.{function}) does not call CoopDeparture.Hold")
+        site = c.body(function)
+        if v.at and (site is None or not any(site.start < i < site.end for i in c.calls(v.at))):
+            problems.append(f"{v.by}.{function} does not hand its travel to {v.at}")
     assert problems == []
 
 

@@ -49,6 +49,17 @@ HOLDER_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: control box: Control: 
                          r"|CoopHUD: co-op HUD rows: ([^\r\n]*))\r?$", re.M)
 
 
+def launch_paused(source: str) -> list[str]:
+    """The host's launch of a mission of `source` in a co-op campaign waits for the world's pause under the launch's
+    loading movie or its black screen, never over the Avenger, then leaves the Avenger (CoopStrategy). Unpaused, the
+    Wwise race crashed 1 of 965 host launches (run hlmj3gtg) and the race hits too rarely for a run to show it, so the
+    pause lines are the check."""
+    launch = rf"the launch of [^(\r\n]+ \({source}, map \S+\)"
+    return [r"leaving the Avenger: the mission launch waits for the world's pause under "
+            rf"(?:the loading movie|a black screen) \(co-op campaign\): {launch}",
+            rf"leaving the Avenger: paused \d+\.\d s before {launch}"]
+
+
 def fp_parts(fp: str) -> tuple[str, dict[str, str]]:
     """A campaign fingerprint's XComHQ summary and its wide sections (name -> hash)."""
     hq = FP_HQ.match(fp).group(0)
