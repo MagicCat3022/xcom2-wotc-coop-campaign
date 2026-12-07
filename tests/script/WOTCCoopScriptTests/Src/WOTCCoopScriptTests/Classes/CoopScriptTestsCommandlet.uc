@@ -197,6 +197,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_SharedHostCountsKeptActions')
 	Tests.Add(class'CoopTest_SharedKeptActionChanged')
 	Tests.Add(class'CoopTest_SharedKeptActionInvalid')
+	Tests.Add(class'CoopTest_SharedInputGivenBack')
 	Tests.Add(class'CoopTest_SharedStreamWaitsForAck')
 	Tests.Add(class'CoopTest_SharedGuestStreamOneInFlight')
 	Tests.Add(class'CoopTest_SharedRelayWaitsForRelease')

@@ -1321,7 +1321,8 @@ static function WatcherTick(CoopTacticalRuleset R)
 	{
 		CoopTacticalController(R.GetALocalPlayerController()).LookOnly(true);
 		default.bLookOnly = true;
-		`log("look-only input on at frame" @ (Frames() - 1),, 'CoopShared');
+		`log("look-only input on at frame" @ (Frames() - 1) $ ": this machine shows the newest frame; input"
+			@ CoopTacticalController(R.GetALocalPlayerController()).GetInputState(),, 'CoopShared');
 	}
 	else if ((!bCaughtUp || !default.bTurnActive) && default.bLookOnly)
 	{
@@ -1329,8 +1330,15 @@ static function WatcherTick(CoopTacticalRuleset R)
 		if (R.IsInState('PerformingReplay'))
 		{
 			CoopTacticalController(R.GetALocalPlayerController()).LookOnly(false);
+			`log("look-only input off at frame" @ (Frames() - 1) $ ":" @ (default.bTurnActive ? "new frames to show" : "the shared turn ended")
+				$ "; input" @ CoopTacticalController(R.GetALocalPlayerController()).GetInputState(),, 'CoopShared');
 		}
-		`log("look-only input off at frame" @ (Frames() - 1),, 'CoopShared');
+		else
+		{
+			// the turn's decision gives the input for the selected soldier (CoopTacticalController.GiveInputBack)
+			`log("look-only input off at frame" @ (Frames() - 1) $ ": this machine plays the turn; input left"
+				@ CoopTacticalController(R.GetALocalPlayerController()).GetInputState(),, 'CoopShared');
+		}
 	}
 }
 

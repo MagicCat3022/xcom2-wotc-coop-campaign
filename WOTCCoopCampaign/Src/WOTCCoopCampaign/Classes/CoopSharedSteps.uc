@@ -1,11 +1,12 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopSharedSteps.uc
 //  PURPOSE: Harness commands for shared turns (tests/test_shared.py, CoopSharedTurn): the turn mode a host launches
-//           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, a look
-//           at another player's soldier through the HUD's targeting, the camera stack, the token's time limits, a
-//           frame whose visualization hangs on one player's machine, an alert that keeps the squad's concealment, and
-//           the game's speed. The waits @waitshared, @waittoken and @waitunit hold the harness's step list
-//           (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines use the 'CoopShared' tag.
+//           with, the token's request, the End Turn of a shared turn, a move as a click on a tile makes it, a move of the
+//           selected soldier through the input state the machine is in (@pathmove), a look at another player's soldier
+//           through the HUD's targeting, the camera stack, the token's time limits, a frame whose visualization hangs on
+//           one player's machine, an alert that keeps the squad's concealment, and the game's speed. The waits
+//           @waitshared, @waittoken and @waitunit hold the harness's step list (CoopHarness.WaitKind). Unit specs as in
+//           CoopContentTests. Result lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -13,15 +14,21 @@ const DEFAULT_WAIT_SECONDS = 180;
 // @waittoken: the token was met within 30 s in every passing run of the lab
 const TOKEN_WAIT_SECONDS = 60;
 const LOOK_STEP_SECONDS = 1.5;
+// @pathmove: how long the 3D cursor stays on the path's end; the press comes about 2 s after the step, and the result
+// LOOK_STEP_SECONDS after the press, so the path stands while the move is pressed
+const PATH_HOLD_SECONDS = 4.0;
 
 var CoopHarness Harness;
-var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit' or 'LookShot'
+var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit', 'LookShot' or 'PathMove'
 var string WaitSpec;    // @waitunit: the unit spec it waits for
 var float WaitLeft;
 var int LookPhase;      // @lookshot: 1 = targeting opened, 2 = confirm sent
 var float LookAt;       // @lookshot: WaitLeft when the next phase is due
 var int LookUnit, LookTarget, LookAbility, LookFrames;
 var bool bLookConfirm;
+var int PathPhase;      // @pathmove: 1 = cursor held, 2 = move pressed
+var float PathAt;       // @pathmove: WaitLeft when the next phase is due
+var int PathUnit, PathFrames;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -91,6 +98,15 @@ static function bool Run(string Cmd)
 		// does, or to the nearest tile the SHOOTER unit sees (PathSeenBy), as a click on a tile does in a shared turn
 		// (CoopTacticalController.PerformPath), then tell whether the gate kept the move and the soldier counts as moving
 		ClickMove(Parts[1], Parts[2]);
+	}
+	else if (Parts[0] ~= "pathmove" && Parts.Length > 1)
+	{
+		// "@pathmove TILES": the selected soldier moves about TILES tiles as a player moves it with the mouse: the 3D
+		// cursor stays on a tile it can reach (as @hovermove keeps it), then the move button (the right mouse button's
+		// press and release) goes to the input state the machine is in. No soldier is selected and no ability opened
+		// first. Logs the input state, whether the path cursor and the 3D cursor show, and the path's length, before the
+		// press, and whether the move went out or was kept for the token after it
+		EnsureSpawned().StartPathMove(int(Parts[1]));
 	}
 	else if (Parts[0] ~= "cameras")
 	{
@@ -339,6 +355,9 @@ function PollWait()
 	case 'LookShot':
 		bMet = LookStep();
 		break;
+	case 'PathMove':
+		bMet = PathStep();
+		break;
 	}
 	WaitLeft -= 0.5f;
 	if (bMet || WaitLeft <= 0)
@@ -452,6 +471,86 @@ function StartLook(string Spec, bool bConfirm)
 	LookPhase = 1;
 	StartWait('LookShot', 30.0f);
 	LookAt = WaitLeft - LOOK_STEP_SECONDS;
+}
+
+// @pathmove, at once: the path of the selected soldier and the 3D cursor held on its end.
+function StartPathMove(int Tiles)
+{
+	local CoopTacticalController TC;
+	local XComGameState_Unit Unit;
+	local XGUnit Vis;
+	local array<TTile> Path;
+
+	PathPhase = 0;
+	TC = CoopTacticalController(GetALocalPlayerController());
+	Unit = (TC != none) ? XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(TC.ControllingUnit.ObjectID)) : none;
+	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
+	if (Vis != none)
+	{
+		class'CoopContentTests'.static.PathOfLength(Unit, Vis, Tiles, Path);
+	}
+	if (Path.Length < 2)
+	{
+		`log("pathmove failed: selected unit=" $ ((Unit != none) ? Unit.ObjectID : 0) @ "path=" $ Path.Length @ CursorState(TC),, 'CoopShared');
+		StartWait('PathMove', 0.5f);
+		return;
+	}
+	PathUnit = Unit.ObjectID;
+	TC.HoldCursor(`XWORLD.GetPositionFromTileCoordinates(Path[Path.Length - 1]), PATH_HOLD_SECONDS);
+	`log("pathmove unit=" $ Unit.ObjectID @ "from" @ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "to"
+		@ class'CoopContentTests'.static.TileStr(Path[Path.Length - 1]) @ CursorState(TC),, 'CoopShared');
+	PathPhase = 1;
+	StartWait('PathMove', 30.0f);
+	PathAt = WaitLeft - LOOK_STEP_SECONDS;
+}
+
+// @pathmove, then: the move button through the machine's input state, as the right mouse button sends it
+// (XComTacticalInput.ActiveUnit_Moving.RMouse: the release confirms the path), and what came of it. True once done.
+function bool PathStep()
+{
+	local CoopTacticalController TC;
+	local XComTacticalInput TacInput;
+	local bool bKept;
+
+	if (PathPhase == 0)
+	{
+		return true;
+	}
+	if (WaitLeft > PathAt)
+	{
+		return false;
+	}
+	TC = CoopTacticalController(GetALocalPlayerController());
+	if (PathPhase == 1)
+	{
+		PathFrames = class'CoopSharedTurn'.static.Frames();
+		`log("pathmove press unit=" $ PathUnit @ CursorState(TC),, 'CoopShared');
+		TacInput = XComTacticalInput(TC.PlayerInput);
+		TacInput.RMouse(class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
+		TacInput.RMouse(class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
+		PathPhase = 2;
+		PathAt = WaitLeft - LOOK_STEP_SECONDS;
+		return false;
+	}
+	TC.HoldCursor(vect(0, 0, 0), 0);
+	bKept = class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == PathUnit;
+	`log("pathmove result unit=" $ PathUnit @ "confirmed=" $ class'CoopHarness'.static.BoolStr(bKept || class'CoopSharedTurn'.static.Frames() > PathFrames)
+		@ "kept=" $ class'CoopHarness'.static.BoolStr(bKept) @ "frames before=" $ PathFrames @ "after=" $ class'CoopSharedTurn'.static.Frames(),, 'CoopShared');
+	return true;
+}
+
+// What the player sees of a move: the input state, the path cursor (the pathing pawn: its ribbon and puck), the 3D
+// cursor, and the tiles of the path the pathing pawn holds (none while it is hidden).
+static function string CursorState(XComTacticalController TC)
+{
+	if (TC == none)
+	{
+		return "input=none";
+	}
+	return "input=" $ TC.GetInputState()
+		@ "pathcursor=" $ ((TC.m_kPathingPawn != none && !TC.m_kPathingPawn.bHidden) ? "shown" : "hidden")
+		@ "cursor=" $ ((TC.GetCursor() != none && !TC.GetCursor().bHidden) ? "shown" : "hidden")
+		@ "path=" $ ((TC.m_kPathingPawn != none) ? TC.m_kPathingPawn.PathTiles.Length : 0);
 }
 
 // @lookshot, then: the hit chance the HUD's reticle shows, and the confirm. True once done.

@@ -9,6 +9,7 @@
 //           Shared turns (CoopSharedTurn): any player selects any soldier, to look; the ruleset's submission gate
 //           refuses an action of another player's soldier. Tab cycles only the soldiers this machine's player moves.
 //           End Turn marks the player ready, and a watching machine gets the active-unit input to look (LookOnly).
+//           A machine that takes the turn gets the active-unit input back for the soldier it kept selected (GiveInputBack).
 //---------------------------------------------------------------------------------------
 class CoopTacticalController extends XComTacticalController config(CoopCampaign);
 
@@ -234,6 +235,40 @@ function KeepOwnSelection(int Before)
 		`log("selection: own soldier" @ Own[0].ObjectID @ "instead of player" @ class'CoopSharedTurn'.static.ControllerOfUnit(Current)
 			$ "'s soldier" @ Current.ObjectID @ "(was" @ Before $ ")",, 'CoopTactical');
 	}
+}
+
+// Shared turns, at each decision of the unit-actions loop (CoopTacticalRuleset.TurnPhase_UnitActions.ActionsAvailable):
+// the player gets the active-unit input (path cursor, path, moves) for the selected soldier. The game gives that input
+// only with a selection: XGPlayer.OnUnitActionPhase_ActionsAvailable selects a soldier only when another one is selected,
+// and the replay's end asks for the input while its replay still refuses it (XComMPReplayMgr.StopReplay calls
+// SetInputState before it clears bInReplay). A shared turn keeps the selection while the machine watches, and the watch
+// takes the input (TurnPhase_CoopLeaseOut, LookOnly(false)); the look-only input gives it back only on the shared timer,
+// and the replay ends on the first frame its visualizer is idle. So a machine that took the turn back while it still
+// showed the other player's action kept its soldier selected with no cursor, no path and no move, until a new selection
+// or a cancelled targeting set the input (live game 2026-12-06, the host after its guest's actions; the look-only input
+// was still off at 137 of 151 takeovers of the host after a guest's action in the lab runs of Dec 2-6).
+// bSquadActs: the decision is the squad's (the unit-actions player is this controller's), not the aliens'.
+function GiveInputBack(bool bSquadActs)
+{
+	local name Before;
+
+	Before = GetInputState();
+	if (!InputNeedsGivingBack(Before, GetActiveUnit() != none, bSquadActs))
+	{
+		return;
+	}
+	SetInputState('ActiveUnit_Moving');
+	`log("input: active-unit input given back at the decision point for soldier" @ ControllingUnit.ObjectID @ "(was" @ Before
+		$ ", now" @ GetInputState() $ "): the game gives it only with a new selection, and this soldier stayed selected from watching",, 'CoopShared');
+}
+
+// The rule of GiveInputBack: only the input the watch leaves (Multiplayer_Inactive), only with a soldier selected (with
+// none the game's own selection gives the input), and only at a decision of the squad (the aliens' turn takes no input).
+// A live input stays as it is: the targeting of an ability, a cinematic, and the active-unit input itself, whose re-entry
+// would drop the player's waypoints (XComPathingPawn.SetActive).
+static function bool InputNeedsGivingBack(name Current, bool bSelected, bool bSquadActs)
+{
+	return bSelected && bSquadActs && Current == 'Multiplayer_Inactive';
 }
 
 // Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick): with On, the player selects soldiers and opens

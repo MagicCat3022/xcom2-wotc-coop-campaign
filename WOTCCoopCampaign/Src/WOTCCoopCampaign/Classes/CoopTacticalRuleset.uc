@@ -1065,7 +1065,8 @@ simulated state TurnPhase_UnitActions
 			{
 				class'CoopSharedTurn'.static.OnLeaseBegun();
 			}
-			`log("resumed the shared turn at initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "index" @ UnitActionInitiativeIndex,, 'CoopHandoff');
+			`log("resumed the shared turn at initiative" @ CachedUnitActionInitiativeRef.ObjectID @ "index" @ UnitActionInitiativeIndex
+				$ "; input" @ XComTacticalController(GetALocalPlayerController()).GetInputState(),, 'CoopHandoff');
 			return;
 		}
 		BeginInitiativeTurn((ResumeFlags & 1) != 0, (ResumeFlags & 2) != 0);
@@ -1111,7 +1112,8 @@ simulated state TurnPhase_UnitActions
 	}
 
 	// Shared turns: the game's pick of the next soldier that can act goes to one of this machine's player's own
-	// (CoopTacticalController.KeepOwnSelection).
+	// (CoopTacticalController.KeepOwnSelection), and the player gets the active-unit input for the soldier that stays
+	// selected from watching (CoopTacticalController.GiveInputBack).
 	simulated function bool ActionsAvailable()
 	{
 		local CoopTacticalController TC;
@@ -1124,6 +1126,7 @@ simulated state TurnPhase_UnitActions
 		if (bAvailable && TC != none && class'CoopTactical'.static.SharedTurns())
 		{
 			TC.KeepOwnSelection(Before);
+			TC.GiveInputBack(CachedUnitActionPlayerRef.ObjectID == TC.ControllingPlayer.ObjectID);
 		}
 		return bAvailable;
 	}

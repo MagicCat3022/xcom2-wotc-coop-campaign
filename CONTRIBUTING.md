@@ -527,6 +527,13 @@ New frames close the target picker and take the input back until they are shown.
 refuses a confirm by a non-owner, and by an owner without the token, whose request it queues. Hit
 chances are current because each action reaches every machine before the next one starts.
 
+A machine that takes the turn back from watching (the host after another player's action, a guest at
+its grant) keeps the soldier it had selected. The game gives the active-unit input only with a new
+selection, and the replay's end asks for it while the replay still refuses it, so at each decision
+point the controller gives that soldier the input back when the watch left it off
+(`CoopTacticalController.GiveInputBack`). Without it the player had no cursor, no path and no move
+until they selected a soldier again or cancelled a targeting.
+
 The look-only input also sends the player's presence: cursor, selected soldier and planned path
 (`CoopPresence.Plans`), so every player sees the others plan while the token is free or another
 player holds it. While a machine shows new frames it repeats its last presence instead (`KeepLive`),
