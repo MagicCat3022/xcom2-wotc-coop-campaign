@@ -341,4 +341,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_SquadSplitHostFirst')
 	Tests.Add(class'CoopTest_DepartureLeavesOnItsTimer')
 	Tests.Add(class'CoopTest_WorldCleanupDropsKept')
+	Tests.Add(class'CoopTest_GuestLogChunks')
+	Tests.Add(class'CoopTest_GuestLogWindow')
+	Tests.Add(class'CoopTest_GuestLogAfterDrop')
+	Tests.Add(class'CoopTest_GuestLogHostWrites')
 }

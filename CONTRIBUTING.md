@@ -343,6 +343,20 @@ Windows x64.
   projectile hit), and a screen listener is a class default object. A load with the connection open kept the old
   mission map, and the game stopped at "World ... not cleaned up by garbage collection!". The unload logs
   `world cleanup: map <map> unloads; dropped what outlives it so its world can be collected: ...`.
+- **Guests' logs** (`CoopGuestLog`, `CoopGuestLogLink`, `Globals.uci`): a guest's game sends the
+  mod's log lines to the host, which writes them into its own `Launch.log`, so a bug report needs
+  only the host's log. The package's `Globals.uci` defines the `log` macro: every line goes to the
+  game's log as before and into a copy in memory (the last 20,000 lines). A guest's game also keeps
+  its last 3,000 lines on disk (`XComGame\Logs\CoopGuestLog\Part<n>.bin`, `BasicSaveObject`, at
+  most one save a second: a save took 4.4 ms). It sends when the host presses **Get guests' logs**
+  on the co-op screen, at its next join after a connection close that was no mission build, and at
+  the first join of a new game the lines its last game kept and never sent to that host (a crash or
+  a quit). The chunks go at a low rate (`CoopGuestLogLink`'s header: 360 characters each, 4
+  without an answer, 24 a second) and wait while a mission loads. The host writes each chunk as
+  base64 (0.26 ms a chunk), so no guest line reads as one of the host's own, and a toast says when
+  a log is in: `uv run python tools/extract_guest_log.py Launch.log` writes each guest's log back
+  as `guest-<player>-<session>.log`. Script can read no file, so the engine's own lines (a crash's
+  call stack among them) are not sent, nor a crashed guest's lines of its last second or two.
 
 ## Shared turns
 

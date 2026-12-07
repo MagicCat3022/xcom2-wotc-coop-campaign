@@ -1,0 +1,4 @@
+// The package's own macros: the compiler reads this file for every class of WOTCCoopCampaign, after Core's Globals.uci
+// (the script tests' lines go through it too).
+// `log: as Core's, but the line also goes into CoopGuestLog's copy, which a guest's game sends to the host.
+`define log(msg,cond,tag) `if(`cond)if(`cond)`{endif}class'CoopGuestLog'.static.Line(`msg`if(`tag),`tag`endif)

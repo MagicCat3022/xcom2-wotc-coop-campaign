@@ -278,6 +278,8 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     (copy.game / "Config" / "XComCoopGuest.ini").unlink(missing_ok=True)
     # the host's Mission turns choice (CoopHostSettings): each run starts with the mod's TurnMode
     (copy.game / "Config" / "XComCoopHost.ini").unlink(missing_ok=True)
+    # a guest's kept log (CoopGuestLog): each run starts with no previous game's lines to send to its host
+    shutil.rmtree(copy.game / "Logs" / "CoopGuestLog", ignore_errors=True)
     write_steps(copy, steps, cutscenes)
     graphics = LOW_GRAPHICS
     if normal_graphics:

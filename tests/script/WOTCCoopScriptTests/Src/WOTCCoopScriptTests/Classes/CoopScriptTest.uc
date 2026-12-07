@@ -168,6 +168,106 @@ static function CoopTestNet TestNet()
 	return Net;
 }
 
+// A guest in slot 1 connected to the host, with nothing loading or paced, a kept log with no line (CoopGuestLog) that
+// no file holds, no send under way and a full budget for this second (CoopGuestLogLink). Lines the test or the mod
+// logs from here on are kept.
+static function GuestLogGuest(CoopTestNet Net)
+{
+	Net.bClientConnection = true;
+	class'CoopRole'.default.LocalSlotOverride = -1;
+	class'CoopRole'.default.AssignedSlot = 1;
+	class'CoopLink'.default.bReconnecting = false;
+	class'CoopMissionLoading'.default.bActive = false;
+	class'CoopMissionLoading'.default.bTestClock = true;
+	class'CoopMissionLoading'.default.TestClock = 1000;
+	class'CoopHistoryPacer'.default.bRunning = false;
+	class'CoopGuestLog'.default.bTestNoDisk = true;
+	class'CoopGuestLog'.default.bPersist = true;
+	class'CoopGuestLog'.default.Session = "20261207-120000";
+	class'CoopGuestLog'.default.Lines.Length = 0;
+	class'CoopGuestLog'.default.FirstLineNo = 0;
+	class'CoopGuestLog'.default.FirstOffset = 0;
+	class'CoopGuestLog'.default.EndOffset = 0;
+	class'CoopGuestLog'.default.AckedTo = 0;
+	class'CoopGuestLog'.default.SegStarts.Length = 0;
+	class'CoopGuestLog'.default.bCursorPrev = false;
+	class'CoopGuestLog'.default.CursorNo = 0;
+	class'CoopGuestLog'.default.CursorOffset = 0;
+	class'CoopGuestLog'.static.ForgetPrevious();
+	class'CoopGuestLogLink'.default.bSending = false;
+	class'CoopGuestLogLink'.default.bPrevWanted = false;
+	class'CoopGuestLogLink'.default.bCurWanted = false;
+	class'CoopGuestLogLink'.default.Budget = class'CoopGuestLogLink'.const.CHUNKS_PER_TICK;
+	class'CoopGuestLogLink'.default.RecvSession.Length = 0;
+}
+
+// Count lines of Width characters kept in the guest's log
+static function KeepGuestLines(int Count, int Width)
+{
+	local string Text;
+	local int i;
+
+	while (Len(Text) < Width)
+	{
+		Text $= "0123456789";
+	}
+	for (i = 0; i < Count; i++)
+	{
+		class'CoopGuestLog'.static.Keep("CoopTest", Left(Text, Width));
+	}
+}
+
+// The guest's kept log as a send carries it: each line with its line feed
+static function string GuestStream()
+{
+	local string Out;
+	local int i;
+
+	for (i = 0; i < class'CoopGuestLog'.default.Lines.Length; i++)
+	{
+		Out $= class'CoopGuestLog'.default.Lines[i] $ Chr(10);
+	}
+	return Out;
+}
+
+// The "CoopLogChunk" commands sent since the test's network began, each as "offset n/m kind" and its text
+static function GuestChunks(CoopTestNet Net, out array<string> Heads, out array<string> Texts)
+{
+	local array<byte> Params;
+	local string Head;
+	local int i;
+
+	Heads.Length = 0;
+	Texts.Length = 0;
+	for (i = 0; i < Net.Sent.Length; i++)
+	{
+		if (Net.Sent[i].Command != "CoopLogChunk")
+		{
+			continue;
+		}
+		Params = Net.Sent[i].Params;
+		class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);       // slot
+		class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params);    // session
+		Head = string(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params));
+		Head @= string(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params));
+		Head $= "/" $ class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+		Head @= string(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params));
+		Heads.AddItem(Head);
+		Texts.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params));
+	}
+}
+
+// The host's answers to chunks 1 to Last of the guest's send
+static function AnswerGuestChunks(int Last)
+{
+	local int N;
+
+	for (N = class'CoopGuestLogLink'.default.AckedN + 1; N <= Last; N++)
+	{
+		class'CoopGuestLogLink'.static.Acked(1, class'CoopGuestLogLink'.default.SendSession, N);
+	}
+}
+
 // A baton test on player Me's machine; Connected: the host's guests. Its slot is LocalSlotOverride, with no slot from a
 // host's answer. Nobody holds control here, and nothing is asked, granted, held or waiting to be sent. A commandlet has
 // no world to run the flush timer (bFlushScheduled).

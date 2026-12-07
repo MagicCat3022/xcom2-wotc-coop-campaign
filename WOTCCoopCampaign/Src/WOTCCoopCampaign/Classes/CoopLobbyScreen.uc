@@ -406,6 +406,12 @@ simulated function BuildActions()
 		Entry.bDisabled = false;
 		Entry.Why = "";
 		Actions.AddItem(Entry);
+		// every guest's game sends its log into this game's Launch.log (CoopGuestLogLink)
+		Entry.Action = 'logs';
+		Entry.Label = "Get guests' logs";
+		Entry.bDisabled = class'CoopRole'.default.ConnectedSlots.Length == 0;
+		Entry.Why = Entry.bDisabled ? "No guest is connected" : "";
+		Actions.AddItem(Entry);
 	}
 }
 
@@ -568,6 +574,9 @@ simulated function RunAction(name Action)
 		break;
 	case 'dialog':
 		class'CoopMenu'.static.OpenHostScreen();
+		break;
+	case 'logs':
+		class'CoopGuestLogLink'.static.AskGuests();
 		break;
 	}
 }

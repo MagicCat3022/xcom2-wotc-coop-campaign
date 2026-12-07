@@ -713,6 +713,9 @@ static function GuestLostHost(int Slot)
 	Reason = default.DropReason;
 	default.DropReason = "";
 	class'CoopHeartbeat'.static.Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);    // its beats came on this connection
+	// a close for a mission build or the way back is planned; any other one sends this game's log at the next join
+	class'CoopGuestLogLink'.static.HostLost(class'CoopMissionLoading'.default.bActive
+		&& class'CoopMissionLoading'.default.Step != class'CoopMissionLoading'.const.STEP_LOADING);
 	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the
 	// connection, unless the host has not answered yet (bJoinRetry tries again)
 	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive() && !default.bJoinRetry)
@@ -834,6 +837,7 @@ static function GuestJoined(int Slot)
 	{
 		class'CoopSteamJoin'.static.GuestSendSteamId(Slot);
 	}
+	class'CoopGuestLogLink'.static.Joined(default.GuestHost $ ":" $ default.GuestPort);
 }
 
 // Guest, a co-op Steam invite accepted (CoopSteamJoin): stop reconnecting to the old host and retrying a join; the
@@ -871,6 +875,7 @@ static function Tick()
 	class'CoopActivity'.static.Tick();
 	class'CoopRoster'.static.Tick();
 	class'CoopHeartbeat'.static.Tick();
+	class'CoopGuestLogLink'.static.Tick();
 	class'CoopSteamJoin'.static.HostTick();
 	OpenHostDialog();
 	class'CoopGeoWatch'.static.HostTick();
