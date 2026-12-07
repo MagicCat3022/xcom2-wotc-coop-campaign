@@ -1,0 +1,5 @@
+# copied from lab run 20261207-001204-test_shared_camera-7og866bk/Launch-A.log, built with the lease-out's targeting close reverted: the lines matching /CoopShared: (lookshot shown unit=|shared turn: token granted to player 1|input: targeting closed for soldier|look-only input on at frame)/
+[0085.46] CoopShared: lookshot shown unit=424 aim=58 raised=true targeted=2888
+[0096.63] CoopShared: shared turn: token granted to player 1 (grant 1)
+[0096.73] CoopShared: look-only input on at frame 548: this machine shows the newest frame; input ActiveUnit_Moving
+[0097.24] CoopShared: input: targeting closed for soldier 424: the input goes to watching, and the HUD would stay raised with no aim

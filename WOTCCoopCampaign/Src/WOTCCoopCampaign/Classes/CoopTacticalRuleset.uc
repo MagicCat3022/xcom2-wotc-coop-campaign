@@ -1401,8 +1401,8 @@ Begin:
 // Host, shared turns: the token goes to guest LeaseSlot. The guest holds every frame (CoopSharedTurn grants only
 // after the sync), so the hand-over is the kismet state and "CoopTokenGrant"; the host then watches that guest. The
 // guest continues the initiative without beginning it. The host's input goes to watching as a watcher's does
-// (CoopTacticalController.LookOnly): a targeting the host's player has open closes, or its HUD stays raised with no aim
-// through the guest's action and the take-back gives the active-unit input under it.
+// (CoopTacticalController.LookOnly): a targeting the host's player has open closes. Left open, the look-only input
+// came on under its raised HUD, and it closed only when the guest's frames came, or never in a lease returned unused.
 simulated state TurnPhase_CoopLeaseOut
 {
 Begin:

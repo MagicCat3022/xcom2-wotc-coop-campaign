@@ -15,7 +15,7 @@ from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
-from tests.test_shared import STREAM_LEAD_SECONDS, pathmove_problems, stream_problems
+from tests.test_shared import STREAM_LEAD_SECONDS, lease_close_problems, pathmove_problems, stream_problems
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, play_scan, rows_problems,
                                  screen_lookup_warnings, split_parts, take_answer_problems)
@@ -790,6 +790,20 @@ def test_move_press_without_the_active_unit_input_is_reported_by_the_pathmove_ch
     # only the input state
     assert pathmove_problems("A", excerpt("pathmove-red-A.log"), 1) == [
         "A: pathmove of unit 409: input Multiplayer_Inactive, path cursor hidden, path of 0 tiles, confirmed=false"]
+
+
+def test_targeting_closed_at_the_grant_passes_the_lease_check():
+    # leaseclose-A.log, run 20261207-003317: Ann's targeting closed at the grant's time stamp, 0.10 s before her look-only
+    # input came on. break: require the close after the look-only line, or before the grant
+    assert lease_close_problems(excerpt("leaseclose-A.log")) == []
+
+
+def test_targeting_closed_only_after_the_look_only_input_is_reported_by_the_lease_check():
+    # leaseclose-red-A.log, run 20261207-001204 with the lease-out's targeting close reverted: the look-only input came
+    # on 0.10 s after the grant under the raised HUD, and the targeting closed only when Bob's frames came. break: take
+    # any close after the grant, or the first look-only line of the log
+    assert lease_close_problems(excerpt("leaseclose-red-A.log")) == [
+        "A: the targeting closed at 0097.24, after the look-only input came on at 0096.73 (grant at 0096.63)"]
 
 
 def test_alert_over_the_scan_before_the_second_request_is_found():

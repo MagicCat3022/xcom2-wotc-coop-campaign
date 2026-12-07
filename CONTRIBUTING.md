@@ -534,8 +534,9 @@ point the controller gives that soldier the input back when the watch left it of
 (`CoopTacticalController.GiveInputBack`). Without it the player had no cursor, no path and no move
 until they selected a soldier again or cancelled a targeting. As the token goes to a guest, the host's
 input goes to watching as a watcher's does, and a targeting its player has open closes
-(`CoopTacticalRuleset.TurnPhase_CoopLeaseOut`); its HUD used to stay raised with no aim through the
-guest's action.
+(`CoopTacticalRuleset.TurnPhase_CoopLeaseOut`). The look-only input used to come on under the raised
+HUD, and the targeting closed only when the guest's frames came, or never when the guest returned the
+token unused.
 
 The look-only input also sends the player's presence: cursor, selected soldier and planned path
 (`CoopPresence.Plans`), so every player sees the others plan while the token is free or another

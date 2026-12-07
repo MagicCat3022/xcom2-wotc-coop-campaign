@@ -1,0 +1,5 @@
+# copied from lab run 20261207-003317-test_shared_camera-bcvcqttc/Launch-A.log: the lines matching /CoopShared: (lookshot shown unit=|shared turn: token granted to player 1|input: targeting closed for soldier|look-only input on at frame)/
+[0079.09] CoopShared: lookshot shown unit=421 aim=59 raised=true targeted=3058
+[0090.24] CoopShared: shared turn: token granted to player 1 (grant 1)
+[0090.24] CoopShared: input: targeting closed for soldier 421: the input goes to watching, and the HUD would stay raised with no aim
+[0090.34] CoopShared: look-only input on at frame 442: this machine shows the newest frame; input ActiveUnit_Moving

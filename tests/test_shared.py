@@ -123,6 +123,29 @@ def camera_problems(key: str, text: str) -> list[str]:
     return [] if counts and set(counts) == {"0"} else [f"{key}: targeting cameras at each @cameras step: {counts}"]
 
 
+LEASE_SHOWN = re.compile(r"\[(\d+\.\d+)\] CoopShared: lookshot shown unit=")
+LEASE_GRANT = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn: token granted to player 1 ")
+LEASE_CLOSED = re.compile(r"\[(\d+\.\d+)\] CoopShared: input: targeting closed for soldier")
+LEASE_LOOK = re.compile(r"\[(\d+\.\d+)\] CoopShared: look-only input on at frame")
+
+
+def lease_close_problems(text: str) -> list[str]:
+    """On the host, the targeting its player left open (@lookshot) closed as the token went to player 1: after the
+    grant and before the host's look-only input came on. Break: the lease-out sets the watch's input and leaves the
+    targeting open; the look-only input then comes on under the raised HUD, and the targeting closes only when the
+    guest's frames come (run 20261207-001204-test_shared_camera-7og866bk: 0.61 s after the grant), or never in a lease
+    without an action."""
+    shown = LEASE_SHOWN.search(text)
+    grant = LEASE_GRANT.search(text, shown.end()) if shown else None
+    if not grant:
+        return [f"A: no grant to player 1 after an open targeting (targeting shown: {bool(shown)})"]
+    closed, look = LEASE_CLOSED.search(text, grant.end()), LEASE_LOOK.search(text, grant.end())
+    if closed and not (look and look.start() < closed.start()):
+        return []
+    return [f"A: the targeting closed at {closed.group(1) if closed else 'no time'}, after the look-only input came on at "
+            f"{look.group(1) if look else 'no time'} (grant at {grant.group(1)})"]
+
+
 def reveal_problems(logs: dict[str, str], keys: str, count: int) -> list[str]:
     """Each copy (keys: its log keys) built at least COUNT alien reveals (@actionwatch logs an instance line for each
     reveal action)."""
@@ -457,9 +480,10 @@ def test_shared_camera(play):
     #    shot from Shadow may keep the squad's concealment, and the reveal then waits for a later break (run
     #    20261202-032642-test_shared_camera-wdvkwlzl; test_shared_kept_concealment).
     #    Ann meanwhile looks at the shot of one of her soldiers and leaves the HUD's targeting open. As Bob's kept shot
-    #    takes the token, the host's input goes to watching and her targeting closes; no targeting camera stays on her
-    #    camera stack after Bob's action (@cameras). The host's input used to go to watching with the targeting open:
-    #    the HUD stayed raised with no aim through Bob's action.
+    #    takes the token, the host's input goes to watching and her targeting closes, before her look-only input comes
+    #    on; no targeting camera stays on her camera stack after Bob's action (@cameras). The lease-out used to leave
+    #    the targeting open: the look-only input came on under the raised HUD, and the targeting closed only when Bob's
+    #    frames came (run 20261207-001204-test_shared_camera-7og866bk), or never in a lease with no action.
     # 4. Ann drops a trooper 10 to 12 tiles out on a tile that no soldier sees, that sees no soldier, and that sees a
     #    tile her last soldier can move to; she moves that soldier to the nearest such tile: the trooper's group
     #    reveals itself in her move, and Bob watches the move and the reveal. A move next to the trooper ended on a roof
@@ -492,7 +516,7 @@ def test_shared_camera(play):
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [NOSHADOW_DROP]},
-       also=camera_problems("A", a) + camera_problems("B", b)
+       also=camera_problems("A", a) + camera_problems("B", b) + lease_close_problems(a)
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
        + move_reveal_problems(a) + show_wait_problems(a))
