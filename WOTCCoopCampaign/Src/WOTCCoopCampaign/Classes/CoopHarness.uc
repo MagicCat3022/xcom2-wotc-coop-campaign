@@ -9,6 +9,11 @@ class CoopHarness extends Actor config(CoopHarness);
 
 // Default time of the waits that every passing lab run met within 30 s (see StartWait). Every other wait keeps 180 s.
 const SHORT_WAIT_SECONDS = 60;
+// The turn banner's wait (@waitbanner) looks this often: the banner shows for CoopTurnBannerPanel.BANNER_SECONDS (3 s),
+// and a once-a-second poll met it up to a second late, so a shot after the wait came after the banner had gone
+// (guide run 20261207-063447-test_guide_campaign: the wait met 0.95 s after the banner showed). Every other wait looks
+// once a second.
+const BANNER_POLL_SECONDS = 0.1;
 
 struct HarnessStep
 {
@@ -29,10 +34,11 @@ var config int NextStep;
 // ~64 s, so a 90 s step never came and the copy ran until the runner's timeout (relayleave, 2026-11-16).
 var config float StepDueAt;
 
-// Active wait started by @waitconn / @waithist; polled once per second.
+// Active wait started by @waitconn / @waithist; polled every PollSeconds.
 var name WaitKind;
 var int WaitArg;
 var float WaitLeft;
+var float PollSeconds;
 var string WaitText;   // @waitline, @waittoast
 
 // @netwatch: queue logging
@@ -181,7 +187,8 @@ function StartWait(name Kind, int Arg)
 	{
 		default.NextStep = CurrentStep;
 	}
-	SetTimer(1.0f, true, nameof(PollWait));
+	PollSeconds = (Kind == 'Banner') ? BANNER_POLL_SECONDS : 1.0f;
+	SetTimer(PollSeconds, true, nameof(PollWait));
 }
 
 function bool IsMyXComTurn()
@@ -477,7 +484,7 @@ function PollWait()
 			class'CoopContentTests'.static.TakeShot();
 		}
 	}
-	WaitLeft -= 1.0f;
+	WaitLeft -= PollSeconds;
 	if (bMet || WaitLeft <= 0)
 	{
 		`log("wait" @ WaitKind @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');

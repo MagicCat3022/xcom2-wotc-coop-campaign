@@ -297,9 +297,11 @@ def test_guide_campaign(play):
                "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                "1|@waittactical", "1|@missionstart",
-               # round 1: the host's turn with the launch wait's box, then the guest's soldiers
+               # round 1: the host's turn with the launch wait's box, then the guest's soldiers. The toast and the box
+               # show at CoopHUDScreen's next refresh (0.5 s) and slide in for 0.2 s; the shot's own wait for the red
+               # screens it closes takes a second more, all within the banner's 3 s (CoopTurnBannerPanel.BANNER_SECONDS)
                "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
-               shot("A", "toast-spot", 1, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
+               shot("A", "toast-spot", 0.7, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
                                                  COUNTER + r"YOUR TURN /\s+/ -",
                                                  WAIT + r"Bob is loading the mission \(")),
                "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
