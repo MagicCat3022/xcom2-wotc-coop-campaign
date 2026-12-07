@@ -1069,6 +1069,7 @@ static function GuestJoined(int Slot)
 	default.bJoinRetry = false;
 	default.JoinedAt = Now();
 	class'CoopHeartbeat'.static.HostJoined();
+	class'CoopTacticalNet'.static.HostConnected();
 	default.bHistorySinceJoin = false;
 	if (default.bReconnecting)
 	{

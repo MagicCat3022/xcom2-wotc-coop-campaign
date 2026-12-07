@@ -470,6 +470,16 @@ static function bool InCutscene(int Slot)
 	return i != INDEX_NONE && default.Phases[i] == PHASE_CUTSCENE && Busy(Slot);
 }
 
+// Guest: the host announced a whole history send (PHASE_SENDING), and its bound has not passed. The host writes it
+// ANNOUNCE_LEAD or more later and says the phase is over once it has (CoopTacticalNet.SendAnnounced).
+static function bool HostSending()
+{
+	local int i;
+
+	i = default.Slots.Find(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	return i != INDEX_NONE && default.Phases[i] == PHASE_SENDING && Busy(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+}
+
 // A partner last heard SinceBeat seconds ago, with Phase announced SincePhase seconds ago, is gone.
 static function bool IsGone(int SinceBeat, int Phase, int SincePhase)
 {

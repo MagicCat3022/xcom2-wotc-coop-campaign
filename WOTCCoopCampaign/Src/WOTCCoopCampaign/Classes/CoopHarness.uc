@@ -404,6 +404,10 @@ function PollWait()
 	{
 		bMet = class'CoopHarnessNet'.default.MarkCount >= WaitArg;
 	}
+	else if (WaitKind == 'MarkHeld')
+	{
+		bMet = class'CoopTacticalNet'.default.HeldMarkDueAt != 0;
+	}
 	else if (WaitKind == 'InData')
 	{
 		bMet = `XCOMNETMANAGER.InGameData.Length >= WaitArg;
@@ -885,6 +889,16 @@ function RunHarnessCommand(string Cmd)
 		// (CoopTacticalNet.TestAckHoldSeconds)
 		class'CoopTacticalNet'.default.TestAckHoldSeconds = int(Mid(Cmd, 8));
 		`log("holdack" @ class'CoopTacticalNet'.default.TestAckHoldSeconds,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 9) ~= "holdmark ")
+	{
+		// "@holdmark 15": this game's answer to the next history mark it receives waits 15 s, so the host releases the
+		// next batch of that history 15 s later and this game applies the history no sooner (CoopHistoryPacer,
+		// CoopTacticalNet.TestMarkHoldSeconds). The step waits until that mark has come.
+		class'CoopTacticalNet'.default.TestMarkHoldSeconds = int(Mid(Cmd, 9));
+		class'CoopTacticalNet'.default.HeldMarkDueAt = 0;
+		`log("holdmark" @ class'CoopTacticalNet'.default.TestMarkHoldSeconds,, 'CoopHarness');
+		StartWait('MarkHeld', 0);
 	}
 	else if (Left(Cmd, 10) ~= "holdbatch ")
 	{

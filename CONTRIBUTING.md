@@ -99,7 +99,12 @@ Windows x64.
 - **Turns per player** (`CoopTactical`, `CoopTacticalRuleset`, `CoopTacticalController`):
   one XCom initiative group per player, a selection gate so you can only select your own
   soldiers, and handover between machines through the host (guests connect only to the
-  host, which relays frames to the other guests).
+  host, which relays frames to the other guests). A guest's turn frames go to the host as a
+  partial history, which the host applies on the history it sent last; while the host announces
+  or sends a whole history, the guest sends its whole history instead
+  (`CoopTacticalNet.WholeInstead`). When the host's engine refuses a partial history it asks
+  every connection for its whole history, and only the guest whose frames wait for the host's
+  ack answers (`CoopTacticalNet.AnswerHistoryRequest`). Lab test `test_relay_rejoin`.
 - **Single-player rules put back** (`CoopRules`, `CoopToHitCalc_StandardAim`,
   `CoopEffect_Suppression`, `CoopEffect_SpawnShadowbindUnit`): an open connection makes
   the game treat a campaign mission as multiplayer in several places (flank crits,

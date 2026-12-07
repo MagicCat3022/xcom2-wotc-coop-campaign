@@ -18,6 +18,10 @@
 //           "CoopMissionHistoryAck"); the host plays the group of a guest that has left.
 //           Whole and relayed histories leave through CoopHistoryPacer, which hands a large one to the
 //           connection in batches ("CoopHistoryMark" / "CoopHistoryMarkAck").
+//           A whole send replaces the base the host applies a partial history on: while one is announced or on its way
+//           ("CoopWholeNext"), a guest sends its turn frames as its whole history (WholeInstead). When the host's engine
+//           still refuses a guest's partial history, it asks every connection for the whole one, and only the guest whose
+//           frames wait for an ack answers (AnswerHistoryRequest).
 //---------------------------------------------------------------------------------------
 class CoopTacticalNet extends Object config(CoopCampaign);
 
@@ -45,6 +49,11 @@ var config float WroteAt;                  // CoopLink.Now of that write
 var config int TestAckHoldSeconds;    // test hook (@holdack): the next partial history's ack waits this long
 var config bool bTestMissingMap;     // test hook (@missingmap): the next mission loaded as a watcher names a map no game has
 var config int HeldAckDueAt;          // wall clock that held ack goes out (CoopMissionLoading.ClockSeconds; 0 = none)
+var config int TestMarkHoldSeconds;  // test hook (@holdmark): the answer to the next history mark waits this long
+var config int HeldMark;             // that mark
+var config int HeldMarkDueAt;        // wall clock its answer goes out (CoopMissionLoading.ClockSeconds; 0 = none)
+var config bool bWholeDue;           // guest: the host wrote a whole history ("CoopWholeNext") that has not arrived here
+var config bool bFramesUnacked;      // guest: its turn frames went to the host and the host's ack has not come
 
 static function Init()
 {
@@ -83,9 +92,9 @@ static function SendSwitchTurn(int TargetSlot, int InitiativeID, int Index, int 
 	`XCOMNETMANAGER.SendRemoteCommand("CoopSwitchTurn", Params);
 }
 
-// A machine's turn frames go out (a partial history), after Command if one is given. A guest whose host may count it
-// as gone sends nothing and gets false (CoopHeartbeat.HostLive): its caller waits and tries again. The caller logs and
-// hands the queue to the pacer (CoopHistoryPacer.TakeOver).
+// A machine's turn frames go out (a partial history, or on a guest the whole history: WholeInstead), after Command if one
+// is given. A guest whose host may count it as gone sends nothing and gets false (CoopHeartbeat.HostLive): its caller
+// waits and tries again. The caller logs and hands the queue to the pacer (CoopHistoryPacer.TakeOver).
 static function bool SendTurnFrames(string Command, optional array<byte> Params)
 {
 	if (!class'CoopHeartbeat'.static.HostLive())
@@ -96,8 +105,101 @@ static function bool SendTurnFrames(string Command, optional array<byte> Params)
 	{
 		`XCOMNETMANAGER.SendRemoteCommand(Command, Params);
 	}
-	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	if (WholeInstead())
+	{
+		`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+	}
+	else
+	{
+		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	}
+	if (class'CoopRole'.static.IsGuest())
+	{
+		default.bFramesUnacked = true;
+	}
 	return true;
+}
+
+// Guest: its turn frames go to the host as this game's whole history while the host sends a whole history of its own.
+// The host's network manager applies a partial history only on the history data it sent last (BaseHistoryData), and a
+// whole send replaces that data on the host before this game has it. A partial history built here before the host's
+// history arrives carries the old base: the host's engine refuses it ("Base size mismatch") and asks every connection
+// for its whole history (OnSendError_RequestNewHistory; runs 20261207-042911 and -054118 of test_relay_rejoin, where
+// player 1 ended its turn while the host sent player 2, who rejoined, the mission history). The whole history holds this
+// game's frames on top of the host's, and the host takes it in place of a partial one (OnReceiveHistory). Waiting for
+// the host's history would lose them: a whole history read here replaces the history this game holds.
+static function bool WholeInstead()
+{
+	if (!class'CoopRole'.static.IsGuest())
+	{
+		return false;
+	}
+	if (default.bWholeDue)
+	{
+		`log("turn frames go to the host as this game's whole history: the host's whole history is on its way here, and a partial history built before it does not apply on the host ("
+			$ `XCOMHISTORY.GetNumGameStates() @ "frames)",, 'CoopHandoff');
+		return true;
+	}
+	if (class'CoopHeartbeat'.static.HostSending())
+	{
+		`log("turn frames go to the host as this game's whole history: the host announced a whole history send, and a partial history built before it does not apply on the host ("
+			$ `XCOMHISTORY.GetNumGameStates() @ "frames)",, 'CoopHandoff');
+		return true;
+	}
+	return false;
+}
+
+// Guest (OnSendError_RequestNewHistory): the host's engine could not apply a partial history and asked for the whole
+// one. That command reaches every connection, and each guest's engine queued its whole history before this runs: in
+// runs 20261207-042911 and -054118 player 2, on the main menu with no history yet, sent 0 frames, and the host read them
+// in place of its own history and crashed (XCom2.exe+0xd8c13b, a unit state of none in the visibility update). Only the
+// guest whose turn frames wait for the host's ack sent the partial history the host refused: it keeps its answer, which
+// holds those frames, and the pacer takes it. Every other guest takes its answer out of the queue.
+static function AnswerHistoryRequest()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local int First, Pieces;
+
+	NetMgr = `XCOMNETMANAGER;
+	if (default.bFramesUnacked)
+	{
+		`log("the host could not apply this game's turn frames and asked for its whole history: it goes out ("
+			$ `XCOMHISTORY.GetNumGameStates() @ "frames)",, 'CoopHandoff');
+		class'CoopHistoryPacer'.static.TakeOver();
+		return;
+	}
+	First = QueuedHistoryStart(NetMgr.OutGameData);
+	Pieces = First >= 0 ? NetMgr.OutGameData.Length - First : 0;
+	if (Pieces > 0)
+	{
+		NetMgr.OutGameData.Remove(First, Pieces);
+	}
+	`log("the host asked every game for its whole history after a partial history this game did not send: this game's answer leaves the queue ("
+		$ Pieces @ "pieces," @ `XCOMHISTORY.GetNumGameStates() @ "frames)",, 'CoopHandoff');
+}
+
+// The first piece of the whole history queued last: the pieces from it to the end of Queue are that history's
+// (BunchOffset counts the bytes before a piece in its item). -1 when Queue does not end with a whole history.
+static function int QueuedHistoryStart(const out array<XComGameStateNetworkManager.PendingGameData> Queue)
+{
+	local int i;
+
+	for (i = Queue.Length - 1; i >= 0 && Queue[i].GameDataType == eGDT_History; i--)
+	{
+		if (Queue[i].BunchOffset == 0)
+		{
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Guest (CoopLink.GuestJoined): a new connection to the host. No turn frames of this game wait for its ack there, and no
+// whole history of the host is on its way yet.
+static function HostConnected()
+{
+	default.bFramesUnacked = false;
+	default.bWholeDue = false;
 }
 
 // Guest, the mission ended on its turn: the sender's slot and the loss type of the end (X2TacticalGameRuleset.EndBattle
@@ -251,6 +353,7 @@ static function WriteHistory(string Kind)
 	default.bWrote = true;
 	default.WroteAt = class'CoopLink'.static.Now();
 	`log("host: the" @ Kind @ "history goes out now",, 'CoopTacticalNet');
+	Send("CoopWholeNext");    // the guests' turn frames go as whole histories until this one is in (WholeInstead)
 	if (Kind == "relay" || Kind == "handoff" || Kind == "shared")
 	{
 		`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
@@ -526,6 +629,7 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 	local XComGameStateVisualizationMgr VisMgr;
 
 	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_APPLYING);
+	default.bWholeDue = false;
 	if (class'CoopJoin'.static.RefusedHere())
 	{
 		`log("history ignored: this join's mods differ from the host's",, 'CoopHandoff');
@@ -561,12 +665,13 @@ function OnReceiveHistory(XComGameStateHistory InHistory, X2EventManager EventMa
 	}
 	if (!class'CoopRole'.static.IsGuest())
 	{
-		// The host receives a whole history only as a guest's resend: the host could not apply the guest's partial
-		// history (a hand-over to a third player ran while the host sent that player the join history, so the base
-		// of the partial history was stale: "Base hash mismatch", run relay_rejoin-20261204-234831) and asked for
-		// the whole one. It carries the same frames, so the same follow-up is due: the ack the sender's handoff
-		// waits for, the frames' effects and the relay to the other guests, whose switch waits for it. Without it
-		// nobody got the turn.
+		// The host receives a whole history only in place of a guest's partial history: the guest sent its turn frames
+		// this way while the host sent a whole history (WholeInstead), or the host could not apply the guest's partial
+		// history (a hand-over to a third player ran while the host sent that player the join history, so the base of
+		// the partial history was stale: "Base hash mismatch", run relay_rejoin-20261204-234831) and asked for the whole
+		// one (AnswerHistoryRequest). It carries the same frames, so the same follow-up is due: the ack the sender's
+		// handoff waits for, the frames' effects and the relay to the other guests, whose switch waits for it. Without
+		// it nobody got the turn.
 		`log("full history received from a guest (resent instead of a partial one) frames=" $ InHistory.GetNumGameStates(),, 'CoopHandoff');
 		OnReceivePartialHistory(InHistory, EventManager);
 		return;
@@ -599,7 +704,7 @@ static function SendHistoryAck()
 	`XCOMNETMANAGER.SendRemoteCommand("CoopHistoryAck", Params);
 }
 
-// CoopLink.Tick: a partial history's ack held by the test hook goes out once due.
+// CoopLink.Tick: a partial history's ack, or a history mark's answer, held by a test hook goes out once due.
 static function SendHeldAck()
 {
 	if (default.HeldAckDueAt != 0 && class'CoopDropWait'.static.Since(default.HeldAckDueAt) >= 0)
@@ -608,6 +713,23 @@ static function SendHeldAck()
 		`log("test: the held partial history ack goes out",, 'CoopHandoff');
 		SendHistoryAck();
 	}
+	if (default.HeldMarkDueAt != 0 && class'CoopDropWait'.static.Since(default.HeldMarkDueAt) >= 0)
+	{
+		default.HeldMarkDueAt = 0;
+		`log("test: the held answer to history mark" @ default.HeldMark @ "goes out",, 'CoopHandoff');
+		SendMarkAnswer(default.HeldMark);
+	}
+}
+
+// The answer to the history mark Mark (CoopHistoryPacer); a guest's names the slot the host gave it.
+static function SendMarkAnswer(int Mark)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Mark, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.IsGuest()
+		? class'CoopRole'.default.AssignedSlot : class'XComGameState_CoopCampaign'.const.SLOT_HOST, Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopHistoryMarkAck", Params);
 }
 
 // Host: every guest has the relayed frames; pass on the guest-to-guest switch that waited for them.
@@ -838,7 +960,6 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local CoopTacticalRuleset Rules;
 	local int Slot, InitiativeID, Index, Flags, Mark, i;
-	local array<byte> Params;
 	local string Mission;
 
 	if (Command == "CoopHistoryMark")
@@ -858,10 +979,15 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 				class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_APPLYING);
 			}
 		}
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Mark, Params);
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.IsGuest()
-			? class'CoopRole'.default.AssignedSlot : class'XComGameState_CoopCampaign'.const.SLOT_HOST, Params);
-		`XCOMNETMANAGER.SendRemoteCommand("CoopHistoryMarkAck", Params);
+		if (default.TestMarkHoldSeconds > 0)
+		{
+			default.HeldMark = Mark;
+			default.HeldMarkDueAt = Max(1, class'CoopMissionLoading'.static.ClockSeconds() + default.TestMarkHoldSeconds);
+			`log("test: the answer to history mark" @ Mark @ "waits" @ default.TestMarkHoldSeconds @ "s (TestMarkHoldSeconds)",, 'CoopHandoff');
+			default.TestMarkHoldSeconds = 0;
+			return;
+		}
+		SendMarkAnswer(Mark);
 		return;
 	}
 	if (Command == "CoopHistoryMarkAck")
@@ -875,7 +1001,24 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		if (class'CoopRole'.static.IsGuest())
 		{
+			default.bWholeDue = false;    // the host sends it again, after "CoopWholeNext"
 			DropPartialHistory();
+		}
+		return;
+	}
+	if (Command == "CoopWholeNext")
+	{
+		if (class'CoopRole'.static.IsGuest())
+		{
+			default.bWholeDue = true;
+		}
+		return;
+	}
+	if (Command == "OnSendError_RequestNewHistory")
+	{
+		if (class'CoopRole'.static.IsGuest())
+		{
+			AnswerHistoryRequest();
 		}
 		return;
 	}
@@ -968,6 +1111,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		class'CoopMissionLoading'.static.Begin(Mission, false,
 			RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "");
 		return;
+	}
+	if (Command == "CoopHistoryAck" && class'CoopRole'.static.IsGuest())
+	{
+		default.bFramesUnacked = false;    // the host applied this game's turn frames (a guest hears acks from the host only)
 	}
 	Rules = CoopTacticalRuleset(`TACTICALRULES);
 	if (Rules == none)
