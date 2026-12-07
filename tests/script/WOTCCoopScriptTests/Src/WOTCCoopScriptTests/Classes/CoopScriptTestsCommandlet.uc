@@ -362,4 +362,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_GuestFramesWhole')
 	Tests.Add(class'CoopTest_HistoryRequestAnswer')
 	Tests.Add(class'CoopTest_PacerWholeHistoriesApart')
+	Tests.Add(class'CoopTest_LoadingScreenBeforeMovieStops')
 }

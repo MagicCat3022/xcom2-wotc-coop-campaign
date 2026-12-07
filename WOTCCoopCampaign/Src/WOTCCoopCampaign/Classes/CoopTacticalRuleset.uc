@@ -954,6 +954,17 @@ simulated state LoadTacticalGame
 		super.CreateMapActorGameStates();
 	}
 
+	// The begin block waits on this before and after its visualizer sync, and then stops the loading movie (on a
+	// guest that enters as a watcher, CoopAction_HideLoadingScreen left the movie to it). A guest's loading screen
+	// (CoopMissionLoading) loads once the map's UI is built, in the start state's visuals, and the load also waits for
+	// it to be up before it stops the movie, at most CoopMissionLoading.HOLD_SECONDS: with the screen loaded in the
+	// stop's frame, the movie ended before it drew in run 20261207-131700-test_mission-hduwi0zl, and the map showed
+	// black for 0.05 s.
+	simulated function bool WaitingForVisualizer()
+	{
+		return global.WaitingForVisualizer() || class'CoopMissionLoading'.static.HoldLoadingMovie();
+	}
+
 	// A guest that enters a running mission loads it "in replay" (PostBeginPlay), and in replay the base skips the sync
 	// to the newest frame that a save load runs here (X2TacticalGameRuleset.LoadTacticalGame.SyncVisualizationMgr), so
 	// every visualizer would keep the start state. Sync them here, as the game's replay does when it jumps to a frame,

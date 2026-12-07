@@ -537,8 +537,9 @@ def test_deadbodies_rejoin(play):
     # of them had not begun, run 20261206-004928-test_deadbodies_rejoin-47n6kdea); 2. B, once it watches and again in
     # its own turn, shows the same; its load logs the units it laid down; 3. B and B1 keep the loading movie up through
     # that sync, so the load finds it and keeps the map black 4 s ("Detected loading movie"), under the loading screen,
-    # and no unit down still stands when the map shows (in run 20261206-004841-test_deadbodies_rejoin-8ejr03mn the
-    # start state's visuals stopped the movie before the sync ended: the map showed at once and the dead fell on camera).
+    # which is up before the load stops the movie, and no unit down still stands when the map shows (in run
+    # 20261206-004841-test_deadbodies_rejoin-8ejr03mn the start state's visuals stopped the movie before the sync ended:
+    # the map showed at once and the dead fell on camera).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|SkipAI", "1|@waitloaded 2", "1|@placeevac owner:0 3", "5|@evac owner:0",
@@ -551,12 +552,15 @@ def test_deadbodies_rejoin(play):
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitwatching", "5|@deadpose", "1|@waitmyturn",
               "1|@deadpose", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
-    loaded = ["joining: the loading movie stays up until the load's end", "Tactical Load Debug: Detected loading movie",
+    loaded = ["joining: the loading movie stays up until the load's end",
+              "mission loading: the loading screen is up under the loading movie",
+              "Tactical Load Debug: Detected loading movie",
               "joining: the mission map shows; units down still standing: none"]
     result.check({
         "B1": ["joining: visualizers synced during the load to frame"] + loaded,
         "B": ["loading the host's mission as a watcher:", "joining: visualizers synced during the load to frame"] + loaded,
-    }, forbid={"B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
+    }, forbid={"B1": ["Accessed None 'PRES'", "mission loading: the loading screen is not up after"],
+               "B": ["Accessed None 'PRES'", "mission loading: the loading screen is not up after"]},
        match={"A": [r"evac use unit=\d+ owner=0 submitted=true", r"kill unit=\d+ owner=1 dead=true"]},
        also=deadpose_problems("A", result.logs.get("A", ""), 3, 1)
        + deadpose_problems("B1", result.logs.get("B1", ""), 3, 1)

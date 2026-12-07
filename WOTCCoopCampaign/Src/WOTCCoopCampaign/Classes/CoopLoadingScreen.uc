@@ -19,7 +19,8 @@
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
 //           It shows whole in its first frame, with no fade-in: on a mission map the game's loading movie can end
-//           0.2 s after the screen loads under it, and the screen comes again on each map of the way.
+//           0.2 s after the screen loads under it, and the screen comes again on each map of the way. On a mission
+//           map the load waits for it to be up before it stops its loading movie (CoopMissionLoading.HoldLoadingMovie).
 //---------------------------------------------------------------------------------------
 class CoopLoadingScreen extends UIScreen;
 
@@ -56,12 +57,15 @@ var int ShownExtra;       // the height the host's line adds to the box now
 var int MissionExtra;     // the height a mission name of 2 lines or more adds
 var int LaidMission, LaidExtra;   // what Relayout has applied
 var bool bReplaced; // taken down to be pushed again on top (CoopMissionLoading.Show)
+var float LoadedAt; // WorldInfo.RealTimeSeconds when it loaded
+var bool bMovieHeld; // the mission map's load has waited for it before stopping its loading movie (CoopMissionLoading.HoldLoadingMovie)
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
 	local int i;
 
 	super.InitScreen(InitController, InitMovie, InitName);
+	LoadedAt = WorldInfo.RealTimeSeconds;
 
 	Fill = Spawn(class'UIPanel', self);
 	Fill.bAnimateOnInit = false;
@@ -102,6 +106,26 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	`log("loading screen up: step" @ class'CoopMissionLoading'.default.Step $ ":"
 		@ class'CoopMissionLoading'.static.StepText(class'CoopMissionLoading'.default.Step) @ "/"
 		@ class'CoopMissionLoading'.static.Hint(),, 'CoopLoading');
+}
+
+// Up: its Flash clip and every panel in it have come (OnInit), so it draws. A screen holds every panel made under it,
+// itself included (UIPanel.InitPanel).
+simulated function bool IsUp()
+{
+	local UIPanel Child;
+
+	if (!bIsInited)
+	{
+		return false;
+	}
+	foreach ChildPanels(Child)
+	{
+		if (Child != none && !Child.bIsInited)
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 simulated function UIText AddText(name TextName, float Y, float X, float W)

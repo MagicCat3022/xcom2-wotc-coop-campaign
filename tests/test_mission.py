@@ -208,7 +208,9 @@ def test_mission(play):
     # ping nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
     # The guest's shot before the pings closes the red screens of the mission's first turn, so its shots after the
     # pings are taken at once. From the launch screen to the mission map, the guest's screen shows only that screen
-    # or the game's loading movies (@coverwatch).
+    # or the game's loading movies (@coverwatch): the mission map's load waits for the launch screen to be up before it
+    # stops its loading movie (in run 20261207-131700-test_mission-hduwi0zl the movie ended first and the map showed
+    # black for 0.05 s).
     # A player who watches the other's turn sees that turn's banner, the Chat button and the objectives, the guest
     # from the first frame it watches (a shot as it begins) as the host does (a shot in Bob's turn), and in no frame
     # the soldier panel, its weapon or its perks, which show again in the player's own turn (@panelwatch, and the
@@ -257,8 +259,10 @@ def test_mission(play):
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
               "turn banner: ANN'S TURN (player 0)", "chat Host: Ann is here", f"chat Host: {HOST_CHAT}",
               "chat input opened", f"chatsend field=tfInput.text typed={CHAT} press=true release=false open=false",
-              f"chatsend field=tfInput.text typed={EARLY_CHAT} press=true release=false open=false"],
-    }, forbid={"A": ["alien=0 lost=", NO_CHAT_BUTTON], "B": ["Accessed None 'PRES'", NO_CHAT_BUTTON]},
+              f"chatsend field=tfInput.text typed={EARLY_CHAT} press=true release=false open=false",
+              "mission loading: the loading screen is up under the loading movie"],
+    }, forbid={"A": ["alien=0 lost=", NO_CHAT_BUTTON],
+               "B": ["Accessed None 'PRES'", NO_CHAT_BUTTON, "mission loading: the loading screen is not up after"]},
        match={"A": [PING_CUES], "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + [f"third turn: {p}" for p in line_problems(

@@ -26,6 +26,7 @@ const GIVE_UP_SECONDS = 1200;
 const NO_ANSWER_SECONDS = 20;    // a join's connection attempt this long without an answer: the screen says what to check
 const STOP_SECONDS = 120;        // a launch or a return this long: the screen offers Stop waiting (a host that crashed)
 const TRIP_SECONDS = 3;          // the map a trip to the mission map left from still ticks this long: the trip failed
+const HOLD_SECONDS = 2.0;        // the mission map's load waits at most this long for this screen before it stops its loading movie
 // how the guest lost its host (BeginHostLeft)
 const LEFT_CLOSED = 0;    // the connection closed without a word from the host: its game closed or crashed
 const LEFT_MENU = 1;      // the host said it went to the main menu (CoopLeaving.KIND_MENU)
@@ -363,10 +364,15 @@ static function TripFailed(string Why)
 // movie without one, as CoopHUDScreen is, not pushed on the screen stack. Pushed on the stack it never showed in
 // the screenshots (loadshow 2026-11-18: neither on the Avenger nor on the main menu, while CoopHUDScreen, loaded
 // this way, did), and a screen of ours on the stack kept a mission map's loading screen up for minutes. It loads
-// while the map's loading movie still plays, so it is up in the movie's last frame. On a mission map only in the last
-// step (a launch, a join of a running mission, or a wait for a host that left and loaded a mission): once the game's
-// load work is done (IsPresentationLayerReady), the game stops its loading movie and keeps the map black for 4 s
-// (X2TacticalGameRuleset.LoadTacticalGame), which the overlay covers.
+// while the map's loading movie still plays, so it is up in the movie's last frame. On a mission map only in the
+// last step (a launch, a join of a running mission, or a wait for a host that left and loaded a mission), and as soon
+// as the map's UI is built (X2Action_InitUI in the start state's visuals), while the load still runs: once the load's
+// work is done the game stops its loading movie and keeps the map black for 4 s
+// (X2TacticalGameRuleset.LoadTacticalGame), which the overlay covers. Loaded only at the load's end
+// (IsPresentationLayerReady), it came in the frame the game asked the movie to stop, and its Flash clip had only the
+// movie's last 0.12 to 0.76 s to come up: in run 20261207-131700-test_mission-hduwi0zl the movie ended 0.15 s after
+// that frame and the map showed black for 0.05 s before the overlay drew. The load also waits for the overlay before
+// it stops the movie (HoldLoadingMovie).
 static function Show()
 {
 	local XComPlayerController PC;
@@ -388,7 +394,8 @@ static function Show()
 	Pres = PC != none ? PC.Pres : none;
 	// not before the presentation layer is ready: a screen loaded earlier never shows (the game's own red screens
 	// wait for this too, XComPresentationLayerBase.UIRedScreen)
-	if (Pres == none || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited || !Pres.IsPresentationLayerReady())
+	if (Pres == none || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited
+		|| !OverlayMayLoad(class'CoopSession'.static.InTactical(), Pres.m_bPresLayerReady, Pres.IsPresentationLayerReady()))
 	{
 		return;
 	}
@@ -408,6 +415,62 @@ static function Show()
 	Movie.LoadScreen(Overlay);
 	`log("mission loading: overlay shown on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName() @ "step" @ default.Step
 		@ (Movie == Pres.Get2DMovie() ? "(2D movie)" : "(modal movie)"),, 'CoopLoading');
+}
+
+// Whether the overlay may load now: on a mission map (bMissionMap) once its UI is built (bUIBuilt, the presentation
+// layer's own flag: X2Action_InitUI), though the load still runs; elsewhere once the presentation layer is ready
+// (bLayerReady, which on a mission map waits for the load's end as well).
+static function bool OverlayMayLoad(bool bMissionMap, bool bUIBuilt, bool bLayerReady)
+{
+	return bMissionMap ? bUIBuilt : bLayerReady;
+}
+
+// CoopTacticalRuleset, in the mission map's load: true while the load waits before it stops its loading movie, so
+// that the overlay is up in the movie's last frame and covers the map's black seconds from the first frame after it.
+// It loads the overlay if this frame's CoopLinkTimer has not yet. Logs once per map when the wait ends.
+static function bool HoldLoadingMovie()
+{
+	local CoopLoadingScreen Overlay;
+	local bool bUp, bHold;
+	local float Since;
+
+	if (!default.bActive || default.Step != STEP_LOADING || !class'XComEngine'.static.IsLoadingMoviePlaying())
+	{
+		return false;
+	}
+	Show();
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopLoadingScreen', Overlay)
+	{
+		break;
+	}
+	if (Overlay == none || Overlay.bMovieHeld)
+	{
+		return false;    // nothing to wait for: the overlay cannot load here, or this load's wait is over
+	}
+	bUp = Overlay.IsUp();
+	Since = Overlay.WorldInfo.RealTimeSeconds - Overlay.LoadedAt;
+	bHold = HoldsLoadingMovie(true, bUp, Since);
+	if (!bHold)
+	{
+		Overlay.bMovieHeld = true;
+		if (bUp)
+		{
+			`log("mission loading: the loading screen is up under the loading movie" @ int(Since * 1000) @ "ms after it loaded; the load stops the movie",, 'CoopLoading');
+		}
+		else
+		{
+			`log("mission loading: the loading screen is not up after" @ int(Since * 1000) @ "ms under the loading movie; the load stops the movie without it",, 'CoopLoading');
+		}
+	}
+	return bHold;
+}
+
+// The rule of HoldLoadingMovie: the load of the mission map in the last step waits while its loading movie plays and
+// the overlay, loaded SinceLoaded seconds ago, is not up yet (its Flash clip and every panel in it inited), for at
+// most HOLD_SECONDS.
+static function bool HoldsLoadingMovie(bool bMoviePlaying, bool bScreenUp, float SinceLoaded)
+{
+	return default.bActive && default.Step == STEP_LOADING && bMoviePlaying && !bScreenUp && SinceLoaded < HOLD_SECONDS;
 }
 
 // The top screen, not counting mouse guards and the game's debug red screens (they come and go on their own).
