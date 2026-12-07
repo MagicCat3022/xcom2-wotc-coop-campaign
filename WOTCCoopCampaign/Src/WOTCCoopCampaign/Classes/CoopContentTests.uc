@@ -33,6 +33,8 @@ const FLAG_H = 45;
 // A unit's foot and head: its pawn's location this much lower and higher.
 const FOOT_DROP = 48;
 const HEAD_RISE = 72;
+// @evac: a tile off the evac zone's own level ranks behind every tile on it (a map is far less than this many tiles wide)
+const OTHER_LEVEL_RANK = 10000;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -226,7 +228,8 @@ static function bool Run(string Cmd)
 	else if (Left(Cmd, 5) ~= "evac ")
 	{
 		// "@evac SPEC": a unit matching SPEC that stands in the evac zone evacuates through the HUD's call (normal
-		// validation); if none does, the first one with action points walks into the zone. Repeat until it logs "evac use"
+		// validation); if none does, the first one with action points walks into the zone, on the zone's own level when it
+		// can. Repeat until it logs "evac use"
 		Evacuate(Mid(Cmd, 5));
 	}
 	else if (Cmd ~= "lookevac")
@@ -2582,9 +2585,9 @@ static function Evacuate(string Spec)
 	local XGUnit Vis;
 	local array<TTile> All, Path;
 	local TTile Low, High, Best, T;
-	local int IsOnFloor, Gap, BestGap;
-	local bool bFound, bSubmitted;
-	local string Seen;
+	local int IsOnFloor, Rank, BestRank;
+	local bool bFound, bSubmitted, bEvac;
+	local string Seen, Outside;
 
 	History = `XCOMHISTORY;
 	Zone = class'XComGameState_EvacZone'.static.GetEvacZone(eTeam_XCom);
@@ -2601,6 +2604,7 @@ static function Evacuate(string Spec)
 		}
 		if (!Zone.IsUnitInEvacZone(Unit))
 		{
+			Outside $= " " $ Unit.ObjectID $ "@" $ EvacTileStr(Zone, Unit.TileLocation);
 			if (Mover == none && Unit.NumActionPoints() > 0)
 			{
 				Mover = Unit;
@@ -2609,8 +2613,10 @@ static function Evacuate(string Spec)
 		}
 		if (!`TACTICALRULES.GetGameRulesCache_Unit(Unit.GetReference(), Cache))
 		{
+			Seen $= " " $ Unit.ObjectID $ ":nocache";
 			continue;
 		}
+		bEvac = false;
 		foreach Cache.AvailableActions(Action)
 		{
 			Ability = XComGameState_Ability(History.GetGameStateForObjectID(Action.AbilityObjectRef.ObjectID));
@@ -2618,6 +2624,7 @@ static function Evacuate(string Spec)
 			{
 				continue;
 			}
+			bEvac = true;
 			Seen $= " " $ Unit.ObjectID $ ":" $ Action.AvailableCode;
 			if (Action.AvailableCode == 'AA_Success')
 			{
@@ -2627,35 +2634,63 @@ static function Evacuate(string Spec)
 				return;
 			}
 		}
+		if (!bEvac)
+		{
+			Seen $= " " $ Unit.ObjectID $ ":noevac";
+		}
 	}
 	Vis = (Mover != none) ? XGUnit(Mover.GetVisualizer()) : none;
 	if (Vis == none)
 	{
-		`log("evac failed: no unit matching" @ Spec @ "can evacuate (in the zone, unit:code" $ Seen $ ") or walk there",, 'CoopContent');
+		`log("evac failed: no unit matching" @ Spec @ "can evacuate (in the zone, unit:code" $ Seen $ "; outside it, unit@tile"
+			$ Outside $ ") or walk there",, 'CoopContent');
 		return;
 	}
 	class'XComGameState_EvacZone'.static.GetEvacMinMax(Zone.CenterLocation, Low, High);
 	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
 	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
-	BestGap = 1000000;
+	BestRank = 1000000;
 	foreach All(T)
 	{
-		// the tiles XComGameState_EvacZone.IsUnitInEvacZone takes
-		Gap = Max(Abs(T.X - Mover.TileLocation.X), Abs(T.Y - Mover.TileLocation.Y));
-		if (Gap < BestGap && T.X >= Low.X && T.X <= High.X && T.Y >= Low.Y && T.Y <= High.Y && T.Z >= Low.Z && T.Z <= High.Z
+		// the nearest of the tiles XComGameState_EvacZone.IsUnitInEvacZone takes, on the zone's own level first: GetEvacMinMax
+		// also takes the level below the zone's, and a soldier that walked to such a tile, which passed these checks, was not
+		// in the zone at the next call (zone 6,14,2, tile 7,14,1 in run 20261207-100432-test_evac_rejoin-hnys8fb9; zone
+		// 9,27,6, tile 8,28,5 in run 20261207-045240-test_evac_rejoin-o4jvqtks). Every walk to the zone's level evacuated.
+		Rank = Max(Abs(T.X - Mover.TileLocation.X), Abs(T.Y - Mover.TileLocation.Y))
+			+ ((T.Z == Zone.CenterLocation.Z) ? 0 : OTHER_LEVEL_RANK);
+		if (Rank < BestRank && T.X >= Low.X && T.X <= High.X && T.Y >= Low.Y && T.Y <= High.Y && T.Z >= Low.Z && T.Z <= High.Z
 			&& class'X2TargetingMethod_EvacZone'.static.ValidateEvacTile(T, IsOnFloor, Zone.bMissionPlaced))
 		{
 			Best = T;
-			BestGap = Gap;
+			BestRank = Rank;
 			bFound = true;
 		}
 	}
-	`log("evac walk unit=" $ Mover.ObjectID @ "zone=" $ TileStr(Zone.CenterLocation) @ "to=" $ (bFound ? TileStr(Best) : "none"),, 'CoopContent');
+	// Seen: each unit of SPEC in the zone and its Evac's code (nocache, noevac: none); Outside: each one not in the zone, its
+	// tile and what the zone's checks say of that tile
+	`log("evac walk unit=" $ Mover.ObjectID @ "zone=" $ TileStr(Zone.CenterLocation) @ "to=" $ (bFound ? TileStr(Best) : "none")
+		@ "in the zone, unit:code" $ Seen $ "; outside it, unit@tile" $ Outside,, 'CoopContent');
 	if (bFound)
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
 		SubmitMove(Mover, Vis, Path, All.Length);
 	}
+}
+
+// "7,14,1 bounds=true valid=false onfloor=1": a tile, whether it is inside the zone's bounds (XComGameState_EvacZone.GetEvacMinMax)
+// and whether it is a valid evac tile now (X2TargetingMethod_EvacZone.ValidateEvacTile, with its IsOnFloor): the two checks of
+// XComGameState_EvacZone.IsUnitInEvacZone for a unit on that tile
+static function string EvacTileStr(XComGameState_EvacZone Zone, TTile T)
+{
+	local TTile Low, High;
+	local int IsOnFloor;
+	local bool bInside, bValid;
+
+	class'XComGameState_EvacZone'.static.GetEvacMinMax(Zone.CenterLocation, Low, High);
+	bInside = T.X >= Low.X && T.X <= High.X && T.Y >= Low.Y && T.Y <= High.Y && T.Z >= Low.Z && T.Z <= High.Z;
+	bValid = class'X2TargetingMethod_EvacZone'.static.ValidateEvacTile(T, IsOnFloor, Zone.bMissionPlaced);
+	return TileStr(T) @ "bounds=" $ class'CoopHarness'.static.BoolStr(bInside) @ "valid=" $ class'CoopHarness'.static.BoolStr(bValid)
+		@ "onfloor=" $ IsOnFloor;
 }
 
 static function LogObjectives()
