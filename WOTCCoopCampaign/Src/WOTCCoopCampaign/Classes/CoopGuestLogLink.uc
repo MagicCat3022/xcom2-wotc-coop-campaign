@@ -6,7 +6,8 @@
 //           connection closed without a mission build behind it (a drop, the host or the guest leaving); and at the
 //           first join of a game, the lines a previous game of this guest kept on disk for the same host and did not
 //           get to send (a crash or a quit). A send covers the stream from what the host has (AckedTo) to the end
-//           at its start; lines logged meanwhile go with the next one.
+//           at its start; lines logged meanwhile go with the next one. The host shows a toast for a log it asked for
+//           only; it logs the others.
 //
 //           How: "CoopLogChunk"(slot, session, offset, n, m, kind, text) carries CHUNK_CHARS characters of the
 //           stream; the host answers each with "CoopLogAck"(slot, session, n). At most WINDOW chunks wait for an
@@ -81,7 +82,9 @@ static function AskGuests()
 	class'CoopRoster'.static.Toast("Asked the guests for their logs");
 }
 
-// A chunk from the guest in Slot: one line in this game's log, the answer, and a line once the send is complete.
+// A chunk from the guest in Slot: one line in this game's log, the answer, and a line once the send is complete. A
+// toast says so only for a send the host asked for (Get guests' logs); a guest sends by itself after each reconnect and
+// at the first join after a crash, and a toast then would come with every reconnect.
 static function Received(int Slot, string Session, int Offset, int N, int Chunks, int Kind, string Text)
 {
 	local string Name, Encoded;
@@ -135,7 +138,15 @@ static function Received(int Slot, string Session, int Offset, int N, int Chunks
 		`log("player" @ Slot @ "(" $ Name $ ") session" @ Session $ ": got its log (" $ KindText(default.RecvKind[Slot]) $ "):"
 			@ Chunks @ "chunk(s)," @ default.RecvChars[Slot] @ "characters," @ default.RecvLines[Slot] @ "lines in"
 			@ SecondsSince(default.RecvStartedAt[Slot]) @ "s",, 'CoopGuestLog');
-		class'CoopRoster'.static.Toast(Name $ "'s log arrived:" @ default.RecvLines[Slot] @ "lines", Slot);
+		if (Kind == KIND_ASKED)
+		{
+			class'CoopRoster'.static.Toast(Name $ "'s log arrived:" @ default.RecvLines[Slot] @ "lines", Slot);
+		}
+		else
+		{
+			`log("no toast for player" @ Slot $ "'s log (" $ KindText(Kind)
+				$ "): the guest sent it by itself; only a log the host asked for with Get guests' logs shows one",, 'CoopGuestLog');
+		}
 		default.RecvSession[Slot] = "";
 	}
 }

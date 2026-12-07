@@ -15,7 +15,8 @@ GET_LOGS = ["2|@pausemenu", "1|@pausepick Co-op", "1|@coopaction logs", "1|@clos
 
 def test_guestlog(play):
     # The host asks for the guests' logs once B is on the Avenger. B's first game is killed (like a crash) 45 s later,
-    # after two more marks; its second game joins again and sends what the first one had not sent, from disk.
+    # after two more marks; its second game joins again and sends what the first one had not sent, from disk. Only the
+    # log the host asked for shows a toast; the one B's second game sends by itself is only logged.
     result = play(Scenario({
         "A": HOST + GET_LOGS + ["1|@waitguests 0", "1|@waitguests 1", "30|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@mark guestlog before the request", "45|@mark guestlog after the request",
@@ -45,10 +46,15 @@ def test_guestlog(play):
     # no line of the guest reads as a line of the host's own game
     if "mark guestlog before the request" in host:
         also.append("A: a guest line in plain text in the host's log")
+    # one toast per log the host asked for, none for a log the guest sent by itself
+    asked, toasts = len(re.findall(r"got its log \(asked\)", host)), len(re.findall(r"toast: .+'s log arrived:", host))
+    if toasts != asked:
+        also.append(f"A: {toasts} toast(s) that a log arrived for {asked} log(s) the host asked for")
     result.check({
         "A": ["host: asked 1 guest(s) for their logs"],
         "B1": ["guest: the host asked for this game's log"],
         "B": ["lines on disk, the host has"],
     }, forbid={"A": ["chunks missing", "the last send stopped"], "B1": ["could not save"], "B": ["could not save"]},
-       match={"A": [r"got its log \(asked\): \d+ chunk", r"got its log \(unsent\): \d+ chunk"],
+       match={"A": [r"got its log \(asked\): \d+ chunk", r"got its log \(unsent\): \d+ chunk",
+                    r"no toast for player 1's log \(unsent\): the guest sent it by itself"],
               "B1": [r"guest: sent log \S+ \(asked\)"], "B": [r"guest: sent log \S+ \(unsent\)"]}, also=also)

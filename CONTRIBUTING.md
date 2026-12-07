@@ -380,8 +380,10 @@ Windows x64.
   the first join of a new game the lines its last game kept and never sent to that host (a crash or
   a quit). The chunks go at a low rate (`CoopGuestLogLink`'s header: 360 characters each, 4
   without an answer, 24 a second) and wait while a mission loads. The host writes each chunk as
-  base64 (0.26 ms a chunk), so no guest line reads as one of the host's own, and a toast says when
-  a log is in: `uv run python tools/extract_guest_log.py Launch.log` writes each guest's log back
+  base64 (0.26 ms a chunk), so no guest line reads as one of the host's own. A toast says when a log
+  the host asked for is in; a log a guest sends by itself (after a reconnect, or its last game's
+  lines) is only logged, since a toast then came with every reconnect.
+  `uv run python tools/extract_guest_log.py Launch.log` writes each guest's log back
   as `guest-<player>-<session>.log`. Script can read no file, so the engine's own lines (a crash's
   call stack among them) are not sent, nor a crashed guest's lines of its last second or two.
 
