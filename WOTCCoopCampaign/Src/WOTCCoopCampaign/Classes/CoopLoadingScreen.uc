@@ -19,8 +19,9 @@
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
 //           It shows whole in its first frame, with no fade-in: on a mission map the game's loading movie can end
-//           0.2 s after the screen loads under it, and the screen comes again on each map of the way. On a mission
-//           map the load waits for it to be up before it stops its loading movie (CoopMissionLoading.HoldLoadingMovie).
+//           0.2 s after the screen loads under it, and the screen comes again on each map of the way. Under a loading
+//           movie it sends its panels to Flash itself (SendUnderMovie), and on a mission map the load waits for it to be
+//           up before it stops its loading movie (CoopMissionLoading.HoldLoadingMovie).
 //---------------------------------------------------------------------------------------
 class CoopLoadingScreen extends UIScreen;
 
@@ -58,7 +59,8 @@ var int MissionExtra;     // the height a mission name of 2 lines or more adds
 var int LaidMission, LaidExtra;   // what Relayout has applied
 var bool bReplaced; // taken down to be pushed again on top (CoopMissionLoading.Show)
 var float LoadedAt; // WorldInfo.RealTimeSeconds when it loaded
-var bool bMovieHeld; // the mission map's load has waited for it before stopping its loading movie (CoopMissionLoading.HoldLoadingMovie)
+var float HeldAt; // WorldInfo.RealTimeSeconds when the mission map's load began to wait for it (CoopMissionLoading.HoldLoadingMovie)
+var bool bMovieHeld; // the mission map's load has waited for it before stopping its loading movie
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)
 {
@@ -108,24 +110,48 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 		@ class'CoopMissionLoading'.static.Hint(),, 'CoopLoading');
 }
 
-// Up: its Flash clip and every panel in it have come (OnInit), so it draws. A screen holds every panel made under it,
-// itself included (UIPanel.InitPanel).
-simulated function bool IsUp()
+// The panels of this screen whose Flash clip has not come yet (OnInit), itself included: 0 when it draws. A screen
+// holds every panel made under it, itself included (UIPanel.InitPanel). Names has the first few of them.
+simulated function int PanelsDown(out string Names)
 {
 	local UIPanel Child;
+	local int Down;
 
+	Names = "";
 	if (!bIsInited)
 	{
-		return false;
+		Down = 1;
+		Names = string(MCName);
 	}
 	foreach ChildPanels(Child)
 	{
-		if (Child != none && !Child.bIsInited)
+		if (Child != none && Child != self && !Child.bIsInited)
 		{
-			return false;
+			if (++Down <= 5)
+			{
+				Names $= (Names == "" ? "" : ", ") $ Child.MCName;
+			}
 		}
 	}
-	return true;
+	return Down;
+}
+
+// Under a loading movie the game draws no frame, so its UI tick, which sends each movie's queued commands to Flash
+// (XComPresentationLayerBase.PreRender: UIUpdate, UIMovie.ProcessQueuedCommands), does not run either. This screen's
+// own clip comes up (UIMovie.LoadScreen invokes Flash at once), but each of its panels is a queued command, so their
+// clips waited for the movie's end: 2 s under the movie left the screen not up (run
+// 20261207-153759-test_mission-xdcekq3m), and the movie's end came 0.15 s after it loaded in run
+// 20261207-131700-test_mission-hduwi0zl, whose map showed black for 0.05 s before it drew. CoopMissionLoading.Show
+// calls this each frame: it sends the queue while a loading movie plays and a panel is not up, as UIArmory sends its
+// own at once.
+simulated function SendUnderMovie()
+{
+	local string Names;
+
+	if (Movie != none && Movie.bIsInited && class'XComEngine'.static.IsLoadingMoviePlaying() && PanelsDown(Names) > 0)
+	{
+		Movie.ProcessQueuedCommands();
+	}
 }
 
 simulated function UIText AddText(name TextName, float Y, float X, float W)

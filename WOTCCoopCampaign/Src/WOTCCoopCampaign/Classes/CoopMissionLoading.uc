@@ -371,8 +371,9 @@ static function TripFailed(string Why)
 // (X2TacticalGameRuleset.LoadTacticalGame), which the overlay covers. Loaded only at the load's end
 // (IsPresentationLayerReady), it came in the frame the game asked the movie to stop, and its Flash clip had only the
 // movie's last 0.12 to 0.76 s to come up: in run 20261207-131700-test_mission-hduwi0zl the movie ended 0.15 s after
-// that frame and the map showed black for 0.05 s before the overlay drew. The load also waits for the overlay before
-// it stops the movie (HoldLoadingMovie).
+// that frame and the map showed black for 0.05 s before the overlay drew. Under the movie the overlay sends its
+// panels to Flash each frame (CoopLoadingScreen.SendUnderMovie), and the load waits for it before it stops the movie
+// (HoldLoadingMovie).
 static function Show()
 {
 	local XComPlayerController PC;
@@ -401,6 +402,7 @@ static function Show()
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopLoadingScreen', Overlay)
 	{
+		Overlay.SendUnderMovie();
 		return;
 	}
 	// the modal movie (the game's system dialogs; drawn above the rest) when there is one: on the main menu a guest
@@ -431,8 +433,10 @@ static function bool OverlayMayLoad(bool bMissionMap, bool bUIBuilt, bool bLayer
 static function bool HoldLoadingMovie()
 {
 	local CoopLoadingScreen Overlay;
-	local bool bUp, bHold;
-	local float Since;
+	local bool bHold;
+	local int Down;
+	local string DownNames;
+	local float Now;
 
 	if (!default.bActive || default.Step != STEP_LOADING || !class'XComEngine'.static.IsLoadingMoviePlaying())
 	{
@@ -447,30 +451,36 @@ static function bool HoldLoadingMovie()
 	{
 		return false;    // nothing to wait for: the overlay cannot load here, or this load's wait is over
 	}
-	bUp = Overlay.IsUp();
-	Since = Overlay.WorldInfo.RealTimeSeconds - Overlay.LoadedAt;
-	bHold = HoldsLoadingMovie(true, bUp, Since);
+	Now = Overlay.WorldInfo.RealTimeSeconds;
+	if (Overlay.HeldAt <= 0)
+	{
+		Overlay.HeldAt = Now;
+	}
+	Down = Overlay.PanelsDown(DownNames);
+	bHold = HoldsLoadingMovie(true, Down == 0, Now - Overlay.HeldAt);
 	if (!bHold)
 	{
 		Overlay.bMovieHeld = true;
-		if (bUp)
+		if (Down == 0)
 		{
-			`log("mission loading: the loading screen is up under the loading movie" @ int(Since * 1000) @ "ms after it loaded; the load stops the movie",, 'CoopLoading');
+			`log("mission loading: the loading screen is up under the loading movie" @ int((Now - Overlay.LoadedAt) * 1000)
+				@ "ms after it loaded (the load waited" @ int((Now - Overlay.HeldAt) * 1000) @ "ms for it); the load stops the movie",, 'CoopLoading');
 		}
 		else
 		{
-			`log("mission loading: the loading screen is not up after" @ int(Since * 1000) @ "ms under the loading movie; the load stops the movie without it",, 'CoopLoading');
+			`log("mission loading: the loading screen is not up after" @ int((Now - Overlay.HeldAt) * 1000) @ "ms under the loading movie:"
+				@ Down @ "of" @ Overlay.ChildPanels.Length @ "panels not inited (" $ DownNames $ "); the load stops the movie without it",, 'CoopLoading');
 		}
 	}
 	return bHold;
 }
 
 // The rule of HoldLoadingMovie: the load of the mission map in the last step waits while its loading movie plays and
-// the overlay, loaded SinceLoaded seconds ago, is not up yet (its Flash clip and every panel in it inited), for at
-// most HOLD_SECONDS.
-static function bool HoldsLoadingMovie(bool bMoviePlaying, bool bScreenUp, float SinceLoaded)
+// the overlay is not up yet (its Flash clip and every panel in it inited), for at most HOLD_SECONDS (SinceHeld: since
+// the load began to wait).
+static function bool HoldsLoadingMovie(bool bMoviePlaying, bool bScreenUp, float SinceHeld)
 {
-	return default.bActive && default.Step == STEP_LOADING && bMoviePlaying && !bScreenUp && SinceLoaded < HOLD_SECONDS;
+	return default.bActive && default.Step == STEP_LOADING && bMoviePlaying && !bScreenUp && SinceHeld < HOLD_SECONDS;
 }
 
 // The top screen, not counting mouse guards and the game's debug red screens (they come and go on their own).
