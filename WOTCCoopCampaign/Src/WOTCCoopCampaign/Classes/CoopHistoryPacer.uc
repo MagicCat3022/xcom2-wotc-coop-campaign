@@ -19,6 +19,16 @@
 //           answers "CoopHistoryMarkAck" when the mark arrives, so after every piece of the batch. The next
 //           batch goes out once every peer answered. The receiver still gets the engine's own pieces.
 //
+//           The receiver's engine puts an item together from every piece it holds with the item's HistoryIndex
+//           (TickInData: it sums the pieces of the first item's index up to that item's piece count, then copies
+//           every piece of that index into one buffer at the piece's BunchOffset and removes it), and every whole
+//           history has HistoryIndex -2 (SendHistory, QueueData call at +0xe01922). Pieces of a second whole
+//           history that arrive before the first is applied go into the first one's buffer, past its end when the
+//           second is larger, and are lost with it (run 20261207-070117-test_relay_rejoin: the relay of a guest's
+//           frames, queued behind the join history, reached neither guest). So a batch ends before an item whose
+//           HistoryIndex an item of that batch has (BatchPieces), and a whole history always goes out as a
+//           transfer, so its mark holds back the next one until every peer has it.
+//
 //           Each frame the pacer ticks in the last actor tick group (TG_PostUpdateWork) and moves data queued
 //           since its last tick behind a running transfer. A send made inside a network callback (a remote
 //           command) can reach TickOutData before that tick, so senders in script call TakeOver right after
@@ -70,6 +80,34 @@ static function bool Active()
 	return default.bRunning;
 }
 
+// The pieces of Queue, from its start, that go out as one batch: at most Max, and none from an item on whose
+// HistoryIndex an earlier item in the batch has pieces (the header: one HistoryIndex in flight at a time).
+static function int BatchPieces(const out array<XComGameStateNetworkManager.PendingGameData> Queue, int Max)
+{
+	local array<int> Indices;
+	local int i;
+
+	for (i = 0; i < Queue.Length && i < Max; i++)
+	{
+		if (i > 0 && Queue[i].BunchOffset != 0)
+		{
+			continue;
+		}
+		if (Indices.Find(Queue[i].HistoryIndex) != INDEX_NONE)
+		{
+			break;
+		}
+		Indices.AddItem(Queue[i].HistoryIndex);
+	}
+	return i;
+}
+
+// A queue holds a whole history: it goes out as a transfer, however small (the header: its mark holds back the next)
+static function bool HoldsWhole(const out array<XComGameStateNetworkManager.PendingGameData> Queue)
+{
+	return Queue.Find('GameDataType', eGDT_History) != INDEX_NONE;
+}
+
 static function Meter()
 {
 	local XComGameStateNetworkManager NetMgr;
@@ -87,7 +125,7 @@ static function Meter()
 		}
 		return;
 	}
-	if (!Active() && NetMgr.OutGameData.Length <= BATCH_PIECES)
+	if (!Active() && NetMgr.OutGameData.Length <= BATCH_PIECES && !HoldsWhole(NetMgr.OutGameData))
 	{
 		return;
 	}
@@ -146,7 +184,7 @@ static function Release(XComGameStateNetworkManager NetMgr)
 	local XComGameStateNetworkManager.PendingGameData Piece;
 	local int Count, i;
 
-	Count = Min(BATCH_PIECES, default.Held.Length);
+	Count = BatchPieces(default.Held, BATCH_PIECES);
 	for (i = 0; i < Count; i++)
 	{
 		Piece = default.Held[i];

@@ -104,7 +104,10 @@ Windows x64.
   or sends a whole history, the guest sends its whole history instead
   (`CoopTacticalNet.WholeInstead`). When the host's engine refuses a partial history it asks
   every connection for its whole history, and only the guest whose frames wait for the host's
-  ack answers (`CoopTacticalNet.AnswerHistoryRequest`). Lab test `test_relay_rejoin`.
+  ack answers (`CoopTacticalNet.AnswerHistoryRequest`). The receiving engine puts a history
+  together from every piece it holds with that history's index, and every whole history has
+  index -2, so `CoopHistoryPacer` sends each whole history as a transfer and ends a batch before
+  a second item of an index already in it. Lab test `test_relay_rejoin`.
 - **Single-player rules put back** (`CoopRules`, `CoopToHitCalc_StandardAim`,
   `CoopEffect_Suppression`, `CoopEffect_SpawnShadowbindUnit`): an open connection makes
   the game treat a campaign mission as multiplayer in several places (flank crits,

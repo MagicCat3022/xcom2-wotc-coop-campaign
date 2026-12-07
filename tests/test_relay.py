@@ -194,7 +194,8 @@ def test_relay_rejoin(play):
     # host's send replaced the base a partial history applies on (runs 20261207-042911 and -054118: "Base size
     # mismatch", then the host read the empty history C sent when asked for one, and crashed; in run
     # 20261207-063711 B held the history's last mark, the history was in, and no race ran). The host relays B's frames
-    # while C loads the map, and C acknowledges them.
+    # while C loads the map, and C acknowledges them: the relay waits behind the rest of the join history, in batches
+    # of its own (in run 20261207-070117 it shared one with that history's end and reached neither guest).
     # The host forwards B's switch to C once C has the frames; C's turn waits until C watches the mission and then
     # starts. Round 2 runs host, B, C; the fingerprints are compared in it. At the second turns of B and of C's second
     # process, the copy's visibility manager holds no frame from before the history it received last (@vischeck).

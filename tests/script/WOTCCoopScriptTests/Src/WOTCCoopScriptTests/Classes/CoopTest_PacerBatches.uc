@@ -13,7 +13,7 @@ function Run()
 	class'CoopHistoryPacer'.default.Held.Length = 0;
 	for (i = 0; i < 1100; i++)
 	{
-		class'CoopHistoryPacer'.default.Held.AddItem(Piece(i, 0));
+		class'CoopHistoryPacer'.default.Held.AddItem(Piece(i, i * 608));    // the pieces of one item
 	}
 	class'CoopHistoryPacer'.default.Mark = 7;
 	NetMgr = new class'XComGameStateNetworkManager';

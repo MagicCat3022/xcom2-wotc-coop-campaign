@@ -1020,6 +1020,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			AnswerHistoryRequest();
 		}
+		else
+		{
+			class'CoopHistoryPacer'.static.TakeOver();    // the engine queued the host's whole history for every guest
+		}
 		return;
 	}
 	if (Command == "CoopMissionHistoryAck" && !class'CoopRole'.static.IsGuest())
