@@ -282,9 +282,12 @@ Windows x64.
   the main menu with "<host> quit the game and ended the session". A host whose game closes
   the connection
   without a word (a crash) shows "The host left", one that goes silent "Connection to the
-  host lost", and the guest reconnects by itself once the host loads the latest save. The
-  guest keeps reconnecting with no time limit until it connects or the player presses
-  **Stop waiting**.
+  host lost", and the guest reconnects by itself once the host loads the latest save. Only
+  the first step of a guest's loading screen expects the connection to close (the host builds
+  the mission or goes back to the Avenger); once the host has taken the guest back, a close
+  shows the guest's screen for the host leaving, and the guest stays off the mission
+  (`CoopMissionLoading.WaitsForConnection`). The guest keeps reconnecting with no time limit
+  until it connects or the player presses **Stop waiting**.
 - **Frozen games** (`CoopHeartbeat`, `CoopNarrativeMgr`): each game sends the others a beat
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
   the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that

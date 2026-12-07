@@ -943,8 +943,7 @@ static function GuestLostHost(int Slot)
 	default.DropReason = "";
 	class'CoopHeartbeat'.static.Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);    // its beats came on this connection
 	// a close for a mission build or the way back is planned; any other one sends this game's log at the next join
-	class'CoopGuestLogLink'.static.HostLost(class'CoopMissionLoading'.default.bActive
-		&& class'CoopMissionLoading'.default.Step != class'CoopMissionLoading'.const.STEP_LOADING);
+	class'CoopGuestLogLink'.static.HostLost(class'CoopMissionLoading'.static.WaitsForConnection());
 	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the
 	// connection, unless the host has not answered yet (bJoinRetry tries again)
 	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive() && !default.bJoinRetry)
@@ -970,9 +969,16 @@ static function GuestLostHost(int Slot)
 	}
 	default.bReconnecting = true;
 	default.ReconnectUntil = class'CoopMissionLoading'.static.ClockSeconds() + default.ReconnectSeconds;
-	// a launch in its last step has its connection back (CoopTacticalNet.LoadMissionAsWatcher): a close now is the host
-	// leaving, not the mission build
-	if (!class'CoopMissionLoading'.default.bActive || class'CoopMissionLoading'.default.Step == class'CoopMissionLoading'.const.STEP_LOADING)
+	// The loading screen's first step has no connection by plan (the mission's build, the way back, a rejoin not answered
+	// yet). From its second step on the host had taken this game back, and a close is the host leaving: with the
+	// launch's screen kept there, the guest showed no "host left" screen and loaded the mission alone 20 s later (run
+	// 20261207-025415-test_mission_load_cut[quit], CoopMissionLoading.CheckLoadOverdue).
+	if (class'CoopMissionLoading'.static.WaitsForConnection())
+	{
+		`log("guest: the connection closed in the loading screen's first step (the mission's build, the way back,"
+			@ "or a rejoin not answered yet): the screen stays",, 'CoopLink');
+	}
+	else
 	{
 		// this game left the connection itself (DropHost: Reason says why), or the host's word decides how the
 		// screen tells it

@@ -325,35 +325,70 @@ def test_mission_map_missing(play):
 # the guest's lines when its trip to the mission map arrived (CoopTacticalRuleset) and when its load ended there
 ARRIVED = "entering the mission as a watcher"
 LOAD_ENDED = "mission loading: end (the mission map shows)"
-# the guest's line when the host left, by how it left
-CUT = {"quit": "guest: lost the host", "return": "the host is going back to the Avenger"}
+# the guest's loading screen when the host took it back for the mission (CoopLink.GuestJoined) and when it lost the host
+# (CoopMissionLoading.BeginHostLeft: how and why; CLOSED: the host's game closed), the guest's own load of the mission
+# when no load command came (CoopMissionLoading.CheckLoadOverdue), and the guest's line when the host ended the mission
+REJOINED = "(the host took us back)"
+HOST_LEFT = "mission loading: begin (the host left)"
+CLOSED = "'s game closed the connection: it quit or crashed"
+OVERDUE = "mission loading: no load command"
+RETURNS = "the host is going back to the Avenger"
 
 
-@pytest.mark.parametrize("how", ["quit", "return"])
+def host_left_problems(text: str, at_join: bool) -> list[str]:
+    """The guest's screen says that the host left after the host took the guest back for the mission: in the join's
+    step 2, before the host's load command (the trip to the mission map has not arrived), or during the load of the
+    mission map (the trip arrived and that load had not ended). at_join: the host left in step 2. After it the guest
+    stays off the mission: no trip to the mission map, and no load of its own (OVERDUE, forbidden by the caller)."""
+    left = text.find(HOST_LEFT)
+    rejoined = text.rfind(REJOINED, 0, left) if left >= 0 else -1
+    if rejoined < 0:
+        return [f"B: no {HOST_LEFT!r} after {REJOINED!r}"]
+    arrived = text.find(ARRIVED, rejoined, left)
+    found = [f"B: {line!r} after {HOST_LEFT!r}: the guest went on to the mission"
+             for line in (ARRIVED, LOAD_ENDED) if line in text[left:]]
+    if at_join and arrived >= 0:
+        found.append(f"B: {ARRIVED!r} before {HOST_LEFT!r}: the host's load command came before it quit")
+    if arrived >= 0 and LOAD_ENDED in text[arrived:left]:
+        found.append(f"B: {LOAD_ENDED!r} before {HOST_LEFT!r}: the host did not leave during the guest's load")
+    return found
+
+
+@pytest.mark.parametrize("how", ["quit", "join", "return"])
 def test_mission_load_cut(play, how):
-    # The guest's trip to the mission map arrives, and the guest leaves that map before its load ends: 2-3 s after
-    # the guest rejoined the host for the mission, quit: the host's game closes (@quit), and the guest goes to the
-    # main menu to wait for the host ("the host left"); return: the host ends the mission (EndBattle), and the guest
-    # goes back to the Avenger through the main menu. On the main menu the guest's loading screen does not say that
-    # the mission map did not load (CoopMissionLoading.CheckTrip): the trip ended on the mission map.
-    quits = how == "quit"
+    # The host leaves after the guest rejoined it for the mission. quit: 2-3 s after the guest rejoined, the host's
+    # game closes (@quit), in the join's step 2 or during the guest's load of the mission map, as the race between the
+    # mission's history and the quit goes. join: the host's game closes as the guest rejoins it, in the join's step 2,
+    # before the host's load command. Either way the guest's screen says that the host left and why, and the guest
+    # goes to the main menu to wait for the host and stays off the mission: its own load of the mission 20 s after
+    # the mission's history (CoopMissionLoading.CheckLoadOverdue) does not come. return: the guest's trip to the
+    # mission map arrives, the host ends the mission (EndBattle) before the guest's load ends, and the guest goes back
+    # to the Avenger through the main menu. On the main menu the guest's loading screen does not say that the mission
+    # map did not load (CoopMissionLoading.CheckTrip): the trip ended on the mission map.
+    # Break: CoopLink.GuestLostHost reads a close in step 2 as the mission build's: the guest showed no "host left"
+    # screen and loaded the mission alone 20 s later (run 20261207-025415-test_mission_load_cut[quit]-fghkbx_u).
+    quits = how != "return"
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
-        + (["1|@waitjoins 2", "1|@histinfo", "1|@quit"] if quits
+        + (["1|@waitjoins 2", "1|@histinfo", "1|@quit"] if how == "quit"
+           else ["1|@waitjoins 2", "0|@histinfo", "0|@quit"] if how == "join"
            else ["1|@waitjoins 2", "3|EndBattle true", "1|@waitpostmission", "1|@waitguests 1", "1|@sendfp",
                  "1|@histinfo"]),
-        "B": GUEST + (["1|@waitloading the host left", "15|@netinfo"] if quits
+        "B": GUEST + (["1|@waitloading the host left", "25|@netinfo"] if quits
                       else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
                             "1|@histinfo"]),
     }, apart=("B",) if quits else (), timeout=900 if quits else 1200))
     b = result.logs.get("B", "")
-    arrived = b.find(ARRIVED)
-    cut = b.find(CUT[how], arrived) if arrived >= 0 else -1
+    if quits:
+        also = host_left_problems(b, how == "join")
+    else:
+        arrived = b.find(ARRIVED)
+        cut = b.find(RETURNS, arrived) if arrived >= 0 else -1
+        also = [] if cut >= 0 and LOAD_ENDED not in b[arrived:cut] else [
+            f"B: no {RETURNS!r} between {ARRIVED!r} and {LOAD_ENDED!r}: the host did not leave during the guest's load"]
     result.check({
-        "B": ["mission loading: begin (the host left)" if quits else "mission loading: begin (back to the Avenger)"],
-    }, forbid={"B": [MAP_FAILED]},
-       also=[] if cut >= 0 and LOAD_ENDED not in b[arrived:cut] else
-       [f"B: no {CUT[how]!r} between {ARRIVED!r} and {LOAD_ENDED!r}: the host did not leave during the guest's load"])
+        "B": [HOST_LEFT, CLOSED] if quits else ["mission loading: begin (back to the Avenger)"],
+    }, forbid={"B": [MAP_FAILED, OVERDUE]}, also=also)
 
 
 def test_geolaunch(play):

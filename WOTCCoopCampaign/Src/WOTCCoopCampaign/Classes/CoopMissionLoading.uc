@@ -133,6 +133,15 @@ static function BeginHostLeft(int How, optional string Reason)
 	Show();
 }
 
+// CoopLink.GuestLostHost: the screen is in its first step, where this game has no connection to the host by plan: the
+// host closed it to build the mission or for the way back, or this game has not been taken back yet (a wait for a
+// host that left, a join's first attempts). From STEP_JOINING on the host has taken this game back
+// (CoopLink.GuestJoined), and a close is the host leaving.
+static function bool WaitsForConnection()
+{
+	return default.bActive && default.Step == STEP_BUILDING;
+}
+
 // The line under the "host left" screen's title, and the status line's (CoopStatusLine.HostLeftLine): how this game
 // lost the host, naming it.
 static function string LeftText(int How, string Reason)

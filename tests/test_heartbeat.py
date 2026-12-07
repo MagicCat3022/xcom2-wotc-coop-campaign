@@ -17,12 +17,11 @@ from coopkit import fixtures
 from coopkit.runner import Scenario, freeze_times, wall_time
 from tests.test_exit import HINT, MISSION
 from tests.test_guide import LOADING, STOP, Shots
-from tests.test_mission import LAUNCH, SQUAD
+from tests.test_mission import HOST_LEFT, LAUNCH, SQUAD
 from tests.test_strategy import BATON_RULES, GUEST, HOST
 
-# the host's line once a guest's drop wait starts in a mission, and a guest's line once it counts its host as gone
+# the host's line once a guest's drop wait starts in a mission
 DROP_WAIT = "guest slot 1 disconnected; its soldiers wait for it in the mission"
-HOST_LEFT = "mission loading: begin (the host left)"
 # a guest's line when it wakes from a block it did not announce and leaves the connection (CoopHeartbeat.CheckOwnBlock)
 WOKE_DROP = "with no phase announced; the host heard nothing for"
 # a beat heard after a silence of LATE_BEAT_SECONDS or more (CoopHeartbeat.Heard)
