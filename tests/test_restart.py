@@ -949,14 +949,17 @@ def test_load_kept_contexts(play):
     # @loadsaved runs on the loaded map. After the load the host tells its guest, closes its server and opens it again
     # (CoopLink.HostLoadedKeptOpen): the guest leaves the mission map for the main menu ("The host is loading a save"),
     # rejoins, and gets the loaded mission, the host's fingerprint. Before HostLoadedKeptOpen the guest never got the
-    # loaded mission (run 20261207-012046-test_load_kept_contexts-j8mgqwhv: @waitfp timed out).
+    # loaded mission (run 20261207-012046-test_load_kept_contexts-j8mgqwhv: @waitfp timed out). The host waits for the
+    # guest's load of the mission (its third "CoopLoaded"), not for its own turn: when the first shot misses, the second
+    # one is taken too, the host's group has no actions left after the load, and the turn is the guest's group's, which
+    # the guest does not end (run 20261207-035335-test_load_kept_contexts-k2rz7nhj: the host's @waitmyturn timed out).
     # Break: CoopWorldCleanup.ForgetWorld leaves ContextHistory as it is: the host's game stops at the load (run
     # 20261207-005340-test_load_kept_contexts-vqhc4ev9).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@dropunit AdvTrooperM1 alien 4 seen",
                                      "1|@shoot owner:0", "4|@shoot owner:0", "6|@save", "1|@touchmesh",
                                      "1|@keptcontexts", "1|@loadsaved", "1|@waittactical", "1|@keptcontexts",
-                                     "1|@waitmyturn", "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],
+                                     "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmapchange", "1|@waitloading is loading a save", "1|@waittactical",
                       "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1200))
