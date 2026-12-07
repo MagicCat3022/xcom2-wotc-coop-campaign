@@ -13,7 +13,7 @@ pairs take a group each (pytest's default -n 2), and a whole gallery takes under
     armory    armory-owner, chat-notice*, follow-bar, squad-view, squad-select, guest-*  (Avenger fixture, two copies)
     presence  wait-load, turn-yours, turn-other, presence-*, chat-mission           (mission fixture, host's turn)
     debrief   banner*, debrief, host-wait                                           (mission fixture, host's turn)
-    shared    shared-*, presence-shared, drop-wait                                 (shared-turn mission fixture)
+    shared    shared-*, presence-shared, drop-wait, wait-left                      (shared-turn mission fixture)
 
 A group writes <workspace>\\gallery\\<branch>-<sha>\\<state>-<copy>.png and adds the state's boxes and problems to
 boxes.json in that folder (GALLERY_NAME names another folder); the groups of one sha merge into that one folder.
@@ -73,8 +73,10 @@ for state in ("host-dialog", "tag-2p", "tag-2p-open", "tag-commlink", "tag-comml
 # it, and the guest's lobby
 for state in ("pause-coop", "coop-screen-host", "coop-screen-dialog", "coop-screen-guest"):
     STRICT[state] = ALL
-# the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it
-for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "shared-enemy", "drop-wait"):
+# the mission HUD's states: the turn counter holds the turn and the shared turn's state, and the wait box docks under it,
+# or at the left edge while the selected soldier stands in its spot there (wait-left)
+for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-running", "shared-start", "shared-enemy", "drop-wait",
+              "wait-left"):
     STRICT[state] = ALL
 # the presence slice's states: the owner tags and the presence name carry a backing, the notices stand bottom right
 for state in ("turn-other", "chat-mission", "shared-queued", "presence-look", "presence-move", "presence-aim", "presence-notice",
@@ -103,6 +105,7 @@ CHAT_TEXT = r"shot: box coop CoopChatText text "
 COUNTER = r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: "
 COMMLINK = r"shot: shown UINarrativeCommLink in the 2D movie"
 CENTRAL_LINE = "X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income"   # a voice line of Central's, with his portrait
+DROP_WAIT = r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ dropped \d+:\d\d ago\. Their soldiers wait for them\."
 STATES = [
     ("join-recent", "modals", [screen("CoopJoinScreen")]),
     ("mods-differ", "modals", ["gallery: mods screen", screen("CoopModsScreen")]),
@@ -172,7 +175,10 @@ STATES = [
     ("presence-shared", "shared", [r"shot: drawn CoopPresenceRing on the map: Bob unit", r"shot: box coop CoopPresenceName text "]),
     ("shared-enemy", "shared", [r"shot: screens "]),
     ("shared-start", "shared", [COUNTER + r"SHARED TURN / "]),
-    ("drop-wait", "shared", [r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ dropped \d+:\d\d ago\. Their soldiers wait for them\."]),
+    ("drop-wait", "shared", [DROP_WAIT]),
+    # the camera puts Ann's selected soldier in the drop wait box's spot under the turn counter (@galleryunitat): the box
+    # docks at the left edge under the objectives, clear of the soldier (check 3)
+    ("wait-left", "shared", [r"gallery: unit at -?\d+,-?\d+ within ", DROP_WAIT]),
 ]
 ORDER = {name: i for i, (name, _, _) in enumerate(STATES)}
 MARKERS = {name: markers for name, _, markers in STATES}
@@ -464,10 +470,15 @@ def debrief(g: Gallery) -> Scenario:
     return Scenario({"A": host, "B": guest}, fixtures={"A": TURNS}, apart=("B",), timeout=900, **PLAYER_VIEW)
 
 
+# a foot there puts the soldier's body (80 wide, about 130 high above the foot) in the drop wait's box under the turn
+# counter (x 1450 to 1906, y 286 to 424) wherever the camera brings it within UNIT_AT_PX (100) of it
+UNIT_UNDER_BOX = (1700, 400)
+
+
 def shared(g: Gallery) -> Scenario:
     """Ann loads the shared-turn mission save and Bob joins during the turn. Bob asks for the token and holds it with his
     cursor on a tile (Ann sees his marks next to her own soldier), Ann asks for it and queues; Bob moves and both end the turn;
-    the next shared turn begins; Bob's game ends."""
+    the next shared turn begins; Bob's game ends, and Ann's camera puts her selected soldier where the drop wait's box is."""
     shot = g.shot
     host = (load_fixture(*MISSION_UP, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1", f"{SOON}|@waitshared",
                          shot("A", "shared-running", 1),
@@ -476,7 +487,10 @@ def shared(g: Gallery) -> Scenario:
                          shot("A", "presence-shared", 1), SIGNAL,
                          f"{SOON}|@waittoken", f"{SOON}|@sharedready", f"{SOON}|@waitshared",
                          f"{SOON}|@waitturn 2", shot("A", "shared-start", 0.5), SIGNAL,
-                         f"{SOON}|@waitline ago. Their soldiers wait", shot("A", "drop-wait", 1), f"{SOON}|@sendfp", f"{SOON}|@histinfo"))
+                         f"{SOON}|@waitline ago. Their soldiers wait", shot("A", "drop-wait", 1),
+                         # the box moves at its next refresh (0.5 s) and slides in for 0.2 s
+                         f"{SOON}|@galleryunitat {UNIT_UNDER_BOX[0]} {UNIT_UNDER_BOX[1]}", shot("A", "wait-left", 1),
+                         f"{SOON}|@sendfp", f"{SOON}|@histinfo"))
     guest = WATCH[:-1] + [f"{SOON}|@waitshared", shot("B", "shared-running", 1), f"{SOON}|@tokenrequest", f"{SOON}|@waittoken",
              f"{SOON}|@hovermove owner:1 5 40", SIGNAL, GO,
              f"{SOON}|@move owner:1 4", f"{SOON}|@sharedready", f"{SOON}|@waitturn 2", shot("B", "shared-enemy", 0.5),

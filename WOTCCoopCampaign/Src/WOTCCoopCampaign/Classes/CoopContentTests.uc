@@ -30,6 +30,9 @@ const COMM_H = 162;
 // its clip's corner.
 const FLAG_W = 210;
 const FLAG_H = 45;
+// A unit's foot and head: its pawn's location this much lower and higher.
+const FOOT_DROP = 48;
+const HEAD_RISE = 72;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -2323,23 +2326,32 @@ static function bool UnitFlagRect(XComPresentationLayer Pres, XGUnit Unit, out i
 	return true;
 }
 
-// A unit's body on the screen, in UI units: 80 wide around its foot, from its head to its foot. False while its foot or
-// its head is off the screen.
-static function bool UnitBodyRect(XComPresentationLayer Pres, XGUnit Unit, out int X0, out int Y0, out int W, out int H)
+// A unit's foot on the screen, in UI units. False while it is off the screen.
+static function bool UnitFootAt(XComPresentationLayer Pres, XGUnit Unit, out Vector2D At)
 {
-	local Vector Foot, Head;
-	local Vector2D FootAt, HeadAt, Raw;
+	local Vector Foot;
+	local Vector2D Raw;
 
 	Foot = Unit.GetPawn().Location;
-	Foot.Z -= 48;
-	Head = Unit.GetPawn().Location;
-	Head.Z += 72;
+	Foot.Z -= FOOT_DROP;
 	if (!class'UIUtilities'.static.IsOnScreen(Foot, Raw, 0, 0))
 	{
 		return false;
 	}
-	FootAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
-	if (!class'UIUtilities'.static.IsOnScreen(Head, Raw, 0, 0))
+	At = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
+	return true;
+}
+
+// A unit's body on the screen, in UI units: 80 wide around its foot, from its head to its foot. False while its foot or
+// its head is off the screen.
+static function bool UnitBodyRect(XComPresentationLayer Pres, XGUnit Unit, out int X0, out int Y0, out int W, out int H)
+{
+	local Vector Head;
+	local Vector2D FootAt, HeadAt, Raw;
+
+	Head = Unit.GetPawn().Location;
+	Head.Z += HEAD_RISE;
+	if (!UnitFootAt(Pres, Unit, FootAt) || !class'UIUtilities'.static.IsOnScreen(Head, Raw, 0, 0))
 	{
 		return false;
 	}

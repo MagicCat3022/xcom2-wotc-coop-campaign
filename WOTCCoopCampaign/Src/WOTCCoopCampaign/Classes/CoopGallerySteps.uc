@@ -23,11 +23,16 @@
 //             @clickrow LIST button  the first row of LIST that has a button, the list shown as the script knows it (the
 //                                  squad view's rows come in the order of the host's screen, so a test cannot name the
 //                                  row of its own soldier)
+//             @galleryunitat X Y   the camera looks, for UNIT_AT_SECONDS, where the selected unit's foot shows at UI X, Y
+//                                  (the 1920x1080 stage), and the step waits until the foot is within UNIT_AT_PX of it
+//                                  (a co-op box's spot over the unit: the wait box's left dock)
 //---------------------------------------------------------------------------------------
 class CoopGallerySteps extends Actor;
 
 // A canned comparison (CoopModCheck.Compare): two long names on each side and the mod's own build on both
 const MODS_DIFF = "-Alien Hunters Extended Arsenal Pack -Long War Resistance Overhaul Rebalanced -WOTCCoopCampaign build 1a2b3c4d +Community Highlander Extended Soldier Customization +Free Camera Rotation And Tactical Overhaul Suite +WOTCCoopCampaign build 5e6f7a8b";
+const UNIT_AT_SECONDS = 10.0;
+const UNIT_AT_PX = 100;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -95,6 +100,10 @@ static function bool Run(string Cmd)
 	{
 		ClickRow(name(Parts[1]), Parts[2]);
 	}
+	else if (Parts[0] ~= "galleryunitat" && Parts.Length > 2)
+	{
+		LookUnitAt(int(Parts[1]), int(Parts[2]));
+	}
 	else
 	{
 		return false;
@@ -128,6 +137,94 @@ function EndCutscene()
 	class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_CUTSCENE);
 	class'CoopActivity'.static.Tick();
 	`log("gallery: cutscene over",, 'CoopGallery');
+}
+
+// @galleryunitat: a timed camera that looks where the selected unit's foot shows at UI X, Y. The camera only moves, so
+// the foot goes where the floor point under UI X, Y shows now: the camera looks at the floor point under the middle of
+// the screen, moved by the distance from that point to the foot. The harness waits ('UnitAt', UnitAt).
+static function LookUnitAt(int X, int Y)
+{
+	local XComTacticalController Controller;
+	local XGUnit Unit;
+	local X2Camera_LookAtLocationTimed LookAt;
+	local CoopHarness Harness;
+	local Vector Foot, Middle, Under;
+	local Vector2D Corner, Far;
+
+	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	Unit = Controller != none ? Controller.GetActiveUnit() : none;
+	if (Unit == none || Unit.GetPawn() == none)
+	{
+		`log("gallery: unitat failed: no selected unit",, 'CoopGallery');
+		return;
+	}
+	// the UI's stage on the screen: its corners at the screen's relative 0,0 and 1,1
+	Corner = Controller.Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(0, 0, false);
+	Far = Controller.Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(1, 1, false);
+	Foot = Unit.GetPawn().Location;
+	Foot.Z -= class'CoopContentTests'.const.FOOT_DROP;
+	if (!FloorAt(Controller, 0.5, 0.5, Foot.Z, Middle)
+		|| !FloorAt(Controller, (X - Corner.X) / (Far.X - Corner.X), (Y - Corner.Y) / (Far.Y - Corner.Y), Foot.Z, Under))
+	{
+		`log("gallery: unitat failed: the view does not reach the floor",, 'CoopGallery');
+		return;
+	}
+	LookAt = new class'X2Camera_LookAtLocationTimed';
+	LookAt.LookAtDuration = UNIT_AT_SECONDS;
+	LookAt.UseTether = false;
+	LookAt.LookAtLocation = Middle + Foot - Under;
+	`CAMERASTACK.AddCamera(LookAt);
+	`log("gallery: unitat: unit" @ Unit.ObjectID @ "camera looks at" @ LookAt.LookAtLocation,, 'CoopGallery');
+	Harness = class'CoopHarness'.static.EnsureSpawned(Controller);
+	Harness.WaitText = X @ Y;
+	Harness.StartWait('UnitAt', 0);
+	Harness.WaitLeft = UNIT_AT_SECONDS;
+}
+
+// The point at height Z that shows at RelX, RelY of this player's view (0 to 1 from the top left).
+static function bool FloorAt(PlayerController Controller, float RelX, float RelY, float Z, out Vector At)
+{
+	local Vector2D Rel;
+	local Vector Origin, Dir;
+
+	Rel.X = RelX;
+	Rel.Y = RelY;
+	LocalPlayer(Controller.Player).DeProject(Rel, Origin, Dir);
+	if (Dir.Z > -0.01f)
+	{
+		return false;
+	}
+	At = Origin + Dir * ((Z - Origin.Z) / Dir.Z);
+	return true;
+}
+
+// The 'UnitAt' wait (CoopHarness.PollWait): the selected unit's foot shows within UNIT_AT_PX of UI "X Y". Logs where it
+// shows once met, and at the wait's last poll.
+static function bool UnitAt(string Where, bool bLast)
+{
+	local array<string> Parts;
+	local XComTacticalController Controller;
+	local XGUnit Unit;
+	local Vector2D At;
+	local bool bMet;
+
+	Parts = SplitString(Where, " ", true);
+	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+	Unit = Controller != none ? Controller.GetActiveUnit() : none;
+	if (Unit == none || Unit.GetPawn() == none || !class'CoopContentTests'.static.UnitFootAt(XComPresentationLayer(Controller.Pres), Unit, At))
+	{
+		if (bLast)
+		{
+			`log("gallery: unitat: no selected unit on the screen",, 'CoopGallery');
+		}
+		return false;
+	}
+	bMet = Abs(At.X - float(Parts[0])) <= UNIT_AT_PX && Abs(At.Y - float(Parts[1])) <= UNIT_AT_PX;
+	if (bMet || bLast)
+	{
+		`log("gallery: unit at" @ int(At.X) $ "," $ int(At.Y) @ (bMet ? "within" : "not within") @ UNIT_AT_PX @ "px of" @ Where,, 'CoopGallery');
+	}
+	return bMet;
 }
 
 // The co-op panel opens or closes, as a click on the tag does.

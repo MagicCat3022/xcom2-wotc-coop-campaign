@@ -484,6 +484,11 @@ function PollWait()
 			class'CoopContentTests'.static.TakeShot();
 		}
 	}
+	else if (WaitKind == 'UnitAt')
+	{
+		// @galleryunitat: the camera has the selected unit's foot where the step asked (CoopGallerySteps.UnitAt)
+		bMet = class'CoopGallerySteps'.static.UnitAt(WaitText, WaitLeft <= 1.0f);
+	}
 	WaitLeft -= PollSeconds;
 	if (bMet || WaitLeft <= 0)
 	{
