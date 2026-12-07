@@ -53,11 +53,12 @@ def launch_paused(source: str) -> list[str]:
     """The host's launch of a mission of `source` in a co-op campaign waits for the world's pause under the launch's
     loading movie or its black screen, never over the Avenger, then leaves the Avenger (CoopStrategy). Unpaused, the
     Wwise race crashed 1 of 965 host launches (run hlmj3gtg) and the race hits too rarely for a run to show it, so the
-    pause lines are the check."""
+    pause lines are the check. The pause lasts 1 s or more by the wall clock: the launch sets its timer in a long
+    frame, and a pause that ended with the timer lasted 0.4 to 0.6 s (run 20261207-173215-test_mission-fwsbv8aa)."""
     launch = rf"the launch of [^(\r\n]+ \({source}, map \S+\)"
     return [r"leaving the Avenger: the mission launch waits for the world's pause under "
             rf"(?:the loading movie|a black screen) \(co-op campaign\): {launch}",
-            rf"leaving the Avenger: paused \d+\.\d s before {launch}"]
+            rf"leaving the Avenger: paused [1-9]\d*\.\d s before {launch}"]
 
 
 def fp_parts(fp: str) -> tuple[str, dict[str, str]]:

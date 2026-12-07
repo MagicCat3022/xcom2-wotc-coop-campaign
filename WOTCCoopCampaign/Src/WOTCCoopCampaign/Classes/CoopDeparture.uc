@@ -12,11 +12,16 @@
 //           callbacks already queued are done. CoopLink.StartQuietLeave, a guest's way to the main menu, pauses the
 //           same way (PauseWorld).
 //           One actor per departure; the map change destroys it. While it exists CoopLink.Tick starts nothing new.
-//           The pause is over when the departure's own timer fires (Fire), not when the wall clock has moved on by it: a
-//           timer also counts the frame it was set in, so after a long frame it fires before WorldInfo.RealTimeSeconds
-//           has moved on by the pause. In run 20261206-044152-test_login_after_block-ls9l1cqq the timers ran 0.11 s
-//           ahead of that clock; the caller's call came 0.89 s into the 1 s pause, a check of the clock took it for an
-//           early second call, and the departure was lost with no line (Answer).
+//           Fire, the departure's own timer, says when the pause is over; Answer reads only its verdict (bDue), never
+//           the clock. A timer also counts the frame it was set in, so after a long frame it fires before
+//           WorldInfo.RealTimeSeconds has moved on by the pause. In run 20261206-044152-test_login_after_block-ls9l1cqq
+//           the timers ran 0.11 s ahead of that clock; the caller's call came 0.89 s into the 1 s pause, a check of the
+//           clock took it for an early second call, and the departure was lost with no line (Answer).
+//           The host's mission launch (CoopStrategy) sets its timer in a long frame: the frame starts the loading movie
+//           and closes the network. In five runs of 2026-12-07 the 1 s timer fired 0.4 to 0.6 s after the pause by
+//           that clock. In run 20261207-173215-test_mission-fwsbv8aa the frame ran 0.6 s before the pause.
+//           So Fire sets itself again until WorldInfo.RealTimeSeconds has also moved on by the pause, and no pause is
+//           shorter than the one the lab data supports.
 //---------------------------------------------------------------------------------------
 class CoopDeparture extends Actor;
 
@@ -146,10 +151,19 @@ static function string Tenths(float Seconds)
 	return (T / 10) $ "." $ (T % 10);
 }
 
-// The departure's pause is over: its function runs again, and Hold lets it leave (Answer). The caller's own function
-// runs from a timer in the next frame, with the pause already over.
+// The departure's pause is over once its timer has fired and the wall clock has moved on by the pause (the class
+// header): its function runs again, and Hold lets it leave (Answer). The caller's own function runs from a timer in
+// the next frame, with the pause already over.
 function Fire()
 {
+	local float Left;
+
+	Left = class'CoopLink'.default.QuietLeaveSeconds - (WorldInfo.RealTimeSeconds - PausedAt);
+	if (Left > 0)
+	{
+		SetTimer(Left, false, nameof(Fire));
+		return;
+	}
 	bDue = true;
 	if (Caller != none)
 	{
