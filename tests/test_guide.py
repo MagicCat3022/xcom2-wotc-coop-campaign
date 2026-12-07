@@ -390,8 +390,11 @@ def test_guide_campaign(play):
 def test_guide_drops(play):
     # The guest's (Bob's) game dies in its own turn and starts again: the host (Ann) waits for it in one box with Take
     # over now, presses the button while the guest loads the mission, and plays its soldiers in round 1. The host
-    # conceals its squad at its round-2 YOUR TURN. The "Bob is back" toast (4 s) covers the SQUAD CONCEALED label, which
-    # the HUD draws for a few seconds from the concealment, so the host conceals after the toast has gone. Then the host
+    # conceals its squad at its round-2 YOUR TURN. The "Bob is back" toast, a notice for 10 s (CoopToastPanel), covers the
+    # SQUAD CONCEALED label, which the HUD draws for a few seconds from the concealment, so the host conceals 11 s after
+    # the toast shows. The toast comes once the guest's mission load ends, which the host started in its round-1 turn:
+    # 0.2 s after the round-2 banner in run 20261207-080241-test_guide_drops-1dy9hoa9, 2.0 s after it in run
+    # 20261207-105711-test_guide_drops-zjccg_y2, whose shot 11 s after the banner still drew it. Then the host
     # saves and quits: the guest sees the host leave, with Stop waiting. The host starts again, opens the Load screen
     # (the co-op tag), loads the newest save and hosts again by itself; the guest rejoins and plays its turn.
     shot = Shots()
@@ -405,7 +408,7 @@ def test_guide_drops(play):
             WAIT + r"Bob is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast play for them",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + r"Bob is away You play for them",)),
-        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "10|@conceal",
+        "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "0|@waittoast is back", "11|@conceal",
         shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
