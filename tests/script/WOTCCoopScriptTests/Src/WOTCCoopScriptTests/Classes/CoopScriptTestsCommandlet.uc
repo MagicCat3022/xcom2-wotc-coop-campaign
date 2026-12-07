@@ -335,6 +335,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_FlagTagPollNewFlag')
 	Tests.Add(class'CoopTest_FlagTagOwnerToShow')
 	Tests.Add(class'CoopTest_WaitBoxDocksRight')
+	Tests.Add(class'CoopTest_WaitBoxClearsUnit')
 	Tests.Add(class'CoopTest_CutsceneActivity')
 	Tests.Add(class'CoopTest_HostTurnsHelp')
 	Tests.Add(class'CoopTest_LoadFraction')

@@ -26,6 +26,10 @@ const COMM_RIGHT = 144;
 const COMM_Y = 102;
 const COMM_W = 136;
 const COMM_H = 162;
+// A unit's flag (UIUnitFlag): the Flash size of its clip counts its hidden parts, so the flag is taken as 210 by 45 from
+// its clip's corner.
+const FLAG_W = 210;
+const FLAG_H = 45;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -2273,9 +2277,7 @@ static function LogMissionBoxes(XComPresentationLayer Pres)
 	local UITacticalHUD HUD;
 	local UISpecialMissionHUD Special;
 	local XGUnit Unit;
-	local Vector Foot, Head;
-	local Vector2D FootAt, HeadAt, Raw;
-	local int X0, Y0, X1, Y1;
+	local int X0, Y0, W, H;
 
 	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
 	HUD = Pres.GetTacticalHUD();
@@ -2296,24 +2298,57 @@ static function LogMissionBoxes(XComPresentationLayer Pres)
 	{
 		return;
 	}
-	LogPart("SelectedUnitFlag", Pres.m_kUnitFlagManager.GetFlagForObjectID(Unit.ObjectID), -1, -1, 210, 45);
+	if (UnitFlagRect(Pres, Unit, X0, Y0, W, H))
+	{
+		LogRect("game", "SelectedUnitFlag", "box", X0, Y0, W, H, "", "");
+	}
+	if (UnitBodyRect(Pres, Unit, X0, Y0, W, H))
+	{
+		LogRect("game", "SelectedUnitBox", "box", X0, Y0, W, H, "", "");
+	}
+}
+
+// A unit's flag on the screen, in UI units: FLAG_W by FLAG_H from its clip's corner. False while the flag does not show.
+static function bool UnitFlagRect(XComPresentationLayer Pres, XGUnit Unit, out int X0, out int Y0, out int W, out int H)
+{
+	local UIUnitFlag Flag;
+
+	Flag = Pres.m_kUnitFlagManager != none ? Pres.m_kUnitFlagManager.GetFlagForObjectID(Unit.ObjectID) : none;
+	if (Flag == none || !Flag.bIsInited || !Drawn(Flag) || !ClipRect(Flag.Movie, string(Flag.MCPath), X0, Y0, W, H))
+	{
+		return false;
+	}
+	W = FLAG_W;
+	H = FLAG_H;
+	return true;
+}
+
+// A unit's body on the screen, in UI units: 80 wide around its foot, from its head to its foot. False while its foot or
+// its head is off the screen.
+static function bool UnitBodyRect(XComPresentationLayer Pres, XGUnit Unit, out int X0, out int Y0, out int W, out int H)
+{
+	local Vector Foot, Head;
+	local Vector2D FootAt, HeadAt, Raw;
+
 	Foot = Unit.GetPawn().Location;
 	Foot.Z -= 48;
 	Head = Unit.GetPawn().Location;
 	Head.Z += 72;
-	if (class'UIUtilities'.static.IsOnScreen(Foot, Raw, 0, 0))
+	if (!class'UIUtilities'.static.IsOnScreen(Foot, Raw, 0, 0))
 	{
-		FootAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
-		if (class'UIUtilities'.static.IsOnScreen(Head, Raw, 0, 0))
-		{
-			HeadAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
-			X0 = int(FootAt.X) - 40;
-			X1 = int(FootAt.X) + 40;
-			Y0 = int(HeadAt.Y);
-			Y1 = int(FootAt.Y);
-			LogRect("game", "SelectedUnitBox", "box", X0, Y0, X1 - X0, Y1 - Y0, "", "");
-		}
+		return false;
 	}
+	FootAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
+	if (!class'UIUtilities'.static.IsOnScreen(Head, Raw, 0, 0))
+	{
+		return false;
+	}
+	HeadAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
+	X0 = int(FootAt.X) - 40;
+	Y0 = int(HeadAt.Y);
+	W = 80;
+	H = int(FootAt.Y) - Y0;
+	return true;
 }
 
 // The parts both layers have: the comm link (a voice line's portrait) and each banner of the game's event notices.

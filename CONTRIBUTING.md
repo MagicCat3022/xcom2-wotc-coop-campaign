@@ -200,7 +200,8 @@ Windows x64.
   `CoopWatchHUD`, `CoopTurnCounter`): a turn banner that goes after a few seconds, the turn on the
   mission HUD's second counter (the label, who watches (empty while a wait box runs: it says who is loading), and, in a shared turn only, who acts and the
   players still to finish in the dial; hidden while the aliens' turn bar is up; set only once the counter's Flash side
-  runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`), the active player's cursor marker and selected soldier
+  runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`; at the left edge under the
+  objectives while the selected soldier's flag or body stands in that spot, `CoopWaitPanel.UnitUnder`), the active player's cursor marker and selected soldier
   (in a shared turn every other player's, each with its own marks, through the whole turn: `CoopPresence.Plans`), a short
   feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
@@ -350,7 +351,7 @@ Windows x64.
   dash. Until the host's post-mission screens end, the summary, and the status line once the
   guest closes it, say that the guest waits for the host.
 - **Status line** (`CoopStatusLine`, in `CoopWaitPanel`'s framed WAITING box at the right edge: under the turn counter in a mission,
-  under the co-op tag elsewhere): every wait shows what it waits for: guests loading
+  or at the left edge under the objectives while the selected soldier stands there, and under the co-op tag elsewhere): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
   the host's mission summary.
 - **Mission start and end:** the connection closes while a map loads and reopens when
