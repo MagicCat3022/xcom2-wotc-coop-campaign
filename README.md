@@ -275,7 +275,7 @@ the control button (**Ask for control** or **Take control**). H still opens the 
 who is missing and for how long. Their game reconnects by itself and they play their turn again.
 Only the host can end the wait: **Take over now** plays their soldiers until they are back:
 
-<img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: the turn counter reads BOB'S TURN, You watch. Bob drops, and the WAITING box under the counter says Bob dropped, their soldiers are yours in 10:00, with the Take over now button. The host presses it and the counter changes to YOUR TURN">
+<img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: the turn counter reads BOB'S TURN, You watch. Bob drops, and the WAITING box under the counter says Bob dropped 0:02 ago, their soldiers wait for them, with the Take over now button. The host presses it and the counter changes to YOUR TURN">
 
 Once you press it, you play their soldiers:
 
@@ -287,7 +287,7 @@ Once you press it, you play their soldiers:
 themselves once the host loads the latest save; their game keeps trying until then, or until they
 press **Stop waiting**. If the host quits the game, friends are told the session ended.
 
-<img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Waiting for the host to load the latest save, reconnecting, Your game stops trying in 9:50, and a Stop waiting button">
+<img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Ann's game closed the connection: it quit or crashed. The step Reconnecting to the host, Connection lost 0:09 ago. Your game keeps trying, You rejoin once they are back in the campaign, and a Stop waiting button">
 
 Any screen that waits for the host offers **Stop waiting** after two minutes. A friend whose game
 cannot load the mission map sees the reason and **Stop waiting** within seconds.
