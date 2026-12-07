@@ -12,8 +12,8 @@
 //           does the state at the moment a guest starts to watch the mission (CoopDropWait, "CoopWatching").
 //           Holder: acts once, then returns the token (a guest: CoopTacticalRuleset.TurnPhase_CoopLeaseReturn,
 //           "CoopTokenRelease"). A holder that keeps the token for LeaseLimitSeconds finishes its timed-out
-//           visualization actions, as the game's DebugClearHangs does: a guest when the host recalls the token
-//           ("CoopTokenRecall"), then returns it at its next decision point; the host on its own.
+//           visualization actions with their cameras (CoopTacticalRuleset.FinishTimedOutActions): a guest when the host
+//           recalls the token ("CoopTokenRecall"), then returns it at its next decision point; the host on its own.
 //           The holder's frames go to the watchers while it acts, one send in flight (HostStreamDue, GuestStreamDue). The
 //           release (a guest) or the decision point (the host) ends the action and sends the frames not streamed yet.
 //           The aliens' turn streams the same way: while the host runs an initiative outside the shared turn (bAlienTurn),
@@ -412,11 +412,11 @@ static function HostTick(CoopTacticalRuleset R)
 }
 
 // Once per second while this machine's visualizer is busy: every visualization action that ran past its time-out
-// ("detected a time out, which will likely result in a hang") is finished, as the game's DebugClearHangs does. An
-// action that waits for the player (the hacking screen's) never times out and keeps running.
+// ("detected a time out, which will likely result in a hang") is finished, with its cameras
+// (CoopTacticalRuleset.FinishTimedOutActions). An action that waits for the player (the hacking screen's) never times
+// out and keeps running.
 static function FinishHungVisualization(string Why)
 {
-	local X2Action Action;
 	local string Names;
 	local int Count;
 
@@ -425,17 +425,9 @@ static function FinishHungVisualization(string Why)
 		return;
 	}
 	default.HangCheckAt = Now();
-	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'X2Action', Action)
-	{
-		if (Action.IsInState('Executing') && Action.IsTimedOut())
-		{
-			Count++;
-			Names @= Action.Class.Name;
-		}
-	}
+	Count = class'CoopTacticalRuleset'.static.FinishTimedOutActions(Why, Names);
 	if (Count > 0)
 	{
-		`XCOMVISUALIZATIONMGR.DebugClearHangs();
 		`log("shared turn:" @ Why $ ": finished" @ Count @ "timed-out visualization action(s):" $ Names,, 'CoopShared');
 	}
 }

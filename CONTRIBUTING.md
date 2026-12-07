@@ -542,10 +542,9 @@ before that point, on the acting machine.
   test step `@waitalien` waits on a guest for the aliens' turn's first frame.
 - A holder whose visualization hangs never reaches a decision point to act or give the token
   back. After `LeaseLimitSeconds` (120) of a grant, the host sends `CoopTokenRecall`(slot, grant).
-  The holder finishes the actions past their time-out
-  (`XComGameStateVisualizationMgr.DebugClearHangs`) and returns the token with its frames at
-  the next decision point. The host finishes its own actions past their time-out after
-  `LeaseLimitSeconds` of its own turn.
+  The holder finishes the actions past their time-out (`CoopTacticalRuleset.FinishTimedOutActions`,
+  below) and returns the token with its frames at the next decision point. The host finishes its
+  own actions past their time-out after `LeaseLimitSeconds` of its own turn.
 - Nothing reloads between watching and acting: a machine watches in `PerformingReplay` and acts in
   `TurnPhase_UnitActions`, as at a hand-over in `PerPlayer`. A grant is a hand-over that skips
   `BeginInitiativeTurn`; a release is a hand-over back. The receiver resumes at the initiative the
@@ -757,6 +756,15 @@ is on the alien team.
   with the Geoscape's baton checks.
 - A guest's visualization that times out while it waits for its turn is finished by the
   mod so the turn can start. The cause (an AI reveal timing out on the guest) is unknown.
+  `CoopTacticalRuleset.FinishTimedOutActions` finishes each action past its time-out, as the game's
+  `DebugClearHangs` does, and first takes the action's cameras off the camera stack through the
+  release the game runs for a new unit selection (`HandleNewUnitSelection`); it logs each action
+  it finishes. Without that release the camera of a finished action stayed on the stack, since
+  only the action's own code removes it: the hidden-movement indicator's camera outranked the
+  look-at cameras of later visualizations, and the host waited for good after a takeover. Four of
+  the game's actions add a camera without that release (`X2Action_GetOverThere`,
+  `X2Action_MoveVisibleTeleport`, `X2Action_ReanimateCorpse`, `X2Action_Reflex`): one of them
+  finished this way can still leave its camera.
 - Popups (research done, new missions) show only on the machine on the Geoscape, which is
   the host's (found in the strategy prototype, not rechecked since).
 - With 3 or 4 players, the changes of a guest that has control reach the other guests when

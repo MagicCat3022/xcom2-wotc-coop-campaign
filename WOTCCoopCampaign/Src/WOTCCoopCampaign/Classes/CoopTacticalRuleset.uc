@@ -698,8 +698,7 @@ function OnSwitchTurn(int TargetSlot, int InitiativeID, int Index, int Flags)
 // An X2Action that never finishes keeps it busy for good: an AI reveal timed out on a watching guest after
 // its soldiers had been mind-controlled into the alien group and freed, and the guest never got its turn
 // (run mcall-20261113-201051; the game's redscreen: "detected a time out, which will likely result in a
-// hang"). Once the game itself marks an action as timed out, finish it as its debug command does
-// (XComGameStateVisualizationMgr.DebugClearHangs), so the turn can start.
+// hang"). Once the game itself marks an action as timed out, finish it (FinishTimedOutActions), so the turn can start.
 function WatchTakeover()
 {
 	StallSeconds = 0;
@@ -708,8 +707,8 @@ function WatchTakeover()
 
 function CheckTakeoverStall()
 {
-	local X2Action Action;
-	local int TimedOut;
+	local string Names;
+	local int Finished;
 
 	if (!IsInState('PerformingReplay'))
 	{
@@ -722,19 +721,52 @@ function CheckTakeoverStall()
 		return;
 	}
 	StallSeconds++;
-	foreach AllActors(class'X2Action', Action)
+	Finished = FinishTimedOutActions("the takeover waited on it" @ StallSeconds @ "s", Names);
+	if (Finished > 0)
 	{
-		if (Action.IsTimedOut() && Action.IsInState('Executing'))
+		`log("takeover: finished" @ Finished @ "timed-out visualization action(s) so the turn can start:" $ Names,, 'CoopHandoff');
+	}
+}
+
+// Finishes every running visualization action past its time-out ("detected a time out, which will likely result in a
+// hang"), as the game's DebugClearHangs does, and first takes the action's cameras off the camera stack through the
+// release the game runs for a new unit selection (X2Action.HandleNewUnitSelection). ForceComplete stops the action's
+// state code before the line that removes its camera, and the visualizer then destroys the finished tree, so nothing
+// takes that camera off later. The stack updates only its active camera, the one of the highest priority: run
+// 20261207-045240-test_evac_rejoin-o4jvqtks finished an X2Action_HiddenMovement at the host's takeover, whose camera
+// (an X2Camera_LookAtActor, priority eCameraPriority_GameActions) has no end of its own, and the host's next
+// X2Action_CameraLookAt (frame 632, its camera of priority eCameraPriority_LookAt in the stack) never arrived and held
+// the visualizer for good. Running actions only: DebugClearHangs completes a finished action again, and in that run a
+// finished X2Action_MarkerInterruptEnd popped the interruption stack a second time. Names: the classes finished.
+static function int FinishTimedOutActions(string Why, out string Names)
+{
+	local X2Action Action;
+	local array<X2Action> Hung;
+	local int Finished;
+
+	Names = "";
+	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'X2Action', Action)
+	{
+		if (Action.IsInState('Executing') && Action.IsTimedOut())
 		{
-			TimedOut++;
-			`log("takeover waits on a timed-out visualization action:" @ Action.Class.Name @ "after" @ StallSeconds @ "s",, 'CoopHandoff');
+			Hung.AddItem(Action);
 		}
 	}
-	if (TimedOut > 0)
+	// one action's end can end another's (an interrupt's end marker resumes the actions it interrupted)
+	foreach Hung(Action)
 	{
-		`XCOMVISUALIZATIONMGR.DebugClearHangs();
-		`log("takeover: finished" @ TimedOut @ "timed-out visualization action(s) so the turn can start",, 'CoopHandoff');
+		if (Action.bCompleted)
+		{
+			continue;
+		}
+		`log("finished a timed-out visualization action, its cameras taken off the stack:" @ Action.Name @ "on frame"
+			@ Action.CurrentHistoryIndex @ "after" @ int(Action.ExecutingTime) @ "s (" $ Why $ ")",, 'CoopTactical');
+		Action.HandleNewUnitSelection();
+		Action.ForceComplete();
+		Names @= Action.Class.Name;
+		Finished++;
 	}
+	return Finished;
 }
 
 simulated function name GetNextTurnPhase(name CurrentState, optional name DefaultPhaseName='TurnPhase_End')
