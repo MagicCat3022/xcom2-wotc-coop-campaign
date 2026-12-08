@@ -104,16 +104,16 @@ def test_debrief(play):
         "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@kill alien owner:1", "1|@damage owner:1 2",
            "1|@kill newest:owner:1", "1|@capture newest:owner:0"] + AFTER_ACTION_STOP
-        + [shot("A", "debrief-host", 2, shows=(drawn(r"CoopLineupName\d", "UIAfterAction", "Ann"),
-                                               drawn(r"CoopLineupName\d", "UIAfterAction", "Bob"))),
+        + [shot("A", "debrief-host", 2, shows=(drawn(r"CoopLineupName\d", "UIAfterAction", "ANN"),
+                                               drawn(r"CoopLineupName\d", "UIAfterAction", "BOB"))),
            "1|@waitloaded 3", "1|@waitactivity 1 Reviewing the mission", "1|@signal", "1|@waitsignal 300"]
         + HOST_END,
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitscreen CoopMissionSummaryView 300",
            shot("B", "debrief-summary", 2, shows=(r"shot: screens .*CoopMissionSummaryView",), hides=(TAG,)),
            "1|@endscreen", "1|@waitpostmission UIAfterAction",
-           shot("B", "debrief", 2, shows=(drawn(r"CoopLineupName\d", "CoopAfterActionView", "Ann"),
-                                          drawn(r"CoopLineupName\d", "CoopAfterActionView", "Bob")), hides=(TAG,)),
+           shot("B", "debrief", 2, shows=(drawn(r"CoopLineupName\d", "CoopAfterActionView", "ANN"),
+                                          drawn(r"CoopLineupName\d", "CoopAfterActionView", "BOB")), hides=(TAG,)),
            # the guest keeps its line-up until the host has seen it reviewing (its @waitactivity polls once a second)
            "1|@waitsignal 120", "1|@endscreen", "1|@waitscreen CoopLootRecoveredView 60",
            shot("B", "debrief-loot", 2, shows=(r"shot: screens .*CoopLootRecoveredView",)), "1|@endscreen",
