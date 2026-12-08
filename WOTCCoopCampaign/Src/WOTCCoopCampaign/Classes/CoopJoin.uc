@@ -30,6 +30,10 @@
 //             Every history goes to every connection, so the host holds a campaign or mission history until every
 //             connection is a guest whose mods matched (AllConnectionsApproved; CoopTacticalNet.HoldSend), and a
 //             guest whose own comparison failed ignores histories (RefusedHere).
+//           The engine's join (OnPlayerJoined, on its control channel) and the host's commands (on the XCom channel) keep
+//             no order between them: with packets out of order the welcome and the mod list can come first, while the
+//             guest's network manager has no connection to answer on. The guest then holds its hello (bHelloDue)
+//             and its mod answer (CoopModCheck.bAnswerAtJoin) until the join.
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopJoin extends Object config(CoopCampaign);
@@ -51,6 +55,7 @@ var config array<int> WaitNonces;      // host: hellos that wait for a roll call
 var config array<int> WaitWants;       // ... the slot each claims ...
 var config array<int> WaitMods;        // ... its answer to our mod list (0 = none yet, 1 = match, -1 = differ) ...
 var config array<string> WaitDiffs;    // ... and the difference in that answer
+var config bool bHelloDue;              // guest: a welcome came before the engine's join: the hello goes out at the join
 
 static function Init()
 {
@@ -99,6 +104,12 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 	if (class'CoopRole'.static.IsGuest())
 	{
 		class'CoopLink'.default.AttemptAt = 0;    // the host answered this game's connection attempt (CoopLink.Tick)
+		if (default.bHelloDue)
+		{
+			`log("the engine's join came after the host's welcome: the held hello goes out",, 'CoopJoin');
+			SendHello();
+		}
+		class'CoopModCheck'.static.SendAnswerAtJoin();
 		return;
 	}
 	// Remote commands reach every connection and the host cannot tell which connection sent one, so the
@@ -114,6 +125,19 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 		`log("checking mods before sending the campaign",, 'CoopJoin');
 		class'CoopModCheck'.static.SendList();
 	}
+}
+
+// Guest: "CoopHello"(nonce, wanted slot, player name), the answer to the host's welcome.
+static function SendHello()
+{
+	local array<byte> Params;
+
+	default.bHelloDue = false;
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MyNonce(), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopLink'.default.WantSlot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopRoster'.static.LocalName(), Params);
+	`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
+	`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
 }
 
 // Host: "CoopHello"(nonce, wanted slot, player name).
@@ -472,20 +496,25 @@ function OnConnectionClosed(int ConnectionIdx)
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
-	local array<byte> Params;
 	local string Diff;
 	local int Slot, Nonce;
 
 	if (Command == "CoopWelcome")
 	{
-		if (class'CoopRole'.static.IsGuest() && class'CoopRole'.default.AssignedSlot == 0)
+		if (class'CoopRole'.default.AssignedSlot != 0)
 		{
-			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MyNonce(), Params);
-			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopLink'.default.WantSlot, Params);
-			class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopRoster'.static.LocalName(), Params);
-			`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
-			`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
+			return;
 		}
+		// only the host sends a welcome, so a machine without a client connection here is a guest whose join has not
+		// come yet (run 20261208-105538-test_shared_link[lag20]-b915vrbv: the welcome at 24.54, the join at 24.55, no
+		// hello, and the host waited for one for good)
+		if (!class'CoopRole'.static.IsGuest())
+		{
+			default.bHelloDue = true;
+			`log("welcome before the engine's join: the hello waits for the join",, 'CoopJoin');
+			return;
+		}
+		SendHello();
 		return;
 	}
 	if (Command == "CoopHello")

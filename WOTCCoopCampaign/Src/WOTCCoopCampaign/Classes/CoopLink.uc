@@ -989,6 +989,9 @@ static function bool TryConnect()
 	// the main menu with the Firaxis Live login screen open, that reload asserted (UnGame.cpp:3107, run
 	// missionend-20261112-204239, where the host had hung at start-up). Clear its delegates first.
 	class'CoopTacticalNet'.static.ClearShellLiveDelegates();
+	// a welcome or mod list held from an earlier attempt is not this attempt's (CoopJoin's header)
+	class'CoopJoin'.default.bHelloDue = false;
+	class'CoopModCheck'.default.bAnswerAtJoin = false;
 	`XCOMNETMANAGER.CreateClient(ClientURL, Error);
 	default.bForcePending = true;    // the connection attempt goes out on the next tick (as the harness did after 0.25 s)
 	class'CoopLinkTimer'.static.Ensure();

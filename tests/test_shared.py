@@ -1649,8 +1649,9 @@ LINKS = {
 }
 # the net probe's lines of data the engine lost for good, or of a connection it marked closed without closing it
 NET_LOSS = re.compile(r"^.* (?:data removed|tickout drop|marked closed|bunch read error): .*$", re.M)
-# the round trip the engine measured on an open connection, in ms
-NET_RTT = re.compile(r" st=3 .* rtt=(\d+) ")
+# the round trip the engine measured on an open connection (st=2 on a guest, 3 on the host), in ms; 9999000 means no
+# packet was acked in the last measuring period
+NET_RTT = re.compile(r" st=[23] .* rtt=(\d+) ")
 
 
 def link_problems(result, links: dict[str, PacketSim]) -> list[str]:
@@ -1664,7 +1665,7 @@ def link_problems(result, links: dict[str, PacketSim]) -> list[str]:
         if f" {link}\n" not in net:
             found.append(f"{tag}: no probe line 'link: ... {link}' in heap\\{tag}\\*.net")
         found += [f"{tag}: probe: {m.group(0)}" for m in NET_LOSS.finditer(net)][:5]
-        rtts = sorted(int(v) for v in NET_RTT.findall(net) if v != "0")
+        rtts = sorted(int(v) for v in NET_RTT.findall(net) if 0 < int(v) < 9999000)
         print(f"{result.name}: {tag}: round trip its engine measured: "
               + (f"{rtts[0]} to {rtts[-1]} ms, median {statistics.median(rtts):.0f} ({len(rtts)} probe lines)"
                  if rtts else "none"))

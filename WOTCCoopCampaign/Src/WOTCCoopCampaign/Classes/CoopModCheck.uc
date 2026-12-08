@@ -26,6 +26,7 @@ var config string PeerDiff;           // the partner's difference report about o
 var config int TestAnswerDelay;       // test hook (guest): answer a mod list this many seconds late (@answerdelay); 0 in normal play
 var config int AnswerLeft;            // guest: CoopLink ticks (seconds) until the held answer goes out (0 = none held)
 var config array<byte> HeldAnswer;
+var config bool bAnswerAtJoin;        // guest: the list came before the engine's join: HeldAnswer goes out at the join
 
 // list being received
 var array<string> Incoming;
@@ -228,6 +229,32 @@ function Compare()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(default.bMatch, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopJoin'.static.MyNonce(), Params);    // the host's name for this join
+	// the list can come before the engine's join, with no connection to answer on (CoopJoin's header)
+	if (!class'CoopRole'.static.IsGuest())
+	{
+		default.HeldAnswer = Params;
+		default.bAnswerAtJoin = true;
+		`log("mod list before the engine's join: the answer waits for the join",, 'CoopModCheck');
+		return;
+	}
+	Answer(Params);
+}
+
+// CoopJoin.OnPlayerJoined, guest: the engine's join came; the answer held for it goes out.
+static function SendAnswerAtJoin()
+{
+	if (!default.bAnswerAtJoin)
+	{
+		return;
+	}
+	default.bAnswerAtJoin = false;
+	`log("the engine's join came after the host's mod list: the held answer goes out",, 'CoopModCheck');
+	Answer(default.HeldAnswer);
+}
+
+// Guest: our answer to the host's mod list goes out, or TestAnswerDelay seconds later.
+static function Answer(array<byte> Params)
+{
 	if (default.TestAnswerDelay > 0)
 	{
 		default.HeldAnswer = Params;

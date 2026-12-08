@@ -1212,10 +1212,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   reading early. At 24 bits read, the packet's 3-byte connection key was not the one this side expects, and the engine
   dropped it unread; `st=1` means the connection was marked closed, and the engine reads no more of the other side's
   data. Four lines name data the engine loses for good: `marked closed` (the channel's queue overflowed, or the server
-  read a bunch that failed critically), `bunch read error` (with the bunch's first bytes), `data removed` (the
-  receiver dropped a history piece out of order, with the piece and the one before it) and `tickout drop` (the sender
-  removed a piece it did not send). `Scenario(packet_sim={tag: PacketSim(...)})` gives a copy the engine's own packet
-  simulation (`PktLoss`, `PktLag`, `PktLagVariance`, `PktOrder`, `PktDup` on its command line), and
+  read a bunch that failed critically: the connection still sends and acks and reads nothing more), `bunch read error`
+  (with the bunch's first bytes), `data removed` (the receiver dropped a history piece out of order, with the piece and
+  the one before it) and `tickout drop` (the sender removed a piece it did not send). A `closed` line is a close the
+  engine made, which the other side hears of (a map change). `Scenario(packet_sim={tag: PacketSim(...)})` gives a copy
+  the engine's own packet simulation (`PktLoss`, `PktLag`, `PktLagVariance`, `PktOrder`, `PktDup` on its command line), and
   `COOP_PACKET_SIM=lag=60,lag_variance=40,loss=1` in the runner's environment gives it to each copy of every run that
   sets none (add `--rerun`), to run any scenario over such a link (`test_shared_link`). `Scenario(lost_handshake=(tag,))`
   makes a copy lose the packet with its first answer to a guest's hello, after which the engine's handshake never ends

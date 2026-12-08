@@ -38,7 +38,9 @@
 //! The engine marks a connection closed without closing it in two places: SendBunch when the channel's queue is full
 //! (QueueMessage +0x9b4a60, "Overflowed XCom Channel message queue"), and on the server ReceivedPacket after a bunch
 //! whose read failed critically (+0x94335d). Each is a "marked closed" line, and a bunch whose read failed is a "bunch
-//! read error" line with its first bytes.
+//! read error" line with its first bytes. A close the engine makes (UNetConnection::Close, about +0x929cb3, closes the
+//! control channel, Channels[0], first; a connection whose control channel is gone is closed in its tick, +0x94dec6)
+//! is a "closed" line: the other side hears of it.
 //! Two paths of XComGameStateNetworkManager lose history pieces for good; each is a line:
 //!   data removed  ReceiveData (+0xdf8e20, wrapped at HandleMessage's call +0xddb4e1 through +0xddb324) removes a
 //!            piece that repeats one it holds, or whose order is not one past the piece before it: the piece's
@@ -160,6 +162,13 @@ unsafe fn rd<T: Copy>(addr: usize) -> T {
 
 unsafe fn conn_state(conn: usize) -> i32 {
     if conn != 0 { rd(conn + 0x94) } else { -1 }
+}
+
+/// "closed" when the engine closed the connection (its control channel, Channels[0], is closing or gone), else
+/// "marked closed": the connection still sends and acks, and reads nothing more.
+unsafe fn closed_how(conn: usize) -> &'static str {
+    let control: usize = rd(conn + 0xfa0);
+    if control == 0 || rd::<u32>(control + 0x70) & 2 != 0 { "closed" } else { "marked closed" }
 }
 
 /// A history piece (PendingGameData) as type:history:order/pieces.
@@ -374,8 +383,8 @@ unsafe extern "system" fn send_bunch(ch: usize, bunch: usize, merge: i32) -> i32
         }
     }
     if state != 1 && conn_state(conn) == 1 {
-        write(&format!("{} marked closed: ch={}@{:x} by SendBunch: its queue held {before} messages, now {after} (QueueMessage at 1024)\n",
-            clock(), rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
+        write(&format!("{} {}: ch={}@{:x} by SendBunch: its queue held {before} messages, now {after} (QueueMessage at 1024)\n",
+            clock(), closed_how(conn), rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
     }
     result
 }
@@ -401,8 +410,8 @@ unsafe extern "system" fn received_bunch(ch: usize, bunch: usize) {
             head.iter().map(|b| format!("{b:02x}")).collect::<String>()));
     }
     if state != 1 && conn_state(conn) == 1 {
-        write(&format!("{} marked closed: ch={}@{:x} in ReceivedBunch seq={seq}\n", clock(), rd::<i32>(ch + 0x74),
-            ch & 0xffff_ffff));
+        write(&format!("{} {}: ch={}@{:x} in ReceivedBunch seq={seq}\n", clock(), closed_how(conn),
+            rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
     }
 }
 
@@ -440,8 +449,8 @@ unsafe extern "system" fn received_packet(conn: usize, reader: usize) {
             clock(), conn & 0xffff_ffff, conn_state(conn), rd::<i32>(conn + 0xf94), rd::<i32>(conn + 0x10c)));
     }
     if state != 1 && conn_state(conn) == 1 {
-        write(&format!("{} marked closed: conn={:x} in ReceivedPacket packet={}\n", clock(), conn & 0xffff_ffff,
-            rd::<i32>(conn + 0xf94)));
+        write(&format!("{} {}: conn={:x} in ReceivedPacket packet={}\n", clock(), closed_how(conn),
+            conn & 0xffff_ffff, rd::<i32>(conn + 0xf94)));
     }
 }
 

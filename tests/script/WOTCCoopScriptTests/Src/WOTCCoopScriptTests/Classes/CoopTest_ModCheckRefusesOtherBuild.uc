@@ -8,6 +8,7 @@ function Run()
 {
 	local CoopModCheck Check;
 
+	TestNet().bClientConnection = true;    // a guest compares the host's list
 	class'CoopModCheck'.default.TestAnswerDelay = 0;
 	class'CoopJoin'.default.JoinNonce = 7;
 	Check = new class'CoopModCheck';
