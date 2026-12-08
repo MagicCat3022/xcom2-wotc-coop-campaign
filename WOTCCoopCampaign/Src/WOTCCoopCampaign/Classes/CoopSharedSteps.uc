@@ -140,6 +140,17 @@ static function bool Run(string Cmd)
 				@ "selected=" $ TC.ControllingUnit.ObjectID,, 'CoopShared');
 		}
 	}
+	else if (Parts[0] ~= "closepicker")
+	{
+		// "@closepicker": the targeting this machine's player has open closes as the HUD's cancel closes it (Escape, a
+		// right click), which the keyboard step @inputkey does not reach in the targeting
+		TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+		if (TC != none && TC.PickerOpen())
+		{
+			XComPresentationLayer(TC.Pres).GetTacticalHUD().CancelTargetingAction();
+		}
+		`log("closepicker: open=" $ class'CoopHarness'.static.BoolStr(TC != none && TC.PickerOpen()),, 'CoopShared');
+	}
 	else if (Parts[0] ~= "sharedlimits" && Parts.Length > 2)
 	{
 		// "@sharedlimits shown|cap|lease|idle SECONDS": this machine's ShownWaitSeconds, ShownCapSeconds,
