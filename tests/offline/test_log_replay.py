@@ -10,17 +10,18 @@ import pytest
 
 from coopkit import runner
 from coopkit.lab import Copy
-from tests.test_endgame import ENDS_PAUSED, counts_down, kismet_counters
+from tests.test_endgame import CREDITS_DEPARTURE, ENDS_PAUSED, counts_down, kismet_counters
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
+from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
                                alien_stream_problems, grenade_problems, lease_close_problems, pathmove_problems,
                                stream_problems)
 from tests.test_soak import completed_sends, mission_turns
-from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, play_scan, rows_problems,
-                                 screen_lookup_warnings, split_parts, take_answer_problems)
+from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
+                                 play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
 
 DATA = Path(__file__).parent / "data"
 # run 20261129-110046-test_desync_guestdoom, Launch-B.log line 1252
@@ -369,6 +370,33 @@ def test_credits_back_paused_over_the_credits_is_reported():
     # the start line out of ENDS_PAUSED
     found = runner.line_problems({"B": excerpt("credits-paused-B.log")}, match={"B": ENDS_PAUSED["B"]})
     assert found == [f"B: no line matches: {ENDS_PAUSED['B'][0]}"]
+
+
+def test_credits_back_under_the_loading_movie_passes():
+    # run 20261207-191848-test_finaltransfer[guest]-3mu61gxv (build a887fc4): the host's credits Back started the
+    # game's loading movie at once, and the next frame showed it. break: a start pattern that differs from the mod's line
+    log = excerpt("credits-covered-A.log")
+    assert runner.line_problems({"A": log}, match={"A": ENDS_PAUSED["A"]}) == []
+    assert pause_cover_problems("A", log, CREDITS_DEPARTURE) == []
+
+
+def test_guest_reload_over_the_paused_avenger_is_reported():
+    # run 20261207-191252-test_resync_three-55pnp_dj (build a887fc4 with no movie started for the pause): the resync's
+    # guest B showed its Avenger, standing still, for the whole pause. break: check only the frames logged after the
+    # start
+    log = excerpt("enter-uncovered-B.log")
+    assert pause_cover_problems("B", log, ENTER_DEPARTURE) == [
+        "B: during the pause of the departure at 0075.56 the screen showed: none, UIFacilityGrid on top on Avenger_Root"]
+    assert runner.line_problems({"B": log}, match={"B": ENTER_PAUSED}) == [f"B: no line matches: {ENTER_PAUSED[0]}"]
+
+
+def test_guest_reload_under_the_loading_movie_passes():
+    # run 20261207-192302-test_resync_three-iu95ltu8 (build a887fc4): the resync's guest B started the game's loading
+    # movie with its departure, in the same frame. break: count the frame logged before the start whatever comes
+    # after it, or a start pattern that differs from the mod's line
+    log = excerpt("enter-covered-B.log")
+    assert pause_cover_problems("B", log, ENTER_DEPARTURE) == []
+    assert runner.line_problems({"B": log}, match={"B": ENTER_PAUSED}) == []
 
 
 def test_tower_copies_with_states_of_their_own_are_reported():

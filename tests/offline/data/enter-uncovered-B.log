@@ -1,0 +1,8 @@
+# copied from run 20261207-191252-test_resync_three-55pnp_dj, Launch-B.log 52.30 to 77.41 (the guest B, build a887fc4 with no movie started for the pause): its CoopDeparture, CoopCover, LoadMap and loading movie lines
+[0052.30] CoopCover: cover watch begins: 300.0000 s
+[0052.30] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root
+[0075.56] CoopDeparture: leaving the Avenger: the world pauses over the Avenger before opening the Avenger with the host's campaign (CoopTacticalNet.EnterAvengerAsGuest): the game's loading movie did not start (XComEngine.PlayLoadMapMovie)
+[0076.54] CoopDeparture: leaving the Avenger: paused 1.0 s before opening the Avenger with the host's campaign (CoopTacticalNet.EnterAvengerAsGuest)
+[0076.60] Log: LoadMap: Avenger_Root?Name=Player?Team=255?game=XComGame.XComHeadQuartersGame
+[0076.64] Log: --- LOADING MOVIE START ---
+[0077.41] CoopCover: cover: movie on Avenger_Root

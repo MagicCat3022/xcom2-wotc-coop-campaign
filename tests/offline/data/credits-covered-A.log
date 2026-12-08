@@ -1,0 +1,8 @@
+# copied from run 20261207-191848-test_finaltransfer[guest]-3mu61gxv, Launch-A.log 183.38 to 187.59 (the host, build a887fc4): its CoopDeparture, CoopCover, LoadMap and loading movie lines
+[0183.38] CoopEndgame: finale: credits Back
+[0183.39] Log: --- LOADING MOVIE START ---
+[0183.41] CoopDeparture: leaving the Avenger: the world pauses under the game's loading movie 1080_LoadingScreen_Advent_2, started for the pause, before the main menu (the credits' Back button)
+[0183.42] CoopCover: cover: movie on Avenger_Root
+[0184.38] CoopDeparture: leaving the Avenger: paused 1.0 s before the main menu (the credits' Back button)
+[0184.44] Log: LoadMap: XPACK_Shell_Intro?closed?Name=Player?Team=255
+[0187.59] CoopCover: cover: movie on XPACK_Shell_Intro
