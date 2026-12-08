@@ -810,7 +810,7 @@ def test_shared_picker(play):
            "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@signal",
            "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@waitunit shooter:owner:1 120",
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@waitunit shooter:owner:1 120",
            "1|@lookshot shooter:owner:1", "1|@signal",
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Escape", "1|@pickerstate",
            "1|@signal",

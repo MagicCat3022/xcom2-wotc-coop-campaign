@@ -1,6 +1,6 @@
 // A watching player's open picker stays open through a partner's plain moves and closes for any other frame. A plain move
 // is a StandardMove of an XCom soldier that no enemy interrupts; a shot, an interrupted or resumed move, an alien's move
-// and a game rule frame are not. FramesPlain names the first frame that is not.
+// and a game rule frame are not; the game's count of a move (a change frame) is. FramesPlain names the first frame that is not.
 // In the commandlet this test ends with the template managers' assert, so it runs with the game's templates
 // (CoopTemplateTests).
 // Break: FramePlain takes any ability, any team or any interruption status as plain, or loses the first frame it
@@ -12,7 +12,7 @@ function Run()
 	local XComGameState Frame;
 	local XComGameState_Player XCom, Aliens;
 	local XComGameState_Unit Soldier, Alien;
-	local int First;
+	local int First, Shot;
 	local string Why;
 
 	// Template tests run before the editor has a world (CoopTemplateTests).
@@ -30,30 +30,47 @@ function Run()
 	Submit(Frame);
 
 	First = LastFrame() + 1;
-	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_None);                    // First: plain
-	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_None);                    // First + 1: plain
-	Expect(class'CoopSharedTurn'.static.FramesPlain(First, First + 1, Why), "two plain moves were judged not plain: " $ Why);
+	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_None);
+	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_None);
+	Expect(class'CoopSharedTurn'.static.FramesPlain(First, LastFrame(), Why), "two plain moves were judged not plain: " $ Why);
 
-	AbilityFrame(Soldier, 'StandardShot', eInterruptionStatus_None);                    // First + 2: a shot
-	Expect(!class'CoopSharedTurn'.static.FramePlain(First + 2, Why), "a shot was judged plain");
+	AbilityFrame(Soldier, 'StandardShot', eInterruptionStatus_None);
+	Shot = LastFrame();
+	Expect(!class'CoopSharedTurn'.static.FramePlain(Shot, Why), "a shot was judged plain");
 	ExpectText("what a shot is", Why, "StandardShot");
 
-	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_Interrupt);               // First + 3: interrupted
-	Expect(!class'CoopSharedTurn'.static.FramePlain(First + 3, Why), "an interrupted move was judged plain");
-	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_Resume);                  // First + 4: resumed
-	Expect(!class'CoopSharedTurn'.static.FramePlain(First + 4, Why), "a resumed move was judged plain");
+	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_Interrupt);
+	Expect(!class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "an interrupted move was judged plain");
+	AbilityFrame(Soldier, 'StandardMove', eInterruptionStatus_Resume);
+	Expect(!class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "a resumed move was judged plain");
 
-	AbilityFrame(Alien, 'StandardMove', eInterruptionStatus_None);                      // First + 5: an alien's move
-	Expect(!class'CoopSharedTurn'.static.FramePlain(First + 5, Why), "an alien's move was judged plain");
+	AbilityFrame(Alien, 'StandardMove', eInterruptionStatus_None);
+	Expect(!class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "an alien's move was judged plain");
 
 	Frame = `XCOMHISTORY.CreateNewGameState(true, XComGameStateContext_TacticalGameRule(class'XComGameStateContext_TacticalGameRule'.static.CreateXComGameStateContext()));
 	Frame.ModifyStateObject(class'XComGameState_Player', XCom.ObjectID);
-	Submit(Frame);                                                                      // First + 6: a game rule frame
-	Expect(!class'CoopSharedTurn'.static.FramePlain(First + 6, Why), "a game rule frame was judged plain");
+	Submit(Frame);
+	Expect(!class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "a game rule frame was judged plain");
 
 	// a range names the first frame that is not plain
-	Expect(!class'CoopSharedTurn'.static.FramesPlain(First, First + 6, Why), "a range with a shot in it was judged plain");
-	ExpectText("the first frame of the range that is not plain", Why, "frame " $ (First + 2) $ ":");
+	Expect(!class'CoopSharedTurn'.static.FramesPlain(First, LastFrame(), Why), "a range with a shot in it was judged plain");
+	ExpectText("the first frame of the range that is not plain", Why, "frame " $ Shot $ ":");
+
+	// the game's change frames: its count of a move is plain, any other is not
+	ChangeFrame(Soldier, "Analytics Unit Moved");
+	Expect(class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "the count of a move was judged not plain: " $ Why);
+	ChangeFrame(Soldier, "Analytics Break Door");
+	Expect(!class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "a door's break was judged plain");
+}
+
+// a change frame of the game with Info as its text, holding a state of Unit
+static function ChangeFrame(XComGameState_Unit Unit, string Info)
+{
+	local XComGameState Frame;
+
+	Frame = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState(Info);
+	Frame.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID);
+	Submit(Frame);
 }
 
 // a frame of the ability Ability by Unit, as the engine builds one (a state of the unit in its own context)

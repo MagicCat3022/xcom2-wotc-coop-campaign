@@ -1643,19 +1643,26 @@ static function PressReady()
 }
 
 // A frame that leaves an open picker open: a move of an XCom soldier that nothing interrupts (the ability StandardMove,
-// InterruptionStatus none). Why: what it is when it is not. Any other context is one a player must see with the
-// targeting closed: a shot, an alien's reveal, a break of the squad's concealment, a mission rule, a move an enemy
-// interrupts. The team reads from the frame's own state of the soldier, the frame the history shows may be older.
+// InterruptionStatus none), and the game's change frame that counts it (Analytics Unit Moved). Why: what it is when it
+// is not. Any other context is one a player must see with the targeting closed: a shot, an alien's reveal, a break of
+// the squad's concealment, a mission rule, a move an enemy interrupts. The team reads from the frame's own state of the
+// soldier, the frame the history shows may be older.
 static function bool FramePlain(int Index, out string Why)
 {
 	local XComGameStateHistory History;
 	local XComGameStateContext Context;
 	local XComGameStateContext_Ability Ability;
+	local XComGameStateContext_ChangeContainer Change;
 	local XComGameState_Unit Unit;
 
 	History = `XCOMHISTORY;
 	Context = History.GetGameStateFromHistory(Index, eReturnType_Reference).GetContext();
 	Ability = XComGameStateContext_Ability(Context);
+	Change = XComGameStateContext_ChangeContainer(Context);
+	if (Change != none && Change.ChangeInfo == "Analytics Unit Moved")
+	{
+		return true;    // the game's count of a move, after the move's own frames; nothing to see
+	}
 	if (Ability == none)
 	{
 		Why = string(Context.Class.Name) @ Context.SummaryString();
