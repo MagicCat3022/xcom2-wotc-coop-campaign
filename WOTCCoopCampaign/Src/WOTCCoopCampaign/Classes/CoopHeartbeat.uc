@@ -301,8 +301,9 @@ static function Heard(int Slot, int Phase, optional int Number, optional string 
 // the way, though the host's sends arrive. This game leaves the connection and reconnects (DropHost), long before the
 // host's SilenceSeconds. No count while the host does not report this game (it does not count it as connected yet),
 // after a gap in its beats (HostGap: its game was blocked, and its report may predate the beats it holds), while a
-// phase of either game runs, and while this game's paced transfer holds its beats (CoopHistoryPacer); the count starts
-// again after each of them.
+// phase of either game runs, and while this game's paced transfer holds its beats (CoopHistoryPacer) and the host still
+// answers its batches: a transfer with no answer for DeafSeconds holds the count no more, so a link lost one way during
+// a transfer is caught as well. The count starts again after each of them.
 static function CheckDeaf(string HeardList, int HostGap)
 {
 	local int Last, Age;
@@ -372,7 +373,8 @@ static function string DeafWaitReason(int Last, int HostGap)
 	{
 		return "a phase of the host's game runs";
 	}
-	if (class'CoopHistoryPacer'.static.Active())
+	// the beats wait behind the batch in flight, so the host hears them late; an answer to a mark shows it hears this game
+	if (class'CoopHistoryPacer'.static.Active() && class'CoopHistoryPacer'.static.SinceProgress() < default.DeafSeconds)
 	{
 		return "this game's paced transfer holds its beats";
 	}

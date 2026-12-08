@@ -1695,3 +1695,28 @@ def test_shared_link(play, link):
         "B": ["token returned (acted), grant"],
     }, forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        also=same_units(result.logs, "AB", "*", "any") + link_problems(result, LINKS[link]))
+
+
+GUEST_STREAM = re.compile(r"CoopShared: shared turn: streamed frames up to \d+ to the host, (\d+) pieces")
+
+
+def test_shared_link_stream(play):
+    # test_shared_turn over a link with 60 ms lag, 40 ms jitter and 1% loss on each side. Bob's kept shot goes out
+    # with the token as one stream of 300 pieces or more (394 in run 20261208-114822-test_shared_turn-v1tebohf).
+    # Unpaced, that stream filled the channel: the jitter reorders the acks, the queue behind the first 127 pieces
+    # drained at about 30 pieces a second, and Bob's beats waited behind it, so his game left a working link after
+    # 11 s ("link lost one way"). Paced in batches of 48 (CoopHistoryPacer.STREAM_PIECES), his beats, feed and
+    # presence pass between the batches, and the turn ends as test_shared_turn's does.
+    link = LINKS["lag60"]
+
+    def stream_problems(result) -> list[str]:
+        b = result.logs.get("B", "")
+        sizes = [int(n) for n in GUEST_STREAM.findall(b)]
+        problems = link_problems(result, link)
+        if not sizes or max(sizes) < 300:
+            problems.append(f"B: no stream of 300 pieces or more to the host (streams: {sizes})")
+        elif "pieces, in batches of 48" not in b:
+            problems.append(f"B: the stream of {max(sizes)} pieces was not paced in batches of 48")
+        return problems
+
+    run_shared_turn(play, after=stream_problems, packet_sim=link)

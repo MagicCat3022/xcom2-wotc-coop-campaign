@@ -33,11 +33,21 @@
 //           since its last tick behind a running transfer. A send made inside a network callback (a remote
 //           command) can reach TickOutData before that tick, so senders in script call TakeOver right after
 //           their send. One pacer per map (Ensure); the state is static.
+//
+//           A guest's turn frames (TakeOver(true)) go out in batches of STREAM_PIECES, so the channel always has
+//           room for the commands sent between them: a beat, a feed entry, a presence. A batch of 512 fills the 127
+//           pieces that may wait for an ack, and the rest queue in the channel ahead of every later command. Under
+//           jitter that reorders acks the engine sends the first unacked piece again at each out-of-order ack and
+//           ignores the late ack of its older packet, so that queue drained at about 30 pieces a second: in run
+//           20261208-114822-test_shared_turn-v1tebohf (60 ms lag, 40 ms variance, 1% loss) Bob's 394 pieces queued
+//           270 deep, and the host heard none of his beats for 11 s, though every piece arrived.
 //---------------------------------------------------------------------------------------
 class CoopHistoryPacer extends Actor config(CoopCampaign);
 
 // 512 pieces enter the channel at once: 127 go out, 385 wait in its queue of 1024, far from full
 const BATCH_PIECES = 512;
+// a guest's turn frames: a batch and its mark leave most of the 127 pieces that may wait for an ack to other commands
+const STREAM_PIECES = 48;
 
 // runtime state (config only so the default may be written)
 var config bool bRunning;           // a transfer runs: until every peer answered the mark of its last batch
@@ -49,6 +59,9 @@ var config int TransferPieces;      // pieces of the running transfer (stats for
 var config int TransferBatches;
 var config int LaterPieces;         // pieces queued by others while the transfer ran
 var config float TransferStart;
+var config bool bFrames;            // the running transfer started with a guest's turn frames: batches of STREAM_PIECES
+var config int Released;            // pieces of the running transfer handed to the engine so far
+var config int ProgressAt;          // CoopDropWait clock of the transfer's start or of the last answer to a mark
 
 static function Ensure()
 {
@@ -64,10 +77,11 @@ static function Ensure()
 }
 
 // Right after a send from script: what the engine cannot hand to the connection in one frame waits here.
-static function TakeOver()
+// bTurnFrames: the send holds a guest's turn frames, which go out in batches of STREAM_PIECES (the header).
+static function TakeOver(optional bool bTurnFrames)
 {
 	Ensure();
-	Meter();
+	Meter(bTurnFrames);
 }
 
 event Tick(float DeltaTime)
@@ -108,7 +122,7 @@ static function bool HoldsWhole(const out array<XComGameStateNetworkManager.Pend
 	return Queue.Find('GameDataType', eGDT_History) != INDEX_NONE;
 }
 
-static function Meter()
+static function Meter(optional bool bTurnFrames)
 {
 	local XComGameStateNetworkManager NetMgr;
 	local array<byte> Params;
@@ -125,7 +139,7 @@ static function Meter()
 		}
 		return;
 	}
-	if (!Active() && NetMgr.OutGameData.Length <= BATCH_PIECES && !HoldsWhole(NetMgr.OutGameData))
+	if (!Active() && NetMgr.OutGameData.Length <= (bTurnFrames ? STREAM_PIECES : BATCH_PIECES) && !HoldsWhole(NetMgr.OutGameData))
 	{
 		return;
 	}
@@ -140,11 +154,14 @@ static function Meter()
 	else
 	{
 		default.bRunning = true;
+		default.bFrames = bTurnFrames;
 		default.TransferPieces = NetMgr.OutGameData.Length;
 		default.TransferBatches = 0;
+		default.Released = 0;
 		default.LaterPieces = 0;
 		default.TransferStart = class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
-		`log("history transfer:" @ NetMgr.OutGameData.Length @ "pieces, in batches of" @ BATCH_PIECES,, 'CoopHandoff');
+		default.ProgressAt = class'CoopDropWait'.static.Clock();
+		`log("history transfer:" @ NetMgr.OutGameData.Length @ "pieces, in batches of" @ BatchSize(),, 'CoopHandoff');
 	}
 	for (i = First; i < NetMgr.OutGameData.Length; i++)
 	{
@@ -159,7 +176,7 @@ static function Meter()
 		default.Awaiting = Peers();
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.Mark, Params);
 		// how far the transfer is, for the receiver's progress line (CoopStatusLine)
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Min(default.TransferBatches * BATCH_PIECES, default.TransferPieces), Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Min(default.Released, default.TransferPieces), Params);
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.TransferPieces, Params);
 		NetMgr.SendRemoteCommand("CoopHistoryMark", Params);
 	}
@@ -184,7 +201,7 @@ static function Release(XComGameStateNetworkManager NetMgr)
 	local XComGameStateNetworkManager.PendingGameData Piece;
 	local int Count, i;
 
-	Count = BatchPieces(default.Held, BATCH_PIECES);
+	Count = BatchPieces(default.Held, BatchSize());
 	for (i = 0; i < Count; i++)
 	{
 		Piece = default.Held[i];
@@ -192,9 +209,21 @@ static function Release(XComGameStateNetworkManager NetMgr)
 		NetMgr.OutGameData.AddItem(Piece);
 	}
 	default.Held.Remove(0, Count);
+	default.Released += Count;
 	default.Mark++;
 	default.TransferBatches++;
 	default.bMarkDue = true;
+}
+
+static function int BatchSize()
+{
+	return default.bFrames ? STREAM_PIECES : BATCH_PIECES;
+}
+
+// CoopHeartbeat.CheckDeaf: seconds since the running transfer started or a peer last answered one of its marks
+static function int SinceProgress()
+{
+	return class'CoopDropWait'.static.Since(default.ProgressAt);
 }
 
 // The machines that answer a mark: the host for a guest; for the host, the guests with a slot (any one when
@@ -251,6 +280,7 @@ static function OnMarkAck(int AckMark, int Slot)
 	if (Idx != INDEX_NONE)
 	{
 		default.Awaiting.Remove(Idx, 1);
+		default.ProgressAt = class'CoopDropWait'.static.Clock();
 	}
 }
 
@@ -305,6 +335,7 @@ static function ConnectionClosed()
 static function EndTransfer()
 {
 	default.bRunning = false;
+	default.bFrames = false;
 	default.Held.Length = 0;
 	default.bMarkDue = false;
 	default.Awaiting.Length = 0;

@@ -1063,13 +1063,16 @@ static function bool GuestStreamDue(int FrameCount, int AcksMissing, bool bSubmi
 static function HolderTick(CoopTacticalRuleset R)
 {
 	local string Why;
+	local int Pieces;
 
+	Pieces = `XCOMNETMANAGER.OutGameData.Length;
 	if (GuestStreamDue(Frames(), R.AcksNeeded, R.SubmittingNow()) && class'CoopTacticalNet'.static.SendTurnFrames(""))
 	{
+		Pieces = `XCOMNETMANAGER.OutGameData.Length - Pieces;
 		default.StreamedFrames = Frames();
 		R.AcksNeeded = 1;
-		class'CoopHistoryPacer'.static.TakeOver();
-		`log("shared turn: streamed frames up to" @ (default.StreamedFrames - 1) @ "to the host",, 'CoopShared');
+		class'CoopHistoryPacer'.static.TakeOver(true);
+		`log("shared turn: streamed frames up to" @ (default.StreamedFrames - 1) @ "to the host," @ Pieces @ "pieces",, 'CoopShared');
 	}
 	if (default.bLease && default.bRecalled)
 	{
