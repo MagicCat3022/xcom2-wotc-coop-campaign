@@ -762,68 +762,114 @@ def test_shared_camera(play):
 
 
 PICKER_STATE = re.compile(r"CoopShared: pickerstate: open=(\w+) input=(\w+) selected=(\d+)")
+INPUT_KEY = re.compile(r"CoopShared: inputkey (\w+): press and release")
+INPUT_GATES = re.compile(r"CoopShared: inputkey gates: .*? stack: ([^\r\n]*)")
 PICKER_CLOSED = re.compile(r"CoopShared: input: targeting closed for soldier \d+: .*?\(the frames that arrived by (.+?) are not a plain move \((.+?)\)\)")
 
 
 def picker_problems(a: str, b: str) -> list[str]:
-    """The open pickers (the HUD's targeting) of a test_shared_picker run, in the order of its @pickerstate steps: Bob's
-    stayed open through Ann's plain move, and the one he opened for the reveal closed; Ann's stayed open through the
-    grant and Bob's plain move, and closed for Bob's shot."""
+    """The open pickers (the HUD's targeting) of a test_shared_picker run, in the order of its @pickerstate steps; the
+    targeting cameras at each @cameras step; the keys each side sent through its input; and the shot the Enter on a
+    kept picker confirmed."""
     found = []
-    for key, text, want in (("A", a, ["true", "false"]), ("B", b, ["true", "false", "false"])):
+    wants = (("A", a, ["true", "false", "false"], ["1", "0", "0"], ["Escape"]),
+             ("B", b, ["true", "false", "true", "false", "true", "false", "false"], ["1", "0", "1", "0", "1", "0"],
+              ["Escape", "RightClick", "Enter"]))
+    for key, text, want, cameras, keys in wants:
         got = [m.group(1) for m in PICKER_STATE.finditer(text)]
         if got != want:
             found.append(f"{key}: open picker at each @pickerstate step: {got}, wanted {want}")
+        got = re.findall(r"cameras \(@cameras\)[\s\S]*?targeting cameras: (\d+)", text)
+        if got != cameras:
+            found.append(f"{key}: targeting cameras at each @cameras step: {got}, wanted {cameras}")
+        pressed = INPUT_KEY.findall(text)
+        if pressed != keys:
+            found.append(f"{key}: keys sent through the input: {pressed}, wanted {keys}")
+        for gates in INPUT_GATES.findall(text):
+            if "UIRedScreen" in gates:
+                found.append(f"{key}: a red screen was on the stack when a key went in: {gates}")
     for key, text, want in (("A", a, "StandardShot"), ("B", b, "")):
         closes = [why for _, why in PICKER_CLOSED.findall(text)]
         if len(closes) != 1 or want not in closes[0]:
             found.append(f"{key}: closes of the picker for frames that are not a plain move: {closes}, wanted one naming {want or 'a frame'}")
+    enter = b.find("inputkey Enter: press and release")
+    if enter < 0 or "commit allowed: player 1 holds the token: StandardShot" not in b[enter:b.find("CoopHarness: step", enter + 1)]:
+        found.append("B: the Enter on the kept picker confirmed no shot (no \"commit allowed ... StandardShot\" before the next step)")
     return found
 
 
 def test_shared_picker(play):
-    # A player's open targeting (the picker) stays open while the other player makes plain moves, and closes for any
-    # other action (the user, Q123: "plain moves by a partner don't close my open picker; reveals, concealment breaks
-    # and shots still close it"). A plain move is a StandardMove of an XCom soldier that nothing interrupts, with the
-    # game's count of it (CoopSharedTurn.FramesPlain; script test PickerPlainMoves). Ann drops a Muton 12 tiles out that
-    # a soldier of each player can shoot and that never scampers, so a targeting has a target and no move reveals it.
+    # A player's open targeting (the picker) stays open while the other player makes plain moves, closes for any other
+    # action (the user, Q123: "plain moves by a partner don't close my open picker; reveals, concealment breaks and
+    # shots still close it"), and works as a targeting does: the player's own Escape, right click and Enter reach it
+    # through the game's input (@inputkey: XComInputBase.InputEvent, the screen stack, UITacticalHUD.OnUnrealCommand),
+    # not through a call of the HUD's functions. A plain move is a StandardMove of an XCom soldier that nothing
+    # interrupts, with the game's count of it (CoopSharedTurn.FramesPlain; script test PickerPlainMoves). Ann drops a
+    # Muton 12 tiles out that a soldier of each player can shoot and that never scampers, so a targeting has a target
+    # and no move reveals it, and a trooper 10 to 12 tiles out that no soldier sees, for the reveal at the end; both
+    # drops come first, as a drop's frames close a targeting too (the unit's addition is no plain move) and a hidden
+    # tile that a soldier can still reach is found at the start (run 20261208-080111-test_shared_picker-g2j6fe1v found
+    # none after six moves: "dropunit ... tile=none"). The soldier that reveals (newest:owner:0) takes no plain move.
     # No shot comes before the plain moves: it breaks the squad's concealment, and the next move is then interrupted by
-    # the alerted Muton (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted move").
-    # 1. Bob opens the targeting of a shot (@lookshot leaves it raised); Ann moves a soldier 3 tiles. Bob's machine
-    #    replays the move with his targeting open: it stays, and his camera stack holds the targeting camera of his own
-    #    targeting only. He closes it (@closepicker: the HUD's cancel, as Escape does).
+    # the alerted Muton (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted move"). A red
+    # screen on top of the stack takes every key (run 20261208-074002-test_shared_picker_diag-m4u5jx1z: UIRedScreen
+    # consumes input; the @inputkey of run 20261208-071240-test_shared_picker-losy1zzs went nowhere), so each key
+    # follows a @closescreen UIRedScreen and the run fails when one stood on the stack.
+    # A guest's rules cache has its units' abilities only after a frame of the host's arrived since its own last action
+    # (run 20261208-080551-test_shared_picker-2frfyk8l: @lookshot "no unit matching" right after Bob's own move), so a
+    # guest's targeting follows a move of Ann's.
+    # 1. Bob opens a targeting and takes it back with Escape, opens another and takes it back with a right click (no
+    #    partner action before them): his targeting camera leaves each time, and his next move completes.
     # 2. Ann opens a targeting; Bob moves a soldier 2 tiles, which takes the token: the host's input stays with the
     #    targeting through the grant (CoopTacticalRuleset.TurnPhase_CoopLeaseOut, CoopReplayMgr.SetInputState) and
-    #    through Bob's move.
-    # 3. Bob shoots the Muton: the shot is no plain move, so Ann's targeting closes when his frames arrive, before the
-    #    replay shows them; none stays on her camera stack.
-    # 4. Ann drops a trooper 10 to 12 tiles out that no soldier sees, and Bob opens a targeting; Ann moves a soldier to
-    #    the nearest tile that sees the trooper: the trooper's reveal comes in the move (the case of test_shared_camera,
-    #    4), and Bob's targeting closes. Both copies show each action to its end. A harness drop's frames close a
-    #    targeting too (the unit's addition is no plain move): the drop comes before the targeting it would close.
+    #    through Bob's move. Ann's Escape closes it, her camera leaves, and her next move (3 tiles) completes.
+    # 3. Bob opens a targeting; Ann moves a soldier 3 tiles. Bob's machine replays the move with his targeting open: it
+    #    stays, and his camera stack holds the targeting camera of his own targeting only. Ann opens a targeting of
+    #    her own, and Bob's Enter confirms the shot of his kept targeting (no new one is opened): it asks for the token
+    #    and goes out, his shot completes, and no targeting camera stays.
+    # 4. Bob's shot is no plain move, so Ann's targeting closes when his frames arrive, before the replay shows them;
+    #    none stays on her camera stack.
+    # 5. Bob opens a targeting; Ann moves a soldier to the nearest tile that sees the trooper: the trooper's reveal
+    #    comes in the move (the case of test_shared_camera, 4), and Bob's targeting closes. Both copies show each
+    #    action to its end.
+    key = "1|@closescreen UIRedScreen"
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared",
-           "1|@dropunit Muton alien 12 seen noshadow", "1|@waitshared", "1|@sendfp",
-           "1|@waitsignal 600", "1|@clickmove owner:0 3", "1|@waitshared", "1|@signal",
-           "1|@waitsignal 600", "1|@lookshot shooter:owner:0", "1|@signal",
+           "1|@dropunit Muton alien 12 seen noshadow", "1|@waitshared",
+           "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0", "1|@waitshared", "1|@sendfp",
+           # 1: Bob's two cancels and his move
+           "1|@waitsignal 600",
+           # 2: Ann's targeting through Bob's move, her Escape and move
+           "1|@lookshot shooter:owner:0", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", key, "1|@inputkey Escape",
+           "1|@pickerstate", "1|@cameras", "1|@clickmove owner:0 3", "1|@waitshared", "1|@signal",
+           # 3: Ann's plain move under Bob's targeting, then her own targeting; his Enter shoots
+           "1|@waitsignal 600", "1|@clickmove owner:0 3", "1|@waitshared", "1|@lookshot shooter:owner:0", "1|@signal",
+           # 4: his shot closes hers
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
-           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras",
-           "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0", "1|@waitshared", "1|@signal",
+           # 5: the reveal
            "1|@waitsignal 600", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@signal",
            "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@waitunit shooter:owner:1 120",
-           "1|@lookshot shooter:owner:1", "1|@signal",
-           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@closepicker", "1|@pickerstate",
-           "1|@signal",
-           "1|@waitsignal 600", "1|@clickmove owner:1 2", "1|@waitshared", "1|@signal",
-           "1|@waitsignal 600", "1|@shoot noshadow:owner:1", "1|@waitshared", "1|@signal",
-           "1|@waitsignal 600", "1|@waitshared", "1|@waitunit newest:AdvTrooperM1 60",
-           "1|@lookshot shooter:owner:1", "1|@signal",
-           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras",
+           "1|@waitunit newest:AdvTrooperM1 60",
+           # 1
+           "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", key, "1|@inputkey Escape",
+           "1|@pickerstate", "1|@cameras",
+           "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", key, "1|@inputkey RightClick",
+           "1|@pickerstate", "1|@cameras", "1|@clickmove mover:owner:1 2", "1|@waitshared", "1|@signal",
+           # 2
+           "1|@waitsignal 600", "1|@clickmove mover:owner:1 2", "1|@waitshared", "1|@signal",
+           # 3
+           "1|@waitsignal 600", "1|@lookshot shooter:owner:1", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", key, "1|@inputkey Enter",
+           "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
+           # 5
+           "1|@waitsignal 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate",
            "1|@ustate * any", "1|@waitfp 600", "1|@histinfo"],
-    }, timeout=1200))
+    }, timeout=1800))
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
     result.check({
         "A": ["shared turn: the open targeting of soldier", "stays through the grant to player 1", "picker kept: frames"],
@@ -831,6 +877,7 @@ def test_shared_picker(play):
     }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
        also=picker_problems(a, b) + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
+
 
 
 def test_shared_kept_concealment(play):

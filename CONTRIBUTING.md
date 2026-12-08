@@ -697,6 +697,11 @@ camera stack, above the look-at cameras that visualization sends, which then nev
 look-only input used to come on under the raised HUD, and the targeting closed only when the guest's
 frames came, or never when the guest returned the token unused. A drop of the test harness is no plain
 frame (the unit's addition): tests drop before they open a picker (`test_shared_picker`).
+A kept picker takes the player's own keys as a fresh one does: Escape and the right button close it
+(`UITacticalHUD.OnUnrealCommand`), Enter confirms its shot. `test_shared_picker` sends them through the
+game's input (`@inputkey`, which is `XComInputBase.InputEvent`), never a call of the HUD. A red screen
+on top of the stack takes every key before the HUD sees it (`XComInputBase.InputEvent` gives it the key
+first and `UIRedScreen` consumes input), so a test closes red screens before a key.
 
 The look-only input also sends the player's presence: cursor, selected soldier and planned path
 (`CoopPresence.Plans`), so every player sees the others plan while the token is free or another

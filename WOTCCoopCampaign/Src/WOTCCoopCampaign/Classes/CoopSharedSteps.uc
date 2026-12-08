@@ -140,17 +140,6 @@ static function bool Run(string Cmd)
 				@ "selected=" $ TC.ControllingUnit.ObjectID,, 'CoopShared');
 		}
 	}
-	else if (Parts[0] ~= "closepicker")
-	{
-		// "@closepicker": the targeting this machine's player has open closes as the HUD's cancel closes it (Escape, a
-		// right click), which the keyboard step @inputkey does not reach in the targeting
-		TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
-		if (TC != none && TC.PickerOpen())
-		{
-			XComPresentationLayer(TC.Pres).GetTacticalHUD().CancelTargetingAction();
-		}
-		`log("closepicker: open=" $ class'CoopHarness'.static.BoolStr(TC != none && TC.PickerOpen()),, 'CoopShared');
-	}
 	else if (Parts[0] ~= "sharedlimits" && Parts.Length > 2)
 	{
 		// "@sharedlimits shown|cap|lease|idle SECONDS": this machine's ShownWaitSeconds, ShownCapSeconds,
@@ -184,11 +173,14 @@ static function bool Run(string Cmd)
 		class'WorldInfo'.static.GetWorldInfo().Game.SetGameSpeed(float(Parts[1]));
 		`log("game speed" @ class'WorldInfo'.static.GetWorldInfo().TimeDilation,, 'CoopShared');
 	}
-	else if (Parts[0] ~= "inputkey" && Parts.Length > 1 && Parts[1] ~= "Escape")
+	else if (Parts[0] ~= "inputkey" && Parts.Length > 1 && (Parts[1] ~= "Escape" || Parts[1] ~= "Enter" || Parts[1] ~= "RightClick"))
 	{
-		// "@inputkey Escape": a press and release of Escape through this machine's input, as the keyboard sends them
-		// (the screens first, then the input state; CoopTacticalInput)
-		InputKey(class'UIUtilities_Input'.const.FXS_KEY_ESCAPE, "Escape");
+		// "@inputkey Escape|Enter|RightClick": a press and release of that key (RightClick: the right mouse button)
+		// through this machine's input, as the keyboard and mouse send them: the screens first (the tactical HUD closes
+		// its targeting for Escape and the right button, confirms it for Enter), then the input state (CoopTacticalInput).
+		// A red screen on top of the stack takes the key (XComInputBase.InputEvent): close it first (@closescreen UIRedScreen).
+		InputKey(Parts[1] ~= "Escape" ? class'UIUtilities_Input'.const.FXS_KEY_ESCAPE
+			: (Parts[1] ~= "Enter" ? class'UIUtilities_Input'.const.FXS_KEY_ENTER : class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN), Parts[1]);
 	}
 	else
 	{
@@ -208,8 +200,36 @@ static function InputKey(int Key, string KeyName)
 		return;
 	}
 	`log("inputkey" @ KeyName $ ": press and release in input state" @ TacticalInput.GetStateName(),, 'CoopShared');
+	LogInputGates(TacticalInput, Key);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
+}
+
+// Why a key may not reach the HUD (diagnosis): the gates XComInputBase.InputEvent and the screen stack apply to it
+static function LogInputGates(XComTacticalInput TacticalInput, int Key)
+{
+	local XComPresentationLayer Pres;
+	local UIScreen Screen;
+	local string Text;
+	local int i;
+
+	Pres = XComPresentationLayer(XComTacticalController(TacticalInput.Outer).Pres);
+	if (Pres == none)
+	{
+		return;
+	}
+	for (i = Pres.ScreenStack.Screens.Length - 1; i >= 0; i--)
+	{
+		Screen = Pres.ScreenStack.Screens[i];
+		Text $= (Text == "" ? "" : ", ") $ (Screen == none ? "none" : string(Screen.Class.Name) $ "(" $ (Screen.AcceptsInput() ? "A" : "-")
+			$ (Screen.EvaluatesInput() ? "E" : "-") $ (Screen.ConsumesInput() ? "C" : "-") $ (Screen.bIsInited ? "I" : "-") $ ")");
+	}
+	`log("inputkey gates: mouse=" $ class'CoopHarness'.static.BoolStr(Pres.Get2DMovie().IsMouseActive())
+		@ "inRange=" $ class'CoopHarness'.static.BoolStr(TacticalInput.IsEventWithinInputTypeRange(Key))
+		@ "stackBlocked=" $ class'CoopHarness'.static.BoolStr(Pres.ScreenStack.IsInputBlocked)
+		@ "pauseMenu=" $ class'CoopHarness'.static.BoolStr(Pres.IsPauseMenuRaised())
+		@ "menuRaised=" $ class'CoopHarness'.static.BoolStr(Pres.GetTacticalHUD().IsMenuRaised())
+		@ "stack: " $ Text,, 'CoopShared');
 }
 
 static function CoopSharedSteps EnsureSpawned()
