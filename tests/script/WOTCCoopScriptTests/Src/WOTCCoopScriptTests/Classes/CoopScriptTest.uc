@@ -487,13 +487,14 @@ static function SharedTurnGuest(int Me)
 }
 
 // The host's "CoopTokenState" in a running shared turn: Holder holds the token (-1: nobody), Queue waits for it, the host
-// is in Phase (CoopSharedTurn.PHASE_FREE when left out), nobody is ready, the turn waits for Left players.
-static function array<byte> TokenStateParams(int Holder, array<int> Queue, optional int Phase, optional int Left)
+// is in Phase (CoopSharedTurn.PHASE_FREE when left out), nobody is ready, the turn waits for Left players. bEnded: the
+// shared turn ended.
+static function array<byte> TokenStateParams(int Holder, array<int> Queue, optional int Phase, optional int Left, optional bool bEnded)
 {
 	local array<byte> Params;
 	local int Slot;
 
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(1, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bEnded ? 0 : 1, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Holder, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Phase, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Queue.Length, Params);
@@ -504,6 +505,21 @@ static function array<byte> TokenStateParams(int Holder, array<int> Queue, optio
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(0, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Left, Params);
 	return Params;
+}
+
+// This machine's player confirms an action of soldier Unit without the token, as the submission gate does
+// (CoopSharedTurn.MayCommit): the action is kept, shows as the player's order, and the player asks for the token. No
+// toast waits. The context has only its soldier.
+static function XComGameStateContext_Ability KeepOrder(int Unit)
+{
+	local XComGameStateContext_Ability Context;
+
+	class'CoopRoster'.default.Toasts.Length = 0;
+	Context = XComGameStateContext_Ability(class'XComGameStateContext_Ability'.static.CreateXComGameStateContext());
+	Context.InputContext.SourceObject.ObjectID = Unit;
+	class'CoopSharedTurn'.static.KeepPending(Context, none, false);
+	class'CoopSharedTurn'.static.RequestToken();
+	return Context;
 }
 
 // The host before any guest's hello in this process: no guest connected, no connection closed, no roll call, no mission

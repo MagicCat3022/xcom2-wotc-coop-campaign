@@ -817,6 +817,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			if (class'CoopTactical'.static.SharedTurns())
 			{
 				class'CoopSharedTurn'.static.Broadcast();
+				class'CoopKeptOrder'.static.SendKnown();
 			}
 		}
 	}

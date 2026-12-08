@@ -1632,6 +1632,7 @@ static function LogDrawn()
 	LogDrawnCounter();
 	LogDrawnNotices();
 	class'CoopPresenceView'.static.LogDrawn();
+	class'CoopKeptOrderView'.static.LogDrawn();
 	LogBoxes();
 }
 

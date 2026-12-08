@@ -105,16 +105,53 @@ def hud_confirm_problems(key: str, text: str, refused: str) -> list[str]:
 
 def kept_problems(text: str) -> list[str]:
     """B's kept actions: the first three go out as confirmed (no frame came between the confirm and the grant); the
-    fourth, confirmed while Ann held the token and then acted, is dropped with a toast, and Bob acts again with the
-    token he got."""
+    fourth, confirmed while Ann held the token and then acted, is dropped with one notice and the game's negative cue,
+    and Bob acts again with the token he got. The move Bob cancelled with Escape before the third neither went out nor
+    was dropped."""
     kept = re.findall(r"kept action (re-issued|dropped):", text)
     if kept != ["re-issued"] * 3 + ["dropped"]:
         return [f"B: kept actions went {kept}, not three re-issued and then one dropped"]
     after = text[text.find("kept action dropped:"):]
-    if not re.search(r"toast shown: The mission changed: confirm your action again[\s\S]*"
+    if not re.search(r"toast shown: The situation changed\. Give the order again\.[\s\S]*"
                      r"commit allowed: player 1 holds the token: StandardMove[\s\S]*token returned \(acted\)", after):
-        return ["B: after the dropped action no toast, or no move of Bob's with the token he held"]
+        return ["B: after the dropped action no notice, or no move of Bob's with the token he held"]
+    if "sound: NegativeSelection2Cue (kept action dropped)" not in after:
+        return ["B: the dropped action played no negative cue"]
     return []
+
+
+def cancel_problems(a: str, b: str) -> list[str]:
+    """Bob's move, kept while Ann held the token, showed on both maps (B drew its ribbon and puck), and Escape took it
+    back: B withdrew the request and played the menu's close sound, the marks went on both copies, no notice showed,
+    and his shot after it showed as an aim on both copies."""
+    found = []
+    start = b.find("inputkey Escape: press and release")
+    if start < 0:
+        return ["B: no Escape (@inputkey Escape)"]
+    before, after = b[:start], b[start:]
+    if not re.search(r"kept marks: Bob move unit \d+ target 0 path [1-9]", before):
+        found.append("B: Bob's kept move showed no marks before Escape")
+    if not re.search(r"shot: drawn kept order on the map: Bob path puck", before):
+        found.append("B: the renderer drew no ribbon and puck of Bob's kept move")
+    cancel = after.find("kept action cancelled (Escape): ability")
+    if cancel < 0:
+        return found + ["B: Escape cancelled no kept action"]
+    for line in ("sound: MenuClose (kept action cancelled)", "token request withdrawn by player 1", "kept marks: Bob off"):
+        if line not in after:
+            found.append(f"B: after Escape no \"{line}\"")
+    shot = after.find("commit held: player 1 waits for the token (holder 0): StandardShot")
+    if re.search(r"toast shown: (The situation changed|The turn was interrupted|Order cancelled)", after[:max(shot, 0)]):
+        found.append("B: the cancel showed a notice")
+    if not re.search(r"kept marks: Bob aim unit \d+ target [1-9]", after):
+        found.append("B: Bob's kept shot showed no aim mark")
+    move = re.search(r"kept marks: Bob move unit \d+ target 0 path [1-9]", a)
+    if not move:
+        return found + ["A: Bob's kept move showed no marks"]
+    rest = a[move.end():]
+    for line in ("shared turn: player 1 withdraws its request", "kept marks: Bob off", "kept marks: Bob aim unit"):
+        if line not in rest:
+            found.append(f"A: after Bob's kept move no \"{line}\"")
+    return found
 
 
 def camera_problems(key: str, text: str) -> list[str]:
@@ -466,9 +503,10 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
     #    and of Ann's that can shoot at an alien: the HUD's targeting shows each soldier's hit chance, the same on both
     #    machines. Each confirms the other player's soldier's shot through the HUD: the gate refuses it with a toast
     #    that the other player moves that soldier.
-    # 5. Ann asks for the token and keeps it; Bob's shot meanwhile waits for it, and goes off once Ann's token comes
-    #    back unused (TokenIdleSeconds). Ann takes the token again; Bob's move meanwhile waits; Ann moves, so Bob's
-    #    move is dropped with a toast, and Bob, who holds the token then, moves again with a soldier that can move.
+    # 5. Ann asks for the token and keeps it. Bob confirms a move meanwhile: it shows on both maps, and he takes it back
+    #    with Escape. His shot then waits for the token, and goes off once Ann's token comes back unused
+    #    (TokenIdleSeconds). Ann takes the token again; Bob's move meanwhile waits; Ann moves, so Bob's move is dropped
+    #    with a notice and the negative cue, and Bob, who holds the token then, moves again with a soldier that can move.
     # 6. Ann takes the token and presses End Turn: she gives it back at once, and the turn goes on. Bob does the same,
     #    and the host ends the XCOM turn. Both copies see the second turn begin with the same units and campaign.
     # Through the turn, a hand-over to watching keeps each copy's soldier panel (@panelwatch).
@@ -499,7 +537,8 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
            "1|@waitfp 600", "1|@waitshared", "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
            "1|@lookshot shooter:owner:0 confirm", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600"] + filming("B", "shared-queued", 25) + ["1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
+           "1|@waitfp 600"] + filming("B", "shared-queued", 25) + [
+           "1|@move mover:owner:1 2", "0.5|@shot", "1|@inputkey Escape", "1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@move mover:owner:1 2", "1|@sendfp", "1|@waittoken", "1|@move mover:owner:1 2",
            "1|@waitshared", "1|@sendfp"] + filming("B", "shared-ready", 20) + [
            "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sharedready",
@@ -527,8 +566,8 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
                     COUNTER_SHARED],
               "B": [r"turn banner: SHARED TURN \(player 0\)",
                     r"clickmove unit=\d+ returned=true kept=true moving=false", COUNTER_SHARED]},
-       also=grant_problems(a) + ready_problems(a) + look_problems(a, b) + kept_problems(b) + banner_problems("A", a)
-       + first_turn_banner_problems("B", b)
+       also=grant_problems(a) + ready_problems(a) + look_problems(a, b) + kept_problems(b) + cancel_problems(a, b)
+       + banner_problems("A", a) + first_turn_banner_problems("B", b)
        + feed_problems("A", a, 1) + feed_problems("B", b, 1)
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
@@ -1140,7 +1179,7 @@ def test_shared_threeplayers(play):
     # Cat before it takes the turn back, Cat's turn counter names who she waits for, and all three copies hold the same
     # units after both moves. Then Ann drops a captain and holds the token again; Bob confirms a skulljack, then Cat
     # a shot at the same captain. Bob's hack kills the captain: two chains of frames, the hack and its finalize. Cat's
-    # shot waits on a target that has changed, so it is dropped and she would confirm again (CoopSharedTurn.KeptChanged).
+    # shot waits on a target that has changed, so it is dropped and she would confirm again (CoopSharedTurn.KeptChange).
     # The host relays the history to Cat once, after Bob returned the token and not while he holds it, and the three
     # copies hold the same units after the finalize. Setup the game's steps can fix: the captain stands where Bob's
     # soldier, after its move, sees it from a tile it can still reach ("seen reach:owner:1"), so his one-action
@@ -1179,7 +1218,8 @@ def test_shared_threeplayers(play):
         "C": ["turn counter: SHARED TURN / Ann acts, you're later / ",
               "turn counter: SHARED TURN / Bob acts, you're next / ", "kept action follows queued actions",
               "kept action re-issued: ability", "kept action dropped",
-              "kept action changed by queued actions", "toast shown: The mission changed: confirm your action again"],
+              "kept action changed by queued actions", "toast shown: This ability is not available for this target.",
+              "sound: NegativeSelection2Cue (kept action dropped)"],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE],
                "B": ["Accessed None 'PRES'", NO_ACTIVE],
                "C": ["Accessed None 'PRES'", NO_ACTIVE, "status line: Shared turn", "toast shown: Waiting for"]},

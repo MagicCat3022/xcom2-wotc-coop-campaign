@@ -150,11 +150,14 @@ act. The line says who acts and where your action stands: "Players not ready" wh
 waits more than 2 seconds for a friend's game, the line says "Waiting for Bob". When the friend who
 acts drops, it says "Bob lost contact" at once. The counter hides while the aliens move.
 
-If a friend is acting, your action waits and goes off when they finish, unless their action changed
-the mission: then the game drops your action and a notice says "The mission changed: confirm your
-action again". A waiting action cannot be cancelled. Press **End Turn** when you are done; the aliens
-move when every player has pressed it. When a friend is still loading the mission or has dropped, a
-**WAITING** box under the counter says so.
+If a friend is acting, your action waits and goes off when they finish. While it waits it shows on
+the map for both of you: the path of a move, or the target of an attack. Press **Esc**, or
+right-click the soldier, to cancel it. If their action changed what yours needs, the game drops your
+action with its error sound, and a notice says why in the game's words, for example "This ability is
+not available for this target." or "The situation changed. Give the order again." End Turn also
+cancels a waiting action. Press **End Turn** when you are done; the aliens move when every player
+has pressed it. When a friend is still loading the mission or has dropped, a **WAITING** box under
+the counter says so.
 
 Bob's screen at the start of the turn:
 

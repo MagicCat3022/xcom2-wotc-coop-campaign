@@ -463,9 +463,10 @@ and one authority keeps one place that ends the turn.
   they reach it, one entry per player. The host handles remote commands one at a time, so of two
   requests sent at the same moment the first to arrive goes first. A player already in the queue
   keeps its place.
-- A request ends when its player gets the token or presses End Turn, and when the host's queue
-  drops it: the queue drops a guest that does not watch the mission (`CoopTokenRefused`), and a new
-  initiative empties it. Each change of the token, the queue or the ready marks goes to the guests
+- A request ends when its player gets the token or presses End Turn, when its player cancels its
+  kept action (`CoopTokenWithdraw`), and when the host's queue drops it: the queue drops a guest
+  that does not watch the mission, and a new initiative empties it (`CoopTokenRefused` to each
+  guest in it). Each change of the token, the queue or the ready marks goes to the guests
   as `CoopTokenState`, and so does the state when a guest starts to watch the mission
   (`CoopWatching`).
 - The host grants the token once it is free (4) to the first player in the queue. A grant to a
@@ -485,15 +486,33 @@ and one authority keeps one place that ends the turn.
   past a range that starts at the mark (`CoopSharedTurn.PendingMark`). A queue's order means the
   first action was confirmed before the second, so its player knew it was coming. Any other frame
   (the holder's own action after the grant, an alien's reveal before the first range, a frame
-  between ranges) drops the action and shows "The mission changed: confirm your action again"; the
+  between ranges) drops the action with a notice (below); the
   player, who holds the token then, confirms again. Frames of kept actions that fired first still
   change the action: it is built on its soldier, its targets and its path, with the hit roll of the
   confirm, and the game's `Validate` checks only the ability and the primary target (an action that
   fails it builds nothing and says nothing). After such frames the action goes out only if none of
   them holds a state of its soldier, its primary target or its area's targets, or of a unit on a
-  tile of its path, and `Validate` passes (`CoopSharedTurn.KeptGoesOut`, `KeptChanged`); otherwise it
+  tile of its path, and `Validate` passes (`CoopSharedTurn.KeptCheck`, `KeptChange`); otherwise it
   is dropped as above. Destroyed cover is not a unit and does not count. The kept mark
   (`bFiredKept`) is set only when the gate lets the re-issued action through (`bFiring`).
+- A kept action shows on the map of every machine where its player gave it (`CoopKeptOrder`,
+  drawn by `CoopKeptOrderView` with the game's cursor meshes and ribbon in the player's colour):
+  the path and its end for a move, the object aimed at and a ring under the soldier for an attack,
+  the spot for a grenade, a ring for an ability with no target. The machine that keeps it sends
+  `CoopKeptOrder`(slot, order) and `CoopKeptOrder`(slot, "-") once it ends; the host passes both on,
+  ends the order of a guest whose connection closed, and sends the known orders to a guest that
+  starts to watch. Every machine forgets them when the shared turn ends.
+- The player cancels a kept action with Escape or the pad's B (after the game's own uses of the
+  key: the shot HUD, waypoints, a right-button path) or a right-click on its soldier
+  (`CoopTacticalInput`, `CoopSharedTurn.CancelKept`): the marks go with the menu's close sound, no
+  notice shows, the request leaves the queue, and a token that comes or is held goes back at the
+  next decision point (`bGiveBack`). Every other end of a kept action without its going out
+  (`LoseKept`) plays the game's negative cue and shows one notice: why the soldier cannot use the
+  ability now in the game's words ("Not enough action points."), else "This ability is not
+  available for this target." for a changed target, else "The situation changed. Give the order
+  again."; End Turn shows "Order cancelled: you pressed End Turn.", and the turn's end, a new
+  initiative or the queue's loss "The turn was interrupted. Give the order again." A holder whose
+  action was dropped keeps the token to confirm again, unless another player waits.
 - The token comes back after one action. The holder has acted once the gate lets its player's
   action through (`bActed`); the frames the take-over adds do not count, and they go back with the
   action. The token also comes back when the holder starts no action within `TokenIdleSeconds` (15)

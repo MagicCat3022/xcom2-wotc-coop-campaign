@@ -10,6 +10,7 @@
 //           refuses an action of another player's soldier. Tab cycles only the soldiers this machine's player moves.
 //           End Turn marks the player ready, and a watching machine gets the active-unit input to look (LookOnly).
 //           A machine that takes the turn gets the active-unit input back for the soldier it kept selected (GiveInputBack).
+//           Its input class, CoopTacticalInput, lets the player cancel a kept action.
 //---------------------------------------------------------------------------------------
 class CoopTacticalController extends XComTacticalController config(CoopCampaign);
 
@@ -592,4 +593,9 @@ exec function CoopChat(optional string Text)
 	{
 		class'CoopChat'.static.Say(Text);
 	}
+}
+
+defaultproperties
+{
+	InputClass=class'CoopTacticalInput'    // Escape and a right-click cancel a shared turn's kept action
 }

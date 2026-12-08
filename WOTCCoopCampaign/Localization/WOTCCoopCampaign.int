@@ -30,6 +30,9 @@ m_strOrderWaits="Your order waits"
 m_strLostContact="%NAME lost contact"
 m_strWaitFor="Waiting for %NAME"
 m_strWaitPlayers="Waiting for players"
+m_strOrderEndTurn="Order cancelled: you pressed End Turn."
+m_strOrderLost="The turn was interrupted. Give the order again."
+m_strOrderChanged="The situation changed. Give the order again."
 
 [CoopSquadEdit]
 m_strLoadoutTitle="Loadout change refused"

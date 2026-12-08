@@ -61,6 +61,11 @@ function bool HasClientConnection()
 	return bClientConnection;
 }
 
+function bool HasConnections()
+{
+	return bClientConnection || bServerConnection;
+}
+
 function SendHistory(XComGameStateHistory History, X2EventManager EventManager)
 {
 	HistorySends++;
@@ -128,6 +133,21 @@ function array<int> LastInts(string Command)
 		Values.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params));
 	}
 	return Values;
+}
+
+// The last command named Command that carries a slot and a string, as "<slot> <string>"; "" when none was sent
+function string LastSlotLine(string Command)
+{
+	local array<byte> Params;
+	local int Slot;
+
+	Params = LastParams(Command);
+	if (Params.Length == 0)
+	{
+		return "";
+	}
+	Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	return Slot @ class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params);
 }
 
 // The receiver a "CoopBatonGrant" names (its last parameter), -1 when none was sent

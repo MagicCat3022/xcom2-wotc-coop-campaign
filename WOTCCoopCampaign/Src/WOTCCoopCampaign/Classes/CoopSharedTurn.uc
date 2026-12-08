@@ -20,11 +20,17 @@
 //           it sends the frames of each finished event chain, one send in flight (AlienStreamDue), so the guests show the
 //           aliens about when the host does and the XCOM turn's first wait is short.
 //           Every machine: an ability its player confirms without the token is refused by the ruleset's submission
-//           gate (MayCommit), kept here, and re-issued once the token comes (FirePending).
+//           gate (MayCommit), kept here, and re-issued once the token comes (FirePending). Until then it shows on the
+//           map where the player gave it, on every machine (CoopKeptOrder), and the player may cancel it (CancelKept:
+//           Escape, a right-click on its soldier, CoopTacticalInput); its request then leaves the host's queue
+//           ("CoopTokenWithdraw"), and a grant on its way goes back at once.
 //           It stands while no frame came since the confirm but those of kept actions that fired first (the host tells every
 //           machine each one's frames: "CoopTokenKept"); any other frame, also a fresh action of the holder, drops it. After
 //           such frames it goes out only if none of them holds a state of its soldier or targets or a unit on its path, and
-//           the game's Validate passes (KeptGoesOut); otherwise it is dropped and the player confirms again.
+//           the game's Validate passes (KeptCheck); otherwise it is dropped and the player confirms again; when another
+//           player waits, the token goes to that player first. A kept action that ends without going out for any other
+//           reason (End Turn, the turn's end, a new initiative, the host's queue) is dropped the same way: the player
+//           hears the game's negative cue and reads one notice that says why (LoseKept).
 //           A plain Object: its state lives in class defaults (config only so the defaults may be written).
 //---------------------------------------------------------------------------------------
 class CoopSharedTurn extends Object config(CoopCampaign);
@@ -36,6 +42,10 @@ const PHASE_SHOWN = 3;    // host: "CoopShown" answers missing
 const PHASE_START = 4;    // host: the shared turn began; its first frames have yet to reach the guests
 const PROGRESS_SECONDS = 2;    // guest: how often a replay that has yet to show the asked frames reports its progress
 const NOBODY = -1;
+// What the frames before the grant did to a kept action (KeptChange, KeptCheck)
+const KEPT_STANDS = 0;    // nothing it was built on
+const KEPT_CHANGED = 1;   // its soldier, or a unit on its path
+const KEPT_TARGET = 2;    // a target, or the game's Validate refused an action with a primary target
 
 var config int TokenIdleSeconds;    // a holder who starts no action in this time returns the token
 var config int ShownWaitSeconds;    // the longest the host waits for a guest that shows no progress, after an action or the aliens' turn
@@ -96,6 +106,9 @@ var config int PendingFrames;       // the history length when the player confir
 var config int StreamedFrames;      // guest holder: the history length of its last send to the host while it acted
 var config bool bFiredKept;         // this machine's last action came from a kept action the gate let through
 var config bool bFiring;            // FirePending is submitting a kept action (the gate then sets bFiredKept)
+var config bool bGiveBack;          // this machine's player has nothing to do with the token: its kept action was cancelled, or
+                                    // dropped while another player waits; it gives a token it holds back at its next decision point
+var config string GiveBackWhy;
 // the frames of kept actions that fired, in the order they ended (every machine: the host sends each as "CoopTokenKept")
 var config array<int> KeptFrom, KeptTo;     // an action's frames are history lengths From up to To
 var config bool bReleasedKept;      // host: the guest that returned the token fired a kept action
@@ -105,6 +118,10 @@ var config int LeaseFrom;           // host: the history length when the token w
 // is a player's name. They are short: the counter's sub-label holds about 22 characters.
 var localized string m_strNotReady, m_strYouAct, m_strActs, m_strActsNext, m_strNext, m_strOrderWaits, m_strLostContact,
 	m_strWaitFor, m_strWaitPlayers;
+// The notice of a kept action that ends without going out, when the game has no words for why
+// (Localization\WOTCCoopCampaign.int, [CoopSharedTurn]): End Turn, the turn's end or a new initiative, a change it was not
+// built on.
+var localized string m_strOrderEndTurn, m_strOrderLost, m_strOrderChanged;
 
 static function Init()
 {
@@ -118,6 +135,7 @@ static function Init()
 	Reset();
 	Listener = new class'CoopSharedTurn';
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Listener.OnRemoteCommand);
+	class'CoopKeptOrder'.static.Init();
 }
 
 // Nothing held, asked, kept or awaited: a new map, or a test.
@@ -154,6 +172,8 @@ static function Reset()
 	default.KnownQueue = "";
 	default.KnownReady = "";
 	default.bPending = false;
+	default.bGiveBack = false;
+	default.GiveBackWhy = "";
 	default.StreamedFrames = 0;
 	default.bFiredKept = false;
 	default.bFiring = false;
@@ -162,6 +182,7 @@ static function Reset()
 	default.KeptFrom.Length = 0;
 	default.KeptTo.Length = 0;
 	class'CoopTacticalNet'.default.bRelayDeferred = false;
+	class'CoopKeptOrder'.static.ForgetAll("a new map");
 }
 
 static function int Now()
@@ -329,10 +350,12 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.bTurnActive = true;
 		default.Holder = NOBODY;
 		default.Phase = PHASE_START;
+		RefuseQueued("the turn began again");
 		default.Queue.Length = 0;
 		default.KeptFrom.Length = 0;
 		default.KeptTo.Length = 0;
 		EndLocalRequest("the turn began again");
+		default.bGiveBack = false;
 		default.ReadySlots.Length = 0;
 		default.bReady = false;
 		default.ShownMissing.Length = 0;
@@ -348,6 +371,8 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.Holder = NOBODY;
 		default.Queue.Length = 0;
 		EndLocalRequest("the shared turn ended");
+		default.bGiveBack = false;
+		class'CoopKeptOrder'.static.ForgetAll("the shared turn ended");
 		`log("shared turn ends",, 'CoopShared');
 		Broadcast();
 	}
@@ -357,6 +382,22 @@ static function OnInitiativeBegun(XComGameState_BaseObject Entry)
 		default.bAlienTurn = true;
 		default.AlienSends = 0;
 		default.AlienHold = "";
+	}
+}
+
+// Host: the queue empties while the shared turn goes on (Why): every guest in it hears that its request ended
+// ("CoopTokenRefused"), so its kept action ends with a notice. A request still on its way joins the new queue.
+static function RefuseQueued(string Why)
+{
+	local int Slot;
+
+	foreach default.Queue(Slot)
+	{
+		if (Slot != class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		{
+			`log("shared turn: request of player" @ Slot @ "ends (" $ Why $ ")",, 'CoopShared');
+			SendSlotCommand("CoopTokenRefused", Slot);
+		}
 	}
 }
 
@@ -384,6 +425,7 @@ static function ReleaseLocal(string Why)
 	default.Holder = NOBODY;
 	default.Phase = PHASE_FREE;
 	default.bDirty = true;
+	default.bGiveBack = false;
 	if (default.bFiredKept)
 	{
 		AnnounceKept(class'XComGameState_CoopCampaign'.const.SLOT_HOST, default.FramesAtGrant, Frames());
@@ -435,6 +477,7 @@ static function FinishHungVisualization(string Why)
 
 static function HostStep(CoopTacticalRuleset R)
 {
+	local string Why;
 	local int Next;
 
 	if (HostStreamDue(Frames(), R.SubmittingNow()))
@@ -474,26 +517,12 @@ static function HostStep(CoopTacticalRuleset R)
 			FirePending(R);
 			return;
 		}
-		else if (default.bActed)
-		{
-			ReleaseLocal("acted");
-		}
-		else if (default.bReady)
-		{
-			ReleaseLocal("ready");
-		}
-		else if (!HasActions(default.Holder))
-		{
-			ReleaseLocal("no soldier of this player can act");
-		}
-		else if (class'CoopDropWait'.static.Since(default.GrantedAt) >= default.TokenIdleSeconds)
-		{
-			ReleaseLocal("idle");
-		}
-		else
+		Why = ReturnReason(default.Holder);
+		if (Why == "")
 		{
 			return;
 		}
+		ReleaseLocal(Why);
 	}
 	if (default.Holder != NOBODY)
 	{
@@ -959,6 +988,7 @@ static function OnGuestGone(CoopTacticalRuleset R, int Slot)
 
 	bHeld = DropSlot(Slot);
 	`log("shared turn: player" @ Slot @ "left" $ (bHeld ? " holding the token" : ""),, 'CoopShared');
+	class'CoopKeptOrder'.static.PlayerGone(Slot);
 	if (bHeld && R.IsInState('PerformingReplay') && R.WatchingSlot == Slot)
 	{
 		TakeBack(R, "player" @ Slot @ "left holding the token");
@@ -1048,6 +1078,8 @@ static function bool GuestStreamDue(int FrameCount, int AcksMissing, bool bSubmi
 // the next decision point; until then the hung visualization actions that keep the holder from it are finished.
 static function HolderTick(CoopTacticalRuleset R)
 {
+	local string Why;
+
 	if (GuestStreamDue(Frames(), R.AcksNeeded, R.SubmittingNow()) && class'CoopTacticalNet'.static.SendTurnFrames(""))
 	{
 		default.StreamedFrames = Frames();
@@ -1071,22 +1103,43 @@ static function HolderTick(CoopTacticalRuleset R)
 	{
 		FirePending(R);
 	}
-	else if (default.bActed)
+	else
 	{
-		R.ReturnLease("acted");
+		Why = ReturnReason(class'CoopRole'.static.LocalSlot());
+		if (Why != "")
+		{
+			R.ReturnLease(Why);
+		}
 	}
-	else if (default.bReady)
+}
+
+// Why the holder (this machine, player Slot) gives the token back at this decision point, once its kept action had its
+// chance (FirePending); "" while it keeps it: it acted, its player has nothing to do with it (a cancelled kept action, or
+// one dropped while another player waits: bGiveBack), pressed End Turn or has no soldier that can act, or started no
+// action within TokenIdleSeconds of the grant.
+static function string ReturnReason(int Slot)
+{
+	if (default.bActed)
 	{
-		R.ReturnLease("ready");
+		return "acted";
 	}
-	else if (!HasActions(class'CoopRole'.static.LocalSlot()))
+	if (default.bGiveBack)
 	{
-		R.ReturnLease("no soldier of this player can act");
+		return default.GiveBackWhy;
 	}
-	else if (class'CoopDropWait'.static.Since(default.GrantedAt) >= default.TokenIdleSeconds)
+	if (default.bReady)
 	{
-		R.ReturnLease("idle");
+		return "ready";
 	}
+	if (!HasActions(Slot))
+	{
+		return "no soldier of this player can act";
+	}
+	if (class'CoopDropWait'.static.Since(default.GrantedAt) >= default.TokenIdleSeconds)
+	{
+		return "idle";
+	}
+	return "";
 }
 
 // CoopTacticalRuleset, guest: the turn came here with the grant.
@@ -1105,6 +1158,7 @@ static function SendRelease()
 
 	default.bLease = false;
 	default.bRecalled = false;
+	default.bGiveBack = false;
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.LeaseEpoch, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.bFiredKept ? 1 : 0, Params);
@@ -1176,44 +1230,58 @@ static function NotYourSoldier(int Mover)
 }
 
 // The confirmed action, to send once the token comes, as the player confirmed it: its path with the player's waypoints,
-// its target, its area.
+// its target, its area. It shows on the map at once, on every machine (CoopKeptOrder). An action confirmed while one is
+// kept takes its place.
 static function KeepPending(XComGameStateContext_Ability Context, CoopTacticalRuleset R, bool bLatent)
 {
+	if (default.bPending)
+	{
+		`log("kept action replaced: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "by ability"
+			@ Context.InputContext.AbilityRef.ObjectID @ "of unit" @ Context.InputContext.SourceObject.ObjectID,, 'CoopShared');
+	}
 	default.bPending = true;
+	default.bGiveBack = false;
 	default.PendingAbility = Context.InputContext.AbilityRef.ObjectID;
 	default.PendingSource = Context.InputContext.SourceObject.ObjectID;
 	default.PendingTarget = Context.InputContext.PrimaryTarget.ObjectID;
 	default.PendingFrames = Frames();
-	R.PendingContext = Context;
-	R.bPendingLatent = bLatent;
+	if (R != none)
+	{
+		R.PendingContext = Context;
+		R.bPendingLatent = bLatent;
+	}
+	class'CoopKeptOrder'.static.Keep(Context);
 }
 
 // The kept action, now that this machine holds the token. It goes out unchanged only while the mission is as the
 // player saw it (KeptStands) and, when kept actions of other players came first, only while they left it as the action
-// needs it (KeptGoesOut). Otherwise it is dropped, and the player, who still holds the token, confirms again.
+// needs it (KeptCheck). Otherwise it is dropped (DropPending).
 static function FirePending(CoopTacticalRuleset R)
 {
 	local XComGameStateContext_Ability Context;
+	local int Change;
 
 	default.bPending = false;
 	Context = R.PendingContext;
 	R.PendingContext = none;
 	if (Context == none || !KeptStands())
 	{
-		DropPending();
+		DropPending(false);
 		return;
 	}
 	if (PendingMark() != default.PendingFrames)
 	{
 		`log("kept action follows queued actions: confirmed at frame" @ (default.PendingFrames - 1) $ ", their frames end at frame"
 			@ (PendingMark() - 1),, 'CoopShared');
-		if (!KeptGoesOut(Context))
+		Change = KeptCheck(Context);
+		if (Change != KEPT_STANDS)
 		{
-			DropPending();
+			DropPending(Change == KEPT_TARGET);
 			return;
 		}
 	}
 	`log("kept action re-issued: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "on" @ default.PendingTarget,, 'CoopShared');
+	class'CoopKeptOrder'.static.End("it goes out");
 	default.bFiring = true;
 	if (R.bPendingLatent)
 	{
@@ -1226,35 +1294,182 @@ static function FirePending(CoopTacticalRuleset R)
 	default.bFiring = false;
 }
 
-static function DropPending()
+// The kept action cannot go out as the player confirmed it (bTarget: its target changed, or the game's Validate refused
+// it). The player, who holds the token, hears why (DropNotice) and confirms again; while another player waits for the
+// token, it goes to that player first.
+static function DropPending(bool bTarget)
 {
 	`log("kept action dropped: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource @ "(confirmed at frame"
 		@ (default.PendingFrames - 1) $ ", the token came at frame" @ (default.FramesAtGrant - 1) $ ")",, 'CoopShared');
-	class'CoopRoster'.static.Toast("The mission changed: confirm your action again");
+	LoseKept("kept action dropped", DropNotice(AvailabilityNow(), bTarget));
 	default.GrantedAt = Now();
+	if (default.Queue.Length > 0)
+	{
+		GiveBack("its kept action was dropped and player" @ default.Queue[0] @ "waits");
+	}
 }
 
-// A kept action that follows the frames of other kept actions goes out only when those left it as the player built it:
-// the ability's context holds the hit roll, the path and the targets of the confirm, and the game's own check
-// (Validate) looks at the ability and the primary target only. Then the action may be submitted.
-static function bool KeptGoesOut(XComGameStateContext_Ability Context)
+// Whether the kept action's soldier may use its ability now, as the game's HUD asks it: a name of
+// X2AbilityTemplateManager.AbilityAvailabilityCodes ('AA_Success' when it may); '' when the soldier or the ability is gone.
+static function name AvailabilityNow()
 {
-	if (KeptChanged(Context))
+	local XComGameState_Ability Ability;
+	local XComGameState_Unit Unit;
+
+	Ability = XComGameState_Ability(`XCOMHISTORY.GetGameStateForObjectID(default.PendingAbility));
+	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(default.PendingSource));
+	if (Ability == none || Unit == none)
+	{
+		return '';
+	}
+	return Ability.CanActivateAbility(Unit);
+}
+
+// The notice of a kept action the rules dropped, in the game's words where it has them: why its soldier cannot use the
+// ability now (Code, as AvailabilityNow gives it: "Not enough action points."), that the ability is not available for its
+// target (bTarget), else that the situation changed (m_strOrderChanged).
+static function string DropNotice(name Code, bool bTarget)
+{
+	local string Words;
+
+	if (Code != '' && Code != 'AA_Success' && Code != 'AA_UnknownError')
+	{
+		Words = class'X2AbilityTemplateManager'.static.GetDisplayStringForAvailabilityCode(Code);
+		if (Words != "")
+		{
+			return Words;
+		}
+	}
+	return bTarget ? class'UITacticalHUD_ShotHUD'.default.m_sMessageShotUnavailable : default.m_strOrderChanged;
+}
+
+// This machine's kept action ends without going out (Why, for the log): its marks go, the player hears the game's
+// negative cue and reads Notice at once (CoopToastPanel.ShowNow), and the rules forget the action.
+static function LoseKept(string Why, string Notice)
+{
+	local CoopTacticalRuleset R;
+
+	default.bPending = false;
+	R = Rules();
+	if (R != none)
+	{
+		R.PendingContext = none;
+	}
+	class'CoopKeptOrder'.static.End(Why);
+	class'CoopToastPanel'.static.ShowNow(Notice);
+	NegativeCue(Why);
+}
+
+// The game's negative cue (the one of a refused HUD click, UITacticalHUD_AbilityContainer) on this machine.
+static function NegativeCue(string Why)
+{
+	local PlayerController PC;
+
+	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
+	if (PC != none)
+	{
+		PC.PlaySound(SoundCue'SoundUI.NegativeSelection2Cue', true, true);
+	}
+	`log("sound: NegativeSelection2Cue (" $ Why $ ")",, 'CoopShared');
+}
+
+// This machine's player has nothing to do with the token (Why): a token it holds goes back at its next decision point.
+static function GiveBack(string Why)
+{
+	default.bGiveBack = true;
+	default.GiveBackWhy = Why;
+}
+
+// This machine's player has a kept action it may cancel.
+static function bool HasKept()
+{
+	return default.bPending && class'CoopTactical'.static.SharedTurns();
+}
+
+// This machine's player takes its kept action back (How: Escape, a right-click on its soldier; CoopTacticalInput), as it
+// backs out of the game's targeting: the marks go with the game's sound of a closing menu, and no notice shows. Its
+// request leaves the host's queue (WithdrawRequest), and a token that comes or is held goes back at once (GiveBack).
+// False when nothing was kept.
+static function bool CancelKept(string How)
+{
+	local CoopTacticalRuleset R;
+	local XComPresentationLayerBase Pres;
+
+	if (!default.bPending)
 	{
 		return false;
 	}
-	if (!Context.Validate())
+	`log("kept action cancelled (" $ How $ "): ability" @ default.PendingAbility @ "of unit" @ default.PendingSource,, 'CoopShared');
+	default.bPending = false;
+	R = Rules();
+	if (R != none)
 	{
-		`log("kept action invalid after queued actions: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource,, 'CoopShared');
-		return false;
+		R.PendingContext = none;
+	}
+	class'CoopKeptOrder'.static.End("cancelled");
+	Pres = class'CoopAvengerFeed'.static.LocalPres();
+	if (Pres != none)
+	{
+		Pres.PlayUISound(eSUISound_MenuClose);
+	}
+	`log("sound: MenuClose (kept action cancelled)",, 'CoopShared');
+	GiveBack("its player cancelled its kept action");
+	if (default.bRequested)
+	{
+		WithdrawRequest();
 	}
 	return true;
 }
 
-// A frame from the confirm up to the grant holds a state of the action's soldier or of a target (the primary one or
-// those in its area), or a unit on a tile of the action's path: another player's action changed what the player
-// aimed at or where the soldier goes. A cover that another action destroyed is not a unit, and does not count.
-static function bool KeptChanged(XComGameStateContext_Ability Context)
+// This machine's player asks for the token no more: the host takes it out of its queue ("CoopTokenWithdraw").
+static function WithdrawRequest()
+{
+	default.bRequested = false;
+	default.bSeenQueued = false;
+	if (class'CoopRole'.static.IsHost())
+	{
+		TakeWithdrawal(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+		return;
+	}
+	SendSlotCommand("CoopTokenWithdraw", class'CoopRole'.static.LocalSlot());
+	`log("token request withdrawn by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
+}
+
+// Host: player Slot withdrew its request; it leaves the queue. A grant already on its way comes back from that player.
+static function TakeWithdrawal(int Slot)
+{
+	default.Queue.RemoveItem(Slot);
+	`log("shared turn: player" @ Slot @ "withdraws its request (queue:" @ SlotList(default.Queue) $ ")",, 'CoopShared');
+	Broadcast();
+}
+
+// A kept action that follows the frames of other kept actions goes out only when those left it as the player built it
+// (KEPT_STANDS): the ability's context holds the hit roll, the path and the targets of the confirm, and the game's own
+// check (Validate) looks at the ability and the primary target only. Then the action may be submitted. Else
+// KEPT_TARGET for a changed target, or a Validate refusal of an action with a primary target, and KEPT_CHANGED for the
+// rest.
+static function int KeptCheck(XComGameStateContext_Ability Context)
+{
+	local int Change;
+
+	Change = KeptChange(Context);
+	if (Change != KEPT_STANDS)
+	{
+		return Change;
+	}
+	if (!Context.Validate())
+	{
+		`log("kept action invalid after queued actions: ability" @ default.PendingAbility @ "of unit" @ default.PendingSource,, 'CoopShared');
+		return Context.InputContext.PrimaryTarget.ObjectID > 0 ? KEPT_TARGET : KEPT_CHANGED;
+	}
+	return KEPT_STANDS;
+}
+
+// A frame from the confirm up to the grant holds a state of the action's soldier (KEPT_CHANGED) or of a target (the
+// primary one or those in its area; KEPT_TARGET), or a unit on a tile of the action's path (KEPT_CHANGED): another
+// player's action changed what the player aimed at or where the soldier goes. A cover that another action destroyed is
+// not a unit, and does not count. KEPT_STANDS when none does.
+static function int KeptChange(XComGameStateContext_Ability Context)
 {
 	local XComGameState Frame;
 	local XComGameState_Unit Unit;
@@ -1281,7 +1496,7 @@ static function bool KeptChanged(XComGameStateContext_Ability Context)
 			if (Frame.GetGameStateForObjectID(Id) != none)
 			{
 				`log("kept action changed by queued actions: object" @ Id @ "has a state in frame" @ Index,, 'CoopShared');
-				return true;
+				return Id == Context.InputContext.SourceObject.ObjectID ? KEPT_CHANGED : KEPT_TARGET;
 			}
 		}
 		foreach Frame.IterateByClassType(class'XComGameState_Unit', Unit)
@@ -1293,13 +1508,13 @@ static function bool KeptChanged(XComGameStateContext_Ability Context)
 					if (Unit.TileLocation.X == Tile.X && Unit.TileLocation.Y == Tile.Y && Unit.TileLocation.Z == Tile.Z)
 					{
 						`log("kept action changed by queued actions: unit" @ Unit.ObjectID @ "stands on its path in frame" @ Index,, 'CoopShared');
-						return true;
+						return KEPT_CHANGED;
 					}
 				}
 			}
 		}
 	}
-	return false;
+	return KEPT_STANDS;
 }
 
 // The history length the mission had for the player's confirm: the length when it was made, moved past the frames of
@@ -1388,11 +1603,12 @@ static function RequestToken()
 	default.bRequested = true;
 	default.bSeenQueued = false;
 	default.bReady = false;
+	default.bGiveBack = false;
 	if (class'CoopRole'.static.IsHost())
 	{
 		if (!TakeRequest(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
 		{
-			Refused("the host refused it");
+			Refused("the host refused it", default.m_strOrderLost);
 		}
 		Broadcast();
 		return;
@@ -1401,21 +1617,25 @@ static function RequestToken()
 	`log("token requested by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
 }
 
-// This machine's request ends without a grant: nothing is asked or kept any more.
-static function Refused(string Why)
+// This machine's request ends without a grant: nothing is asked or kept any more. A kept action ends with Notice
+// (LoseKept).
+static function Refused(string Why, string Notice)
 {
 	default.bRequested = false;
 	default.bSeenQueued = false;
 	`log("token request ended (" $ Why $ ")" $ (default.bPending ? ": the kept action is dropped" : ""),, 'CoopShared');
-	default.bPending = false;
+	if (default.bPending)
+	{
+		LoseKept(Why, Notice);
+	}
 }
 
-// Host: the queue was emptied; the host's own request, if any, went with it.
+// Host: the queue was emptied as an initiative began; the host's own request, if any, went with it.
 static function EndLocalRequest(string Why)
 {
 	if (default.bRequested || default.bPending)
 	{
-		Refused(Why);
+		Refused(Why, default.m_strOrderLost);
 	}
 }
 
@@ -1425,7 +1645,7 @@ static function PressReady()
 {
 	if (default.bRequested || default.bPending)
 	{
-		Refused("this player is ready");
+		Refused("this player is ready", default.m_strOrderEndTurn);
 	}
 	default.bReady = true;
 	if (class'CoopRole'.static.IsHost())
@@ -1602,7 +1822,7 @@ static function string Describe()
 		@ "phase=" $ default.Phase @ "queue=" $ SlotList(default.Queue) @ "ready=" $ SlotList(default.ReadySlots)
 		@ "lease=" $ class'CoopHarness'.static.BoolStr(default.bLease) @ "requested=" $ class'CoopHarness'.static.BoolStr(default.bRequested)
 		@ "pending=" $ class'CoopHarness'.static.BoolStr(default.bPending) @ "lookonly=" $ class'CoopHarness'.static.BoolStr(default.bLookOnly)
-		@ "frames=" $ Frames();
+		@ "giveback=" $ class'CoopHarness'.static.BoolStr(default.bGiveBack) @ "frames=" $ Frames();
 }
 
 // Host: a command of the shared turn from guest Slot (RawParams: what follows the slot). A slot whose connection is
@@ -1623,6 +1843,10 @@ static function HostCommand(string Command, int Slot, array<byte> RawParams, Coo
 			SendSlotCommand("CoopTokenRefused", Slot);
 		}
 		Broadcast();
+	}
+	else if (Command == "CoopTokenWithdraw")
+	{
+		TakeWithdrawal(Slot);
 	}
 	else if (Command == "CoopTokenRelease")
 	{
@@ -1698,7 +1922,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopTokenRefused" && Slot == class'CoopRole'.static.LocalSlot())
 	{
-		Refused("the host refused it");
+		Refused("the host refused it", default.m_strOrderLost);
 	}
 	else if (Command == "CoopTokenRecall" && Slot == class'CoopRole'.static.LocalSlot())
 	{
@@ -1759,7 +1983,7 @@ static function TakeState(out array<byte> RawParams)
 	Me = class'CoopRole'.static.LocalSlot();
 	if (!default.bTurnActive && (default.bRequested || default.bPending))
 	{
-		Refused("the shared turn ended");
+		Refused("the shared turn ended", default.m_strOrderLost);
 	}
 	else if (default.Queue.Find(Me) != INDEX_NONE)
 	{
@@ -1767,13 +1991,15 @@ static function TakeState(out array<byte> RawParams)
 	}
 	else if (default.bRequested && default.bSeenQueued && default.Holder != Me)
 	{
-		Refused("the host's queue no longer holds it");
+		Refused("the host's queue no longer holds it", default.m_strOrderLost);
 	}
 	if (!default.bTurnActive)
 	{
 		default.bReady = false;
+		default.bGiveBack = false;
 		default.KeptFrom.Length = 0;
 		default.KeptTo.Length = 0;
+		class'CoopKeptOrder'.static.ForgetAll("the shared turn ended");
 	}
 }
 

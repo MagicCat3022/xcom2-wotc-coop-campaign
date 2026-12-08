@@ -4,9 +4,16 @@
 // A script test cannot change a unit (a later frame's copy of a unit looks its template up, which a commandlet
 // cannot) or move one (the tile is the unit's own to set), so the soldier and the targets are objects of another
 // class (players), and a unit that stands on the path is a new one, with the tile it was made with.
-// Break: CoopSharedTurn.KeptChanged ignores the soldier, the primary target, the area's targets or the units on the
-// path (or their floor: a unit one floor up is no obstacle), or counts the frames from before the confirm.
+// A change of a target is told apart from the rest (the notice then says the ability is not available for that target).
+// Break: CoopSharedTurn.KeptChange ignores the soldier, the primary target, the area's targets or the units on the
+// path (or their floor: a unit one floor up is no obstacle), counts the frames from before the confirm, or calls a
+// change of the soldier or the path a change of a target, or the other way round.
 class CoopTest_SharedKeptActionChanged extends CoopScriptTest;
+
+// the action stands; its soldier or path changed; a target changed (CoopSharedTurn.KEPT_*)
+const STANDS = 0;
+const CHANGED = 1;
+const TARGET_CHANGED = 2;
 
 var XComGameState_Player Source, Target, Area;
 
@@ -32,7 +39,7 @@ function Run()
 	// a state of the primary target before the confirm: the player saw it
 	Touch(Target);
 	Confirm();
-	Expect(Stands(Context), "a frame from before the confirm dropped the action");
+	ExpectInt("a frame from before the confirm", Change(Context), STANDS);
 
 	// a unit that appears one tile aside of the path
 	Confirm();
@@ -40,7 +47,7 @@ function Run()
 	Tile = Unit.TileLocation;
 	Tile.X += 1;
 	PathOver(Context, Tile);
-	Expect(Stands(Context), "a unit off the path dropped the action");
+	ExpectInt("a unit off the path", Change(Context), STANDS);
 
 	// a unit that appears under the path's tile, one floor below
 	Confirm();
@@ -48,25 +55,25 @@ function Run()
 	Tile = Unit.TileLocation;
 	Tile.Z += 1;
 	PathOver(Context, Tile);
-	Expect(Stands(Context), "a unit one floor below the path dropped the action");
+	ExpectInt("a unit one floor below the path", Change(Context), STANDS);
 
 	// a unit that appears on the path's tile
 	Confirm();
 	Unit = NewUnit();
 	PathOver(Context, Unit.TileLocation);
-	Expect(!Stands(Context), "a unit on a tile of the path left the action as it was");
+	ExpectInt("a unit on a tile of the path", Change(Context), CHANGED);
 
 	Confirm();
 	Touch(Target);
-	Expect(!Stands(Context), "a frame of the primary target left the action as it was");
+	ExpectInt("a frame of the primary target", Change(Context), TARGET_CHANGED);
 
 	Confirm();
 	Touch(Area);
-	Expect(!Stands(Context), "a frame of a target in the area left the action as it was");
+	ExpectInt("a frame of a target in the area", Change(Context), TARGET_CHANGED);
 
 	Confirm();
 	Touch(Source);
-	Expect(!Stands(Context), "a frame of the action's soldier left the action as it was");
+	ExpectInt("a frame of the action's soldier", Change(Context), CHANGED);
 }
 
 // The action's one path, over Tile
@@ -80,11 +87,11 @@ function PathOver(XComGameStateContext_Ability Context, TTile Tile)
 	Context.InputContext.MovementPaths.AddItem(Path);
 }
 
-// No frame since the confirm holds a state the action stands on
-function bool Stands(XComGameStateContext_Ability Context)
+// What the frames since the confirm did to the action
+function int Change(XComGameStateContext_Ability Context)
 {
 	class'CoopSharedTurn'.default.FramesAtGrant = class'CoopSharedTurn'.static.Frames();
-	return !class'CoopSharedTurn'.static.KeptChanged(Context);
+	return class'CoopSharedTurn'.static.KeptChange(Context);
 }
 
 // The player confirms now: the history as it is

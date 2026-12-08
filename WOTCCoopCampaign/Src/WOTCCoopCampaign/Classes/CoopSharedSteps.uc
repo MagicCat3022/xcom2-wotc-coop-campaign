@@ -5,9 +5,9 @@
 //           selected soldier through the input state the machine is in (@pathmove), a look at another player's soldier
 //           through the HUD's targeting, the camera stack, the token's time limits, a frame whose visualization hangs on
 //           one player's machine, a frame this machine shows with a look at a unit (@lookvis), an alert that keeps the
-//           squad's concealment, and the game's speed. The waits @waitshared, @waittoken, @waitunit, @waitalien and
-//           @lookvis hold the harness's step list (CoopHarness.WaitKind). Unit specs as in CoopContentTests. Result lines
-//           use the 'CoopShared' tag.
+//           squad's concealment, the game's speed, and a key pressed through the input (@inputkey). The waits @waitshared,
+//           @waittoken, @waitunit, @waitalien and @lookvis hold the harness's step list (CoopHarness.WaitKind). Unit specs
+//           as in CoopContentTests. Result lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
 class CoopSharedSteps extends Actor;
 
@@ -161,11 +161,32 @@ static function bool Run(string Cmd)
 		class'WorldInfo'.static.GetWorldInfo().Game.SetGameSpeed(float(Parts[1]));
 		`log("game speed" @ class'WorldInfo'.static.GetWorldInfo().TimeDilation,, 'CoopShared');
 	}
+	else if (Parts[0] ~= "inputkey" && Parts.Length > 1 && Parts[1] ~= "Escape")
+	{
+		// "@inputkey Escape": a press and release of Escape through this machine's input, as the keyboard sends them
+		// (the screens first, then the input state; CoopTacticalInput)
+		InputKey(class'UIUtilities_Input'.const.FXS_KEY_ESCAPE, "Escape");
+	}
 	else
 	{
 		return false;
 	}
 	return true;
+}
+
+static function InputKey(int Key, string KeyName)
+{
+	local XComTacticalInput TacticalInput;
+
+	TacticalInput = XComTacticalInput(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().PlayerInput);
+	if (TacticalInput == none)
+	{
+		`log("inputkey" @ KeyName $ ": no tactical input",, 'CoopShared');
+		return;
+	}
+	`log("inputkey" @ KeyName $ ": press and release in input state" @ TacticalInput.GetStateName(),, 'CoopShared');
+	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
+	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
 }
 
 static function CoopSharedSteps EnsureSpawned()
