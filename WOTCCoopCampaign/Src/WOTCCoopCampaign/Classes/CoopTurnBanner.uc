@@ -358,6 +358,13 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		return;
 	}
+	if (class'CoopRole'.static.IsGuest() && class'CoopTactical'.default.bEnterMissionWatching)
+	{
+		// the host sends the turn in progress once this guest watches ("CoopTurnNow"); a banner now plays its sound under
+		// the loading screen and comes again then (run 20261207-224045-test_clips_shared_turn: 76.60 and 78.77)
+		`log("turn banner of player" @ Slot @ "skipped: this machine still loads the mission",, 'CoopBanner');
+		return;
+	}
 	if (Slot != class'CoopRole'.static.LocalSlot())
 	{
 		Show(Slot);
