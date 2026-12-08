@@ -32,11 +32,19 @@ struct OwnOrder
 	var name Template;      // equip: the template of the item it takes
 	var int State;          // ORDER_*
 	var float ClickedAt;    // RealNow at the click: the time of the click's engine frame
-	var int ClickTick;      // Ticks in the click's engine frame
-	var bool bDrawn;        // the first engine frame after the click's frame was checked (CheckDrawn)
+	var bool bDrawn;        // its screens were checked (CheckShown)
 	var int Why;            // refused: CoopSquadEdit.REFUSE_*
 	var int Who;            // refused: the player who took the thing first; -1 when not known
 	var int HostFrame;      // refused or done: the host's newest batch frame when it answered
+};
+
+// A check that an order's change was on the screens; its log waits for a later engine frame (CheckDrawn)
+struct DrawnCheck
+{
+	var string What;        // the order (Label)
+	var float ClickedAt;
+	var float CheckedAt;    // RealNow at the check
+	var int Frames;         // engine frames from the click's frame to the checked frame, both counted
 };
 
 var config array<OwnOrder> Pending;     // the guest's orders the host has not settled, in the order they were clicked
@@ -46,7 +54,7 @@ var config array<int> Settles;          // the announced batch's settled orders:
 var config bool bReapplying;            // CoopStrategyRuleset lets the frame of an order applied again in
 var config array<int> KeySoldiers;      // the soldiers of the pending orders and what they held before a rollback
 var config array<string> KeyValues;     //   (SoldierKey): the screens of the ones that differ after it draw again
-var config int Ticks;                   // frames of the guest's Squad Select view (CheckDrawn)
+var config array<DrawnCheck> DrawnChecks;   // checks whose frame the engine has not drawn yet (CheckDrawn)
 var config int Rollbacks;               // counts since the game started, for the harness (@waitoptimism)
 var config int Reapplied;
 var config int Undone;
@@ -126,7 +134,6 @@ static function bool Clicked(CoopSquadEdit.SquadEdit Edit)
 
 	Order.Edit = Edit;
 	Order.ClickedAt = RealNow();
-	Order.ClickTick = default.Ticks;
 	Order.Who = -1;
 	Item = XComGameState_Item(`XCOMHISTORY.GetGameStateForObjectID(Edit.ItemRef));
 	if (Item != none && Edit.Kind == class'CoopSquadEdit'.const.EDIT_EQUIP)
@@ -153,39 +160,50 @@ static function bool Clicked(CoopSquadEdit.SquadEdit Edit)
 	return true;
 }
 
-// Guest, every frame of its Squad Select view: the first engine frame after the click's frame checks that the screens show
-// the change, and logs the time from the click. The click's frame drew the change (its screen drew it from the history,
-// which holds the click's frame), and the engine renders a frame before it ticks the next one. A tick in the click's own
-// frame (the click came before the screen's tick) only moves ClickTick, so the frame count is of engine frames.
+// Guest, every frame of its Squad Select view: the screens of each new order are checked (CheckShown), and a check of an
+// earlier engine frame is logged: the engine draws a frame before it ticks the next one, so the change is on screen then.
 static function CheckDrawn()
 {
-	local OwnOrder Order;
+	local DrawnCheck Check;
 	local int i;
 
-	default.Ticks++;
+	while (default.DrawnChecks.Length > 0 && RealNow() > default.DrawnChecks[0].CheckedAt)
+	{
+		Check = default.DrawnChecks[0];
+		default.DrawnChecks.Remove(0, 1);
+		`log("optimistic:" @ Check.What @ "drawn" @ MsSince(Check.ClickedAt) @ "ms after the click (" $ Check.Frames
+			@ "frames)",, 'CoopSquad');
+	}
 	for (i = 0; i < default.Pending.Length; i++)
 	{
-		Order = default.Pending[i];
-		if (Order.bDrawn || Order.State != ORDER_SHOWN)
-		{
-			continue;
-		}
-		if (RealNow() <= Order.ClickedAt)
-		{
-			default.Pending[i].ClickTick = default.Ticks;
-			continue;
-		}
-		default.Pending[i].bDrawn = true;
-		if (Shows(Order))
-		{
-			`log("optimistic:" @ Label(Order) @ "drawn" @ MsSince(Order.ClickedAt) @ "ms after the click ("
-				$ (default.Ticks - Order.ClickTick) @ "frames)",, 'CoopSquad');
-		}
-		else
-		{
-			`log("optimistic:" @ Label(Order) @ "not drawn" @ MsSince(Order.ClickedAt) @ "ms after the click",, 'CoopSquad');
-		}
+		CheckShown(i);
 	}
+}
+
+// Pending order i, once, while the history holds its frame: the screens show its change. This runs at the first tick of the
+// guest's Squad Select view after the click (in the click's engine frame or the next), or before a rollback takes the
+// frame out when that comes first. The log waits for the next engine frame (CheckDrawn).
+static function CheckShown(int i)
+{
+	local OwnOrder Order;
+	local DrawnCheck Check;
+
+	Order = default.Pending[i];
+	if (Order.bDrawn || Order.State != ORDER_SHOWN || !OnAvenger())
+	{
+		return;
+	}
+	default.Pending[i].bDrawn = true;
+	if (!Shows(Order))
+	{
+		`log("optimistic:" @ Label(Order) @ "not drawn" @ MsSince(Order.ClickedAt) @ "ms after the click",, 'CoopSquad');
+		return;
+	}
+	Check.What = Label(Order);
+	Check.ClickedAt = Order.ClickedAt;
+	Check.CheckedAt = RealNow();
+	Check.Frames = Check.CheckedAt > Order.ClickedAt ? 2 : 1;
+	default.DrawnChecks.AddItem(Check);
 }
 
 // The history holds the order's change, and an open loadout of its soldier lists the item in its slot
@@ -248,17 +266,25 @@ static function BeforeBatch(int Target, array<int> InSettles)
 	}
 }
 
-// Guest: the guest's own frames out of the history. The frame guard and the queued popups go back to what the history
-// holds below them (CoopSession.OnNewGameState handles the frames that take their places again; a popup an undone frame
-// queued goes with it). Returns the number of frames taken out.
+// Guest: the guest's own frames out of the history. An order whose screens were not checked yet is checked first when the
+// engine drew its click's frame. The frame guard and the queued popups go back to what the history holds below them
+// (CoopSession.OnNewGameState handles the frames that take their places again; a popup an undone frame queued goes with
+// it). Returns the number of frames taken out.
 static function int Rollback(string Why)
 {
 	local XComGameStateHistory History;
-	local int Count;
+	local int Count, i;
 
 	if (default.OwnFrom == 0)
 	{
 		return 0;
+	}
+	for (i = 0; i < default.Pending.Length; i++)
+	{
+		if (RealNow() > default.Pending[i].ClickedAt)
+		{
+			CheckShown(i);
+		}
 	}
 	History = `XCOMHISTORY;
 	Count = History.GetCurrentHistoryIndex() - (default.OwnFrom - 1);
@@ -643,4 +669,5 @@ static function Reset(string Why)
 	default.KeySoldiers.Length = 0;
 	default.KeyValues.Length = 0;
 	default.LastUndone.Edit.Seq = 0;
+	default.DrawnChecks.Length = 0;
 }
