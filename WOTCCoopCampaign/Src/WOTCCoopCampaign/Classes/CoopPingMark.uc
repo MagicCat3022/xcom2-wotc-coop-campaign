@@ -1,11 +1,11 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopPingMark.uc
 //  PURPOSE: One map ping on this machine's screen (CoopPing.Show): its label (a floating world message: the player's
-//           name in the player's colour, CoopUnitFlag.OwnerColor), the tutorial's "go here" marker on the pinged tile
-//           in the game's colour (its materials have no 'Color' parameter to tint: run 20261207-210824-test_mission), an arrow at the edge of the screen while the tile is off
-//           screen, and the sound of placing a movement waypoint, once. All of it is local: nothing here writes a
-//           game state. Everything comes down PING_SECONDS after the ping, or when the same player's next ping
-//           replaces it.
+//           name in the player's colour, LabelColor), the tutorial's "go here" marker on the pinged tile in the game's
+//           colour (its materials have no 'Color' parameter to tint: run 20261207-210824-test_mission), an arrow at
+//           the edge of the screen while the tile is off screen, and the sound of placing a movement waypoint, once.
+//           All of it is local: nothing here writes a game state. Everything comes down PING_SECONDS after the ping,
+//           or when the same player's next ping replaces it.
 //           The world message manager keeps a steady message on screen until RemoveMessage, whatever display time
 //           it was given: a label nobody took down still showed 41 s after its ping, a whole round of turns later
 //           (test_mission run 20261201-131854-test_mission-ubvi7tnn).
@@ -83,7 +83,8 @@ event Tick(float DeltaTime)
 		Mgr = Messenger();
 		if (Mgr != none)
 		{
-			Mgr.Message(LabelHtml(), LabelSpot, , eColor_Xcom, class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY,
+			Mgr.Message(class'CoopChat'.static.Escape(Text), LabelSpot, , LabelColor(Slot),
+				class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY,
 				Id, , , , class'CoopPing'.const.PING_SECONDS);
 			bLabelShown = true;
 			`log("ping" @ Id @ "label shown: managerVisible=" $ Mgr.bIsVisible,, 'CoopPing');
@@ -108,10 +109,18 @@ event Tick(float DeltaTime)
 	bArrowShown = bOffScreen;
 }
 
-// The label as Flash HTML: the name, escaped, in the player's colour.
-function string LabelHtml()
+// The label's widget colour: the world message draws its text and icon in it, and a font tag in the text changes
+// nothing (run 20261207-221623-test_clips_mission drew Bob's name, in a green font tag, in the game's cyan). The game
+// has the colours of players 1 and 2 (CoopUnitFlag.OwnerColor); players 3 and 4 get the nearest it has.
+static function int LabelColor(int PingSlot)
 {
-	return "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'>" $ class'CoopChat'.static.Escape(Text) $ "</font>";
+	switch (PingSlot)
+	{
+	case 0: return eColor_Attention;    // FDCE2B, the host's gold
+	case 1: return eColor_Good;         // 53B45E, player 2's green
+	case 2: return eColor_Purple;       // for player 3's pink
+	}
+	return eColor_Orange;               // for player 4's orange
 }
 
 function TakeDown()

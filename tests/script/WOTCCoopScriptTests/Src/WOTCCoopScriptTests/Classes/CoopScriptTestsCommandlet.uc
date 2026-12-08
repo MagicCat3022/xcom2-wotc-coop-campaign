@@ -373,4 +373,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_RosterToastsNames')
 	Tests.Add(class'CoopTest_ResyncRejoin')
 	Tests.Add(class'CoopTest_LoadingTwoLineMission')
+	Tests.Add(class'CoopTest_PingLabelColor')
 }

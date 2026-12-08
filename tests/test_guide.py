@@ -315,9 +315,14 @@ def test_guide_campaign(play):
                     hides=(WAIT,)),
                "2|@endturn", "1|@waitmyturn", "2|@endturn",
                # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
-               # the toast that the guest is back to go (a notice stays 10 s: the ping shot hides it)
+               # the toast that the guest is back to go (a notice stays 10 s: the ping shot hides it). The ping goes on the
+               # tile of the soldier the camera follows: CoopPing pings where the PC's mouse points, which run
+               # 20261207-220454-test_guide_campaign-2srhduic put off screen (test_mission runs CoopPing itself)
                "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back",
-               "11|@move owner:0 4", "1|CoopPing", shot("A", "ping", 1, hides=(TOAST,)), "3|@move owner:0 4", "2|@endturn",
+               "11|@move owner:0 4", "1|@pingat owner:0",
+               shot("A", "ping", 1, shows=(drawn("CoopPing", "UIWorldMessageMgr", "Ann colour=FDCE2B"),
+                                           "shot: ping spot on screen=true: Ann"), hides=(TOAST,)),
+               "3|@move owner:0 4", "2|@endturn",
                "1|@waitline Handing the turn to", shot("A", "handing", 0.5, shows=(WAIT + "Handing the turn to Bob",)),
                "1|@waitpresence look",
                # Bob's first look can come with his banner (3 s): the shot waits for the banner to go

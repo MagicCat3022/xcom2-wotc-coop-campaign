@@ -1528,8 +1528,8 @@ static function GoToObjective(string Spec)
 // for each shown one ("shot: shown CoopLoadingScreen in the modal movie"), each co-op text and button label drawn
 // ("shot: drawn CoopStatusText on UIFinalShell: ..."), the dialog a dialog box shows (DialogTitle, DialogText), each
 // map ping's label on screen ("shot: drawn CoopPing on UIWorldMessageMgr: Bob colour=53B45E": a world message the
-// manager keeps active and shown, and its font's colour), the rest of each ping's mark (CoopPingMark): whether its
-// tile is on screen ("shot: ping spot on screen=true: Bob"), its marker if the renderer drew it in the last 0.3 s
+// manager keeps active and shown, and the widget colour it draws in), the rest of each ping's mark (CoopPingMark):
+// whether its tile is on screen ("shot: ping spot on screen=true: Bob"), its marker if the renderer drew it in the last 0.3 s
 // ("shot: drawn CoopPingMarker on the map: Bob") and each arrow of the mission HUD's shown arrows that points at a mark
 // ("shot: drawn CoopPingArrow on UISpecialMissionHUD: Bob") or at an actor gone since ("...: (no target)"), and
 // the mission HUD's own parts drawn (LogDrawnTacticalHUD), the turn counter ("shot: drawn CoopTurnCounter on
@@ -1594,7 +1594,8 @@ static function LogDrawn()
 		{
 			if (Left(Mgr.m_arrMsgs[i].m_sId, 8) == "CoopPing" && Mgr.m_arrMsgs[i].m_bVisible)
 			{
-				LogText('CoopPing', Mgr, PlainText(Mgr.m_arrMsgs[i].m_txtMsg) @ "colour=" $ FontColour(Mgr.m_arrMsgs[i].m_txtMsg));
+				LogText('CoopPing', Mgr, PlainText(Mgr.m_arrMsgs[i].m_txtMsg) @ "colour="
+					$ Caps(class'UIUtilities_Colors'.static.ConvertWidgetColorToHTML(EWidgetColor(Mgr.m_arrMsgs[i].m_eColor))));
 			}
 		}
 	}
@@ -2426,15 +2427,6 @@ static function bool Drawn(UIPanel Panel)
 }
 
 // A UIText's HTML as the player reads it: line breaks as " / ", tags dropped.
-// The colour of the first font tag of Flash HTML ("<font color='#53B45E'>": "53B45E"); "none" without one.
-static function string FontColour(string Html)
-{
-	local int At;
-
-	At = InStr(Html, "color='#");
-	return (At == INDEX_NONE) ? "none" : Mid(Html, At + 8, 6);
-}
-
 static function string PlainText(string Html)
 {
 	local string Out;
