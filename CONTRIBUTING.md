@@ -1321,7 +1321,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   still ends the game. `Scenario(heap_check=False)` runs the game's allocator as it
   ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
-- On request the same DLL also logs the link (the net probe, `tools/native/src/lab/net.rs`), to
+- `COOP_NATIVE=player` in the runner's environment loads the DLL players get instead (no `lab` feature, the same
+  cargo build as `tools\build_native.ps1` and the release zip), for a check of what ships: run the smoke tier that
+  way before a release. That build has no heap check and no net probe, so the runner turns both off, and a scenario
+  with `lost_handshake` refuses to run. The ledger keeps passes of the two builds apart.
+- On request the lab's DLL also logs the link (the net probe, `tools/native/src/lab/net.rs`), to
   `<run>\heap\<tag>\<pid>.net`. A normal run does not: its DLL patches only the allocator. `COOP_NET_PROBE=1` in the
   runner's environment turns the probe on for every copy of every run of that session (add `--rerun`: the ledger skips
   a test that passed on the same build); use it to capture a link that stops one way (run

@@ -423,7 +423,7 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
 def start(copy: Copy, native: tuple[Path, Path], heap_check: bool = True, normal_graphics: bool = False,
           player_menu: bool = False, packet_sim: PacketSim | None = None, lose_handshake: bool = False,
           net_probe: bool = False) -> subprocess.Popen:
-    """native: (the lab's build of the mod's native DLL, a folder for the logs of its lab parts). The mod refuses to
+    """native: (the run's build of the mod's native DLL, a folder for the logs of its lab parts). The mod refuses to
     host or join without the DLL, so every game runs it: in a copy with Ultimate ASI Loader (ual_loads) the game loads
     it at its start, else start loads it into the game once it runs. heap_check: the DLL's heap check (COOPHOOK_HEAP).
     normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well. packet_sim: the

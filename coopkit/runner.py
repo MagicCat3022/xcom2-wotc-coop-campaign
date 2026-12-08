@@ -15,7 +15,7 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -131,6 +131,8 @@ class Scenario:
     after a network connection: the hook logs it as "engine exit double free" and lets the exit go on, and
     RunResult.notes() counts it. False runs the game's allocator as it ships (test_soak40). Every copy runs the native
     DLL either way (the mod refuses to host or join without it); its log is Native-<tag>.log in the run's folder.
+    COOP_NATIVE=player runs the DLL players get instead of the lab's (build.native_build). It has no heap check and no
+    net probe, so heap_check and net_probe are off then, and a scenario with lost_handshake refuses to run.
     strangers: (copy tag, line, line) per stranger: a UDP socket of the runner's, not a game. Once that copy's first
     process logs the first line, the stranger sends a STUN binding request to the lease's host port, and the host's
     engine accepts its address as a connection that never logs in. Once the copy logs the second line after the
@@ -414,9 +416,9 @@ def _launch(copies, procs: dict, outdir: Path, key, native: Path, normal_graphic
             lost_handshake: tuple[str, ...] = (), net_probe: bool = False, heap_check: bool = True) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. native: the run's
-    copy of the lab's native DLL. check(): runs during the wait for the copies' harness; it raises to stop the run. No
-    wait goes past deadline (time.monotonic()), and no start comes after it. packet_sim, lost_handshake, net_probe,
-    heap_check: the Scenario's."""
+    copy of the native DLL (build.native_build). check(): runs during the wait for the copies' harness; it raises to
+    stop the run. No wait goes past deadline (time.monotonic()), and no start comes after it. packet_sim,
+    lost_handshake, net_probe, heap_check: the Scenario's."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
             procs[c.tag] = game.start(c, (native, outdir / "heap" / c.tag), heap_check, normal_graphics,
@@ -666,6 +668,11 @@ def run(name: str, mod_package: Path, scenario: Scenario,
     tags = sorted(scenario.steps)
     if tags != list(TAGS[: len(tags)]):
         raise ValueError(f"steps must be for copies A, B, ... in order, not {tags}")
+    if build.native_build() == "player":
+        # the player's DLL has no lab part: no heap check, no net probe, and nothing that loses a packet
+        if scenario.lost_handshake:
+            raise ValueError(f"{name}: lost_handshake needs the lab build of the native DLL, and COOP_NATIVE is player")
+        scenario = replace(scenario, heap_check=False, net_probe=False)
     runs = workspace() / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     # unique even when two worktrees run the same test in the same second

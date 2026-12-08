@@ -1,8 +1,9 @@
 """The mod's native DLL (tools/native) without the game: its Rust tests in both builds (the exe pin and byte checks, the
 bridge's commands, the start marker, the ini, the crash record's names, the lab's heap check on reports copied from lab
-runs), the player build's contents, and the DLL loaded into a stand-in for XCom2.exe (tools/native/examples/host.rs)
-the way Ultimate ASI Loader loads it: its log, its start marker over normal exits and crashes, the crash record and the
-safe mode after two crashes in a row. The stand-in is no pinned exe, so the DLL patches nothing in it (exe=unknown).
+runs), the player build's contents, the build lab runs load (COOP_NATIVE), and the DLL loaded into a stand-in for
+XCom2.exe (tools/native/examples/host.rs) the way Ultimate ASI Loader loads it: its log, its start marker over normal
+exits and crashes, the crash record and the safe mode after two crashes in a row. The stand-in is no pinned exe, so the
+DLL patches nothing in it (exe=unknown).
 
 Every test names its break: the change to the code under test that turns it red.
 """
@@ -12,6 +13,7 @@ from pathlib import Path
 
 import pytest
 
+from coopkit import build
 from coopkit.build import NATIVE_INI, REPO
 
 CRATE = REPO / "tools" / "native"
@@ -46,6 +48,26 @@ def test_player_build_holds_no_lab_part(tmp_path):
     assert b"InitializeASI" in data
     for name in (b"CreateRemoteThread", b"WriteProcessMemory", b"COOPHOOK"):
         assert name not in data
+
+
+@pytest.mark.parametrize("choice, lab", [(None, True), ("lab", True), ("player", False)])
+def test_coop_native_picks_the_dll_lab_runs_load(monkeypatch, choice, lab):
+    # break: build_native ignores COOP_NATIVE (every run loads the lab build), or builds the player DLL with the lab
+    # feature
+    if choice:
+        monkeypatch.setenv("COOP_NATIVE", choice)
+    else:
+        monkeypatch.delenv("COOP_NATIVE", raising=False)
+    data = build.build_native().read_bytes()
+    assert b"InitializeASI" in data
+    assert (b"COOPHOOK" in data) == lab
+
+
+def test_coop_native_refuses_another_name(monkeypatch):
+    # break: accept any value, so a typo such as "players" runs the lab build with no word
+    monkeypatch.setenv("COOP_NATIVE", "players")
+    with pytest.raises(ValueError, match="COOP_NATIVE is lab or player"):
+        build.build_native()
 
 
 class Game:

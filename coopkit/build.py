@@ -1,5 +1,6 @@
 """Build the mod package once per source state (tools/build_mod.ps1 serializes builds on the SDK)."""
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 
@@ -78,14 +79,25 @@ def build_script_tests() -> Path:
                   (MOD, *BUILD_SCRIPTS, *CHL_SOURCES, "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
 
 
+def native_build() -> str:
+    """The build of the native DLL lab runs load, from COOP_NATIVE: "lab" (the default), tools\\native with its cargo
+    feature "lab" (the heap check and the net probe besides the player's parts), or "player", the DLL players get
+    (tools\\build_native.ps1 and the release zip build the same one)."""
+    name = os.environ.get("COOP_NATIVE") or "lab"
+    if name not in ("lab", "player"):
+        raise ValueError(f"COOP_NATIVE is lab or player, not {name!r}")
+    return name
+
+
 def build_native() -> Path:
-    """Returns <repo>\\.build\\native-lab\\release\\WOTCCoopNative.dll, the lab's build of the mod's native DLL
-    (tools\\native with its cargo feature "lab": the heap check and the net probe besides the player's parts), built
-    with cargo when its source changed. tools\\build_native.ps1 -Lab builds the same DLL."""
-    out = REPO / ".build" / "native-lab"
+    """Returns <repo>\\.build\\<target>\\release\\WOTCCoopNative.dll, the native_build() of the mod's native DLL, built
+    with cargo when its source changed: target native-lab for the lab build (tools\\build_native.ps1 -Lab), native for
+    the player build (tools\\build_native.ps1, with the same cargo command)."""
+    lab = native_build() == "lab"
+    out = REPO / ".build" / ("native-lab" if lab else "native")
     with FileLock(REPO / ".build" / "build.lock"):
         done = subprocess.run(
-            ["cargo", "build", "--release", "--quiet", "--features", "lab",
+            ["cargo", "build", "--release", "--quiet", *(["--features", "lab"] if lab else []),
              "--manifest-path", str(REPO / "tools" / "native" / "Cargo.toml"), "--target-dir", str(out)],
             capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
         )

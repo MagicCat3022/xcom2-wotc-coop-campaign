@@ -70,6 +70,7 @@ class Lab:
         self.logged = "abcd1234"   # the build id the next run's log names, or None
         monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path / "lab"))
         monkeypatch.delenv("COOP_RERUN", raising=False)
+        monkeypatch.delenv("COOP_NATIVE", raising=False)
         monkeypatch.setattr("coopkit.labplugin.keep_awake", nullcontext)
         monkeypatch.setattr("coopkit.labplugin.run", self.run)
         pytester.makeconftest(CONFTEST)
@@ -126,6 +127,14 @@ def test_a_new_build_id_runs_the_test_again(lab):
     # break: the key leaves out the build id
     lab.session()
     lab.session(build="99999999")
+    assert len(lab.runs) == 2
+
+
+def test_the_player_build_of_the_native_dll_runs_the_test_again(lab):
+    # break: the key leaves out the build of the native DLL (COOP_NATIVE)
+    lab.session()
+    lab.monkeypatch.setenv("COOP_NATIVE", "player")
+    lab.session()
     assert len(lab.runs) == 2
 
 

@@ -1,9 +1,10 @@
 """The pytest side of the lab: the `play` fixture, the rerun guard, and the end lines.
 
-A lab test that already passed on the same mod build with the same scenario and the same test and coopkit code is
-skipped, naming the run that passed (`--rerun`, or COOP_RERUN=1, runs it anyway). Every finished run is one line in
-<workspace>\\ledger.jsonl: the test, the build id the run's logs name, a hash of the scenario and of every file under
-coopkit/ and tests/, the outcome and the run folder. A run whose logs name no build id matches nothing.
+A lab test that already passed on the same mod build with the same scenario, the same test, coopkit and native DLL code
+and the same build of that DLL (COOP_NATIVE) is skipped, naming the run that passed (`--rerun`, or COOP_RERUN=1, runs
+it anyway). Every finished run is one line in <workspace>\\ledger.jsonl: the test, the build id the run's logs name, a
+hash of the scenario, of the DLL build and of every file under coopkit/, tests/ and tools/native/, the outcome and the
+run folder. A run whose logs name no build id matches nothing.
 
 Each session that ran lab tests ends with one line per test, so an agent can wait on `^LAB ` alone:
 
@@ -80,7 +81,7 @@ def lab_build_id() -> str:
 def lab_sources() -> list[Path]:
     """The folders whose files make part of a run's key: a change in any of them (a helper, a fixture file, coopkit)
     makes an earlier pass no proof of the test."""
-    return [REPO / "coopkit", REPO / "tests"]
+    return [REPO / "coopkit", REPO / "tests", REPO / "tools" / "native"]
 
 
 @pytest.fixture(scope="session")
@@ -95,7 +96,7 @@ def play(mod_package, lab_build_id, lab_code_hash, request):
     item = request.node
 
     def _play(scenario):
-        key = hashlib.sha256((lab_code_hash + repr(scenario)).encode()).hexdigest()
+        key = hashlib.sha256((lab_code_hash + repr(scenario) + build.native_build()).encode()).hexdigest()
         item.stash[RUN_KEY] = key
         if not (request.config.getoption("rerun") or os.environ.get("COOP_RERUN") == "1"):
             same = [e for e in ledger_entries() if (e["node"], e["build"], e["key"]) == (item.nodeid, lab_build_id, key)]
