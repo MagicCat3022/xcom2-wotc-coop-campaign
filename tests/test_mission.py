@@ -65,12 +65,12 @@ HOST_CHAT = "Over to you"
 # every line that reaches the guest's window shows in it: Ann's, the guest's two and the host's
 GUEST_LINES_SHOWN = r"(chat line shown in UIMultiplayerChatManager[\s\S]*){4}"
 # the guest's ping in a shot's lines (CoopContentTests.LogDrawn): its label, marker, arrow and whether its tile is on
-# screen
-PING_LABEL = "shot: drawn CoopPing on UIWorldMessageMgr: Ping: Bob"
-PING_MARKER = "shot: drawn CoopPingMarker on the map: Ping: Bob"
-PING_ARROW = "shot: drawn CoopPingArrow on UISpecialMissionHUD: Ping: Bob"
-PING_ON_SCREEN = "shot: ping spot on screen=true: Ping: Bob"
-PING_OFF_SCREEN = "shot: ping spot on screen=false: Ping: Bob"
+# screen; the label is Bob's name in his colour, the green of player 2's flag tag
+PING_LABEL = "shot: drawn CoopPing on UIWorldMessageMgr: Bob colour=53B45E"
+PING_MARKER = "shot: drawn CoopPingMarker on the map: Bob"
+PING_ARROW = "shot: drawn CoopPingArrow on UISpecialMissionHUD: Bob"
+PING_ON_SCREEN = "shot: ping spot on screen=true: Bob"
+PING_OFF_SCREEN = "shot: ping spot on screen=false: Bob"
 # the ping's marker and sound on each machine (CoopPingMark.Show), and its arrow taken off once the guest's camera
 # shows its tile (CoopPingMark.Tick)
 PING_CUES = r"ping CoopPing1_\d+ marker=GoHere_Destination at .* sound=TacticalUI_Waypoint playing=[1-9]"
@@ -249,7 +249,7 @@ def test_mission(play):
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",
               "guest has the mission history: telling it to load the map", "split moved=2",
               "turn banner: YOUR TURN (player 0)", "handoff: switch sent, watching player 1",
-              "turn banner: BOB'S TURN (player 1)", "ping from player 1 (Ping: Bob)", f"chat Player 2: {CHAT}",
+              "turn banner: BOB'S TURN (player 1)", "ping from player 1 (Bob)", f"chat Player 2: {CHAT}",
               f"chat Player 2: {EARLY_CHAT}", "chat window created in the modal movie",
               f"chatsend field=tfInput.text typed={HOST_CHAT} press=true release=false open=false",
               "index 3 flags 0", "player team=eTeam_Alien turns=1", "player team=eTeam_XCom turns=2"],
@@ -257,7 +257,7 @@ def test_mission(play):
               "history received outside a mission: visualization of its frames turned off on this map",
               "loading the host's mission as a watcher:", "entering the mission as a watcher", "watching from frame",
               "index 2 flags 0", "first turn after joining: base load path ran, bLoadingSavedGame=False",
-              "ping from player 0 (Ping: Ann)",
+              "ping from player 0 (Ann)",
               "turn banner: YOUR TURN (player 1)", "handoff: switch sent, watching player 0",
               "turn banner: ANN'S TURN (player 0)", "chat Host: Ann is here", f"chat Host: {HOST_CHAT}",
               "chat input opened", f"chatsend field=tfInput.text typed={CHAT} press=true release=false open=false",

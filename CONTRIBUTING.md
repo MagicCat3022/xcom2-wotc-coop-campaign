@@ -205,7 +205,7 @@ Windows x64.
   runs), the wait box under it (`CoopWaitPanel`, docked by `CoopTurnCounter.BottomY`; at the left edge under the
   objectives while the selected soldier's flag or body stands in that spot, `CoopWaitPanel.UnitUnder`), the active player's cursor marker and selected soldier
   (in a shared turn every other player's, each with its own marks, through the whole turn: `CoopPresence.Plans`), a short
-  feed of their actions, and map pings (Alt + left click) on every machine: a label, a tile
+  feed of their actions, and map pings (Alt + left click) on every machine: a label with the player's name in the player's colour, a tile
   marker, an arrow while the tile is off screen and the game's waypoint sound. A player who
   watches another player's turn keeps the turn counter and the objectives; the soldier
   panel, its weapon and its perks stay hidden until the player's own turn. A guest that joins a

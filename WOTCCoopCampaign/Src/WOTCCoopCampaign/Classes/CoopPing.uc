@@ -1,7 +1,7 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopPing.uc
 //  PURPOSE: Map pings in missions: "CoopMapPing"(slot, x, y, z) marks a spot for every player for PING_SECONDS: a
-//           label with the player's name, a marker on the tile, an arrow at the screen's edge while the tile is off
+//           label with the player's name in the player's colour, a marker on the tile, an arrow at the screen's edge while the tile is off
 //           screen and a short sound (CoopPingMark). Sent from CoopTacticalController's console command CoopPing
 //           (bindable to a key) at the 3D cursor. With 3-4 players the host forwards a guest's ping to the other
 //           guests (guests connect only to the host).
@@ -51,7 +51,7 @@ static function Show(int Slot, vector Location)
 	local string Text;
 
 	PC = XComPlayerController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
-	Text = "Ping: " $ class'CoopRoster'.static.ShortName(Slot);
+	Text = class'CoopRoster'.static.ShortName(Slot);
 	if (PC == none || XComPresentationLayer(PC.Pres) == none)
 	{
 		`log("ping from player" @ Slot @ "(" $ Text $ ") at" @ Location @ "dropped: no mission on this screen",, 'CoopPing');

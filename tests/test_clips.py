@@ -285,7 +285,7 @@ def test_clips_mission(play):
         "2.5|@presskey H", f"0.5|@chatsend {CHAT}", "4|@groups"]
     result = play(Scenario({"A": host, "B": guest}, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1500,
                            **PLAYER_VIEW))
-    result.check({"A": ["ping from player 1 (Ping: Bob)", f"chat Player 2: {CHAT}", "Take over now pressed"]},
+    result.check({"A": ["ping from player 1 (Bob)", f"chat Player 2: {CHAT}", "Take over now pressed"]},
                  also=film.save(result, list(MISSION_GIFS)))
 
 

@@ -375,9 +375,9 @@ def test_guide_campaign(play):
     result.check({
         "A": ["baton prompt answered: keep it", "baton prompt answered: hand it over", "Start without them pressed",
               "player 1: the host pressed Start without them after",
-              "status line: Handing the turn to", f"chat Player 2: {chat}", "ping from player 0 (Ping: Ann)"],
+              "status line: Handing the turn to", f"chat Player 2: {chat}", "ping from player 0 (Ann)"],
         "B1": ["pause menu: save disabled on co-op client", "pause menu: load and difficulty disabled on co-op client"],
-        "B": ["turn banner: YOUR TURN (player 1)", "ping from player 0 (Ping: Ann)", "presskey H runs: CoopChat",
+        "B": ["turn banner: YOUR TURN (player 1)", "ping from player 0 (Ann)", "presskey H runs: CoopChat",
               "mission loading: begin (back to the Avenger)", "debrief: closed by the player", "resync done: in sync"],
     }, match={"A": [r"CoopPresence: marks: Bob look unit \d+", r"notice shown: Reload / Bob\W+\w+"],
               "B": [r"useability Reload source=\d+ .*submitted=true"]},

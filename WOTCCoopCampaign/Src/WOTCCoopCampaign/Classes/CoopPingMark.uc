@@ -1,7 +1,8 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopPingMark.uc
-//  PURPOSE: One map ping on this machine's screen (CoopPing.Show): its label (a floating world message), the
-//           tutorial's "go here" marker on the pinged tile, an arrow at the edge of the screen while the tile is off
+//  PURPOSE: One map ping on this machine's screen (CoopPing.Show): its label (a floating world message: the player's
+//           name in the player's colour, CoopUnitFlag.OwnerColor), the tutorial's "go here" marker on the pinged tile
+//           in the game's colour (its materials have no 'Color' parameter to tint: run 20261207-210824-test_mission), an arrow at the edge of the screen while the tile is off
 //           screen, and the sound of placing a movement waypoint, once. All of it is local: nothing here writes a
 //           game state. Everything comes down PING_SECONDS after the ping, or when the same player's next ping
 //           replaces it.
@@ -26,7 +27,7 @@ const PING_SOUND = "SoundTacticalUI.TacticalUI_Waypoint";
 
 var int Slot;
 var string Id;
-var string Text;
+var string Text;        // the player's name
 var vector LabelSpot;   // the pinged spot; the mark itself sits on the floor below it
 var bool bLabelShown;
 var bool bArrowShown;
@@ -82,7 +83,7 @@ event Tick(float DeltaTime)
 		Mgr = Messenger();
 		if (Mgr != none)
 		{
-			Mgr.Message(Text, LabelSpot, , eColor_Attention, class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY,
+			Mgr.Message(LabelHtml(), LabelSpot, , eColor_Xcom, class'UIWorldMessageMgr'.const.FXS_MSG_BEHAVIOR_STEADY,
 				Id, , , , class'CoopPing'.const.PING_SECONDS);
 			bLabelShown = true;
 			`log("ping" @ Id @ "label shown: managerVisible=" $ Mgr.bIsVisible,, 'CoopPing');
@@ -105,6 +106,12 @@ event Tick(float DeltaTime)
 		`log("ping" @ Id @ "on screen: arrow removed",, 'CoopPing');
 	}
 	bArrowShown = bOffScreen;
+}
+
+// The label as Flash HTML: the name, escaped, in the player's colour.
+function string LabelHtml()
+{
+	return "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'>" $ class'CoopChat'.static.Escape(Text) $ "</font>";
 }
 
 function TakeDown()
