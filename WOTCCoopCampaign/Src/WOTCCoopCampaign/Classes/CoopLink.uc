@@ -1033,6 +1033,15 @@ static function GuestLostHost(int Slot)
 			}
 			return;
 		}
+		// No loading screen: this game left the campaign itself (the credits' Back after a lost campaign, the pause
+		// menu's exit) and the host's close came after (run 20261208-170037-test_doomloss-ebsg44el: the guest
+		// reconnected from the main menu after the credits). A join and a wait for a host that left both keep the
+		// screen up; bJoin is no help, as the "host left" screen clears it and a rejoin keeps that screen.
+		if (!class'CoopMissionLoading'.default.bActive)
+		{
+			`log("guest: lost the host with no co-op campaign and no join under way (this game left the campaign): no rejoin",, 'CoopLink');
+			return;
+		}
 		// The host gave this join its slot and closed before the campaign came: it loads a save, went to the main
 		// menu, or its game closed. The guest waits for it as a guest of the campaign does, on the "host left" screen
 		// with Stop waiting, and rejoins. Before 2026-12-07 the join screen went and the guest sat on the main menu with
