@@ -193,8 +193,8 @@ def test_guide_hosting(play):
            "1|@coopbar closed", "1|@waitrefused", "1|@waittoast mods differ: join refused",
            # the refused guest is no player of the campaign: the tag counts the host only
            "3|@coopbar open",
-           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ", ROWS + r"Ann /"),
-                hides=(ROWS + ".*P2", TAG + r"Co-op \(2\)")),
+           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ", ROWS + r"Ann \(you\) /"),
+                hides=(ROWS + "Bob", TAG + r"Co-op \(2\)")),
            "1|@waitguests 0", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "30|@menurebuild",
               shot("B", "main-menu", 8, shows=(drawn("CoopJoinButton", "UIFinalShell", "JOIN CO-OP"),)),
@@ -509,7 +509,9 @@ def test_guide_avenger_hud(play):
                "1|@armory 0", shot("A", "armory-hidden", 3, hides=(ROWS, TAG)), "1|@hud",
                "1|@waitprompt", shot("A", "control-prompt", 1, shows=(DIALOG + r"Hand over command\?",)),
                "1|@batonanswer yes", "1|@waitnobaton",
-               "3|@coopbar open",
+               # the host's game plays Central's line again, and an open panel stays slid out while his portrait shows
+               # (CoopPlayersPanel.ShowPlayers): in run rb2l8w2n it showed from before 87.5 s to 99.6 s, past this shot
+               "1|@waitundrawn UINarrativeCommLink 60", "3|@coopbar open",
                shot("A", "control-take", 3, shows=(
                    TAG + r".*Command: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "TAKE COMMAND"), CHAT)),
                "6|@batonreq", "3|@coopbar open",
