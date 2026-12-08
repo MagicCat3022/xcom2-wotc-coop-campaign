@@ -12,9 +12,11 @@
 //           Enemy turns keep the game's own banners. A banner that comes before CoopHUDScreen loads on this map
 //           shows once it loads.
 //           Shared turns (CoopTactical.SharedTurns): every machine shows "SHARED TURN" with the sound when XCOM's turn
-//           begins. A guest that still replays the aliens' turn (the game's ALIEN ACTIVITY bar is up) shows the next turn
-//           only once that bar has gone (ShowDeferred). The host that loads a mission saved in the middle of a turn
-//           shows that turn as it resumes (OnLocalInitiativeBegun, bResumed).
+//           begins: at the XCom group's entry, with the shared turn (CoopSharedTurn.OnInitiativeBegun), not at the
+//           XCom player's entry before it (SharedTurnBegins). A guest that still replays the aliens' turn (the game's
+//           ALIEN ACTIVITY bar is up) shows the next turn only once that bar has gone (ShowDeferred). The host that
+//           loads a mission saved in the middle of a turn shows that turn as it resumes (OnLocalInitiativeBegun,
+//           bResumed).
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopTurnBanner extends Object config(CoopCampaign);
@@ -75,7 +77,9 @@ static function int TurnSlotOf(XComGameState_BaseObject Entry)
 
 // CoopTacticalRuleset: this machine just began an initiative entry; bResumed: the host loaded a mission saved in the
 // middle of this turn, which no other machine is told of (a guest that joins gets it with "CoopTurnNow"). A resumed
-// enemy turn shows nothing: the game's own banners come with the next.
+// enemy turn shows nothing: the game's own banners come with the next. With shared turns the XCom player's entry shows
+// nothing either: the turn begins at the XCom group's entry, 8 s later in run 20261207-180704-test_shared_turn (the
+// banner came at 42.88, the turn at 50.82).
 static function OnLocalInitiativeBegun(XComGameState_BaseObject Entry, optional bool bResumed)
 {
 	local int Slot;
@@ -98,6 +102,11 @@ static function OnLocalInitiativeBegun(XComGameState_BaseObject Entry, optional 
 		}
 		return;
 	}
+	if (class'CoopTactical'.static.SharedTurns() && !SharedTurnBegins(Entry))
+	{
+		`log("turn banner waits for the shared turn: initiative" @ Entry.ObjectID @ "is no XCom group with soldiers",, 'CoopBanner');
+		return;
+	}
 	if (Slot == default.LastLocalSlot)
 	{
 		return;    // the XCom player entry and the host's own group follow each other: one banner
@@ -109,6 +118,15 @@ static function OnLocalInitiativeBegun(XComGameState_BaseObject Entry, optional 
 	{
 		Send(Slot);
 	}
+}
+
+// The entry that begins a shared turn: an XCom group with members (as CoopSharedTurn.OnInitiativeBegun).
+static function bool SharedTurnBegins(XComGameState_BaseObject Entry)
+{
+	local XComGameState_AIGroup Group;
+
+	Group = XComGameState_AIGroup(Entry);
+	return Group != none && Group.TeamName == eTeam_XCom && Group.m_arrMembers.Length > 0;
 }
 
 // CoopTacticalRuleset: this machine handed the turn to another; its next begin is a new turn.
