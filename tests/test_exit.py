@@ -19,7 +19,7 @@ import re
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_debrief import lineup_problems, summary_problems
+from tests.test_debrief import HOST_END, lineup_problems, summary_problems
 from tests.test_guide import DIALOG, LOADING, STOP, TOAST, Shots, drawn
 from tests.test_mission import LAUNCH, SQUAD
 from tests.test_strategy import GUEST, HOST
@@ -141,12 +141,12 @@ def test_return_report_failed(play):
     # The host's mission goes wrong for the guest's soldiers: its faction soldier (the newest) loses health, its rookie
     # takes a lethal hit, and the host loses the mission (EndBattle false). The guest's mission summary reads MISSION
     # FAILED with the host's numbers (@shot), its return screen names the result (@shot), and its line-up on the
-    # Avenger shows the host's cards (@shot).
+    # Avenger shows the host's cards (@shot). The host stops at its own line-up until the guest is back, so its cards are logged.
     shot = Shots()
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "2|@damage newest:owner:1 2", "2|@damage owner:1 99",
-           "2|EndBattle false", "1|@waitpostmission", "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],
+           "2|EndBattle false", "1|@waitpostmission UIAfterAction", "1|@waitloaded 3"] + HOST_END,
         "B": GUEST + ["1|@waittactical", "1|@passturns", "1|@waitscreen CoopMissionSummaryView 300",
                       shot("B", "summary-failed", 2, shows=(r"shot: screens .*CoopMissionSummaryView",)),
                       "1|@endscreen", "1|@waitloading returning",

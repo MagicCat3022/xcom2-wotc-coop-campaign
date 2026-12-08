@@ -9,9 +9,10 @@
 //---------------------------------------------------------------------------------------
 class CoopRewardsRecapView extends UIRewardsRecap;
 
-// The host's game shows the recap after the loot (UIInventory_LootRecovered.CloseScreen, XComHQPresentationLayer
-// .UIRewardsRecap): for a mission source that has one, once the tutorial's return to the Avenger is done, and not while
-// the Blacksite's reveal is under way.
+// The host's game opens the recap after the loot (UIInventory_LootRecovered.CloseScreen) unless the mission source has
+// none or the tutorial's return to the Avenger is not done. On the first mission its Blacksite reveal defers the recap
+// to the reveal's end (XComHQPresentationLayer.UIRewardsRecap), which the host's game shows in its own time: the guest's
+// follows the loot all the same, as the host's does.
 static function bool Follows(XComGameState_MissionSite MissionState)
 {
 	local string Why;
@@ -27,10 +28,6 @@ static function bool Follows(XComGameState_MissionSite MissionState)
 	else if (!class'XComGameState_HeadquartersXCom'.static.IsObjectiveCompleted('T0_M8_ReturnToAvengerPt2'))
 	{
 		Why = "the tutorial's return to the Avenger is not done";
-	}
-	else if (class'XComGameState_HeadquartersXCom'.static.GetObjectiveStatus('T2_M1_L1_RevealBlacksiteObjective') == eObjectiveState_InProgress)
-	{
-		Why = "the Blacksite's reveal is under way";
 	}
 	if (Why != "")
 	{
@@ -103,16 +100,21 @@ simulated function array<String> GetGlobalEffectsStrings()
 static function XComGameState_HeadquartersResistance RecapHQ()
 {
 	local XComGameStateHistory History;
-	local XComGameState_HeadquartersResistance ResHQ;
+	local XComGameState_HeadquartersResistance ResHQ, Older;
 	local int Start;
 
 	History = `XCOMHISTORY;
 	Start = History.FindStartStateIndex();
 	ResHQ = XComGameState_HeadquartersResistance(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersResistance'));
-	while (ResHQ.GetParentGameState().HistoryIndex > Start
-		&& ResHQ.RecapRewardsStrings.Length + ResHQ.RecapGlobalEffectsGood.Length + ResHQ.RecapGlobalEffectsBad.Length == 0)
+	while (ResHQ.RecapRewardsStrings.Length + ResHQ.RecapGlobalEffectsGood.Length + ResHQ.RecapGlobalEffectsBad.Length == 0
+		&& ResHQ.GetParentGameState().HistoryIndex > Start)
 	{
-		ResHQ = XComGameState_HeadquartersResistance(History.GetPreviousGameStateForObject(ResHQ));
+		Older = XComGameState_HeadquartersResistance(class'CoopDebrief'.static.OlderVersion(ResHQ));
+		if (Older == none)
+		{
+			break;
+		}
+		ResHQ = Older;
 	}
 	return ResHQ;
 }

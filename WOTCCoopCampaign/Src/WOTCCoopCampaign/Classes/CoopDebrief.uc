@@ -100,6 +100,15 @@ static function XComGameState_HeadquartersXCom ReturnHQ()
 		`XCOMHISTORY.FindStartStateIndex()));
 }
 
+// The version of an object the history held before this one, read by history index: GetPreviousGameStateForObject
+// gave none on guests, whose history is the host's campaign (it does not cross the history's archive boundary,
+// SDK/XComGameStateHistory.uc:399-405; runs of 2026-12-08: "Accessed None 'HQ' in CoopLootRecoveredView:LootHQ", "Accessed
+// None 'ResHQ' in CoopRewardsRecapView:RecapHQ"). None when there is none.
+static function XComGameState_BaseObject OlderVersion(XComGameState_BaseObject Version)
+{
+	return `XCOMHISTORY.GetGameStateForObjectID(Version.ObjectID,, Version.GetParentGameState().HistoryIndex - 1);
+}
+
 // The guest's line-up, loot or rewards recap is on its screen stack
 static function bool ScreensUp()
 {

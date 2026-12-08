@@ -8,14 +8,14 @@
 //           Nothing is written: the Chosen's comment after a rescue (TriggerChosenPostMissionComment) is the host's,
 //           there is no photo (the poster button and Y are off), and the close ends no mission wait
 //           (TACTICALRULES.bWaitingForMissionSummary is the host's). The guest's leave for the return trip waits
-//           for the close (CoopLink.FastTick: the world stays paused under the screen). Shown where the game shows its
+//           for the close (CoopLink.FastTick: the world keeps running under the screen). Shown where the game shows its
 //           summary (ShownFor).
 //---------------------------------------------------------------------------------------
 class CoopMissionSummaryView extends UIMissionSummary;
 
 var bool bWon, bAborted;
 
-// Guest, "CoopMissionReturning" (CoopTacticalNet), the report just read: the summary over the paused mission map.
+// Guest, "CoopMissionReturning" (CoopTacticalNet), the report just read: the summary over the mission map.
 static function Open()
 {
 	local XComPresentationLayer Pres;
