@@ -830,12 +830,15 @@ def test_shared_grenade(play):
     # soldier, not from the thrower (CoopReplayMgr.StartReplay chains it back).
     # 1. Bob selects a soldier of his with a grenade and moves it 5 tiles (the token comes and goes: a replay starts).
     # 2. Ann clicks that soldier and aims its grenade at a floor tile 1.5 to 3 tiles short of its range, the farthest
-    #    such tile from the first soldier that the grenade's arc reaches (@aimgrenade far): the reference. A far tile
-    #    out of the arc is the base game's: in run 20261207-110538-test_shared_grenade-wwdrbcpi both copies' arc from
-    #    18,14,1 to 11,19,2 (a level up, Plot_TUN_SubwayExit_Guerilla_TLE) ended at 17,14,1, beside the thrower, and a
-    #    solo control on that map with no co-op (one copy, no hosting, no replay, no token; the thrower put on 18,14,1
-    #    by the TeleportUnit cheat) ended at 17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test
-    #    removed after: it can break only with a game patch).
+    #    such tile from the first soldier that the grenade's arc reaches and whose blast reaches no soldier of the squad
+    #    (@aimgrenade far): the reference. A blast over a soldier raises the game's "WARNING: FRIENDLY FIRE" before the
+    #    throw (run 20261208-004517-test_shared_grenade-jqbcjqq0, where no far tile was found and the aim fell back to
+    #    the thrower's own tile). A far tile out of the arc is the base game's: in run
+    #    20261207-110538-test_shared_grenade-wwdrbcpi both copies' arc from 18,14,1 to 11,19,2 (a level up,
+    #    Plot_TUN_SubwayExit_Guerilla_TLE) ended at 17,14,1, beside the thrower, and a solo control on that map with no
+    #    co-op (one copy, no hosting, no replay, no token; the thrower put on 18,14,1 by the TeleportUnit cheat) ended at
+    #    17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test removed after: it can break only with a
+    #    game patch).
     # 3. Bob, the soldier still selected, aims at the same tile and throws: the aim, his cursor's chain and the throw
     #    match Ann's reference, and both copies hold the same units after the throw.
     thrower = "with:ThrowGrenade:owner:1"

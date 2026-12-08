@@ -13,6 +13,7 @@ const HOVER_SECONDS = 14;
 const AIM_LOOK_SECONDS = 2.0;    // @aimgrenade: the aim is read this long after the targeting opened
 const AIM_THROW_SECONDS = 90.0;  // @aimgrenade ... confirm: the throw may wait for the token
 const AIM_FAR_TRIES = 6;         // @aimgrenade far: the far tiles tried, in turn, for one the grenade's arc reaches
+const AIM_FLOORS_DOWN = 6;       // @aimgrenade far: floors looked for down to this many levels under the thrower's
 
 var CoopHarness Harness;
 var name Mode;          // the wait under way: 'Marks', 'Notice' or 'AimGrenade'
@@ -282,7 +283,7 @@ function StartAim(string Spec, string Where, bool bConfirm)
 	AimFarTry = 0;
 	if (Where ~= "far")
 	{
-		FarTiles(Unit, RangeTiles, First);
+		FarTiles(Unit, RangeTiles, First, Ability.GetAbilityRadius());
 		AimTile = AimFar[0];
 		LogFarTile();
 	}
@@ -342,17 +343,21 @@ static function int CameraFirstUnit()
 
 // The floor tiles the unit's grenade reaches with a tile to spare, 3 to 1.5 tiles short of the range, in directions up
 // to 90 degrees off the line from unit First (the soldier a replay's start chains the cursor to) through the unit, at
-// the unit's floor or one above or below, in AimFar: the farthest from First first (AimFarScore), at most one per
-// direction and reach; the unit's own tile when none is. The same tiles on every machine: they depend on the units'
-// tiles and the map only. A tile on a roof or behind a wall can be out of the grenade's arc: AimStep then tries the
-// next.
-function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First)
+// the unit's floor, one above, or the first floor under it down to AIM_FLOORS_DOWN levels (a squad on a platform: run
+// 20261208-004517-test_shared_grenade-jqbcjqq0 stood on level 5 of Plot_TUN_SubwayExit_Guerilla_TLE, whose floors
+// around it lie on levels 1 and 2, found no tile and aimed at the thrower's own), in AimFar: the farthest from First
+// first (AimFarScore), at most one per direction and reach; the unit's own tile when none is. A tile whose blast
+// (Radius, in units) reaches a living soldier of the thrower's team, the thrower too, is left out: the game asks
+// "WARNING: FRIENDLY FIRE" before such a throw (FriendlyInBlast). The same tiles on every machine: they depend on the
+// units' tiles and the map only. A tile on a roof or behind a wall can be out of the grenade's arc: AimStep then tries
+// the next.
+function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First, float Radius)
 {
 	local XComGameState_Unit FirstUnit;
 	local vector From, FirstPos, Away, Dir, Spot, Floor;
 	local TTile Tile;
 	local float Angle, Score, Reach;
-	local int Turn, Step, Level, i;
+	local int Turn, Step, Level, Skipped, i;
 
 	From = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
 	FirstUnit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(First));
@@ -379,12 +384,22 @@ function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First)
 			Reach = RangeTiles - 1.5f - Step * 0.5f;
 			Spot = From + Dir * `TILESTOUNITS(Reach);
 			Tile = `XWORLD.GetTileCoordinatesFromPosition(Spot);
-			for (Level = 0; Level < 3; Level++)
+			// the unit's level, one above, one under, then further down through levels with no floor: the first floor
+			// tile there is the spot's (a floor under the unit's level that the tile cannot use hides the ones under it)
+			for (Level = 0; Level < AIM_FLOORS_DOWN + 2; Level++)
 			{
-				Tile.Z = Unit.TileLocation.Z + ((Level == 0) ? 0 : ((Level == 1) ? 1 : -1));
-				if (Tile.Z >= 0 && !`XWORLD.IsTileOutOfRange(Tile) && `XWORLD.GetFloorPositionForTile(Tile, Floor)
-					&& !`XWORLD.IsTileOccupied(Tile) && VSize(Floor - From) <= `TILESTOUNITS(RangeTiles - 1.0f))
+				Tile.Z = Unit.TileLocation.Z + ((Level == 0) ? 0 : ((Level == 1) ? 1 : 1 - Level));
+				if (Tile.Z < 0 || `XWORLD.IsTileOutOfRange(Tile) || !`XWORLD.GetFloorPositionForTile(Tile, Floor))
 				{
+					continue;
+				}
+				if (!`XWORLD.IsTileOccupied(Tile) && VSize(Floor - From) <= `TILESTOUNITS(RangeTiles - 1.0f))
+				{
+					if (FriendlyInBlast(Unit, Floor, Radius))
+					{
+						Skipped++;
+						break;
+					}
 					Score = VSize2D(Floor - FirstPos);
 					for (i = 0; i < AimFar.Length && AimFarScore[i] >= Score && AimFar[i] != Tile; i++)
 					{
@@ -396,14 +411,48 @@ function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First)
 					}
 					break;
 				}
+				if (Level >= 2)
+				{
+					break;
+				}
 			}
 		}
 	}
+	`log("aimgrenade far tiles for unit" @ Unit.ObjectID $ ":" @ AimFar.Length @ "found," @ Skipped
+		@ "left out with a soldier of its team in the blast (radius" @ `UNITSTOTILES(Radius) @ "tiles)",, 'CoopPresence');
 	if (AimFar.Length == 0)
 	{
 		AimFar.AddItem(Unit.TileLocation);
 		AimFarScore.AddItem(-1);
 	}
+}
+
+// A living soldier of Thrower's team (Thrower too) stands on a tile whose middle lies within Radius plus a tile of
+// Floor, ignoring height: the targeting marks it in the blast (X2TargetingMethod.CheckForFriendlyUnit), and the game
+// asks "WARNING: FRIENDLY FIRE" before the throw (run 20261208-004517-test_shared_grenade-jqbcjqq0 held the throw there).
+static function bool FriendlyInBlast(XComGameState_Unit Thrower, vector Floor, float Radius)
+{
+	local XComGameState_Unit Other;
+	local array<TTile> Tiles;
+	local int i;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Other)
+	{
+		if (Other.GetTeam() != Thrower.GetTeam() || !Other.IsAlive() || Other.bRemovedFromPlay)
+		{
+			continue;
+		}
+		Tiles.Length = 0;
+		Other.GetVisibilityLocation(Tiles);
+		for (i = 0; i < Tiles.Length; i++)
+		{
+			if (VSize2D(`XWORLD.GetPositionFromTileCoordinates(Tiles[i]) - Floor) <= Radius + `TILESTOUNITS(1))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
 }
 
 // @aimgrenade, then: the aim read and the targeting closed or confirmed; after a confirm, the throw. True once done.
