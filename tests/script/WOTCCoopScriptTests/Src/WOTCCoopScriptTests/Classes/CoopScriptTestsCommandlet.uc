@@ -367,4 +367,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_LoadingScreenBeforeMovieStops')
 	Tests.Add(class'CoopTest_MovieWaitsForCampaignAck')
 	Tests.Add(class'CoopTest_JoinSendOnFastTick')
+	Tests.Add(class'CoopTest_LoneJoinSendsAtOnce')
 }

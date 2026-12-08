@@ -5,24 +5,27 @@ import pytest
 
 from coopkit.lab import BASE_PORT, PORT_STEP
 from coopkit.runner import Scenario
-from tests.test_mission import LAUNCH, NAME_STEP
+from tests.test_mission import LAUNCH, NAME_STEP, span_problems
 from tests.test_strategy import GUEST, HOST, shot_problems
 
 
 def test_join(play):
     # the guest, which remembers no host (a run starts with none: game.prepare), asks for no slot and gets slot 1; the
-    # host compares mod lists (on by default) before it sends the campaign; the guest enters the Avenger as mirror; chat
-    # goes both ways
-    play(Scenario({
+    # host compares mod lists (on by default) before it sends the campaign, at once since no other join is under way
+    # (the mod check and a fast tick: within 1.5 s of the slot, not the 4.2 s median of 986 joins with the fixed 3 s
+    # wait); the guest enters the Avenger as mirror; chat goes both ways
+    result = play(Scenario({
         "A": HOST + ["1|@say hello from the host", "3|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@say hello from player 2", "1|@waitfp", "1|@histinfo"],
-    })).check({
+    }))
+    result.check({
         "A": ["partner joined: player slot 1 (wanted 0)", "checking mods before sending the campaign",
-              "peer says lists match=true", "mods match: sending the campaign history",
+              "peer says lists match=true", "mods match: sending the campaign history now",
               "chat Player 2: hello from player 2", "chat line shown in CoopChatWindow"],
         "B": ["the host gave us player slot 1", "compare received=", "match=true", "entering Avenger as mirror",
               "chat Host: hello from the host", "in sync", "chat line shown in CoopChatWindow"],
-    })
+    }, also=span_problems("A", result.logs.get("A", ""), "partner joined: player slot",
+                          "host: the campaign history goes out now", 1.5))
 
 
 # A new campaign from the main menu with the tutorial checkbox on or off, up to its first mission won with SimCombat,

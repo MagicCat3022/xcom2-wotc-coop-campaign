@@ -277,7 +277,7 @@ def test_heartbeat_host_load(play):
                                                           STOP + "Stop waiting")),
                       "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
     }, start_after=LOAD_JOIN, timeout=900))
-    # the join before the load sent the campaign too ("mods match: sending the campaign history in")
+    # the join before the load sent the campaign too ("mods match: sending the campaign history now")
     sends = result.logs.get("A", "").split(HOST_LOADS[1], 1)[-1].count(": sending the campaign")
     result.check({
         "A": HOST_LOADS + ["host: co-op campaign loaded on the Avenger: hosting again",

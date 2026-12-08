@@ -21,8 +21,9 @@
 //             guest: compare -> "CoopModsResult"(match, diff, nonce); a guest that already has a slot does not
 //                   answer
 //             host: match from a join waiting for its check -> AdmitGuest (in a mission: the
-//                   mission history); on the Avenger the campaign history goes out JoinCoalesceSeconds later,
-//                   one send for guests joining together; any other answer sends nothing;
+//                   mission history); on the Avenger the campaign history goes out at once, or
+//                   JoinCoalesceSeconds later while other joins are under way: one send for guests joining
+//                   together (CoopLink.ScheduleJoinSend); any other answer sends nothing;
 //                   no match -> the slot is free again and "CoopJoinRefused"(diff, nonce): no history is
 //                   sent, since a history holding objects of a mod class the guest lacks may not load at
 //                   all; the refused guest disconnects.
@@ -388,6 +389,13 @@ static function bool AllConnectionsApproved()
 	return `XCOMNETMANAGER.Connections.Length <= Approved;
 }
 
+// Host: a join has no answer to its mod check yet, waits for a roll call, or holds a connection with no approved hello.
+// A campaign send for the joins on the Avenger waits for them (CoopLink.ScheduleJoinSend).
+static function bool JoinsUnderWay()
+{
+	return default.ApprovalNonces.Length > 0 || default.WaitNonces.Length > 0 || !AllConnectionsApproved();
+}
+
 // Guest: our own comparison of the host's mod list failed, so the host refuses this join (it decides on our answer),
 // whether its refusal has arrived or not. The host holds its campaign and mission sends while such a guest is
 // connected, but a history can still reach it: in a running mission the host's turn frames go to every connection
@@ -567,13 +575,11 @@ static function OnModsResult(bool bMatch, string Diff, int Nonce)
 		// the guest would never get "CoopLoadMission" (two-PC play test 2026-11-19).
 		if (!class'CoopSession'.static.InTactical() && !bReturnSends)
 		{
-			// One send for guests joining together, as joins without the check get (CoopLink.Tick sends it).
+			// One send for guests joining together, as joins without the check get (CoopLink.ScheduleJoinSend).
 			// Every send goes to every guest, and a whole history that starts while a guest still receives the
 			// previous one breaks that guest's receive: the host drops its connection.
-			class'CoopLink'.default.bJoinSendPending = true;
-			class'CoopLink'.default.JoinSendAt = class'CoopLink'.static.Now() + class'CoopLink'.default.JoinCoalesceSeconds;
-			class'CoopLinkTimer'.static.Ensure();
-			`log("mods match: sending the campaign history in" @ int(class'CoopLink'.default.JoinCoalesceSeconds) @ "s",, 'CoopJoin');
+			`log("mods match: sending the campaign history" @ class'CoopLink'.static.SendInWords(
+				class'CoopLink'.static.ScheduleJoinSend()),, 'CoopJoin');
 		}
 	}
 	else
