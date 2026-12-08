@@ -10,8 +10,8 @@ import re
 import pytest
 
 from coopkit.runner import Scenario, line_problems
-from tests.test_strategy import (FIXTURE_HOST, FIXTURE_START, GUEST, HOST, HOST_TIME, NEXT_PART, SCAN_HOST, launch_paused,
-                                 shot_problems, split_parts)
+from tests.test_strategy import (FIXTURE_HOST, FIXTURE_START, GUEST, HOST, HOST_TIME, NEXT_PART, PER_PLAYER, SCAN_HOST,
+                                 launch_paused, shot_problems, split_parts)
 
 # squad of four, two soldiers per player, and a mission to launch
 SQUAD = ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"]
@@ -792,7 +792,7 @@ def test_guest_squad_race(play):
     # left its Squad Select (the refused one shows the notice; the game's notices are off over Squad Select, so the
     # notice waits), and the host's Squad Select. The three copies agree (@sendfp / @waitfp, @histinfo).
     result = play(Scenario({
-        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
+        "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
               "1|@waitguests 2", "1|@waitloaded 2", "1|AddItem PlatedVest 1", "1|@singleitem PlatedVest", "1|@squad 4",
               "1|@tagowners 0 1 2 0",
               "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies", "1|@geoscape", "10|@screens"] + OPEN_MISSION

@@ -91,6 +91,8 @@ static function StartCoop()
 		{
 			// the mission began without the object (X2EventListener_CoopCampaign.OnTacticalBeginPlay writes the mode)
 			Coop.TurnMode = class'CoopTactical'.static.ConfiguredTurnMode();
+			`log("turn mode of this mission:" @ (Coop.TurnMode == class'XComGameState_CoopCampaign'.const.TURNS_SHARED ? "shared" : "per player")
+				@ "(the mission becomes a co-op one)",, 'CoopMenu');
 		}
 		`GAMERULES.SubmitGameState(NewGameState);
 		`log("host: this campaign is now a co-op campaign:" @ Coop.Describe(),, 'CoopMenu');

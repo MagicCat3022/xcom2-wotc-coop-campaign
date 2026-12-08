@@ -15,7 +15,7 @@ import re
 from coopkit.runner import RunResult, Scenario
 from tests.test_guide import WAIT, Shots, drawn
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, PER_PLAYER
 
 AFTER_ACTION = re.compile(r"CoopExp: afteraction soldier: (.*)")
 DEBRIEF = re.compile(r"CoopDebrief: debrief soldier: (.*)")
@@ -139,7 +139,7 @@ def test_debrief_three(play):
     # guest's summary lists the whole squad, the other players' soldiers too, each with its owner and the host's
     # after-action report's values.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@squad 3", "1|@tagowners 0 1 2",
               "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies", "2|@launch MissionSource_GuerillaOp",
               "1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 2",

@@ -345,6 +345,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_WaitBoxClearsUnit')
 	Tests.Add(class'CoopTest_CutsceneActivity')
 	Tests.Add(class'CoopTest_HostTurnsHelp')
+	Tests.Add(class'CoopTest_TurnModeDefault')
 	Tests.Add(class'CoopTest_LoadFraction')
 	Tests.Add(class'CoopTest_HackClosePress')
 	Tests.Add(class'CoopTest_TestPlayersRoster')

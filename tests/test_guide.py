@@ -18,7 +18,7 @@ from tests import ui_layout
 from tests.test_follow import CUSTOMIZE, LONG_NAME, SHORT_NAME, SOLDIER, lockstep
 from tests.test_join import EXTRA_MOD, NO_ANSWER, OPEN_ADDRESS_BOX
 from tests.test_mission import GUEST_WINDOW_SHOWN, HOST_WINDOW_SHOWN, LAUNCH, NAME_STEP, OPEN_MISSION, REPLACED, SQUAD
-from tests.test_strategy import BATON_RULES, GUEST, HOST, rows_problems
+from tests.test_strategy import BATON_RULES, GUEST, HOST, PER_PLAYER, rows_problems
 from tests.test_tactical import SQUAD6
 
 pytestmark = pytest.mark.guide
@@ -181,8 +181,9 @@ def test_guide_hosting(play):
                drawn(r"CoopHostRow\d", host_screen, r"Tailscale \| not found"),
                drawn(r"CoopHostRow\d", host_screen, r"Internet \| your public IP"),
                copy_button + "Copy same-network address",
-               drawn("CoopHostTurns", host_screen, "Mission turns < Each player >"),
-               drawn("CoopHostTurnsHelp", host_screen, "Each player: "),
+               # a new host's default: shared turns
+               drawn("CoopHostTurns", host_screen, "Mission turns < Shared >"),
+               drawn("CoopHostTurnsHelp", host_screen, r"Shared: everyone acts in one turn\."),
                drawn("CoopHostSteam", host_screen, "Invite a Steam friend"),
                drawn("CoopHostClose", host_screen, "Close"))),
            "1|@closescreen CoopHostScreen",
@@ -275,7 +276,7 @@ def test_guide_campaign(play):
     # host hosts.
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud", "1|@screens",
-               f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD + [REPLACED]
+               f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn", "1|@waitloaded 1"] + SQUAD + [REPLACED]
             # the guest's research, twice: kept, then handed over; the host takes control back
             + ["1|@waitprompt", shot("A", "baton-prompt", 2, shows=(DIALOG + r"Hand over command\?",)),
                "6|@batonanswer no", "1|@waitprompt", "6|@batonanswer yes", "6|@batonreq", "1|@waitbaton",
@@ -505,7 +506,7 @@ def test_guide_avenger_hud(play):
     row = r"CoopSquadRow\d"
     you_have_command = TOAST + "You have command"
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1",
+            + ["2|@hud", "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn", "1|@waitloaded 1",
                "3|@hud", f"1|@narrative {CENTRAL_LINE}",
                shot("A", "layout-central-host", 2.5, shows=(COMMLINK, TAG)), "12|@armory 0",
                shot("A", "layout-armory-host", 3, hides=(TAG,)), "1|@hud", "1|@signal",
@@ -605,7 +606,7 @@ def test_guide_follow(play):
         (f"fopen armory {SOLDIER}", "UIArmory_MainMenu"), ("fopen customize", "UIArmory_MainMenu", [customize]),
         (f"closescreen {CUSTOMIZE}", "UIArmory_MainMenu"), ("closescreen UIArmory_MainMenu", "base")])
     host = (BATON_RULES + ["2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
-            + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", f"1|@playername {LONG_NAME}",
+            + ["2|@hud", "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn", "1|@waitloaded 1", f"1|@playername {LONG_NAME}",
                "1|@sendfp", "1|@waitfp", "1|@research AlienBiotech", "1|@waitfp"]
             + holder + ["1|@waitprompt", "1|@batonanswer no", "1|@waitprompt", "1|@batonanswer yes", "1|@waitfp",
                         "1|@histinfo"])

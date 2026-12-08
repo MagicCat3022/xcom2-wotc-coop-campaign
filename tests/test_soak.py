@@ -29,7 +29,7 @@ import pytest
 
 from coopkit import fixtures
 from coopkit.runner import RunResult, Scenario, events
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, PER_PLAYER
 
 ROUNDS = 2
 GEOSCAPE_HOURS = 72
@@ -238,7 +238,8 @@ def test_fixture_join(play, name):
     n = info["missions"] + 1
     host_steps, guest_steps = mission_steps(n)
     result = play(Scenario({
-        "A": ["1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1"] + host_steps,
+        "A": ["1|@port {port}", PER_PLAYER, "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1"]
+             + host_steps,
         "B": GUEST + guest_steps,
     }, fixtures={"A": name}, start_after={"B": ("A", "host: co-op campaign loaded on the Avenger: hosting again")},
         timeout=600 + MISSION_SECONDS))

@@ -18,7 +18,7 @@ from coopkit.runner import Scenario, freeze_times, wall_time
 from tests.test_exit import HINT, MISSION
 from tests.test_guide import LOADING, STOP, Shots
 from tests.test_mission import HOST_LEFT, LAUNCH, SQUAD
-from tests.test_strategy import BATON_RULES, GUEST, HOST
+from tests.test_strategy import BATON_RULES, GUEST, HOST, PER_PLAYER
 
 # the host's line once a guest's drop wait starts in a mission
 DROP_WAIT = "guest slot 1 disconnected; its soldiers wait for it in the mission"
@@ -248,7 +248,7 @@ def test_heartbeat_load_failed(play):
     info["fp_format"] = 0
     (folder / fixtures.INFO).write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}"] + HOST_LOAD
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER] + HOST_LOAD
              + ["1|@loadscreenpick save_Fixture loadfail", "1|@dialogok", "3|@dialogok", "3|@dialogok",
                 "2|@closescreen UILoadGame", "1|@closescreen UIPauseMenu", "1|@waitguests 1", "1|@waitloaded 2",
                 "1|@sendfp", "1|@histinfo"],
@@ -273,7 +273,7 @@ def test_heartbeat_host_load(play):
     # guest joins once the host's Load screen is built.
     shot = Shots()
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@save"] + HOST_LOAD
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "1|@save"] + HOST_LOAD
              + ["1|@loadscreenpicksaved", "1|@dialogok", "1|@waitstrategy", "1|@waitguests 1", "1|@waitloaded 2",
                 "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange",
@@ -306,7 +306,7 @@ def test_first_join_host_load(play):
     # join's screen goes with the connection and the guest sits on the main menu while the host waits for it (run
     # 20261207-191326-test_saveload-gbumepu_, guest: "this game rejoins once the save has loaded", then nothing).
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@save", "1|@waitconn",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "1|@save", "1|@waitconn",
               "1|@pausemenu", "1|@pausepick Load Game", "1|@screens", "1|@loadscreenpicksaved", "1|@dialogok",
               "1|@waitstrategy", "1|@waitguests 1", "1|@waitloaded 1", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@answerdelay 30"] + GUEST[:1] + ["1|@waitloading is loading a save", "1|@answerdelay 0",
@@ -345,7 +345,7 @@ def test_host_load_mission(play, how):
                  "host: the server closed after the load on a mission; it opens again in",
                  "host: a save loaded with the server open: the server reopened on this map"]
     else:
-        host = (["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", SQUAD[0], SQUAD[2]] + LAUNCH
+        host = (["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, SQUAD[0], SQUAD[2]] + LAUNCH
                 + ["1|@waitmyturn", "1|@save"] + HOST_LOAD
                 + ["1|@loadscreenpicksaved", "1|@dialogok", "1|@waittactical", "1|@waitmyturn", "1|@waitloaded 2"])
         guest = ["1|@connect 127.0.0.1 {port}", "1|@waittactical"]

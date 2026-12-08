@@ -6,7 +6,7 @@ import pytest
 from coopkit.lab import BASE_PORT, PORT_STEP
 from coopkit.runner import Scenario
 from tests.test_mission import LAUNCH, NAME_STEP, span_problems
-from tests.test_strategy import GUEST, HOST, shot_problems
+from tests.test_strategy import GUEST, HOST, PER_PLAYER, shot_problems
 
 
 def test_join(play):
@@ -49,7 +49,7 @@ def test_tutorial_host(play, tutorial):
     # on each batch ("in sync"), and a host that changes nothing after the join sends none.
     steps, waited = NEW_GAME[tutorial]
     play(Scenario({
-        "A": steps + ["1|@waitpostmission", "30|@screens", "1|@hostcoop {port}", "1|@waitconn 900", "1|@waitloaded 1",
+        "A": steps + ["1|@waitpostmission", "30|@screens", "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn 900", "1|@waitloaded 1",
                       "2|@facility PowerCore", "5|@sendfp", "1|@histinfo", "1|@screens"],
         "B": GUEST + ["1|@waitfp", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, timeout=2400)).check({
@@ -77,9 +77,9 @@ def test_firstmission_coop(play):
     # 5. the guest's soldier moves; 6. the pause menu has the Co-op item; the host's co-op screen has a row per player,
     # its own "hosting", B's with B's soldiers, and opens the hosting dialog; 7. Enter on the selected Co-op item opens
     # the co-op screen, the key taken before the menu's own Enter (CoopPauseHook.OnRawKey), and the guest's co-op screen
-    # has no actions.
+    # has no actions. Per-player turns (PER_PLAYER): shared turns are the default.
     steps = list(NEW_GAME["off"][0][:-1])    # without SimCombat: the mission is played
-    steps[1:1] = ["3|@coopbox", "1|@shot"]
+    steps[1:1] = [PER_PLAYER, "3|@coopbox", "1|@shot"]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
         + ["1|@shot", "1|@closescreen CoopHostScreen",
@@ -118,14 +118,15 @@ def test_firstmission_coop(play):
 
 
 def test_firstmission_coop_shared(play):
-    # test_firstmission_coop with shared turns (@turnmode shared): the mission becomes a co-op one at its first unit
-    # actions, after the ruleset began play, and its shared turn still runs the token. A takes the token and ends the
-    # first turn (B has no soldier yet); in the second turn the squad splits and B moves one of its soldiers.
+    # test_firstmission_coop with shared turns, the default (no @turnmode step): the mission becomes a co-op one at its
+    # first unit actions, after the ruleset began play, and its shared turn still runs the token. A takes the token and
+    # ends the first turn (B has no soldier yet); in the second turn the squad splits and B moves one of its soldiers.
     # Checks: 1. the first shared turn ends with every player ready; 2. the squad splits once; 3. B gets the token and
     # its soldier moves; 4. the shared-turn timers start once the mission becomes a co-op one (v0.2.8 candidate: they
-    # ran only in a mission that started as one, and no token went out).
+    # ran only in a mission that started as one, and no token went out); 5. with no turn mode set, the mission that
+    # becomes a co-op one runs shared turns.
     steps = list(NEW_GAME["off"][0][:-1])
-    steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
+    steps[1:1] = ["3|@coopbox"]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
         + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitshared", "1|@sharedready",
@@ -136,6 +137,7 @@ def test_firstmission_coop_shared(play):
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=2400))
     result.check({
         "A": ["host: hosting dialog opened in the mission", "co-op timers started (shared-turn token, hang log):",
+              "turn mode of this mission: shared (the mission becomes a co-op one)",
               "player 1 joined the running mission", "shared turn: every player is ready: the host ends the XCOM turn",
               " soldiers between 2 players", "token granted to player 1"],
         "B": ["entering the mission as a watcher", "toast shown: Squad split: Ann plays"],
@@ -222,7 +224,7 @@ REFUSED_WITH_MOD = rf"(?m)mods differ.*: +\+{EXTRA_MOD}\r?$"
 def test_joinmismatch(play):
     # a guest with an extra mod is refused in a running mission: the host never treats it as joined, sends it no
     # history and plays on; the guest disconnects (the Avenger's refusal is test_joinrefused_dialog's)
-    host = HOST[:3] + ["1|@squad 4", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
+    host = HOST[:3] + [PER_PLAYER, "1|@squad 4", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
     host += ["1|@waitmyturn", "1|@waitrefused", "2|@endturn", "1|@waitmyturn", "1|@histinfo"]
     result = play(Scenario(
         {"A": host, "B": GUEST[:1] + ["1|@waitrefused", "10|@netinfo"]},

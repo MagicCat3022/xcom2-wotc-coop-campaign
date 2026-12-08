@@ -10,7 +10,7 @@
 //           it. Its buttons: the copy button, "Invite a Steam friend" (CoopMenu.SteamFromAvenger) and "Close".
 //           The panel is as tall as what it shows: a line under the buttons that says why one is off (WhyOff) makes it
 //           taller while it shows.
-//           The mission turns are one spinner row, "Mission turns < Each player >": left and right (arrow keys, the
+//           The mission turns are one spinner row, "Mission turns < Shared >": left and right (arrow keys, the
 //           pad's D-pad, a click on an arrow) switch the turns of the missions this host launches between per-player and
 //           shared turns (CoopTactical.TurnModeName) and save the choice (CoopHostSettings); a muted line under it says
 //           what the chosen mode means.
@@ -360,7 +360,7 @@ static function string TurnsHelpHtml()
 
 static function string TurnsHelpText()
 {
-	return (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "Shared (experimental): everyone acts in one turn."
+	return (class'CoopTactical'.static.TurnModeName() ~= "Shared") ? "Shared: everyone acts in one turn."
 		: "Each player: the players take their turns one after another.";
 }
 

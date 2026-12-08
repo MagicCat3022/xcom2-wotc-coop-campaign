@@ -21,13 +21,13 @@ import pytest
 
 from coopkit.runner import RunResult, Scenario
 from tests.test_soak import mission_turns
-from tests.test_strategy import GUEST, HOST, departure_paused, launch_paused, pause_cover_problems
+from tests.test_strategy import GUEST, HOST, PER_PLAYER, departure_paused, launch_paused, pause_cover_problems
 
 HISTORY_KB = 12288
 ROUNDS = 3
 # the longest scenario takes about 9 min; a hang fails the test instead of stalling the run
 TIMEOUT = 1500
-GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}",
+GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", PER_PLAYER,
               "1|@waitconn", "1|@waitloaded 1"]
 SQUAD = ["1|@hud", "1|@squad 4", "1|@tagsquad"]
 HISTORY_SENT = re.compile(r"Wrote entire history to network queue: ([\d.]+) kb \((\d+) states\)")

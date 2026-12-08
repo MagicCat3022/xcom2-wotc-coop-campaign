@@ -12,9 +12,13 @@ import pytest
 
 from coopkit.runner import RunStopped, Scenario, line_problems
 
+# per-player turns in the missions this host launches (@turnmode perplayer, CoopTactical.TurnMode). Shared turns are
+# the default: a test written for per-player turns states them, and a shared-turn test adds "@turnmode shared" after
+# HOST
+PER_PLAYER = "0.01|@turnmode perplayer"
 # the co-op screen's "Host co-op" (@hostcoop: CoopMenu.HostFromAvenger) makes the campaign a co-op one and opens the
-# server; the host holds the baton
-HOST = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
+# server; the host holds the baton. Per-player turns.
+HOST = ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1", PER_PLAYER]
 GUEST = ["1|@connect 127.0.0.1 {port}", "1|@waitstrategy"]
 # a player's way to host: the pause menu's Co-op item, then HOST CO-OP on the co-op screen, which closes both and opens
 # the hosting dialog (set the port first: @port)
@@ -24,8 +28,9 @@ BATON_RULES = ["1|@hostrules 0"]
 POPUPS = re.compile(r"CoopSoak: popups queued=(\d+) units=(\S*) movies=(\S*)")
 ALERT_CLICK = re.compile(r"CoopSoak: alerts click \S+ unit=(\d+)")
 ALERT_ROUND = re.compile(r"CoopSoak: alerts clicked=(\d+) want=(\S+)")
-# a saved campaign (coopkit.fixtures) that its host loads and hosts again by itself (tests/test_soak.py::test_fixture_join)
-FIXTURE_HOST = ["1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1"]
+# a saved campaign (coopkit.fixtures) that its host loads and hosts again by itself (tests/test_soak.py::test_fixture_join);
+# per-player turns
+FIXTURE_HOST = ["1|@port {port}", PER_PLAYER, "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1"]
 FIXTURE_START = dict(fixtures={"A": "soak4"},
                      start_after={"B": ("A", "host: co-op campaign loaded on the Avenger: hosting again")})
 # CoopSession.Fingerprint: the XComHQ summary ends with the squad size; each wide part is ".name:hash" (CoopFingerprint)
@@ -471,7 +476,7 @@ def test_client_save_menu(play):
 
 # three copies with the guest rules: A hosts for two guests and holds control, B joins as player 2 (slot 1) and C as
 # player 3 (slot 2)
-HOST_OF_TWO = BATON_RULES + ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
+HOST_OF_TWO = BATON_RULES + ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
                              "1|@waitguests 2", "5|@screens", "1|@closescreen UIAlert", "2|@screens",
                              "1|@closescreen UIAlert", "2|@screens", "1|@hud", "1|@sendfp"]
 
@@ -875,7 +880,7 @@ def scan_resumed_problems(log: str) -> list[str]:
 # factions' new-soldier alerts with their movies are clicked away before it hosts (test_guide_campaign).
 SCAN_HOST = ["2|@newcampaign", "1|@waitstrategy", "1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
              "1|@closescreen UIAlert", "2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud",
-             "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"]
+             "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn", "1|@waitloaded 1"]
 
 # A game event (a new mission site, say) can open an alert on the host's Geoscape while the guest's second request is on
 # its way: the alert stops the scan, the host is no longer busy, hands the request over without a prompt, and the host's

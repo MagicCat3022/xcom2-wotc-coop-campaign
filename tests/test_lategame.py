@@ -23,7 +23,7 @@ import pytest
 from coopkit import fixtures
 from coopkit.runner import RunResult, Scenario
 from tests.test_soak import MISSION_SECONDS, check_missions, completed_sends, mission_steps, report_sizes
-from tests.test_strategy import GUEST
+from tests.test_strategy import GUEST, PER_PLAYER
 
 SOAK_KB = 12288
 SOAK_MISSIONS = 4
@@ -42,7 +42,7 @@ HOSTING = ('"cmd":"@hostcoop', "hosting again")
 
 def grown_host(kb: int) -> list[str]:
     # the guest keeps trying to join while the host grows its campaign
-    return ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {kb}", "1|@hostcoop {port}", "1|@markloaded",
+    return ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {kb}", "1|@hostcoop {port}", PER_PLAYER, "1|@markloaded",
             "1|@waitloadedsince 1"]
 
 
@@ -100,7 +100,7 @@ def memory(result: RunResult) -> str:
 
 def test_lategame_busyjoin(play):
     # the host gives itself one supply every 2 s from the guest's connection on (the cheat-start campaign has 4000)
-    host = (["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {BUSY_KB}", "1|@hostcoop {port}", "1|@markloaded",
+    host = (["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {BUSY_KB}", "1|@hostcoop {port}", PER_PLAYER, "1|@markloaded",
              "1|@waitconn"] + ["2|GiveResource Supplies 1"] * BUSY_CHANGES
             + ["1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo"])
     result = play(Scenario({"A": host, "B": GUEST + ["1|@waitsynced", "1|@histinfo"]}, timeout=900))
@@ -139,8 +139,8 @@ def test_lategame_soak(play):
     host += ["1|@save", "1|@quit"]
     # the host quits: the guest goes back to the main menu, keeps reconnecting and enters the Avenger again
     guest += ["1|@waitmapchange", "1|@waitstrategy", "1|@waitsynced", "1|@mark soak rejoined", "1|@histinfo"]
-    restart = ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@markloaded", "1|@waitloadedsince 1",
-               "1|@syncfp", "1|@histinfo"]
+    restart = ["1|@port {port}", PER_PLAYER, "2|@loadfile {saved}", "1|@waitstrategy", "1|@markloaded",
+               "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo"]
     last_host, last_guest = mission_steps(SOAK_MISSIONS + 1)
     result = play(Scenario({"A": host, "B": guest + last_guest}, restart={"A": restart + last_host},
                            timeout=1200 + (SOAK_MISSIONS + 1) * MISSION_SECONDS))
@@ -183,7 +183,7 @@ def test_lategame_soak(play):
 @pytest.mark.parametrize("mb", [64])
 def test_lategame_size(play, mb):
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {mb * 1024}", "1|@hostcoop {port}", "1|@save",
+        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {mb * 1024}", "1|@hostcoop {port}", PER_PLAYER, "1|@save",
               "1|@quit"],
         "B": GUEST + ["1|@waitfp 900", "1|@histinfo"],
     }, restart={

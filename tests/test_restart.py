@@ -15,7 +15,7 @@ from coopkit.runner import Scenario
 from tests.test_heartbeat import GUEST_SEES_LOAD
 from tests.test_mission import GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, second_window_problems, vis_problems
 from tests.test_guide import CLOSE_ALERTS
-from tests.test_strategy import GUEST, HOST, HOST_FROM_PAUSE
+from tests.test_strategy import GUEST, HOST, HOST_FROM_PAUSE, PER_PLAYER
 
 # the group of player 1's soldiers has the initiative, as a copy logs it with @groups; runBy: who plays it
 GUEST_GROUP_ACTIVE = r"members=( \d+/1)+ runBy={} remote=false <- ACTIVE"
@@ -128,8 +128,8 @@ def test_saveload(play):
         "B": GUEST + ["1|@waitfp", "1|@tags", "1|@waitfp 600", "1|@tags", "1|@waittactical", "1|@waitmyturn",
                       "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, restart={
-        "A": ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1", "1|@tags", "1|@sendfp",
-              "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
+        "A": ["1|@port {port}", PER_PLAYER, "2|@loadfile {saved}", "1|@waitstrategy", "1|@histinfo", "1|@waitguests 1", "1|@tags",
+              "1|@sendfp", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
              + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
                 "1|@histinfo"],
     }, timeout=1500))
@@ -771,7 +771,7 @@ def test_guestrestart(play):
                 "1|@histinfo"]
 
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3", "1|@waitguests 2",
               "1|@give 0 1", "1|@give 1 2", "1|@sendfp", "1|@histinfo", "1|@waitguests 0", "1|@waitguests 2",
               "1|@sendfp", "1|@histinfo"],
         "B": first(1),
@@ -802,7 +802,7 @@ def test_guestrestart_displaced(play):
     # 2 and gets it, though slot 1 is free, and keeps it for a mission (the host wins it on its first turn) and the
     # return to the Avenger.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@waitloaded 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "1|@waitguests 1", "1|@waitloaded 2",
               "1|@waitguests 0", "1|@waitguests 1"] + SQUAD
              + ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
                 "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",
@@ -836,7 +836,7 @@ def test_guestrestart_silentholder(play):
     # turn) and the return to the Avenger. The campaign keeps two players. That soldier is soldier 2: @tagsquad gives
     # the first half of the squad to the host and the second half, soldier 2 among them, to player 1.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 1", "1|@give 2 1",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "1|@waitguests 1", "1|@give 2 1",
               "1|@waitloaded 2", "1|@waitguests 1"] + SQUAD
              + ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
                 "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",

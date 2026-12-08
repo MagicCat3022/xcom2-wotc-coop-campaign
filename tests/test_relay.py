@@ -10,6 +10,7 @@ from coopkit.runner import Scenario
 from tests.test_endgame import PROBE, TIMED_MISSIONS, kismet_counters
 from tests.test_mission import vis_problems
 from tests.test_resync import ENTER_PAUSED
+from tests.test_strategy import PER_PLAYER
 
 # the host's campaign is grown first, so a relay of the mission's history takes several batches (CoopHistoryPacer)
 RELAY_KB = 3000
@@ -43,7 +44,7 @@ def test_relay(play):
     # last (@vischeck, vis_problems).
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}",
-              "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2", "1|@waitloaded 2", "1|@hud"] + MISSION
+              "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3", "1|@waitguests 2", "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@passturns", "1|@waitpostmission", "1|@waitguests 2"] + MISSION
              + ["2|@endturn"] + TAKE_OVER + ["1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
                 "1|@waitmyturn", "1|@histinfo"],
@@ -77,7 +78,7 @@ def test_relay_bystanderdrops(play):
     launch, names = TIMED_MISSIONS["hack"]
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {RELAY_KB}",
-              "1|@hostcoop {port}",
+              "1|@hostcoop {port}", PER_PLAYER,
               "0.01|@players 4", "1|@waitguests 3", "1|@waitloaded 3", "1|@hud", "1|@squad 4",
               "1|@tagowners 0 1 2 3"] + launch
              + ["1|@waittactical", "1|@markloaded", "1|@missionstart", "1|@waitmyturn", "1|@waitloadedsince 3",
@@ -145,7 +146,7 @@ def test_threeplayers(play):
     # callback read GWorld during the map change, about 2 % of departures with no pause), so no single run shows the
     # crash: the pause lines are the check.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@waitguests 2", "1|@waitloaded 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "1|@waitguests 2", "1|@waitloaded 2",
               "1|@hud"] + OWNER_CLICKS
              + ["1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + SQUAD_SLOT_CLICKS
              + ["1|@squad 3", "1|@tagowners 0 1 2", "2|@launch MissionSource_GuerillaOp", "1|@waittactical",
@@ -202,7 +203,7 @@ def test_relay_rejoin(play):
     # starts. Round 2 runs host, B, C; the fingerprints are compared in it. At the second turns of B and of C's second
     # process, the copy's visibility manager holds no frame from before the history it received last (@vischeck).
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION
              + ["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": guest(1) + ["1|@waitmyturn", "1|@holdmark 15", "0.01|@endturn", "1|@waitmyturn", "1|@vischeck",
@@ -244,7 +245,7 @@ def test_relay_rejoin_banner(play):
     # host's group until B hands its turn over. Then B ends its turn, C plays its own, and the round goes on to the
     # host's second turn.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3", "1|@waitguests 2",
               "1|@waitloaded 2", "1|@hud"] + MISSION + ["2|@endturn", "1|@waitmyturn", "1|@histinfo"],
         "B": guest(1) + ["1|@waitmyturn", "1|@waittoast is back", "2|@endturn", "1|@histinfo"],
         "C": guest(2) + ["1|@waitbanner 'S TURN (player 1)", "0.01|@quit"],

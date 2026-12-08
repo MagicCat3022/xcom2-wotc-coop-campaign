@@ -46,7 +46,7 @@ from tests import ui_layout
 from tests.test_debrief import AFTER_ACTION_STOP
 from tests.test_guide import HISTORY_KB, PLAYER_VIEW, png
 from tests.test_mission import CHOSEN_WEAPONS, GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, NAMES
-from tests.test_strategy import GUEST, HOST
+from tests.test_strategy import GUEST, HOST, PER_PLAYER
 from tests.test_tactical import SQUAD6
 
 pytestmark = pytest.mark.gallery
@@ -190,8 +190,8 @@ ORDER = {name: i for i, (name, _, _) in enumerate(STATES)}
 MARKERS = {name: markers for name, _, markers in STATES}
 GROUP_OF = {name: group for name, group, _ in STATES}
 # Check 7's other half: lines a state's shot must not log. The ring on Ann's selected soldier has no name label: the
-# soldier's flag carries her tag (E12).
-FORBIDDEN = {"turn-other": [r"shot: box coop CoopPresenceName text "]}
+# soldier's flag carries her tag (E12). The loading screen does not call the default turn mode experimental.
+FORBIDDEN = {"turn-other": [r"shot: box coop CoopPresenceName text "], "loading-launch": [r"\(experimental\)"]}
 # the contact sheet's sections (tools/gallery_sheet.py): the campaign a group plays in; boxes.json's "run"
 SECTION = {"modals": "avenger", "avenger": "avenger", "chat": "avenger", "armory": "avenger",
            "presence": "turns", "debrief": "turns", "shared": "shared"}
@@ -286,9 +286,11 @@ def name_step(tag: str) -> str:
 
 
 # Ann loads a saved campaign, which hosts again by itself: from the main menu to the loaded map. @loadfile needs the
-# main menu up, and UIFinalShell is on the stack from the menu's load.
-def load_fixture(*waits: str) -> list[str]:
-    return [name_step("A"), "0.1|@port {port}", "0.1|@waitscreen UIFinalShell 60", f"{SOON}|@loadfile {{fixture}}", *waits]
+# main menu up, and UIFinalShell is on the stack from the menu's load. `first`: steps before the load (the turn mode of
+# a mission save played with per-player turns: PER_PLAYER).
+def load_fixture(*waits: str, first: tuple[str, ...] = ()) -> list[str]:
+    return [name_step("A"), "0.1|@port {port}", *first, "0.1|@waitscreen UIFinalShell 60", f"{SOON}|@loadfile {{fixture}}",
+            *waits]
 
 
 # the Avenger fixture's HUD: the campaign is up and the alerts it opens with are closed
@@ -449,7 +451,7 @@ def presence(g: Gallery) -> Scenario:
                          f"{SOON}|@hoverstop", f"{SOON}|@lookshot shooter:owner:0", GO,
                          f"{SOON}|@cancelaim", f"{SOON}|@useability shooter:owner:0 Reload shooter:owner:0", GO,
                          f"{SOON}|@useability newest:owner:0 Overwatch newest:owner:0",
-                         GO, GO, f"{SOON}|@histinfo"))
+                         GO, GO, f"{SOON}|@histinfo", first=(PER_PLAYER,)))
     guest = WATCH + [
              f"{SOON}|@waitpresence look", f"{SOON}|@lookmarks", shot("B", "presence-look", 1), SIGNAL,
              f"{SOON}|@waitpresence move", f"{SOON}|@lookmarks", shot("B", "presence-move", 1), SIGNAL,
@@ -466,7 +468,7 @@ def debrief(g: Gallery) -> Scenario:
     then without it; Bob ends his turn, Ann wins the mission, and Bob's debrief with the wait line, while Ann waits for him."""
     shot = g.shot
     host = (load_fixture(*MISSION_UP, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1", f"{SOON}|@waitcounter watches",
-                         f"{SOON}|@endturn", f"{SOON}|@waitmyturn")
+                         f"{SOON}|@endturn", f"{SOON}|@waitmyturn", first=(PER_PLAYER,))
             + AFTER_ACTION_STOP
             + [f"{SOON}|@waitloaded 2", shot("A", "host-wait", 1.5),
                # Bob's debrief shows the wait line while Ann's own end screens stand

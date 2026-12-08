@@ -2,27 +2,30 @@
 //  FILE:    CoopTactical.uc
 //  PURPOSE: Turns in missions with WOTC's own initiative code. All XCom units start in one
 //           XComGameState_AIGroup.
+//           Shared turns (TurnMode=Shared, the default): the XCom group stays whole and the host runs every
+//           initiative; the players act in it one action at a time (CoopSharedTurn, CONTRIBUTING "Shared turns").
 //           Per-player turns (TurnMode=PerPlayer): each guest's soldiers move into a group of
 //           their own with InitiativePriority = host group + guest slot, so the game runs
 //           host -> guest 1 -> guest 2 -> guest 3 -> aliens (only the group with initiative
 //           may act). Unowned soldiers stay with the host. The host splits the group only for a
 //           mission with guests (MissionHasGuests): connected at launch, or awaited over a transfer
 //           or a restart (bSplitXComGroupAtStart).
-//           Shared turns (TurnMode=Shared): the XCom group stays whole and the host runs every
-//           initiative; the players act in it one action at a time (CoopSharedTurn,
-//           CONTRIBUTING "Shared turns").
 //---------------------------------------------------------------------------------------
 class CoopTactical extends Object config(CoopCampaign);
 
 var config bool bSplitXComGroupAtStart;
 var config bool bHandoff;                // CoopTacticalRuleset hands turns between machines
 var config bool bEnterMissionWatching;   // guest: the next mission map loads in replay (set by CoopTacticalNet, cleared on entry)
-var config string TurnMode;              // host: "PerPlayer" or "Shared" until the host's Mission turns button saves one
+var config string TurnMode;              // host: "Shared" or "PerPlayer" until the host's Mission turns button saves one
 
-// The host's turn mode: the Mission turns button's saved choice (CoopHostSettings), else TurnMode.
+// The host's turn mode, "Shared" or "PerPlayer": the Mission turns button's saved choice (CoopHostSettings), else
+// TurnMode. Shared unless the one that counts says PerPlayer.
 static function string TurnModeName()
 {
-	return class'CoopHostSettings'.default.TurnMode != "" ? class'CoopHostSettings'.default.TurnMode : default.TurnMode;
+	local string Mode;
+
+	Mode = class'CoopHostSettings'.default.TurnMode != "" ? class'CoopHostSettings'.default.TurnMode : default.TurnMode;
+	return (Mode ~= "PerPlayer") ? "PerPlayer" : "Shared";
 }
 
 // The turn mode the host writes into a new mission's history (X2EventListener_CoopCampaign.OnTacticalBeginPlay).
@@ -452,4 +455,9 @@ static function int MergeHostSideGroups(XComGameState NewGameState, int BasePrio
 		Emptied++;
 	}
 	return Emptied;
+}
+
+defaultproperties
+{
+	TurnMode="Shared"
 }

@@ -8,7 +8,7 @@ other copy still fails the run.
 import re
 
 from coopkit.runner import Scenario
-from tests.test_strategy import BATON_RULES, GUEST, HOST, departure_paused, pause_cover_problems
+from tests.test_strategy import BATON_RULES, GUEST, HOST, PER_PLAYER, departure_paused, pause_cover_problems
 
 MIRROR = "entering Avenger as mirror"
 # A guest on a running Avenger pauses the world before it opens the host's campaign (CoopDeparture). Without the pause
@@ -66,7 +66,7 @@ def test_resync_three(play):
         return [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp"]
 
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3", "1|@waitguests 2",
               "1|@sendfp", "20|GiveResource Supplies 10", "1|@waitresync 2", "1|@sendfp", "30|GiveEngineer",
               "2|@sendfp", "1|@histinfo"],
         "B": guest(1) + ["0|@coverwatch 300", "1|@breaksync", "1|@waitfp", "1|@waitfp", "1|@histinfo"],

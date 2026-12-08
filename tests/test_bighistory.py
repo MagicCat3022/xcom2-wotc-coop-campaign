@@ -3,11 +3,11 @@ queued at once never arrives (CoopHistoryPacer)."""
 import re
 
 from coopkit.runner import Scenario
-from tests.test_strategy import GUEST
+from tests.test_strategy import GUEST, PER_PLAYER
 
 HISTORY_KB = 4300
 # the host grows its campaign before it opens the server; the guest keeps trying to join meanwhile
-GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}",
+GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", PER_PLAYER,
               "1|@waitconn", "1|@waitloaded 1"]
 
 
@@ -36,7 +36,7 @@ def test_bighistory_restart(play):
     # save and hosts again by itself (bAutoHostOnLoad). A guest that never held this campaign joins only then, so
     # the first send after the load is a whole history of over 4 MB.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@save",
+        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", PER_PLAYER, "1|@save",
               "1|@quit"],
         "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
     }, restart={
@@ -61,7 +61,7 @@ def test_bighistory_guestquits(play):
     # pieces it got and takes the new send, without reconnecting (its watchdog reconnects 150 s after the last batch).
     # @indata logs the history pieces B holds after C left.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {QUIT_KB}", "1|@hostcoop {port}", "0.01|@players 3",
+        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {QUIT_KB}", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
               "1|@waitguests 1", "3|@sendfp", "1|@histinfo"],
         "B": GUEST[:1] + ["1|@waitmarks 4", "15|@indata", "30|@indata", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
         "C": GUEST[:1] + ["1|@waitmarks 4", "0.01|@quit"],
