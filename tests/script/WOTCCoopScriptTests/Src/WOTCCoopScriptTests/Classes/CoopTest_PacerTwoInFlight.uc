@@ -44,6 +44,7 @@ function array<int> Flight(float Fastest, float Last, int Answer)
 		Net.OutGameData.Length = 0;    // TickOutData hands the batch to the channel
 	}
 	class'CoopHistoryPacer'.static.EndTransfer();
+	class'CoopHistoryPacer'.default.FastestTrip = 0;    // the link's trip outlives a transfer
 	Net.Connections.Length = 0;
 	return Sizes;
 }

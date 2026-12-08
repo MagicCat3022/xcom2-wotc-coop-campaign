@@ -45,9 +45,13 @@
 //           Bob's 394 turn-frame pieces queued 270 deep, and the host heard none of his beats for 11 s, though every
 //           piece arrived. Whole histories in batches of 512 held the host's beats the same way, 11 and 13 s in run
 //           20261208-123852-test_shared_link_stream-34dqjvrg (the join's 629 pieces queued 390 deep, then the
-//           mission's 696). A second batch in flight doubles the pieces per round trip on a clean link. A mark that
-//           takes more than twice the transfer's fastest round trip (plus FAST_SLACK_SECONDS) waited behind bunches
-//           still unacked, and then one batch at a time keeps the channel's queue short.
+//           mission's 696). A second batch in flight doubles the pieces per round trip on a clean link: a join of 7,445
+//           pieces took 3.8 s, against 10.8 to 12.4 s in batches of 512 (test_bighistory_join, runs of 2026-12-04 to 07
+//           and 20261208-131613-sqpu7doi). A mark that takes more than twice the fastest round trip of a mark on this
+//           game's link (plus FAST_SLACK_SECONDS) waited behind bunches still unacked, and then one batch at a time
+//           keeps the channel's queue short. The fastest trip is kept across transfers: measured per transfer, every
+//           trip of a slow link was about 2 s, so 6 of 9 batches went out two at a time, 98 bunches in 0.2 s, and the
+//           host's channel queued 89 (run 20261208-131642-test_shared_turn-chjqhbwf, 150 ms lag, 75 ms variance).
 //           Every piece goes to every connection in the frame TickOutData takes it: it calls SendData (+0xe00f10) for
 //           OutGameData[0] on each connection and then removes it (+0xe06083 to +0xe0615e), and SendData never reads
 //           PendingGameData.ConnectionIndex. So a batch goes to every guest, and the batch after the next one waits
@@ -64,7 +68,7 @@ const UNPACED_PIECES = 512;
 // a batch and its mark leave most of the 127 bunches the channel sends before it queues to other commands
 const BATCH_PIECES = 48;
 // a second batch goes out before the first one's answer while the mark answered last took at most twice the
-// transfer's fastest round trip plus this
+// link's fastest round trip plus this
 const FAST_SLACK_SECONDS = 0.1;
 
 // runtime state (config only so the default may be written)
@@ -77,7 +81,7 @@ var config array<int> Behind;       // slots whose answer to the mark before it 
 var config array<int> FlightIndices;    // the HistoryIndex of every item with pieces in the newest batch
 var config float MarkSentAt;        // RealTimeSeconds when the newest mark went out
 var config float BehindSentAt;      // and the mark before it
-var config float FastestTrip;       // the shortest round trip of a mark of this transfer (0: none yet)
+var config float FastestTrip;       // the shortest round trip of a mark on this game's link (0: none since the last close)
 var config float LastTrip;          // the round trip of the mark every peer answered last
 var config int TransferPieces;      // pieces of the running transfer (stats for the log)
 var config int TransferBatches;
@@ -188,8 +192,6 @@ static function Meter(optional bool bTurnFrames)
 		default.SecondBatches = 0;
 		default.Released = 0;
 		default.LaterPieces = 0;
-		default.FastestTrip = 0;
-		default.LastTrip = 0;
 		default.TransferStart = Now();
 		default.ProgressAt = class'CoopDropWait'.static.Clock();
 		`log("history transfer:" @ NetMgr.OutGameData.Length @ "pieces, in batches of" @ BATCH_PIECES,, 'CoopHandoff');
@@ -239,9 +241,9 @@ static function float Now()
 	return class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
 }
 
-// A second batch may go out before the answer to the first: a mark of this transfer came back, and the one every
-// peer answered last took at most twice the fastest plus FAST_SLACK_SECONDS (the header: longer, it waited behind
-// bunches the channel still holds)
+// A second batch may go out before the answer to the first: a mark came back since the last close, and the one every
+// peer answered last took at most twice the link's fastest plus FAST_SLACK_SECONDS (the header: longer, it waited
+// behind bunches the channel still holds)
 static function bool SecondInFlight()
 {
 	return default.FastestTrip > 0 && default.LastTrip <= 2 * default.FastestTrip + FAST_SLACK_SECONDS;
@@ -409,6 +411,7 @@ static function ConnectionClosed()
 	local array<byte> Params;
 	local int Released, Dropped, HeldCount, i;
 
+	default.FastestTrip = 0;    // the link's fastest trip was set by guests that may have left
 	if (!Active())
 	{
 		return;

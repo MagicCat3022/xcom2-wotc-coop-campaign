@@ -1731,22 +1731,24 @@ def test_shared_link(play, link):
 
 
 GUEST_STREAM = re.compile(r"CoopShared: shared turn: streamed frames up to \d+ to the host, (\d+) pieces")
-# @padframe's size in test_shared_link_stream: 200 KB are 337 pieces of 608 bytes
-LINK_STREAM_PAD_KB = 200
+# @padframe's size in test_shared_link_stream: 100 KB are about 169 pieces of 608 bytes (200 KB went out as 337)
+LINK_STREAM_PAD_KB = 100
 
 
 def test_shared_link_stream(play):
     # test_shared_turn over a link with 60 ms lag, 40 ms jitter and 1% loss on each side. Before his last move Bob adds a
-    # frame of 200 KB (@padframe), so the move's frames go out with the token as one stream of 300 pieces or more (the
+    # frame of 100 KB (@padframe), so the move's frames go out with the token as one stream of 300 to 512 pieces (the
     # move's own frames were 174 to 312 pieces). An action's own frames alone were 107 to 415 pieces in the runs of
     # 2026-12-08, too few to fill the channel every time (at most 230 in run
-    # 20261208-123852-test_shared_link_stream-34dqjvrg). In one batch of 512, such a stream filled the channel: the
-    # jitter reorders the acks, the queue behind the first 127 pieces drained at about 30 pieces a second, and Bob's
-    # beats waited behind it, so his game left a working link after 11 s ("link lost one way"; 394 pieces in run
+    # 20261208-123852-test_shared_link_stream-34dqjvrg). Unpaced, such a stream filled the channel: the jitter reorders
+    # the acks, the queue behind the first 127 pieces drained at about 30 pieces a second, and Bob's beats waited behind
+    # it, so his game left a working link after 11 s ("link lost one way"; 394 pieces in run
     # 20261208-114822-test_shared_turn-v1tebohf). Paced in batches of 48 (CoopHistoryPacer.BATCH_PIECES), his beats,
     # feed and presence pass between the batches, and the turn ends as test_shared_turn's does. Each batch takes a round
     # trip or more (about 1 s here), so Bob's frames reach the host just before his return: B's log measures their lead
-    # (lagged). Break: BATCH_PIECES back at 512.
+    # (lagged). Break: BATCH_PIECES back at 512, so a stream of 512 pieces or fewer goes out unpaced. With the 200 KB
+    # pad the stream was 513 pieces, still paced (512 and 1), and it failed on the turn's order instead (run
+    # 20261208-131737-test_shared_link_stream-s8v0uckp).
     link = LINKS["lag60"]
 
     def paced_problems(result) -> list[str]:
