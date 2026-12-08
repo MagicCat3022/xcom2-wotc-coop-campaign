@@ -270,14 +270,15 @@ static function FramesWanted(int Seq)
 			@ `XCOMHISTORY.GetNumGameStates() @ "frames",, 'CoopLedger');
 		NetMgr.BaseHistoryData = default.FrameBase;
 		NetMgr.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+		class'CoopHistoryPacer'.static.TakeOver(true);    // shared-turn frames, as when they first went out
 	}
 	else
 	{
 		`log("ledger: the host lacks the frames of seq" @ Seq $ ": this game's whole history goes out ("
 			$ `XCOMHISTORY.GetNumGameStates() @ "frames; the base kept is of seq" @ default.FrameBaseSeq $ ")",, 'CoopLedger');
 		NetMgr.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+		class'CoopHistoryPacer'.static.TakeOver();
 	}
-	class'CoopHistoryPacer'.static.TakeOver();
 	class'CoopTacticalNet'.default.bFramesUnacked = true;
 	if (Seq == default.ResendWait)
 	{
