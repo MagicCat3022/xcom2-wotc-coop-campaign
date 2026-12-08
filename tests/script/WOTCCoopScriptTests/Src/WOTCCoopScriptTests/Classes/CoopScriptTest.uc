@@ -95,6 +95,7 @@ static function QuietOff()
 	class'CoopQuietLink'.default.MarkAnswerAt = 0;
 	class'CoopQuietLink'.default.HostPieces = 0;
 	class'CoopQuietLink'.default.PieceAt = 0;
+	class'CoopQuietLink'.default.HostWaiting = 0;
 	class'CoopQuietLink'.default.WaitWhy = "";
 	class'CoopQuietLink'.default.bQuiet = false;
 	class'CoopQuietLink'.default.bTeardownDue = false;

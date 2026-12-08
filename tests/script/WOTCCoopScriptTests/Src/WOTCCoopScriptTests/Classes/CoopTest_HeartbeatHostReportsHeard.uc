@@ -15,7 +15,7 @@ function Run()
 	Listener.OnRemoteCommand("CoopBeat", BeatParams(1, 42));
 	Listener.OnRemoteCommand("CoopBeat", BeatParams(3, 7));
 	class'CoopQuietLink'.static.PiecesWaiting(1, 9);
-	ExpectStr("the host's report", class'CoopHeartbeat'.static.HeardText(), "1:42:0:9,2:0:0:0");
+	ExpectStr("the host's report", class'CoopHeartbeat'.static.HeardText(), "1:42:0:9:9,2:0:0:0:0");
 	ExpectInt("the guest's own entry", class'CoopHeartbeat'.static.HeardNumber("1:42:5:9,2:0:0:0", 1), 42);
 	ExpectInt("the guest's own echo", class'CoopHeartbeat'.static.EchoNumber("1:42:5:9,2:0:0:0", 1), 5);
 	ExpectInt("the guest's own pieces", class'CoopHeartbeat'.static.HeardField("1:42:5:9,2:0:0:0", 1, 3), 9);

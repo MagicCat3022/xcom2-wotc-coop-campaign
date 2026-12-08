@@ -12,7 +12,10 @@
 //           on the way (HostBeat). Phases of either game, a whole-history transfer and paced frames the host still reads
 //           hold the count (WaitReason, TransferHold): their beats wait behind data the host does read. The host shows
 //           it reads them by its answers to their marks and by its beat's count of this game's history pieces its
-//           engine took in (TickPieces): over a slow link a batch takes longer than QuickDeafSeconds to answer.
+//           engine took in (TickPieces): over a slow link a batch takes longer than QuickDeafSeconds to answer. While
+//           the host holds part of a history of this game and took some of it in, the count waits up to DeafSeconds
+//           from the last piece: at 1 % loss and 60 +- 40 ms of lag the engine's send window fills and its first
+//           unacked bunch stops it for seconds (lag60 run 20261208-140253).
 //           Quiet rejoin (guest): the connection goes and a new one comes, with the same nonce and slot (Teardown). The
 //           map stays loaded; CoopLink's "host left" screen, its toast and its trip to the main menu do not run
 //           (CoopJoin.OnConnectionClosed, CoopLink.GuestJoined). The hello says the rejoin is quiet. Back in, the guest
@@ -51,6 +54,7 @@ var config float CountFrom;            // the count of a one-way loss starts no 
 var config float MarkAnswerAt;         // the host's last answer to a history mark of this game
 var config int HostPieces;             // the host's count of this game's history pieces in its last beat
 var config float PieceAt;              // when that count last changed
+var config int HostWaiting;            // the pieces of this game the host's last beat reports waiting for the rest of a history
 var config string WaitWhy;             // why the count waits, as last logged
 var config bool bQuiet;                // a quiet rejoin runs
 var config bool bTeardownDue;          // its connection goes at the next fast tick
@@ -166,9 +170,10 @@ static function MarkAnswered()
 	default.MarkAnswerAt = Now();
 }
 
-// CoopHeartbeat.Heard, guest: a beat of the host came, which reports this game's beat Last (-1: none) and the count of
-// this game's history pieces the host's engine took in (Pieces; -1: none).
-static function HostBeat(int Last, optional int Pieces = -1)
+// CoopHeartbeat.Heard, guest: a beat of the host came, which reports this game's beat Last (-1: none), the count of
+// this game's history pieces the host's engine took in (Pieces; -1: none) and those of them that wait for the rest of
+// their history (Waiting; -1: none).
+static function HostBeat(int Last, optional int Pieces = -1, optional int Waiting = -1)
 {
 	local float T, Gap, Age;
 	local string Why;
@@ -185,6 +190,10 @@ static function HostBeat(int Last, optional int Pieces = -1)
 	{
 		default.HostPieces = Pieces;
 		default.PieceAt = T;
+	}
+	if (Waiting >= 0)
+	{
+		default.HostWaiting = Waiting;
 	}
 	Why = WaitReason(Last, Gap);
 	if (Why != "")
@@ -257,7 +266,8 @@ static function string WaitReason(int Last, float Gap)
 }
 
 // HostBeat: a transfer of this game that holds its beats behind data the host reads ("" = none). The host reads it
-// while it answers its marks or its count of this game's pieces grows.
+// while it answers its marks or its count of this game's pieces grows. A host that holds part of a history of this
+// game, after it took some of this transfer in, waits for the rest of it: a filled send window drains in seconds.
 static function string TransferHold(float T)
 {
 	local float Read;
@@ -271,6 +281,11 @@ static function string TransferHold(float T)
 	{
 		return class'CoopHistoryPacer'.default.bFrames ? "this game's paced frames hold its beats"
 			: "this game's history transfer holds its beats";
+	}
+	if (default.HostWaiting > 0 && Read > class'CoopHistoryPacer'.default.TransferStart
+		&& T - Read < class'CoopHeartbeat'.default.DeafSeconds)
+	{
+		return "the host holds part of this game's history and waits for the rest";
 	}
 	// a batch of a whole history fills the channel ahead of the beats for seconds
 	if (!class'CoopHistoryPacer'.default.bFrames
@@ -484,6 +499,15 @@ static function int PiecesOf(int Slot)
 
 	i = default.PieceSlots.Find(Slot);
 	return i != INDEX_NONE ? default.PieceTotals[i] : 0;
+}
+
+// Host: the history pieces of guest Slot that wait in InGameData for the rest of their history, at the last fast tick.
+static function int PiecesWaitingOf(int Slot)
+{
+	local int i;
+
+	i = default.PieceSlots.Find(Slot);
+	return i != INDEX_NONE ? default.PieceWaiting[i] : 0;
 }
 
 static function bool Held(int Slot)

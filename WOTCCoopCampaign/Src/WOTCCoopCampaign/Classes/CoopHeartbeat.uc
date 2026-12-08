@@ -194,8 +194,9 @@ static function Send()
 	}
 }
 
-// Host: for each guest, the number of the last beat heard from it, the highest order number of it applied (CoopLedger)
-// and the count of its history pieces the engine took in (CoopQuietLink.PiecesOf): "slot:number:echo:pieces,...".
+// Host: for each guest, the number of the last beat heard from it, the highest order number of it applied (CoopLedger),
+// the count of its history pieces the engine took in and those that wait for the rest of their history
+// (CoopQuietLink.PiecesOf, PiecesWaitingOf): "slot:number:echo:pieces:waiting,...".
 static function string HeardText()
 {
 	local string S;
@@ -206,7 +207,8 @@ static function string HeardText()
 		if (class'CoopRole'.default.ConnectedSlots.Find(default.Slots[i]) != INDEX_NONE)
 		{
 			S $= (S == "" ? "" : ",") $ default.Slots[i] $ ":" $ default.Numbers[i] $ ":"
-				$ class'CoopLedger'.static.EchoFor(default.Slots[i]) $ ":" $ class'CoopQuietLink'.static.PiecesOf(default.Slots[i]);
+				$ class'CoopLedger'.static.EchoFor(default.Slots[i]) $ ":" $ class'CoopQuietLink'.static.PiecesOf(default.Slots[i])
+				$ ":" $ class'CoopQuietLink'.static.PiecesWaitingOf(default.Slots[i]);
 		}
 	}
 	return S;
@@ -311,7 +313,7 @@ static function Heard(int Slot, int Phase, optional int Number, optional string 
 	{
 		class'CoopLedger'.static.Echoed(EchoNumber(HeardList, class'CoopRole'.default.AssignedSlot));
 		class'CoopQuietLink'.static.HostBeat(HeardNumber(HeardList, class'CoopRole'.default.AssignedSlot),
-			HeardField(HeardList, class'CoopRole'.default.AssignedSlot, 3));
+			HeardField(HeardList, class'CoopRole'.default.AssignedSlot, 3), HeardField(HeardList, class'CoopRole'.default.AssignedSlot, 4));
 		CheckDeaf(HeardList, Gap);
 	}
 }
