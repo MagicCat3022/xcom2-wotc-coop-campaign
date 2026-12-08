@@ -612,6 +612,15 @@ UTILITY_SENT = re.compile(r"squad edit sent: player 1 seq 3 soldier (\d+) slot e
 # the Chosen weapons the host adds to the HQ inventory: one primary weapon a rifle, shotgun or sniper rifle soldier can
 # take (the AddItem cheat; the conventional and magnetic weapons are infinite items the cheat cannot add)
 CHOSEN_WEAPONS = ["ChosenRifle_XCOM", "ChosenShotgun_XCOM", "ChosenSniperRifle_XCOM"]
+# the host's change while the guest's first edit waits in its queue: an armor in the HQ inventory, which no edit of the
+# guest's takes
+UNRELATED_ITEM = "MediumPlatedArmor"
+# the guest's own edits (CoopOptimism): the change drawn on its screen, and the order settled by the host's batch, in ms
+# from the click; the undo of an edit that lost a race
+DRAWN = re.compile(r"optimistic: \w+ seq (\d+) drawn (\d+) ms after the click \((\d+) frames\)")
+SETTLED = re.compile(r"optimistic: \w+ seq (\d+) settled (\d+) ms after the click")
+UNDO_SOUND = "undone on screen, negative sound"
+TAKEN_BY_HOST = f"toast: Loadout change refused: {NAMES['A']} took that item first."
 
 
 def edit_problems(logs: dict[str, str]) -> list[str]:
@@ -634,7 +643,7 @@ def edit_problems(logs: dict[str, str]) -> list[str]:
         if len(lines) < 4:
             found.append(f"{tag}: {len(lines)} squad weapons lines of soldier {soldier}, not 4")
             continue
-        before, equipped, after_drop, after_utility = lines[-4:]
+        before, equipped, after_drop, after_utility = lines[:4]
         if before[3] == template or equipped[3] != template:
             found.append(f"{tag}: soldier {soldier} held {before[3]} before and {equipped[3]} after the weapon edit")
         if after_drop[3] in ("", template):
@@ -644,49 +653,102 @@ def edit_problems(logs: dict[str, str]) -> list[str]:
     return found
 
 
+def median(values: list[int]) -> int:
+    ordered = sorted(values)
+    return ordered[len(ordered) // 2] if ordered else -1
+
+
+def optimism_problems(logs: dict[str, str]) -> list[str]:
+    """The guest's four edits each showed on its screen within two frames of the click. The first was applied again on
+    top of the host's unrelated batch and settled with no undo; the first three settled. The race (both players took the
+    one PlatedVest, the host first) undid the guest's fourth edit once, with one negative sound and one notice that names
+    the host, and the host refused it once. Each copy's last "squad weapons" lines show the vest on one soldier, the
+    host's."""
+    a, b = logs.get("A", ""), logs.get("B", "")
+    drawn = {int(m[1]): (int(m[2]), int(m[3])) for m in DRAWN.finditer(b)}
+    settled = {int(m[1]): int(m[2]) for m in SETTLED.finditer(b)}
+    print(f"click to preview: {drawn}; median {median([ms for ms, _ in drawn.values()])} ms")
+    print(f"click to settled: {settled}; median {median(list(settled.values()))} ms")
+    found = []
+    if sorted(drawn) != [1, 2, 3, 4] or any(frames > 2 for _, frames in drawn.values()):
+        found.append(f"B: edits drawn (seq: ms, frames) {drawn}, not seq 1-4 each within 2 frames")
+    if sorted(settled) != [1, 2, 3]:
+        found.append(f"B: edits settled {sorted(settled)}, not seq 1-3")
+    first = b[b.find("squad edit sent: player 1 seq 1 "):b.find("optimistic: equip seq 1 settled")]
+    if "optimistic: re-applied" not in first or "seq 1 no longer applies" in first:
+        found.append("B: seq 1 was not applied again on the host's batch before it settled, or it no longer applied")
+    counts = {"B refusals": (b.count("squad edit refused by the host: seq 4 why=2 who=0"), b.count("squad edit refused by the host:")),
+              "B sounds": (b.count(f"equip seq 4 {UNDO_SOUND}"), b.count(UNDO_SOUND)),
+              "B notices": (b.count(TAKEN_BY_HOST), b.count("toast: Loadout change refused")),
+              "A refusals": (len(re.findall(r"squad edit refused: player 1 seq 4 .* why=2 who=0", a)), a.count("squad edit refused:"))}
+    found += [f"{what}: {right} of seq 4 and {every} in all, not one" for what, (right, every) in counts.items() if (right, every) != (1, 1)]
+    for tag in ("A", "B"):
+        last = {m[1]: m for m in SQUAD_WEAPONS.finditer(logs.get(tag, ""))}
+        holders = [f"{unit}/{m[2]}" for unit, m in last.items() if "PlatedVest" in m[5].split(",")]
+        if len(holders) != 1 or not holders[0].endswith("/0"):
+            found.append(f"{tag}: the PlatedVest is on {holders} (soldier/player), not on one soldier of the host's")
+    return found
+
+
 def test_guest_squadselect(play):
     # Spike Q88: the guest has its own Squad Select while the host picks the squad (CoopGuestSquadSelect). The host
     # adds a Chosen rifle, shotgun and sniper rifle to the HQ inventory and opens Squad Select; squad slots 3-4 hold the
     # guest's soldiers (@tagsquad). Once the host's Squad Select has lined up (its @sendfp), the guest opens its own
     # view of the squad (no Launch button, the host's soldiers read-only), opens the primary weapon of its first soldier
-    # whose class carries one of the Chosen weapons (@gsweapon), and equips another weapon there (@fequip). The guest's
-    # game submits nothing: the edit goes to the host (CoopSquadEdit), which applies it as its own frame with no
-    # dialog and no control lent, and draws its Squad Select again. The guest's screens show the weapon once the
-    # host's batch with that frame arrives. Both copies' "squad weapons" lines show the weapon, and the copies agree
-    # (@sendfp / @waitfp, @histinfo). The same loadout then sends two more edits, each applied by the host and shown
-    # by both copies: the Drop Item button of the primary weapon (@gsdrop: the weapon goes back to the HQ, and the slot
-    # gets the best infinite weapon) and an item in the first utility slot (@ftab utility, @fequip). Shots: the guest's
-    # view, its loadout before and after the edit, its view after the loadout closes, and the host's Squad Select
-    # after the edit (normal graphics: the loadout is a 3D screen).
+    # whose class carries one of the Chosen weapons (@gsweapon), and equips another weapon there (@fequip). The change
+    # shows on the guest's screen at once (CoopOptimism, design v2 stage 1); the edit goes to the host (CoopSquadEdit),
+    # which applies it as its own frame with no dialog and no control lent, and draws its Squad Select again. The host
+    # holds its queue (@holdsquadedits) until the edit is in it and makes an unrelated change first (an armor into the
+    # HQ): the guest takes its own frame out before that batch lands and applies the edit again on top, with no undo.
+    # Then the host applies the edit (@applysquadedits), and its batch settles it. Both copies' "squad weapons" lines
+    # show the weapon, and the copies agree (@sendfp / @waitfp, @histinfo). The same loadout then sends two more
+    # edits, each applied by the host and shown by both copies: the Drop Item button of the primary weapon (@gsdrop:
+    # the weapon goes back to the HQ, and the slot gets the best infinite weapon) and an item in the first utility slot
+    # (@ftab utility, @fequip). Last a race: the HQ holds one PlatedVest (@singleitem), the guest picks it for its
+    # soldier while the host holds its queue, and the host then equips it on its own soldier. The guest's change is
+    # undone on its screen with one negative sound, and the host's refusal brings one notice that names the host.
+    # The guest logs each edit's time from the click to its screen and to its settling batch. Shots: the guest's
+    # view, its loadout before and after the edit (and while the edit waits), its view after the loadout closes, the
+    # race's end, and the host's Squad Select after the edits (normal graphics: the loadout is a 3D screen).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [f"1|AddItem {item} 1" for item in CHOSEN_WEAPONS] + SQUAD
         + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
-        + ["1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitsquadedit 300", "2|@squadweapons", "2|@shot",
+        + ["1|@squadweapons", "1|@holdsquadedits 1", "1|@sendfp", "1|@histinfo", "1|@waitsquadqueue 1",
+           f"1|AddItem {UNRELATED_ITEM} 1", "3|@applysquadedits 120", "2|@squadweapons", "2|@shot",
            "1|@waitsquadedit 120", "2|@squadweapons", "1|@waitsquadedit 120", "2|@squadweapons", "2|@shot",
-           "1|@screens", "1|@sendfp", "1|@histinfo"],
+           "1|@holdsquadedits 1", "1|AddItem PlatedVest 1", "1|@singleitem PlatedVest", "2|@sendfp", "1|@waitsquadqueue 1",
+           "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30", "1|@ftab utility", "1|@gsequip PlatedVest",
+           "3|@applysquadedits 120", "1|@closescreen UIArmory_Loadout", "2|@squadweapons", "1|@screens", "1|@sendfp",
+           "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
            "1|@guestsquad", "1|@waitlineup 120", "1|@squadweapons", "2|@shot", "1|@screens",
            "1|@gsweapon " + ",".join(CHOSEN_WEAPONS), "1|@waitscreen UIArmory_Loadout 30", "3|@shot", "1|@fequip",
-           "1|@waitsquadedit 60", "2|@shot", "1|@squadweapons", "1|@gsdrop", "1|@waitsquadedit 60", "2|@squadweapons",
-           "2|@shot", "1|@ftab utility", "1|@fequip", "1|@waitsquadedit 60", "2|@squadweapons", "2|@shot",
-           "1|@closescreen UIArmory_Loadout", "3|@shot", "1|@screens", "1|@waitfp 300", "1|@histinfo"],
-    }, normal_graphics=True, timeout=1200))
+           "1|@shot", "1|@waitsquadedit 60", "2|@shot", "1|@squadweapons", "1|@gsdrop", "1|@waitsquadedit 60",
+           "2|@squadweapons", "2|@shot", "1|@ftab utility", "1|@fequip", "1|@waitsquadedit 60", "2|@squadweapons",
+           "2|@shot", "1|@closescreen UIArmory_Loadout", "3|@shot", "1|@screens",
+           "1|@waitfp 300", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30", "1|@ftab utility",
+           "1|@gsequip PlatedVest", "1|@waitsquadedit 120", "2|@squadweapons", "2|@shot",
+           "1|@closescreen UIArmory_Loadout", "1|@waitfp 300", "1|@histinfo"],
+    }, normal_graphics=True, timeout=1500))
     print(f"screenshots: {result.shots}")
     print("guest frames dropped: " + "; ".join(re.findall(r"squad edit: dropped frame ([^\r\n]*)", result.logs.get("B", ""))))
     result.check(
         expect={"A": ["squad edit received: player 1 seq 1", "squad edit applied: player 1 seq 1",
                       "squad edit applied: player 1 seq 2", "squad edit applied: player 1 seq 3",
-                      "squad select redrawn after the edits of 1 soldier(s)", "waitsquadedit applied"],
+                      "squad select redrawn after the edits of 1 soldier(s)", "waitsquadedit applied",
+                      "waitsquadedit refused"],
                 "B": ["guestsquad opened=True", "guest squad select: opened for mission", "gsweapon: soldier",
                       "edit screen UIArmory_Loadout opened in the guest's Squad Select: its changes go to the host",
-                      "squad edit sent: player 1 seq 1", "squad edit landed: seq 1", "waitsquadedit landed",
-                      "squad edit landed: seq 2", "squad edit landed: seq 3"]},
-        forbid={"A": ["squad select: control lent to player", "squad select: dialog up", "baton prompt",
-                      "squad edit refused"],
-                "B": ["baton requested", "guest closed", "squad edit refused", "Accessed None 'PRES'", "gsdrop: no",
-                      "fdrive: @ftab utility failed", "fdrive: @fequip failed"]},
-        also=edit_problems(result.logs) + host_screen_problems(result.logs.get("A", ""))
+                      "squad edit sent: player 1 seq 1", "optimistic: equip seq 1 shown in frame",
+                      "optimistic: rolled back", "squad edit landed: seq 1", "waitsquadedit landed",
+                      "squad edit landed: seq 2", "squad edit landed: seq 3", "waitsquadedit refused"]},
+        forbid={"A": ["squad select: control lent to player", "squad select: dialog up", "baton prompt", "gsequip: no",
+                      "gsweapon failed", "DESYNC"],
+                "B": ["baton requested", "guest closed", "Accessed None 'PRES'", "gsdrop: no", "gsequip: no",
+                      "fdrive: @ftab utility failed", "fdrive: @fequip failed", "not drawn",
+                      "with no announcement before it", "DESYNC", "resync requested"]},
+        also=edit_problems(result.logs) + optimism_problems(result.logs) + host_screen_problems(result.logs.get("A", ""))
         + wait_dialog_problems(result.logs.get("B", "")))
 
 
@@ -755,20 +817,24 @@ def test_slot_handover(play):
 
 def race_problems(logs: dict[str, str]) -> list[str]:
     """Two guests took the one PlatedVest: one edit landed and one was refused with "the item is gone"; the refused
-    guest's notice names the reason; the host's last "squad weapons" lines show exactly one soldier with the vest."""
+    guest's change was undone on its screen with one negative sound, and its notice names the winner; the host's last
+    "squad weapons" lines show exactly one soldier with the vest."""
     found = []
     landed = [tag for tag in ("B", "C") if "squad edit landed: seq 1" in logs.get(tag, "")]
     refused = [tag for tag in ("B", "C") if "squad edit refused by the host: seq 1 why=2" in logs.get(tag, "")]
     if len(landed) != 1 or len(refused) != 1 or landed == refused:
         found.append(f"landed on {landed}, refused on {refused}: expected one guest each")
     for tag in refused:
+        notice = race_notice(landed[0] if landed else "")
         # the game's notices are off over Squad Select as over the Armory: the guest leaves its Squad Select
         # (@closescreen) and the queued notice shows on the Avenger
-        if RACE_NOTICE not in logs.get(tag, "") or RACE_NOTICE.replace("toast:", "toast shown:") not in logs[tag]:
-            found.append(f"{tag}: no shown notice {RACE_NOTICE!r}")
+        if notice not in logs.get(tag, "") or notice.replace("toast:", "toast shown:") not in logs[tag]:
+            found.append(f"{tag}: no shown notice {notice!r}")
+        if logs[tag].count(UNDO_SOUND) != 1:
+            found.append(f"{tag}: {logs[tag].count(UNDO_SOUND)} undo sounds, not 1")
     for tag in landed:
-        if "toast: Loadout change refused" in logs.get(tag, ""):
-            found.append(f"{tag}: the winner has a refusal notice")
+        if "toast: Loadout change refused" in logs.get(tag, "") or UNDO_SOUND in logs.get(tag, ""):
+            found.append(f"{tag}: the winner has a refusal notice or an undo sound")
     last = {}
     for m in SQUAD_WEAPONS.finditer(logs.get("A", "")):
         last[m[1]] = m
@@ -778,7 +844,12 @@ def race_problems(logs: dict[str, str]) -> list[str]:
     return found
 
 
-RACE_NOTICE = "toast: Loadout change refused: Another player took that item first."
+# the race's players (@playername)
+RACE_NAMES = {"B": NAMES["B"], "C": "Cat"}
+
+
+def race_notice(winner: str) -> str:
+    return f"toast: Loadout change refused: {RACE_NAMES.get(winner, '?')} took that item first."
 
 
 def test_guest_squad_race(play):
@@ -787,10 +858,11 @@ def test_guest_squad_race(play):
     # item that is no infinite item; the AddItem cheat) and holds its queue (@holdsquadedits 1). Each guest opens its
     # own Squad Select, the loadout of its first soldier and the first utility slot (@ftab utility), and picks the
     # vest (@gsequip). Once the host's queue holds both edits (@waitsquadqueue 2) it applies them in the order they came
-    # (@holdsquadedits 0): one guest gets the vest, the other a refusal that only it receives, shown as the game's
-    # notice: "Loadout change refused: Another player took that item first." Shots: each guest on the Avenger after it
-    # left its Squad Select (the refused one shows the notice; the game's notices are off over Squad Select, so the
-    # notice waits), and the host's Squad Select. The three copies agree (@sendfp / @waitfp, @histinfo).
+    # (@holdsquadedits 0): one guest gets the vest, the other a refusal that only it receives. The loser's change,
+    # shown on its screen at once, is undone with the game's negative sound, and the refusal shows as the game's
+    # notice that names the winner: "Loadout change refused: Bob took that item first." Shots: each guest on the
+    # Avenger after it left its Squad Select (the refused one shows the notice; the game's notices are off over Squad
+    # Select, so the notice waits), and the host's Squad Select. The three copies agree (@sendfp / @waitfp, @histinfo).
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
               "1|@waitguests 2", "1|@waitloaded 2", "1|AddItem PlatedVest 1", "1|@singleitem PlatedVest", "1|@squad 4",
@@ -800,7 +872,7 @@ def test_guest_squad_race(play):
            "2|@holdsquadedits 0", "1|@waitsquadedit 120", "4|@squadweapons", "2|@shot", "1|@screens", "1|@sendfp",
            "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest_with_slot(1) + race_guest(),
-        "C": ["1|@playername Cat"] + guest_with_slot(2) + race_guest(),
+        "C": [f"1|@playername {RACE_NAMES['C']}"] + guest_with_slot(2) + race_guest(),
     }, timeout=1500))
     print(f"screenshots: {result.shots}")
     result.check(

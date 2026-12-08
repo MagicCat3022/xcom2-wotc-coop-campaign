@@ -83,6 +83,11 @@ var config float MergeSentTime;
 var config array<int> InFlightObjects;
 const MergeAckTimeoutSeconds = 5.0;
 
+// Host: the guests' squad orders (CoopSquadEdit) whose frames are in the batch, as player and sequence pairs. The batch's
+// "CoopAlign" names them, so each sender knows the batch settles its order before the batch lands (CoopOptimism).
+var config array<int> BatchSettles;
+var config array<int> InFlightSettles;
+
 var config bool bGrantRequested;     // partner asked while an edit screen was open here (CoopEditGate)
 var config int RequestFromSlot;      // the player whose request waits for this holder's edit screens (bGrantRequested)
 var config int RequestKind;          // that request's kind (REQUEST_ASK...), soldier and work (CoopActivity.WorkCode)
@@ -220,6 +225,7 @@ static function HookHistory()
 	Hook = new class'CoopSession';
 	`XCOMHISTORY.RegisterOnNewGameStateDelegate(Hook.OnNewGameState);
 	default.LastHandledFrame = `XCOMHISTORY.GetNumGameStates() - 1; // indices restart after a reset
+	class'CoopOptimism'.static.Reset("a new history on this map");
 	// the loaded history holds every batch merged before it
 	default.LastBatchFrame = 0;
 	default.PendingBatch = 0;
@@ -434,6 +440,7 @@ static function GrantBaton(int ToSlot, optional int Kind, optional int SoldierID
 	{
 		class'CoopGeoWatch'.static.ScanStopped(ToSlot, Kind, SoldierID, Work);
 	}
+	class'CoopSquadEdit'.static.Process();    // the host applies the guests' orders still queued: control goes away
 	FlushBatch();
 	SetBaton(false);
 	default.bGrantRequested = false;
@@ -524,6 +531,22 @@ function TryAcceptGrant()
 
 	if (!default.bGrantPending && !default.bPassOnGrant)
 	{
+		return;
+	}
+	// a guest's own frames (CoopOptimism) are not the holder's: the grant waits for the host's answers to its orders
+	if (class'CoopOptimism'.default.Pending.Length > 0)
+	{
+		`log("baton grant waiting for the host's answer to own orders:" @ class'CoopOptimism'.static.PendingList(),, 'CoopCampaign');
+		Waited = class'CoopResync'.static.SecondsSince(default.GrantAt);
+		if (Waited >= GrantResyncSeconds)
+		{
+			class'CoopResync'.static.Mismatch("baton grant waited" @ Waited @ "s for the host's answer to own orders:"
+				@ class'CoopOptimism'.static.PendingList());
+		}
+		else if (!class'CoopGrantRetry'.static.Pending())
+		{
+			class'CoopGrantRetry'.static.Schedule(self, GrantRetrySeconds);
+		}
 		return;
 	}
 	LocalFp = Fingerprint();
@@ -673,7 +696,7 @@ static function FlushBatch()
 	local XComGameState Batch;
 	local XComGameState_BaseObject StateObject;
 	local array<byte> AlignParams;
-	local int ObjectID, Frames;
+	local int ObjectID, Frames, i;
 	local string Fp;
 
 	default.bFlushScheduled = false;
@@ -681,6 +704,7 @@ static function FlushBatch()
 	{
 		default.BatchObjects.Length = 0; // see InTactical; the mission history carries these objects
 		default.BatchFrames = 0;
+		default.BatchSettles.Length = 0;
 		default.bMergeInFlight = false;
 		return;
 	}
@@ -730,6 +754,7 @@ static function FlushBatch()
 	{
 		default.BatchObjects.Length = 0;
 		default.BatchFrames = 0;
+		default.BatchSettles.Length = 0;
 		default.bMergeInFlight = false;
 		return;
 	}
@@ -747,6 +772,10 @@ static function FlushBatch()
 			{
 				default.BatchObjects.AddItem(ObjectID);
 			}
+		}
+		for (i = 0; i < default.InFlightSettles.Length; i++)
+		{
+			default.BatchSettles.AddItem(default.InFlightSettles[i]);
 		}
 		default.bMergeInFlight = false;
 	}
@@ -795,16 +824,25 @@ static function FlushBatch()
 	default.bApplyingRemote = false;
 	default.LastBatchFrame = History.GetCurrentHistoryIndex();
 	// the partner pads its history first, so the merge lands in the batch's frame number,
-	// after every frame its versions can name (AlignHistory); it checks our fingerprint after the merge
+	// after every frame its versions can name (AlignHistory); it checks our fingerprint after the merge. The orders the
+	// batch settles follow: their count, then player and sequence of each.
 	Fp = Fingerprint();
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(History.GetCurrentHistoryIndex(), AlignParams);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Fp, AlignParams);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.BatchSettles.Length / 2, AlignParams);
+	for (i = 0; i < default.BatchSettles.Length; i++)
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.BatchSettles[i], AlignParams);
+	}
+	default.InFlightSettles = default.BatchSettles;
+	default.BatchSettles.Length = 0;
 	`XCOMNETMANAGER.SendRemoteCommand("CoopAlign", AlignParams);
 	`XCOMNETMANAGER.SendMergeGameState(History.GetGameStateFromHistory(-1));
 	default.bMergeInFlight = true;
 	default.MergeSentTime = Now();
 	RescheduleFlush(); // polls for the ack, then sends what collected meanwhile
-	`log("sent batch of" @ Frames @ "frames," @ Batch.GetNumGameStateObjects() @ "objects, fp=" $ Fp,, 'CoopCampaign');
+	`log("sent batch of" @ Frames @ "frames," @ Batch.GetNumGameStateObjects() @ "objects, fp=" $ Fp
+		$ (default.InFlightSettles.Length > 0 ? ", settles " $ class'CoopOptimism'.static.Pairs(default.InFlightSettles) : ""),, 'CoopCampaign');
 }
 
 // The holder: every object of the fingerprint's parts (CoopFingerprint) whose hash differs from the snapshot joins the
@@ -879,8 +917,9 @@ static function AlignHistory(int Target)
 	History = `XCOMHISTORY;
 	// Only on the Avenger with a strategy ruleset. A guest that reconnected at the main menu got this before
 	// the campaign (soak-20261114): with no ruleset the submit added nothing and the loop never ended
-	// (the guest hung, 157 million script warnings).
-	if (`XCOMGAME == none || `XCOMGAME.GameRuleset == none || XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+	// (the guest hung, 157 million script warnings). The Avenger check comes first: with no world (a template test)
+	// `XCOMGAME crashes the engine (GetCurrentWorldInfo).
+	if (XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none || `XCOMGAME.GameRuleset == none)
 	{
 		`log("history align for frame" @ Target @ "skipped: not on the Avenger",, 'CoopCampaign');
 		return;
@@ -951,6 +990,7 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 		ExpectedRemoteFp = "";
 	}
 	default.RemoteFrames += `XCOMHISTORY.GetNumGameStates() - FramesBefore;    // frames its handling added (the merge lands in the aligned frame)
+	class'CoopOptimism'.static.AfterBatch();    // the guest's unsettled orders on top of the host's batch
 	class'CoopFollow'.static.Merged(InGameState);
 	class'CoopSquadEdit'.static.Merged(InGameState);
 	TryAcceptGrant();
@@ -993,10 +1033,11 @@ static function AnswerRequest(string Command, int ToSlot, optional int Other = -
 
 function OnRemoteCommand(string Command, array<byte> RawParams)
 {
-	local int FromSlot, ToSlot, Other, Epoch, MySlot, MaxID, Giver, Kind, SoldierID, Work;
+	local int FromSlot, ToSlot, Other, Epoch, MySlot, MaxID, Giver, Kind, SoldierID, Work, Count;
 	local string Fp, Why, Doing;
 	local bool bForced, bHost;
 	local array<byte> Received, Params;
+	local array<int> Settles;
 
 	Received = RawParams;    // a command the host passes on goes out as it came
 	MySlot = class'CoopRoster'.static.MySlot();
@@ -1006,8 +1047,16 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		default.LastRemoteFrameTime = Now();
 		default.PendingBatch = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		AlignHistory(default.PendingBatch);
 		ExpectedRemoteFp = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
+		Settles.Length = 0;
+		Count = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : 0;
+		while (Settles.Length < Count * 2)
+		{
+			Settles.AddItem(class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams));
+		}
+		// a guest's own frames come out first: the merge lands on the host's exact state (CoopOptimism)
+		class'CoopOptimism'.static.BeforeBatch(default.PendingBatch, Settles);
+		AlignHistory(default.PendingBatch);
 	}
 	else if (Command == "CoopMergeAck")
 	{
@@ -1259,7 +1308,7 @@ static function RefreshAvenger(XComGameState InGameState)
 	local QueuedRoomSwapInfo SwapInfo;
 	local string Wanted, Loaded;
 
-	if (XComHeadquartersGame(class'Engine'.static.GetCurrentWorldInfo().Game) == none)
+	if (XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
 	{
 		return; // not in the strategy layer
 	}
@@ -1309,7 +1358,7 @@ static function ApplyClock(XComGameState InGameState)
 {
 	local XComGameState_GameTime TimeState;
 
-	if (XComHeadquartersGame(class'Engine'.static.GetCurrentWorldInfo().Game) == none)
+	if (XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
 	{
 		return;
 	}

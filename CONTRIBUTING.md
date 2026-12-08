@@ -50,9 +50,7 @@ Windows x64.
   and the owner labels are drawn by `UIScreenListener_CoopSquadAssign.ShowStrips` (a screen
   listener does not run for a subclass), without arrows. The loadout above it has no strip
   buttons (`UIScreenListener_CoopGuestLoadout`: the game's three buttons strip the whole squad).
-  A loadout change shows "CHANGE PENDING" in the soldier's slot and the loadout's row until the
-  host's batch arrives (`PollPending`), and the soldier's model gets the old weapon back (the
-  game's `EquipItem` takes it off before the frame is submitted). The host says in its squad
+  A loadout change shows at once (`CoopOptimism`, below). The host says in its squad
   view command what its Squad Select is (`CoopSquadView.KindOf`): a mod's class, or the game's
   with its slot list hidden (robojumper's), is *replaced*, and a guest then has the lend below.
 - **Loadouts in the squad** (`CoopSquadEdit`): while the host picks the squad, a guest has
@@ -62,10 +60,26 @@ Windows x64.
   the order they arrive, each as its own frame, and its batches bring them to every guest.
   The host sets the intro flags of an armor or item in that frame. An edit waits while the
   host's control is lent or its own squad change is pending. The host's history decides: an
-  edit it no longer allows (another player took the item first, the soldier is not the
-  sender's, the host left Squad Select) is refused, and only the sender gets a notice that
-  names the reason. A loadout or promotion screen the host has open on that soldier draws it
-  again. Strip Gear and Reset Available Equipment never run from a guest.
+  edit whose goal holds already ends with no change ("CoopSquadEditDone"); an edit it no longer
+  allows (another player took the item first, the soldier is not the sender's, the host left
+  Squad Select) is refused, and only the sender gets a notice that names the reason and the
+  player who took the item. An edit from a guest that is no longer connected is ignored. A
+  loadout or promotion screen the host has open on that soldier draws it again. Strip Gear
+  and Reset Available Equipment never run from a guest.
+- **Optimistic edits** (`CoopOptimism`, edit authority design v2 stage 1): the guest's click
+  runs the game's own code, and its frame goes into the guest's history as the guest's own
+  frame, so the change shows at once (`CoopStrategyRuleset` lets it in). The batch that applies
+  an edit names it in its "CoopAlign" (player and sequence). At each "CoopAlign" the guest takes
+  its own frames out (`ObliterateGameStatesFromHistory`), so the merge lands on the host's exact
+  state and the fingerprints compare that state; after the merge it applies its unsettled edits
+  again on top with the host's builder (`CoopSquadEdit.BuildEdit`). An edit that no longer
+  applies there, or that the host refused, is undone: the screens draw the history again, the
+  game's negative sound plays once, and the refusal brings the one notice. A click between a
+  "CoopAlign" and its merge adds no frame; its change shows after the merge. The rollback lowers
+  the frame guard (`CoopSession.LastHandledFrame`) and puts back the queued popups of the undone
+  frames (`CoopQueuedPopups.RestoreOwn`). A baton grant waits until the host answered every own
+  edit. The log names each step: "optimistic: ... shown", "rolled back N frames", "re-applied",
+  "drawn N ms after the click", "settled N ms after the click", "undone on screen, negative sound".
 - **Loadouts through control** (`CoopSquadLend`): every other edit of a soldier in the
   squad (weapon upgrades and customization, implants, appearance) needs control, and so
   does a guest whose Squad Select was replaced by the host's. A guest reaches the other edits
@@ -183,10 +197,9 @@ Windows x64.
   (`CoopHeadquartersInput.PreviewKey`); the dialog's own A and B answer. Give hands the soldier and the slot
   over in one frame (`CoopHostActions.HandOverSlot`), so cycling through three or four players hands nobody
   over on the way. robojumper's Squad Select hides the game's list: no strip shows there.
-- **Refused edit mark** (`CoopGuestSquadSelect.PollRefused`, `CoopGuestSlotItem`): the soldier's card of the guest
-  whose loadout edit the host refused reads "REFUSED" in warning yellow in place of "CHANGE PENDING" for four
-  seconds on top of the screen; the full notice follows on the Avenger. The lab's `@refuseedit` makes the host
-  refuse the next edit.
+- **Undone edit** (`CoopOptimism.Rebase`, `AfterBatch`): a guest's loadout change that lost a race is undone on its
+  screen with the game's negative sound; the notice that names the player who took the item follows on the Avenger
+  (the game's notices are off over Squad Select). The lab's `@refuseedit` makes the host refuse the next edit.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`):

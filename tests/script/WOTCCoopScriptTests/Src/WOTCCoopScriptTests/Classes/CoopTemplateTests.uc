@@ -73,4 +73,13 @@ defaultproperties
 	Tests.Add(class'CoopTest_ProbeMergeOverOptimistic')
 	Tests.Add(class'CoopTest_ProbeObliterateTakesMerge')
 	Tests.Add(class'CoopTest_ProbeSecondRollbackKeepsMerge')
+	Tests.Add(class'CoopTest_OptimismSettledByBatch')
+	Tests.Add(class'CoopTest_OptimismReappliedAfterUnrelatedBatch')
+	Tests.Add(class'CoopTest_OptimismRefusedOnRace')
+	Tests.Add(class'CoopTest_OptimismRefusalWaitsForBatch')
+	Tests.Add(class'CoopTest_SquadEditSameIntentNoChange')
+	Tests.Add(class'CoopTest_OptimismDoneSilent')
+	Tests.Add(class'CoopTest_OptimismGapClick')
+	Tests.Add(class'CoopTest_OptimismGuardLowered')
+	Tests.Add(class'CoopTest_OptimismSecondRollbackKeepsMerge')
 }

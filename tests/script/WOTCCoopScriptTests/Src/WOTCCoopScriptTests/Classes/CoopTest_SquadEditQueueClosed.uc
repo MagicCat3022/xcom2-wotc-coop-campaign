@@ -14,6 +14,8 @@ function Run()
 	class'CoopSquadEdit'.default.Queue.Length = 0;
 	class'CoopSquadEdit'.default.RefusedCount = 0;
 	class'CoopSquadEdit'.default.bHold = true;
+	class'CoopSession'.default.BatchObjects.Length = 0;
+	class'CoopSession'.default.LastBatchFrame = 0;
 	Edit.FromSlot = 1;
 	Edit.Seq = 4;
 	class'CoopSquadEdit'.default.Queue.AddItem(Edit);
@@ -25,6 +27,6 @@ function Run()
 	ExpectInt("edits left in the queue", class'CoopSquadEdit'.default.Queue.Length, 0);
 	ExpectInt("refusals sent", Net.Count("CoopSquadEditRefused"), 2);
 	ExpectInt("refusals counted", class'CoopSquadEdit'.default.RefusedCount, 2);
-	ExpectInts("the last refusal: player, sequence, reason", Net.LastInts("CoopSquadEditRefused"),
-		Ints(2, 7, class'CoopSquadEdit'.const.REFUSE_CLOSED));
+	ExpectInts("the last refusal: player, sequence, reason, taker, frame", Net.LastInts("CoopSquadEditRefused"),
+		Ints(2, 7, class'CoopSquadEdit'.const.REFUSE_CLOSED, -1, 0));
 }

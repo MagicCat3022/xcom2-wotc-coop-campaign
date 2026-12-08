@@ -11,20 +11,33 @@
 //           pause frame: the history's clock is the holder's. So are the frames a follower's
 //           mirrored screens write as they open (CoopFollowLists.DropsFrame, CoopFollowRooms.DropsFrame), and a
 //           breakthrough tech pick: only the holder makes random strategy rolls (DropsBreakthroughRoll).
+//           A guest's own Squad Select edit is the exception: its frame goes in as the guest's own frame, objects it
+//           creates included, and comes out before each host batch lands (CoopOptimism), so no merge meets it.
 //---------------------------------------------------------------------------------------
 class CoopStrategyRuleset extends X2StrategyGameRuleset;
 
 simulated function bool SubmitGameStates(array<XComGameState> NewStates)
 {
 	local XComGameState NewState;
-	local int NewObjectID;
+	local int NewObjectID, Action;
 	local bool bConnected;
 
+	// a guest's own order applied again on top of a host batch (CoopOptimism.Reapply)
+	if (class'CoopOptimism'.default.bReapplying)
+	{
+		return super.SubmitGameStates(NewStates);
+	}
 	bConnected = class'CoopSession'.static.IsConnected();
 	if (WithoutBaton(bConnected))
 	{
-		// a guest's own Squad Select (CoopGuestSquadSelect) sends its loadout changes to the host as edits
-		if (class'CoopSquadEdit'.static.Relays(NewStates))
+		// a guest's own Squad Select (CoopGuestSquadSelect): a loadout or promotion change goes to the host as an order
+		// and into this history as the guest's own frame; the other frames of the squad stay out
+		Action = class'CoopSquadEdit'.static.Relays(NewStates);
+		if (Action == class'CoopSquadEdit'.const.FRAME_RELAY)
+		{
+			return super.SubmitGameStates(NewStates);
+		}
+		if (Action == class'CoopSquadEdit'.const.FRAME_DROP)
 		{
 			foreach NewStates(NewState)
 			{

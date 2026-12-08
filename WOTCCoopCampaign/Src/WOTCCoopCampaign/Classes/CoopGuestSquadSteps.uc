@@ -41,14 +41,14 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "gsweapon ")
 	{
-		// "@gsweapon TEMPLATE[,TEMPLATE]": in the guest's Squad Select, a click on the primary weapon of the guest's first
-		// soldier (in squad order) whose class carries one of the weapons; that soldier's loadout opens on the primary
-		// weapon
+		// "@gsweapon TEMPLATE[,TEMPLATE]": in the guest's Squad Select (the host's own on the host), a click on the
+		// primary weapon of this player's first soldier (in squad order) whose class carries one of the weapons; that
+		// soldier's loadout opens on the primary weapon
 		ClickWeapon(SplitString(Mid(Cmd, 9), ",", true));
 	}
 	else if (Cmd ~= "gsloadout")
 	{
-		// the loadout of the guest's first soldier in squad order, on its primary weapon
+		// the loadout of this player's first soldier in squad order, on its primary weapon
 		ClickWeapon(SplitString("", ",", true));
 	}
 	else if (Left(Cmd, 8) ~= "gsequip ")
@@ -66,6 +66,12 @@ static function bool Run(string Cmd)
 		// "@holdsquadedits 1|0" (host): the queue keeps its edits, or applies them
 		class'CoopSquadEdit'.default.bHold = int(Mid(Cmd, 15)) != 0;
 		`log("holdsquadedits" @ class'CoopSquadEdit'.default.bHold,, 'CoopSquad');
+	}
+	else if (Left(Cmd, 15) ~= "applysquadedits")
+	{
+		// "@applysquadedits [SECONDS]" (host): the held queue applies its edits now, and the step waits until one is
+		// applied or refused (as @waitsquadedit)
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartApply(Len(Cmd) > 16 ? float(Mid(Cmd, 16)) : float(DEFAULT_WAIT_SECONDS));
 	}
 	else if (Left(Cmd, 14) ~= "waitsquadqueue")
 	{
@@ -106,7 +112,7 @@ static function bool Run(string Cmd)
 
 static function ClickWeapon(array<string> TemplateNames)
 {
-	local CoopGuestSquadSelect View;
+	local UISquadSelect View;
 	local UISquadSelect_ListItem Item;
 	local XComGameState_Unit Unit;
 	local X2WeaponTemplate Weapon;
@@ -116,6 +122,10 @@ static function ClickWeapon(array<string> TemplateNames)
 
 	class'CoopContentTests'.static.CloseRedScreens();
 	View = class'CoopSquadEdit'.static.GuestView();
+	if (View == none && class'CoopRole'.static.IsHost())
+	{
+		View = UISquadSelect(`SCREENSTACK.GetFirstInstanceOf(class'UISquadSelect'));
+	}
 	foreach TemplateNames(TemplateName)
 	{
 		Weapon = X2WeaponTemplate(class'X2ItemTemplateManager'.static.GetItemTemplateManager().FindItemTemplate(name(TemplateName)));
@@ -342,6 +352,15 @@ function StartWait(float Seconds)
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = 'SquadEdit';
 	SetTimer(0.5f, true, nameof(PollWait));
+}
+
+// Host: the counts first, then the held queue applies, so the wait sees what it applied
+function StartApply(float Seconds)
+{
+	StartWait(Seconds);
+	class'CoopSquadEdit'.default.bHold = false;
+	`log("applysquadedits: queue of" @ class'CoopSquadEdit'.default.Queue.Length,, 'CoopSquad');
+	class'CoopSquadEdit'.static.Process();
 }
 
 function StartQueueWait(int Wanted)

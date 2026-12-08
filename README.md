@@ -121,10 +121,9 @@ The soldier list tags each soldier with its player. Friends watch the squad as t
 their **SQUAD** panel on the Avenger lists the soldiers with their players and says who is
 picking. **Open Squad Select** at the end of the panel opens a Squad Select of their own. A friend
 changes the loadouts of their own soldiers there, without asking for command. Edit, Remove, Promote
-and Launch stay off, and other players' soldiers are read-only. A change shows **CHANGE PENDING**
-on the soldier's card until the host's game has it. When the host's game refuses a change, for
-example because another player took the item first, the card reads **REFUSED** in yellow for a few
-seconds and a notice names the reason.
+and Launch stay off, and other players' soldiers are read-only. A change shows at once, and the
+host's game checks it. When another player took the same item first, the change is undone with
+the game's error sound, and a notice names the player who took it.
 
 <img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players, then the line Your loadouts with the button Open Squad Select; at the top right the co-op tag reads Co-op (2) · Command: Ann">
 

@@ -16,6 +16,8 @@ class CoopHeadquartersGame extends XComHeadquartersGame;
 // The XComHQ popup queue as this machine's own frames left it. Here, not in a class default: the callbacks are
 // bound to this map's presentation layer, and the map must take them along when it goes.
 var array<X2StrategyGameRulesetDataStructures.DynamicPropertySet> OwnPopups;
+// The queue as the frames below a guest's first own frame left it (CoopOptimism): a rollback puts it back
+var array<X2StrategyGameRulesetDataStructures.DynamicPropertySet> SavedOwnPopups;
 
 simulated function class<X2GameRuleset> GetGameRulesetClass()
 {

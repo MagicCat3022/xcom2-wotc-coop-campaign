@@ -34,6 +34,35 @@ static function NoteLocalFrame(XComGameState NewGameState)
 	}
 }
 
+// A guest's first own frame (CoopOptimism) comes next: the queue its frames below left
+static function SaveOwn()
+{
+	local CoopHeadquartersGame Game;
+
+	Game = CoopHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game);
+	if (Game != none)
+	{
+		Game.SavedOwnPopups = Game.OwnPopups;
+	}
+}
+
+// A guest's own frames went out of the history (CoopOptimism.Rollback): a popup one of them queued goes with it
+static function RestoreOwn()
+{
+	local CoopHeadquartersGame Game;
+
+	Game = CoopHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game);
+	if (Game == none)
+	{
+		return;
+	}
+	if (Game.OwnPopups.Length != Game.SavedOwnPopups.Length)
+	{
+		`log("queued popups: own back to" @ Game.SavedOwnPopups.Length @ "from" @ Game.OwnPopups.Length @ "after a rollback",, 'CoopCampaign');
+	}
+	Game.OwnPopups = Game.SavedOwnPopups;
+}
+
 // After a merge (CoopSession.OnReceiveMergeGameState): the partner's queue out, this machine's own back in.
 static function KeepOwn(XComGameState InGameState)
 {
