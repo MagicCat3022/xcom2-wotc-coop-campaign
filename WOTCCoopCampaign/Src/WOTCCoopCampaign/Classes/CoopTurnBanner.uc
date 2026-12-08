@@ -51,9 +51,13 @@ static function Init()
 	`XCOMNETMANAGER.AddReceiveRemoteCommandDelegate(Banner.OnRemoteCommand);
 }
 
-// CoopTacticalRuleset: a mission began, or began again: the turn the last attempt showed is not this one's.
+// CoopTacticalRuleset: a mission began, or began again: the turn the last attempt showed is not this one's, and the
+// first turn of this map is a new one. A mission transfer ends the last map in XCOM's turn, so the next map's first
+// XCom entry is of the same player as the last announced one: without this its banner never showed (run
+// 20261208-044904-test_shared_start_transfer).
 static function ForgetShown()
 {
+	default.LastLocalSlot = -1;
 	default.ShownSlot = -1;
 	default.ShownMap = "";
 	default.DeferredSlot = NO_PENDING;
