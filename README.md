@@ -158,7 +158,7 @@ move when every player has pressed it. When a friend is still loading the missio
 
 Bob's screen at the start of the turn:
 
-<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the turn bar SHARED TURN low in the middle, then the turn counter at the top right reads SHARED TURN, Players not ready, 2">
+<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the turn bar SHARED TURN at the bottom and the game's SQUAD CONCEALED label at the top, then the turn counter at the top right reads SHARED TURN, Players not ready, 2">
 
 Ann presses End Turn:
 
