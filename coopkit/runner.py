@@ -42,6 +42,12 @@ EVENT = re.compile(r"CoopTest: (\{.*\})")
 # another action is no hang: the turn went on after X2Action_Fire_MindScorch (test_effects_guest, both copies of three
 # runs, 20261129-111336 among them, which passed) and X2Action_MarkerInterruptEnd (20261129-134154-test_soak40_solo).
 HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a time out")
+# A guest leaving a host that stopped hearing it while the host's sends still arrived (CoopHeartbeat.CheckDeaf): the
+# link lost the guest's sends one way, and what the guest sent after the loss began never reached the host. In run
+# 20261207-225505-test_shared_grenade-prpciwxd it cost Bob's grenade, and the run waited 10 minutes more for a signal
+# the host never got. A test makes the loss on purpose with @ignorebeats, whose line (IGNORED_BEATS) the host logs.
+DEAF = "heartbeat: the host has not heard this game for"
+IGNORED_BEATS = "heartbeat: beats of player"
 # a report of the heap check (tools\coophook): its first line, then the indented lines of its bytes and stack
 HEAP_REPORT = re.compile(r"^(?:double free|realloc of a freed block) .*(?:\n  .*)*", re.M)
 # the heap check's report of the engine's own double free at exit (tools\coophook: engine_exit_free): no failure
@@ -204,6 +210,7 @@ class RunResult:
         """Every log finished with no wait timeout or forbidden line and passes line_problems; the final campaign
         fingerprints agree."""
         found = []
+        ignored = any(IGNORED_BEATS in text for text in self.logs.values())
         for key, text in self.logs.items():
             if not text:
                 found.append(f"{key}: no log")
@@ -217,6 +224,8 @@ class RunResult:
             for m in forbidden[:3]:
                 found.append(f"{key}: forbidden: {_line_at(text, m.start())}")
             found += script_warning_problems(key, text, self.allow_warnings)
+            if not ignored and (pos := text.find(DEAF)) >= 0:
+                found.append(f"{key}: link lost one way: {_line_at(text, pos)}")
         for tag, text in self.heap.items():
             if report := HEAP_REPORT.search(text):
                 found.append(f"{tag}: heap check: {report.group(0)}")
@@ -285,9 +294,10 @@ def _failure(copies, procs: dict, desync: tuple[str, ...] = (), allow_hang: bool
              heap: Path | None = None) -> tuple[str, str] | None:
     """The first copy whose current process failed for good, and how: the heap check reported a block freed twice
     (heap: the run's folder of its logs, a folder per copy), a harness wait timed out, the campaign desynced, the
-    game logged a line that comes before a hang (HANG), or the game exited before its last step (a crash).
-    problems() fails a run on each of these but the hang line. A copy in desync (Scenario.desync) may log DESYNC;
-    allow_hang (Scenario.allow_hang) lets every copy log a hang line."""
+    game logged a line that comes before a hang (HANG), a guest left a host that stopped hearing it (DEAF) with no
+    log of @ignorebeats, or the game exited before its last step (a crash). problems() fails a run on each of these
+    but the hang line. A copy in desync (Scenario.desync) may log DESYNC; allow_hang (Scenario.allow_hang) lets every
+    copy log a hang line."""
     for c in copies:
         p = procs.get(c.tag)
         exited = p is not None and p.poll() is not None  # polled before the read: the log read is then complete
@@ -307,6 +317,8 @@ def _failure(copies, procs: dict, desync: tuple[str, ...] = (), allow_hang: bool
             return c.tag, _line_at(text, pos)
         if not allow_hang and (m := HANG.search(text)):
             return c.tag, f"hang: {_line_at(text, m.start())}"
+        if (pos := text.find(DEAF)) >= 0 and not any(IGNORED_BEATS in game.read_log(o) for o in copies):
+            return c.tag, f"link lost one way: {_line_at(text, pos)}"
         if exited and not done:
             return c.tag, f"the game exited with code {p.returncode} before its last step"
     return None

@@ -110,6 +110,32 @@ def test_engine_exit_double_frees_are_counted_per_copy():
     assert [note.split(" engine")[0] for note in run.notes()] == ["A: heap check: 2"]
 
 
+# the guest's line as it left the host of run 20261207-225505-test_shared_grenade-prpciwxd (data/deaf-B.log)
+DEAF_LINE = ("[0100.79] CoopHeartbeat: heartbeat: the host has not heard this game for 10 s while its beats arrive "
+             "(last heard beat 24, this game's 30): leaving the connection")
+
+
+def test_one_way_link_loss_stops_the_run_with_the_guests_line(tmp_path):
+    # run 20261207-225505-test_shared_grenade-prpciwxd: the host heard nothing of Bob's game from [0091.23] on, Bob
+    # left after 10 s, and the run went on 10 minutes more to the time-out of a signal the host never got. break: drop
+    # the DEAF check from _failure or from problems()
+    copies = [copy_with_log(tmp_path, "A", "join-A.log"), copy_with_log(tmp_path, "B", "deaf-B.log")]
+    run = result(["A", "B"], A="join-A.log", B="deaf-B.log")
+    assert (runner._failure(copies, {"A": Proc(), "B": Proc()}),
+            [p for p in run.problems() if "link lost" in p]) == (("B", f"link lost one way: {DEAF_LINE}"),
+                                                                [f"B: link lost one way: {DEAF_LINE}"])
+
+
+def test_one_way_loss_made_by_ignorebeats_fails_nothing(tmp_path):
+    # run 20261207-210019-test_heartbeat_guest_unheard-oqlpgtmf passed: the host ignored the guest's beats
+    # (@ignorebeats), and the guest left it. break: look for the host's @ignorebeats line in the guest's own log only,
+    # or not at all
+    copies = [copy_with_log(tmp_path, "A", "ignorebeats-A.log"), copy_with_log(tmp_path, "B", "ignorebeats-B.log")]
+    run = result(["A", "B"], A="ignorebeats-A.log", B="ignorebeats-B.log")
+    assert (runner._failure(copies, {"A": Proc(), "B": Proc()}),
+            [p for p in run.problems() if "link lost" in p]) == (None, [])
+
+
 class Running(Proc):
     """A game process the runner started, still running."""
     pid = 4242

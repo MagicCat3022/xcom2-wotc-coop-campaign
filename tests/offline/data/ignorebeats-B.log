@@ -1,0 +1,3 @@
+# copied from lab run 20261207-210019-test_heartbeat_guest_unheard-oqlpgtmf/Launch-B.log: lines 1271, 1316 (the run passed)
+[0072.85] CoopTest: {"event":"step","tag":"B","step":3,"cmd":"@waitloading connection lost"}
+[0087.13] CoopHeartbeat: heartbeat: the host has not heard this game for 11 s while its beats arrive (last heard beat 13, this game's 19): leaving the connection

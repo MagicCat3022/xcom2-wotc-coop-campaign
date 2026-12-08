@@ -1,0 +1,3 @@
+# copied from lab run 20261207-210019-test_heartbeat_guest_unheard-oqlpgtmf/Launch-A.log: lines 1654, 1655 (the run passed)
+[0078.50] CoopTest: {"event":"step","tag":"A","step":13,"cmd":"@ignorebeats 1 60"}
+[0078.50] CoopHeartbeat: heartbeat: beats of player 1 go unheard for 60 s

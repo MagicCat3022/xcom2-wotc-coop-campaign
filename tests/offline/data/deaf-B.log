@@ -1,0 +1,4 @@
+# copied from lab run 20261207-225505-test_shared_grenade-prpciwxd/Launch-B.log: lines 1466, 1799, 1816; the host (Launch-A.log) heard nothing of this game after [0091.23], and the run failed on the time-out of its @waitsignal 600 wait
+[0087.01] CoopTest: {"event":"step","tag":"B","step":11,"cmd":"@aimgrenade with:ThrowGrenade:owner:1 far confirm"}
+[0091.02] CoopTest: {"event":"step","tag":"B","step":12,"cmd":"@waitshared"}
+[0100.79] CoopHeartbeat: heartbeat: the host has not heard this game for 10 s while its beats arrive (last heard beat 24, this game's 30): leaving the connection
