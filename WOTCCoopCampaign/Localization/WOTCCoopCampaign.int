@@ -18,6 +18,7 @@ m_strAnother="another player"
 
 [CoopSaveGate]
 m_strHostSaves="In co-op only the host saves the campaign"
+m_strHostRestarts="In co-op only the host restarts the mission"
 
 [CoopSharedTurn]
 m_strToFinish="to finish"

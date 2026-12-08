@@ -153,6 +153,11 @@ COOPBOX_FORGETS = re.escape(NEW_CAMPAIGN_FORGETS) + r"[^\r\n]*\r*\n[^\r\n]*new c
 SQUAD_REGISTERED = r"Kismet: +(\d+) : Units registered to XCOM squad list"
 
 
+# the guest's screen stack after its click on Restart Mission: the pause menu, no question (UIDialogueBox); a test
+# copy's debug red screen can sit above the menu
+RESTART_NOT_ASKED = r"CoopHarness: screens (?:(?!UIDialogueBox)[^\r\n])*UIPauseMenu(?:(?!UIDialogueBox)[^\r\n])* baton="
+
+
 def test_firstmission_restart(play):
     # test_firstmission_coop_shared up to B holding the token, then the host's Restart Mission while it watches B's
     # actions (live game 2026-12-05). The restart cuts the history back to the start state, but the replay's history
@@ -165,7 +170,9 @@ def test_firstmission_restart(play):
     # server for B, which comes back; 3. kismet counts the squad; 4. the next campaign forgets the first one's state and
     # opens one server; B joins it, and no toast of the first campaign's players shows; 5. B's soldiers wait for it
     # from the reopen until it is back (v0.2.8 candidate: the rebuilt mission's load reset dropped that wait right after
-    # the reopen began it, and B's return counted as a new join of the running mission).
+    # the reopen began it, and B's return counted as a new join of the running mission); 6. B's own Restart Mission is
+    # greyed out, and a click on it leaves the pause menu on top with no restart question over it (before v0.2.10 it
+    # restarted B's mission alone).
     steps = list(NEW_GAME["off"][0][:-1])
     steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
     result = play(Scenario({
@@ -175,7 +182,8 @@ def test_firstmission_restart(play):
            "1|@waittactical", "1|@missionstart", "1|@waitloaded 2", "1|@waitshared", "1|@histinfo",
            "1|@mainmenu", "5|@screens"] + steps
         + ["1|@closescreen CoopHostScreen", "1|@waitloaded 3", "1|@histinfo"],
-        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitturn 2", "1|@waitshared",
+        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "2|@pausemenu",
+              "1|@pausepick Restart Mission", "2|@screens", "1|@closescreen UIPauseMenu", "1|@waitturn 2", "1|@waitshared",
               "1|@tokenrequest", "1|@waittoken", "1|@waitmapchange", "1|@waittactical", "1|@waitshared", "1|@histinfo",
               "1|@waitmapchange", "1|@waittactical", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=3600))
@@ -185,9 +193,10 @@ def test_firstmission_restart(play):
               "new campaign: Restart Mission drops the co-op object of the first mission",
               "host: the first mission was restarted: a co-op campaign again, its server reopens for the guests at launch",
               "host: mission built, server reopened"],
-        "B": ["the host is building the mission; the connection closes until its first turn"],
+        "B": ["pause menu: restart disabled on co-op client", "pausepick Restart Mission disabled=true",
+              "the host is building the mission; the connection closes until its first turn"],
     }, forbid={"A": ["WARNING host: a server is open already", "Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
-       match={"A": [SQUAD_REGISTERED]})
+       match={"A": [SQUAD_REGISTERED], "B": [RESTART_NOT_ASKED]})
     host = result.logs["A"]
     squads = re.findall(SQUAD_REGISTERED, host)
     assert len(squads) >= 3 and "0" not in squads, f"a mission's kismet missed the squad: {squads}"

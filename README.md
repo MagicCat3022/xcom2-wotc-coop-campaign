@@ -297,7 +297,7 @@ cannot load the mission map sees the reason and **Stop waiting** within seconds.
 
 Only the host saves, Ironman included. The host's game also saves by itself at the start of every
 turn in missions, and on the Avenger after a friend's changes. Friends' Save and Load are greyed
-out.
+out, and so is Restart Mission: the host restarts a mission for everyone.
 
 Co-op saves are tagged on the Load screen with the players who joined:
 
@@ -344,7 +344,6 @@ folder. Updating the mod replaces this file, so change them again after an updat
 - A notice "Bob left the campaign" can show for a friend who did not leave.
 - A friend who takes a free seat in the middle of a mission gets no join notice.
 - When the PC's clock jumps for daylight saving time, every friend drops once and reconnects.
-- **Restart Mission** works from the host's pause menu only; do not use it from a friend's.
 - The base game's own chat on **J**, used by a friend, sends their Steam name, not their co-op name.
   Use **H**.
 - Mods that replace the same parts of the game as this mod don't work with it: mission turns, aim
