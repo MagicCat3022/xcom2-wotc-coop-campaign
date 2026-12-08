@@ -19,6 +19,7 @@ import subprocess
 import time
 from contextlib import suppress
 from ctypes import wintypes as w
+from dataclasses import dataclass
 from pathlib import Path
 
 import psutil
@@ -93,6 +94,41 @@ class ExitedAtStart(LabFailure):
 
 class MutexHeld(LabFailure):
     """The game's single-instance mutex existed for longer than a start waits for it."""
+
+
+@dataclass(frozen=True)
+class PacketSim:
+    """The engine's own packet simulation of a copy's packets as they leave (FPacketSimulationSettings: each net driver
+    reads it from the command line and logs "PktLag set to N" and so on; UNetConnection::FlushNet, XCom2.exe+0x936510,
+    applies it). loss: percent of packets dropped. lag: milliseconds each packet waits before it leaves; lag_variance:
+    plus or minus up to that many milliseconds more, uniform, so a packet overtakes the one before it when the variance
+    is larger than the time between the two sends (FlushNet applies it only with lag). order: holds each packet back
+    and, at every send, sends each held packet with a chance of one half, so packets leave out of order. dup: percent
+    of packets sent twice. FlushNet takes order before lag and applies dup only without either, so a setting that names
+    order and lag, or dup with one of them, gets something other than it asks for: it raises. The other copy's own
+    setting delays its packets, so a round trip is the sum of both copies' lag."""
+    loss: int = 0
+    lag: int = 0
+    lag_variance: int = 0
+    order: int = 0
+    dup: int = 0
+
+    def __post_init__(self):
+        if self.order and self.lag or self.dup and (self.order or self.lag) or self.lag_variance and not self.lag:
+            raise ValueError(f"{self}: the engine applies only one of order, lag and dup, and lag_variance with lag")
+
+    def args(self) -> list[str]:
+        """The command line's settings."""
+        return [f"{name}={value}" for name, value in (("PktLoss", self.loss), ("PktLag", self.lag),
+                                                      ("PktLagVariance", self.lag_variance), ("PktOrder", self.order),
+                                                      ("PktDup", self.dup)) if value]
+
+
+def env_packet_sim() -> PacketSim | None:
+    """COOP_PACKET_SIM in the runner's environment, as PacketSim's fields ("lag=60,lag_variance=40,loss=1"): the packet
+    simulation of each copy a run gives none, to run any scenario over such a link."""
+    text = os.environ.get("COOP_PACKET_SIM", "")
+    return PacketSim(**{k.strip(): int(v) for k, v in (p.split("=", 1) for p in text.split(","))}) if text else None
 
 
 def _mutex_exists() -> bool:
@@ -358,16 +394,18 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
 
 
 def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphics: bool = False,
-          player_menu: bool = False, packet_loss: int = 0, lose_handshake: bool = False,
+          player_menu: bool = False, packet_sim: PacketSim | None = None, lose_handshake: bool = False,
           net_probe: bool = False) -> subprocess.Popen:
     """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs.
-    normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well. packet_loss: the
-    percent of its packets the engine drops before they leave (PktLoss, read by each net driver it makes).
-    lose_handshake: the DLL drops the packet with the game's first answer to a guest's hello (COOPHOOK_LOSE_HANDSHAKE).
-    net_probe: the DLL also logs the link (COOPHOOK_NET, the net probe), as it does with packet_loss, lose_handshake or
-    COOP_NET_PROBE=1 in the runner's environment. lose_handshake and net_probe need heap_check."""
+    normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well. packet_sim: the
+    engine's packet simulation of its packets as they leave (PacketSim, read by each net driver it makes), else
+    COOP_PACKET_SIM's (env_packet_sim). lose_handshake: the DLL drops the packet with the game's first answer to a
+    guest's hello (COOPHOOK_LOSE_HANDSHAKE). net_probe: the DLL also logs the link (COOPHOOK_NET, the net probe), as it
+    does with a packet simulation, lose_handshake or COOP_NET_PROBE=1 in the runner's environment. lose_handshake and
+    net_probe need heap_check."""
     width, height = NORMAL_SIZE if normal_graphics else LAB_SIZE
-    probe = net_probe or bool(packet_loss) or lose_handshake or os.environ.get("COOP_NET_PROBE") == "1"
+    packet_sim = packet_sim or env_packet_sim()
+    probe = net_probe or bool(packet_sim) or lose_handshake or os.environ.get("COOP_NET_PROBE") == "1"
     if (lose_handshake or net_probe) and not heap_check:
         raise ValueError(f"{copy.tag}: lose_handshake and net_probe need the heap check's DLL")
     env = None
@@ -384,7 +422,7 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
     with lock("launch"), lock("mutex"):
         _wait_for_mutex()
         proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, *(PLAYER_MENU_ARGS if player_menu else []),
-                                 *([f"PktLoss={packet_loss}"] if packet_loss else []),
+                                 *(packet_sim.args() if packet_sim else []),
                                  f"ResX={width}", f"ResY={height}", f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
         desktop.tame(proc.pid, copy.slot)
         try:

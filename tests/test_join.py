@@ -350,8 +350,7 @@ def test_join_lost_handshake(play):
         "B": GUEST + ["1|@waitfp", "1|@histinfo"],
     }, lost_handshake=("A",)))
     lost = "lost handshake: conn="
-    net = "".join(p.read_text(encoding="utf-8", errors="replace")
-                  for p in sorted((result.outdir / "heap" / "A").glob("*.net")))
+    net = result.net("A")
     again = "guest: the host did not answer the connection attempt in"
     count = result.logs.get("B", "").count(again)
     result.check({"B": ["guest: playing as player 1", "entering Avenger as mirror"]},
