@@ -266,9 +266,10 @@ MISSION_GIFS = (
         # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping would show it
         # longer than its six seconds
         Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
-        # the objectives at the top left, the soldiers, the ping, the chat line at the left edge and the sitrep: the
-        # crop from y 70 cut through the second objective (run 20261207-225437-test_clips_mission)
-        crop=(0, 0, 1024, 576)),
+        # the chat line at the left edge, the soldiers, the ping and the turn banner at the bottom, under the
+        # objectives and left of the objective timer and the turn counter at the right (run
+        # 20261208-003748-test_clips_mission). The map changes from run to run: set the crop from the frames
+        crop=(0, 116, 1040, 585)),
     # the turn counter and the wait box under it, at the top right
     Gif("drop-wait", (Cut("mission-host", ("status line: Bob dropped ", -0.5), ("Take over now pressed", 0.4)),),
         crop=(640, 90, 640, 360)),

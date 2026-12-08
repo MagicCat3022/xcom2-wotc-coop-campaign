@@ -156,11 +156,11 @@ soldier's name:
 characters, Enter sends, Escape closes. **Alt + left click** on the map drops a ping everyone sees
 and hears. An arrow points to it when it is off screen:
 
-<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn: Bob's ping appears next to one of Ann's soldiers, a yellow marker on the tile with the label Ping: Bob, then Bob's chat line Bob: Moving up on the left shows at the left edge">
+<img src="docs/media/ping-chat.gif" width="880" alt="The host's mission during Bob's turn, with the turn bar BOB'S TURN at the bottom: Bob's ping appears next to one of Ann's soldiers, the game's dashed marker on the tile and a label with an exclamation mark and the name Bob in Bob's player colour, then Bob's chat line Bob: Moving up on the left shows at the left edge">
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Command: Ann and the notice You joined Ann's campaign, then LAUNCHING MISSION with the mission name Operation Broken Law and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Co-op (2) · Command: Ann and the notice You joined Ann's campaign, then LAUNCHING MISSION with the mission name Operation Dragon Tooth - Recover Item from Resistance Haven on two lines and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
 
 On the way back, each friend's screen shows how the mission went. Back on the Avenger, each friend
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
