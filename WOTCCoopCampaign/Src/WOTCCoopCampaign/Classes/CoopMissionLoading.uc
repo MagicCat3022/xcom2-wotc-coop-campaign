@@ -12,9 +12,9 @@
 //           guest that joins from the main menu gets the same screen from the moment it confirms the host
 //           (BeginConnect) until the Avenger loads or, in a running mission, until the mission map shows, with how
 //           much of the campaign has arrived. A join, a wait for a host that left, and a launch or a return after
-//           STOP_SECONDS have a button that stops it (CoopLink.GuestStop), as has a trip to the mission map that
-//           failed (TripFailed), from that moment. The way back names the mission's result (CoopMissionReport). The
-//           state lives in class defaults, which survive the map changes.
+//           STOP_SECONDS or with a host that stopped answering have a button that stops it (CoopLink.GuestStop), as has
+//           a trip to the mission map that failed (TripFailed), from that moment. The way back names the mission's
+//           result (CoopMissionReport). The state lives in class defaults, which survive the map changes.
 //           A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
@@ -597,21 +597,24 @@ static function string NoAnswerLineAt(int Seconds)
 }
 
 // The screen's button: it stops a join, the wait for a host that left, a launch or a return that has taken
-// STOP_SECONDS, or one whose trip to the mission map failed (CoopLink.GuestStop); "" = no button. None on a mission
-// map: the overlay is up there for the last seconds of the load, and a stop there leaves the guest in the mission
-// without a connection.
+// STOP_SECONDS, one whose host stopped answering (CoopHeartbeat.Late: connected, its beats 6 s late with nothing
+// announced), or one whose trip to the mission map failed (CoopLink.GuestStop); "" = no button. A slow PC loads a
+// mission in well over a minute with its beats coming, so only silence brings the button before STOP_SECONDS. None on a
+// mission map: the overlay is up there for the last seconds of the load, and a stop there leaves the guest in the
+// mission without a connection.
 static function string StopLabel()
 {
-	return class'CoopSession'.static.InTactical() ? "" : StopLabelAt(ElapsedSeconds());
+	return class'CoopSession'.static.InTactical() ? ""
+		: StopLabelAt(ElapsedSeconds(), class'CoopHeartbeat'.static.Late(class'XComGameState_CoopCampaign'.const.SLOT_HOST));
 }
 
-static function string StopLabelAt(int Seconds)
+static function string StopLabelAt(int Seconds, optional bool bHostLate)
 {
 	if (default.bJoin)
 	{
 		return "Cancel";
 	}
-	return (default.bHostLeft || default.TripFailure != "" || Seconds >= STOP_SECONDS) ? "Stop waiting" : "";
+	return (default.bHostLeft || default.TripFailure != "" || bHostLate || Seconds >= STOP_SECONDS) ? "Stop waiting" : "";
 }
 
 static function string StepText(int Which)
