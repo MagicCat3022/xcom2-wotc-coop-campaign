@@ -372,4 +372,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_LoadingNamesHost')
 	Tests.Add(class'CoopTest_RosterToastsNames')
 	Tests.Add(class'CoopTest_ResyncRejoin')
+	Tests.Add(class'CoopTest_LoadingTwoLineMission')
 }

@@ -34,6 +34,7 @@ const NOANSWER_H = 56;      // the host's line adds this for one line
 const NOANSWER_ONE_H = 30;  // the one-line host's line's height
 const PAD = 40;             // the box's inset to the header, the list and the bar
 const STOP_W = 180;
+const MISSION_Y = 88;        // the mission name's top, in the box
 const STEPS_Y = 140;        // the step list's top, in the box
 const NOANSWER_Y = 304;     // the host's line, under the bar
 const HINT_Y = 310;         // the hint and the button, in the box, with no host's line
@@ -79,7 +80,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 
 	BG = class'CoopPanelStyle'.static.Frame(self, 'CoopLoadingBox', BOX_X, BOX_Y, BOX_W, BOX_H);
 	Title = class'CoopPanelStyle'.static.Header(self, 'CoopLoadingTitle', class'CoopMissionLoading'.static.Title(), "", BOX_X + PAD, BOX_Y + 20, BOX_W - 2 * PAD);
-	Mission = AddText('CoopLoadingMission', 88, BOX_X + PAD, BOX_W - 2 * PAD);
+	Mission = AddText('CoopLoadingMission', MISSION_Y, BOX_X + PAD, BOX_W - 2 * PAD);
 	Steps = class'CoopPanelStyle'.static.NewList(self, 'CoopLoadingSteps', BOX_X + PAD, BOX_Y + STEPS_Y, BOX_W - 2 * PAD, 3);
 	Steps.DisableMouseHit();      // the steps are information: no hover, no click
 	for (i = 0; i < 3; i++)
@@ -200,7 +201,6 @@ simulated function Refresh()
 	// each refresh: the host's launch or return (CoopMissionLoading.Begin) can follow a join or the host leaving
 	class'CoopPanelStyle'.static.SetHeaderText(Title, class'CoopMissionLoading'.static.Title(), "");
 	Mission.SetHTMLText(Centered(class'CoopMissionLoading'.static.Subtitle(), 28, "FFFFFF", true));
-	MissionExtra = TextExtra(TextHeightOf(Mission), MISSION_H);
 	Hint.SetHTMLText(class'CoopPanelStyle'.static.Styled(class'CoopMissionLoading'.static.Hint(), 18, "828282"));
 	// the warning when there is one, else the host's movie or load (CoopHeartbeat): the guest can be connected while
 	// the host plays the movie that follows a mission
@@ -214,8 +214,15 @@ simulated function Refresh()
 	{
 		NoAnswer.SetHTMLText(Centered(P, 20, class'UIUtilities_Colors'.const.WARNING_HTML_COLOR, false));
 	}
+	// Flash lays a text out when its queued call runs, and under a loading movie the queue waits for the movie's end:
+	// send it first, so the heights read are those of this refresh's texts. A height read before it was the last text's:
+	// a two-line mission name drew over the step list until the next refresh (gallery run
+	// 20261207-213407-test_gallery[modals]-vu_uvfof).
+	Movie.ProcessQueuedCommands();
+	MissionExtra = TextExtra(TextHeightOf(Mission), MISSION_H);
 	ShownExtra = P == "" ? 0 : NOANSWER_H + TextExtra(TextHeightOf(NoAnswer), NOANSWER_ONE_H);
 	Relayout();
+	Movie.ProcessQueuedCommands();    // the moves too, under a loading movie
 	P = class'CoopMissionLoading'.static.StopLabel();
 	if (P == "")
 	{
