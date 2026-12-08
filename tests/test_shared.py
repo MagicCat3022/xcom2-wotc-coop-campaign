@@ -120,10 +120,35 @@ def kept_problems(text: str) -> list[str]:
     return []
 
 
+# a shot's kept-order lines on B (CoopKeptOrderView.LogDrawn): the parts drawn, and a puck shown but not drawn
+KEPT_DRAWN = re.compile(r"\[(\d+\.\d+)\] CoopContent: shot: drawn kept order on the map: Bob path( puck)?")
+PUCK_UNDRAWN = r"\[{time}\] CoopContent: shot: kept order mark not drawn: Bob puck at tile (\S+): (.+)"
+
+
+def kept_drawn_problems(text: str) -> list[str]:
+    """A shot of B's drew the ribbon of Bob's kept move, and its puck too unless the puck's tile was off screen or the
+    map stood between it and the camera (the renderer skips a mesh the map hides: run
+    20261208-004031-test_shared_turn-k6j_ude_ drew the ribbon but not the puck, 2 tiles on, while Bob's soldiers drew
+    as outlines behind the map). A puck on screen in the camera's clear sight that did not draw fails."""
+    shots = KEPT_DRAWN.findall(text)
+    if not shots:
+        return ["B: the renderer drew no ribbon of Bob's kept move"]
+    unseen = []
+    for time, puck in shots:
+        if puck:
+            return []
+        why = re.search(PUCK_UNDRAWN.format(time=re.escape(time)), text)
+        if why and ("off screen" in why[2] or "blocked by the map" in why[2]):
+            return []
+        unseen.append(f"at tile {why[1]}: {why[2]}" if why else "with no line why")
+    return [f"B: the renderer drew the ribbon of Bob's kept move but not its puck ({'; '.join(unseen)})"]
+
+
 def cancel_problems(a: str, b: str) -> list[str]:
-    """Bob's move, kept while Ann held the token, showed on both maps (B drew its ribbon and puck), and Escape took it
-    back: B withdrew the request and played the menu's close sound, the marks went on both copies, no notice showed,
-    and his shot after it showed as an aim on both copies."""
+    """Bob's move, kept while Ann held the token, showed on both maps (B drew its ribbon, and its puck unless the map
+    hides the puck's tile from the camera: kept_drawn_problems), and Escape took it back: B withdrew the request and
+    played the menu's close sound, the marks went on both copies, no notice showed, and his shot after it showed as an
+    aim on both copies."""
     found = []
     start = b.find("inputkey Escape: press and release")
     if start < 0:
@@ -131,8 +156,7 @@ def cancel_problems(a: str, b: str) -> list[str]:
     before, after = b[:start], b[start:]
     if not re.search(r"kept marks: Bob move unit \d+ target 0 path [1-9]", before):
         found.append("B: Bob's kept move showed no marks before Escape")
-    if not re.search(r"shot: drawn kept order on the map: Bob path puck", before):
-        found.append("B: the renderer drew no ribbon and puck of Bob's kept move")
+    found += kept_drawn_problems(before)
     cancel = after.find("kept action cancelled (Escape): ability")
     if cancel < 0:
         return found + ["B: Escape cancelled no kept action"]

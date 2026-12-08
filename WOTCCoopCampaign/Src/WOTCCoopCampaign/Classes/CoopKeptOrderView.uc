@@ -131,7 +131,11 @@ static function vector TileSpot(TTile Tile)
 	return class'CoopPresenceRing'.static.FloorSpot(`XWORLD.GetPositionFromTileCoordinates(Tile));
 }
 
-// Test harness (@shot): each kept order's marks the renderer drew in the last 0.3 s.
+// Test harness (@shot): each kept order's marks the renderer drew in the last 0.3 s, then each mark shown but not drawn,
+// with its tile and whether this camera can see it: on screen (UIUtilities.IsOnScreen), and its line of sight from the
+// camera clear or blocked by the map (FastTrace). The renderer skips a mesh the map hides from the camera: in run
+// 20261208-004031-test_shared_turn-k6j_ude_ Bob's soldiers drew as outlines behind the map, and the puck of his kept
+// move, 2 tiles on, did not draw.
 static function LogDrawn()
 {
 	local CoopKeptOrderView View;
@@ -152,8 +156,29 @@ static function LogDrawn()
 			{
 				`log("shot: drawn kept order on the map:" @ class'CoopRoster'.static.ShortName(Slot) $ Parts,, 'CoopContent');
 			}
+			LogUnseen(Slot, "puck", View.Sets[Slot].SpotRing);
+			LogUnseen(Slot, "target", View.Sets[Slot].TargetRing);
+			LogUnseen(Slot, "unit", View.Sets[Slot].UnitRing);
 		}
 	}
+}
+
+// LogDrawn: a mark shown that the renderer did not draw, and why this camera may not see it.
+static function LogUnseen(int Slot, string Part, CoopPresenceRing Ring)
+{
+	local Vector2D Screen;
+	local vector Eye;
+	local string Why;
+
+	if (!Ring.bShown || Ring.Drawn())
+	{
+		return;
+	}
+	Eye = `CAMERASTACK.GetCameraLocationAndOrientation().Location;
+	Why = class'UIUtilities'.static.IsOnScreen(Ring.Location, Screen, 0, 0) ? "on screen" : "off screen";
+	Why $= Ring.FastTrace(Ring.Location, Eye) ? ", the camera's sight clear" : ", the camera's sight blocked by the map";
+	`log("shot: kept order mark not drawn:" @ class'CoopRoster'.static.ShortName(Slot) @ Part @ "at tile"
+		@ class'CoopContentTests'.static.TileStr(`XWORLD.GetTileCoordinatesFromPosition(Ring.Location)) $ ":" @ Why,, 'CoopContent');
 }
 
 event Destroyed()

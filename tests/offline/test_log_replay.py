@@ -19,8 +19,8 @@ from tests.test_restart import takeover_toast_problems, tower_problems, towers, 
 from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
                                alien_stream_problems, banner_problems, feed_problems, first_turn_banner_problems,
-                               grenade_problems, lease_close_problems, lost_contact_problems, pathmove_problems,
-                               stream_problems)
+                               grenade_problems, kept_drawn_problems, lease_close_problems, lost_contact_problems,
+                               pathmove_problems, stream_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -901,6 +901,18 @@ def test_far_tile_out_of_the_grenades_arc_is_reported_on_both_copies():
         "ability=ThrowGrenade aimed=11,19,2 target=17,14,1 cursor=11,19,2 at -912.00,-1393.00,80.50 chained=427 "
         "maxchain=10.0000 off=7.8102 ",
         "B: the grenade went to none (no throw in the history), A aimed at 17,14,1"]
+
+
+def test_kept_move_shot_with_ribbon_and_puck_passes_the_drawn_check():
+    # keptshot-B.log, run 20261207-223044-test_shared_turn-h1jrdz6o. break: require a line that names the puck alone
+    assert kept_drawn_problems(excerpt("keptshot-B.log")) == []
+
+
+def test_kept_move_shot_without_its_puck_and_no_line_why_is_reported():
+    # keptshot-red-B.log, run 20261208-004031-test_shared_turn-k6j_ude_: the shot 0.5 s after Bob's kept move drew the
+    # ribbon only, before the build logged a mark shown but not drawn. break: take the ribbon alone for the move drawn
+    assert kept_drawn_problems(excerpt("keptshot-red-B.log")) == [
+        "B: the renderer drew the ribbon of Bob's kept move but not its puck (with no line why)"]
 
 
 def alien_turn(streamed: str = "[0122.00] CoopShared: shared turn: streamed the aliens' frames up to 230 to 1 guests\n",
