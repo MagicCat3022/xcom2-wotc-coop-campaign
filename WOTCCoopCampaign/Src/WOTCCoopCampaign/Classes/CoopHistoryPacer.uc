@@ -34,19 +34,23 @@
 //           command) can reach TickOutData before that tick, so senders in script call TakeOver right after
 //           their send. One pacer per map (Ensure); the state is static.
 //
-//           A guest's turn frames (TakeOver(true)) go out in batches of STREAM_PIECES, so the channel always has
-//           room for the commands sent between them: a beat, a feed entry, a presence. A batch of 512 fills the 127
+//           Shared-turn frames (TakeOver(true): a guest's to the host, the host's to every guest) go out in batches
+//           of STREAM_PIECES, so the channel always has room for the commands sent between them: a beat, a feed
+//           entry, a presence. A batch of 512 fills the 127
 //           pieces that may wait for an ack, and the rest queue in the channel ahead of every later command. Under
 //           jitter that reorders acks the engine sends the first unacked piece again at each out-of-order ack and
 //           ignores the late ack of its older packet, so that queue drained at about 30 pieces a second: in run
 //           20261208-114822-test_shared_turn-v1tebohf (60 ms lag, 40 ms variance, 1% loss) Bob's 394 pieces queued
-//           270 deep, and the host heard none of his beats for 11 s, though every piece arrived.
+//           270 deep, and the host heard none of his beats for 11 s, though every piece arrived. The host's own
+//           frames held its beats to Bob the same way: 11 to 15 s between two of them in run
+//           20261208-121257-test_shared_link_stream-5374ecl_. A batch of the host goes to every guest, and the next one
+//           waits for every guest's answer (Peers).
 //---------------------------------------------------------------------------------------
 class CoopHistoryPacer extends Actor config(CoopCampaign);
 
 // 512 pieces enter the channel at once: 127 go out, 385 wait in its queue of 1024, far from full
 const BATCH_PIECES = 512;
-// a guest's turn frames: a batch and its mark leave most of the 127 pieces that may wait for an ack to other commands
+// shared-turn frames: a batch and its mark leave most of the 127 pieces that may wait for an ack to other commands
 const STREAM_PIECES = 48;
 
 // runtime state (config only so the default may be written)
@@ -59,7 +63,7 @@ var config int TransferPieces;      // pieces of the running transfer (stats for
 var config int TransferBatches;
 var config int LaterPieces;         // pieces queued by others while the transfer ran
 var config float TransferStart;
-var config bool bFrames;            // the running transfer started with a guest's turn frames: batches of STREAM_PIECES
+var config bool bFrames;            // the running transfer started with shared-turn frames: batches of STREAM_PIECES
 var config int Released;            // pieces of the running transfer handed to the engine so far
 var config int ProgressAt;          // CoopDropWait clock of the transfer's start or of the last answer to a mark
 
@@ -77,7 +81,7 @@ static function Ensure()
 }
 
 // Right after a send from script: what the engine cannot hand to the connection in one frame waits here.
-// bTurnFrames: the send holds a guest's turn frames, which go out in batches of STREAM_PIECES (the header).
+// bTurnFrames: the send holds shared-turn frames, which go out in batches of STREAM_PIECES (the header).
 static function TakeOver(optional bool bTurnFrames)
 {
 	Ensure();

@@ -488,7 +488,7 @@ static function HostStep(CoopTacticalRuleset R)
 		default.SentFrames = Frames();
 		default.SyncAckSlots = class'CoopRole'.default.ConnectedSlots;
 		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
-		class'CoopHistoryPacer'.static.TakeOver();
+		class'CoopHistoryPacer'.static.TakeOver(true);
 		`log("shared turn: streamed frames up to" @ (default.SentFrames - 1) @ "to" @ default.SyncAckSlots.Length @ "guests",, 'CoopShared');
 	}
 	if (AlienStreamDue(Frames(), R.SubmittingNow()))
@@ -498,7 +498,7 @@ static function HostStep(CoopTacticalRuleset R)
 		default.AlienSends++;
 		default.AlienHold = "";
 		`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
-		class'CoopHistoryPacer'.static.TakeOver();
+		class'CoopHistoryPacer'.static.TakeOver(true);
 		`log("shared turn: streamed the aliens' frames up to" @ (default.SentFrames - 1) @ "to" @ default.SyncAckSlots.Length @ "guests",, 'CoopShared');
 	}
 	else if (default.bAlienTurn)
@@ -758,7 +758,7 @@ static function StartSync(CoopTacticalRuleset R)
 	default.SentFrames = Frames();
 	default.SyncAckSlots = class'CoopRole'.default.ConnectedSlots;
 	`XCOMNETMANAGER.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
-	class'CoopHistoryPacer'.static.TakeOver();
+	class'CoopHistoryPacer'.static.TakeOver(true);
 	`log("shared turn: frames up to" @ (default.SentFrames - 1) @ "sent to" @ default.SyncAckSlots.Length @ "guests",, 'CoopShared');
 }
 
