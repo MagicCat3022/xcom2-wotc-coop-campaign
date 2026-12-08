@@ -1,0 +1,4 @@
+# copied from lab run 20261208-011159-test_shared_turn-kafm0fz1/Launch-B.log: lines 2031, 2061, 2062 (the run passed; B-ScreenShot00015.bmp shows Ann's soldier, not Bob's)
+[0178.09] CoopShared: kept marks: Bob move unit 440 target 0 path 2
+[0178.59] CoopContent: shot: drawn kept order on the map: Bob path
+[0178.59] CoopContent: shot: kept order mark not drawn: Bob puck at tile 9,7,9: off screen, the camera's sight clear

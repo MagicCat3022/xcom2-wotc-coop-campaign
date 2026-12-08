@@ -133,9 +133,10 @@ static function vector TileSpot(TTile Tile)
 
 // Test harness (@shot): each kept order's marks the renderer drew in the last 0.3 s, then each mark shown but not drawn,
 // with its tile and whether this camera can see it: on screen (UIUtilities.IsOnScreen), and its line of sight from the
-// camera clear or blocked by the map (FastTrace). The renderer skips a mesh the map hides from the camera: in run
-// 20261208-004031-test_shared_turn-k6j_ude_ Bob's soldiers drew as outlines behind the map, and the puck of his kept
-// move, 2 tiles on, did not draw.
+// camera clear or blocked by the map (FastTrace). The renderer draws no mesh off screen, and none the map hides from
+// the camera; a ribbon whose bounds reach the screen counts as drawn. Run 20261208-004031-test_shared_turn-k6j_ude_
+// drew the ribbon of Bob's kept move, not its puck; run 20261208-011159-test_shared_turn-kafm0fz1 logged the puck's
+// tile off screen.
 static function LogDrawn()
 {
 	local CoopKeptOrderView View;

@@ -130,9 +130,10 @@ PUCK_UNDRAWN = r"\[{time}\] CoopContent: shot: kept order mark not drawn: Bob pu
 
 def kept_drawn_problems(text: str) -> list[str]:
     """A shot of B's drew the ribbon of Bob's kept move, and its puck too unless the puck's tile was off screen or the
-    map stood between it and the camera (the renderer skips a mesh the map hides: run
-    20261208-004031-test_shared_turn-k6j_ude_ drew the ribbon but not the puck, 2 tiles on, while Bob's soldiers drew
-    as outlines behind the map). A puck on screen in the camera's clear sight that did not draw fails."""
+    map stood between it and the camera. Run 20261208-004031-test_shared_turn-k6j_ude_ drew the ribbon but not the
+    puck, with no line then of why; in run 20261208-011159-test_shared_turn-kafm0fz1 the puck's tile was off screen
+    (@move orders a soldier the camera does not show; the shot showed Ann's soldier). A puck on screen in the camera's
+    clear sight that did not draw fails."""
     shots = KEPT_DRAWN.findall(text)
     if not shots:
         return ["B: the renderer drew no ribbon of Bob's kept move"]
@@ -148,10 +149,10 @@ def kept_drawn_problems(text: str) -> list[str]:
 
 
 def cancel_problems(a: str, b: str) -> list[str]:
-    """Bob's move, kept while Ann held the token, showed on both maps (B drew its ribbon, and its puck unless the map
-    hides the puck's tile from the camera: kept_drawn_problems), and Escape took it back: B withdrew the request and
-    played the menu's close sound, the marks went on both copies, no notice showed, and his shot after it showed as an
-    aim on both copies."""
+    """Bob's move, kept while Ann held the token, showed on both maps (B drew its ribbon, and its puck unless its tile
+    is off screen or the map hides it from the camera: kept_drawn_problems), and Escape took it back: B withdrew the
+    request and played the menu's close sound, the marks went on both copies, no notice showed, and his shot after it
+    showed as an aim on both copies."""
     found = []
     start = b.find("inputkey Escape: press and release")
     if start < 0:
@@ -542,10 +543,13 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
     #    and of Ann's that can shoot at an alien: the HUD's targeting shows each soldier's hit chance, the same on both
     #    machines. Each confirms the other player's soldier's shot through the HUD: the gate refuses it with a toast
     #    that the other player moves that soldier.
-    # 5. Ann asks for the token and keeps it. Bob confirms a move meanwhile: it shows on both maps, and he takes it back
-    #    with Escape. His shot then waits for the token, and goes off once Ann's token comes back unused
-    #    (TokenIdleSeconds). Ann takes the token again; Bob's move meanwhile waits; Ann moves, so Bob's move is dropped
-    #    with a notice and the negative cue, and Bob, who holds the token then, moves again with a soldier that can move.
+    # 5. Ann asks for the token and keeps it. Bob confirms a move meanwhile: it shows on both maps (Bob's camera looks
+    #    at the soldier before the shot: @move orders it off camera, and in run
+    #    20261208-011159-test_shared_turn-kafm0fz1 the shot 0.5 s after the move showed Ann's soldier, and the move's
+    #    puck was off screen), and he takes it back with Escape. His shot then waits for the token, and goes off once
+    #    Ann's token comes back unused (TokenIdleSeconds). Ann takes the token again; Bob's move meanwhile waits; Ann
+    #    moves, so Bob's move is dropped with a notice and the negative cue, and Bob, who holds the token then, moves
+    #    again with a soldier that can move.
     # 6. Ann takes the token and presses End Turn: she gives it back at once, and the turn goes on. Bob does the same,
     #    and the host ends the XCOM turn. Both copies see the second turn begin with the same units and campaign.
     # Through the turn, a hand-over to watching keeps each copy's soldier panel (@panelwatch).
@@ -577,7 +581,8 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
            "1|@waitfp 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
            "1|@lookshot shooter:owner:0 confirm", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600"] + filming("B", "shared-queued", 25) + [
-           "1|@move mover:owner:1 2", "0.5|@shot", "1|@inputkey Escape", "1|@shoot owner:1", "1|@waitshared", "1|@sendfp",
+           "1|@move mover:owner:1 2", "0|@lookat mover:owner:1", "1.5|@shot", "1|@inputkey Escape", "1|@shoot owner:1",
+           "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@move mover:owner:1 2", "1|@sendfp", "1|@waittoken", "1|@move mover:owner:1 2",
            "1|@waitshared", "1|@sendfp"] + filming("B", "shared-ready", 20) + [
            "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sharedready",

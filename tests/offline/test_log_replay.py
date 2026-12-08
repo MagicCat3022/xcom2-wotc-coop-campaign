@@ -915,6 +915,12 @@ def test_kept_move_shot_without_its_puck_and_no_line_why_is_reported():
         "B: the renderer drew the ribbon of Bob's kept move but not its puck (with no line why)"]
 
 
+def test_kept_move_shot_with_its_puck_off_screen_passes_the_drawn_check():
+    # keptshot-offscreen-B.log, run 20261208-011159-test_shared_turn-kafm0fz1: the shot showed Ann's soldier, and the
+    # puck of Bob's kept move was off screen. break: read the line of another shot, or fail every puck not drawn
+    assert kept_drawn_problems(excerpt("keptshot-offscreen-B.log")) == []
+
+
 def alien_turn(streamed: str = "[0122.00] CoopShared: shared turn: streamed the aliens' frames up to 230 to 1 guests\n",
                length: float = 15.0, sent: int = 281, shown_after: int = 0, shown_before: int = 169) -> str:
     """A host log with one aliens' turn of the given length, the aliens' frames it streamed (a line, or none), the frames
