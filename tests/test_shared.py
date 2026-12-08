@@ -20,6 +20,15 @@ from tests.test_relay import MISSION, guest
 from tests.test_strategy import GUEST, HOST, HOST_FROM_PAUSE, NEXT_PART, PART_LINE, PER_PLAYER, split_parts
 from tests.test_tactical import SQUAD6
 
+
+@pytest.fixture(autouse=True)
+def net_probe(monkeypatch):
+    """Every copy of a shared-turn run logs its link (the net probe, <run>\\heap\\<tag>\\<pid>.net): a link lost one
+    way in the shared turn (live game 2026-12-05) then shows whether the sender kept its pieces unsent or the receiver
+    acked them and read none (CONTRIBUTING, the net probe)."""
+    monkeypatch.setenv("COOP_NET_PROBE", "1")
+
+
 SHARED = "1|@turnmode shared"
 # the new campaign's opening alert: the Avenger shows it once it has loaded; close by class twice, as a second alert
 # can stack behind it

@@ -1204,9 +1204,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   a test that passed on the same build); use it to capture a link that stops one way (run
   20261207-225505-test_shared_grenade-prpciwxd: the host stopped reading the guest's commands while the guest still
   heard it; cause unknown). `Scenario(net_probe=True)` turns it on for one test, and a copy with a packet simulation
-  or `lost_handshake` has it anyway. The probe logs the state of each XCom channel (the channel of every remote command
-  and history piece) once a second while it waits on something, and every 10 s otherwise: reliable bunches out and
-  unacked, the channel's own queue, bunches received ahead of a missing one, the connection's packet numbers, the
+  or `lost_handshake` has it anyway. Every test in `tests/test_shared.py` has it (its `net_probe` fixture), so a
+  shared turn that loses its link one way names the side that lost it. The probe logs the state of each XCom channel
+  (the channel of every remote command and history piece) once a second while it waits on something, and every 10 s
+  otherwise: reliable bunches out and unacked, the channel's own queue, bunches received ahead of a missing one,
+  the connection's packet numbers, the
   round trip the engine measures (`rtt`, ms), and the history pieces the network manager holds in and out. A `link`
   line names the packet simulation the connection applies. A `packet cut` line names a packet the engine stopped
   reading early. At 24 bits read, the packet's 3-byte connection key was not the one this side expects, and the engine
