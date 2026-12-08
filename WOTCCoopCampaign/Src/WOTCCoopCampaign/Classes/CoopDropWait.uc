@@ -25,6 +25,10 @@
 //           still awaited, in the wait it had and with its time away counted from that wait's start, and the guests
 //           connected at the build get the launch wait. The mission's end drops every wait, and so does a loaded save,
 //           which then awaits every soldier owner (AwaitSoldierOwners).
+//           With shared turns the first turn of a map the host built waits for every guest on its way to that map
+//           (OnItsWay, CoopTacticalRuleset.TurnPhase_CoopStartHold): a guest in a wait that is connected and does not
+//           watch the mission yet, or that has not come back since the map's build while CoopLink still waits for the
+//           build's guests. A guest whose connection closes in its wait is away: the turn goes on, its soldiers hold.
 //           The host sends the waits to the guests ("CoopAwayState", with each guest's time away) and tells everyone
 //           what happened to a guest or its turn ("CoopDropNote"): its return once it watches the mission after a drop
 //           wait or after the host played its soldiers ("<name> is back"), and how a wait ended. CoopStatusLine shows
@@ -62,6 +66,7 @@ var config array<int> MissionAcked;  // 1 once the guest acknowledged a whole hi
 var config array<int> Leaving;       // 1 once the guest said it leaves (CoopLeaving), until its connection closes
 var config array<int> TakenOver;     // 1 while the host plays the guest's soldiers in its place (TakeOver, a leave from the pause menu), until the guest watches the mission again
 var config array<int> Carried;       // 1 while the guest's wait goes on to the next map of this mission (Reset with bKeepAway), until that map is up (ResumeAway)
+var config array<int> Rejoined;      // 1 once the guest's game was connected in its wait (Await, SlotJoined): it came back since the map's build
 var config int HostTurnSlot;         // the guest whose group the host plays right now (-1 = none): it stays the host's turn
 var config string LastSent;
 var config int SentAt;
@@ -138,6 +143,7 @@ static function Arrays()
 		default.Leaving.Length = MAX_PLAYERS;
 		default.TakenOver.Length = MAX_PLAYERS;
 		default.Carried.Length = MAX_PLAYERS;
+		default.Rejoined.Length = MAX_PLAYERS;
 	}
 }
 
@@ -242,6 +248,55 @@ static function bool IsReady(int Slot)
 	return Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0;
 }
 
+// Host, shared turns: why the guest in Slot holds the first turn of this map (CoopTacticalRuleset.TurnPhase_CoopStartHold),
+// "" when it does not. A guest in a wait that does not watch the mission yet holds it while it is connected (it loads
+// the map), or while it has not come back since the map's build (Rejoined) and CoopLink still waits for the guests of
+// that build (MissionSlots, until WaitUntil). Once its connection closes it is away (Q124): its soldiers hold and the turn
+// goes on. The host's Start without them and Take over now end the wait, and so the hold. No timer of the hold's own.
+static function string OnItsWay(int Slot)
+{
+	Arrays();
+	if (!IsAwaited(Slot) || IsReady(Slot))
+	{
+		return "";
+	}
+	if (class'CoopRole'.static.LiveGuest(Slot))
+	{
+		return "connected, it loads the map" @ (default.Watching[Slot] != 0 ? "(watches the mission, its HUD is not up yet)" : "(does not watch the mission yet)");
+	}
+	// no time in the text: the hold logs each change of it (CoopTacticalRuleset.StartHoldLook)
+	if (default.Rejoined[Slot] == 0 && default.AwaitKind[Slot] == KIND_LAUNCH && class'CoopLink'.default.MissionSlots.Find(Slot) != INDEX_NONE
+		&& class'CoopLink'.default.WaitUntil >= class'CoopLink'.static.Now())
+	{
+		return "not back since the map's build, while the host waits for the build's guests (up to"
+			@ Round(class'CoopLink'.default.WaitForGuestsSeconds) @ "s)";
+	}
+	return "";
+}
+
+// Host: why the guest in Slot no longer holds the first turn of this map (OnItsWay gives ""), for the hold's log.
+static function string NotOnItsWay(int Slot)
+{
+	Arrays();
+	if (IsReady(Slot))
+	{
+		return "it watches the mission";
+	}
+	if (!IsAwaited(Slot))
+	{
+		return HostPlaysFor(Slot) ? "the host ended its wait (Start without them, Take over now): the host plays its soldiers" : "its wait ended";
+	}
+	if (default.Rejoined[Slot] != 0 || default.AwaitKind[Slot] != KIND_LAUNCH)
+	{
+		return "its connection closed: it is away, its soldiers wait for it and the turn goes on";
+	}
+	if (class'CoopLink'.default.MissionSlots.Find(Slot) == INDEX_NONE)
+	{
+		return "it was not connected at the map's build: it is away, its soldiers wait for it";
+	}
+	return "the wait for the build's guests ended (" $ GuestWaitEnd() $ "): it is away, its soldiers wait for it";
+}
+
 // Host: the guest holds this mission's history: it loads the map or watches the mission.
 static function bool HasMission(int Slot)
 {
@@ -302,6 +357,7 @@ static function Await(int Slot, int Kind, string Why)
 	default.AwaySince[Slot] = Clock();
 	default.AwaitKind[Slot] = Kind;
 	default.Watching[Slot] = 0;
+	default.Rejoined[Slot] = class'CoopRole'.static.LiveGuest(Slot) ? 1 : 0;
 	if (Kind == KIND_DROP)
 	{
 		`log("player" @ Slot @ Why $ ": its soldiers wait for it with no time limit, until it watches the mission again or the host presses Take over now",, 'CoopDropWait');
@@ -378,6 +434,7 @@ static function SlotJoined(int Slot)
 	default.Watching[Slot] = 0;
 	default.MissionAcked[Slot] = 0;
 	default.Leaving[Slot] = 0;
+	default.Rejoined[Slot] = 1;
 }
 
 // CoopJoin.AdmitGuest, host: the guest's join goes on (its mods matched, or the check is off). In a mission its soldiers
@@ -467,6 +524,7 @@ static function Reset(optional string Why, optional bool bKeepAway)
 		default.Awaited[Slot] = 0;
 		default.Watching[Slot] = 0;
 		default.MissionAcked[Slot] = 0;
+		default.Rejoined[Slot] = 0;
 	}
 	default.HostTurnSlot = -1;
 	default.LastSent = "";

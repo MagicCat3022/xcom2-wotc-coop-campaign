@@ -1280,3 +1280,112 @@ def test_shared_threeplayers(play):
        + same_units(result.logs, "ABC", "FinalizeSKULLJACK", "1")
        + show_wait_problems(result.logs.get("A", "")) + relay_problems(result.logs.get("A", ""))
        + alien_stream_problems(result.logs.get("A", "")) + alien_guest_problems(result.logs.get("A", ""), 2))
+
+
+# the first turn of a map waits for the guests on their way to it (CoopTacticalRuleset.TurnPhase_CoopStartHold), and the
+# time each copy shows that turn's banner by the system clock, which the copies of one PC share (CoopTurnBanner.Show)
+HOLD_WAITS = "start hold: the first turn waits for player 1: "
+HOLD_ENDS = re.compile(r"^\[(\d+\.\d+)\] CoopShared: start hold: ends after ([\d.]+) s", re.M)
+FIRST_BANNER_MS = re.compile(r"turn banner: the first turn of this map shows at (\d+) ms past midnight")
+CLOSED = re.compile(r"^\[(\d+\.\d+)\] CoopRole: a connection closed: roll call", re.M)
+
+
+def together_problems(logs: dict[str, str], keys: str) -> list[str]:
+    """Each copy shows the first turn's banner within 100 ms of the first copy's (the host's)."""
+    times = {}
+    for key in keys:
+        found = FIRST_BANNER_MS.search(logs.get(key, ""))
+        if found is None:
+            return [f"{key}: no time of the first turn's banner"]
+        times[key] = int(found.group(1))
+    host = times[keys[0]]
+    return [f"{key}: the first turn's banner at {at} ms, {at - host} ms after the host's at {host} ms"
+            for key, at in times.items() if abs(at - host) > 100]
+
+
+def hold_order_problems(a: str, released: str, least: float) -> list[str]:
+    """The host's first turn waited for player 1 (HOLD_WAITS) until the line `released`, and began after that: the hold
+    ended after at least `least` s, and the turn began after its end."""
+    waits, free, end, begins = a.find(HOLD_WAITS), a.find(released), HOLD_ENDS.search(a), a.find(TURN_BEGINS)
+    if min(waits, free, begins) < 0 or end is None:
+        return [f"A: hold lines missing (waits {waits}, released {free}, end {end is not None}, turn {begins})"]
+    found = [] if waits < free < end.start() < begins else [
+        f"A: the hold waited at {waits}, let player 1 go at {free}, ended at {end.start()}, and the turn began at {begins}"]
+    return found + ([] if float(end.group(2)) >= least else [f"A: the hold ended after {end.group(2)} s, not {least} s"])
+
+
+START_WITHOUT_DRAWN = "shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without Bob"
+
+
+def hold_shot_problems(a: str) -> list[str]:
+    """The host's shot of the WAITING box with Start without Bob (START_WITHOUT_DRAWN) came while the first turn waited."""
+    waits, shot, end = a.find(HOLD_WAITS), a.find(START_WITHOUT_DRAWN), HOLD_ENDS.search(a)
+    return [] if end and 0 <= waits < shot < end.start() else [
+        f"A: the shot of Start without Bob at {shot}, not between the hold's start at {waits} and its end"
+        f" at {end.start() if end else None}"]
+
+
+def test_shared_start_slow_guest(play):
+    # The user's decision Q116: the first shared turn of a mission waits for every guest's map. The runner freezes Bob's
+    # game for 20 s as it starts to load the mission map (a hang with its socket open, as on a slow PC; a load is a
+    # heartbeat phase, so the host keeps the guest: test_heartbeat_slow_load). The host's rules stop before the turn,
+    # with its input off, until Bob watches the mission. Meanwhile Ann's WAITING box says that Bob loads, with Start
+    # without Bob (@shot). Then the turn begins, Ann moves, and the turn's banner shows on both copies within 100 ms.
+    # Break: the host begins the turn while Bob loads (no TurnPhase_CoopStartHold): the turn begins before "player 1
+    # watches the mission", and Bob's banner comes with the answer to his watching, seconds after Ann's (run
+    # 20261208-014015-test_shared_turn-86liok7d: Ann's turn at 59.63 s, Bob watching at 63.66 s).
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
+        + ["1|@waitline is loading the mission (", "0.5|@shot", "1|@waitmyturn", "1|@move owner:0 2", "1|@waitshared",
+           "1|@sendfp", "1|@waitfp 600", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@sendfp", "1|@histinfo"],
+    }, freezes=[("B", "B", "loading the host's mission as a watcher:", 20)], timeout=1200))
+    print(f"screenshots: {result.shots}")
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    result.check({
+        "A": [HOLD_WAITS + "connected, it loads the map", "start hold: input Multiplayer_Inactive until the first turn begins",
+              "start hold: player 1 no longer holds the first turn after", "it watches the mission", TURN_BEGINS],
+        "B": ["turn banner: SHARED TURN (player 0)"],
+    }, forbid={"A": ["the host pressed Start without them", "stopped waiting for guests after", NO_ACTIVE],
+               "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+       match={"A": [r"move unit=\d+ owner=0 .* submitted=true"]},
+       also=hold_order_problems(a, "player 1 watches the mission", 15) + hold_shot_problems(a)
+       + together_problems(result.logs, "AB") + banner_problems("A", a) + first_turn_banner_problems("B", b))
+
+
+def test_shared_start_guest_drops(play):
+    # The user's decision Q124: a guest whose game dies while it loads the mission is away. The runner kills Bob's game
+    # while its mission map loads (its steps end on that map's first frame, as test_guestdies_launch[load]): the first
+    # shared turn waited for Bob and begins once the host sees his connection close, not after CoopLink's wait for the
+    # build's guests, and Bob's soldiers wait for him. Bob starts again once the turn has begun, joins the running
+    # mission and moves his own soldier. Break: the hold keeps waiting for a guest whose connection closed (until the
+    # roll call ends, or the 120 s of WaitForGuestsSeconds).
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|@move owner:0 2", "1|@waitshared", "1|@waitjoins 3", "1|@waitloaded 2", "1|@sendfp",
+           "1|@waitfp 900", "1|@waitshared", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST + ["1|@waitmapchange"] * 2,
+    }, rejoin={
+        "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitshared",
+              "1|@move owner:1 2", "1|@waitshared", "1|@sendfp", "1|@histinfo"],
+    }, start_after={"B": ("A", "start hold: ends after")}, timeout=1500))
+    a, first = result.logs.get("A", ""), result.logs.get("B1", "")
+    # the kill point: after the guest began to load the mission, before its map finished loading
+    loading = first.find("loading the host's mission as a watcher")
+    also = ["B1: the runner killed the guest before it loaded the mission, or after its map loaded"] if (
+        loading < 0 or "told the host: map loaded" in first[loading:]) else []
+    closed, end = CLOSED.search(a, max(a.find(HOLD_WAITS), 0)), HOLD_ENDS.search(a)
+    if closed is None:
+        also.append("A: no connection closed after the first turn began to wait")
+    elif end and float(end.group(1)) - float(closed.group(1)) > 2:
+        also.append(f"A: the hold ended {float(end.group(1)) - float(closed.group(1)):.2f} s after Bob's connection closed")
+    result.check({
+        "A": [HOLD_WAITS + "connected, it loads the map", "player 1 left before it loaded the mission: its soldiers still wait",
+              "player 1 is back and has loaded the mission after"],
+        "B": ["entering the mission as a watcher", "turn banner: SHARED TURN (player 0)"],
+    }, forbid={"A": ["the host pressed Start without them", "stopped waiting for guests after", "Take over now after",
+                     NO_ACTIVE],
+               "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+       match={"A": [r"move unit=\d+ owner=0 .* submitted=true"], "B": [r"move unit=\d+ owner=1 .* submitted=true"]},
+       also=also + hold_order_problems(a, "its connection closed: it is away", 0))

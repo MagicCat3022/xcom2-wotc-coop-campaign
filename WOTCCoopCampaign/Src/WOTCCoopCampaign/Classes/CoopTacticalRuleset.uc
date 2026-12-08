@@ -33,7 +33,9 @@
 //           and lends the turn to a guest for one action at a time. TurnPhase_CoopLeaseOut hands it over without
 //           the initiative's begin, TurnPhase_CoopLeaseReturn hands it back after the action; the submission gate
 //           (SubmitGameStateContext and its two siblings) lets a player's action through only on the machine
-//           that holds the token (CoopSharedTurn). SharedTick drives the token from a timer.
+//           that holds the token (CoopSharedTurn). SharedTick drives the token from a timer. The first turn of a map
+//           the host built waits for every guest on its way to the map (TurnPhase_CoopStartHold), so it begins on
+//           every machine together.
 //---------------------------------------------------------------------------------------
 class CoopTacticalRuleset extends X2TacticalGameRuleset;
 
@@ -67,6 +69,9 @@ var XComGameStateContext_Ability PendingContext;   // shared turns: the action t
 var bool bPendingLatent;               // it came through LatentSubmitGameStateContext
 var int GateStops;                     // shared turns: submissions the gate kept or refused (CoopTacticalController.SharedMove)
 var array<X2Action> TimedOutLogged;    // visualization actions whose time-out this machine logged (LogTimedOutActions)
+var bool bStartLooked;                 // host: this map's first unit actions decided on the start hold (StartHolds)
+var array<string> StartHoldWhy;        // host, TurnPhase_CoopStartHold: why each guest slot held the first turn at the last look ("" = it did not)
+var float StartHoldAt;                 // host: when that hold began (CoopLink.Now)
 
 // This machine plays an XCom initiative right now (its player's turn): for CoopPresence. With shared turns: this
 // machine holds the token.
@@ -1065,6 +1070,11 @@ simulated state TurnPhase_UnitActions
 				bMissionSent = true;
 				class'CoopLink'.static.HostMissionStart(bLoadingSavedGame);
 			}
+			if (StartHolds())
+			{
+				GotoState('TurnPhase_CoopStartHold');
+				return;
+			}
 			super.BeginState(PreviousStateName);
 			return;
 		}
@@ -1237,6 +1247,89 @@ Begin:
 		bResumeAfterHandoff = true;
 		GotoState('TurnPhase_UnitActions');
 	}
+}
+
+// Host, shared turns (the user's decision Q116): the first turn of a map the host built (a launch, a transfer to the
+// mission's next map) waits until every guest on its way to the map watches it (CoopDropWait.OnItsWay). Before it the
+// host acted while a guest still loaded, and the guest saw the turn's banner only once it watched, seconds later. A
+// guest whose connection closes while it loads is away: its soldiers hold and the turn goes on (Q124). A loaded game (a
+// save, Restart Mission) resumes its turn as before: the base begins it in the load path (bLoadingSavedGame), and a turn
+// saved after its begin must not begin again. Called once per map, at its first unit actions.
+function bool StartHolds()
+{
+	if (bStartLooked || !class'CoopTactical'.static.SharedTurns() || !class'CoopTactical'.default.bHandoff
+		|| !class'CoopRole'.static.CoopActive() || !class'CoopRole'.static.IsHost())
+	{
+		return false;
+	}
+	bStartLooked = true;
+	if (bLoadingSavedGame)
+	{
+		`log("start hold: none: a loaded game resumes its turn",, 'CoopShared');
+		return false;
+	}
+	StartHoldAt = class'CoopLink'.static.Now();
+	if (StartHoldLook() == 0)
+	{
+		`log("start hold: none: no guest is on its way to this map",, 'CoopShared');
+		return false;
+	}
+	return true;
+}
+
+// The guests that hold the first turn now; logs each guest that begins to hold it, holds it for another reason, or no
+// longer holds it, and why.
+function int StartHoldLook()
+{
+	local string Why;
+	local int Slot, Holding;
+
+	StartHoldWhy.Length = class'XComGameState_CoopCampaign'.const.MAX_PLAYERS;
+	for (Slot = 1; Slot < StartHoldWhy.Length; Slot++)
+	{
+		Why = class'CoopDropWait'.static.OnItsWay(Slot);
+		if (Why != StartHoldWhy[Slot])
+		{
+			if (Why != "")
+			{
+				`log("start hold: the first turn waits for player" @ Slot $ ":" @ Why,, 'CoopShared');
+			}
+			else
+			{
+				`log("start hold: player" @ Slot @ "no longer holds the first turn after" @ class'CoopLink'.static.Now() - StartHoldAt
+					@ "s:" @ class'CoopDropWait'.static.NotOnItsWay(Slot),, 'CoopShared');
+			}
+			StartHoldWhy[Slot] = Why;
+		}
+		if (Why != "")
+		{
+			Holding++;
+		}
+	}
+	return Holding;
+}
+
+// Host: the first turn of this map waits for the guests on their way to it (StartHolds). The game's own wait: the
+// rules stand before the turn's begin and the player's input is off, as in another player's turn; the wait box says
+// whom the turn waits for (CoopStatusLine) and holds Start without them. Nothing is recorded in the history. Its end
+// begins the turn here, which shows its banner and sends it to every guest (CoopTurnBanner.OnLocalInitiativeBegun).
+simulated state TurnPhase_CoopStartHold
+{
+Begin:
+	while (WaitingForVisualizer())
+	{
+		sleep(0.0);
+	}
+	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+	`log("start hold: input" @ XComTacticalController(GetALocalPlayerController()).GetInputState() @ "until the first turn begins",, 'CoopShared');
+	// every frame: the turn begins in the frame the last guest is seen watching or away
+	while (StartHoldLook() > 0)
+	{
+		sleep(0.0);
+	}
+	`log("start hold: ends after" @ class'CoopLink'.static.Now() - StartHoldAt @ "s: every guest on its way watches the mission or is away;"
+		@ "the first turn begins",, 'CoopShared');
+	GotoState('TurnPhase_UnitActions');
 }
 
 // Host: the mission is over; close the connection so the summary, after action and return run as

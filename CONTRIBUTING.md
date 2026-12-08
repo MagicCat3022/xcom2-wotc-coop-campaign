@@ -714,11 +714,25 @@ A host's send that the pacer dropped with a closing connection (`TransferDropped
 goes out again as a whole history to every connected player, since a guest that dropped it holds a
 history with a gap (`host: the shared turn's send was dropped with a closing connection`).
 
-**9. Start, end, evac, timers and new units.** The host plays from the first turn; a guest asks for
-the token once it watches the mission (`CoopWatching`). An action that ends the mission on a guest
-ends it as a guest's turn ends it in `PerPlayer` (`CoopGuestEndedMission`); evac is an action; a
-transfer to the next map runs through `GuestTransfer`. Kismet counts mission timers at the XCOM
-turn's start, on the host, and its state travels with every grant and release. Units created
+**9. Start, end, evac, timers and new units.** The first turn of a map the host built (a launch, a
+transfer to the mission's next map) waits for every guest on its way to that map (the user's decision,
+Q116; `CoopTacticalRuleset.TurnPhase_CoopStartHold`): the host's rules stop before the turn's phase
+begins, its input is off, and its WAITING box names the guest that loads, with Start without them.
+A guest is on its way while its wait runs and it does not watch the mission yet, and it is connected
+(it loads the map), or it has not come back since the map's build while `CoopLink` still waits for
+the build's guests (`MissionSlots`, `WaitForGuestsSeconds`; `CoopDropWait.OnItsWay`). A guest whose
+connection closes while it loads is away (Q124): the turn begins, and its soldiers hold as in a drop
+(8). The hold has no timer of its own, and the host's log says why each guest holds the start and
+why it stops holding it (`start hold:`). The turn begins in the frame the last guest watches, so its
+banner shows on every machine together (`CoopTurnBanner` logs the first banner of a map with the time
+of the system clock). A guest that watches before the first turn begins gets no banner of a turn in
+progress (`SendRunningTurn`). A loaded game (a save, Restart Mission) resumes its turn without the
+hold: the base begins that turn in its load path, and a turn saved after its begin must not begin
+again. A guest asks for the token once it watches the mission (`CoopWatching`). An action that ends
+the mission on a guest ends it as a guest's turn ends it in `PerPlayer` (`CoopGuestEndedMission`);
+evac is an action; a transfer to the next map runs through `GuestTransfer`. Kismet counts mission
+timers at the XCOM turn's start, on the host, and its state travels with every grant and release.
+Units created
 mid-mission (reinforcements, Avenger defence soldiers, a rescued VIP) join the single XCom group at
 the next XCOM turn start. An owned soldier stays its owner's. A unit that an ability makes an XCom
 unit (the Templar's Ghost, a hacked robot, a dominated or mind-controlled alien) goes to the owner

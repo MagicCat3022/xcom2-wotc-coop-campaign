@@ -159,6 +159,11 @@ cancels a waiting action. Press **End Turn** when you are done; the aliens move 
 has pressed it. When a friend is still loading the mission or has dropped, a **WAITING** box under
 the counter says so.
 
+The first turn of a mission starts when every friend's game shows the mission map, and it starts on
+every screen at once. Until then nobody can act, and the host's **WAITING** box names the friend who
+is still loading, with a **Start without Bob** button. A friend whose game drops while it loads does
+not hold the start: the turn starts, and their soldiers hold position until they are back.
+
 Bob's screen at the start of the turn:
 
 <img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the turn bar SHARED TURN at the bottom and the game's SQUAD CONCEALED label at the top, then the turn counter at the top right reads SHARED TURN, Players not ready, 2">

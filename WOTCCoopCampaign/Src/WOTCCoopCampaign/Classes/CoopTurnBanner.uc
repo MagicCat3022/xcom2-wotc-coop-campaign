@@ -137,11 +137,19 @@ static function OnHandedOver()
 
 // Host, CoopDropWait: a guest that entered a running mission watches it ("CoopWatching"). Send it the turn whose
 // banner this machine shows: the host shows every player's turn, and the mission history it sent names a guest's
-// group only once that guest has handed its turn over (BattleData.UnitActionInitiativeRef).
+// group only once that guest has handed its turn over (BattleData.UnitActionInitiativeRef). Nothing before the first
+// turn of this map begins: the guest gets that turn's banner with its begin ("CoopTurnOf"), and an empty one now ran as
+// an enemy turn's ("(hidden: enemy turn)") while the first turn waited for the players (CoopTacticalRuleset.
+// TurnPhase_CoopStartHold).
 static function SendRunningTurn(int ToSlot)
 {
 	local array<byte> Params;
 
+	if (default.ShownMap != class'WorldInfo'.static.GetWorldInfo().GetMapName())
+	{
+		`log("turn banner of the turn in progress not sent to player" @ ToSlot $ ": no turn has begun on this map",, 'CoopBanner');
+		return;
+	}
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ToSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.ShownSlot, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopTurnNow", Params);
@@ -241,6 +249,13 @@ static function Show(int Slot)
 		return;
 	}
 	default.DeferredSlot = NO_PENDING;
+	// the first turn of a map shows on every machine together (CoopTacticalRuleset.TurnPhase_CoopStartHold): the time by
+	// the system clock, which the machines of one PC share, compares the machines
+	if (Slot >= 0 && default.ShownMap != World.GetMapName())
+	{
+		`log("turn banner: the first turn of this map shows at" @ class'CoopFingerprintSteps'.static.NowMs()
+			@ "ms past midnight (system clock)",, 'CoopBanner');
+	}
 	default.ShownSlot = Slot;
 	default.ShownMap = World.GetMapName();
 	`log("turn banner:" @ (Slot < 0 ? "(hidden: enemy turn)" : TurnText(Slot)) @ "(player" @ Slot $ ")",, 'CoopBanner');
