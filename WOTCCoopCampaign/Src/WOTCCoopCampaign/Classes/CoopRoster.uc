@@ -218,11 +218,12 @@ static function JoinRefused(int Slot, string Diff)
 }
 
 // The host's refusal toast for the guest PlayerText: "Ann's mods differ: join refused", and when Ann runs another
-// build of this mod, both builds, Ann's first: "... (co-op mod version 1a2b3c4d, yours 5e6f7a8b)".
+// build of this mod, both builds, Ann's first: "... (co-op mod version 1a2b3c4d, yours 5e6f7a8b)"; another version of
+// the Community Highlander, both versions: "... (X2WOTCCommunityHighlander version 1.31.0, yours 1.32.0)".
 static function string RefusalText(string PlayerText, string Diff)
 {
 	local array<string> HostHas, GuestHas;
-	local string Text, HostBuild, GuestBuild;
+	local string Text, HostBuild, GuestBuild, HostChl, GuestChl;
 
 	Text = PlayerText $ "'s mods differ: join refused";
 	class'CoopJoin'.static.SplitDiff(Diff, HostHas, GuestHas);
@@ -231,6 +232,12 @@ static function string RefusalText(string PlayerText, string Diff)
 	if (HostBuild != "" || GuestBuild != "")
 	{
 		Text @= "(co-op mod version" @ GuestBuild $ ", yours" @ HostBuild $ ")";
+	}
+	HostChl = class'CoopJoin'.static.TakeChl(HostHas);
+	GuestChl = class'CoopJoin'.static.TakeChl(GuestHas);
+	if (HostChl != "" || GuestChl != "")
+	{
+		Text @= "(X2WOTCCommunityHighlander version" @ GuestChl $ ", yours" @ HostChl $ ")";
 	}
 	return Text;
 }

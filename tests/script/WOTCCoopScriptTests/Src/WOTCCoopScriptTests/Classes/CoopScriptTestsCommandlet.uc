@@ -352,6 +352,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_ReturnFlightStats')
 	Tests.Add(class'CoopTest_ReturnFlightPoster')
 	Tests.Add(class'CoopTest_ChlVersionCheck')
+	Tests.Add(class'CoopTest_ModCheckRefusesOtherChl')
 	Tests.Add(class'CoopTest_RequirementsRefuseHostJoin')
 	Tests.Add(class'CoopTest_LaunchBriefingMission')
 	Tests.Add(class'CoopTest_TripBriefingRule')
