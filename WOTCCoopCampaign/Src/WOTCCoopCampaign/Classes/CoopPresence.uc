@@ -416,6 +416,11 @@ static function AbilityUsed(Object EventData, Object EventSource, XComGameState 
 	{
 		return;
 	}
+	if (!CountsAsUse(Context))
+	{
+		`log("feed skips the interrupt step of" @ Template.DataName $ ": the ability's resume or full state sends it",, 'CoopPresence');
+		return;
+	}
 	if (Context != none && Context.InputContext.PrimaryTarget.ObjectID > 0 && Context.InputContext.PrimaryTarget.ObjectID != Unit.ObjectID)
 	{
 		TargetUnit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Context.InputContext.PrimaryTarget.ObjectID));
@@ -424,6 +429,16 @@ static function AbilityUsed(Object EventData, Object EventSource, XComGameState 
 	Text = Unit.GetName(eNameType_RankFull) @ "-" @ Template.LocFriendlyName $ (Target != "" ? " on " $ Target : "");
 	`log("feed sent:" @ Text,, 'CoopPresence');
 	SendFeed(class'CoopRole'.static.LocalSlot(), Template.DataName $ "|" $ ShortUnitName(Unit) $ "|" $ ShortUnitName(TargetUnit));
+}
+
+// The state of an ability that counts as the player's use of it. An ability that reactions can interrupt fires
+// 'AbilityActivated' twice: at its interrupt step, before any reaction (XComGameStateContext_Ability.
+// ContextBuildInterruptedGameState, status Interrupt), and at its resume or full state (AbilityPostActivationUpdates).
+// The game's own listeners skip the interrupt step (XComGameState_Ability.uc:1658); the feed sent each shot twice
+// (run 20261207-180704-test_shared_turn: two "feed sent:" at 76.44, two notices on the other machine).
+static function bool CountsAsUse(XComGameStateContext_Ability Context)
+{
+	return Context == none || Context.InterruptionStatus != eInterruptionStatus_Interrupt;
 }
 
 // The next entry of the feed to show, and its player; false when none waits.

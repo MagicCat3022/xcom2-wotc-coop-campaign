@@ -108,6 +108,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_PresenceTint')
 	Tests.Add(class'CoopTest_PresenceNotice')
 	Tests.Add(class'CoopTest_PresenceFeedLeft')
+	Tests.Add(class'CoopTest_PresenceFeedOnce')
 	Tests.Add(class'CoopTest_FlagTagName')
 	Tests.Add(class'CoopTest_ChatEscapesHtml')
 	Tests.Add(class'CoopTest_DropAgainKeepsAwayTime')
