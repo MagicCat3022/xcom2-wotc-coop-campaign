@@ -973,7 +973,24 @@ def test_guest_that_knew_the_aliens_turn_late_is_reported_by_the_alien_lead_chec
     late = guest.replace("[0121.00] CoopShared: waitalien", "[0123.50] CoopShared: waitalien")
     assert [p for p in alien_lead_problems(host, late) if "below 3 s" in p]
     quiet = guest.replace("X2Action_RevealAIBegin", "X2Action_Other")
-    assert [p for p in alien_lead_problems(host, quiet) if "the Chosen's reveal among them: False" in p]
+    assert [p for p in alien_lead_problems(host, quiet) if "a pod's reveal among them: False" in p]
+
+
+def test_guest_that_saw_no_reveal_is_told_how_many_the_host_made_and_which_hidden_units_were_seen_as_they_landed():
+    # run 20261208-183015-test_shared_alien_stream-igk37pnd: both hidden troopers revealed themselves at their drops in
+    # XCOM's turn (A 138.79 and 156.79 s), so the host's aliens' turn revealed no pod and Bob's @actionwatch saw none.
+    # break: count the reveals of the whole host log instead of its aliens' turn's
+    landed = ("[0110.00] CoopContent: dropunit: the hidden unit 3094 was seen as it landed: sighted by unit 416 alert level 2\n"
+              "[0110.20] CoopContent: actionwatch instance X2Action_RevealAIBegin (X2Action_RevealAIBegin_1)\n")
+    guest = ("[0121.00] CoopShared: waitalien: the aliens' turn is here at frame 170\n"
+             + "".join(f"[{t}] CoopContent: actionwatch instance X2Action_Move (X_1)\n" for t in ("0122.00", "0123.00",
+                                                                                               "0124.00", "0124.50"))
+             + "[0125.00] CoopHarness: event RemoteCommand cmd=CoopShowQuery bytes=8\n")
+    assert alien_lead_problems(landed + alien_turn(), guest) == [
+        "B: its @actionwatch saw 4 actions while the aliens acted, a pod's reveal among them: False (reveals in the host's "
+        "aliens' turn: 0; hidden units seen as they landed: ['3094'])"]
+    walked = landed + alien_turn("[0122.00] CoopContent: actionwatch instance X2Action_RevealAIBegin (X2Action_RevealAIBegin_2)\n")
+    assert [p for p in alien_lead_problems(walked, guest) if "aliens' turn: 1; hidden units seen as they landed: ['3094'])" in p]
 
 
 def test_alert_over_the_scan_before_the_second_request_is_found():
