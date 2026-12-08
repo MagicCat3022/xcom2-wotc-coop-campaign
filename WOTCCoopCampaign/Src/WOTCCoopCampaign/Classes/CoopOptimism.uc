@@ -10,8 +10,9 @@
 //           unsettled orders again on top, with the builder the host uses (CoopSquadEdit.BuildEdit).
 //           An undo happens only on a real race: an order that no longer applies on the host's newer state, or that the
 //           host refused. The screens draw the history again, the game's negative sound plays once, and one notice names
-//           who took the thing first; the notice comes with the host's refusal. An order whose goal is true already
-//           ends with no undo, no sound and no notice.
+//           who took the thing first; the notice comes with the host's refusal, at once (CoopToastPanel.ShowNow: over the
+//           guest's Squad Select in the box at the top). An order whose goal is true already ends with no undo, no sound
+//           and no notice.
 //           A click while a host batch is on its way (between its "CoopAlign" and its merge: the gap) puts no frame in:
 //           its frame would sit under the merge. Its order goes to the host, and its change shows once the batch landed.
 //           A new map forgets the orders (Reset): the history they were made on is gone.
@@ -549,9 +550,10 @@ static function PlayUndoSound(OwnOrder Order)
 	`log("optimistic:" @ Label(Order) @ "undone on screen, negative sound",, 'CoopSquad');
 }
 
+// The refusal answers the player's click: it shows at once (CoopToastPanel.ShowNow)
 static function Notice(OwnOrder Order)
 {
-	class'CoopRoster'.static.Toast(class'CoopSquadEdit'.static.RefusalText(Order.Why, Order.Edit.Kind, Order.Who));
+	class'CoopToastPanel'.static.ShowNow(class'CoopSquadEdit'.static.RefusalText(Order.Why, Order.Edit.Kind, Order.Who));
 }
 
 // What the soldiers of the pending orders (and Also) hold before a rollback (SoldierKey)

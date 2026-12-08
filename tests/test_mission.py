@@ -831,10 +831,9 @@ def race_problems(logs: dict[str, str]) -> list[str]:
         found.append(f"landed on {landed}, refused on {refused}: expected one guest each")
     for tag in refused:
         notice = race_notice(landed[0] if landed else "")
-        # the game's notices are off over Squad Select as over the Armory: the guest leaves its Squad Select
-        # (@closescreen) and the queued notice shows on the Avenger
         if notice not in logs.get(tag, "") or notice.replace("toast:", "toast shown:") not in logs[tag]:
             found.append(f"{tag}: no shown notice {notice!r}")
+        found += squad_notice_problems(tag, logs[tag], notice.removeprefix("toast: "))
         if logs[tag].count(UNDO_SOUND) != 1:
             found.append(f"{tag}: {logs[tag].count(UNDO_SOUND)} undo sounds, not 1")
     for tag in landed:
@@ -846,6 +845,30 @@ def race_problems(logs: dict[str, str]) -> list[str]:
     holders = [unit for unit, m in last.items() if "PlatedVest" in m[5].split(",")]
     if len(holders) != 1:
         found.append(f"A: {len(holders)} soldiers hold the PlatedVest ({holders}), not 1")
+    return found
+
+
+REFUSED_AT = re.compile(r"^\[(\d+\.\d+)\] CoopSquad: squad edit refused by the host: seq 1 ", re.M)
+TOAST_SHOWN_AT = re.compile(r"^\[(\d+\.\d+)\] CoopHUD: toast shown: (.*?)\r?$", re.M)
+# the toast's box over the guest's Squad Select (CoopToastPanel.ShowInBox): the game's notices are off there
+SQUAD_TOAST_BOX = "toast in the top box: the guest's Squad Select is open"
+
+
+def squad_notice_problems(tag: str, log: str, text: str) -> list[str]:
+    """The refusal's notice showed within a second of the refusal, in the box at the top while the guest's Squad Select
+    was open: a shot taken over it (its screens line lists CoopGuestSquadSelect) has the notice's text drawn."""
+    refused = REFUSED_AT.search(log)
+    shown = [float(at) for at, line in TOAST_SHOWN_AT.findall(log) if line == text]
+    if not refused or not shown or not 0 <= shown[0] - float(refused[1]) <= 1.0:
+        return [f"{tag}: the notice {text!r} showed at {shown[:1]}, not within a second of the refusal at "
+                f"{refused and refused[1]}"]
+    found = []
+    if SQUAD_TOAST_BOX not in log[:log.find(f"toast shown: {text}")]:
+        found.append(f"{tag}: no {SQUAD_TOAST_BOX!r} line before the notice")
+    drawn = log.find(f"shot: drawn CoopToastText on CoopHUDScreen: {text}")
+    screens = log.rfind("shot: screens ", 0, drawn)
+    if drawn < 0 or screens < 0 or "CoopGuestSquadSelect(" not in log[screens:log.find("\n", screens)]:
+        found.append(f"{tag}: no shot over the guest's Squad Select with the notice {text!r} drawn")
     return found
 
 
@@ -864,10 +887,11 @@ def test_guest_squad_race(play):
     # own Squad Select, the loadout of its first soldier and the first utility slot (@ftab utility), and picks the
     # vest (@gsequip). Once the host's queue holds both edits (@waitsquadqueue 2) it applies them in the order they came
     # (@holdsquadedits 0): one guest gets the vest, the other a refusal that only it receives. The loser's change,
-    # shown on its screen at once, is undone with the game's negative sound, and the refusal shows as the game's
-    # notice that names the winner: "Loadout change refused: Bob took that item first." Shots: each guest on the
-    # Avenger after it left its Squad Select (the refused one shows the notice; the game's notices are off over Squad
-    # Select, so the notice waits), and the host's Squad Select. The three copies agree (@sendfp / @waitfp, @histinfo).
+    # shown on its screen at once, is undone with the game's negative sound, and the refusal's notice names the winner:
+    # "Loadout change refused: Bob took that item first." It shows within a second, while the loser's Squad Select is
+    # still open, in the box at the top (the game's notices are off over Squad Select). Shots: each guest's loadout
+    # after the answer (the refused one with the notice), each guest on the Avenger after it left its Squad Select, and
+    # the host's Squad Select. The three copies agree (@sendfp / @waitfp, @histinfo).
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
               "1|@waitguests 2", "1|@waitloaded 2", "1|AddItem PlatedVest 1", "1|@singleitem PlatedVest", "1|@squad 4",
@@ -897,7 +921,8 @@ def guest_with_slot(slot: int) -> list[str]:
 def race_guest() -> list[str]:
     return ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
             "1|@guestsquad", "1|@waitlineup 120", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30",
-            "1|@ftab utility", "1|@gsequip PlatedVest", "1|@waitsquadedit 120", "1|@closescreen CoopGuestSquadSelect", "10|@shot",
+            "1|@ftab utility", "1|@gsequip PlatedVest", "1|@waitsquadedit 120", "1|@shot",
+            "1|@closescreen CoopGuestSquadSelect", "10|@shot",
             "1|@screens", "1|@waitfp 300", "1|@histinfo"]
 
 

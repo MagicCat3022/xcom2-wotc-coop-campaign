@@ -100,6 +100,9 @@ def screen(name: str) -> str:
 # "gallery:" is looked for among the lines logged since the shot before (the step's own line); any other marker among
 # the lines of the shot itself (CoopContentTests.LogDrawn).
 LONG_CHAT = "I will finish the research first, then the Armory and the Command room"   # 70 characters
+# a toast whose notice is on screen when Ann opens the Armory: the game's notices switch off with it frozen on them
+# (UIEventNotices times out only while active), and the first chat line there takes its place (CoopChat.RetireFrozen)
+FROZEN_TOAST = "Toast frozen check"
 CHAT_BACKING = r"shot: box coop CoopChatBacking box "
 CHAT_TEXT = r"shot: box coop CoopChatText text "
 COUNTER = r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: "
@@ -156,8 +159,10 @@ STATES = [
     ("guest-preview-loadout", "armory", [r"shot: screens .*UIArmory_Loadout\(shown\)",
                                          r"shot: drawn GuestPreview on CoopGuestSquadSelect: soldier \d+ equip seq \d+ shown"]),
     ("guest-preview", "armory", [r"shot: drawn GuestPreview on CoopGuestSquadSelect: soldier \d+ equip seq \d+ shown"]),
-    # Ann refuses Bob's next change (@refuseedit): it is undone on his screen at once, with the game's negative sound
-    ("guest-undone", "armory", [r"shot: drawn GuestUndone on CoopGuestSquadSelect: soldier \d+ equip seq \d+ undone, the soldier holds "]),
+    # Ann refuses Bob's next change (@refuseedit): it is undone on his screen at once, with the game's negative sound, and
+    # the notice shows at once in the box at the top (the game's notices are off over his Squad Select)
+    ("guest-undone", "armory", [r"shot: drawn GuestUndone on CoopGuestSquadSelect: soldier \d+ equip seq \d+ undone, the soldier holds ",
+                                r"shot: drawn CoopToastText on CoopHUDScreen: Loadout change refused: "]),
     ("chat-notice", "armory", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("chat-notice-long", "armory", [r"shot: screens .*UIArmory_MainMenu", "gallery: chat line of slot 2", r"shot: drawn EventNotice on UIEventNotices: "]),
     ("follow-bar", "armory", [r"shot: screens .*UIArmory_MainMenu", r"shot: drawn CoopFollowBarText on CoopHUDScreen: Watching ",
@@ -406,13 +411,15 @@ def chat(g: Gallery) -> Scenario:
 
 def armory(g: Gallery) -> Scenario:
     """Ann loads the 4-mission campaign and Bob joins it. Ann in the Armory: the OWNER spinner turned to Bob, two chat notices (the
-    second a long line). Bob follows her into it (the thin follow bar), then stops following. Ann opens Squad Select
-    for a mission: her screen, and Bob's squad panel with its Open Squad Select button. Bob opens his own Squad Select
-    from it and opens the loadout of one of his soldiers. Ann holds the batch of her next change, Bob equips another
-    weapon: the change shows at once in the loadout and in the soldier's slot of his Squad Select while Ann's game has
-    not taken it. Ann refuses his next change: it is undone on his screen at once."""
+    second a long line). A toast's notice is on screen when she opens the Armory (FROZEN_TOAST), and the first chat line
+    takes its place. Bob follows her into it (the thin follow bar), then stops following. Ann opens Squad Select for a
+    mission: her screen, and Bob's squad panel with its Open Squad Select button. Bob opens his own Squad Select from it
+    and opens the loadout of one of his soldiers. Ann holds the batch of her next change, Bob equips another weapon: the
+    change shows at once in the loadout and in the soldier's slot of his Squad Select while Ann's game has not taken it.
+    Ann refuses his next change: it is undone on his screen at once, and its notice shows at the top."""
     shot = g.shot
     host = (load_fixture(*AVENGER_UP, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1",
+                         f"{SOON}|@toast {FROZEN_TOAST}", f"{SOON}|@waittoast {FROZEN_TOAST}",
                          f"{SOON}|@armory 0", f"{SOON}|@listselect last", f"{SOON}|@input RIGHT", shot("A", "armory-owner", 1),
                          f"{SOON}|@gallerychat 2 Heading to the Armory too", shot("A", "chat-notice", 1),
                          f"{SOON}|@gallerychat 2 {LONG_CHAT}", f"{SOON}|@waitnotice I will finish the research", shot("A", "chat-notice-long", 1),

@@ -167,10 +167,15 @@ Windows x64.
   `CoopTest_LobbyRows`; lab test `test_firstmission_coop`; gallery states `pause-coop`, `coop-screen-*`.
 - **Notices** (`CoopToastPanel`, `CoopRoster.Toast`): joins, leaves, reconnects, control, refusals and chat lines are
   the game's own notices (`PostNotice`): bottom left on the Avenger, bottom right in a mission, 10 seconds, a title
-  (the player's name, the text before ": ", or "Co-op") and a sentence; a box at the top on the main menu. Toasts wait
-  in order while the notices have no room (two in a mission). The refusal of a click on another player's soldier
-  ("Ann moves this soldier") does not wait: `CoopToastPanel.ShowNow` removes the oldest notice early and posts it,
-  or puts it first in the queue while the notices are off. Script test `CoopTest_RefusalToastFirst`.
+  (the player's name, the text before ": ", or "Co-op") and a sentence; a box at the top on the main menu and over a
+  guest's own Squad Select (`ShowInBox`: the game's notices are off there, and bottom left they would cover the first
+  squad card and the loadout's item list; the log says "toast in the top box"). Toasts wait in order while the notices
+  have no room (two in a mission). The refusal of a click ("Ann moves this soldier", a refused loadout change) does not
+  wait: `CoopToastPanel.ShowNow` removes the oldest notice early and posts it, takes the box over the guest's Squad
+  Select, or puts it first in the queue while the notices are off. A banner that was on screen when a room screen
+  switched the notices off is frozen there (they time out only while active); a chat line over the Armory removes it
+  first (`CoopChat.RetireFrozen`). Script test `CoopTest_RefusalToastFirst`; lab tests `test_guest_squad_race` and
+  `test_gallery[armory]` (`FROZEN_TOAST`).
 - **Avenger feed** (`CoopAvengerFeed`): what the player with control does goes to the others as
   one line per action (one per soldier for a burst of loadout changes), shown as banners of the
   game's notices (`Pres.NotifyBanner`, the stack at the bottom left) once the notices' Flash side
@@ -198,8 +203,8 @@ Windows x64.
   over in one frame (`CoopHostActions.HandOverSlot`), so cycling through three or four players hands nobody
   over on the way. robojumper's Squad Select hides the game's list: no strip shows there.
 - **Undone edit** (`CoopOptimism.Rebase`, `AfterBatch`): a guest's loadout change that lost a race is undone on its
-  screen with the game's negative sound; the notice that names the player who took the item follows on the Avenger
-  (the game's notices are off over Squad Select). The lab's `@refuseedit` makes the host refuse the next edit.
+  screen with the game's negative sound, and the notice that names the player who took the item shows at once in the
+  box at the top of its Squad Select. The lab's `@refuseedit` makes the host refuse the next edit.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
 - **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`):

@@ -1156,7 +1156,7 @@ static function Refused(int Seq, int Why, int Who, int Frame)
 	`log("squad edit refused by the host: seq" @ Seq @ "why=" $ Why @ "who=" $ Who @ "frame=" $ Frame,, 'CoopSquad');
 	if (!class'CoopOptimism'.static.Refused(Seq, Why, Who, Frame))
 	{
-		class'CoopRoster'.static.Toast(RefusalText(Why, Seq == default.Sent.Seq ? default.Sent.Kind : EDIT_EQUIP, Who));
+		class'CoopToastPanel'.static.ShowNow(RefusalText(Why, Seq == default.Sent.Seq ? default.Sent.Kind : EDIT_EQUIP, Who));
 	}
 }
 

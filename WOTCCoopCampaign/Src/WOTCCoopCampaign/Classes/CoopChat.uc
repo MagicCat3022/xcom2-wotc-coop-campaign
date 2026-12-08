@@ -702,7 +702,9 @@ static function bool NoticeRoom(int Showing, bool bMission, optional bool bMenu 
 
 // The waiting lines go to the game's own notices, oldest first, while there is room. The notices are switched off over
 // the rooms' screens (UIFacilityGrid, UIStrategyMap deactivate them: a banner then never times out), so they are
-// switched on first: the lines wait here for hidden chat only.
+// switched on first: the lines wait here for hidden chat only. A notice that was on screen when they were switched off
+// is hidden and frozen there (UIEventNotices times out only while Active): it would keep the one place over a game
+// screen (the Armory) for as long as that screen is up, so it goes first.
 static function PostNotices()
 {
 	local XComPresentationLayerBase Pres;
@@ -711,6 +713,11 @@ static function PostNotices()
 
 	Pres = class'CoopAvengerFeed'.static.LocalPres();
 	bMission = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()) != none;
+	if (default.NoticeWaiting.Length > 0 && Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none
+		&& Pres.m_kEventNotices.bIsInited && !class'CoopMissionLoading'.default.bActive && !Pres.m_kEventNotices.IsInState('Active'))
+	{
+		RetireFrozen(Pres.m_kEventNotices);
+	}
 	while (default.NoticeWaiting.Length > 0 && Pres != none && Pres.IsPresentationLayerReady() && Pres.m_kEventNotices != none
 		&& Pres.m_kEventNotices.bIsInited && !class'CoopMissionLoading'.default.bActive
 		&& NoticeRoom(Pres.m_kEventNotices.Notices.Length, bMission, default.bHidden))
@@ -723,6 +730,21 @@ static function PostNotices()
 		}
 		Pres.NotifyBanner(Line.Title,, Line.Text);
 		`log("chat notice shown:" @ Line.Title $ ":" @ Line.Text,, 'CoopChat');
+	}
+}
+
+// The switched-off notices' frozen banners go, as their time-out would remove them (CoopToastPanel.RetireOldest)
+static function RetireFrozen(UIEventNotices Notices)
+{
+	local CoopToastPanel Panel;
+
+	foreach Notices.AllActors(class'CoopToastPanel', Panel)
+	{
+		break;
+	}
+	while (Panel != none && Notices.Notices.Length > 0)
+	{
+		Panel.RetireOldest(Notices, "frozen while the notices were off, for a chat line");
 	}
 }
 
