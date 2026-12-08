@@ -25,13 +25,11 @@ static event OnPreMission(XComGameState StartGameState, XComGameState_MissionSit
 // the kismet's Transfer To New Mission calls; the final mission's lead-up goes on to the showdown). The start
 // state is built, the map travel follows. The next map is built as a launched mission is, without a connection,
 // and the guests come back and load it (CoopTacticalNet.LoadMissionAsWatcher opens BattleData.m_strMapCommand;
-// TransferToNewMission sets only MapData.PlotMapName). The soldiers keep their kills at the mission's start for the
-// guests' mission summary (CoopMissionReport.CarryKillsOver).
+// TransferToNewMission sets only MapData.PlotMapName).
 static event ModifyTacticalTransferStartState(XComGameState TransferStartState)
 {
 	local XComGameState_BattleData BattleData;
 
-	class'CoopMissionReport'.static.CarryKillsOver(TransferStartState);
 	foreach TransferStartState.IterateByClassType(class'XComGameState_BattleData', BattleData)
 	{
 		BattleData.m_strMapCommand = "open" @ BattleData.MapData.PlotMapName $ "?game=XComGame.XComTacticalGame";

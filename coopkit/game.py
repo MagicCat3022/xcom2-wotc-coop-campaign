@@ -253,10 +253,10 @@ EXTRA_MOD_PREFIX = "CoopDummy"
 
 
 def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = (),
-            normal_graphics: bool = False) -> None:
+            normal_graphics: bool = False, end_screens: bool = False) -> None:
     """Install the mod package, make it the only active mod besides extra_mods, and give the harness its steps.
-    cutscenes: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed and active
-    as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
+    cutscenes, end_screens: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed
+    and active as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
     (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the values the
     last run wrote otherwise."""
     drop_cut_photobooth(copy)
@@ -282,7 +282,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     (copy.game / "Config" / "XComCoopHost.ini").unlink(missing_ok=True)
     # a guest's kept log (CoopGuestLog): each run starts with no previous game's lines to send to its host
     shutil.rmtree(copy.game / "Logs" / "CoopGuestLog", ignore_errors=True)
-    write_steps(copy, steps, cutscenes)
+    write_steps(copy, steps, cutscenes, end_screens)
     graphics = LOW_GRAPHICS
     if normal_graphics:
         base = _keys(copy.install / "Engine" / "Config" / "BaseEngine.ini", "SystemSettings")
@@ -338,11 +338,13 @@ def remove_extra_mods(copy: Copy) -> None:
         shutil.rmtree(folder)
 
 
-def write_steps(copy: Copy, steps: list[str], cutscenes: bool) -> None:
+def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool = False) -> None:
     """steps: "delay|command" lines; a command starting with '@' is a harness command, any other a console command.
     A delay of 1 becomes STEP_PAUSE. cutscenes: the copy plays the game's cutscenes; otherwise its harness skips them
-    (CoopCutsceneSkip)."""
-    lines = [f"[{MOD}.CoopHarness]", f'InstanceTag="{copy.tag}"', f"bSkipCutscenes={str(not cutscenes).lower()}"]
+    (CoopCutsceneSkip). end_screens: a guest's post-mission screens wait for a step or a key; otherwise its harness
+    continues each a second after it shows (CoopEndScreenSkip)."""
+    lines = [f"[{MOD}.CoopHarness]", f'InstanceTag="{copy.tag}"', f"bSkipCutscenes={str(not cutscenes).lower()}",
+             f"bSkipEndScreens={str(not end_screens).lower()}"]
     for step in steps:
         delay, cmd = step.split("|", 1)
         if float(delay) == 1:

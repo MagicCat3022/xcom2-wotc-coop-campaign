@@ -851,34 +851,6 @@ static function int OwnerNow(int UnitID)
 	return class'CoopOwnership'.static.OwnerOf(XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(UnitID)));
 }
 
-// The mission summary's line for each soldier (CoopDebrief.Read), joined with " / ": "<name> <owner> <status>"
-static function string DebriefRows()
-{
-	local CoopDebrief.CoopDebriefSoldier S;
-	local string Out;
-
-	foreach class'CoopDebrief'.default.Soldiers(S)
-	{
-		Out $= (Out == "" ? "" : " / ") $ S.Name @ S.Owner @ S.Status;
-	}
-	return Out;
-}
-
-// The mission summary's soldier with this first name (CoopDebrief.Read); an empty one when the summary lacks it
-static function CoopDebrief.CoopDebriefSoldier DebriefSoldier(string First)
-{
-	local CoopDebrief.CoopDebriefSoldier S, Missing;
-
-	foreach class'CoopDebrief'.default.Soldiers(S)
-	{
-		if (InStr(S.Name, First @ "Lee") != INDEX_NONE)
-		{
-			return S;
-		}
-	}
-	return Missing;
-}
-
 // The co-op campaign with squad slot 0 the host's and slot 1 the first guest's, and XComHQ with a squad of two empty
 // slots
 static function XComGameState_HeadquartersXCom AddSquadCampaign(XComGameState Frame)

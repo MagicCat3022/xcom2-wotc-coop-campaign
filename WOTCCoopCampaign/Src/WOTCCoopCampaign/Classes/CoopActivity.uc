@@ -86,9 +86,8 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIStrategyPolicy'))              return "Setting Resistance Orders";
 	if (Screen.IsA('UIResistanceReport') || Screen.IsA('UIResistanceReport_ChosenEvents') || Screen.IsA('UIResistanceReport_FactionEvents'))
 	                                                 return "Reading the Resistance report";
-	if (Screen.IsA('UIAfterAction') || Screen.IsA('UIMissionSummary'))
+	if (Screen.IsA('UIAfterAction') || Screen.IsA('UIMissionSummary') || Screen.IsA('UIInventory_LootRecovered') || Screen.IsA('UIRewardsRecap'))
 	                                                 return "Reviewing the mission";
-	if (Screen.IsA('CoopDebriefScreen'))             return "Reading the mission summary";
 	if (Screen.IsA('UIAlert'))                       return "Reading an alert";
 	if (Screen.IsA('UIFacility_Labs'))               return "In the Research Lab";
 	if (Screen.IsA('UIFacility_Workshop') || Screen.IsA('UIFacility_Storage'))

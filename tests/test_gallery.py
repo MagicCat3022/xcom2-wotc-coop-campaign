@@ -12,7 +12,7 @@ pairs take a group each (pytest's default -n 2), and a whole gallery takes under
     chat      chat-input, chat-input-typed, chat-avenger                            (Avenger fixture, one copy)
     armory    armory-owner, chat-notice*, follow-bar, squad-view, squad-select, guest-*  (Avenger fixture, two copies)
     presence  wait-load, turn-yours, turn-other, presence-*, chat-mission           (mission fixture, host's turn)
-    debrief   banner*, debrief, host-wait                                           (mission fixture, host's turn)
+    debrief   banner*, summary, debrief, loot, recap, debrief-wait, host-wait        (mission fixture, host's turn)
     shared    shared-*, presence-shared, drop-wait, wait-left                      (shared-turn mission fixture)
 
 A group writes <workspace>\\gallery\\<branch>-<sha>\\<state>-<copy>.png and adds the state's boxes and problems to
@@ -82,7 +82,7 @@ for state in ("wait-load", "turn-yours", "banner", "banner-gone", "shared-runnin
 for state in ("turn-other", "chat-mission", "shared-queued", "presence-look", "presence-move", "presence-aim", "presence-notice",
               "presence-shared"):
     STRICT[state] = ALL
-# the debrief box (wait line and Close under the rewards) and the host's wait box
+# the owner tabs over the line-up's cards, the guest's and the host's (the host's wait box over its line-up)
 for state in ("debrief", "host-wait"):
     STRICT[state] = ALL
 
@@ -181,8 +181,13 @@ STATES = [
     ("presence-notice", "presence", [r"shot: drawn EventNotice on UIEventNotices: Reload Ann\W+\w+", r"shot: drawn EventNotice on UIEventNotices: .*Overwatch"]),
     ("banner", "debrief", [r"shot: drawn CoopTurnBannerText on UITurnOverlay: "]),
     ("banner-gone", "debrief", [COUNTER + r"YOUR TURN / "]),
-    ("debrief", "debrief", [screen("CoopDebriefScreen")]),
-    ("host-wait", "debrief", [r"shot: screens "]),
+    ("summary", "debrief", [r"shot: screens .*CoopMissionSummaryView"]),
+    ("debrief", "debrief", [r"shot: drawn CoopLineupName\d on CoopAfterActionView: Ann",
+                            r"shot: drawn CoopLineupName\d on CoopAfterActionView: Bob"]),
+    ("loot", "debrief", [r"shot: screens .*CoopLootRecoveredView"]),
+    ("recap", "debrief", [r"shot: screens .*CoopRewardsRecapView"]),
+    ("debrief-wait", "debrief", [r"shot: drawn CoopWaitText on CoopHUDScreen: Waiting for Ann to finish reviewing the mission\."]),
+    ("host-wait", "debrief", [r"shot: drawn CoopLineupName\d on UIAfterAction: Ann", r"shot: drawn CoopLineupName\d on UIAfterAction: Bob"]),
     ("shared-running", "shared", [COUNTER + r"SHARED TURN / Players not ready / \d"]),
     ("shared-queued", "shared", [COUNTER + r"SHARED TURN / You're next after \w+ / \d"]),
     ("presence-shared", "shared", [r"shot: drawn CoopPresenceRing on the map: Bob unit", r"shot: box coop CoopPresenceName text "]),
@@ -475,18 +480,25 @@ def presence(g: Gallery) -> Scenario:
 
 def debrief(g: Gallery) -> Scenario:
     """Ann loads the mission save (in her turn) and Bob joins the running mission. Ann ends her turn at once: Bob's banner,
-    then without it; Bob ends his turn, Ann wins the mission, and Bob's debrief with the wait line, while Ann waits for him."""
+    then without it; Bob ends his turn and Ann wins the mission. Bob's mission summary, then on his Avenger his line-up
+    with each card's player, his loot and rewards recap, and the wait line once he has ended them, while Ann waits for
+    him at her own line-up."""
     shot = g.shot
     host = (load_fixture(*MISSION_UP, f"{SOON}|@waitconn", f"{SOON}|@waitloaded 1", f"{SOON}|@waitcounter watches",
                          f"{SOON}|@endturn", f"{SOON}|@waitmyturn", first=(PER_PLAYER,))
             + AFTER_ACTION_STOP
             + [f"{SOON}|@waitloaded 2", shot("A", "host-wait", 1.5),
-               # Bob's debrief shows the wait line while Ann's own end screens stand
+               # Bob's end screens, then his wait line, while Ann's own end screens stand
                GO, f"{SOON}|@waitpostmission", f"{SOON}|@dismiss", f"{SOON}|@sendfp", f"{SOON}|@histinfo"])
     # no @waitwatching: Ann ends her turn at once, so Bob's replay state lasts under a second and a once-a-second wait misses it
     guest = [name_step("B"), *JOIN, f"{SOON}|@waittactical", f"{SOON}|@waitbanner YOUR TURN", shot("B", "banner", 0.5), f"{SOON}|@waitbannergone", shot("B", "banner-gone", 1),
-             f"{SOON}|@endturn", f"{SOON}|@passturns", f"{SOON}|@waitstrategy", f"{SOON}|@waitdrawn CoopDebriefScreen 300", shot("B", "debrief", 1.5), SIGNAL, f"{SOON}|@histinfo"]
-    return Scenario({"A": host, "B": guest}, fixtures={"A": TURNS}, apart=("B",), timeout=900, **PLAYER_VIEW)
+             f"{SOON}|@endturn", f"{SOON}|@passturns", f"{SOON}|@waitdrawn CoopMissionSummaryView 300", shot("B", "summary", 1.5),
+             f"{SOON}|@endscreen", f"{SOON}|@waitstrategy", f"{SOON}|@waitpostmission UIAfterAction", shot("B", "debrief", 1.5),
+             f"{SOON}|@endscreen", f"{SOON}|@waitscreen CoopLootRecoveredView 60", shot("B", "loot", 1.5),
+             f"{SOON}|@endscreen", f"{SOON}|@waitscreen CoopRewardsRecapView 60", shot("B", "recap", 1.5),
+             f"{SOON}|@endscreen", f"{SOON}|@waitendscreens 30", shot("B", "debrief-wait", 1), SIGNAL, f"{SOON}|@histinfo"]
+    return Scenario({"A": host, "B": guest}, fixtures={"A": TURNS}, apart=("B",), end_screens=True, timeout=900,
+                    **PLAYER_VIEW)
 
 
 # a foot there puts the soldier's body (80 wide, about 130 high above the foot) in the drop wait's box under the turn

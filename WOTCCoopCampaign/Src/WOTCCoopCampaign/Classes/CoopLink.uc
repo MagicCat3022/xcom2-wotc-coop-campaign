@@ -29,8 +29,10 @@
 //                  (The join request URL carries only the player's name, so the slot cannot ride on it.)
 //
 //           Back to the Avenger (the same in reverse): when the host's ruleset enters EndTacticalGame
-//                  the host closes the connection (the mission summary, the after action and the
-//                  strategy transfer run as single player); OnPostMission (strategy load) schedules the
+//                  the host sends the mission's result and summary numbers and closes the connection (the
+//                  mission summary, the after action and the strategy transfer run as single player; each
+//                  guest shows its own read-only copies of those screens: CoopMissionSummaryView, CoopDebrief);
+//                  OnPostMission (strategy load) schedules the
 //                  server to reopen ReturnReopenDelay later; once the mission's guests are back the
 //                  campaign history goes out, each guest acknowledges it and the host answers
 //                  "CoopEnterAvenger": the guest opens the Avenger with that history (as a guest
@@ -95,6 +97,7 @@ var config bool bJoinSendPending;
 var config float JoinSendAt;
 var config float QuietLeaveSeconds;         // the world paused this long before a guest leaves for the main menu, and before every other map change from a running Avenger (CoopDeparture)
 var config float LeaveAt;                   // guest: leave for the main menu at this time (0 = not leaving)
+var config bool bLeaveHeld;                 // guest: the leave is due and waits for the player to close the mission summary
 
 static function float Now()
 {
@@ -722,7 +725,7 @@ static function HostCloseForReturn()
 	{
 		default.HostPort = default.DefaultPort;
 	}
-	class'CoopMissionReport'.static.SendReturning();    // the mission's result, for the guests' return screen (CoopMissionLoading)
+	class'CoopMissionReport'.static.SendReturning();    // the mission's result and summary numbers, for the guests' summary and return screen
 	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
 	class'CoopRole'.default.ConnectionSlots.Length = 0;
 	`XCOMNETMANAGER.Disconnect();
@@ -869,7 +872,7 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 {
 	if (Host != default.GuestHost || Port != default.GuestPort || bSteam != default.bGuestSteam)
 	{
-		class'CoopDebrief'.static.Forget();    // another host's campaign: no summary of the last one
+		class'CoopDebrief'.static.Forget();    // another host's campaign: no post-mission screens of the last one
 	}
 	default.GuestHost = Host;
 	default.GuestPort = Port;
@@ -1108,7 +1111,8 @@ static function bool GuestLostHostOnAvenger()
 // (callback type 8, probably AK_Duration), and the game's handler for it reads the world, which is null while the map unloads:
 // the guest died silently (XCom2.exe+0x6d0695, thread AK::EventManager). Pausing the world stops Kismet and
 // matinee updates, so nothing new is posted; after QuietLeaveSeconds the callbacks already queued are done. Every other
-// map change from a running Avenger waits the same way (CoopDeparture).
+// map change from a running Avenger waits the same way (CoopDeparture). On the mission map the leave also waits for
+// the guest's mission summary (FastTick): its player leaves with its Continue.
 static function StartQuietLeave(string Where)
 {
 	class'CoopDeparture'.static.PauseWorld();
@@ -1122,6 +1126,7 @@ static function FinishQuietLeave()
 	local WorldInfo WI;
 
 	default.LeaveAt = 0;
+	default.bLeaveHeld = false;
 	WI = class'WorldInfo'.static.GetWorldInfo();
 	if (XComHeadquartersGame(WI.Game) != none)
 	{
@@ -1186,10 +1191,25 @@ static function FastTick()
 {
 	if (default.LeaveAt > 0)
 	{
-		if (Now() >= default.LeaveAt)
+		if (Now() < default.LeaveAt)
 		{
-			FinishQuietLeave();
+			return;
 		}
+		// the game's mission summary on the mission map (CoopMissionSummaryView): the player leaves with its Continue
+		if (class'CoopMissionSummaryView'.static.IsUp())
+		{
+			if (!default.bLeaveHeld)
+			{
+				default.bLeaveHeld = true;
+				`log("guest: the leave for the main menu waits for the player to close the mission summary",, 'CoopLink');
+			}
+			return;
+		}
+		if (default.bLeaveHeld)
+		{
+			class'CoopMissionLoading'.static.RestartClock("the player closed the mission summary");
+		}
+		FinishQuietLeave();
 		return;
 	}
 	// the world is paused for a map change from the Avenger (CoopDeparture): nothing new starts on this map

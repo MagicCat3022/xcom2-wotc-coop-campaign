@@ -1,11 +1,11 @@
-// A guest's mission summary survives a reload of its Avenger while the guest has not closed it: another player's join,
-// rejoin or resync sends every guest the campaign again (CoopEnterAvenger has no slot filter). The reload reads the
-// summary again while the summary is unread and the history's BattleData is still its mission. A closed summary, or
-// one of an earlier mission, stays gone. A return from a mission always reads, and marks its summary unread at once:
-// a reload before the Avenger is up reads it too.
-// Break: CoopDebrief.Arm reads only after a return (an unread summary is lost at the reload), or ignores the mission
-// (a closed or an old summary comes back), or CoopDebrief.Closed leaves the summary unread, or Arm(true) does not mark
-// the return's summary unread (a reload before the Avenger is up loses it).
+// A guest's post-mission screens (the line-up, loot and rewards recap) survive a reload of its Avenger while the guest
+// has not ended them: another player's join, rejoin or resync sends every guest the campaign again (CoopEnterAvenger
+// has no slot filter). The reload shows the screens again while they are unread and the history's BattleData is still
+// their mission. Ended screens, or those of an earlier mission, stay gone. A return from a mission always shows them,
+// and marks them unread at once: a reload before the Avenger is up shows them too.
+// Break: CoopDebrief.Arm reads only after a return (unread screens are lost at the reload), or ignores the mission
+// (ended or old screens come back), or CoopDebrief.Closed leaves the screens unread, or Arm(true) does not mark the
+// return's screens unread (a reload before the Avenger is up loses them).
 class CoopTest_DebriefUnreadReload extends CoopScriptTest;
 
 function Run()

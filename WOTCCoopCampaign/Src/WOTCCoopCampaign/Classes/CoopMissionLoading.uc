@@ -112,6 +112,14 @@ static function Begin(string Name, optional bool bBackToAvenger, optional string
 	Show();
 }
 
+// The way back starts only now (CoopLink.FastTick: the guest read the mission summary on the mission map, which can
+// take minutes): the trip's waits (STOP_SECONDS, GIVE_UP_SECONDS) count from here.
+static function RestartClock(string Why)
+{
+	default.StartedAt = ClockSeconds();
+	`log("mission loading: the trip's clock starts again (" $ Why $ ")",, 'CoopLoading');
+}
+
 // CoopLink.GuestLostHost: the connection closed with no launch or return announced. The guest reconnects by itself
 // (no time limit: until it connects or its player presses Stop waiting); the host comes back once it loads a save or
 // hosts again. How: how this game lost the host (LEFT_*); Reason: why, for LEFT_SILENT, LEFT_HERE and LEFT_REJOIN

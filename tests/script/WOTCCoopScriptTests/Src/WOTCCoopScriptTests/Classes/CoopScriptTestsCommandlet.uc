@@ -340,6 +340,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_DebriefUnreadReload')
 	Tests.Add(class'CoopTest_DebriefUnreadForgotten')
 	Tests.Add(class'CoopTest_ReturnScreenResult')
+	Tests.Add(class'CoopTest_MissionReportNumbers')
+	Tests.Add(class'CoopTest_SummaryRating')
 	Tests.Add(class'CoopTest_GuestStopClearsSlot')
 	Tests.Add(class'CoopTest_WatchFollowsRunningClock')
 	Tests.Add(class'CoopTest_WatchKeepsGrantClock')

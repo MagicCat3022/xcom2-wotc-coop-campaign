@@ -6,7 +6,8 @@
 //           button (@squadlaunch) once the squad has lined up (@waitlineup), a click on the arrow of a slot's owner in
 //           Squad Select, on the GIVE in its middle that asks to give its soldier, or the key that drops the preview (@squadowner),
 //           and waits for a screen (@waitscreen: on the stack; @waitdrawn, @waitundrawn:
-//           drawn or not) or for the co-op tag's text (@waittag).
+//           drawn or not), for the co-op tag's text (@waittag) or for the end of a guest's post-mission screens
+//           (@waitendscreens).
 //           The waits hold the harness's step list (CoopHarness.WaitKind, as CoopSoakSteps does), click Geoscape
 //           alerts away as @geotime does, and log the Geoscape clock and the flights of the Avenger and the
 //           Skyranger each time they change. Result lines use the 'CoopLaunch' tag.
@@ -16,7 +17,7 @@ class CoopLaunchSteps extends Actor;
 const DEFAULT_WAIT_SECONDS = 240;
 
 var CoopHarness Harness;
-var name Mode;  // the wait under way: 'Screen', 'Lineup', 'Top', 'Drawn', 'Undrawn' or 'Tag'
+var name Mode;  // the wait under way: 'Screen', 'Lineup', 'Top', 'Drawn', 'Undrawn', 'Tag' or 'EndScreens'
 var string WaitText;   // @waittag
 var array<name> WaitClasses;
 var float WaitLeft;
@@ -100,6 +101,12 @@ static function bool Run(string Cmd)
 		// "@waittag TEXT": the co-op tag on the HUD is drawn with TEXT in it ("Co-op (4)"): the panel takes a change of
 		// the roster at its next refresh, so a shot of the count waits for it
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartTagWait(Mid(Cmd, 8));
+	}
+	else if (Left(Cmd, 14) ~= "waitendscreens")
+	{
+		// "@waitendscreens [SECONDS]" (a guest back on its Avenger): its post-mission screens are over, ended by its
+		// player, @endscreen or CoopEndScreenSkip (CoopDebrief.Closed)
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait("CoopAfterActionView" @ Mid(Cmd, 15), 'EndScreens');
 	}
 	else
 	{
@@ -369,6 +376,11 @@ function PollWait()
 	{
 		ClearTop();
 		bMet = TagShows();
+	}
+	else if (Mode == 'EndScreens')
+	{
+		bMet = XComHeadquartersGame(WorldInfo.Game) != none && !class'CoopDebrief'.default.bUnread
+			&& !class'CoopDebrief'.default.bToShow && !class'CoopDebrief'.static.ScreensUp();
 	}
 	else if (Mode == 'Drawn' || Mode == 'Undrawn')
 	{

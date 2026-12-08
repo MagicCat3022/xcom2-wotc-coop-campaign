@@ -262,10 +262,10 @@ def test_guide_campaign(play):
     # soldier carries a ring on the map (the log's "marks: Bob look"), then the guest selects the soldier it reloads with
     # and the host gets a notice for that Reload. In its turn the guest presses Tab with the mouse on
     # a host soldier (no toast) and clicks it (the toast names the host), and sends a chat line with its key (H).
-    # Round 3: the host wins the mission; the guest sees the host return to the Avenger.
-    # Back on the Avenger the guest closes its mission summary, then its copy goes out of sync (@breaksync, as in
-    # test_resync): the host's next batch shows it, and the host sends its campaign again. The summary the guest closed
-    # does not come back with that reload (its log holds "debrief: summary up" once). The host's Avenger shows
+    # Round 3: the host wins the mission; the guest sees its mission summary, then the host's return to the Avenger.
+    # Back on the Avenger the guest ends its post-mission screens, then its copy goes out of sync (@breaksync, as in
+    # test_resync): the host's next batch shows it, and the host sends its campaign again. The screens the guest ended
+    # do not come back with that reload (its log holds "line-up: up for mission" once). The host's Avenger shows
     # its rooms, not the cap the after-action cinematic shows over them. The barrier (@syncfp, @waitsynced) waits 20 s
     # after the return: the frames the host's game writes in its first seconds on the Avenger reach a guest still in
     # sync, and the host's own batch starts the resync.
@@ -370,7 +370,7 @@ def test_guide_campaign(play):
                f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
                shot("B", "return-loading", 6, shows=(LOADING + "RETURNING TO THE AVENGER",)),
-               "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "5|@clickui CoopDebriefClose",
+               "1|@waitstrategy", "1|@waitendscreens 300",
                "1|@waitlinegone reviewing the mission", "1|@waitsynced", "1|@breaksync",
                "1|@waittoast Out of sync: loading",
                shot("B", "resync-guest", 0.3, shows=(TOAST + r"Out of sync:? [Ll]oading the host's campaign",)),
@@ -384,12 +384,13 @@ def test_guide_campaign(play):
               "status line: Handing the turn to", f"chat Player 2: {chat}", "ping from player 0 (Ann)"],
         "B1": ["pause menu: save disabled on co-op client", "pause menu: load and difficulty disabled on co-op client"],
         "B": ["turn banner: YOUR TURN (player 1)", "ping from player 0 (Ann)", "presskey H runs: CoopChat",
-              "mission loading: begin (back to the Avenger)", "debrief: closed by the player", "resync done: in sync"],
+              "mission loading: begin (back to the Avenger)", "debrief: post-mission screens ended after the",
+              "resync done: in sync"],
     }, match={"A": [r"CoopPresence: marks: Bob look unit \d+", r"notice shown: Reload / Bob\W+\w+"],
               "B": [r"useability Reload source=\d+ .*submitted=true"]},
         also=shot.save(result) + shot.problems(result)
-        + ([] if result.logs.get("B", "").count("debrief: summary up") == 1
-           else ["B: the summary came up again after the player closed it and the resync reloaded the Avenger"]))
+        + ([] if result.logs.get("B", "").count("line-up: up for mission") == 1
+           else ["B: the line-up came up again after the player ended it and the resync reloaded the Avenger"]))
 
 
 def test_guide_drops(play):

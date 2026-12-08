@@ -212,7 +212,7 @@ Windows x64.
   is in the mission, and the same on the way back to the Avenger. Its words name the host and
   what comes next; its bar moves only on real progress. It shows no clock, attempt count,
   data size or address: the log keeps them.
-- **Panel style** (`CoopPanelStyle`): the hosting dialog, the join screen, the mission summary, the loading screen
+- **Panel style** (`CoopPanelStyle`): the hosting dialog, the join screen, the line-up's owner tabs, the loading screen
   and the mods screen (`CoopModsScreen`, which a refused join shows) draw the game's framed panel (`UIBGBox` with
   `MC_X2Background`, its `LibID` set before `InitBG`), a `UIX2PanelHeader`, shaded rows and the game's title and body
   fonts. A header's clip drops a text sent before it exists and keeps its own copy of it, so the header shows
@@ -377,20 +377,24 @@ Windows x64.
 - **Stuck loading screens:** the launch and return screens show **Stop waiting** after 2
   minutes. A guest whose game lacks the mission map (a DLC or mod map) sees why, with **Stop
   waiting**, about 3 s after its load starts (`CoopMissionLoading.CheckTrip`).
-- **Mission summary for guests** (`CoopMissionReport`, `CoopDebrief`, `CoopDebriefScreen`): a
-  guest never sees the game's mission summary or after-action report. Its return screen names
-  the result (successful, failed, aborted). On the Avenger it gets a summary of the whole squad
-  from the host's campaign: each soldier's player, status with the days to heal, promotion,
-  kills in the mission and career kills, and the rewards. Each line reads as the host's
-  after-action report; a captured soldier that the way back killed reads KIA. The kills in the
-  mission are the host's count, sent with the result at the mission's end (the campaign after
-  the return holds nothing of the mission's start); a soldier missing from that count shows a
-  dash. Until the host's post-mission screens end, the summary, and the status line once the
-  guest closes it, say that the guest waits for the host.
+- **A guest's post-mission screens** (`CoopMissionReport`, `CoopMissionSummaryView`, `CoopDebrief`,
+  `CoopAfterActionView`, `CoopLootRecoveredView`, `CoopRewardsRecapView`, `CoopLineupOwner`): a guest sees the
+  game's own screens, read-only, with the host's data. The host sends the result and the numbers of its mission
+  summary at the mission's end (the connection closes before the end frames reach the guest); the guest's mission
+  summary on the mission map shows them, and its leave for the return trip waits for its Continue. Its return screen
+  names the result (successful, failed, aborted). On the Avenger the guest gets the after-action line-up, the loot
+  recovered and the rewards recap from the host's campaign (the strategy start the return made, and the newest
+  frames that still hold the loot and the recap). Nothing on them writes: a card's promotion and memorial buttons and
+  its bond icon are off, and the Continue of the last screen ends the sequence without a frame. Each line-up card, on
+  the host's line-up too, has a tab with its soldier's player in the player's colour. A reload of the Avenger shows
+  them again while the guest has not ended them. Until the host's post-mission screens end, the status line, once
+  the guest's screens are over, says that the guest waits for the host. A test run continues a guest's screens a
+  second after each shows (`CoopEndScreenSkip`) unless the scenario keeps them (`end_screens`; `@endscreen` then
+  continues one, `@waitendscreens` waits until they are over).
 - **Status line** (`CoopStatusLine`, in `CoopWaitPanel`'s framed WAITING box at the right edge: under the turn counter in a mission,
   or at the left edge under the objectives while the selected soldier stands there, and under the co-op tag elsewhere): every wait shows what it waits for: guests loading
   or reconnecting, a large history on its way, a turn hand-over, a save before the next map,
-  the host's mission summary.
+  the host's post-mission screens.
 - **Mission start and end:** the connection closes while a map loads and reopens when
   everyone is back (`CoopLink`); one server runs at a time (`CoopLink.HostOpen` refuses a second). The host's
   **Restart Mission** on the pause menu closes it the same way: a mission built with a connection open has no aliens

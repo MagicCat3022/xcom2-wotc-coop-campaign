@@ -1,6 +1,6 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopPanelStyle.uc
-//  PURPOSE: The look of the mod's dialogs (CoopHostScreen, CoopJoinScreen, CoopDebriefScreen, CoopLoadingScreen,
+//  PURPOSE: The look of the mod's dialogs (CoopHostScreen, CoopJoinScreen, CoopLoadingScreen,
 //           CoopModsScreen) in the game's own parts, as UIArmory_Implants and UIMPShell_CustomGameCreateMenu use them:
 //           the framed panel (a UIBGBox of MC_X2Background, its LibID set before InitBG), the panel header
 //           (UIX2PanelHeader, then SetHeaderWidth), shaded rows (MC_X2BackgroundShading) for the dialogs that list

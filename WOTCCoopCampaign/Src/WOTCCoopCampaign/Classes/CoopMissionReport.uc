@@ -1,13 +1,11 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopMissionReport.uc
-//  PURPOSE: The mission's result for a guest's return screen, and each soldier's kills in the mission for its mission
-//           summary. The host's game runs the mission summary and the after-action report alone
-//           (CoopLink.HostCloseForReturn closes the connection first), and a guest goes from the mission map straight
-//           to its return screen. So the host sends both with "CoopMissionReturning", and the return screen names the
-//           result (CoopMissionLoading). The kills come from the host's mission history: a start state archives the
-//           frames before it (XComGameStateHistory.ArchiveHistory), so the campaign a guest gets on its way back holds
-//           nothing of the mission's start. The whole squad's summary waits for that campaign on the Avenger
-//           (CoopDebrief). A plain Object; the guest's report lives in class defaults (they survive the map changes).
+//  PURPOSE: The mission's result and the numbers of the game's mission summary, from the host for its guests. The host
+//           closes the connection at the mission's end (CoopLink.HostCloseForReturn) before its history holds the end
+//           frames on any guest, so a guest's battle data still reads "not won" and its units miss the last kills and
+//           wounds. The host sends what its own summary screen shows with "CoopMissionReturning"; the guest's summary
+//           (CoopMissionSummaryView) and its return screen (CoopMissionLoading) show it. A plain Object; the guest's
+//           report lives in class defaults (they survive the map changes).
 //---------------------------------------------------------------------------------------
 class CoopMissionReport extends Object config(CoopCampaign);
 
@@ -15,18 +13,21 @@ const RESULT_SUCCESS = 1;
 const RESULT_FAILED = 2;
 const RESULT_ABORTED = 3;
 
-struct CoopSoldierKills
+// What UIMissionSummary counts (UIMissionSummary.uc:367-560), as numbers
+struct CoopMissionNumbers
 {
-	var int UnitID;
-	var int Kills;      // kills in the mission; -1 = not known (the soldier came after its map's start)
+	var int EnemiesKilled, EnemiesTotal;    // GetNumEnemiesKilled
+	var int SoldiersKilled, SoldiersCaptured, SoldiersInjured, SoldiersTotal;    // GetNumSoldiersKilled, GetNumSoldiersInjured
+	var int CiviliansKilled, CiviliansTotal;    // GetNumCiviliansKilled: civilians and resistance soldiers
+	var int Turns;           // the XCom player's turns (GetTurnsValue); -1 = no XCom player
+	var bool bObjective;     // a strategy objective completed (GetObjectiveValue)
 };
 
-var config int Result;                      // guest: the last mission's result (RESULT_*; 0 = the host sent none)
-var config int Mission;                     // guest: the mission the kills are of (its BattleData's ObjectID; 0 = none)
-var config array<CoopSoldierKills> Kills;   // guest: each squad soldier's kills in that mission, as the host counted them
+var config int Result;                  // guest: the last mission's result (RESULT_*; 0 = the host sent none)
+var config int Mission;                 // guest: the mission of the report (its BattleData's ObjectID; 0 = none)
+var config CoopMissionNumbers Numbers;  // guest: the host's mission summary numbers
 
-// Host, at the mission's end (CoopLink.HostCloseForReturn, right before its close): the guests' return screen, with the
-// result and the kills.
+// Host, at the mission's end (CoopLink.HostCloseForReturn, right before its close)
 static function SendReturning()
 {
 	local array<byte> Params;
@@ -35,117 +36,86 @@ static function SendReturning()
 	`XCOMNETMANAGER.SendRemoteCommand("CoopMissionReturning", Params);
 }
 
-// "CoopMissionReturning"'s parameters: the result, the mission (its BattleData's ObjectID), the number of soldiers,
-// then each squad soldier's ObjectID and kills in the mission.
+// "CoopMissionReturning"'s parameters: the result, the mission (its BattleData's ObjectID), then the numbers in the
+// order of CoopMissionNumbers
 static function array<byte> Build()
 {
-	return BuildFrom(`XCOMHISTORY.FindStartStateIndex());
+	local XComGameState_BattleData BattleData;
+
+	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
+	return BuildFrom(ResultOf(BattleData), BattleData.ObjectID, CountMission(BattleData));
 }
 
-// Build, with the history index of this map's start state
-static function array<byte> BuildFrom(int MapStart)
+static function array<byte> BuildFrom(int Of, int MissionID, CoopMissionNumbers N)
 {
-	local XComGameStateHistory History;
-	local XComGameState_BattleData BattleData;
-	local XComGameState_HeadquartersXCom XComHQ;
-	local XComGameState_Unit Unit;
-	local StateObjectReference Ref;
-	local array<CoopSoldierKills> Rows;
-	local CoopSoldierKills Row;
 	local array<byte> Params;
 
-	History = `XCOMHISTORY;
-	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
-	XComHQ = XComGameState_HeadquartersXCom(History.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
-	if (XComHQ != none)
-	{
-		foreach XComHQ.Squad(Ref)
-		{
-			Unit = XComGameState_Unit(History.GetGameStateForObjectID(Ref.ObjectID));
-			if (Unit != none)
-			{
-				Row.UnitID = Unit.ObjectID;
-				Row.Kills = MissionKillsOf(Unit, MapStart);
-				Rows.AddItem(Row);
-			}
-		}
-	}
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ResultOf(BattleData), Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(BattleData.ObjectID, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Rows.Length, Params);
-	foreach Rows(Row)
-	{
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Row.UnitID, Params);
-		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Row.Kills, Params);
-	}
-	`log("mission report: sending the kills in mission" @ BattleData.ObjectID $ ":" @ KillsText(Rows),, 'CoopReport');
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Of, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MissionID, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.EnemiesKilled, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.EnemiesTotal, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.SoldiersKilled, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.SoldiersCaptured, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.SoldiersInjured, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.SoldiersTotal, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.CiviliansKilled, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.CiviliansTotal, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.Turns, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(N.bObjective ? 1 : 0, Params);
+	`log("mission report: sending" @ ResultText(Of) @ "of mission" @ MissionID $ ":" @ NumbersText(N),, 'CoopReport');
 	return Params;
 }
 
-// Host, in a mission: the unit's kills since the mission began; -1 = not known
-static function int MissionKillsOf(XComGameState_Unit Unit, int MapStart)
+// Host, on the mission map at its end: the numbers the game's mission summary shows, counted as it counts them
+// (UIMissionSummary, single player: XGBattle_SP's human player). The summary's own functions read its screen's battle
+// data and need the screen, which the game pushes only after this send.
+static function CoopMissionNumbers CountMission(XComGameState_BattleData BattleData)
 {
-	local int Before;
-
-	Before = KillsAtMissionStart(Unit, MapStart);
-	return Before < 0 ? -1 : Unit.GetNumKills() - Before;
-}
-
-// Host, in a mission: the unit's kills when the mission began. On the mission's first map, its kills in that map's
-// start state (the history index MapStart). A later map of a multi-part mission has a start state of its own, and the
-// earlier map's frames are archived: CarryKillsOver kept the count on the unit, with the mission's BattleData. -1 =
-// the unit came after its map's start.
-static function int KillsAtMissionStart(XComGameState_Unit Unit, int MapStart)
-{
-	local XComGameStateHistory History;
-	local XComGameState_BattleData BattleData;
-	local XComGameState_Unit AtStart;
-	local UnitValue Of, Before;
-
-	History = `XCOMHISTORY;
-	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
-	if (BattleData != none && Unit.GetUnitValue('CoopKillsMission', Of) && int(Of.fValue) == BattleData.ObjectID
-		&& Unit.GetUnitValue('CoopKillsBefore', Before))
-	{
-		return int(Before.fValue);
-	}
-	if (MapStart < 0)
-	{
-		return -1;    // an index of -1 would read the newest state
-	}
-	AtStart = XComGameState_Unit(History.GetGameStateForObjectID(Unit.ObjectID, eReturnType_Reference, MapStart));
-	return AtStart == none ? -1 : AtStart.GetNumKills();
-}
-
-// Host, a multi-part mission going on to its next map (ModifyTacticalTransferStartState, before the history adds the
-// next map's start state): each unit that start state brings keeps its kills at the mission's start, with the
-// mission's BattleData (the next map keeps it; the next mission makes a new one).
-static function CarryKillsOver(XComGameState TransferStartState)
-{
-	CarryKillsOverFrom(TransferStartState, `XCOMHISTORY.FindStartStateIndex());
-}
-
-// CarryKillsOver, with the history index of the map's start state
-static function CarryKillsOverFrom(XComGameState TransferStartState, int MapStart)
-{
-	local XComGameState_BattleData BattleData;
+	local CoopMissionNumbers N;
+	local array<XComGameState_Unit> Soldiers;
 	local XComGameState_Unit Unit;
-	local int Before;
+	local XComGameState_Player PlayerState;
+	local XComGameStateHistory History;
+	local int ResistanceTotal;
 
-	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData', true));
-	if (BattleData == none)
+	N.EnemiesKilled = class'UIMissionSummary'.static.GetNumEnemiesKilled(N.EnemiesTotal);
+	XGBattle_SP(`BATTLE).GetHumanPlayer().GetOriginalUnits(Soldiers, true);
+	N.SoldiersTotal = Soldiers.Length;
+	foreach Soldiers(Unit)
 	{
-		return;
-	}
-	foreach TransferStartState.IterateByClassType(class'XComGameState_Unit', Unit)
-	{
-		Before = KillsAtMissionStart(Unit, MapStart);
-		if (Before >= 0)
+		if (Unit.kAppearance.bGhostPawn)
 		{
-			Unit.SetUnitFloatValue('CoopKillsBefore', Before, eCleanup_Never);
-			Unit.SetUnitFloatValue('CoopKillsMission', BattleData.ObjectID, eCleanup_Never);
+			continue;
+		}
+		// a soldier still bleeding out dies on the way back unless the squad swept the map (GetNumSoldiersKilled)
+		if (Unit.IsDead() || (Unit.IsBleedingOut() && !BattleData.AllTacticalObjectivesCompleted()))
+		{
+			N.SoldiersKilled++;
+		}
+		else if (Unit.bCaptured)
+		{
+			N.SoldiersCaptured++;
+		}
+		if (Unit.WasInjuredOnMission())
+		{
+			N.SoldiersInjured++;
 		}
 	}
+	N.CiviliansKilled = class'Helpers'.static.GetNumCiviliansKilled(N.CiviliansTotal, true)
+		+ class'Helpers'.static.GetNumResistanceSoldiersKilled(ResistanceTotal, true);
+	N.CiviliansTotal += ResistanceTotal;
+	N.Turns = -1;
+	History = `XCOMHISTORY;
+	foreach History.IterateByClassType(class'XComGameState_Player', PlayerState)
+	{
+		if (PlayerState.GetTeam() == eTeam_XCom)
+		{
+			N.Turns = PlayerState.PlayerTurnCount;
+			break;
+		}
+	}
+	N.bObjective = BattleData.OneStrategyObjectiveCompleted();
+	return N;
 }
 
 // The result (RESULT_*) a mission's battle data holds
@@ -158,62 +128,36 @@ static function int ResultOf(XComGameState_BattleData BattleData)
 	return BattleData.bLocalPlayerWon ? RESULT_SUCCESS : RESULT_FAILED;
 }
 
-// Guest, "CoopMissionReturning": the result and the kills.
+// Guest, "CoopMissionReturning"
 static function Receive(array<byte> Params)
 {
-	local CoopSoldierKills Row;
-	local int Count, i;
+	local CoopMissionNumbers N;
 
-	default.Result = 0;
-	default.Mission = 0;
-	default.Kills.Length = 0;
-	if (Params.Length > 0)
-	{
-		default.Result = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
-	}
-	if (Params.Length > 0)
-	{
-		default.Mission = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
-		Count = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
-		for (i = 0; i < Count && Params.Length > 0; i++)
-		{
-			Row.UnitID = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
-			Row.Kills = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
-			default.Kills.AddItem(Row);
-		}
-	}
-	`log("mission report: result" @ ResultText(default.Result),, 'CoopReport');
-	`log("mission report: the kills in mission" @ default.Mission $ ":" @ KillsText(default.Kills),, 'CoopReport');
+	default.Result = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	default.Mission = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.EnemiesKilled = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.EnemiesTotal = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.SoldiersKilled = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.SoldiersCaptured = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.SoldiersInjured = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.SoldiersTotal = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.CiviliansKilled = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.CiviliansTotal = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.Turns = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	N.bObjective = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params) != 0;
+	default.Numbers = N;
+	`log("mission report:" @ ResultText(default.Result) @ "of mission" @ default.Mission $ ":" @ NumbersText(N),, 'CoopReport');
 }
 
-// Guest: the soldier's kills in the mission, from the host's report of that mission (BattleData's ObjectID); -1 when
-// the report is of another mission or lacks the soldier
-static function int MissionKillsFor(int UnitID, int OfMission)
+// "enemies=5/6 soldiers killed=1 captured=0 injured=2 of 4 civilians killed=0/0 turns=7 objective=1" for the log
+static function string NumbersText(CoopMissionNumbers N)
 {
-	local int Index;
-
-	if (OfMission == 0 || OfMission != default.Mission)
-	{
-		return -1;
-	}
-	Index = default.Kills.Find('UnitID', UnitID);
-	return Index == INDEX_NONE ? -1 : default.Kills[Index].Kills;
+	return "enemies=" $ N.EnemiesKilled $ "/" $ N.EnemiesTotal @ "soldiers killed=" $ N.SoldiersKilled @ "captured="
+		$ N.SoldiersCaptured @ "injured=" $ N.SoldiersInjured @ "of" @ N.SoldiersTotal @ "civilians killed="
+		$ N.CiviliansKilled $ "/" $ N.CiviliansTotal @ "turns=" $ N.Turns @ "objective=" $ (N.bObjective ? 1 : 0);
 }
 
-// "410=0 422=1" for the log
-static function string KillsText(array<CoopSoldierKills> Rows)
-{
-	local CoopSoldierKills Row;
-	local string Out;
-
-	foreach Rows(Row)
-	{
-		Out $= (Out == "" ? "" : " ") $ Row.UnitID $ "=" $ Row.Kills;
-	}
-	return Out;
-}
-
-// The return screen's line under its title, and the mission summary's (CoopDebrief)
+// The return screen's line under its title
 static function string ResultText(int Of)
 {
 	switch (Of)

@@ -6,12 +6,16 @@ class CoopTest_ReturnScreenResult extends CoopScriptTest;
 function Run()
 {
 	local XComGameState Frame;
+	local XComGameState_BattleData BattleData;
+	local CoopMissionReport.CoopMissionNumbers Numbers;
 
 	Frame = NewFrame();
-	XComGameState_BattleData(Frame.CreateNewStateObject(class'XComGameState_BattleData')).bLocalPlayerWon = false;
+	BattleData = XComGameState_BattleData(Frame.CreateNewStateObject(class'XComGameState_BattleData'));
+	BattleData.bLocalPlayerWon = false;
 	Submit(Frame);
 	class'CoopMissionReport'.default.Result = 0;
-	class'CoopMissionReport'.static.Receive(class'CoopMissionReport'.static.Build());
+	class'CoopMissionReport'.static.Receive(class'CoopMissionReport'.static.BuildFrom(
+		class'CoopMissionReport'.static.ResultOf(BattleData), BattleData.ObjectID, Numbers));
 	class'CoopMissionLoading'.default.bJoin = false;
 	class'CoopMissionLoading'.default.bHostLeft = false;
 	class'CoopMissionLoading'.default.bReturn = true;

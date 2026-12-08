@@ -54,12 +54,12 @@ def copy(tmp_path) -> Copy:
 
 
 def test_steps_are_written_where_and_as_the_harness_reads_them(copy):
-    # CoopHarness reads its config from the mod's XComCoopHarness.ini. break: invert bSkipCutscenes, or change the
-    # .Steps line
+    # CoopHarness reads its config from the mod's XComCoopHarness.ini. break: invert bSkipCutscenes or
+    # bSkipEndScreens, or change the .Steps line
     copy.mod.joinpath("Config").mkdir(parents=True)
-    game.write_steps(copy, ["2|@connect 127.0.0.1 7778", "0.5|@waitstrategy"], cutscenes=False)
+    game.write_steps(copy, ["2|@connect 127.0.0.1 7778", "0.5|@waitstrategy"], cutscenes=False, end_screens=True)
     assert copy.mod.joinpath("Config", "XComCoopHarness.ini").read_bytes() == (
-        b'[WOTCCoopCampaign.CoopHarness]\r\nInstanceTag="B"\r\nbSkipCutscenes=true\r\n'
+        b'[WOTCCoopCampaign.CoopHarness]\r\nInstanceTag="B"\r\nbSkipCutscenes=true\r\nbSkipEndScreens=false\r\n'
         b'.Steps=(Delay=2,Cmd="@connect 127.0.0.1 7778")\r\n.Steps=(Delay=0.5,Cmd="@waitstrategy")\r\n')
 
 
@@ -68,7 +68,7 @@ def test_the_default_pause_is_replaced_and_other_delays_stay(copy, monkeypatch):
     copy.mod.joinpath("Config").mkdir(parents=True)
     monkeypatch.setattr(game, "STEP_PAUSE", 0.3)
     game.write_steps(copy, ["1|@hud", "2|@endturn", "1.0|@histinfo", "0.5|@waitstrategy"], cutscenes=False)
-    steps = copy.mod.joinpath("Config", "XComCoopHarness.ini").read_text().splitlines()[3:]
+    steps = copy.mod.joinpath("Config", "XComCoopHarness.ini").read_text().splitlines()[4:]
     assert steps == ['.Steps=(Delay=0.3,Cmd="@hud")', '.Steps=(Delay=2,Cmd="@endturn")',
                      '.Steps=(Delay=0.3,Cmd="@histinfo")', '.Steps=(Delay=0.5,Cmd="@waitstrategy")']
 

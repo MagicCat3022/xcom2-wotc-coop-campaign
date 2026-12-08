@@ -115,6 +115,9 @@ class Scenario:
     apart: copies left out of the final fingerprint comparison (a refused guest ends without the campaign).
     cutscenes: True keeps the game's cutscenes (movies, mission matinees) in every copy, for a test of what a cutscene
     does to the run; by default each copy skips them as soon as they start (CoopCutsceneSkip).
+    end_screens: True keeps a guest's post-mission screens (the mission summary on the mission map, the line-up, loot
+    and rewards recap on the Avenger) until a step or a key continues them, for a test of those screens; by default
+    each copy continues each one a second after it shows (CoopEndScreenSkip).
     end_on: (copy tag, line): the run ends once that copy logs the line, for a test whose later steps cannot run
     after an expected outcome (a lost mission); failures before it still stop the run.
     desync: copies whose "DESYNC" lines the test expects (a test of the resync that heals them, CoopResync): the run
@@ -161,6 +164,7 @@ class Scenario:
     apart: tuple[str, ...] = ()
     timeout: float = 300
     cutscenes: bool = False
+    end_screens: bool = False
     end_on: tuple[str, str] | None = None
     desync: tuple[str, ...] = ()
     allow_hang: bool = False
@@ -706,7 +710,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
-                             scenario.extra_mods.get(tag, []), scenario.normal_graphics)
+                             scenario.extra_mods.get(tag, []), scenario.normal_graphics, scenario.end_screens)
             for watcher in strangers + freezes + keys:    # after prepare has removed the last run's logs
                 watcher.start()
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
@@ -753,7 +757,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                     slots = fixtures.SAVE_LINE.findall(logs[f"{tag}1"])
                     if slots and any("{saved}" in s for s in steps):
                         saved[tag] = fixtures.saved_file(c.game / "SaveData", int(slots[-1][0]), outdir.stat().st_ctime).name
-                    game.write_steps(c, fmt(tag, steps), scenario.cutscenes)
+                    game.write_steps(c, fmt(tag, steps), scenario.cutscenes, scenario.end_screens)
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
                             scenario.player_menu, lambda: peaks.raise_over(name), deadline)
                 if second:

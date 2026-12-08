@@ -1,9 +1,9 @@
-// A guest's unread mission summary (CoopDebrief.bUnread) is forgotten when the guest leaves the session: the player
+// A guest's unread post-mission screens (CoopDebrief.bUnread) are forgotten when the guest leaves the session: the player
 // stops a join or the wait for the host (GuestStop), the host quit the game (CoopLeaving.HostQuit), or the guest joins
 // another host (GuestConnect). ObjectIDs are small numbers, so another campaign's BattleData can have the old mission's
-// ID, and an unread summary left over would show on that campaign's Avenger. A reconnect to the same host keeps the
-// summary: the reload after it shows it again.
-// Break: one of those paths leaves bUnread and the mission set (the other campaign's reload reads the old summary),
+// ID, and unread screens left over would show on that campaign's Avenger. A reconnect to the same host keeps them: the
+// reload after it shows them again.
+// Break: one of those paths leaves bUnread and the mission set (the other campaign's reload shows the old screens),
 // or GuestConnect forgets the summary at a reconnect to the same host.
 class CoopTest_DebriefUnreadForgotten extends CoopScriptTest;
 
