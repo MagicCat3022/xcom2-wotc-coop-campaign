@@ -137,6 +137,11 @@ simulated function bool Visualizer_SelectUnit(XComGameState_Unit SelectedUnit)
 			return false;
 		}
 	}
+	// the same soldier again while this machine holds the player's open targeting through another player's move
+	if (SelectedUnit != none && SelectedUnit.ObjectID == ControllingUnit.ObjectID && HoldsPicker())
+	{
+		return true;
+	}
 	// A machine that watches a replay takes no selection the visualizer makes (X2Action_MoveBegin selects each XCom
 	// soldier whose move it shows). A selection marks every action of the current and pending visualization blocks as
 	// one a new unit interrupts (XComGameStateVisualizationMgr.HandleNewUnitSelection); a matinee action so marked
@@ -296,13 +301,42 @@ simulated function SetInputState(name nStateName, optional bool bForce)
 	super.SetInputState(nStateName, bForce);
 }
 
+// The player has a targeting open: the tactical HUD is raised and the input is the targeting's.
+function bool PickerOpen()
+{
+	local UITacticalHUD HUD;
+
+	HUD = (XComPresentationLayer(Pres) != none) ? XComPresentationLayer(Pres).GetTacticalHUD() : none;
+	return HUD != none && HUD.IsMenuRaised() && GetInputState() == 'UsingTargetingMethod';
+}
+
+// This watching machine holds the player's open targeting through another player's action (CoopSharedTurn.FramesArrived).
+function bool HoldsPicker()
+{
+	return class'CoopTactical'.static.SharedTurns() && PickerOpen()
+		&& CoopTacticalRuleset(`TACTICALRULES) != none && CoopTacticalRuleset(`TACTICALRULES).IsInState('PerformingReplay');
+}
+
+// A visualization block ended: the base re-selects the selected soldier and updates the HUD, which ends a targeting
+// (XComTacticalController.OnVisualizationIdle). A watching machine that holds the player's targeting through another
+// player's move leaves both.
+event OnVisualizationIdle()
+{
+	if (HoldsPicker())
+	{
+		`log("input: the visualization is idle; the open targeting of soldier" @ ControllingUnit.ObjectID @ "stays (no re-selection)",, 'CoopShared');
+		return;
+	}
+	super.OnVisualizationIdle();
+}
+
 // Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick, and the host as the token goes to a guest:
 // CoopTacticalRuleset.TurnPhase_CoopLeaseOut): with On, the player selects soldiers and opens abilities and targeting as
 // on their own turn; without, the input goes back to watching and targeting closes. On keeps the selected soldier,
 // unless it is one of this player's with no action left while another of theirs can act: then that one, as after an
 // action in the player's own turn. With no soldier selected (a guest that entered the mission), On selects one of this
 // player's soldiers that can act, or any of theirs, or any soldier.
-function LookOnly(bool On)
+function LookOnly(bool On, optional string Why)
 {
 	local array<XComGameState_Unit> Own;
 	local XComGameState_Unit Unit, Pick;
@@ -314,9 +348,16 @@ function LookOnly(bool On)
 		if (HUD != none && HUD.IsMenuRaised())
 		{
 			HUD.CancelTargetingAction();
-			`log("input: targeting closed for soldier" @ ControllingUnit.ObjectID $ ": the input goes to watching, and the HUD would stay raised with no aim",, 'CoopShared');
+			`log("input: targeting closed for soldier" @ ControllingUnit.ObjectID $ ": the input goes to watching, and the HUD would stay raised with no aim"
+				$ (Why != "" ? " (" $ Why $ ")" : ""),, 'CoopShared');
 		}
 		SetInputState('Multiplayer_Inactive', true);
+		return;
+	}
+	if (PickerOpen())
+	{
+		// the player's open targeting stays: a selection or the move input would end it under the raised HUD
+		`log("input: the open targeting of soldier" @ ControllingUnit.ObjectID @ "stays as this watching machine shows the newest frame",, 'CoopShared');
 		return;
 	}
 	OwnUnitsThatCanAct(Own);

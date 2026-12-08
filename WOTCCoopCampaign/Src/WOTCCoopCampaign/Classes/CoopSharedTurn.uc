@@ -97,6 +97,9 @@ var config int AskedShow;           // guest: the last "CoopShowQuery"
 var config int AnsweredShow;
 var config int ProgressSentAt;      // guest: clock seconds of its last "CoopShowProgress"
 var config bool bLookOnly;          // watcher: the active-unit input is on for looking
+var config int PickerFrames;        // watcher: the open picker stays while the history holds no more frames than this (the frames that
+                                    // arrived since it opened were judged a plain move); 0: it stays through none
+var config bool bPickerHold;        // host: the grant to a guest keeps the open picker, so the replay's start leaves its input as it is
 var config string KnownQueue, KnownReady;   // guest: as the last "CoopTokenState" said (slot lists)
 // the action this machine's player confirmed without the token (the context itself: CoopTacticalRuleset.PendingContext)
 var config bool bPending;
@@ -167,6 +170,8 @@ static function Reset()
 	default.ShownStalled.Length = 0;
 	default.bRecalled = false;
 	default.bLookOnly = false;
+	default.PickerFrames = 0;
+	default.bPickerHold = false;
 	default.KnownQueue = "";
 	default.KnownReady = "";
 	default.bPending = false;
@@ -1637,6 +1642,121 @@ static function PressReady()
 	`log("ready sent by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
 }
 
+// A frame that leaves an open picker open: a move of an XCom soldier that nothing interrupts (the ability StandardMove,
+// InterruptionStatus none). Why: what it is when it is not. Any other context is one a player must see with the
+// targeting closed: a shot, an alien's reveal, a break of the squad's concealment, a mission rule, a move an enemy
+// interrupts. The team reads from the frame's own state of the soldier, the frame the history shows may be older.
+static function bool FramePlain(int Index, out string Why)
+{
+	local XComGameStateHistory History;
+	local XComGameStateContext Context;
+	local XComGameStateContext_Ability Ability;
+	local XComGameState_Unit Unit;
+
+	History = `XCOMHISTORY;
+	Context = History.GetGameStateFromHistory(Index, eReturnType_Reference).GetContext();
+	Ability = XComGameStateContext_Ability(Context);
+	if (Ability == none)
+	{
+		Why = string(Context.Class.Name) @ Context.SummaryString();
+		return false;
+	}
+	if (Ability.InputContext.AbilityTemplateName != 'StandardMove')
+	{
+		Why = "ability" @ Ability.InputContext.AbilityTemplateName;
+		return false;
+	}
+	if (Ability.InterruptionStatus != eInterruptionStatus_None)
+	{
+		Why = "an interrupted move";
+		return false;
+	}
+	Unit = XComGameState_Unit(History.GetGameStateForObjectID(Ability.InputContext.SourceObject.ObjectID, eReturnType_Reference, Index));
+	if (Unit == none || Unit.GetTeam() != eTeam_XCom)
+	{
+		Why = "a move of a unit that is not on the XCom team";
+		return false;
+	}
+	return true;
+}
+
+// Every frame from From to To (history indices) is plain (FramePlain); else Why names the first that is not, with its
+// index.
+static function bool FramesPlain(int From, int To, out string Why)
+{
+	local string Reason;
+	local int i;
+
+	for (i = From; i <= To; i++)
+	{
+		if (!FramePlain(i, Reason))
+		{
+			Why = "frame" @ i $ ":" @ Reason;
+			return false;
+		}
+	}
+	return true;
+}
+
+// A machine that watches (CoopTacticalRuleset in PerformingReplay) just received frames: a partial history, or a
+// whole one the host relays. The sender sends whole event chains only (HostStreamDue, GuestStreamDue, AlienStreamDue),
+// so the frames the replay has yet to show are all there is to know of what it shows next, and the context of each is
+// in the history now, before the replay steps the first of them. An open picker of this machine's player then stays
+// open through frames that are all a plain move, and closes at once, before the replay shows them, on any other. A
+// picker left open under a shot's or a reveal's visualization holds its camera on top of the stack: the look-at cameras
+// of those visualizations never arrive (CONTRIBUTING "Shared turns" 5).
+static function FramesArrived(CoopTacticalRuleset R, string Via)
+{
+	local CoopTacticalController PC;
+	local string Why;
+	local int From, To;
+
+	default.PickerFrames = 0;
+	if (R == none || !class'CoopTactical'.static.SharedTurns() || !default.bTurnActive || !R.IsInState('PerformingReplay'))
+	{
+		return;
+	}
+	PC = CoopTacticalController(R.GetALocalPlayerController());
+	if (PC == none || !PC.PickerOpen())
+	{
+		return;
+	}
+	From = R.ShownFrame() + 1;
+	To = Frames() - 1;
+	if (From <= To && !FramesPlain(From, To, Why))
+	{
+		PC.LookOnly(false, "the frames that arrived by" @ Via @ "are not a plain move (" $ Why $ ")");
+		return;
+	}
+	default.PickerFrames = Frames();
+	if (From <= To)
+	{
+		`log("picker kept: frames" @ From @ "to" @ To @ "(by" @ Via $ ") are plain moves; the open targeting of soldier"
+			@ PC.ControllingUnit.ObjectID @ "stays open while they show",, 'CoopShared');
+	}
+}
+
+// This watching machine's open picker stays open now: every frame of the history was judged plain when it arrived
+// (FramesArrived), and the picker is still open.
+static function bool PickerStays(CoopTacticalRuleset R)
+{
+	local CoopTacticalController PC;
+
+	PC = CoopTacticalController(R.GetALocalPlayerController());
+	return R.IsInState('PerformingReplay') && default.PickerFrames >= Frames() && PC != none && PC.PickerOpen();
+}
+
+// The replay's start (CoopReplayMgr.SetInputState) leaves the input as it is once, when the grant to a guest kept the
+// open picker.
+static function bool TakePickerHold()
+{
+	local bool bHeld;
+
+	bHeld = default.bPickerHold;
+	default.bPickerHold = false;
+	return bHeld;
+}
+
 // CoopTacticalRuleset.SharedTick on a machine that watches: the "CoopShown" answer (guest) or, every PROGRESS_SECONDS
 // until then, "CoopShowProgress", and the look-only input.
 static function WatcherTick(CoopTacticalRuleset R)
@@ -1663,7 +1783,7 @@ static function WatcherTick(CoopTacticalRuleset R)
 		`log("look-only input on at frame" @ (Frames() - 1) $ ": this machine shows the newest frame; input"
 			@ CoopTacticalController(R.GetALocalPlayerController()).GetInputState(),, 'CoopShared');
 	}
-	else if ((!bCaughtUp || !default.bTurnActive) && default.bLookOnly)
+	else if ((!bCaughtUp || !default.bTurnActive) && default.bLookOnly && !(default.bTurnActive && PickerStays(R)))
 	{
 		default.bLookOnly = false;
 		if (R.IsInState('PerformingReplay'))

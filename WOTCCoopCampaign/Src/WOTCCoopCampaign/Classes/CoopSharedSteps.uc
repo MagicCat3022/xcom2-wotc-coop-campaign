@@ -41,6 +41,7 @@ static function bool Run(string Cmd)
 {
 	local array<string> Parts;
 	local CoopSharedSteps Steps;
+	local CoopTacticalController TC;
 
 	Parts = SplitString(Cmd, " ", true);
 	if (Parts.Length == 0)
@@ -126,6 +127,17 @@ static function bool Run(string Cmd)
 		if (Rules() != none)
 		{
 			Rules().LogCameras("@cameras");
+		}
+	}
+	else if (Parts[0] ~= "pickerstate")
+	{
+		// "@pickerstate": whether this machine's player has a targeting open (CoopTacticalController.PickerOpen), with
+		// the input and the selected soldier
+		TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
+		if (TC != none)
+		{
+			`log("pickerstate: open=" $ class'CoopHarness'.static.BoolStr(TC.PickerOpen()) @ "input=" $ TC.GetInputState()
+				@ "selected=" $ TC.ControllingUnit.ObjectID,, 'CoopShared');
 		}
 	}
 	else if (Parts[0] ~= "sharedlimits" && Parts.Length > 2)

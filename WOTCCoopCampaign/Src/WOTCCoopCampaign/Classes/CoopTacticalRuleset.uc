@@ -903,6 +903,7 @@ function XComGameState_Destructible StateOfActor(XComDestructibleActor Actor)
 // replay steps through the received frames.
 function OnHistoryRead(string Why)
 {
+	class'CoopSharedTurn'.static.FramesArrived(self, Why);
 	BindMapActors(Why);
 	bVisibilityStale = true;
 	StaleSinceMs = class'CoopFingerprintSteps'.static.NowMs();
@@ -1553,13 +1554,25 @@ Begin:
 	{
 		sleep(0.0);
 	}
-	CoopTacticalController(GetALocalPlayerController()).LookOnly(false);
+	if (CoopTacticalController(GetALocalPlayerController()).PickerOpen())
+	{
+		// the player's open targeting stays through the guest's plain moves (CoopSharedTurn.FramesArrived closes it for any
+		// other frame); the replay's start leaves the input as it is (CoopReplayMgr.SetInputState)
+		class'CoopSharedTurn'.default.bPickerHold = true;
+		`log("shared turn: the open targeting of soldier" @ CoopTacticalController(GetALocalPlayerController()).ControllingUnit.ObjectID
+			@ "stays through the grant to player" @ LeaseSlot,, 'CoopShared');
+	}
+	else
+	{
+		CoopTacticalController(GetALocalPlayerController()).LookOnly(false);
+	}
 	HandedInitiativeID = CachedUnitActionInitiativeRef.ObjectID;
 	HandoverIndex = UnitActionInitiativeIndex;
 	HandoverFlags = 0;
 	if (class'CoopRole'.default.ConnectedSlots.Find(LeaseSlot) == INDEX_NONE)
 	{
 		class'CoopSharedTurn'.static.GrantFailed(LeaseSlot);
+		class'CoopSharedTurn'.default.bPickerHold = false;
 		ResumeInitiativeID = HandedInitiativeID;
 		ResumeIndex = HandoverIndex;
 		ResumeFlags = 0;

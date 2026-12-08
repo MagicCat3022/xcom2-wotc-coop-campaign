@@ -21,6 +21,18 @@ function SetInReplay(bool bValue)
 	bInReplay = bValue;
 }
 
+// The base's replay start gives the input to watching, which ends the targeting a player has open. A shared turn's grant
+// keeps that targeting once (CoopSharedTurn.bPickerHold); the frames the replay shows are judged when they arrive.
+simulated function SetInputState()
+{
+	if (class'CoopSharedTurn'.static.TakePickerHold())
+	{
+		`log("replay start: the input stays with the open targeting",, 'CoopShared');
+		return;
+	}
+	super.SetInputState();
+}
+
 // The base's StartReplay runs X2Action_InitCamera.InitCamera, which chains the 3D cursor (XCom3DCursor.MoveToUnit) to
 // the first unit of a local player in the history: the squad's lowest-ID soldier. A co-op mission starts a replay at
 // each hand-over (CoopTacticalRuleset: a grant, a return, a handoff), and a shared turn keeps the selected soldier while

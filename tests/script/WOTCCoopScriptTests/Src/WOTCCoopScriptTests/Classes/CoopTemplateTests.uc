@@ -40,6 +40,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_FollowResearchRollsExhausted')
 	Tests.Add(class'CoopTest_FollowResearchRollsUnmet')
 	Tests.Add(class'CoopTest_NewUnitTakesSourceOwner')
+	Tests.Add(class'CoopTest_PickerPlainMoves')
 	Tests.Add(class'CoopTest_HackedUnitTakesNewOwner')
 	Tests.Add(class'CoopTest_SquadEditApplied')
 	Tests.Add(class'CoopTest_SquadEditTakenItemRefused')

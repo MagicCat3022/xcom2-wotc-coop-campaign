@@ -192,25 +192,25 @@ def camera_problems(key: str, text: str) -> list[str]:
 
 LEASE_SHOWN = re.compile(r"\[(\d+\.\d+)\] CoopShared: lookshot shown unit=")
 LEASE_GRANT = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn: token granted to player 1 ")
-LEASE_CLOSED = re.compile(r"\[(\d+\.\d+)\] CoopShared: input: targeting closed for soldier")
-LEASE_LOOK = re.compile(r"\[(\d+\.\d+)\] CoopShared: look-only input on at frame")
+LEASE_CLOSED = re.compile(r"\[(\d+\.\d+)\] CoopShared: input: targeting closed for soldier \d+: [^\r\n]*are not a plain move \(([^\r\n]*)\)\)")
+LEASE_KEPT = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn: the open targeting of soldier \d+ stays through the grant to player 1")
 
 
 def lease_close_problems(text: str) -> list[str]:
-    """On the host, the targeting its player left open (@lookshot) closed as the token went to player 1: after the
-    grant and before the host's look-only input came on. Break: the lease-out sets the watch's input and leaves the
-    targeting open; the look-only input then comes on under the raised HUD, and the targeting closes only when the
-    guest's frames come (run 20261207-001204-test_shared_camera-7og866bk: 0.61 s after the grant), or never in a lease
-    without an action."""
+    """On the host, the targeting its player left open (@lookshot) stayed open through the grant to player 1 (a plain
+    move of his would not close it: test_shared_picker) and closed when his frames, a shot, arrived: after the grant,
+    and before the replay showed them. Break: the targeting stays open under a shot's visualization, whose look-at
+    cameras the targeting camera outranks (run 20261207-001204-test_shared_camera-7og866bk: the look-only input came on
+    under the raised HUD, and the targeting closed 0.61 s after the grant, or never in a lease with no action)."""
     shown = LEASE_SHOWN.search(text)
     grant = LEASE_GRANT.search(text, shown.end()) if shown else None
     if not grant:
         return [f"A: no grant to player 1 after an open targeting (targeting shown: {bool(shown)})"]
-    closed, look = LEASE_CLOSED.search(text, grant.end()), LEASE_LOOK.search(text, grant.end())
-    if closed and not (look and look.start() < closed.start()):
+    kept, closed = LEASE_KEPT.search(text, shown.end()), LEASE_CLOSED.search(text, grant.end())
+    if kept and closed and "StandardShot" in closed.group(2):
         return []
-    return [f"A: the targeting closed at {closed.group(1) if closed else 'no time'}, after the look-only input came on at "
-            f"{look.group(1) if look else 'no time'} (grant at {grant.group(1)})"]
+    return [f"A: the targeting stayed through the grant at {kept.group(1) if kept else 'no time'}, closed at "
+            f"{closed.group(1) if closed else 'no time'} ({closed.group(2) if closed else 'no frames'}; grant at {grant.group(1)})"]
 
 
 def reveal_problems(logs: dict[str, str], keys: str, count: int) -> list[str]:
@@ -759,6 +759,74 @@ def test_shared_camera(play):
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "*", "any") + reveal_problems(result.logs, "AB", 2) + holder_reveal_problems(b)
        + move_reveal_problems(a) + show_wait_problems(a))
+
+
+PICKER_STATE = re.compile(r"CoopShared: pickerstate: open=(\w+) input=(\w+) selected=(\d+)")
+PICKER_CLOSED = re.compile(r"CoopShared: input: targeting closed for soldier \d+: .*?\(the frames that arrived by (.+?) are not a plain move \((.+?)\)\)")
+
+
+def picker_problems(a: str, b: str) -> list[str]:
+    """The open pickers (the HUD's targeting) of a test_shared_picker run, in the order of its @pickerstate steps: Bob's
+    stayed open through Ann's plain move and he closed it with Escape; Ann's stayed open through the grant and Bob's
+    plain move, and closed for Bob's shot; Bob's closed for Ann's move that the trooper's reveal interrupts."""
+    found = []
+    for key, text, want in (("A", a, ["true", "false"]), ("B", b, ["true", "false", "false"])):
+        got = [m.group(1) for m in PICKER_STATE.finditer(text)]
+        if got != want:
+            found.append(f"{key}: open picker at each @pickerstate step: {got}, wanted {want}")
+    for key, text, what in (("A", a, "StandardShot"), ("B", b, "")):
+        closes = PICKER_CLOSED.findall(text)
+        if len(closes) != 1 or what not in closes[0][1]:
+            found.append(f"{key}: closes of the picker for frames that are not a plain move: {closes} (one, naming {what or 'a frame'})")
+    return found
+
+
+def test_shared_picker(play):
+    # A player's open targeting (the picker) stays open while the other player makes plain moves, and closes for any
+    # other action (the user, Q123: "plain moves by a partner don't close my open picker; reveals, concealment breaks
+    # and shots still close it"). A plain move is a StandardMove of an XCom soldier that nothing interrupts
+    # (CoopSharedTurn.FramesPlain; script test PickerPlainMoves). Ann drops a Muton 12 tiles out that a soldier of each
+    # player can shoot and that never scampers, so a targeting has a target and no move reveals it.
+    # 1. Bob opens the targeting of a shot (@lookshot leaves it raised); Ann moves a soldier 3 tiles. Bob's machine
+    #    replays the move with his targeting open: it stays, and no targeting camera but its own is on his camera stack.
+    #    Bob then closes it with Escape.
+    # 2. Ann opens a targeting; Bob moves a soldier 2 tiles, which takes the token: the host's input stays with the
+    #    targeting through the grant (CoopTacticalRuleset.TurnPhase_CoopLeaseOut, CoopReplayMgr.SetInputState) and
+    #    through Bob's move.
+    # 3. Bob shoots the Muton: the shot is no plain move, so Ann's targeting closes when his frames arrive, before the
+    #    replay shows them; no targeting camera stays on her stack.
+    # 4. Bob opens a targeting again; Ann drops a trooper 10 to 12 tiles out that no soldier sees and moves a soldier
+    #    to the nearest tile that sees it: the move is interrupted by the trooper's reveal (the case of
+    #    test_shared_camera, 4), and Bob's targeting closes. Both copies show each action to its end.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared",
+           "1|@dropunit Muton alien 12 seen noshadow", "1|@waitshared", "1|@sendfp",
+           "1|@waitsignal 600", "1|@clickmove owner:0 3", "1|@waitshared", "1|@signal",
+           "1|@waitsignal 600", "1|@lookshot shooter:owner:0", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras",
+           "1|@waitsignal 600", "1|@dropunit AdvTrooperM1 alien 10 scamper hidden reach:newest:owner:0", "1|@waitshared",
+           "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@signal",
+           "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@waitunit shooter:owner:1 120",
+           "1|@lookshot shooter:owner:1", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Escape", "1|@pickerstate",
+           "1|@signal",
+           "1|@waitsignal 600", "1|@clickmove owner:1 2", "1|@waitshared", "1|@signal",
+           "1|@waitsignal 600", "1|@shoot noshadow:owner:1", "1|@waitshared", "1|@signal",
+           "1|@lookshot shooter:owner:1", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras",
+           "1|@ustate * any", "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1200))
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    result.check({
+        "A": ["shared turn: the open targeting of soldier", "stays through the grant to player 1", "picker kept: frames"],
+        "B": ["picker kept: frames", "token returned (acted), grant"],
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+       also=picker_problems(a, b) + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
 
 
 def test_shared_kept_concealment(play):
