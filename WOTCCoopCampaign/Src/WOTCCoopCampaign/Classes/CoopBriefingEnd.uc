@@ -44,7 +44,10 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	}
 	// the guest's own latest poster, as the game shows the player's; none on a main menu with no campaign loaded
 	SettingsState = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
-	PosterTexture = SettingsState != none ? `XENGINE.m_kPhotoManager.GetLatestPoster(SettingsState.GameIndex) : none;
+	if (SettingsState != none && PosterShows())
+	{
+		PosterTexture = `XENGINE.m_kPhotoManager.GetLatestPoster(SettingsState.GameIndex);
+	}
 
 	MC.BeginFunctionOp("updatePostBriefing");
 	MC.QueueString(class'CoopMissionReport'.default.OpName);
@@ -82,6 +85,18 @@ static function string ResultLine(int Result)
 		return class'UIUtilities_Text'.static.GetColoredText(class'UIMissionSummary'.default.m_strMissionAbandoned, eUIState_Bad);
 	}
 	return "";
+}
+
+// The poster shows unless the player turned the automatic mission photo off and took no photo this mission; a photo
+// they took shows once (CHL's UIDropShipBriefing_MissionEnd.InitScreen, issue #1453)
+static function bool PosterShows()
+{
+	if (class'CHHelpers'.default.bDisableAutomaticMissionPhoto && !class'CHHelpers'.default.bManualPhotoTakenOnLastMission)
+	{
+		return false;
+	}
+	class'CHHelpers'.default.bManualPhotoTakenOnLastMission = false;
+	return true;
 }
 
 // The game's two lists of the squad's statistics (UIDropShipBriefing_MissionEnd.PopulateBattleStatistics), with the

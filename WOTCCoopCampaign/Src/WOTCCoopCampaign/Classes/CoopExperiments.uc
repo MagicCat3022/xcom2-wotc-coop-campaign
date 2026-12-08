@@ -921,7 +921,7 @@ function SetDifficulty(int Level)
 		class'UIShellDifficulty'.default.DifficultyConfigurations[Level].StrategyDifficulty,
 		class'UIShellDifficulty'.default.DifficultyConfigurations[Level].GameLength, true);
 	`GAMERULES.SubmitGameState(NewGameState);
-	DLCInfos = `ONLINEEVENTMGR.GetDLCInfos(false);
+	DLCInfos = `DLCHOOKMGR.GetDLCInfos('OnDifficultyChanged');
 	for (i = 0; i < DLCInfos.Length; i++)
 	{
 		DLCInfos[i].OnDifficultyChanged();

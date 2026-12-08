@@ -275,6 +275,8 @@ simulated function UpdateMissionInfo()
 		MissionState.GetMissionDifficultyLabel(), MissionState.GetRewardAmountString());
 }
 
+// The back button only. CHL's UISquadSelect.UpdateNavHelp also triggers 'UISquadSelect_NavHelpUpdate' for other mods'
+// buttons; this screen does not, as those buttons would change a squad that is only the host's.
 simulated function UpdateNavHelp()
 {
 	local UINavigationHelp NavHelp;
