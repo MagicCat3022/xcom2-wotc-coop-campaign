@@ -272,6 +272,30 @@ static function bool InputNeedsGivingBack(name Current, bool bSelected, bool bSq
 	return bSelected && bSquadActs && Current == 'Multiplayer_Inactive';
 }
 
+// Shared turns, on a machine that watches with the look-only input (CoopSharedTurn.bLookOnly): the targeting's way back
+// to the move input goes through. The targeting enters its input without asking (UITacticalHUD_AbilityContainer
+// .SetAbilityByIndex), but its cancel and its confirm lower the HUD and then ask (UITacticalHUD.CancelTargetingAction,
+// UITacticalHUD_AbilityContainer.ConfirmAbility), and the replay refuses them (bInReplay). The input then stayed in the
+// targeting with the HUD lowered: the cursor did not move, Escape opened the pause menu and did not take back a kept
+// action, and a machine that took the turn kept that input (lab run 20261207-223044-test_shared_turn-h1jrdz6o, Bob after
+// a confirm the gate refused; run 20261207-225505-test_shared_grenade-prpciwxd, Bob after his kept grenade). Only that
+// way back: the replay's end asks too (XComMPReplayMgr.StopReplay), and an open targeting stays open through it.
+simulated function SetInputState(name nStateName, optional bool bForce)
+{
+	local UITacticalHUD HUD;
+
+	HUD = (XComPresentationLayer(Pres) != none) ? XComPresentationLayer(Pres).GetTacticalHUD() : none;
+	if (!bForce && nStateName == 'ActiveUnit_Moving' && GetInputState() == 'UsingTargetingMethod' && HUD != none
+		&& !HUD.IsMenuRaised() && class'CoopSharedTurn'.default.bLookOnly && class'CoopTactical'.static.SharedTurns()
+		&& `REPLAY.bInReplay)
+	{
+		`log("input: the move input given back to this watching machine as its targeting closed: the replay refuses it,"
+			@ "and the input would stay in the targeting with the HUD lowered",, 'CoopShared');
+		bForce = true;
+	}
+	super.SetInputState(nStateName, bForce);
+}
+
 // Shared turns, on a machine that watches (CoopSharedTurn.WatcherTick, and the host as the token goes to a guest:
 // CoopTacticalRuleset.TurnPhase_CoopLeaseOut): with On, the player selects soldiers and opens abilities and targeting as
 // on their own turn; without, the input goes back to watching and targeting closes. On keeps the selected soldier,
