@@ -123,10 +123,12 @@ Windows x64.
   together from every piece it holds with that history's index, and every whole history has
   index -2, so `CoopHistoryPacer` sends each whole history as a transfer and ends a batch before
   a second item of an index already in it. Lab test `test_relay_rejoin`.
-- **Single-player rules put back** (`CoopRules`, `CoopToHitCalc_StandardAim`,
+- **Single-player rules put back** (`CoopRules`, `CoopToHitCalc_StandardAim`, `CoopToHitCalc_StasisLance`,
   `CoopEffect_Suppression`, `CoopEffect_SpawnShadowbindUnit`): an open connection makes
   the game treat a campaign mission as multiplayer in several places (flank crits,
-  suppression, Shadowbind, pausing).
+  suppression, Shadowbind, pausing, the Skulljack and Skullmine hit chance, which is 0 in multiplayer).
+  `CoopRules.SwapAimCalcs` puts the co-op aim calcs into the ability templates at start-up.
+  Script test `SkulljackSinglePlayerChance`.
 - **Soldiers who join mid-mission** (Avenger defense reinforcements, rescued soldiers)
   move into their owner's group at the next XCom turn.
 - **A guest that enters a running mission** (a join, a rejoin, a join after the host loads a mid-mission save)

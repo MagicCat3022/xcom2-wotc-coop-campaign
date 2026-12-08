@@ -43,6 +43,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_PickerPlainMoves')
 	Tests.Add(class'CoopTest_HackedUnitTakesNewOwner')
 	Tests.Add(class'CoopTest_MindControlJoinsControllerGroup')
+	Tests.Add(class'CoopTest_SkulljackSinglePlayerChance')
 	Tests.Add(class'CoopTest_SquadEditApplied')
 	Tests.Add(class'CoopTest_SquadEditTakenItemRefused')
 	Tests.Add(class'CoopTest_SquadEditOtherSoldierRefused')
