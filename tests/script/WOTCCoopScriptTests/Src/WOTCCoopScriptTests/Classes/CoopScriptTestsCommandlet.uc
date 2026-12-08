@@ -371,4 +371,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_StopWaitingSilentHost')
 	Tests.Add(class'CoopTest_LoadingNamesHost')
 	Tests.Add(class'CoopTest_RosterToastsNames')
+	Tests.Add(class'CoopTest_ResyncRejoin')
 }

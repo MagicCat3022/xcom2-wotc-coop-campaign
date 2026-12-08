@@ -86,7 +86,8 @@ Windows x64.
   asks the host for its campaign. The host sends its whole history as on a join, and every
   guest reloads the Avenger from it: the host's campaign wins. A toast tells the players.
   After two resyncs in a row that leave the copies apart, both sides stop (`resync gave
-  up`). In a mission nothing happens; every guest gets the campaign whole after it.
+  up`), and the guest's game raises the game's dialog with Rejoin, which leaves the connection and joins again
+  (`CoopResync.OfferRejoin`, `CoopMissionLoading.LEFT_REJOIN`). In a mission nothing happens; every guest gets the campaign whole after it.
 - **Queued popups stay with their player** (`CoopQueuedPopups`): an alert the game holds
   back while its player is on another screen (a new soldier while research is open) shows
   only on that player's machine, which runs its button's action once. The other machine

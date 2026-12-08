@@ -20,7 +20,8 @@
 //           the live history before any script runs. So every guest gets the campaign and reloads the Avenger, as for
 //           a join.
 //           A resync that leaves the copies apart asks again; after MaxAttempts in a row without "in sync" both sides
-//           stop ("resync gave up"). Inside a mission nothing happens: the strategy batches are off there, and every
+//           stop ("resync gave up"), and the guest's game says so in the game's dialog, with a Rejoin choice: a rejoin
+//           loads the host's campaign through a fresh join (OfferRejoin). Inside a mission nothing happens: the strategy batches are off there, and every
 //           guest gets the campaign whole after the mission.
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
@@ -34,6 +35,7 @@ const AskSeconds = 60;     // guest: a request the host did not take up may be m
 var config bool bInited;
 var config int Attempts;           // resyncs asked for (guest) or sent (host) since the copies were last in sync
 var config bool bGaveUp;           // Attempts reached MaxAttempts (logged once)
+var config bool bRejoinOffered;    // guest: the dialog of the give-up was raised (once until the copies are in sync)
 var config int Finished;           // resyncs loaded here (guest) or reported by a guest (host): the harness's @waitresync
 // host
 var config bool bStarting;         // "CoopResyncStart" sent, guests' answers missing
@@ -101,6 +103,7 @@ static function InSync()
 	}
 	default.Attempts = 0;
 	default.bGaveUp = false;
+	default.bRejoinOffered = false;
 }
 
 static function GiveUp(string Why)
@@ -110,6 +113,56 @@ static function GiveUp(string Why)
 		`log("resync gave up:" @ MaxAttempts @ "resyncs in a row left the copies apart" $ (Why != "" ? "; last mismatch:" @ Why : ""),, 'CoopCampaign');
 	}
 	default.bGaveUp = true;
+	if (class'CoopRole'.static.IsGuest())
+	{
+		OfferRejoin();
+	}
+}
+
+// Guest: the game's dialog says that the campaigns still differ, and offers a rejoin. A dialog raised before the map is
+// up and settled would go with it: a later mismatch offers it again.
+static function OfferRejoin()
+{
+	local XComPresentationLayerBase Pres;
+	local TDialogueBoxData Data;
+	local CoopResync Resync;
+	local string Host;
+
+	Pres = `PRESBASE;
+	if (default.bRejoinOffered || Pres == none || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited
+		|| !Pres.IsPresentationLayerReady() || !class'CoopMissionLoading'.static.MapSettled())
+	{
+		return;
+	}
+	default.bRejoinOffered = true;
+	Host = class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	Resync = new class'CoopResync';
+	Data.eType = eDialog_Warning;
+	Data.strTitle = "Your campaign differs from" @ Host $ "'s";
+	Data.strText = "Two copies of" @ Host $ "'s campaign did not make yours match, so what you see may differ from what"
+		@ Host @ "sees. Rejoin to load" @ Host $ "'s campaign again.";
+	Data.strAccept = "Rejoin";
+	Data.strCancel = "Keep playing";
+	Data.fnCallback = Resync.OnRejoinAnswer;
+	Pres.UIRaiseDialog(Data);
+	`log("resync: offered a rejoin",, 'CoopCampaign');
+}
+
+function OnRejoinAnswer(name Action)
+{
+	RejoinAnswer(Action == 'eUIAction_Accept');
+}
+
+// The player's answer. A rejoin leaves the connection as this game's own drop does, and the reconnect behind the
+// loading screen takes the host's campaign as a join does.
+static function RejoinAnswer(bool bRejoin)
+{
+	`log("resync: rejoin" @ (bRejoin ? "chosen" : "declined"),, 'CoopCampaign');
+	if (bRejoin)
+	{
+		class'CoopLink'.static.DropHost(class'CoopMissionLoading'.const.LEFT_REJOIN, "Your campaign differed from"
+			@ class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) $ "'s");
+	}
 }
 
 // ---------------------------------------------------------------- guest
@@ -162,6 +215,7 @@ static function GuestLoaded()
 			class'CoopRoster'.static.Toast("In sync with the host again");
 			default.Attempts = 0;
 			default.bGaveUp = false;
+			default.bRejoinOffered = false;
 			// The host has not held the baton since its grant, so the campaign just loaded holds every frame the grant
 			// waited for, whatever fingerprint the grant named.
 			if (class'CoopSession'.default.bGrantPending && !default.bHostTookBaton)
@@ -460,6 +514,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		{
 			default.Attempts = 0;
 			default.bGaveUp = false;
+			default.bRejoinOffered = false;
 		}
 	}
 }

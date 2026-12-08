@@ -33,6 +33,7 @@ const LEFT_MENU = 1;      // the host said it went to the main menu (CoopLeaving
 const LEFT_LOAD = 2;      // the host said it loads a save (CoopLeaving.KIND_LOAD)
 const LEFT_SILENT = 3;    // no beat from the host for SilenceSeconds: its game froze or crashed, or the network dropped
 const LEFT_HERE = 4;      // this game left a host that is still there (CoopLink.DropHost): it froze, its sends were lost, or no history came
+const LEFT_REJOIN = 5;    // the player chose to rejoin a host that is still there (CoopResync.RejoinAnswer)
 
 var config bool bActive;
 var config bool bReturn;    // the way back to the Avenger after a mission ("CoopMissionReturning"), not a launch
@@ -107,7 +108,8 @@ static function Begin(string Name, optional bool bBackToAvenger, optional string
 
 // CoopLink.GuestLostHost: the connection closed with no launch or return announced. The guest reconnects by itself
 // (no time limit: until it connects or its player presses Stop waiting); the host comes back once it loads a save or
-// hosts again. How: how this game lost the host (LEFT_*); Reason: why, for LEFT_SILENT and LEFT_HERE (CoopLink.DropHost).
+// hosts again. How: how this game lost the host (LEFT_*); Reason: why, for LEFT_SILENT, LEFT_HERE and LEFT_REJOIN
+// (CoopLink.DropHost).
 static function BeginHostLeft(int How, optional string Reason)
 {
 	if (!class'CoopRoster'.static.GuestSide())
@@ -492,6 +494,8 @@ static function string Title()
 		case LEFT_SILENT:
 		case LEFT_HERE:
 			return "CONNECTION LOST";
+		case LEFT_REJOIN:
+			return "REJOINING" @ Caps(HostWords()) $ "'S CAMPAIGN";
 		}
 		return Caps(HostWords()) @ "LEFT";
 	}
@@ -540,6 +544,8 @@ static function string Hint()
 			return "You rejoin once the save has loaded.";
 		case LEFT_HERE:
 			return "You rejoin" @ HostWords() $ "'s campaign.";
+		case LEFT_REJOIN:
+			return "You load" @ HostWords() $ "'s campaign.";
 		}
 		// a Steam host whose game restarted has a new Steam game server: the old one never answers again
 		return "You rejoin when" @ HostWords() @ "is back in the campaign."
