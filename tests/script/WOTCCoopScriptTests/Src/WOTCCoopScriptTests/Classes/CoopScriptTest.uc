@@ -70,6 +70,13 @@ static function NewEngineState()
 	{
 		WI.Game = none;    // a test's ruleset (HostRuleset) ends with the test
 	}
+	// each test's machine runs the native DLL, which a commandlet has not: CoopNative.Problem finds nothing, so hosting
+	// and joining go on. A test of the DLL's absence sets CoopNative.bTestAnswers false and asks the console.
+	class'CoopNative'.default.bTestAnswers = true;
+	class'CoopNative'.default.TestStatus = "coopnative 1 version=0.0.0 exe=steam-8270065 safe=0 features=";
+	class'CoopNative'.default.TestEvents = "coopnative events n=0";
+	class'CoopNative'.default.TestAsked.Length = 0;
+	class'CoopNative'.default.StatusLine = "";
 }
 
 // A ruleset that adds each frame the mod submits to the history, as the host's game on the Avenger does: a commandlet
@@ -700,9 +707,9 @@ static function RollCallTimeUp()
 	class'CoopRole'.static.Tick();
 }
 
-// A guest's "CoopHello"(nonce, wanted slot, player name), as the host receives it; a hello with no name is an older
-// guest's
-static function Hello(int Nonce, int Want, optional string PlayerName)
+// A guest's "CoopHello"(nonce, wanted slot, player name, native status), as the host receives it; a hello with no
+// name is an older guest's, and one with a name but no native status (NativeText "") an older guest's too
+static function Hello(int Nonce, int Want, optional string PlayerName, optional string NativeText)
 {
 	local CoopJoin Join;
 	local array<byte> Params;
@@ -712,6 +719,10 @@ static function Hello(int Nonce, int Want, optional string PlayerName)
 	if (PlayerName != "")
 	{
 		class'XComGameStateNetworkManager'.static.AddCommandParam_String(PlayerName, Params);
+	}
+	if (NativeText != "")
+	{
+		class'XComGameStateNetworkManager'.static.AddCommandParam_String(NativeText, Params);
 	}
 	Join = new class'CoopJoin';
 	Join.OnRemoteCommand("CoopHello", Params);

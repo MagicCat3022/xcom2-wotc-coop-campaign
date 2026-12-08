@@ -74,10 +74,10 @@ procs = {}
 original_start = game.start
 
 
-def start(copy, heap_check=None, normal_graphics=False):
+def start(copy, *args, **kwargs):
     copies[copy.tag] = copy
     if copy.tag != "B":
-        procs[copy.tag] = original_start(copy, heap_check, normal_graphics)
+        procs[copy.tag] = original_start(copy, *args, **kwargs)
         return procs[copy.tag]
     log = game.read_log(copies["A"])
     user, lobby = IDS.findall(log)[-1]
@@ -95,7 +95,7 @@ def start(copy, heap_check=None, normal_graphics=False):
         (copy.game / "Config" / "XComCoopCampaign.ini").unlink(missing_ok=True)
         game.ARGS[:] = args + ["+connect_lobby", lobby]
     try:
-        procs[copy.tag] = original_start(copy, heap_check, normal_graphics)
+        procs[copy.tag] = original_start(copy, *args, **kwargs)
         return procs[copy.tag]
     finally:
         game.ARGS[:] = args

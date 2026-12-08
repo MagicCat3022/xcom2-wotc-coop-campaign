@@ -1,6 +1,6 @@
 """What else stops a lab run before its timeout (runner._failure; a failed wait, a desync and an exit are in
-test_log_replay): an engine line that comes before a hang, a report of the heap check (tools/coophook), and a copy
-past the private-bytes limit, but not the engine's double free at exit the hook lets through (RunResult.notes). Run on
+test_log_replay): an engine line that comes before a hang, a report of the heap check (tools/native lab/heap.rs), and a
+copy past the private-bytes limit, but not the engine's double free at exit the hook lets through (RunResult.notes). Run on
 lines copied from real lab runs; each file in data/ names its run and its lines in its first line, and the expected
 values below are read off those lines.
 
@@ -16,7 +16,7 @@ import pytest
 from coopkit import runner
 from tests.offline.test_log_replay import DATA, Proc, copy_with_log, result
 
-# the exit code tools/coophook ends the game with after its report
+# the exit code the heap check (tools/native lab/heap.rs) ends the game with after its report
 HOOK_EXIT = 0xE0C0DF01
 # data/heap-doublefree-A.log: the first line and the last stack frame of its report
 REPORT_FIRST = "double free #1 t=530821937 tid=77320 p=0x7ff4609f5840 n=0 frees=63657398"
@@ -94,8 +94,9 @@ def test_heap_report_is_a_problem_of_its_copy():
 
 def test_engine_exit_double_free_fails_nothing(tmp_path):
     # run 20261129-212455-test_midsave[hostturn]: the host's game exited after its @quit, and the hook logged the
-    # engine's two frees of the event managers' shared critical section and let them through (tools/coophook,
-    # engine_exit_free). break: take an "engine exit double free" line for a report (HEAP_REPORT without its "^")
+    # engine's two frees of the event managers' shared critical section and let them through (tools/native
+    # lab/heap.rs, engine_exit_free). break: take an "engine exit double free" line for a report (HEAP_REPORT without
+    # its "^")
     copies = [copy_with_log(tmp_path, "A", "join-A.log")]
     stopped = runner._failure(copies, {"A": Proc()}, heap=heap_folder(tmp_path, "A", "heap-exitfree-A.log"))
     run = result(["A", "B"], A="join-A.log", B="join-B.log")

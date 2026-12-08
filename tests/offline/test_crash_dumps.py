@@ -102,7 +102,7 @@ def test_crash_without_a_dump_says_so(tmp_path):
 
 @pytest.mark.parametrize("code", [0, 1, 0xE0C0DF01], ids=["quit", "killed", "heap-check"])
 def test_exit_without_an_access_violation_takes_no_dump(tmp_path, code):
-    # a quit, the runner's kill, the heap check's exit (tools/coophook). break: take a dump at every exit
+    # a quit, the runner's kill, the heap check's exit (tools/native lab/heap.rs). break: take a dump at every exit
     shutil.copyfile(RACE, tmp_path / "XCom2.exe.5188.dmp")
     outdir = tmp_path / "run"
     outdir.mkdir()

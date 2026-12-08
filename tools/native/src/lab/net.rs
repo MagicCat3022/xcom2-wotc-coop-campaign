@@ -1,7 +1,9 @@
 //! Net probe: the state of each XCom channel (UFxsChannel, the channel of every remote command and history piece) of
 //! XCom2.exe, written to <COOPHOOK_DIR>\<pid>.net once a second while something waits, and every 10 s otherwise.
-//! Lab diagnostics only, and only with COOPHOOK_NET=1, which coopkit.game.start sets for COOP_NET_PROBE=1,
-//! Scenario.net_probe, Scenario.packet_sim and Scenario.lost_handshake.
+//! Lab diagnostics only (feature "lab"), and only with COOPHOOK_NET=1, which coopkit.game.start sets for
+//! COOP_NET_PROBE=1, Scenario.net_probe, Scenario.packet_sim and Scenario.lost_handshake, and only on the exe row the
+//! pin selected, outside safe mode. Each wrapper's own reading and counting runs inside crate::shield: a panic there
+//! is logged, and the game's function still runs once.
 //!
 //! It patches four slots of the UFxsChannel vtable (XCom2.exe buildid 8270065; another build leaves them alone and
 //! logs so): SendBunch, ReceivedBunch, ReceivedNak and Tick. Each wrapper calls the game's function first and counts
@@ -329,6 +331,10 @@ unsafe fn link_line(ch: usize) -> String {
 unsafe extern "system" fn tick(ch: usize) {
     let real: unsafe extern "system" fn(usize) = std::mem::transmute(REAL_TICK.load(Relaxed));
     real(ch);
+    crate::shield("the net probe's tick", || after_tick(ch));
+}
+
+unsafe fn after_tick(ch: usize) {
     let now = GetTickCount64();
     let state = read_state(ch);
     let waiting = state.waiting();
@@ -367,73 +373,87 @@ unsafe extern "system" fn tick(ch: usize) {
 
 unsafe extern "system" fn send_bunch(ch: usize, bunch: usize, merge: i32) -> i32 {
     let real: unsafe extern "system" fn(usize, usize, i32) -> i32 = std::mem::transmute(REAL_SEND_BUNCH.load(Relaxed));
-    let conn: usize = rd(ch + 0x68);
-    let (before, state): (i32, i32) = (rd(ch + 0xac), conn_state(conn));
+    let seen = crate::shield("the net probe's send", || {
+        let conn: usize = rd(ch + 0x68);
+        (conn, rd::<i32>(ch + 0xac), conn_state(conn))
+    });
     let result = real(ch, bunch, merge);
-    let after: i32 = rd(ch + 0xac);
-    let seq: i32 = rd(bunch + 0xcc);
-    SENDS.fetch_add(1, Relaxed);
-    {
-        let mut map = channels();
-        let c = map.entry(ch).or_default();
-        c.sends += 1;
-        if after > before {
-            c.queued += 1;
-        } else {
-            c.last_send_seq = seq;
+    let Some((conn, before, state)) = seen else { return result };
+    crate::shield("the net probe's send", || {
+        let after: i32 = rd(ch + 0xac);
+        let seq: i32 = rd(bunch + 0xcc);
+        SENDS.fetch_add(1, Relaxed);
+        {
+            let mut map = channels();
+            let c = map.entry(ch).or_default();
+            c.sends += 1;
+            if after > before {
+                c.queued += 1;
+            } else {
+                c.last_send_seq = seq;
+            }
         }
-    }
-    if state != 1 && conn_state(conn) == 1 {
-        write(&format!("{} {}: ch={}@{:x} by SendBunch: its queue held {before} messages, now {after} (QueueMessage at 1024)\n",
-            clock(), closed_how(conn), rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
-    }
+        if state != 1 && conn_state(conn) == 1 {
+            write(&format!("{} {}: ch={}@{:x} by SendBunch: its queue held {before} messages, now {after} (QueueMessage at 1024)\n",
+                clock(), closed_how(conn), rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
+        }
+    });
     result
 }
 
 unsafe extern "system" fn received_bunch(ch: usize, bunch: usize) {
     let real: unsafe extern "system" fn(usize, usize) = std::mem::transmute(REAL_RECEIVED_BUNCH.load(Relaxed));
-    let seq: i32 = rd(bunch + 0xc4);
-    let conn: usize = rd(ch + 0x68);
-    let state = conn_state(conn);
+    let seen = crate::shield("the net probe's receive", || {
+        let conn: usize = rd(ch + 0x68);
+        (rd::<i32>(bunch + 0xc4), conn, conn_state(conn))
+    });
     real(ch, bunch);
-    {
-        let mut map = channels();
-        let c = map.entry(ch).or_default();
-        c.recvs += 1;
-        c.last_recv_seq = seq;
-    }
-    let (error, critical): (i32, i32) = (rd(bunch + 0x38), rd(bunch + 0x3c));
-    if error != 0 || critical != 0 {
-        let num: i32 = rd(bunch + 0xa0);
-        let head = peek(bunch, 0, (num.max(0) as usize / 8).min(48)).unwrap_or_default();
-        write(&format!("{} bunch read error: ch={}@{:x} seq={seq} read {} of {num} bits error={error} critical={critical} st={} bytes={}\n",
-            clock(), rd::<i32>(ch + 0x74), ch & 0xffff_ffff, rd::<i32>(bunch + 0xa4), conn_state(conn),
-            head.iter().map(|b| format!("{b:02x}")).collect::<String>()));
-    }
-    if state != 1 && conn_state(conn) == 1 {
-        write(&format!("{} {}: ch={}@{:x} in ReceivedBunch seq={seq}\n", clock(), closed_how(conn),
-            rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
-    }
+    let Some((seq, conn, state)) = seen else { return };
+    crate::shield("the net probe's receive", || {
+        {
+            let mut map = channels();
+            let c = map.entry(ch).or_default();
+            c.recvs += 1;
+            c.last_recv_seq = seq;
+        }
+        let (error, critical): (i32, i32) = (rd(bunch + 0x38), rd(bunch + 0x3c));
+        if error != 0 || critical != 0 {
+            let num: i32 = rd(bunch + 0xa0);
+            let head = peek(bunch, 0, (num.max(0) as usize / 8).min(48)).unwrap_or_default();
+            write(&format!("{} bunch read error: ch={}@{:x} seq={seq} read {} of {num} bits error={error} critical={critical} st={} bytes={}\n",
+                clock(), rd::<i32>(ch + 0x74), ch & 0xffff_ffff, rd::<i32>(bunch + 0xa4), conn_state(conn),
+                head.iter().map(|b| format!("{b:02x}")).collect::<String>()));
+        }
+        if state != 1 && conn_state(conn) == 1 {
+            write(&format!("{} {}: ch={}@{:x} in ReceivedBunch seq={seq}\n", clock(), closed_how(conn),
+                rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
+        }
+    });
 }
 
 unsafe extern "system" fn received_nak(ch: usize, packet: i32) {
     let real: unsafe extern "system" fn(usize, i32) = std::mem::transmute(REAL_RECEIVED_NAK.load(Relaxed));
-    let mut resent = 0u64;
-    let mut out: usize = rd(ch + 0x98);
-    let mut guard = 0;
-    while out != 0 && guard < 4096 {
-        if rd::<i32>(out + 0xd0) == packet && rd::<i32>(out + 0xc0) == 0 {
-            resent += 1;
+    let resent = crate::shield("the net probe's nak", || {
+        let mut resent = 0u64;
+        let mut out: usize = rd(ch + 0x98);
+        let mut guard = 0;
+        while out != 0 && guard < 4096 {
+            if rd::<i32>(out + 0xd0) == packet && rd::<i32>(out + 0xc0) == 0 {
+                resent += 1;
+            }
+            out = rd(out + 0xa8);
+            guard += 1;
         }
-        out = rd(out + 0xa8);
-        guard += 1;
-    }
+        resent
+    });
     real(ch, packet);
-    if resent > 0 {
-        let mut map = channels();
-        let c = map.entry(ch).or_default();
-        c.naks += 1;
-        c.resent += resent;
+    if let Some(resent @ 1..) = resent {
+        crate::shield("the net probe's nak", || {
+            let mut map = channels();
+            let c = map.entry(ch).or_default();
+            c.naks += 1;
+            c.resent += resent;
+        });
     }
 }
 
@@ -441,18 +461,21 @@ unsafe extern "system" fn received_nak(ch: usize, packet: i32) {
 /// when the connection is marked closed in it.
 unsafe extern "system" fn received_packet(conn: usize, reader: usize) {
     let real: unsafe extern "system" fn(usize, usize) = std::mem::transmute(REAL_RECEIVED_PACKET.load(Relaxed));
-    let state = conn_state(conn);
+    let state = crate::shield("the net probe's packet", || conn_state(conn));
     real(conn, reader);
-    let (error, critical): (i32, i32) = (rd(reader + 0x38), rd(reader + 0x3c));
-    let (num, pos): (i32, i32) = (rd(reader + 0xa0), rd(reader + 0xa4));
-    if error != 0 || critical != 0 || pos < num {
-        write(&format!("{} packet cut: conn={:x} st={} packet={} read {pos} of {num} bits error={error} critical={critical} max={}\n",
-            clock(), conn & 0xffff_ffff, conn_state(conn), rd::<i32>(conn + 0xf94), rd::<i32>(conn + 0x10c)));
-    }
-    if state != 1 && conn_state(conn) == 1 {
-        write(&format!("{} {}: conn={:x} in ReceivedPacket packet={}\n", clock(), closed_how(conn),
-            conn & 0xffff_ffff, rd::<i32>(conn + 0xf94)));
-    }
+    let Some(state) = state else { return };
+    crate::shield("the net probe's packet", || {
+        let (error, critical): (i32, i32) = (rd(reader + 0x38), rd(reader + 0x3c));
+        let (num, pos): (i32, i32) = (rd(reader + 0xa0), rd(reader + 0xa4));
+        if error != 0 || critical != 0 || pos < num {
+            write(&format!("{} packet cut: conn={:x} st={} packet={} read {pos} of {num} bits error={error} critical={critical} max={}\n",
+                clock(), conn & 0xffff_ffff, conn_state(conn), rd::<i32>(conn + 0xf94), rd::<i32>(conn + 0x10c)));
+        }
+        if state != 1 && conn_state(conn) == 1 {
+            write(&format!("{} {}: conn={:x} in ReceivedPacket packet={}\n", clock(), closed_how(conn),
+                conn & 0xffff_ffff, rd::<i32>(conn + 0xf94)));
+        }
+    });
 }
 
 /// XComGameStateNetworkManager::TickOutData(DeltaTime), then a line when it removed pieces it did not hand to every
@@ -464,24 +487,29 @@ unsafe extern "system" fn tick_out(mgr: usize, delta: f32) {
     if before <= 0 {
         return real(mgr, delta);
     }
-    let chans = xcom_channels(mgr);
-    // the pieces as they were, when a queue may fill in this call: the stop path removes one it did not send
-    let pieces: Vec<String> = if chans.iter().any(|&ch| rd::<i32>(ch + 0xac) + before >= QUEUE_FULL) {
-        let data: usize = rd(mgr + 0x78);
-        (0..before.min(8192) as usize).map(|i| piece(data + i * PIECE)).collect()
-    } else {
-        Vec::new()
-    };
-    let sends = SENDS.load(Relaxed);
+    let seen = crate::shield("the net probe's tickout", || {
+        let chans = xcom_channels(mgr);
+        // the pieces as they were, when a queue may fill in this call: the stop path removes one it did not send
+        let pieces: Vec<String> = if chans.iter().any(|&ch| rd::<i32>(ch + 0xac) + before >= QUEUE_FULL) {
+            let data: usize = rd(mgr + 0x78);
+            (0..before.min(8192) as usize).map(|i| piece(data + i * PIECE)).collect()
+        } else {
+            Vec::new()
+        };
+        (chans, pieces, SENDS.load(Relaxed))
+    });
     real(mgr, delta);
-    let removed = (before - rd::<i32>(mgr + 0x80)).max(0) as u64;
-    let sent = SENDS.load(Relaxed) - sends;
-    if removed > 0 && (chans.is_empty() || sent < removed * chans.len() as u64) {
-        let last = pieces.get(removed as usize - 1).map_or("-", |p| p.as_str());
-        let queues = chans.iter().map(|&ch| format!("{}", rd::<i32>(ch + 0xac))).collect::<Vec<_>>().join(",");
-        write(&format!("{} tickout drop: {removed} of {before} pieces removed, {sent} sends to {} channels (q={queues}); the last removed: {last}\n",
-            clock(), chans.len()));
-    }
+    let Some((chans, pieces, sends)) = seen else { return };
+    crate::shield("the net probe's tickout", || {
+        let removed = (before - rd::<i32>(mgr + 0x80)).max(0) as u64;
+        let sent = SENDS.load(Relaxed) - sends;
+        if removed > 0 && (chans.is_empty() || sent < removed * chans.len() as u64) {
+            let last = pieces.get(removed as usize - 1).map_or("-", |p| p.as_str());
+            let queues = chans.iter().map(|&ch| format!("{}", rd::<i32>(ch + 0xac))).collect::<Vec<_>>().join(",");
+            write(&format!("{} tickout drop: {removed} of {before} pieces removed, {sent} sends to {} channels (q={queues}); the last removed: {last}\n",
+                clock(), chans.len()));
+        }
+    });
 }
 
 /// XComGameStateNetworkManager::ReceiveData(Connection, Bunch) for a history piece (message 8: size, type, history,
@@ -489,29 +517,31 @@ unsafe extern "system" fn tick_out(mgr: usize, delta: f32) {
 unsafe extern "system" fn receive_data(mgr: usize, conn: usize, bunch: usize) -> usize {
     let real: unsafe extern "system" fn(usize, usize, usize) -> usize = std::mem::transmute(REAL_RECEIVE_DATA.load(Relaxed));
     NET_MANAGER.store(mgr, Relaxed);
-    let head = peek(bunch, rd(bunch + 0xa4), 21);
-    let before: i32 = rd(mgr + 0x70);
+    let seen = crate::shield("the net probe's data", || (peek(bunch, rd(bunch + 0xa4), 21), rd::<i32>(mgr + 0x70)));
     let result = real(mgr, conn, bunch);
-    let after: i32 = rd(mgr + 0x70);
-    let ch: usize = if conn != 0 { rd(conn + 0xfb0) } else { 0 };
-    {
-        let mut map = channels();
-        let c = map.entry(ch).or_default();
-        c.data += 1;
-        if after <= before {
-            c.dropped += 1;
+    let Some((head, before)) = seen else { return result };
+    crate::shield("the net probe's data", || {
+        let after: i32 = rd(mgr + 0x70);
+        let ch: usize = if conn != 0 { rd(conn + 0xfb0) } else { 0 };
+        {
+            let mut map = channels();
+            let c = map.entry(ch).or_default();
+            c.data += 1;
+            if after <= before {
+                c.dropped += 1;
+            }
         }
-    }
-    if after <= before {
-        let got = head.map_or("? (fewer than 21 bytes left)".to_string(), |h| {
-            let int = |at: usize| i32::from_le_bytes([h[at], h[at + 1], h[at + 2], h[at + 3]]);
-            format!("{}:{}:{}/{} offset={} size={}", h[4], int(5), int(9), int(13), int(17), int(0))
-        });
-        let data: usize = rd(mgr + 0x68);
-        let last = if after > 0 && data != 0 { piece(data + (after as usize - 1) * PIECE) } else { "-".to_string() };
-        write(&format!("{} data removed: ch={:x} got {got}; InGameData holds {after}, the last {last}\n", clock(),
-            ch & 0xffff_ffff));
-    }
+        if after <= before {
+            let got = head.map_or("? (fewer than 21 bytes left)".to_string(), |h| {
+                let int = |at: usize| i32::from_le_bytes([h[at], h[at + 1], h[at + 2], h[at + 3]]);
+                format!("{}:{}:{}/{} offset={} size={}", h[4], int(5), int(9), int(13), int(17), int(0))
+            });
+            let data: usize = rd(mgr + 0x68);
+            let last = if after > 0 && data != 0 { piece(data + (after as usize - 1) * PIECE) } else { "-".to_string() };
+            write(&format!("{} data removed: ch={:x} got {got}; InGameData holds {after}, the last {last}\n", clock(),
+                ch & 0xffff_ffff));
+        }
+    });
     result
 }
 

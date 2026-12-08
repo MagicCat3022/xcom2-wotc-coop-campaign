@@ -46,7 +46,7 @@ OLD_LIMIT_KB = 685.36
 TRANSFER_DONE = "CoopHandoff: history transfer done:"
 TRANSFER_DROPPED = "CoopHandoff: history transfer dropped"
 CONNECTION_CLOSED = "NetComeGo: Close IpNet"
-# the first line of each report of the heap check (tools\coophook)
+# the first line of each report of the heap check (tools\native, lab\heap.rs)
 DOUBLE_FREE = re.compile(r"^(?:double free|realloc of a freed block) .*", re.M)
 # the harness's line when a group of this copy's has begun its turn (@waitturn), with its ending when the game passed
 # over the group (none of its soldiers could act)

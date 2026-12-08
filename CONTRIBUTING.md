@@ -979,6 +979,79 @@ installs it into each copy's `Mods` folder; each run makes it an active mod. To 
 the new tag in the submodule, set `TAG` and `SHA256` in `coopkit/chl.py` and the `MIN_` constants in
 `CoopChl.uc` (`tests/offline/test_chl.py` checks that the three agree).
 
+## Native layer
+
+Co-op needs the mod's native DLL, `WOTCCoopNative.asi`: without it, or when it does not know the
+game's `XCom2.exe` or runs in safe mode, the mod refuses to host or join and says why (`CoopNative.Problem`,
+checked by `CoopRequirements`). The DLL never runs script; script asks it through the console.
+
+**Build.** The crate is `tools/native` (Rust, `x86_64-pc-windows-msvc`):
+
+```powershell
+tools\build_native.ps1 -OutDir <dir>        # WOTCCoopNative.asi, .pdb and the default WOTCCoopNative.ini
+tools\build_native.ps1 -OutDir <dir> -Lab   # the lab's build: the same DLL with the heap check and the net probe
+```
+
+The player build stops when the `.asi` names `CreateRemoteThread`, `WriteProcessMemory`, `VirtualAllocEx` or a
+`COOPHOOK_` switch: those belong to the lab. `cargo test` in `tools/native` (and `cargo test --features lab`) runs
+the unit tests: the exe pin and its byte checks, the bridge's commands, the start marker and the ini.
+`tests/offline/test_native.py` runs them, checks the player build, and loads the DLL into a stand-in for
+`XCom2.exe` (`tools/native/examples/host.rs`) through a normal exit and two crashes.
+
+**Files.** `install.ps1` puts [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)
+(UAL; release and SHA-256 in `tools/native_pins.json`) in `Binaries\Win64\dinput8.dll`, and the DLL and its ini in
+`Binaries\Win64\scripts`. `XCom2.exe` imports `dinput8.dll`, so UAL loads with the game, loads every `.asi` in
+`scripts` and calls its `InitializeASI`. The DLL starts once, before the engine runs; it touches no engine object
+then. Its own files are in `<Logs>\WOTCCoopNative`, beside `Launch.log`. `<Logs>` is
+`Documents\My Games\XCOM2 War of the Chosen\XComGame\Logs`, or `<game>\XComGame\Logs` with `-nohomedir` (the
+lab):
+
+| File | Holds |
+| --- | --- |
+| `WOTCCoopNative.log` | One line per start (version, exe pin, bridge, safe mode, unclean exits, features), each finding of the pin, each crash; moved to `WOTCCoopNative.old.log` past 1 MB |
+| `start.txt` | The start marker and the events script has not read yet |
+| `crash-<date>-<time>.dmp` | A minidump per crash; the newest 3 stay |
+
+`WOTCCoopNative.ini` (beside the `.asi`): `Enabled=0` turns every part off but the bridge, `CrashRecord=0` turns the
+crash record off.
+
+**Build pin.** At its start the DLL reads `XCom2.exe`'s PE header (TimeDateStamp, SizeOfImage, CheckSum) and picks
+the row of `BUILDS` (`tools/native/src/pin.rs`) with that header; today one row, `steam-8270065` (Steam build
+8270065, the same exe as `tools/native_pins.json`). Before it changes a pointer it checks the bytes there: the slot
+must hold the game's function, and the function must start with the bytes the row names. An exe with no row, or with
+other bytes at a site, is unknown: the DLL patches nothing, logs the header (`unknown exe: no row for timestamp ...
+size ...`) and reports `exe=unknown`. A new game build needs a new row, its sites found again.
+
+**Bridge.** Script calls `WorldInfo.ConsoleCommand("coopnative <command>", false)`. `AActor::ConsoleCommand` hands
+each line to `UXComEngine::Exec` through slot 0 of the engine's `FExec` vtable (RVA `0x17dfb88`, holding `+0xb92120`)
+and, with `bWriteToLog` false, returns what Exec wrote. The DLL swaps that one pointer: a line that starts with
+`coopnative` gets the DLL's answer, every other line goes on to the game's Exec. Without the DLL the answer is "".
+
+| Command | Answer |
+| --- | --- |
+| `status` | `coopnative 1 version=<x.y.z> exe=<row\|unknown> safe=<0\|1> features=<list>` |
+| `events` | `coopnative events n=<count>`, then one event per line, oldest first; each comes once |
+| `menu` | `coopnative ok`; the game is on the main menu, so the start marker reads clean |
+| `play` | `coopnative ok`; the game is on another map, so the start marker reads running |
+
+`CoopNative.AtMap` asks `status` once per map load (`UIScreenListener_CoopNative`), logs it as
+`CoopNative: status ...`, sends `menu` or `play`, and logs each event as `CoopNative: native event: ...`. A guest
+sends its status with its hello, and the host logs `CoopNative: player <name>: <status>`.
+
+**Safe mode.** The DLL writes `state=running` into `start.txt` at its start, and `state=clean` at a normal exit
+(`DLL_PROCESS_DETACH` at `ExitProcess`) and on `menu`. A start that finds `running` counts one unclean exit (a
+crash, a kill, a hang ended by hand) and queues the event `unclean exits=<n>`. At two in a row the DLL starts in safe
+mode: it patches nothing but the bridge, reports `safe=1`, and the mod refuses to host or join for that game. A clean
+exit or the main menu sets the count back to 0, so the next start patches again. The lab deletes `start.txt` before
+each game start, since its runs kill games on purpose.
+
+**Crash record.** With `CrashRecord=1` the DLL sets an unhandled exception filter, chained to the one before it. At a
+crash it writes `crash-<date>-<time>.dmp` through the game's own `dbghelp.dll`, and the log line
+`crash: rva=<module>+0x<offset> code=0x<exception> thread=<id> exe=<row> dump=<path>`. The next start queues the
+event `crash rva=... dump=<file>`, which the script logs at its first map. Read the dump with
+`tools/minidump_info.py`, or open it in WinDbg with the game's `XCom2.exe` and `WOTCCoopNative.pdb` (from
+`build_native.ps1`) on the symbol path.
+
 ## Release
 
 ```powershell
@@ -1231,9 +1304,12 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   (`TextureLODBias=2`). When a copy's game exits with an access violation (exit code `0xC0000005`), the
   runner copies its dump into the run's folder as `<tag>-XCom2.exe.<pid>.dmp`, prints the
   fault, and lists it in the run's information lines (`RunResult.crashes`).
-- Every lab run loads a double-free detector into every game process (the heap check):
-  `tools/coophook`, a Rust DLL the runner builds with cargo, so lab runs need the Rust toolchain.
-  It watches the game's allocator (tbbmalloc). At the first block freed twice it logs the native
+- Every lab run loads the lab's build of the native DLL into every game process (the heap check):
+  `tools/native` with its `lab` feature, which the runner builds with cargo, so lab runs need the Rust toolchain.
+  The mod refuses to host or join without the DLL, so every copy runs it; `Native-<tag>.log` in the run's folder
+  is its log. In a copy with Ultimate ASI Loader (`tools\setup_lab.ps1 -NativeLoader`) the game loads it at its
+  start from `Binaries\Win64\scripts`, as a player's game does; otherwise the runner loads it into the game once it
+  runs. The heap check watches the game's allocator (tbbmalloc). At the first block freed twice it logs the native
   stack to `<run>\heap\<tag>\<pid>.log` and ends the game with exit code `E0C0DF01`, before the
   allocator gets the second free; the runner stops the run, and the test fails with the report.
   `RunResult.heap` holds the logs. One double free is the engine's own: at every exit after a
@@ -1243,7 +1319,7 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   still ends the game. `Scenario(heap_check=False)` runs the game's allocator as it
   ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
-- On request the same DLL also logs the link (the net probe, `tools/coophook/src/net.rs`), to
+- On request the same DLL also logs the link (the net probe, `tools/native/src/lab/net.rs`), to
   `<run>\heap\<tag>\<pid>.net`. A normal run does not: its DLL patches only the allocator. `COOP_NET_PROBE=1` in the
   runner's environment turns the probe on for every copy of every run of that session (add `--rerun`: the ledger skips
   a test that passed on the same build); use it to capture a link that stops one way (run

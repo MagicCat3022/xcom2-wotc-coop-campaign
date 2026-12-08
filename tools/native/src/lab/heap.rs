@@ -1,7 +1,7 @@
-//! Double-free detector for XCom2.exe's tbbmalloc allocator, loaded into every game process of a lab run (coopkit:
-//! Scenario.heap_check; build: coopkit.build.build_heap_hook).
+//! Double-free detector for XCom2.exe's tbbmalloc allocator, in the lab build of WOTCCoopNative (feature "lab"), on
+//! when the lab starts a copy with COOPHOOK_HEAP=1 (coopkit: Scenario.heap_check; build: coopkit.build.build_native).
 //!
-//! DllMain patches the five tbbmalloc imports of the main module (scalable_malloc, scalable_free, scalable_realloc,
+//! install patches the five tbbmalloc imports of the main module (scalable_malloc, scalable_free, scalable_realloc,
 //! scalable_aligned_malloc, scalable_aligned_realloc). Every freed address goes into a set until the allocator hands
 //! it out again. A free or realloc of an address already in the set is a double free: the hook logs it with the
 //! thread's native stack to <COOPHOOK_DIR, default %TEMP%\coophook>\<pid>.log, raises exception E0C0DF01 unless
@@ -13,10 +13,8 @@
 //! One double free does not end the game: the engine's own at exit (engine_exit_free). The hook logs it as "engine
 //! exit double free", keeps it from the allocator, and lets the exit go on.
 //!
-//! With COOPHOOK_NET=1 the DLL also installs the net probe (net.rs): the state of every XCom channel, in
-//! <COOPHOOK_DIR>\<pid>.net. Without it the DLL patches nothing but the allocator imports.
-mod net;
-
+//! The imports are patched by name, so the check works whenever the DLL starts: before the engine (UAL) or in a
+//! running game (the lab's injection). Each hook calls the allocator also when its own bookkeeping panics.
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -119,7 +117,7 @@ fn module_of(addr: usize) -> String {
     let n = unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), 260) } as usize;
     let path = String::from_utf16_lossy(&buf[..n]);
     let name = path.rsplit('\\').next().unwrap_or("?").to_string();
-    format!("{name}+{:#x}", addr - module)
+    format!("{name}+{:#x}", addr.wrapping_sub(module))
 }
 
 /// The thread's native stack from the caller of this function outwards, one "module+offset" per frame.
@@ -193,13 +191,13 @@ fn allocated(p: *mut c_void) {
 
 unsafe extern "C" fn h_malloc(n: usize) -> *mut c_void {
     let p = real::<unsafe extern "C" fn(usize) -> *mut c_void>(MALLOC)(n);
-    allocated(p);
+    crate::shield("the heap check's malloc", || allocated(p));
     p
 }
 
 unsafe extern "C" fn h_aligned_malloc(n: usize, a: usize) -> *mut c_void {
     let p = real::<unsafe extern "C" fn(usize, usize) -> *mut c_void>(AMALLOC)(n, a);
-    allocated(p);
+    crate::shield("the heap check's aligned malloc", || allocated(p));
     p
 }
 
@@ -208,23 +206,31 @@ unsafe extern "C" fn h_free(p: *mut c_void) {
     if p.is_null() {
         return free(p);
     }
-    let frees = FREES.fetch_add(1, Relaxed) + 1;
-    if frees & 0x3FF_FFFF == 0 {
-        log(&format!("stats t={} frees={frees}\n", GetTickCount64()));
-    }
-    if !lock(p as usize).insert(p as usize) {
-        let stack = stack();
-        if !engine_exit_free(&stack) {
-            fail("double free", p as usize, 0, &stack);
+    // false: the engine's exit-time double free, kept from the allocator; a panic in the check frees as the game asked
+    let pass = crate::shield("the heap check's free", || {
+        let frees = FREES.fetch_add(1, Relaxed) + 1;
+        if frees & 0x3FF_FFFF == 0 {
+            log(&format!("stats t={} frees={frees}\n", GetTickCount64()));
         }
-        log(&report("engine exit double free", p as usize, 0, &stack));
-        return;
+        if !lock(p as usize).insert(p as usize) {
+            let stack = stack();
+            if !engine_exit_free(&stack) {
+                fail("double free", p as usize, 0, &stack);
+            }
+            log(&report("engine exit double free", p as usize, 0, &stack));
+            return false;
+        }
+        true
+    });
+    if pass != Some(false) {
+        free(p)
     }
-    free(p)
 }
 
 // The allocator frees p when it moves the block (or n is 0); the shard lock is held across the call, so a thread
-// that gets p from the allocator right away removes it from the set only after it went in.
+// that gets p from the allocator right away removes it from the set only after it went in. No shield: a retry after
+// a panic would call the allocator twice. The body cannot panic: the set's operations end the process on a failed
+// allocation (they do not unwind), and fail ends it on purpose.
 unsafe fn realloc_with(p: *mut c_void, n: usize, call: impl FnOnce() -> *mut c_void) -> *mut c_void {
     if p.is_null() {
         let q = call();
@@ -315,32 +321,20 @@ unsafe fn patch() -> Vec<String> {
     done
 }
 
-#[no_mangle]
-pub extern "system" fn DllMain(_module: *mut c_void, reason: u32, _reserved: *mut c_void) -> i32 {
-    if reason != 1 {
-        return 1;
-    }
-    let dir = std::env::var("COOPHOOK_DIR")
-        .unwrap_or_else(|_| std::env::temp_dir().join("coophook").to_string_lossy().into_owned());
-    let _ = std::fs::create_dir_all(&dir);
-    let _ = LOG.set(format!(r"{dir}\{}.log", unsafe { GetCurrentProcessId() }));
+/// Patches the allocator imports; the log goes to <dir>\<pid>.log.
+pub unsafe fn install(dir: &str) {
+    let _ = LOG.set(format!(r"{dir}\{}.log", GetCurrentProcessId()));
     RAISE.store(std::env::var("COOPHOOK_RAISE").map_or(true, |v| v != "0"), Relaxed);
     LazyLock::force(&FREED);
-    unsafe {
-        AddVectoredExceptionHandler(1, continue_ours);
-        let done = patch();
-        log(&format!(
-            "coophook loaded t={} pid={} raise={} hooked={:?}\n",
-            GetTickCount64(),
-            GetCurrentProcessId(),
-            RAISE.load(Relaxed),
-            done
-        ));
-        if std::env::var("COOPHOOK_NET").as_deref() == Ok("1") {
-            net::install(&dir, GetCurrentProcessId());
-        }
-    }
-    1
+    AddVectoredExceptionHandler(1, continue_ours);
+    let done = patch();
+    log(&format!(
+        "coophook loaded t={} pid={} raise={} hooked={:?}\n",
+        GetTickCount64(),
+        GetCurrentProcessId(),
+        RAISE.load(Relaxed),
+        done
+    ));
 }
 
 #[cfg(test)]
@@ -348,10 +342,10 @@ mod tests {
     use super::*;
 
     // data/heap-exit-A.log: run 20261129-203856-test_midsave[hostturn], the host's exit after its @quit
-    const EXIT: &str = include_str!("../../../tests/offline/data/heap-exit-A.log");
+    const EXIT: &str = include_str!("../../../../tests/offline/data/heap-exit-A.log");
     // data/heap-doublefree-A.log: run 20261129-154936-test_soak2_heap, the garbage collector destroying a mirror
     // of a closed connection in the middle of the game
-    const GC: &str = include_str!("../../../tests/offline/data/heap-doublefree-A.log");
+    const GC: &str = include_str!("../../../../tests/offline/data/heap-doublefree-A.log");
 
     /// The stack of the first report in a heap check's log.
     fn frames(log: &str) -> Vec<String> {

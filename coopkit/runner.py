@@ -48,9 +48,9 @@ HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a
 # the host never got. A test makes the loss on purpose with @ignorebeats, whose line (IGNORED_BEATS) the host logs.
 DEAF = "heartbeat: the host has not heard this game for"
 IGNORED_BEATS = "heartbeat: beats of player"
-# a report of the heap check (tools\coophook): its first line, then the indented lines of its bytes and stack
+# a report of the heap check (native lab\heap.rs): its first line, then the indented lines of its bytes and stack
 HEAP_REPORT = re.compile(r"^(?:double free|realloc of a freed block) .*(?:\n  .*)*", re.M)
-# the heap check's report of the engine's own double free at exit (tools\coophook: engine_exit_free): no failure
+# the heap check's report of the engine's own double free at exit (heap.rs: engine_exit_free): no failure
 HEAP_EXIT = re.compile(r"^engine exit double free ", re.M)
 # A game process that ended with this exit code crashed (an access violation), mostly with no crash report of the game's
 # own. Windows' LocalDumps setting then writes its dump into CRASH_DUMPS: XCom2.exe.<pid>.dmp, or XCom2.exe(1).<pid>.dmp
@@ -125,11 +125,12 @@ class Scenario:
     still fails the run.
     allow_hang: True lets the run go on past a line that comes before a hang (HANG), for a test of what follows one;
     by default the runner stops the run at the first one.
-    heap_check: loads the double-free detector (tools\\coophook) into every process of every copy (the default): at
-    the first block freed twice it logs a report and ends the game, and the runner stops the run with the report. Its
-    logs are RunResult.heap. One double free is the engine's at every exit after a network connection: the hook logs it
-    as "engine exit double free" and lets the exit go on, and RunResult.notes() counts it. False runs the game's
-    allocator as it ships (test_soak40).
+    heap_check: turns on the double-free detector of the lab's native DLL (tools\\native, its heap check) in every
+    process of every copy (the default): at the first block freed twice it logs a report and ends the game, and the
+    runner stops the run with the report. Its logs are RunResult.heap. One double free is the engine's at every exit
+    after a network connection: the hook logs it as "engine exit double free" and lets the exit go on, and
+    RunResult.notes() counts it. False runs the game's allocator as it ships (test_soak40). Every copy runs the native
+    DLL either way (the mod refuses to host or join without it); its log is Native-<tag>.log in the run's folder.
     strangers: (copy tag, line, line) per stranger: a UDP socket of the runner's, not a game. Once that copy's first
     process logs the first line, the stranger sends a STUN binding request to the lease's host port, and the host's
     engine accepts its address as a connection that never logs in. Once the copy logs the second line after the
@@ -158,10 +159,10 @@ class Scenario:
     loss, lag and its variance, reordering, duplicates; "PktLoss=N" and so on on its command line), for a test of the
     link under network conditions. The engine sends lost reliable data again, but for the host's first answer to a
     guest's hello (lost_handshake).
-    lost_handshake: tags of the copies whose game loses the packet with its first answer to a guest's hello (the heap
-    check's DLL drops it, COOPHOOK_LOSE_HANDSHAKE). Each later packet of the host starts with the connection's key,
+    lost_handshake: tags of the copies whose game loses the packet with its first answer to a guest's hello (the
+    native DLL drops it, COOPHOOK_LOSE_HANDSHAKE). Each later packet of the host starts with the connection's key,
     which the guest has only from that answer, so it drops them all: the attempt gets no answer.
-    net_probe: every copy's heap check DLL also logs the link (the net probe, <run>\\heap\\<tag>\\<pid>.net). A copy
+    net_probe: every copy's native DLL also logs the link (the net probe, <run>\\heap\\<tag>\\<pid>.net). A copy
     with packet_sim or lost_handshake logs it anyway, and COOP_NET_PROBE=1 turns it on for every run."""
 
     steps: dict[str, list[str]]
@@ -408,17 +409,17 @@ def _sleep_until_done(copies, seconds: float) -> None:
     time.sleep(max(0.0, end - time.monotonic()))
 
 
-def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool, player_menu: bool,
+def _launch(copies, procs: dict, outdir: Path, key, native: Path, normal_graphics: bool, player_menu: bool,
             check=lambda: None, deadline: float = math.inf, packet_sim: dict[str, game.PacketSim] | None = None,
-            lost_handshake: tuple[str, ...] = (), net_probe: bool = False) -> None:
+            lost_handshake: tuple[str, ...] = (), net_probe: bool = False, heap_check: bool = True) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
-    them start again, so their steps keep their relative timing. key(copy): the name of its log. hook: the heap
-    check's DLL, or None. check(): runs during the wait for the copies' harness; it raises to stop the run. No wait
-    goes past deadline (time.monotonic()), and no start comes after it. packet_sim, lost_handshake, net_probe: the
-    Scenario's."""
+    them start again, so their steps keep their relative timing. key(copy): the name of its log. native: the run's
+    copy of the lab's native DLL. check(): runs during the wait for the copies' harness; it raises to stop the run. No
+    wait goes past deadline (time.monotonic()), and no start comes after it. packet_sim, lost_handshake, net_probe,
+    heap_check: the Scenario's."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
-            procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None, normal_graphics,
+            procs[c.tag] = game.start(c, (native, outdir / "heap" / c.tag), heap_check, normal_graphics,
                                       player_menu, (packet_sim or {}).get(c.tag), c.tag in lost_handshake,
                                       net_probe)
         ready = _wait_for(copies, "ready", min(time.monotonic() + READY_SECONDS, deadline), check)
@@ -671,11 +672,10 @@ def run(name: str, mod_package: Path, scenario: Scenario,
     outdir = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{name}-", dir=runs))
     if on_start:
         on_start(outdir)
-    hook = None
-    if scenario.heap_check:
-        # a copy per run: a game still holding a DLL keeps cargo from writing it
-        hook = outdir / "coophook.dll"
-        shutil.copyfile(build.build_heap_hook(), hook)
+    # a copy per run: a game still holding a DLL keeps cargo from writing it
+    native = outdir / "WOTCCoopNative.asi"
+    shutil.copyfile(build.build_native(), native)
+    shutil.copyfile(build.NATIVE_INI, native.with_suffix(".ini"))
     with lease(len(tags), outdir.name, whole_lab=scenario.whole_lab) as held:
         # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are moved out
         leased_at = time.time()
@@ -707,7 +707,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
         def stop_on_failure():
             peaks.raise_over(name)
             failed = _failure(list(copies.values()), procs, scenario.desync, scenario.allow_hang,
-                              outdir / "heap" if hook else None)
+                              outdir / "heap" if scenario.heap_check else None)
             if failed:
                 tag, how = failed
                 crash = note_crash(tag, procs.get(tag))
@@ -730,7 +730,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
-                             scenario.extra_mods.get(tag, []), scenario.normal_graphics, scenario.end_screens)
+                             scenario.extra_mods.get(tag, []), scenario.normal_graphics, scenario.end_screens, native)
             for watcher in strangers + freezes + keys:    # after prepare has removed the last run's logs
                 watcher.start()
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
@@ -740,9 +740,9 @@ def run(name: str, mod_package: Path, scenario: Scenario,
             second.update({tag: (steps, "restart") for tag, steps in scenario.restart.items()})
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
-                    lambda c: c.tag, hook, scenario.normal_graphics, scenario.player_menu,
+                    lambda c: c.tag, native, scenario.normal_graphics, scenario.player_menu,
                     lambda: peaks.raise_over(name), cap, scenario.packet_sim, scenario.lost_handshake,
-                    scenario.net_probe)
+                    scenario.net_probe, scenario.heap_check)
             deadline = min(cap, time.monotonic() + scenario.timeout)
             while second and time.monotonic() < deadline:
                 stop_on_failure()
@@ -768,9 +768,9 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                         continue
                     del second[tag]
                     if how == "first":
-                        _launch([c], procs, outdir, lambda c: c.tag, hook, scenario.normal_graphics,
+                        _launch([c], procs, outdir, lambda c: c.tag, native, scenario.normal_graphics,
                                 scenario.player_menu, lambda: peaks.raise_over(name), deadline, scenario.packet_sim,
-                                scenario.lost_handshake, scenario.net_probe)
+                                scenario.lost_handshake, scenario.net_probe, scenario.heap_check)
                         continue
                     game.stop(procs[tag])
                     note_crash(f"{tag}1", procs[tag])    # a restart's first process crashed at its exit
@@ -780,9 +780,9 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                     if slots and any("{saved}" in s for s in steps):
                         saved[tag] = fixtures.saved_file(c.game / "SaveData", int(slots[-1][0]), outdir.stat().st_ctime).name
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes, scenario.end_screens)
-                    _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
+                    _launch([c], procs, outdir, lambda c: f"{c.tag}2", native, scenario.normal_graphics,
                             scenario.player_menu, lambda: peaks.raise_over(name), deadline, scenario.packet_sim,
-                            scenario.lost_handshake, scenario.net_probe)
+                            scenario.lost_handshake, scenario.net_probe, scenario.heap_check)
                 if second:
                     _sleep_until_done([copies[tag] for tag, (_, how) in second.items()
                                        if how == "rejoin" and tag not in killed], 2)
@@ -809,6 +809,9 @@ def run(name: str, mod_package: Path, scenario: Scenario,
             for key, text in logs.items():
                 (outdir / f"Launch-{key}.log").write_text(text, encoding="utf-8")
             for tag, c in copies.items():
+                if (native_log := game.native_logs(c) / f"{game.NATIVE}.log").exists():
+                    shutil.copyfile(native_log, outdir / f"Native-{tag}.log")
+            for tag, c in copies.items():
                 folder = c.game / "ScreenShots" / "PCConsole"
                 taken = [p for p in folder.glob("*") if p.stat().st_mtime >= leased_at] if folder.is_dir() else []
                 # moved, not copied: a film (@film) leaves hundreds of 2.7 MB shots in the copy
@@ -818,7 +821,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
             # after the games' exit, before the lease ends: the next lease's start clears the copies' saves
             for tag, c in copies.items():
                 game.keep_saves(c, fixtures.run_saves(outdir, tag), installed.get(tag))
-    heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if hook else {}
+    heap = {tag: heap_log(outdir / "heap" / tag) for tag in tags} if scenario.heap_check else {}
     return RunResult(name, outdir, dict(sorted(logs.items())), final=[t for t in tags if t not in scenario.apart],
                      games={tag: c.game for tag, c in copies.items()}, peak_mb=peak_mb, desync=scenario.desync,
                      allow_warnings=scenario.allow_warnings,

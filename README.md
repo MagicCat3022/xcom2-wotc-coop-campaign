@@ -37,7 +37,17 @@ The installer finds War of the Chosen in your Steam libraries, puts the mod in t
 folder and turns it on. Your other mods stay as they are. Start XCOM 2 and check that **WOTC Co-op
 Campaign** is ticked in the launcher.
 
-Run it again to update. [Installer options](#installer-options) has the rest.
+The installer also adds the mod's native part, which co-op needs: `WOTCCoopNative.asi` in the game's
+`Binaries\Win64\scripts` folder, and [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)
+as `Binaries\Win64\dinput8.dll`, which loads it when the game starts. Without it, or after a game
+update the mod does not know yet, your game refuses to host or join and tells you why. After two
+crashes in a row the native part starts in safe mode, and co-op stays off until the next start.
+
+Windows Smart App Control blocks the native part, so the installer stops while it is on. Turn it
+off in Windows Security > App & browser control > Smart App Control settings, then run the installer
+again. On most Windows builds you cannot turn Smart App Control back on without reinstalling Windows.
+
+Run the installer again to update. [Installer options](#installer-options) has the rest.
 
 **Every player needs the Community Highlander.** Subscribe to
 [X2WOTCCommunityHighlander](https://steamcommunity.com/sharedfiles/filedetails/?id=1134256495) on the Steam
@@ -401,3 +411,5 @@ How the mod works inside, how to build it, and how its tests run: [CONTRIBUTING.
 
 Strategy-layer prototype by EvilMask587; campaign and mission co-op built on it with the
 [Co-op Anything](https://github.com/cranebeaker/coop-anything) playbook. [MIT](LICENSE).
+The native part loads through [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)
+by ThirteenAG (MIT).

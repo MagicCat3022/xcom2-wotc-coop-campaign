@@ -2,7 +2,8 @@
 //  FILE:    CoopJoin.uc
 //  PURPOSE: Join flow.
 //           Always: the host greets a new connection with "CoopWelcome"; a guest without a slot
-//             answers "CoopHello"(nonce, wanted slot, player name); the host picks the wanted slot if free, else
+//             answers "CoopHello"(nonce, wanted slot, player name, native status: CoopNative.HelloText, which the host
+//             logs); the host picks the wanted slot if free, else
 //             the slot that player name had in this campaign (CoopSaveTags.SlotOfPlayer: a guest that rejoins by a new
 //             Steam invite asks for none), else the lowest free one (1-3) whose guest it does not expect back, and
 //             answers "CoopSlotFor"(nonce, slot).
@@ -128,7 +129,7 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 	}
 }
 
-// Guest: "CoopHello"(nonce, wanted slot, player name), the answer to the host's welcome.
+// Guest: "CoopHello"(nonce, wanted slot, player name, native status), the answer to the host's welcome.
 static function SendHello()
 {
 	local array<byte> Params;
@@ -137,6 +138,7 @@ static function SendHello()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MyNonce(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopLink'.default.WantSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopRoster'.static.LocalName(), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopNative'.static.HelloText(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
 	`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
 }
@@ -149,19 +151,21 @@ static function bool JoinCame()
 	return `XCOMNETMANAGER.Connections.Length > 0;
 }
 
-// Host: "CoopHello"(nonce, wanted slot, player name).
+// Host: "CoopHello"(nonce, wanted slot, player name, native status).
 static function HostOnHello(array<byte> RawParams)
 {
 	local int Nonce, Want;
-	local string PlayerName;
+	local string PlayerName, NativeText;
 
 	Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Want = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	PlayerName = (RawParams.Length > 0) ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
+	NativeText = (RawParams.Length > 0) ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
 	if (class'CoopRole'.static.IsGuest() || default.WaitNonces.Find(Nonce) != INDEX_NONE)
 	{
 		return;    // a guest that waits for a roll call said hello twice (two welcomes): it gets one answer
 	}
+	class'CoopNative'.static.NoteGuest(PlayerName, NativeText);
 	if (Want <= 0 && PlayerName != "")
 	{
 		Want = class'CoopSaveTags'.static.SlotOfPlayer(PlayerName);

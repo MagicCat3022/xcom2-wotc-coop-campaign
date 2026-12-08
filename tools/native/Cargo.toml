@@ -1,0 +1,16 @@
+[package]
+name = "wotc-coop-native"
+version = "0.3.0"
+edition = "2021"
+
+[lib]
+name = "WOTCCoopNative"
+crate-type = ["cdylib"]
+
+[features]
+# the lab's diagnostics (lab/heap.rs, lab/net.rs): never in a player build (tools/build_native.ps1 -Lab adds it)
+lab = []
+
+[profile.release]
+opt-level = 3
+debug = 1
