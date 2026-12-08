@@ -410,11 +410,11 @@ Windows x64.
 
 ## Shared turns
 
-`CoopTactical.TurnMode` decides how XCOM's turn runs in a mission. `PerPlayer`, the default, gives
-each player a turn of their own ("Turns per player" above). `Shared` gives the players one XCOM
-turn together: each player acts with their own soldiers, one action at a time. `Shared` is
-experimental and off by default (README "Experimental: shared turns"). Everything below applies to
-`Shared` only. `PerPlayer` runs the code paths it ran before, with four intended changes: a watching
+`CoopTactical.TurnMode` decides how XCOM's turn runs in a mission. `Shared`, the default, gives the
+players one XCOM turn together: each player acts with their own soldiers, one action at a time.
+`PerPlayer` gives each player a turn of their own ("Turns per player" above; README "Turns one after
+another"); the host still selects it. Everything below applies to `Shared` only. `PerPlayer` runs
+the code paths it ran before, with four intended changes: a watching
 machine skips the selections its replay makes while it shows frames (66e8c57, see 6), a
 handed-over turn resumes at the initiative the switch names when its index gives another (d6e8a11),
 a unit an ability makes an XCom unit takes its user's owner (`CoopOwnership.InheritOwners`, see 9),
@@ -423,22 +423,31 @@ and a guest's loading screen logs the turn mode the host sends (`mission loading
 **1. The setting.** The host decides; a guest's own value does not count. The Mission turns button in
 the hosting dialog sets the mode and saves it in the host's `XComCoopHost.ini`
 (`CoopHostSettings.TurnMode`); until the host clicks it, the host's `XComCoopCampaign.ini` decides
-(`CoopTactical.TurnModeName`).
+(`CoopTactical.TurnModeName`: any value but `PerPlayer` reads as `Shared`, the code's own default too).
+A campaign started with the new-campaign screen's co-op box has no button click yet: its first mission,
+which becomes a co-op one at its first unit actions, takes the same mode (`CoopMenu.StartCoop` logs
+"turn mode of this mission").
 As the mission starts, the host writes the mode into the mission's history
 (`XComGameState_CoopCampaign.TurnMode`, in the frame that splits the XCom group in `PerPlayer`). It
 writes it for every mission of a co-op campaign, also for one launched with no guest connected: a
 guest may join that mission while it runs. Every guest reads the mode from the history it loads the
 mission from, also a guest that rejoins, and a mid-mission save keeps it. A remote command would not
 do: it can overtake the history, and a rejoining guest would miss it. Players see the mode at each
-XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine. The counter is the
+XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every machine. The banner shows
+when the shared turn begins, at the XCom group's entry (`CoopTurnBanner.SharedTurnBegins`), not at the
+XCom player's entry about 8 s before it. The counter is the
 one place of the shared turn's state: its dial is the players the turn waits for (`CoopSharedTurn.Waited`:
 those who have not pressed End Turn and have a soldier that can act, and a guest the host waits for; the host
 sends the count with `CoopTokenState`; in a turn of one player the dial shows no number), and its sub-label
-names who acts ("Ann acts", "You act"). While nobody holds the token it says when the last action goes to the
-players ("syncing") or they watch it ("watching"); only after that may anyone act, and it reads "to finish".
-A player with an action in line reads "Ann acts, you're next" (or "you're later") (no toast repeats it, and
-no second box). The words live in one place, the `[CoopSharedTurn]` section of
-`Localization\WOTCCoopCampaign.int`; `CoopSharedTurn.CounterLine` picks them.
+says who acts and where this player's order stands: "Players not ready", "You are acting", "Ann is acting",
+"You're next after Ann", "Your order waits" (others go before it), "You're next" (nobody holds the token yet),
+and "Bob lost contact" as soon as the holder's connection closes (`CoopSharedTurn.LostContact`). After each
+action the last action goes to the players (sync) and they watch it (show); these pass in about a second, so
+the line before them stays (`CoopTurnCounter.SharedLine`), and only a wait that lasts 2 s
+(`CoopTurnCounter.WAIT_SHOW_SECONDS`, as `CoopStatusLine.HANDOFF_SHOW_SECONDS`) names whom the turn waits for:
+"Waiting for Bob" or "Waiting for players" (`CoopSharedTurn.WaitLine`). No toast repeats the line, and there
+is no second box. The words live in one place, the `[CoopSharedTurn]` section of
+`Localization\WOTCCoopCampaign.int`; `CoopSharedTurn.CounterLine` and `WaitLine` pick them.
 
 **2. One XCom group, run by the host.** The host does not split the XCom group at the start. At each
 XCOM turn start it moves soldiers that joined in another XCom group into the main one
@@ -706,8 +715,8 @@ is on the alien team.
 | `CoopHeartbeat.DeafSeconds` | 10 | How long the host has not heard a guest's beat, while the host's beats reach the guest, before the guest leaves the connection and reconnects |
 | `CoopAutosaveMgr.AvengerAutosaveSeconds` | 60 | On the Avenger, the shortest time between two host autosaves for guests' changes; 0 turns them off |
 | `CoopLink.bAutoHostOnLoad` | true | Loading a co-op save opens the server |
-| `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player |
-| `CoopTactical.TurnMode` | PerPlayer | `Shared` (experimental): one XCOM turn for all players, one action at a time (host; "Shared turns") |
+| `CoopTactical.bSplitXComGroupAtStart` | true | One initiative group per player (`PerPlayer`) |
+| `CoopTactical.TurnMode` | Shared | `Shared`: one XCOM turn for all players, one action at a time ("Shared turns"); `PerPlayer`: a turn for each player (host) |
 | `CoopSharedTurn.TokenIdleSeconds` | 15 | A player who holds the token and starts no action in this time gives it back |
 | `CoopSharedTurn.ShownWaitSeconds` | 30 | The host stops waiting for a guest whose replay showed no progress in this time |
 | `CoopSharedTurn.ShownCapSeconds` | 300 | The longest the host waits for a guest to show an action before the next action starts |

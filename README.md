@@ -2,11 +2,11 @@
 
 <p align="center">
 Play one XCOM 2: War of the Chosen campaign together with up to three friends. Everyone is on
-the same Avenger, everyone commands their own soldiers, and each player takes their own turn in
-missions.
+the same Avenger, everyone commands their own soldiers, and in missions everyone acts in the same
+turn.
 </p>
 
-<p align="center"><img src="docs/guide/img/watch-feed.png" width="880" alt="A mission seen by the host while Bob plays: the turn counter at the top right reads BOB'S TURN, You watch; a notice at the bottom right names the Reload Bob used; and Bob's chat line Moving up on the left shows at the left edge"></p>
+<p align="center"><img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: a notice says Ann moves a soldier and the turn counter reads SHARED TURN, You're next after Ann, 2. Bob confirms a shot; once Ann is done, the camera moves to Bob's soldier, the shot goes off and the counter reads You are acting"></p>
 
 Works with XCOM 2: War of the Chosen on Steam for Windows. Early testing: friends have played
 it together, and automated tests play long campaigns, but expect rough edges.
@@ -16,7 +16,7 @@ every co-op screen in the order you meet it, with a screenshot of each.
 
 **Contents:** [Install](#install) · [Start a co-op campaign](#start-a-co-op-campaign) ·
 [Share the soldiers](#share-the-soldiers) · [Missions](#missions) ·
-[Experimental: shared turns](#experimental-shared-turns) ·
+[Turns one after another](#turns-one-after-another) ·
 [On the Avenger](#on-the-avenger) · [When someone drops or leaves](#when-someone-drops-or-leaves) ·
 [Saves](#saves) · [Settings](#settings) · [Known limits](#known-limits) ·
 [Contributing](#contributing)
@@ -137,20 +137,38 @@ command back** button ends it.
 
 ## Missions
 
-Everyone takes their own turn: the host first, then each friend, then the aliens. The game's own
-turn bar names the player whose turn it starts, for a few seconds. The second turn counter, under
-the mission timer, stays for the whole turn. It reads **YOUR TURN** with a line such as "Bob
-watches", or **ANN'S TURN** with "You watch". It hides in the aliens' turn. A friend who is still
-loading or has dropped is not named there: a **WAITING** box under the counter says it. You select
-and move only your own soldiers; click a friend's soldier and a notice tells you whose it is.
+All players act in the same XCOM turn, one action at a time, and the aliens move after it. Confirm an
+action with one of your own soldiers. You can select any soldier to look at it, and Tab cycles through
+your own. An action with a friend's soldier plays the game's "no" sound, and a notice names the
+friend who moves it.
 
-While a friend plays, you watch their turn live, on the map and without a text box. A ring in their
-colour marks the tile under their cursor, with their name over it. A second ring marks the soldier
-they picked, a pulsing ring marks the unit they aim at, and a ribbon shows the path of a move they
-plan. Each ability they use shows as a notice at the bottom right, for example "Reload" with the
-soldier's name:
+The turn bar reads **SHARED TURN** when the turn begins. Then the turn counter under the mission
+timer stays for the whole turn: **SHARED TURN**, a line, and a number. The number is how many
+players the turn still waits for: those who have not pressed End Turn and have a soldier that can
+act. The line says who acts and where your action stands: "Players not ready" while nobody acts,
+"You are acting", "Ann is acting", or "You're next after Ann" when your action waits. When the turn
+waits more than 2 seconds for a friend's game, the line says "Waiting for Bob". When the friend who
+acts drops, it says "Bob lost contact" at once. The counter hides while the aliens move.
 
-<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann's turn ends and her soldier panel hides. The turn bar BOB'S TURN appears, the turn counter at the top right reads BOB'S TURN, You watch, and a green ribbon shows the path of the move Bob plans">
+If a friend is acting, your action waits and goes off when they finish, unless their action changed
+the mission: then the game drops your action and a notice says "The mission changed: confirm your
+action again". A waiting action cannot be cancelled. Press **End Turn** when you are done; the aliens
+move when every player has pressed it. When a friend is still loading the mission or has dropped, a
+**WAITING** box under the counter says so.
+
+Bob's screen at the start of the turn:
+
+<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the turn bar SHARED TURN low in the middle, then the turn counter at the top right reads SHARED TURN, Players not ready, 2">
+
+Ann presses End Turn:
+
+<img src="docs/media/shared-ready.gif" width="880" alt="Bob's mission in a shared turn: the turn counter reads SHARED TURN, Ann is acting, 2; when Ann presses End Turn it reads Players not ready, 1, and then You are acting, 1">
+
+While a friend acts, you watch it live, on the map and without a text box. A ring in their colour
+marks the tile under their cursor, with their name over it. A second ring marks the soldier they
+picked, a pulsing ring marks the unit they aim at, and a ribbon shows the path of a move they plan.
+Each ability they use shows as a notice at the bottom right, for example "Reload" with the soldier's
+name.
 
 **Talk without voice chat.** Press **H** to open the chat window and type a message: up to 120
 characters, Enter sends, Escape closes. **Alt + left click** on the map drops a ping everyone sees
@@ -168,40 +186,7 @@ promotions, deaths and captures, and the rewards:
 
 <img src="docs/guide/img/debrief.png" width="880" alt="A friend's Avenger with the MISSION SUMMARY dialog: Operation Spectral Stranger: Mission successful, then four soldiers with their players Ann and Bob, kills and status: ACTIVE, CAPTURED, LIGHTLY WOUNDED 5 Days with Promoted to Squaddie, and KIA. Below them the reward 150 Supplies, the line Waiting for Ann to finish reviewing the mission, and Close">
 
-## Experimental: shared turns
-
-Shared turns are experimental and off by default. In a shared turn, all players act in the same
-XCOM turn, one action at a time, and the aliens move after it.
-
-To turn them on, the host opens the hosting window (pause menu, **Co-op**, then **HOST CO-OP** or
-**ADDRESS AND MISSION TURNS**) and sets **Mission turns** before launching a mission. Its arrows
-switch between turns for each player and shared turns, and the game remembers the choice. Friends
-change nothing: the turn bar shows the mode when the first turn starts. A mission
-keeps the mode it was launched with, also when a save of it is loaded.
-
-The turn bar reads **SHARED TURN** when the turn starts. After that, the turn counter under the
-mission timer carries the whole state: **SHARED TURN**, a line, and a number. The number is how
-many players the turn still waits for: those who have not pressed End Turn and have a soldier
-that can act. The line says who acts and who is next: "to finish" while nobody acts, "You act",
-"Ann acts", or "Ann acts, you're next" when your action waits. Confirm an action with one of your
-own soldiers. If a friend is acting, your action waits and goes off when they finish, unless their
-action changed the mission: then the game drops your action and a notice says "The mission
-changed: confirm your action again". A waiting action cannot be cancelled. Press **End Turn** when
-you are done; the aliens move when every player has pressed it. The counter hides while they move.
-
-Bob's screen at the start of the turn:
-
-<img src="docs/media/shared-start.gif" width="880" alt="Bob's mission at the start of a shared turn: the turn bar SHARED TURN low in the middle, then the turn counter at the top right reads SHARED TURN, to finish, 2">
-
-Bob confirms a shot while Ann acts:
-
-<img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: a notice says Ann moves a soldier and the turn counter reads SHARED TURN, Ann acts, you're next, 2. Bob confirms a shot; once Ann is done, the camera moves to Bob's soldier, the shot goes off and the counter reads You act">
-
-Ann presses End Turn:
-
-<img src="docs/media/shared-ready.gif" width="880" alt="Bob's mission in a shared turn: the turn counter reads SHARED TURN, Ann acts, 2; when Ann presses End Turn it reads to finish, 1, and then You act, 1">
-
-Known limits:
+Known limits of shared turns:
 
 - With two players, friends watch an action while it plays, and the next action can follow within about
   a second. With three or four players, expect a few seconds between actions, about 5 seconds after a
@@ -219,6 +204,23 @@ Known limits:
 - If a friend's game hangs on an animation while that friend has the turn, the others wait up to
   2 minutes; then the friend's game skips the animation and gives the turn back.
 - Automated tests play shared turns in single missions, not yet in whole campaigns.
+
+## Turns one after another
+
+The host can give each player a turn of their own instead. The host opens the hosting window (pause
+menu, **Co-op**, then **HOST CO-OP** or **ADDRESS AND MISSION TURNS**) and sets **Mission turns**
+before launching a mission. Its arrows switch between shared turns and turns for each player, and
+the game remembers the choice. Friends change nothing: the turn bar shows the mode when the first turn starts. A
+mission keeps the mode it was launched with, also when a save of it is loaded.
+
+Then everyone takes their own turn: the host first, then each friend, then the aliens. The game's
+own turn bar names the player whose turn it starts, for a few seconds. The turn counter reads
+**YOUR TURN** with a line such as "Bob watches", or **ANN'S TURN** with "You watch". You select and
+move only your own soldiers; click a friend's soldier and a notice tells you whose it is. You watch
+a friend's turn with the same rings and notices, and your soldier panel hides until your turn
+starts:
+
+<img src="docs/media/turn-handover.gif" width="880" alt="The host's mission: Ann's turn ends and her soldier panel hides. The turn bar BOB'S TURN appears, the turn counter at the top right reads BOB'S TURN, You watch, and a green ribbon shows the path of the move Bob plans">
 
 ## On the Avenger
 
@@ -273,14 +275,15 @@ the command button (**Ask for command** or **Take command**). H still opens the 
 ## When someone drops or leaves
 
 **A friend drops in a mission.** Their soldiers wait for them, with no time limit, and everyone sees
-who is missing and for how long. Their game reconnects by itself and they play their turn again.
-Only the host can end the wait: **Take over now** plays their soldiers until they are back:
+who is missing and for how long. Their game reconnects by itself and they play on; with turns one
+after another, their turn starts again. Only the host can end the wait: **Take over now** plays
+their soldiers until they are back:
 
 <img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: the turn counter reads BOB'S TURN, You watch. Bob drops, and the WAITING box under the counter says Bob dropped 0:02 ago, their soldiers wait for them, with the Take over now button. The host presses it and the counter changes to YOUR TURN">
 
 Once you press it, you play their soldiers:
 
-<img src="docs/media/drop-takeover.gif" width="880" alt="The host's mission after Take over now: the turn counter reads YOUR TURN, a notice says Bob is away and you play for them, a second notice reads Bob, Left the game, and the host moves one of Bob's soldiers">
+<img src="docs/media/drop-takeover.gif" width="880" alt="The host's mission after Take over now: the turn counter reads YOUR TURN, a notice says Bob is away and you play for them, and the host moves one of Bob's soldiers">
 
 **A friend leaves a mission** from the pause menu: the host plays their soldiers straight away.
 
@@ -320,7 +323,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | `bHostDecidesCampaign` | true | Friends need command for research, building and the Geoscape |
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |
 | `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window and on the co-op screen |
-| `TurnMode` | PerPlayer | `Shared` turns on [shared turns](#experimental-shared-turns) (experimental); the host's **Mission turns** button overrides it |
+| `TurnMode` | Shared | `PerPlayer` gives each player a turn of their own ([Turns one after another](#turns-one-after-another)); the host's **Mission turns** button overrides it |
 
 ## Known limits
 
