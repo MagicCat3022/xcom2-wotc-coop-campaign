@@ -14,7 +14,7 @@ function Run()
 	class'CoopTest_HostMenuKeepsReconnect'.static.HostSays(class'CoopLeaving'.const.KIND_LOAD);
 	class'CoopLink'.static.GuestLostHost(1);
 	Expect(class'CoopLink'.default.bReconnecting, "the guest stopped trying when the host loaded a save during its join");
-	ExpectStr("the screen's title", class'CoopMissionLoading'.static.Title(), "THE HOST IS LOADING A SAVE");
+	ExpectStr("the screen's title", class'CoopMissionLoading'.static.Title(), "ANN IS LOADING A SAVE");
 	ExpectStr("the screen's hint", class'CoopMissionLoading'.static.Hint(), "You rejoin once the save has loaded.");
 	ExpectStr("the screen's button", class'CoopMissionLoading'.static.StopLabel(), "Stop waiting");
 	ExpectStr("toasts", Toasts(), "");

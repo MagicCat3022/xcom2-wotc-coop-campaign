@@ -341,7 +341,7 @@ def test_mission_map_missing(play):
         "B": ["1|@missingmap"] + GUEST
         + ["1|@waitloading did not load", "1|@shot", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot"],
     }, apart=("B",), timeout=900))
-    failed = ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission map did not load: the game stayed on",
+    failed = ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission did not load\.",
                r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting"], [])
     result.check({
         "B": [MAP_SENT, "loading screen: Stop waiting pressed",
@@ -355,11 +355,11 @@ def test_mission_map_missing(play):
 ARRIVED = "entering the mission as a watcher"
 LOAD_ENDED = "mission loading: end (the mission map shows)"
 # the guest's loading screen when the host took it back for the mission (CoopLink.GuestJoined) and when it lost the host
-# (CoopMissionLoading.BeginHostLeft: how and why; CLOSED: the host's game closed), the guest's own load of the mission
+# (CoopMissionLoading.BeginHostLeft: how and what comes next; CLOSED: the host left the campaign), the guest's own load of the mission
 # when no load command came (CoopMissionLoading.CheckLoadOverdue), and the guest's line when the host ended the mission
 REJOINED = "(the host took us back)"
 HOST_LEFT = "mission loading: begin (the host left)"
-CLOSED = "'s game closed the connection: it quit or crashed"
+CLOSED = " left the campaign; You rejoin when"
 OVERDUE = "mission loading: no load command"
 RETURNS = "the host is going back to the Avenger"
 
@@ -403,7 +403,7 @@ def test_mission_load_cut(play, how):
            else ["1|@waitjoins 2", "0|@histinfo", "0|@quit"] if how == "join"
            else ["1|@waitjoins 2", "3|EndBattle true", "1|@waitpostmission", "1|@waitguests 1", "1|@sendfp",
                  "1|@histinfo"]),
-        "B": GUEST + (["1|@waitloading the host left", "25|@netinfo"] if quits
+        "B": GUEST + (["1|@waitloading back in the campaign", "25|@netinfo"] if quits
                       else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
                             "1|@histinfo"]),
     }, apart=("B",) if quits else (), timeout=900 if quits else 1200))

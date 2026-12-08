@@ -20,9 +20,8 @@ function Run()
 	class'CoopMissionLoading'.static.Advance(class'CoopMissionLoading'.const.STEP_JOINING, "the host took us back");
 	class'CoopMissionLoading'.default.AckedAt = class'CoopMissionLoading'.static.ClockSeconds();
 	class'CoopLink'.static.GuestLostHost(1);
-	ExpectStr("the screen's title", class'CoopMissionLoading'.static.Title(), "THE HOST LEFT");
-	ExpectStr("the screen's line under its title", class'CoopMissionLoading'.static.Subtitle(),
-		"Ann's game closed the connection: it quit or crashed");
+	ExpectStr("the screen's title", class'CoopMissionLoading'.static.Title(), "ANN LEFT");
+	ExpectStr("the screen's line under its title", class'CoopMissionLoading'.static.Subtitle(), "Ann left the campaign");
 	ExpectInt("the clock of the acknowledged mission CheckLoadOverdue loads", class'CoopMissionLoading'.default.AckedAt, 0);
 	class'CoopMissionLoading'.static.End("the test is over");
 }

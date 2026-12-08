@@ -1,6 +1,6 @@
 // The host's Exit to Main Menu is often a reload: it says so first (CoopLeaving, KIND_MENU), and when the connection
 // closes its guest keeps reconnecting. The guest's screen names the host and says the guest rejoins once the host
-// loads a save, with Stop waiting.
+// loads the campaign, with Stop waiting.
 // Break: CoopLink.GuestLostHost ends the reconnect for a host at the main menu, or CoopMissionLoading's texts say
 // nothing of the main menu.
 class CoopTest_HostMenuKeepsReconnect extends CoopScriptTest;
@@ -12,7 +12,7 @@ function Run()
 	class'CoopLink'.static.GuestLostHost(1);
 	Expect(class'CoopLink'.default.bReconnecting, "the guest stopped reconnecting when the host went to the main menu");
 	ExpectStr("the screen's line under its title", class'CoopMissionLoading'.static.Subtitle(), "Ann went to the main menu");
-	ExpectStr("the screen's hint", class'CoopMissionLoading'.static.Hint(), "You rejoin when they load a save.");
+	ExpectStr("the screen's hint", class'CoopMissionLoading'.static.Hint(), "You rejoin when Ann loads the campaign.");
 	ExpectStr("the screen's button", class'CoopMissionLoading'.static.StopLabel(), "Stop waiting");
 }
 

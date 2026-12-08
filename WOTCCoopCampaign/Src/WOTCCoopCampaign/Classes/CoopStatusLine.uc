@@ -10,7 +10,6 @@
 //---------------------------------------------------------------------------------------
 class CoopStatusLine extends Object config(CoopCampaign);
 
-const PIECE_BYTES = 608;         // bytes of history per piece (XComGameStateNetworkManager's pieces, as measured)
 const PROGRESS_MIN_PIECES = 2048;
 const PROGRESS_STALE_SECONDS = 30;
 const HANDOFF_SHOW_SECONDS = 2;
@@ -29,33 +28,22 @@ static function NoteProgress(int Done, int Total)
 	default.ProgressAt = class'CoopMissionLoading'.static.ClockSeconds();
 }
 
-static function string Megabytes(int Pieces)
-{
-	local int Tenths;
-
-	Tenths = Pieces * (PIECE_BYTES / 8) / (100000 / 8);
-	return (Tenths / 10) $ "." $ (Tenths % 10);
-}
-
-// How much of the host's campaign has arrived, 0 to 1; -1 while no transfer is counted (Progress).
+// How much of the host's campaign has arrived, 0 to 1; -1 while no transfer is counted (Arriving).
 static function float Fraction()
 {
-	if (Progress() == "")
+	if (!Arriving())
 	{
 		return -1.0;
 	}
 	return float(default.ProgressDone) / float(default.ProgressTotal);
 }
 
-// "3.1 of 9.8 MB" while a large history arrives; "" otherwise.
-static function string Progress()
+// A large history arrives (PROGRESS_MIN_PIECES or more, a batch in the last PROGRESS_STALE_SECONDS). Its share fills the
+// loading screen's bar; no screen shows its size.
+static function bool Arriving()
 {
-	if (default.ProgressTotal < PROGRESS_MIN_PIECES || default.ProgressDone >= default.ProgressTotal
-		|| class'CoopDropWait'.static.Since(default.ProgressAt) > PROGRESS_STALE_SECONDS)
-	{
-		return "";
-	}
-	return Megabytes(default.ProgressDone) @ "of" @ Megabytes(default.ProgressTotal) @ "MB";
+	return default.ProgressTotal >= PROGRESS_MIN_PIECES && default.ProgressDone < default.ProgressTotal
+		&& class'CoopDropWait'.static.Since(default.ProgressAt) <= PROGRESS_STALE_SECONDS;
 }
 
 // Guest: the host left and this machine tries to reconnect, with no time limit (the loading screen's Stop waiting ends it).
@@ -64,12 +52,11 @@ static function bool HostLeft()
 	return class'CoopRoster'.static.GuestSide() && class'CoopLink'.default.bReconnecting && class'CoopMissionLoading'.default.bHostLeft;
 }
 
-// "Ann went to the main menu. Connection lost 2:31 ago. Reconnecting...": how the host left (BeginHostLeft always names
-// it) and the time since the connection was lost.
+// "Ann went to the main menu. You rejoin when Ann loads the campaign.": how the host left (BeginHostLeft always names
+// it) and what happens next, as the loading screen says them.
 static function string HostLeftLine()
 {
-	return class'CoopMissionLoading'.default.LeftReason $ "." @ "Connection lost"
-		@ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.LostFor()) @ "ago. Reconnecting...";
+	return class'CoopMissionLoading'.default.LeftReason $ "." @ class'CoopMissionLoading'.static.Hint();
 }
 
 static function string Text()
@@ -101,16 +88,11 @@ static function Add(out string S, string Line)
 	}
 }
 
+// A guest receives a large history outside the loading screen (a resync on the Avenger): one line, the bar's share
+// stays on the loading screen.
 static function string ProgressLine()
 {
-	local string P;
-
-	P = Progress();
-	if (P == "" || !class'CoopRoster'.static.GuestSide())
-	{
-		return "";
-	}
-	return "Receiving the host's campaign:" @ P;
+	return (Arriving() && class'CoopRoster'.static.GuestSide()) ? "Loading the campaign." : "";
 }
 
 // Host on the Avenger after a mission or a load from the pause menu: the guests of that mission or load come back before

@@ -1,20 +1,20 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopLoadingScreen.uc
-//  PURPOSE: The guest's "the host is launching a mission" screen (CoopMissionLoading has the state): the whole
-//           screen dimmed black, so that the menu under it does not show, a framed panel (CoopPanelStyle) with its title
-//           in a panel header, the mission's name, the three steps as the rows of a read-only list (the game's row, with
-//           a drawn check at the right of a step that is done; the current step in cyan), a progress bar that always
-//           moves ((the step - 1 + the share of the step done) / 3: the share of the host's campaign that has arrived
-//           (CoopStatusLine.Fraction), else one that grows with the time on the step), and the time waited.
+//  PURPOSE: The guest's loading screen for a launch, a return, a join and a host that left (CoopMissionLoading has the
+//           state and the words): the whole screen dimmed black, so that the menu under it does not show, a framed
+//           panel (CoopPanelStyle) with its title in a panel header, the mission's name, the three steps as the rows of
+//           a read-only list (the game's row, with a drawn check at the right of a step that is done; the current step
+//           in cyan), and a progress bar that moves only on real progress: (the step - 1 + the share of the host's
+//           campaign that has arrived (CoopStatusLine.Fraction)) / 3. As the game's own loading screens, it shows no
+//           time waited, no attempt count and no data size.
 //           The way back from a mission names the result (CoopMissionReport).
-//           The same screen says that the host left and how long ago the connection was lost (the guest reconnects
-//           until it connects or its player presses Stop waiting; no time limit), and shows a guest
-//           that joins from the main menu its connection attempt and how much of the campaign has arrived. A join
-//           has a Cancel button; a wait for a host that left, and a launch or a return after 2 minutes, a Stop waiting
-//           button (CoopLink.GuestStop). The button is at the bottom right, the hint at its left; the host's warning
-//           (or its movie or load) shows under the time waited, and the box is taller only while it does. A mission name
-//           that wraps to more lines pushes the steps and everything under them down by the height of the extra lines
-//           (the field's own text height, as Flash lays it out), and the box grows with it.
+//           The same screen says that the host left (the guest reconnects until it connects or its player presses
+//           Stop waiting; no time limit), and shows a guest that joins from the main menu its join. A join has a Cancel
+//           button; a wait for a host that left, and a launch or a return after 2 minutes or with a host that stopped
+//           answering, a Stop waiting button (CoopLink.GuestStop). The button is at the bottom right, the hint at its
+//           left; the host's warning (or its movie or load) shows under the bar, and the box is taller only while it
+//           does. A mission name that wraps to more lines pushes the steps and everything under them down by the
+//           height of the extra lines (the field's own text height, as Flash lays it out), and the box grows with it.
 //           Its dimmed backdrop takes the mouse, so the menu under it is not clicked by mistake (OnFillMouse).
 //           Closes itself when the loading is done.
 //           Loaded into the modal movie, or the 2D movie without one (CoopMissionLoading.Show), not on the screen stack.
@@ -28,22 +28,21 @@ class CoopLoadingScreen extends UIScreen;
 const BOX_X = 570;
 const BOX_Y = 335;
 const BOX_W = 780;
-const BOX_H = 410;          // with a one-line mission name and no line from the host
+const BOX_H = 380;          // with a one-line mission name and no line from the host
 const MISSION_H = 41;       // the one-line mission name's height (37 for its line and 4 of gutter)
 const NOANSWER_H = 56;      // the host's line adds this for one line
 const NOANSWER_ONE_H = 30;  // the one-line host's line's height
 const PAD = 40;             // the box's inset to the header, the list and the bar
 const STOP_W = 180;
 const STEPS_Y = 140;        // the step list's top, in the box
-const WAITED_Y = 304;       // the time waited, in the box
-const NOANSWER_Y = 334;     // the host's line
-const HINT_Y = 340;         // the hint and the button, in the box, with no host's line
+const NOANSWER_Y = 304;     // the host's line, under the bar
+const HINT_Y = 310;         // the hint and the button, in the box, with no host's line
 const HINT_W = 480;         // the hint's room at the left of the button
 
 var UIPanel Fill;
 var UIBGBox BG;
 var UIX2PanelHeader Title;
-var UIText Mission, Waited, NoAnswer, Hint;
+var UIText Mission, NoAnswer, Hint;
 var UIList Steps;
 var array<CoopListRow> StepRows;
 var array<string> StepShown;  // what each step row shows now: a row is set again only when it changes
@@ -91,7 +90,6 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	Progress = Spawn(class'UIProgressBar', self);
 	Progress.bAnimateOnInit = false;
 	Progress.InitProgressBar('CoopLoadingProgress', BOX_X + PAD, BOX_Y + STEPS_Y + 3 * class'CoopPanelStyle'.const.LIST_ROW_H + 20, BOX_W - 2 * PAD, 12);
-	Waited = AddText('CoopLoadingWaited', WAITED_Y, BOX_X + PAD, BOX_W - 2 * PAD);
 	NoAnswer = AddText('CoopLoadingNoAnswer', NOANSWER_Y, BOX_X + PAD, BOX_W - 2 * PAD);
 	Hint = AddText('CoopLoadingHint', HINT_Y, BOX_X + PAD, HINT_W);
 
@@ -176,7 +174,7 @@ simulated function Refresh()
 {
 	local string Line, Hex, P, Shown, Key;
 	local float Fraction;
-	local int i, Step, Seconds;
+	local int i, Step;
 	local bool bDone;
 
 	if (bReplaced)
@@ -240,19 +238,6 @@ simulated function Refresh()
 		}
 		else if (i == Step)
 		{
-			if (i == class'CoopMissionLoading'.const.STEP_BUILDING && class'CoopMissionLoading'.default.Attempts > 1)
-			{
-				Line $= (class'CoopMissionLoading'.default.bJoin ? " (attempt" : " (reconnect attempt")
-					@ class'CoopMissionLoading'.default.Attempts $ ")";
-			}
-			if (i == class'CoopMissionLoading'.const.STEP_JOINING)
-			{
-				P = class'CoopStatusLine'.static.Progress();
-				if (P != "")
-				{
-					Line $= " (" $ P $ ")";
-				}
-			}
 			// "..." always: dots that count up each second read as a period in a still image ("Loading the Avenger.")
 			Line $= "...";
 			Hex = "9ACBCB";
@@ -271,13 +256,9 @@ simulated function Refresh()
 		StepSeenAt = Tick;
 		LastPercent = 0.0;
 	}
-	// the host's campaign arriving fills the join step; every other step grows with its time (a bar that waits on 1/3
-	// for a minute looks stuck), by about half of what is left after 20 s
-	Fraction = class'CoopStatusLine'.static.Fraction();
-	if (Fraction < 0.0)
-	{
-		Fraction = float(Tick - StepSeenAt) * 0.5 / (float(Tick - StepSeenAt) * 0.5 + 20.0);
-	}
+	// the bar fills with the steps done and the share of the host's campaign that has arrived; it never goes back
+	// within a step
+	Fraction = FMax(class'CoopStatusLine'.static.Fraction(), 0.0);
 	LastPercent = FMax(LastPercent, FClamp((float(Step - 1) + Fraction) / 3.0, 0.0, 1.0));
 	Progress.Percent = LastPercent;
 	Progress.SetPercent(Progress.Percent);
@@ -288,14 +269,6 @@ simulated function Refresh()
 		`log("loading screen test shot: step" @ Step @ "map" @ WorldInfo.GetMapName(),, 'CoopLoading');
 		PC.ConsoleCommand("shot");
 	}
-	if ((class'CoopMissionLoading'.default.bHostLeft || class'CoopMissionLoading'.default.bJoin) && class'CoopLink'.default.bReconnecting)
-	{
-		Waited.SetHTMLText(Centered("Connection lost" @ class'CoopDropWait'.static.MinSec(class'CoopLink'.static.LostFor()) @ "ago. Your game keeps trying.",
-			20, "BFBFBF", false));
-		return;
-	}
-	Seconds = class'CoopMissionLoading'.static.ElapsedSeconds();
-	Waited.SetHTMLText(Centered("Waiting " $ (Seconds / 60) $ ":" $ (Seconds % 60 < 10 ? "0" : "") $ (Seconds % 60), 20, "BFBFBF", false));
 }
 
 // The height a text of TextHeight (its field's own, with the gutter) adds to a box laid out for one line of OneLine.
@@ -323,7 +296,6 @@ simulated function Relayout()
 	BG.SetSize(BOX_W, BOX_H + MissionExtra + ShownExtra);
 	Steps.SetY(BOX_Y + STEPS_Y + MissionExtra);
 	Progress.SetY(BOX_Y + STEPS_Y + 3 * class'CoopPanelStyle'.const.LIST_ROW_H + 20 + MissionExtra);
-	Waited.SetY(BOX_Y + WAITED_Y + MissionExtra);
 	NoAnswer.SetY(BOX_Y + NOANSWER_Y + MissionExtra);
 	Hint.SetY(BOX_Y + HINT_Y + MissionExtra + ShownExtra);
 	StopButton.SetY(BOX_Y + HINT_Y + MissionExtra + ShownExtra);

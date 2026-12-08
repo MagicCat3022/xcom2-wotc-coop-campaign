@@ -298,9 +298,8 @@ def test_join_noanswer(play):
           r"shot: drawn DialogText on UIDialogueBox: That is not an IP address\. Example: 192\.168\.1\.20:7778"], []),
         ([r"shot: drawn InputTitle on UIInputDialogue: Host address \(IP or IP:port\)",
           r"shot: drawn inputText on UIInputDialogue: host\.example\.com"], []),
-        ([rf"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: \W*Connecting to {re.escape(NO_ANSWER)}",
-          r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: "
-          r"No answer yet\. Check the address, the port forward, or Tailscale\.",
+        ([r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: \W*Contacting the host",
+          r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: No answer yet\. Check the address\.",
           r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"], []),
         ([], [loading]),
         ([r"shot: drawn DialogTitle on UIDialogueBox: Co-op: no answer from the host"], [loading]),

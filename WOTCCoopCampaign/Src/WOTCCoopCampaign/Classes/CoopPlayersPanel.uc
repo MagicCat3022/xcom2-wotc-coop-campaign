@@ -194,7 +194,7 @@ simulated function ShowRows()
 				PState = class'CoopRoster'.const.PS_RECONNECTING;
 				if (class'CoopMissionLoading'.default.bActive)
 				{
-					StateText = class'CoopMissionLoading'.default.bReturn ? "loading the Avenger" : "building the mission";
+					StateText = class'CoopMissionLoading'.default.bReturn ? "loading the Avenger" : "preparing the mission";
 				}
 				else
 				{

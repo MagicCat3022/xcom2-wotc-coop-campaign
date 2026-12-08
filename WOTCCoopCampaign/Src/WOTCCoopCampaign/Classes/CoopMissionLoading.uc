@@ -41,11 +41,8 @@ var config int LeftHow;     // how this game lost the host (LEFT_*)
 var config string LeftReason;   // how this game lost the host, naming it: the screen's line under its title (LeftText)
 var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
 var config string MissionName;
-var config bool bSharedTurns;   // the host launches the mission with shared turns (CoopTactical.TurnModeName)
-var config string JoinTarget; // what a join from the main menu connects to ("1.2.3.4:7778"), for its first step
 var config int Step;
 var config int StartedAt;   // seconds of the day (wall clock: map changes reset the game's own clocks)
-var config int Attempts;    // connection attempts while the host builds
 var config int AckedAt;     // the guest acknowledged the mission history (clock seconds; 0 = not yet)
 var config string TripMap;  // the mission map this guest travels to (TripStarted); "" = no trip under way
 var config float TripAt;    // WorldInfo.RealTimeSeconds of the map the trip left from, when it left
@@ -93,9 +90,7 @@ static function Begin(string Name, optional bool bBackToAvenger, optional string
 	default.bHostLeft = false;
 	default.bJoin = false;
 	default.MissionName = Name;
-	default.bSharedTurns = TurnMode ~= "Shared";
 	default.Step = STEP_BUILDING;
-	default.Attempts = 0;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
 	if (bBackToAvenger)
@@ -127,7 +122,6 @@ static function BeginHostLeft(int How, optional string Reason)
 	default.bJoin = false;
 	default.MissionName = "";
 	default.Step = STEP_BUILDING;
-	default.Attempts = 0;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
 	`log("mission loading: begin (the host left):" @ default.LeftReason $ ";" @ Hint(),, 'CoopLoading');
@@ -144,7 +138,7 @@ static function bool WaitsForConnection()
 }
 
 // The line under the "host left" screen's title, and the status line's (CoopStatusLine.HostLeftLine): how this game
-// lost the host, naming it.
+// lost the host, naming it, in the player's words. The log keeps the cause (CoopHeartbeat, CoopLink.DropHost).
 static function string LeftText(int How, string Reason)
 {
 	local string HostName;
@@ -157,25 +151,9 @@ static function string LeftText(int How, string Reason)
 	case LEFT_LOAD:
 		return HostName @ "is loading a save";
 	case LEFT_CLOSED:
-		return HostName $ "'s game closed the connection: it quit or crashed";
+		return HostName @ "left the campaign";
 	}
 	return Reason;
-}
-
-// GuestLostHost's toast as the screen goes up: how this game lost the host ("" = none: the screen says it).
-static function string LeftToast()
-{
-	local string HostName;
-
-	HostName = class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
-	switch (default.LeftHow)
-	{
-	case LEFT_MENU:
-		return "";
-	case LEFT_LOAD:
-		return HostName @ "is loading a save - you rejoin after it";
-	}
-	return "Lost the connection to" @ HostName @ "- reconnecting...";
 }
 
 // CoopLink.GuestConnect on the main menu: the player confirmed a host. The screen shows the connection attempt until
@@ -191,9 +169,7 @@ static function BeginConnect(string Target)
 	default.bHostLeft = false;
 	default.bJoin = true;
 	default.MissionName = "";
-	default.JoinTarget = Target;
 	default.Step = STEP_BUILDING;
-	default.Attempts = 0;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
 	`log("mission loading: begin (connecting to" @ Target $ ")",, 'CoopLoading');
@@ -216,7 +192,6 @@ static function BeginJoin()
 	default.bJoin = true;
 	default.MissionName = "";
 	default.Step = STEP_JOINING;
-	default.Attempts = 0;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
 	`log("mission loading: begin (joining the host's campaign)",, 'CoopLoading');
@@ -232,7 +207,6 @@ static function TestBegin()
 	default.bJoin = false;
 	default.MissionName = "Operation Test - Loading Screen";
 	default.Step = STEP_BUILDING;
-	default.Attempts = 3;
 	default.StartedAt = ClockSeconds();
 	`log("mission loading: test begin on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName(),, 'CoopLoading');
 	Show();
@@ -273,14 +247,6 @@ static function Advance(int NewStep, string Why)
 	}
 	default.Step = NewStep;
 	`log("mission loading: step" @ NewStep @ "(" $ Why $ ") after" @ ElapsedSeconds() @ "s",, 'CoopLoading');
-}
-
-static function NoteAttempt()
-{
-	if (default.bActive && default.Step == STEP_BUILDING)
-	{
-		default.Attempts++;
-	}
 }
 
 static function End(string Why)
@@ -498,35 +464,47 @@ static function UIScreen TopScreen(UIScreenStack Stack)
 	return none;
 }
 
+// The host's name, as the guest's roster has it; "" before the host's first roster message (a join's first seconds).
+static function string HostName()
+{
+	return (class'CoopRoster'.default.PlayerNames.Length > 0) ? class'CoopRoster'.default.PlayerNames[0] : "";
+}
+
+// The host's name in a sentence: "the host" only before the guest knows it.
+static function string HostWords()
+{
+	return HostName() != "" ? HostName() : "the host";
+}
+
+// The title names the host, as the game's "Joining <PlayerName>" does; a launch or a return is the squad's own trip.
 static function string Title()
 {
 	if (default.bJoin)
 	{
-		return "JOINING A CO-OP CAMPAIGN";
+		return HostName() != "" ? "JOINING" @ Caps(HostName()) $ "'S CAMPAIGN" : "JOINING A CAMPAIGN";
 	}
 	if (default.bHostLeft)
 	{
 		switch (default.LeftHow)
 		{
 		case LEFT_LOAD:
-			return "THE HOST IS LOADING A SAVE";
+			return Caps(HostWords()) @ "IS LOADING A SAVE";
 		case LEFT_SILENT:
 		case LEFT_HERE:
-			return "CONNECTION TO THE HOST LOST";
+			return "CONNECTION LOST";
 		}
-		return "THE HOST LEFT";
+		return Caps(HostWords()) @ "LEFT";
 	}
-	return default.bReturn ? "THE HOST IS RETURNING TO THE AVENGER" : "THE HOST IS LAUNCHING A MISSION";
+	return default.bReturn ? "RETURNING TO THE AVENGER" : "LAUNCHING MISSION";
 }
 
-// The line under the title.
+// The line under the title: the mission's name, the mission's result on the way back, or how the host left. None on a
+// join: the title names the host.
 static function string Subtitle()
 {
 	if (default.bJoin)
 	{
-		// the host's name comes in its first roster message, just after the slot
-		return (class'CoopRoster'.default.PlayerNames.Length > 0 && class'CoopRoster'.default.PlayerNames[0] != "")
-			? "Hosted by" @ class'CoopRoster'.default.PlayerNames[0] : "";
+		return "";
 	}
 	if (default.bHostLeft)
 	{
@@ -534,7 +512,7 @@ static function string Subtitle()
 	}
 	if (default.MissionName != "")
 	{
-		return default.MissionName $ (default.bSharedTurns ? " - shared turns (experimental)" : "");
+		return default.MissionName;
 	}
 	return default.bReturn ? class'CoopMissionReport'.static.ResultText(class'CoopMissionReport'.default.Result) : "Mission";
 }
@@ -545,35 +523,34 @@ static function string Hint()
 {
 	if (default.TripFailure != "")
 	{
-		return "Check that this game has the host's DLC and mods, then join again.";
+		return "Check that your DLC and mods match" @ HostWords() $ "'s, then join again.";
 	}
 	if (default.bJoin)
 	{
 		return class'CoopTactical'.default.bEnterMissionWatching
-			? "You join the mission automatically." : "You enter the Avenger automatically.";
+			? "You join the mission when it is ready." : "You join" @ HostWords() @ "on the Avenger.";
 	}
 	if (default.bHostLeft)
 	{
 		switch (default.LeftHow)
 		{
 		case LEFT_MENU:
-			return "You rejoin when they load a save.";
+			return "You rejoin when" @ HostWords() @ "loads the campaign.";
 		case LEFT_LOAD:
 			return "You rejoin once the save has loaded.";
 		case LEFT_HERE:
-			return "You rejoin the game automatically.";
+			return "You rejoin" @ HostWords() $ "'s campaign.";
 		}
 		// a Steam host whose game restarted has a new Steam game server: the old one never answers again
-		return class'CoopLink'.default.bGuestSteam
-			? "You rejoin once they are back in the campaign. If their game restarted, accept their new Steam invite."
-			: "You rejoin once they are back in the campaign.";
+		return "You rejoin when" @ HostWords() @ "is back in the campaign."
+			$ (class'CoopLink'.default.bGuestSteam ? " If" @ HostWords() $ "'s game restarted, accept the new Steam invite." : "");
 	}
-	return default.bReturn ? "You rejoin the Avenger automatically." : "You join the mission automatically.";
+	return default.bReturn ? "You join" @ HostWords() @ "on the Avenger." : "You join the mission when it is ready.";
 }
 
-// What the player can check while the wait is stuck: why the trip to the mission map failed (TripFailed), or for a
-// join's connection attempt that has had no answer for NO_ANSWER_SECONDS, what to check for a join over Steam or at an
-// address (CoopLink.bGuestSteam); "" otherwise.
+// What the player can check while the wait is stuck: that the trip to the mission map failed (TripFailed; the map
+// names are in the log), or for a join's connection attempt that has had no answer for NO_ANSWER_SECONDS, what to
+// check for a join over Steam or at an address (CoopLink.bGuestSteam); "" otherwise.
 static function string NoAnswerLine()
 {
 	return NoAnswerLineAt(ElapsedSeconds());
@@ -583,17 +560,13 @@ static function string NoAnswerLineAt(int Seconds)
 {
 	if (default.bActive && default.TripFailure != "")
 	{
-		return "The mission map did not load:" @ default.TripFailure;
+		return "The mission did not load.";
 	}
 	if (!default.bActive || !default.bJoin || default.Step != STEP_BUILDING || Seconds < NO_ANSWER_SECONDS)
 	{
 		return "";
 	}
-	if (class'CoopLink'.default.bGuestSteam)
-	{
-		return "No answer yet. The host may need to send the invite again.";
-	}
-	return "No answer yet. Check the address, the port forward, or Tailscale.";
+	return class'CoopLink'.default.bGuestSteam ? "No answer yet. Ask for a new invite." : "No answer yet. Check the address.";
 }
 
 // The screen's button: it stops a join, the wait for a host that left, a launch or a return that has taken
@@ -617,6 +590,8 @@ static function string StopLabelAt(int Seconds, optional bool bHostLate)
 	return (default.bHostLeft || default.TripFailure != "" || bHostLate || Seconds >= STOP_SECONDS) ? "Stop waiting" : "";
 }
 
+// The three steps: the address a join connects to stays in the log, the amount of the campaign that has arrived fills
+// the bar (CoopLoadingScreen).
 static function string StepText(int Which)
 {
 	if (default.bJoin)
@@ -624,12 +599,12 @@ static function string StepText(int Which)
 		switch (Which)
 		{
 		case STEP_BUILDING:
-			return "Connecting to" @ default.JoinTarget;
+			return "Contacting" @ HostWords();
 		case STEP_JOINING:
-			return "Receiving the campaign";
+			return "Loading the campaign";
 		case STEP_LOADING:
 			return (class'CoopTactical'.default.bEnterMissionWatching || default.TripFailure != "")
-				? "Loading the mission map" : "Loading the Avenger";
+				? "Loading the mission" : "Loading the Avenger";
 		}
 		return "";
 	}
@@ -638,11 +613,11 @@ static function string StepText(int Which)
 		switch (Which)
 		{
 		case STEP_BUILDING:
-			return "Reconnecting to the host";
+			return "Rejoining" @ HostWords();
 		case STEP_JOINING:
-			return "Rejoining the host and receiving the campaign";
-		case STEP_LOADING:
 			return "Loading the campaign";
+		case STEP_LOADING:
+			return "Entering the campaign";
 		}
 		return "";
 	}
@@ -651,9 +626,9 @@ static function string StepText(int Which)
 		switch (Which)
 		{
 		case STEP_BUILDING:
-			return "The host is loading the Avenger";
+			return HostSubject() @ "is loading the Avenger";
 		case STEP_JOINING:
-			return "Rejoining the host and receiving the campaign";
+			return "Loading the campaign";
 		case STEP_LOADING:
 			return "Loading the Avenger";
 		}
@@ -662,11 +637,17 @@ static function string StepText(int Which)
 	switch (Which)
 	{
 	case STEP_BUILDING:
-		return "The host is building the mission";
+		return HostSubject() @ "is preparing the mission";
 	case STEP_JOINING:
-		return "Rejoining the host and receiving the mission";
+		return "Loading the mission";
 	case STEP_LOADING:
 		return "Loading the mission map";
 	}
 	return "";
+}
+
+// The host's name at the start of a sentence: "The host" only before the guest knows it.
+static function string HostSubject()
+{
+	return HostName() != "" ? HostName() : "The host";
 }

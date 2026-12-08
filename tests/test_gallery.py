@@ -329,7 +329,7 @@ def modals(g: Gallery) -> Scenario:
              f"{SOON}|@waitdrawn CoopModsScreen 30", shot("B", "mods-differ", SOON), f"{SOON}|@closescreen CoopModsScreen",
              f"{SOON}|@clickui CoopJoinButton", f"{SOON}|@waitdrawn CoopJoinScreen 30", shot("B", "join-recent", SOON),
              f"{SOON}|@closescreen CoopJoinScreen", f"{SOON}|@connect 127.0.0.1 {{port}}",
-             f"{SOON}|@waitline Receiving the host's campaign", shot("B", "loading-join", SOON),
+             f"{SOON}|@waitline Loading the campaign", shot("B", "loading-join", SOON),
              f"{SOON}|@waitstrategy", f"{SOON}|@waitmapchange", f"{SOON}|@waitdrawn CoopLoadingScreen 120",
              shot("B", "loading-launch", SOON)]
     # Bob's copy starts once the history is grown: Ann's host dialog (which lists no guest yet) is shot while it boots, and
@@ -527,12 +527,12 @@ def test_gallery_fixtures(play, kind):
         host = ([NAME_STEP["A"]] + HOST + SQUAD6 + LAUNCH
                 + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@histinfo", "2|@save", "1|@quit"])
         guest = ([NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "3|@endturn",
-                                             "1|@waitmapchange", "1|@waitline closed the connection"])
+                                             "1|@waitmapchange", "1|@waitline left the campaign"])
     else:
         host = ([NAME_STEP["A"]] + HOST + ["1|@turnmode shared"] + SQUAD6 + LAUNCH
                 + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@histinfo", "2|@save", "1|@quit"])
         guest = ([NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@waitmapchange",
-                                             "1|@waitline closed the connection"])
+                                             "1|@waitline left the campaign"])
     result = play(Scenario({"A": host, "B": guest}, apart=("B",), timeout=1500))
     name = TURNS if kind == "turns" else SHARED_FIXTURE
     check(result, [] if result.logs["A"].count("save done") else ["A: no save"],

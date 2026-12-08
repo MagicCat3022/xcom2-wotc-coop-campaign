@@ -37,14 +37,14 @@ def attempts_after(log: str, line: str) -> list[str]:
 def test_host_menu_reload(play):
     # The host saves on the Avenger, exits to the main menu from its pause menu and loads that save. Its guest leaves
     # the Avenger for the main menu: its "the host left" screen names the host, says that the guest rejoins once the
-    # host loads a save, and offers Stop waiting (@shot). The guest rejoins the loaded save with no step of its own.
+    # host loads the campaign, and offers Stop waiting (@shot). The guest rejoins the loaded save with no step of its own.
     shot = Shots()
     result = play(Scenario({
         "A": HOST + ["1|@save", "1|@pausemenu", "1|@pausepick Exit to Main Menu", "1|@dialogok",
                      "25|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange",
-                      shot("B", "host-at-menu", 6, shows=(LOADING + "THE HOST LEFT", MISSION + r"\S.* went to the main menu",
-                                                         HINT + "You rejoin when they load a save.",
+                      shot("B", "host-at-menu", 6, shows=(LOADING + r"\S.* LEFT", MISSION + r"\S.* went to the main menu",
+                                                         HINT + r"You rejoin when \S.* loads the campaign\.",
                                                          STOP + "Stop waiting")),
                       "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
     }, normal_graphics=True, timeout=900))
@@ -120,7 +120,7 @@ def test_return_stop_waiting(play):
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@winmission",
                                       "1|@waitscreen UIMissionSummary 300", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@passturns",
-                      shot("B", "return-waiting", 10, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",
+                      shot("B", "return-waiting", 10, shows=(LOADING + "RETURNING TO THE AVENGER",
                                                              MISSION + "Mission successful"), hides=(STOP,)),
                       "1|@loadclock 120",
                       shot("B", "return-stop-waiting", 3, shows=(STOP + "Stop waiting",)),
@@ -147,7 +147,7 @@ def test_return_report_failed(play):
         + ["1|@waitmyturn", "1|@waitloaded 2", "2|@damage newest:owner:1 2", "2|@damage owner:1 99",
            "2|EndBattle false", "1|@waitpostmission", "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@passturns",
-                      shot("B", "return-failed", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",
+                      shot("B", "return-failed", 6, shows=(LOADING + "RETURNING TO THE AVENGER",
                                                            MISSION + "Mission failed")),
                       "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "1|@waitfp 600", "1|@histinfo",
                       "2|@screens",

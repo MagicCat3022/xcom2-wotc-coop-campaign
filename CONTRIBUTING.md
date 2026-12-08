@@ -188,9 +188,11 @@ Windows x64.
   refuse the next edit.
 - **Barracks tags** (`CoopBarracksTags`): each soldier's owner next to the name, other
   players' rows tinted in their colour.
-- **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`): "the
-  host is launching <mission>" with the steps, from the launch until the guest is in the
-  mission, and the same on the way back to the Avenger.
+- **Mission loading screen for guests** (`CoopMissionLoading`, `CoopLoadingScreen`):
+  "LAUNCHING MISSION" with the mission's name and the steps, from the launch until the guest
+  is in the mission, and the same on the way back to the Avenger. Its words name the host and
+  what comes next; its bar moves only on real progress. It shows no clock, attempt count,
+  data size or address: the log keeps them.
 - **Panel style** (`CoopPanelStyle`): the hosting dialog, the join screen, the mission summary, the loading screen
   and the mods screen (`CoopModsScreen`, which a refused join shows) draw the game's framed panel (`UIBGBox` with
   `MC_X2Background`, its `LibID` set before `InitBG`), a `UIX2PanelHeader`, shaded rows and the game's title and body
@@ -293,7 +295,7 @@ Windows x64.
   `CoopMissionLoading`). When the host picks **Exit to Main Menu**, the guest sees "<host>
   went to the main menu" and rejoins by itself once the host loads a save. When the host
   loads a save from the pause menu, it tells its guests and closes its server for the load
-  (`CoopLink.HostCloseForLoad`): each guest sees "The host is loading a save" and rejoins once
+  (`CoopLink.HostCloseForLoad`): each guest sees "<host> is loading a save" and rejoins once
   the save has loaded, and the host sends the campaign or the mission once the guests of the
   load are back, or after `WaitForGuestsSeconds`. A load that does not start opens the server
   again. A load that keeps the server open (the quick load key) does the same once the save
@@ -304,8 +306,8 @@ Windows x64.
   (`CoopLink.ServerFromEarlierMap`). When the host picks **Quit to Desktop**, the guest goes to
   the main menu with "<host> quit the game and ended the session". A host whose game closes
   the connection
-  without a word (a crash) shows "The host left", one that goes silent "Connection to the
-  host lost", and the guest reconnects by itself once the host loads the latest save. Only
+  without a word (a crash) shows "<host> left", one that goes silent "Connection lost", and
+  the guest reconnects by itself once the host loads the latest save. Only
   the first step of a guest's loading screen expects the connection to close (the host builds
   the mission or goes back to the Avenger); once the host has taken the guest back, a close
   shows the guest's screen for the host leaving, and the guest stays off the mission
@@ -316,11 +318,11 @@ Windows x64.
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
   the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
   comes from a slot whose connection it closed. A guest whose host is silent for 25 s
-  shows "Connection to the host lost" and reconnects. Each beat has a number, and the
+  shows "Connection lost" and reconnects. Each beat has a number, and the
   host's beat reports
   the last one it heard from each guest: a guest whose beats the host has not heard for 10 s
   while the host's beats arrive (`DeafSeconds`; its sends are lost on the way) leaves the
-  connection, shows "Connection to the host lost" and reconnects. Phases of either game, a
+  connection, shows "Connection lost" and reconnects. Phases of either game, a
   block of the guest, a late host beat and the guest's own paced transfer restart that count.
   A guest that wakes from a block it did not announce,
   with its last beat 23 s old or more, leaves the connection and rejoins. A guest that has

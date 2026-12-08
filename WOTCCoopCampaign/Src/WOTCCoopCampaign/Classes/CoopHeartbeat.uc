@@ -45,7 +45,7 @@ const BLOCKED_SECONDS = 5;      // a gap this long between two ticks of this mac
 const WAKE_MARGIN = 2;
 const LATE_BEAT_SECONDS = 6;    // a beat this long after the one before it goes to the log
 const MAX_UNHEARD = 256;        // guest: beats kept while the host has not heard them (the oldest stays)
-const DEAF_REASON = "stopped hearing this game";    // after the host's name
+const DEAF_REASON = "lost contact with you";    // after the host's name: the screen's words (the log says why)
 
 var config int BeatSeconds;
 var config int SilenceSeconds;
@@ -512,9 +512,7 @@ static function bool CheckOwnBlock()
 				@ Unsent @ "s: leaving the connection",, 'CoopHeartbeat');
 			Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 			default.CoverPhase = PHASE_NONE;
-			class'CoopLink'.static.DropHost(class'CoopMissionLoading'.const.LEFT_HERE, "This game froze for" @ Gap
-				@ "s and" @ class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-				@ "stopped waiting for it");
+			class'CoopLink'.static.DropHost(class'CoopMissionLoading'.const.LEFT_HERE, "Your game stopped responding");
 			return true;
 		}
 		for (i = 0; i < default.Slots.Length; i++)
@@ -665,14 +663,10 @@ static function GuestGone(int Slot)
 
 static function HostGone(int i)
 {
-	local int Silent;
-
-	Silent = class'CoopDropWait'.static.Since(default.HeardAt[i]);
 	`log("heartbeat: no word from the host for" @ Silence(i) $ ": leaving the connection",, 'CoopHeartbeat');
 	Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
-	class'CoopLink'.static.DropHost(class'CoopMissionLoading'.const.LEFT_SILENT, "No word from"
-		@ class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "for" @ Silent
-		@ "s: their game froze or crashed, or the network dropped");
+	class'CoopLink'.static.DropHost(class'CoopMissionLoading'.const.LEFT_SILENT,
+		class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "stopped responding");
 }
 
 // The status line: a partner whose game stopped answering (Late), a partner's announced movie in a mission (on the

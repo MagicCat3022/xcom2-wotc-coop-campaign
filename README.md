@@ -159,7 +159,7 @@ and hears. An arrow points to it when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Control: Ann and the notice Connected to Ann's game, then THE HOST IS LAUNCHING A MISSION with the mission name Operation Broken Law and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Control: Ann and the notice Connected to Ann's game, then LAUNCHING MISSION with the mission name Operation Broken Law and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
 
 On the way back, each friend's screen shows how the mission went. Back on the Avenger, each friend
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
@@ -175,7 +175,7 @@ XCOM turn, one action at a time, and the aliens move after it.
 To turn them on, the host opens the hosting window (pause menu, **Co-op**, then **HOST CO-OP** or
 **ADDRESS AND MISSION TURNS**) and sets **Mission turns** before launching a mission. Its arrows
 switch between turns for each player and shared turns, and the game remembers the choice. Friends
-change nothing: their loading screen names the mode. A mission
+change nothing: the turn bar shows the mode when the first turn starts. A mission
 keeps the mode it was launched with, also when a save of it is loaded.
 
 The turn bar reads **SHARED TURN** when the turn starts. After that, the turn counter under the
@@ -287,7 +287,7 @@ Once you press it, you play their soldiers:
 themselves once the host loads the latest save; their game keeps trying until then, or until they
 press **Stop waiting**. If the host quits the game, friends are told the session ended.
 
-<img src="docs/media/host-left.png" width="730" alt="THE HOST LEFT: Ann's game closed the connection: it quit or crashed. The step Reconnecting to the host, Connection lost 0:09 ago. Your game keeps trying, You rejoin once they are back in the campaign, and a Stop waiting button">
+<img src="docs/media/host-left.png" width="730" alt="ANN LEFT: Ann left the campaign. The step Rejoining Ann, You rejoin when Ann is back in the campaign., and a Stop waiting button">
 
 Any screen that waits for the host offers **Stop waiting** after two minutes. A friend whose game
 cannot load the mission map sees the reason and **Stop waiting** within seconds.

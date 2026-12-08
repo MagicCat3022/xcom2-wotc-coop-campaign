@@ -13,11 +13,11 @@ GROWN_HOST = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}
 
 def test_bighistory_join(play):
     # A guest joins a campaign whose history is over 4 MB and gets all of it. During the transfer its screen shows
-    # the address it connected to, how much of the campaign it has received, and Cancel (@shot logs each co-op text
-    # and button drawn, and its screen).
+    # its steps, a bar filled by the share of the campaign it has received, and Cancel, with no address and no data
+    # size (@shot logs each co-op text and button drawn, and its screen).
     result = play(Scenario({
         "A": GROWN_HOST + ["3|@sendfp", "1|@histinfo"],
-        "B": GUEST[:1] + ["1|@waitline Receiving the host's campaign", "1|@shot", "1|@waitstrategy", "1|@waitfp 600",
+        "B": GUEST[:1] + ["1|@waitline Loading the campaign", "1|@shot", "1|@waitstrategy", "1|@waitfp 600",
                           "1|@histinfo"],
     }, timeout=600))
     grown = re.findall(r"growhistory: history (\d+) KB", result.logs["A"])
@@ -26,8 +26,8 @@ def test_bighistory_join(play):
     result.check({
         "A": ["mods match: sending the campaign history", "history transfer done:"],
         "B": ["entering Avenger as mirror", "wait Line met", "shot: drawn CoopLoadingStop on CoopLoadingScreen: Cancel"],
-    }, match={"B": [r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: Connecting to 127\.0\.0\.1:\d+ \[x\]",
-                    r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: Receiving the campaign \(\d+\.\d of \d+\.\d MB\)\.\.\. \[ \]",
+    }, match={"B": [r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: Contacting \S.* \[x\]",
+                    r"shot: drawn CoopLoadingStep\d on CoopLoadingScreen: Loading the campaign\.\.\. \[ \]",
                     r"shot: drawn CoopLoadingProgress on CoopLoadingScreen: (3[3-9]|[4-6]\d)%"]})
 
 

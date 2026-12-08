@@ -215,10 +215,9 @@ def test_guide_hosting(play):
               # the screen's 20 s no-answer hint, then the shot a few seconds on, before the 30 s give-up
               "1|@waitloading No answer yet",
               shot("B", "join-noanswer", 3, shows=(
-                  LOADING + "JOINING A CO-OP CAMPAIGN",
-                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", rf"\W*Connecting to {re.escape(NO_ANSWER)}"),
-                  drawn("CoopLoadingNoAnswer", "CoopLoadingScreen",
-                        r"No answer yet\. Check the address, the port forward, or Tailscale\."),
+                  LOADING + "JOINING A CAMPAIGN",
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"\W*Contacting the host"),
+                  drawn("CoopLoadingNoAnswer", "CoopLoadingScreen", r"No answer yet\. Check the address\."),
                   STOP + "Cancel")),
               "1|@waitdialog no answer from the host",
               shot("B", "join-gaveup", 1, shows=(DIALOG + "Co-op: no answer from the host",), hides=(LOADING,)),
@@ -329,13 +328,13 @@ def test_guide_campaign(play):
                shot("A", "resync-host", 0.3, shows=(TOAST + r"Resending the campaign to .+",),
                     hides=(drawn("AvengerCap", "UIAvengerHUD", ""),)),
                "1|@waitresync 1", "1|@sendfp", "1|@histinfo"])
-    guest = ([NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waitline Receiving the host's campaign",
+    guest = ([NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waitline Loading the campaign",
               shot("B", "join-receiving", 1, shows=(
-                  LOADING + "JOINING A CO-OP CAMPAIGN",
+                  LOADING + "JOINING ",
                   # a done step ends in the check "[x]", the current and later steps in "[ ]"; the current step is drawn in cyan
-                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Connecting to .+ \[x\]"),
-                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Receiving the campaign \(.+ \[ \]"),
-                  r"shot: box coop CoopLoadingSteps#1 row .*html=<font color='#9ACBCB'>.*Receiving the campaign",
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Contacting .+ \[x\]"),
+                  drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Loading the campaign\.\.\. \[ \]"),
+                  r"shot: box coop CoopLoadingSteps#1 row .*html=<font color='#9ACBCB'>.*Loading the campaign",
                   STOP + "Cancel")),
               "1|@waitstrategy", "7|@open research", "3|@waittoast kept control",
               shot("B", "baton-kept", 0.5, shows=(TOAST + ".*[Kk]ept control",)),
@@ -356,7 +355,7 @@ def test_guide_campaign(play):
               "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", "2.5|@scankey",
               "1|@waitnobaton", "2|@hud",
               "1|@waitfp 600", "1|@ask", "1|@waitmapchange",
-              shot("B", "launch-loading", 8, shows=(LOADING + "THE HOST IS LAUNCHING A MISSION",))])
+              shot("B", "launch-loading", 8, shows=(LOADING + "LAUNCHING MISSION",))])
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
                shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / -")),
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
@@ -364,7 +363,7 @@ def test_guide_campaign(play):
                "2|@move owner:1 4", "1|@presskey H",
                f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
-               shot("B", "return-loading", 6, shows=(LOADING + "THE HOST IS RETURNING TO THE AVENGER",)),
+               shot("B", "return-loading", 6, shows=(LOADING + "RETURNING TO THE AVENGER",)),
                "1|@waitstrategy", "1|@waitscreen CoopDebriefScreen 300", "5|@clickui CoopDebriefClose",
                "1|@waitlinegone reviewing the mission", "1|@waitsynced", "1|@breaksync",
                "1|@waittoast Out of sync: loading",
@@ -413,10 +412,9 @@ def test_guide_drops(play):
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange",
-              "1|@waitline closed the connection",
-              shot("B", "host-left", 4, shows=(LOADING + "THE HOST LEFT", STOP + "Stop waiting",
-                                               drawn("CoopLoadingWaited", "CoopLoadingScreen", "")
-                                               + r"Connection lost \d+:\d\d ago\. Your game keeps trying\.")),
+              "1|@waitline left the campaign",
+              shot("B", "host-left", 4, shows=(LOADING + r"\S.* LEFT", STOP + "Stop waiting",
+                                               drawn("CoopLoadingMission", "CoopLoadingScreen", r"\S.* left the campaign"))),
               "1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"]
     restart = [NAME_STEP["A"], "1|@port {port}", "2|@loadscreen", shot("A", "load-screen", 5), "1|@loadscreenpick {saved}",
                "1|@waittactical", "1|@waitscreen CoopHostScreen 120", "1|@closescreen CoopHostScreen",
@@ -428,7 +426,7 @@ def test_guide_drops(play):
         "A1": ["Take over now pressed", "conceal: squad concealed before="],
         "A": ["loadscreen pick entry=", "host: co-op campaign loaded on a mission: hosting again"],
         "B": ["guest: lost the host", "mission loading: begin (the host left)",
-              "'s game closed the connection: it quit or crashed", "You rejoin once they are back in the campaign."],
+              " left the campaign; You rejoin when"],
     }, match={"A": [r"load screen: tagged save_[^:\r\n]+: [^\r\n]*\| CO-OP "]},
         also=shot.save(result) + shot.problems(result))
 

@@ -220,16 +220,16 @@ text.</p>
 </figure>
 
 <h3>The join's progress</h3>
-<p>The join screen covers the menu from the moment you confirm. It shows the address your game connects to, the
-steps, and how much of the campaign has arrived.</p>
+<p>The join screen covers the menu from the moment you confirm. It shows the steps, and its bar fills as the
+campaign arrives.</p>
 <figure>
-  <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN dialog: Hosted by Ann, the step Connecting to 127.0.0.1:7778 done, Receiving the campaign (1.2 of 4.4 MB) running with a progress bar, Loading the Avenger waiting, Waiting 1:12, and Cancel">
+  <img src="img/join-receiving.png" width="1280" height="720" alt="The JOINING ANN'S CAMPAIGN screen: the step Contacting Ann done, Loading the campaign running with a progress bar, Loading the Avenger waiting, and Cancel">
   <figcaption>The join screen while the host's campaign arrives.</figcaption>
 </figure>
-<p>When the host has not answered after 20 seconds, a yellow line says what to check: the address, the port
-forward, or Tailscale. For a join over Steam, the line says that the host may need to send the invite again.</p>
+<p>When the host has not answered after 20 seconds, a yellow line says to check the address. For a join over Steam,
+it says to ask for a new invite. <a href="#trouble">Troubleshooting</a> lists what else to check.</p>
 <figure>
-  <img src="img/join-noanswer.png" width="1280" height="720" alt="The JOINING A CO-OP CAMPAIGN dialog: the step Connecting to 127.0.0.1:7990 running, Receiving the campaign and Loading the Avenger waiting, Waiting 0:23, the yellow line No answer yet. Check the address, the port forward, or Tailscale., the line You enter the Avenger automatically., and Cancel">
+  <img src="img/join-noanswer.png" width="1280" height="720" alt="The JOINING A CAMPAIGN screen: the step Contacting the host running, Loading the campaign and Loading the Avenger waiting, the yellow line No answer yet. Check the address., the line You join the host on the Avenger., and Cancel">
   <figcaption>The join screen after 23 seconds with no answer.</figcaption>
 </figure>
 <p>After 5 minutes with no answer, your game stops trying. The dialog
@@ -569,10 +569,10 @@ guest closes the loadout, control goes back to the host, and Squad Select shows 
 <p><b>What you do:</b> the guest changes the loadout and closes the screen. The host waits, or clicks
 <span class="ui">Take control back</span>: the guest's screen closes, and control comes back.</p>
 </div>
-<p>When the host launches, each guest's game shows <span class="ui">THE HOST IS LAUNCHING A MISSION</span> with the
+<p>When the host launches, each guest's game shows <span class="ui">LAUNCHING MISSION</span> with the
 steps. Under this screen the guest's game goes through the main menu and joins the mission by itself.</p>
 <figure>
-  <img src="img/launch-loading.png" width="1280" height="720" alt="The guest's loading screen THE HOST IS LAUNCHING A MISSION: Operation Storm Wheel - Neutralize Field Commander, the steps The host is building the mission, Rejoining the host and receiving the mission and Loading the mission map, and Waiting 0:13">
+  <img src="img/launch-loading.png" width="1280" height="720" alt="The guest's loading screen LAUNCHING MISSION: Operation Storm Wheel - Neutralize Field Commander, and the steps Ann is preparing the mission, Loading the mission and Loading the mission map">
   <figcaption>The guest's loading screen during the launch.</figcaption>
 </figure>
 <div class="do">
@@ -634,8 +634,8 @@ turn counter says so.</p>
 
 <h3 id="shared">Shared turns (experimental)</h3>
 <p>With shared turns, all players act in the same XCOM turn, one action at a time, and the aliens move after it. The
-host switches them on with <span class="ui">Mission turns</span> in the hosting dialog before it launches a mission;
-each guest's loading screen names the mode. The turn bar reads <span class="ui">SHARED TURN</span> when the turn starts. After
+host switches them on with <span class="ui">Mission turns</span> in the hosting dialog before it launches a mission.
+The turn bar reads <span class="ui">SHARED TURN</span> when the turn starts. After
 that, the turn counter shows the state: <span class="ui">SHARED TURN</span>, a line that says who acts, and the number of players the turn waits for.</p>
 <figure>
   <img src="img/shared-turn-start.png" width="1280" height="720" alt="The guest's mission at the start of a shared turn: the turn bar SHARED TURN low in the middle and, at the top right, the turn counter SHARED TURN, to finish, 2">
@@ -662,9 +662,9 @@ about a second. With three or four players, expect a few seconds between actions
 
 <h3>Back to the Avenger</h3>
 <p>When the mission ends, the host's game goes back to the Avenger first. Each guest's game shows
-<span class="ui">THE HOST IS RETURNING TO THE AVENGER</span> and follows by itself.</p>
+<span class="ui">RETURNING TO THE AVENGER</span> and follows by itself.</p>
 <figure>
-  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen THE HOST IS RETURNING TO THE AVENGER: Mission successful, the step The host is loading the Avenger, and Waiting 0:12">
+  <img src="img/return-loading.png" width="1280" height="720" alt="The guest's screen RETURNING TO THE AVENGER: Mission successful, and the step Ann is loading the Avenger">
   <figcaption>The guest's loading screen after the mission.</figcaption>
 </figure>
 <p>After some missions the host's game plays a story movie, such as the one after the first mission. The host's game
@@ -746,11 +746,11 @@ turn.</p>
 </div>
 
 <h3>The host leaves</h3>
-<p>When the host's game closes, each guest's game shows <span class="ui">THE HOST LEFT</span> and keeps reconnecting
-until it connects or the guest clicks <span class="ui">Stop waiting</span>. A host's game that freezes counts as closed
-after about 30 seconds. The screen says how long ago the connection was lost.</p>
+<p>When the host's game closes, each guest's game shows the host's name and <span class="ui">LEFT</span>, and keeps
+rejoining until it connects or the guest clicks <span class="ui">Stop waiting</span>. A host's game that freezes counts
+as closed after about 30 seconds, and the screen reads <span class="ui">CONNECTION LOST</span>.</p>
 <figure>
-  <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen THE HOST LEFT: Ann's game closed the connection: it quit or crashed, the step Reconnecting to the host, Connection lost 0:09 ago. Your game keeps trying, You rejoin once they are back in the campaign, and Stop waiting">
+  <img src="img/host-left.png" width="1280" height="720" alt="The guest's screen ANN LEFT: Ann left the campaign, the step Rejoining Ann, You rejoin when Ann is back in the campaign., and Stop waiting">
   <figcaption>The guest waits for the host.</figcaption>
 </figure>
 <div class="do">
@@ -798,7 +798,7 @@ reconnect.</p>
       uses a port other than 7778. A computer name or a web address does not work.</td>
   </tr>
   <tr>
-    <td><span class="ui">No answer yet. Check the address, the port forward, or Tailscale.</span>, or the dialog
+    <td><span class="ui">No answer yet. Check the address.</span>, or the dialog
       <span class="ui">Co-op: no answer from the host</span>.</td>
     <td>Check the address and the port. Over the internet, check the host's port forward (UDP 7778), or use
       Tailscale. Check that Windows lets XCOM 2 use Private and Public networks. Then join again.</td>
@@ -864,7 +864,7 @@ reconnect.</p>
       only the host's click on <span class="ui">Take over now</span> or <span class="ui">Start without Bob</span> ends it before the player is back.</td>
   </tr>
   <tr>
-    <td><span class="ui">THE HOST LEFT</span></td>
+    <td>The host's name and <span class="ui">LEFT</span>, or <span class="ui">CONNECTION LOST</span></td>
     <td>The host starts the game again and loads the latest save. Guests reconnect by themselves, with no time
       limit. <span class="ui">Stop waiting</span> shows the main menu at once.</td>
   </tr>
@@ -874,7 +874,7 @@ reconnect.</p>
     <td>Wait. That player's game plays a story movie or loads a map, and the session goes on after it.</td>
   </tr>
   <tr>
-    <td><span class="ui">The mission map did not load</span> on the loading screen.</td>
+    <td><span class="ui">The mission did not load.</span> on the loading screen.</td>
     <td>Your game lacks the map of the host's mission. Install the host's DLC and mods, then join again.
       <span class="ui">Stop waiting</span> shows the main menu at once.</td>
   </tr>

@@ -79,7 +79,6 @@ var config bool bForcePending;              // guest: CreateClient done, ForceCo
 var config bool bTearDownPending;           // guest: drop the dead client connection on the next tick
 var config int DropHow;                    // guest: how this game lost the host when it left the connection itself (DropHost; CoopMissionLoading.LEFT_*)
 var config string DropReason;               // guest: why this game left the connection (DropHost; "": the host left)
-var config int LostAt;                      // guest: wall clock (CoopMissionLoading.ClockSeconds) the connection to the host was lost; it reconnects with no time limit
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
 var config float JoinRetryUntil;           // wall clock (CoopMissionLoading.ClockSeconds): a failed attempt reloads the main menu, which resets Now()
 var config string NoAnswerText;            // guest: the dialog's text after a first join got no answer, shown once the main menu is up
@@ -100,13 +99,6 @@ var config float LeaveAt;                   // guest: leave for the main menu at
 static function float Now()
 {
 	return class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
-}
-
-// Guest: seconds since the connection to the host was lost (wall clock: the guest changes maps meanwhile, which resets
-// Now()).
-static function int LostFor()
-{
-	return Max(0, class'CoopDropWait'.static.Since(default.LostAt));
 }
 
 // ---------------------------------------------------------------- host
@@ -994,7 +986,6 @@ static function bool TryConnect()
 	// missionend-20261112-204239, where the host had hung at start-up). Clear its delegates first.
 	class'CoopTacticalNet'.static.ClearShellLiveDelegates();
 	`XCOMNETMANAGER.CreateClient(ClientURL, Error);
-	class'CoopMissionLoading'.static.NoteAttempt();
 	default.bForcePending = true;    // the connection attempt goes out on the next tick (as the harness did after 0.25 s)
 	class'CoopLinkTimer'.static.Ensure();
 	`log("guest: connecting to" @ default.GuestHost $ ":" $ default.GuestPort @ "slot wanted=" $ default.WantSlot @ (Error != "" ? "error=" $ Error : ""),, 'CoopLink');
@@ -1062,7 +1053,6 @@ static function GuestLostHost(int Slot)
 		return;
 	}
 	default.bReconnecting = true;
-	default.LostAt = class'CoopMissionLoading'.static.ClockSeconds();
 	// The loading screen's first step has no connection by plan (the mission's build, the way back, a rejoin not answered
 	// yet). From its second step on the host had taken this game back, and a close is the host leaving: with the
 	// launch's screen kept there, the guest showed no "host left" screen and loaded the mission alone 20 s later (run
@@ -1082,13 +1072,7 @@ static function GuestLostHost(int Slot)
 				: (HostKind == class'CoopLeaving'.const.KIND_LOAD ? class'CoopMissionLoading'.const.LEFT_LOAD
 				: class'CoopMissionLoading'.const.LEFT_CLOSED);
 		}
-		class'CoopMissionLoading'.static.BeginHostLeft(How, Reason);
-		// not for a first join: the main menu shows no toast, and it came up on the Avenger after the rejoin (run
-		// 20261207-203247-test_first_join_host_load-7tyly0dw: 7 s after the guest entered); the screen says it
-		if (class'CoopMissionLoading'.static.LeftToast() != "" && class'CoopRole'.static.CoopActive())
-		{
-			class'CoopRoster'.static.Toast(class'CoopMissionLoading'.static.LeftToast());    // not the planned close for a mission build
-		}
+		class'CoopMissionLoading'.static.BeginHostLeft(How, Reason);    // the screen says it: no toast
 	}
 	`log("guest: lost the host (a mission is built without connection, or it left); reconnecting with no time limit, until it connects or the player presses Stop waiting, as player" @ default.WantSlot,, 'CoopLink');
 }
@@ -1106,7 +1090,6 @@ static function DropHost(int How, string Reason)
 	default.JoinedAt = 0;
 	default.bReconnecting = true;
 	default.bTearDownPending = true;
-	default.LostAt = class'CoopMissionLoading'.static.ClockSeconds();
 	class'CoopLinkTimer'.static.Ensure();
 }
 
@@ -1351,9 +1334,8 @@ static function Tick()
 		&& Now() - default.JoinedAt > default.JoinNoHistorySeconds)
 	{
 		`log("guest: no history" @ int(Now() - default.JoinedAt) @ "s since the slot or the last history batch: reconnecting",, 'CoopLink');
-		DropHost(class'CoopMissionLoading'.const.LEFT_HERE, "No campaign from"
-			@ class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "for"
-			@ int(Now() - default.JoinedAt) @ "s after the join");
+		DropHost(class'CoopMissionLoading'.const.LEFT_HERE,
+			class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "did not send the campaign");
 		return;
 	}
 	// the deadline counts with an attempt under way too: an attempt at an address nobody answers stays open for the

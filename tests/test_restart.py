@@ -342,7 +342,7 @@ def test_dropwait_rejoin(play):
               "shot: drawn CoopTakeOverButton on CoopHUDScreen: Take over now"],
         "B": ["told the host: watching the mission", "switch turn received: taking over initiative",
               "toast shown: You dropped. Your turn starts again.",
-              "loading screen up: step 3: Loading the mission map / You join the mission automatically."],
+              "loading screen up: step 3: Loading the mission / You join"],
     }, forbid={"A": ["alien=0 lost=", "the host takes over initiative", "Take over now pressed"],
                "B1": ["Accessed None 'PRES'"], "B": ["Accessed None 'PRES'"]},
        match={"A": [r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: .+'S TURN", r"toast shown: .+ is back",
@@ -896,7 +896,7 @@ def test_midsave(play, where):
             if where == "stopwaiting" else [])
     result = play(Scenario({
         "A": host + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2"] + before,
-        "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waitline closed the connection", "4|@shot"] + stop
+        "B": GUEST + guest_first + ["1|@waitmapchange", "1|@waitline left the campaign", "4|@shot"] + stop
              + ["1|@waittactical"] + guest_replay
              + ["1|@waitmyturn", "1|@ustate * any", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",
                 "1|@histinfo"],
@@ -919,7 +919,7 @@ def test_midsave(play, where):
                                                           "host: hosting dialog opened in the mission",
                                                           "host: guests back [1] of", "mission history sent to guests"],
         "B": ["guest: lost the host", "mission loading: begin (the host left)",
-              "'s game closed the connection: it quit or crashed", "wait Line met"]
+              " left the campaign; You rejoin when", "wait Line met"]
              + (["loading screen: Stop waiting pressed",
                  "guest: stopped (the player stopped waiting for the host): no more connection attempts"]
                 if where == "stopwaiting" else []),

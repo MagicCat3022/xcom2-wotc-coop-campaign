@@ -387,9 +387,8 @@ static function string StatusText()
 		{
 			return "Co-op: joining the host...";
 		}
-		S = class'CoopStatusLine'.static.Progress();
 		return "Co-op: player" @ (class'CoopRole'.default.AssignedSlot + 1) $ ", connected to the host"
-			$ (S == "" ? "" : ". Receiving the host's campaign: " $ S);
+			$ (class'CoopStatusLine'.static.Arriving() ? ". Loading the campaign." : "");
 	}
 	if (IsHosting())
 	{

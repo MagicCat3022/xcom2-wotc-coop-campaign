@@ -110,7 +110,6 @@ defaultproperties
 	Tests.Add(class'CoopTest_PresenceFeedLeft')
 	Tests.Add(class'CoopTest_FlagTagName')
 	Tests.Add(class'CoopTest_ChatEscapesHtml')
-	Tests.Add(class'CoopTest_LostForPastMidnight')
 	Tests.Add(class'CoopTest_DropAgainKeepsAwayTime')
 	Tests.Add(class'CoopTest_MapChangeKeepsDropWait')
 	Tests.Add(class'CoopTest_RosterWaitedFor')
@@ -370,4 +369,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_LoneJoinSendsAtOnce')
 	Tests.Add(class'CoopTest_LateHostLine')
 	Tests.Add(class'CoopTest_StopWaitingSilentHost')
+	Tests.Add(class'CoopTest_LoadingNamesHost')
 }
