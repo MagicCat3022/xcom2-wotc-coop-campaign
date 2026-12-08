@@ -426,4 +426,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_NativeRefusals')
 	Tests.Add(class'CoopTest_NativeAtMapLoad')
 	Tests.Add(class'CoopTest_NativeHelloLogged')
+	Tests.Add(class'CoopTest_NativeRefusesHostJoin')
 }

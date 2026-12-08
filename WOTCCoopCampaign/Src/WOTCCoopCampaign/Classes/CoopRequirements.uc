@@ -1,8 +1,9 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopRequirements.uc
-//  PURPOSE: What co-op needs on this machine before it hosts or joins: the Community Highlander (CoopChl). Without it
-//           this machine does not host (CoopMenu.HostFromAvenger, CoopLink.HostOpen) or join (the main menu's JOIN
-//           CO-OP, CoopLink.GuestConnect), and says why in a dialog. The main menu shows that dialog once per game start.
+//  PURPOSE: What co-op needs on this machine before it hosts or joins: the Community Highlander (CoopChl) and the
+//           mod's native DLL, running on an exe it knows and outside safe mode (CoopNative). Without them this machine
+//           does not host (CoopMenu.HostFromAvenger, CoopLink.HostOpen) or join (the main menu's JOIN CO-OP,
+//           CoopLink.GuestConnect), and says why in a dialog. The main menu shows that dialog once per game start.
 //---------------------------------------------------------------------------------------
 class CoopRequirements extends Object config(CoopHarness);
 
@@ -19,6 +20,10 @@ static function string Problem()
 		return default.TestProblem;
 	}
 	Text = class'CoopChl'.static.Problem();
+	if (Text == "")
+	{
+		Text = class'CoopNative'.static.Problem();
+	}
 	return Text;
 }
 

@@ -70,6 +70,13 @@ static function NewEngineState()
 	{
 		WI.Game = none;    // a test's ruleset (HostRuleset) ends with the test
 	}
+	// each test's machine runs the native DLL, which a commandlet has not: CoopNative.Problem finds nothing, so hosting
+	// and joining go on. A test of the DLL's absence sets CoopNative.bTestAnswers false and asks the console.
+	class'CoopNative'.default.bTestAnswers = true;
+	class'CoopNative'.default.TestStatus = "coopnative 1 version=0.0.0 exe=steam-8270065 safe=0 features=";
+	class'CoopNative'.default.TestEvents = "coopnative events n=0";
+	class'CoopNative'.default.TestAsked.Length = 0;
+	class'CoopNative'.default.StatusLine = "";
 }
 
 // A ruleset that adds each frame the mod submits to the history, as the host's game on the Avenger does: a commandlet
