@@ -321,7 +321,7 @@ static function bool Briefs()
 // it from the battle data: the operation, the place, the mission template and the quest item's template. A guest's
 // history has no battle data before the mission map, and its XComHQ names no mission (the host's launch frame never
 // reaches it: the connection closes first; spike Q1).
-static function array<byte> LaunchParams(XComGameState_MissionSite MissionState, string TurnMode)
+static function array<byte> LaunchParams(XComGameState_MissionSite MissionState, string TurnMode, optional name ActiveMission)
 {
 	local GeneratedMissionData Generated;
 
@@ -331,7 +331,8 @@ static function array<byte> LaunchParams(XComGameState_MissionSite MissionState,
 	}
 	Generated = MissionState.GeneratedMission;
 	return LaunchParamsFrom(class'X2DownloadableContentInfo_WOTCCoopCampaign'.static.MissionLabel(MissionState), TurnMode,
-		Generated.BattleOpName, MissionState.GetLocationDescription(), Generated.Mission.MissionName, Generated.MissionQuestItemTemplate);
+		Generated.BattleOpName, MissionState.GetLocationDescription(), ActiveMission != '' ? ActiveMission : Generated.Mission.MissionName,
+		Generated.MissionQuestItemTemplate);
 }
 
 static function array<byte> LaunchParamsFrom(string Label, string TurnMode, string Op, string Place, name Mission, name QuestItem)

@@ -1465,6 +1465,10 @@ FINAL_LAUNCH = ["1|@hud", "1|@squad 4", "1|@tagsquad", "1|@missions", "2|@launch
                 "1|@missionstart"]
 
 
+# GP_FortressShowdown's mission template (DefaultMissionDefs) is DestroyAvatarProject
+SHOWDOWN_BRIEFING = "drop-ship briefing: start shows operation=Operation Leviathan place=Alien Fortress mission=DestroyAvatarProject"
+
+
 def transfer_hold_problems(logs: dict[str, str]) -> list[str]:
     """On the showdown map (Ann's log from her @transfer, Bob's from his second mission load) the first turn waited for
     Bob, connected and loading, until he watched it, and its banner showed on both copies within 100 ms."""
@@ -1476,7 +1480,13 @@ def transfer_hold_problems(logs: dict[str, str]) -> list[str]:
     if len(loads) < 2:
         return [f"B: {len(loads)} mission loads, not the lead-up's and the showdown's"]
     showdown = {"A": a[at:], "B": b[loads[1]:]}
-    return [f"showdown: {p}" for p in line_problems(showdown, {
+    # the guest's drop-ship briefing for the trip to the showdown: the mission the transfer builds, with the lead-up's
+    # operation and place. Break: LaunchParams takes the mission site's own mission (AssaultFortressLeadup)
+    begin = b.rfind("mission loading: begin Operation", loads[0], loads[1])
+    trip = b[begin:loads[1]] if begin >= 0 else ""
+    briefing = [] if SHOWDOWN_BRIEFING in trip else ["B: no drop-ship briefing names the showdown in the trip to it"]
+    briefing += ["B: the trip to the showdown showed the lead-up's briefing" for _ in [0] if "mission=AssaultFortressLeadup" in trip]
+    return briefing + [f"showdown: {p}" for p in line_problems(showdown, {
         "A": ["transfer to GP_FortressShowdown frames=", "map=Plot_ALN_AvatarShowdown_01",
               "player 1 has to load the mission", HOLD_WAITS + "connected, it loads the map",
               "start hold: player 1 no longer holds the first turn after", "it watches the mission"]},
@@ -1495,8 +1505,8 @@ def test_shared_start_transfer(play):
         + ["1|@waitmyturn", "1|@transfer", "1|@waittactical", "1|@waitmyturn", "1|@move owner:0 2", "1|@waitshared",
            "1|@sendfp", "1|@waitfp 600", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitmapchange", "1|@waittactical", "1|@waitfp 600", "1|@waitshared", "1|@sendfp",
-           "1|@histinfo"],
+        + ["1|@waittactical", "1|@waitmapchange", "1|@waitdrawn CoopBriefingStart 120", "2|@shot", "1|@waittactical",
+           "1|@waitfp 600", "1|@waitshared", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
     result.check({"B": ["turn banner: SHARED TURN (player 0)"]},
                  forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},

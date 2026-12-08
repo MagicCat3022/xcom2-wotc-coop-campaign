@@ -594,8 +594,8 @@ static function HostCloseForRestart()
 }
 
 // X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
-// travel follows.
-static function HostCloseForMission(XComGameState_MissionSite MissionState)
+// travel follows. A transfer names the mission it builds (ActiveMission), which the site's own mission is not.
+static function HostCloseForMission(XComGameState_MissionSite MissionState, optional name ActiveMission)
 {
 	local int Slot;
 	local array<byte> Params;
@@ -638,7 +638,7 @@ static function HostCloseForMission(XComGameState_MissionSite MissionState)
 	}
 	// the guests' loading screen (CoopMissionLoading) with the mission's turn mode, and their drop-ship briefing
 	// (CoopBriefingStart) with the mission; it arrived before the close in every test run
-	Params = class'CoopMissionLoading'.static.LaunchParams(MissionState, class'CoopTactical'.static.TurnModeName());
+	Params = class'CoopMissionLoading'.static.LaunchParams(MissionState, class'CoopTactical'.static.TurnModeName(), ActiveMission);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopMissionBuilding", Params);
 	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
 	class'CoopRole'.default.ConnectionSlots.Length = 0;
