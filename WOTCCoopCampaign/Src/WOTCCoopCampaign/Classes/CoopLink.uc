@@ -821,6 +821,14 @@ static function HostJoinedOnAvenger(int Slot)
 	class'CoopLinkTimer'.static.Ensure();
 }
 
+// Host: a campaign send is under way: held for a join's mod check (CoopTacticalNet.HoldSend), announced and not written
+// yet, or written and not acknowledged by every guest. A story movie waits for it (CoopNarrativeMgr.HoldForGuests).
+static function bool CampaignOnItsWay()
+{
+	return class'CoopTacticalNet'.default.CampaignAckSlots.Length > 0 || class'CoopTacticalNet'.default.HeldSend == "campaign"
+		|| class'CoopTacticalNet'.default.AnnouncedKinds.Find("campaign") != INDEX_NONE;
+}
+
 static function bool AllMissionSlotsBack()
 {
 	local int Slot;

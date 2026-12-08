@@ -309,6 +309,28 @@ def trip_problems(text: str) -> list[str]:
                     if (count := text.count(line)) != 1]
 
 
+def line_times(text: str, needle: str) -> list[float]:
+    """The log's own clock (seconds since its game started) at each line holding needle."""
+    return [float(m[1]) for at in (m.start() for m in re.finditer(re.escape(needle), text))
+            for m in [list(STAMP.finditer(text, 0, at + 1))[-1]]]
+
+
+def span_problems(key: str, text: str, start: str, end: str, limit: float) -> list[str]:
+    """Each line holding start was followed by a line holding end within limit seconds, on the log's own clock; a start
+    with no end after it is a problem too."""
+    ends = line_times(text, end)
+    found = []
+    for at in line_times(text, start) or [None]:
+        if at is None:
+            return [f"{key}: no {start!r} to time"]
+        later = [t for t in ends if t >= at]
+        if not later:
+            found.append(f"{key}: no {end!r} after {start!r} at {at:.2f} s")
+        elif later[0] - at > limit:
+            found.append(f"{key}: {end!r} {later[0] - at:.2f} s after {start!r} at {at:.2f} s; expected {limit:g} s at most")
+    return found
+
+
 def test_mission_map_missing(play):
     # The guest's trip from the main menu to the mission map fails: its game has no such map (@missingmap names one no
     # game has). The launch screen says so at once, with its Stop waiting button, instead of keeping the guest
@@ -855,6 +877,12 @@ def test_squad_lend_clock(play):
     }, also=clock_problems(a))
 
 
+# the host's lines when it is back on the Avenger after a mission (CoopLink.HostBackOnAvenger) and when its guests have
+# acknowledged the campaign (CoopTacticalNet)
+RETURNED = "host: back on the Avenger; the server reopens in"
+CAMPAIGN_ACKED = "guests have the campaign: telling them to enter the Avenger"
+
+
 def test_missionend(play):
     # the host wins the mission once the guest watches it (its second "CoopLoaded") and clicks through the
     # mission end; it closes the connection for the return, reopens it on the Avenger and sends the campaign;
@@ -862,35 +890,40 @@ def test_missionend(play):
     # loot screen the host plays the first mission's 98 s movie (CIN_TP_WelcomeResistance), which blocks its
     # game. The guest's game freezes for 22 s once the host is back on the Avenger, so it reconnects after the
     # movie would start (8 s after the host's return in run 20261129-162821-test_missionend-u1ad2iit, 20 s in run
-    # 20261201-235757-test_missionend-vo4_o6ww): the movie waits for it (CoopNarrativeMgr). The host tells it about
-    # the movie before it starts: the guest's player list names it, and neither game takes the other's silence for a
-    # freeze (CoopHeartbeat). The scenario keeps its cutscenes for that movie.
+    # 20261201-235757-test_missionend-vo4_o6ww): the movie waits for it, and then for its acknowledgement of the
+    # campaign, since the movie blocks the host's paced transfer (CoopNarrativeMgr): the guest has the campaign within
+    # 45 s of the host's return (the 22 s freeze and a join's 14 s p90 in the lab; 124 s median in the three runs of
+    # 2026-12-04 to 07, where the movie started as the guest came back). The host tells it about the movie before it
+    # starts: the guest's player list names it, and neither game takes the other's silence for a freeze
+    # (CoopHeartbeat). The scenario keeps its cutscenes for that movie.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-    }, freezes=[("B", "A", "host: back on the Avenger; the server reopens in", 22)], timeout=1200, cutscenes=True))
+    }, freezes=[("B", "A", RETURNED, 22)], timeout=1200, cutscenes=True))
     # the engine logs the movie's played and full length; a skipped movie would leave the timeout check untested
-    played = [float(s) for s in re.findall(r"Movie Finished Event: CIN_TP_WelcomeResistance, ([\d.]+),",
-                                           result.logs["A"])]
+    a = result.logs["A"]
+    played = [float(s) for s in re.findall(r"Movie Finished Event: CIN_TP_WelcomeResistance, ([\d.]+),", a)]
+    acked, movie = a.rfind(CAMPAIGN_ACKED), a.find("narrative: movie CIN_TP_WelcomeResistance starts in")
+    order = [] if 0 <= acked < movie else ["A: the movie started before the guest had the campaign"]
     result.check({
         "A": ["host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
               "afteraction: continue from the mission-end drop-ship",
               "host: back on the Avenger; the server reopens in 5 s",
               "host: back on the Avenger: server reopened; waiting for guests [1]",
               "host: guests back [1] of [1] : sending the campaign",
-              "guests have the campaign: telling them to enter the Avenger"],
+              CAMPAIGN_ACKED],
         "B": ["the host is going back to the Avenger; the connection closes until it is there",
               "guest: leaving the mission map now", "guest: reconnected, given player 1",
               "heartbeat: player 0: a cutscene"],
     }, forbid={"A": ["heartbeat: no word from", "starts without the mission's guests"],
                "B": ["Accessed None 'PRES'", "Connection timed out after", "heartbeat: no word from"]},
         match={"A": [r"narrative: movie CIN_TP_WelcomeResistance waits up to \d+ s for the mission's guests",
-                     r"narrative: movie CIN_TP_WelcomeResistance starts: the mission's guests are back after \d+ s",
+                     r"narrative: movie CIN_TP_WelcomeResistance starts: the mission's guests have the campaign after \d+ s",
                      r"narrative: movie CIN_TP_WelcomeResistance starts in [\d.]+ s"],
                "B": [r"co-op HUD rows: .*Watching a cutscene"]},
-        also=[] if any(p >= 90 for p in played) else
-        [f"host did not play CIN_TP_WelcomeResistance in full (played {played} s)"])
+        also=order + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
+        + ([] if any(p >= 90 for p in played) else [f"host did not play CIN_TP_WelcomeResistance in full (played {played} s)"]))
 
 
 def test_mission_guestends(play):

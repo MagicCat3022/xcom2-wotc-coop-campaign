@@ -9,12 +9,19 @@
 //           The host back on the Avenger after a mission holds such a movie up to HoldCutsceneSeconds for the
 //           mission's guests to rejoin, so that they get the announcement too: the server reopens in the second the
 //           movie after the first mission starts (run 20261129-162821-test_missionend-u1ad2iit), and the guests'
-//           connections came in only after it.
+//           connections came in only after it. Then it holds the movie up to SendingSeconds more, until those guests
+//           have acknowledged the campaign (HoldKind): the movie blocks the host's paced transfer.
 //---------------------------------------------------------------------------------------
 class CoopNarrativeMgr extends UINarrativeMgr;
 
+const HOLD_NONE = 0;
+const HOLD_REJOIN = 1;      // the mission's guests have not all rejoined
+const HOLD_CAMPAIGN = 2;    // they are back, and the campaign goes out to them or waits for their acknowledgement
+
 var XComNarrativeMoment Announced;    // the moment whose announcement went out; cleared as its movie starts (a movie the end of a conversation starts shows it set)
 var int HeldSince;                    // clock seconds when the hold for the mission's guests began; 0 = none, -1 = over
+var int HeldKind;                     // HOLD_* of the hold under way
+var int KindSince;                    // clock seconds when it began; each kind has its own bound
 var bool bAnnounceDue;                // StartAnnounced is calling BeginConversation: the movie starts now
 
 simulated function BeginConversation(optional bool bMuffleVOOnly = true)
@@ -80,22 +87,28 @@ function StartAnnounced()
 	bAnnounceDue = false;
 }
 
-// Host on the Avenger, back from a mission whose guests have not all rejoined yet.
+// Host on the Avenger, back from a mission: the movie waits until the mission's guests have rejoined and acknowledged
+// the campaign (HoldKind). The movie blocks the game, and the paced campaign transfer with it: when the movie started as
+// soon as the guests were back, the guest's campaign came 99 s later (run 20261207-084332-test_missionend-r27vqpg4,
+// B:1347 to B:1395).
 function bool HoldForGuests(XComNarrativeMoment Moment)
 {
-	local int Held;
+	local int Kind, Held, Bound;
 
-	if (class'CoopRole'.static.IsGuest() || class'CoopLink'.default.MissionSlots.Length == 0
-		|| XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none
-		|| !(class'CoopLink'.default.bReopenAfterReturn
-			|| (class'CoopLink'.default.bCampaignWait && !class'CoopLink'.static.AllMissionSlotsBack())))
+	Kind = HoldKind(!class'CoopRole'.static.IsGuest() && class'CoopLink'.default.MissionSlots.Length > 0
+			&& XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) != none,
+		class'CoopLink'.default.bReopenAfterReturn
+			|| (class'CoopLink'.default.bCampaignWait && !class'CoopLink'.static.AllMissionSlotsBack()),
+		class'CoopLink'.static.CampaignOnItsWay());
+	if (Kind == HOLD_NONE)
 	{
 		if (HeldSince > 0)
 		{
-			`log("narrative: movie" @ Moment.strBink @ "starts: the mission's guests are back after"
+			`log("narrative: movie" @ Moment.strBink @ "starts: the mission's guests have the campaign after"
 				@ class'CoopDropWait'.static.Since(HeldSince) @ "s",, 'CoopHeartbeat');
 		}
 		HeldSince = 0;
+		HeldKind = HOLD_NONE;
 		return false;
 	}
 	if (HeldSince < 0)
@@ -105,15 +118,38 @@ function bool HoldForGuests(XComNarrativeMoment Moment)
 	if (HeldSince == 0)
 	{
 		HeldSince = class'CoopDropWait'.static.Clock();
-		`log("narrative: movie" @ Moment.strBink @ "waits up to" @ class'CoopHeartbeat'.default.HoldCutsceneSeconds
-			@ "s for the mission's guests",, 'CoopHeartbeat');
 	}
-	Held = class'CoopDropWait'.static.Since(HeldSince);
-	if (Held < class'CoopHeartbeat'.default.HoldCutsceneSeconds)
+	Bound = Kind == HOLD_REJOIN ? class'CoopHeartbeat'.default.HoldCutsceneSeconds : class'CoopHeartbeat'.default.SendingSeconds;
+	if (Kind != HeldKind)
+	{
+		HeldKind = Kind;
+		KindSince = class'CoopDropWait'.static.Clock();
+		`log("narrative: movie" @ Moment.strBink @ "waits up to" @ Bound @ "s for the mission's guests"
+			$ (Kind == HOLD_REJOIN ? "" : " to get the campaign"),, 'CoopHeartbeat');
+	}
+	Held = class'CoopDropWait'.static.Since(KindSince);
+	if (Held < Bound)
 	{
 		return true;
 	}
-	`log("narrative: movie" @ Moment.strBink @ "starts without the mission's guests after" @ Held @ "s",, 'CoopHeartbeat');
+	`log("narrative: movie" @ Moment.strBink @ "starts without the mission's guests after"
+		@ class'CoopDropWait'.static.Since(HeldSince) @ "s",, 'CoopHeartbeat');
 	HeldSince = -1;
 	return false;
+}
+
+// What the movie of a host back on the Avenger waits for (HOLD_*). bAfterMission: the host is on the Avenger with the
+// guests of the mission it came back from; bGuestsAway: some of them have not rejoined; bCampaignOnItsWay: the campaign
+// goes out to them or waits for their acknowledgement (CoopLink.CampaignOnItsWay).
+static function int HoldKind(bool bAfterMission, bool bGuestsAway, bool bCampaignOnItsWay)
+{
+	if (!bAfterMission)
+	{
+		return HOLD_NONE;
+	}
+	if (bGuestsAway)
+	{
+		return HOLD_REJOIN;
+	}
+	return bCampaignOnItsWay ? HOLD_CAMPAIGN : HOLD_NONE;
 }
