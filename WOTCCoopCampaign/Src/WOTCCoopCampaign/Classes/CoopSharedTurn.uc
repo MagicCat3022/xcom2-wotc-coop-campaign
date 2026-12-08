@@ -1646,9 +1646,10 @@ static function PressReady()
 }
 
 // A frame that leaves an open picker open: a move of an XCom soldier that nothing interrupts (the ability StandardMove,
-// InterruptionStatus none), and the game's change frame that counts it (Analytics Unit Moved). Why: what it is when it
-// is not. Any other context is one a player must see with the targeting closed: a shot, an alien's reveal, a break of
-// the squad's concealment, a mission rule, a move an enemy interrupts. The team reads from the frame's own state of the
+// InterruptionStatus none), the game's change frame that counts it (Analytics Unit Moved), and a kismet frame whose
+// sequence op shows nothing (KismetShowsNothing). Why: what it is when it is not. Any other context is one a player must
+// see with the targeting closed: a shot, an alien's reveal or first sighting, a break of the squad's concealment, a
+// mission rule that shows something, a move an enemy interrupts. The team reads from the frame's own state of the
 // soldier, the frame the history shows may be older.
 static function bool FramePlain(int Index, out string Why)
 {
@@ -1656,15 +1657,21 @@ static function bool FramePlain(int Index, out string Why)
 	local XComGameStateContext Context;
 	local XComGameStateContext_Ability Ability;
 	local XComGameStateContext_ChangeContainer Change;
+	local XComGameStateContext_Kismet Kismet;
 	local XComGameState_Unit Unit;
 
 	History = `XCOMHISTORY;
 	Context = History.GetGameStateFromHistory(Index, eReturnType_Reference).GetContext();
 	Ability = XComGameStateContext_Ability(Context);
 	Change = XComGameStateContext_ChangeContainer(Context);
+	Kismet = XComGameStateContext_Kismet(Context);
 	if (Change != none && Change.ChangeInfo == "Analytics Unit Moved")
 	{
 		return true;    // the game's count of a move, after the move's own frames; nothing to see
+	}
+	if (Kismet != none)
+	{
+		return KismetShowsNothing(Kismet, Why);
 	}
 	if (Ability == none)
 	{
@@ -1686,6 +1693,85 @@ static function bool FramePlain(int Index, out string Why)
 	{
 		Why = "a move of a unit that is not on the XCom team";
 		return false;
+	}
+	return true;
+}
+
+// A kismet frame whose sequence op builds no visualization: the replay shows nothing for it. The map's kismet answers a
+// soldier's sight of a unit or an object it had not seen with frames of its own (SeqEvent_UnitSawObject, then
+// SeqCond_CompareUnit), and Bob's 2-tile move closed Ann's picker with one (run
+// 20261208-181340-test_shared_picker-pp7tc5s0, frame 443). XComGameStateContext_Kismet builds a visualization only for its
+// own op, and only when that op is an X2KismetSeqOpVisualizer (a narrative, a matinee, a camera fade, a unit's change),
+// so an op that shows something closes the picker with a frame of its own. The frame names its op by name ("Kismet:
+// SeqEvent_UnitSawObject_1"); an op this machine cannot find counts as one that shows something.
+static function bool KismetShowsNothing(XComGameStateContext_Kismet Context, out string Why)
+{
+	local array<SequenceObject> Ops;
+	local string Summary, Reason;
+
+	Summary = Context.SummaryString();
+	Ops = KismetOps(KismetOpName(Summary));
+	if (OpsShowNothing(Ops, Reason))
+	{
+		return true;
+	}
+	Why = string(Context.Class.Name) @ Summary $ ":" @ Reason;
+	return false;
+}
+
+// The name of the op a kismet frame's summary names ("Kismet: SeqEvent_UnitSawObject_1"); empty when this machine does
+// not hold the op ("Kismet: SeqOp not found: ...").
+static function string KismetOpName(string Summary)
+{
+	if (Left(Summary, 8) != "Kismet: " || Left(Summary, 23) == "Kismet: SeqOp not found")
+	{
+		return "";
+	}
+	return Mid(Summary, 8);
+}
+
+// The sequence ops of this map's kismet with that name. Ops of the same name in two levels are all returned: the frame
+// names an op by its name and its map only (CoopAction_PlayMatinee).
+static function array<SequenceObject> KismetOps(string OpName)
+{
+	local array<SequenceObject> All, Named;
+	local SequenceObject Op;
+	local WorldInfo World;
+	local Sequence Root;
+
+	World = class'WorldInfo'.static.GetWorldInfo();
+	Root = (World != none) ? World.GetGameSequence() : none;
+	if (Root != none && OpName != "")
+	{
+		Root.FindSeqObjectsByClass(class'SequenceOp', true, All);
+		foreach All(Op)
+		{
+			if (string(Op.Name) == OpName)
+			{
+				Named.AddItem(Op);
+			}
+		}
+	}
+	return Named;
+}
+
+// The ops a kismet frame names show nothing: there is one at least, and none builds a visualization. Why: else, why not.
+static function bool OpsShowNothing(array<SequenceObject> Ops, out string Why)
+{
+	local SequenceObject Op;
+
+	if (Ops.Length == 0)
+	{
+		Why = "no op of that name on this machine";
+		return false;
+	}
+	foreach Ops(Op)
+	{
+		if (X2KismetSeqOpVisualizer(Op) != none)
+		{
+			Why = "its op" @ Op.Class.Name @ "shows something";
+			return false;
+		}
 	}
 	return true;
 }
