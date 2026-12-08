@@ -50,7 +50,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_LateMissionSendWaitsForLoader')
 	Tests.Add(class'CoopTest_RelayAckBeforeMissionSend')
 	Tests.Add(class'CoopTest_PacerBatches')
-	Tests.Add(class'CoopTest_PacerTurnFrameBatches')
+	Tests.Add(class'CoopTest_PacerTwoInFlight')
 	Tests.Add(class'CoopTest_PacerStaleMark')
 	Tests.Add(class'CoopTest_PacerConnectionClosed')
 	Tests.Add(class'CoopTest_StrangerDropped')

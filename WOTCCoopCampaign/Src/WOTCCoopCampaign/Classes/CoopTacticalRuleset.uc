@@ -1616,7 +1616,7 @@ Begin:
 			sleep(0.5);
 		}
 		`log("token return: frames up to" @ (CachedHistory.GetNumGameStates() - 1) @ "sent to the host, waiting for its ack",, 'CoopHandoff');
-		class'CoopHistoryPacer'.static.TakeOver();
+		class'CoopHistoryPacer'.static.TakeOver(true);
 		while (AcksNeeded > 0)
 		{
 			sleep(0.0);

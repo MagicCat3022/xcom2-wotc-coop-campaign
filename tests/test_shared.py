@@ -553,12 +553,13 @@ def test_shared_turn(play):
     run_shared_turn(play)
 
 
-def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagged=False, **view):
+def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagged=False, pad_kb=0, **view):
     # The scenario of test_shared_turn. `film` (tests/test_clips.py's Films) makes Bob's copy film the turn's start, his
     # kept shot and the ready marks; `view` are Scenario's options for the shots (PLAYER_VIEW); `after` returns the
     # problems of what the caller makes of the run; `squad` are the host's steps that pick the squad and spawn the mission
     # (the clip pins the mission's map); `lagged`: the run's link has lag, so the guest's side measures how early its
-    # frames left (guest_stream_problems), not the host's.
+    # frames left (guest_stream_problems), not the host's; `pad_kb`: Bob adds a frame of that many KB (@padframe) once
+    # he holds the token for his last move, so that move's frames go out as one larger stream.
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
     #    6 tiles out goes on overwatch (no token: it is an alien's). Both drops are "seen": a tile where a soldier of
@@ -618,7 +619,8 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagg
            "1|@waitfp 600"] + filming("B", "shared-queued", 25) + [
            "1|@move mover:owner:1 2", "0|@lookat mover:owner:1", "1.5|@shot", "1|@inputkey Escape", "1|@shoot owner:1",
            "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 600", "1|@move mover:owner:1 2", "1|@sendfp", "1|@waittoken", "1|@move mover:owner:1 2",
+           "1|@waitfp 600", "1|@move mover:owner:1 2", "1|@sendfp", "1|@waittoken"]
+        + ([f"1|@padframe {pad_kb}"] if pad_kb else []) + ["1|@move mover:owner:1 2",
            "1|@waitshared", "1|@sendfp"] + filming("B", "shared-ready", 20) + [
            "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken", "1|@sharedready",
            "1|@waitturn 2", "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@histinfo"],
@@ -1729,16 +1731,22 @@ def test_shared_link(play, link):
 
 
 GUEST_STREAM = re.compile(r"CoopShared: shared turn: streamed frames up to \d+ to the host, (\d+) pieces")
+# @padframe's size in test_shared_link_stream: 200 KB are 337 pieces of 608 bytes
+LINK_STREAM_PAD_KB = 200
 
 
 def test_shared_link_stream(play):
-    # test_shared_turn over a link with 60 ms lag, 40 ms jitter and 1% loss on each side. Bob's kept shot goes out
-    # with the token as one stream of 300 pieces or more (394 in run 20261208-114822-test_shared_turn-v1tebohf).
-    # Unpaced, that stream filled the channel: the jitter reorders the acks, the queue behind the first 127 pieces
-    # drained at about 30 pieces a second, and Bob's beats waited behind it, so his game left a working link after
-    # 11 s ("link lost one way"). Paced in batches of 48 (CoopHistoryPacer.STREAM_PIECES), his beats, feed and
-    # presence pass between the batches, and the turn ends as test_shared_turn's does. Each batch takes a round trip
-    # (about 1 s here), so Bob's frames reach the host just before his return: B's log measures their lead (lagged).
+    # test_shared_turn over a link with 60 ms lag, 40 ms jitter and 1% loss on each side. Before his last move Bob adds a
+    # frame of 200 KB (@padframe), so the move's frames go out with the token as one stream of 300 pieces or more (the
+    # move's own frames were 174 to 312 pieces). An action's own frames alone were 107 to 415 pieces in the runs of
+    # 2026-12-08, too few to fill the channel every time (at most 230 in run
+    # 20261208-123852-test_shared_link_stream-34dqjvrg). In one batch of 512, such a stream filled the channel: the
+    # jitter reorders the acks, the queue behind the first 127 pieces drained at about 30 pieces a second, and Bob's
+    # beats waited behind it, so his game left a working link after 11 s ("link lost one way"; 394 pieces in run
+    # 20261208-114822-test_shared_turn-v1tebohf). Paced in batches of 48 (CoopHistoryPacer.BATCH_PIECES), his beats,
+    # feed and presence pass between the batches, and the turn ends as test_shared_turn's does. Each batch takes a round
+    # trip or more (about 1 s here), so Bob's frames reach the host just before his return: B's log measures their lead
+    # (lagged). Break: BATCH_PIECES back at 512.
     link = LINKS["lag60"]
 
     def paced_problems(result) -> list[str]:
@@ -1751,4 +1759,4 @@ def test_shared_link_stream(play):
             problems.append(f"B: the stream of {max(sizes)} pieces was not paced in batches of 48")
         return problems
 
-    run_shared_turn(play, after=paced_problems, lagged=True, packet_sim=link)
+    run_shared_turn(play, after=paced_problems, lagged=True, pad_kb=LINK_STREAM_PAD_KB, packet_sim=link)

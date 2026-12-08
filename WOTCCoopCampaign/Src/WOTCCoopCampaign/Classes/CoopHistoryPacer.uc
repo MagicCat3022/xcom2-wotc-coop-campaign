@@ -13,11 +13,12 @@
 //           Data ... removing this data!") and applies a history only once all its pieces are in (TickInData
 //           +0xe05c40). So a history of more than about 1,148 pieces (680 KB), queued at once, never arrives.
 //
-//           How: while a transfer runs, OutGameData holds one batch of BATCH_PIECES pieces at a time; the rest,
-//           and anything queued after it, waits here in order. Once TickOutData has handed a batch to the
-//           channel, the command "CoopHistoryMark" follows it on the same reliable, ordered channel; a peer
-//           answers "CoopHistoryMarkAck" when the mark arrives, so after every piece of the batch. The next
-//           batch goes out once every peer answered. The receiver still gets the engine's own pieces.
+//           How: while a transfer runs, its pieces, and anything queued after them, wait here in order and go to
+//           OutGameData in batches of BATCH_PIECES. Once TickOutData has handed a batch to the channel, the command
+//           "CoopHistoryMark" follows it on the same reliable, ordered channel; a peer answers "CoopHistoryMarkAck"
+//           when the mark arrives, so after every piece of the batch. A batch goes out once every peer answered the
+//           mark of the batch before the newest one: at most two batches are in flight, the second only while marks
+//           come back fast (SecondInFlight). The receiver still gets the engine's own pieces.
 //
 //           The receiver's engine puts an item together from every piece it holds with the item's HistoryIndex
 //           (TickInData: it sums the pieces of the first item's index up to that item's piece count, then copies
@@ -34,37 +35,56 @@
 //           command) can reach TickOutData before that tick, so senders in script call TakeOver right after
 //           their send. One pacer per map (Ensure); the state is static.
 //
-//           Shared-turn frames (TakeOver(true): a guest's to the host, the host's to every guest) go out in batches
-//           of STREAM_PIECES, so the channel always has room for the commands sent between them: a beat, a feed
-//           entry, a presence. A batch of 512 fills the 127
-//           pieces that may wait for an ack, and the rest queue in the channel ahead of every later command. Under
-//           jitter that reorders acks the engine sends the first unacked piece again at each out-of-order ack and
-//           ignores the late ack of its older packet, so that queue drained at about 30 pieces a second: in run
-//           20261208-114822-test_shared_turn-v1tebohf (60 ms lag, 40 ms variance, 1% loss) Bob's 394 pieces queued
-//           270 deep, and the host heard none of his beats for 11 s, though every piece arrived. The host's own
-//           frames held its beats to Bob the same way: 11 to 15 s between two of them in run
-//           20261208-121257-test_shared_link_stream-5374ecl_. A batch of the host goes to every guest, and the next one
-//           waits for every guest's answer (Peers).
+//           Batches are small, so the channel always has room for the commands sent between them: a beat, a feed
+//           entry, a presence. The channel sends while fewer than 127 reliable bunches wait to be released and queues
+//           the rest ahead of every later command, and the receiver answers each piece with a reliable bunch of its
+//           own (+send follows +recv in the net probe), so its channel fills the same way. Under jitter that reorders
+//           acks the engine sends the first unacked bunch again at each out-of-order ack and ignores the late ack of
+//           its older packet, and the acked bunches behind it stay counted until it is acked: a queue drained at about
+//           30 pieces a second. In run 20261208-114822-test_shared_turn-v1tebohf (60 ms lag, 40 ms variance, 1% loss)
+//           Bob's 394 turn-frame pieces queued 270 deep, and the host heard none of his beats for 11 s, though every
+//           piece arrived. Whole histories in batches of 512 held the host's beats the same way, 11 and 13 s in run
+//           20261208-123852-test_shared_link_stream-34dqjvrg (the join's 629 pieces queued 390 deep, then the
+//           mission's 696). A second batch in flight doubles the pieces per round trip on a clean link. A mark that
+//           takes more than twice the transfer's fastest round trip (plus FAST_SLACK_SECONDS) waited behind bunches
+//           still unacked, and then one batch at a time keeps the channel's queue short.
+//           Every piece goes to every connection in the frame TickOutData takes it: it calls SendData (+0xe00f10) for
+//           OutGameData[0] on each connection and then removes it (+0xe06083 to +0xe0615e), and SendData never reads
+//           PendingGameData.ConnectionIndex. So a batch goes to every guest, and the batch after the next one waits
+//           for every guest's answer (Peers): the slowest guest sets the pace.
+//           A send of up to UNPACED_PIECES pieces that holds no whole history (a strategy merge) goes to the engine as
+//           it is; shared-turn frames (TakeOver(true): a guest's to the host, the host's to every guest) of more than
+//           one batch are paced.
 //---------------------------------------------------------------------------------------
 class CoopHistoryPacer extends Actor config(CoopCampaign);
 
-// 512 pieces enter the channel at once: 127 go out, 385 wait in its queue of 1024, far from full
-const BATCH_PIECES = 512;
-// shared-turn frames: a batch and its mark leave most of the 127 pieces that may wait for an ack to other commands
-const STREAM_PIECES = 48;
+// a send of up to this many pieces enters the channel at once (127 go out, 385 wait in its queue of 1024, far from
+// full) unless it holds a whole history or shared-turn frames
+const UNPACED_PIECES = 512;
+// a batch and its mark leave most of the 127 bunches the channel sends before it queues to other commands
+const BATCH_PIECES = 48;
+// a second batch goes out before the first one's answer while the mark answered last took at most twice the
+// transfer's fastest round trip plus this
+const FAST_SLACK_SECONDS = 0.1;
 
 // runtime state (config only so the default may be written)
 var config bool bRunning;           // a transfer runs: until every peer answered the mark of its last batch
 var config array<XComGameStateNetworkManager.PendingGameData> Held;    // pieces not handed to the engine yet, in order
 var config int Mark;                // number of the newest batch released
 var config bool bMarkDue;           // that batch's mark goes out once the engine has handed the batch to the channel
-var config array<int> Awaiting;     // slots whose answer to the mark is missing (-1: any one peer)
+var config array<int> Awaiting;     // slots whose answer to the newest mark is missing (-1: any one peer)
+var config array<int> Behind;       // slots whose answer to the mark before it is missing
+var config array<int> FlightIndices;    // the HistoryIndex of every item with pieces in the newest batch
+var config float MarkSentAt;        // RealTimeSeconds when the newest mark went out
+var config float BehindSentAt;      // and the mark before it
+var config float FastestTrip;       // the shortest round trip of a mark of this transfer (0: none yet)
+var config float LastTrip;          // the round trip of the mark every peer answered last
 var config int TransferPieces;      // pieces of the running transfer (stats for the log)
 var config int TransferBatches;
 var config int LaterPieces;         // pieces queued by others while the transfer ran
 var config float TransferStart;
-var config bool bFrames;            // the running transfer started with shared-turn frames: batches of STREAM_PIECES
 var config int Released;            // pieces of the running transfer handed to the engine so far
+var config int SecondBatches;       // batches of the running transfer released with another one in flight
 var config int ProgressAt;          // CoopDropWait clock of the transfer's start or of the last answer to a mark
 
 static function Ensure()
@@ -81,7 +101,7 @@ static function Ensure()
 }
 
 // Right after a send from script: what the engine cannot hand to the connection in one frame waits here.
-// bTurnFrames: the send holds shared-turn frames, which go out in batches of STREAM_PIECES (the header).
+// bTurnFrames: the send holds shared-turn frames, which are paced from more than one batch on (the header).
 static function TakeOver(optional bool bTurnFrames)
 {
 	Ensure();
@@ -99,23 +119,28 @@ static function bool Active()
 }
 
 // The pieces of Queue, from its start, that go out as one batch: at most Max, and none from an item on whose
-// HistoryIndex an earlier item in the batch has pieces (the header: one HistoryIndex in flight at a time).
-static function int BatchPieces(const out array<XComGameStateNetworkManager.PendingGameData> Queue, int Max)
+// HistoryIndex an earlier item in the batch has pieces, or an item of the batch in flight (Busy) (the header: one
+// HistoryIndex in flight at a time).
+static function int BatchPieces(const out array<XComGameStateNetworkManager.PendingGameData> Queue, int Max,
+	optional array<int> Busy)
 {
-	local array<int> Indices;
 	local int i;
 
 	for (i = 0; i < Queue.Length && i < Max; i++)
 	{
-		if (i > 0 && Queue[i].BunchOffset != 0)
+		if (Queue[i].BunchOffset != 0)
 		{
+			if (i == 0)
+			{
+				Busy.AddItem(Queue[0].HistoryIndex);    // the rest of an item: no other item of its index joins it
+			}
 			continue;
 		}
-		if (Indices.Find(Queue[i].HistoryIndex) != INDEX_NONE)
+		if (Busy.Find(Queue[i].HistoryIndex) != INDEX_NONE)
 		{
 			break;
 		}
-		Indices.AddItem(Queue[i].HistoryIndex);
+		Busy.AddItem(Queue[i].HistoryIndex);
 	}
 	return i;
 }
@@ -143,7 +168,7 @@ static function Meter(optional bool bTurnFrames)
 		}
 		return;
 	}
-	if (!Active() && NetMgr.OutGameData.Length <= (bTurnFrames ? STREAM_PIECES : BATCH_PIECES) && !HoldsWhole(NetMgr.OutGameData))
+	if (!Active() && NetMgr.OutGameData.Length <= (bTurnFrames ? BATCH_PIECES : UNPACED_PIECES) && !HoldsWhole(NetMgr.OutGameData))
 	{
 		return;
 	}
@@ -158,14 +183,16 @@ static function Meter(optional bool bTurnFrames)
 	else
 	{
 		default.bRunning = true;
-		default.bFrames = bTurnFrames;
 		default.TransferPieces = NetMgr.OutGameData.Length;
 		default.TransferBatches = 0;
+		default.SecondBatches = 0;
 		default.Released = 0;
 		default.LaterPieces = 0;
-		default.TransferStart = class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
+		default.FastestTrip = 0;
+		default.LastTrip = 0;
+		default.TransferStart = Now();
 		default.ProgressAt = class'CoopDropWait'.static.Clock();
-		`log("history transfer:" @ NetMgr.OutGameData.Length @ "pieces, in batches of" @ BatchSize(),, 'CoopHandoff');
+		`log("history transfer:" @ NetMgr.OutGameData.Length @ "pieces, in batches of" @ BATCH_PIECES,, 'CoopHandoff');
 	}
 	for (i = First; i < NetMgr.OutGameData.Length; i++)
 	{
@@ -178,6 +205,7 @@ static function Meter(optional bool bTurnFrames)
 	{
 		default.bMarkDue = false;
 		default.Awaiting = Peers();
+		default.MarkSentAt = Now();
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.Mark, Params);
 		// how far the transfer is, for the receiver's progress line (CoopStatusLine)
 		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Min(default.Released, default.TransferPieces), Params);
@@ -185,43 +213,78 @@ static function Meter(optional bool bTurnFrames)
 		NetMgr.SendRemoteCommand("CoopHistoryMark", Params);
 	}
 	ForgetLeftPeers();
-	if (default.bMarkDue || default.Awaiting.Length > 0)
+	if (default.bMarkDue || default.Behind.Length > 0)
 	{
 		return;
 	}
 	if (default.Held.Length == 0)
 	{
-		`log("history transfer done:" @ default.TransferPieces @ "pieces in" @ default.TransferBatches @ "batches,"
-			@ (class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds - default.TransferStart) @ "s;"
-			@ default.LaterPieces @ "pieces queued meanwhile went after it",, 'CoopHandoff');
-		EndTransfer();
+		if (default.Awaiting.Length == 0)
+		{
+			`log("history transfer done:" @ default.TransferPieces @ "pieces in" @ default.TransferBatches @ "batches,"
+				@ (Now() - default.TransferStart) @ "s;" @ default.LaterPieces @ "pieces queued meanwhile went after it;"
+				@ default.SecondBatches @ "batches went out with another one in flight",, 'CoopHandoff');
+			EndTransfer();
+		}
 		return;
 	}
-	Release(NetMgr);
+	if (default.Awaiting.Length == 0 || SecondInFlight())
+	{
+		Release(NetMgr);
+	}
+}
+
+static function float Now()
+{
+	return class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
+}
+
+// A second batch may go out before the answer to the first: a mark of this transfer came back, and the one every
+// peer answered last took at most twice the fastest plus FAST_SLACK_SECONDS (the header: longer, it waited behind
+// bunches the channel still holds)
+static function bool SecondInFlight()
+{
+	return default.FastestTrip > 0 && default.LastTrip <= 2 * default.FastestTrip + FAST_SLACK_SECONDS;
 }
 
 static function Release(XComGameStateNetworkManager NetMgr)
 {
 	local XComGameStateNetworkManager.PendingGameData Piece;
+	local array<int> Busy;
 	local int Count, i;
 
-	Count = BatchPieces(default.Held, BatchSize());
+	if (default.Awaiting.Length > 0)
+	{
+		Busy = default.FlightIndices;    // an item of an index of the batch in flight starts once that batch is in
+	}
+	Count = BatchPieces(default.Held, BATCH_PIECES, Busy);
+	if (Count == 0)
+	{
+		return;
+	}
+	default.FlightIndices.Length = 0;
 	for (i = 0; i < Count; i++)
 	{
 		Piece = default.Held[i];
+		if (default.FlightIndices.Find(Piece.HistoryIndex) == INDEX_NONE)
+		{
+			default.FlightIndices.AddItem(Piece.HistoryIndex);
+		}
 		Piece.PendingState = ePDS_Sent;    // tags the piece as released; TickOutData and SendData do not read this field
 		NetMgr.OutGameData.AddItem(Piece);
 	}
 	default.Held.Remove(0, Count);
+	if (default.Awaiting.Length > 0)
+	{
+		default.SecondBatches++;
+	}
+	default.Behind = default.Awaiting;
+	default.BehindSentAt = default.MarkSentAt;
+	default.Awaiting.Length = 0;
 	default.Released += Count;
 	default.Mark++;
 	default.TransferBatches++;
 	default.bMarkDue = true;
-}
-
-static function int BatchSize()
-{
-	return default.bFrames ? STREAM_PIECES : BATCH_PIECES;
 }
 
 // CoopHeartbeat.CheckDeaf: seconds since the running transfer started or a peer last answered one of its marks
@@ -265,26 +328,65 @@ static function ForgetLeftPeers()
 			default.Awaiting.Remove(i, 1);
 		}
 	}
+	for (i = default.Behind.Length - 1; i >= 0; i--)
+	{
+		if (default.Behind[i] >= 0 && class'CoopRole'.default.ConnectedSlots.Find(default.Behind[i]) == INDEX_NONE)
+		{
+			default.Behind.Remove(i, 1);
+		}
+	}
 }
 
-// CoopTacticalNet: a peer received the mark AckMark.
+// CoopTacticalNet: a peer received the mark AckMark. The channel is ordered, so a peer that answered the newest mark
+// answered the one before it too.
 static function OnMarkAck(int AckMark, int Slot)
 {
 	local int Idx;
 
-	if (AckMark != default.Mark || default.Awaiting.Length == 0)
+	if (AckMark == default.Mark)
 	{
-		return;
+		Idx = WaitIndex(default.Awaiting, Slot);
+		if (Idx != INDEX_NONE)
+		{
+			default.Awaiting.Remove(Idx, 1);
+			default.ProgressAt = class'CoopDropWait'.static.Clock();
+			if (default.Awaiting.Length == 0)
+			{
+				NoteTrip(default.MarkSentAt);
+			}
+		}
 	}
-	Idx = default.Awaiting.Find(Slot);
-	if (Idx == INDEX_NONE)
+	if (AckMark == default.Mark || AckMark == default.Mark - 1)
 	{
-		Idx = default.Awaiting.Find(-1);
+		Idx = WaitIndex(default.Behind, Slot);
+		if (Idx != INDEX_NONE)
+		{
+			default.Behind.Remove(Idx, 1);
+			default.ProgressAt = class'CoopDropWait'.static.Clock();
+			if (default.Behind.Length == 0)
+			{
+				NoteTrip(default.BehindSentAt);
+			}
+		}
 	}
-	if (Idx != INDEX_NONE)
+}
+
+// Where Slot's answer counts in Waiting: its own entry, else the one of any peer (-1)
+static function int WaitIndex(const out array<int> Waiting, int Slot)
+{
+	local int Idx;
+
+	Idx = Waiting.Find(Slot);
+	return Idx != INDEX_NONE ? Idx : Waiting.Find(-1);
+}
+
+// Every peer answered the mark sent at SentAt
+static function NoteTrip(float SentAt)
+{
+	default.LastTrip = Now() - SentAt;
+	if (default.FastestTrip <= 0 || default.LastTrip < default.FastestTrip)
 	{
-		default.Awaiting.Remove(Idx, 1);
-		default.ProgressAt = class'CoopDropWait'.static.Clock();
+		default.FastestTrip = default.LastTrip;
 	}
 }
 
@@ -339,10 +441,11 @@ static function ConnectionClosed()
 static function EndTransfer()
 {
 	default.bRunning = false;
-	default.bFrames = false;
 	default.Held.Length = 0;
 	default.bMarkDue = false;
 	default.Awaiting.Length = 0;
+	default.Behind.Length = 0;
+	default.FlightIndices.Length = 0;
 }
 
 defaultproperties

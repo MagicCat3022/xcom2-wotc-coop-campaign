@@ -5,7 +5,8 @@
 //           selected soldier through the input state the machine is in (@pathmove), a look at another player's soldier
 //           through the HUD's targeting, the camera stack, the token's time limits, a frame whose visualization hangs on
 //           one player's machine, a frame this machine shows with a look at a unit (@lookvis), an alert that keeps the
-//           squad's concealment, the game's speed, and a key pressed through the input (@inputkey). The waits @waitshared,
+//           squad's concealment, the game's speed, a key pressed through the input (@inputkey), and a frame of a given
+//           size (@padframe). The waits @waitshared,
 //           @waittoken, @waitunit, @waitalien and @lookvis hold the harness's step list (CoopHarness.WaitKind). Unit specs
 //           as in CoopContentTests. Result lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
@@ -182,6 +183,12 @@ static function bool Run(string Cmd)
 		InputKey(Parts[1] ~= "Escape" ? class'UIUtilities_Input'.const.FXS_KEY_ESCAPE
 			: (Parts[1] ~= "Enter" ? class'UIUtilities_Input'.const.FXS_KEY_ENTER : class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN), Parts[1]);
 	}
+	else if (Parts[0] ~= "padframe" && Parts.Length > 1)
+	{
+		// "@padframe KB": a frame that adds a test object of KB kilobytes that do not compress (XComGameState_CoopTestPad),
+		// so the frames this machine streams next are that much larger (test_shared_link_stream)
+		PadFrame(int(Parts[1]));
+	}
 	else
 	{
 		return false;
@@ -296,6 +303,26 @@ static function bool SubmitTestFrame(CoopTestContext Context)
 	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
 	NewGameState.ModifyStateObject(class'XComGameState_BattleData', BattleData.ObjectID);
 	return `TACTICALRULES.SubmitGameState(NewGameState);
+}
+
+// A frame with a new XComGameState_CoopTestPad of KB kilobytes of values from a linear congruential generator, which a
+// binary delta or a compressor cannot shrink.
+static function PadFrame(int KB)
+{
+	local XComGameState NewGameState;
+	local XComGameState_CoopTestPad Pad;
+	local int Value, i;
+
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: padding of" @ KB @ "KB");
+	Pad = XComGameState_CoopTestPad(NewGameState.CreateNewStateObject(class'XComGameState_CoopTestPad'));
+	Value = `XCOMHISTORY.GetNumGameStates();
+	for (i = 0; i < KB * 256; i++)
+	{
+		Value = Value * 1103515245 + 12345;
+		Pad.Data.AddItem(Value);
+	}
+	`log("padframe: frame" @ `XCOMHISTORY.GetNumGameStates() @ "holds" @ KB @ "KB, submitted="
+		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
 }
 
 function StartLookVis(string Spec, float Seconds)
