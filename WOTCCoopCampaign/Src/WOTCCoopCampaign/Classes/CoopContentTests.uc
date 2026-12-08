@@ -87,10 +87,11 @@ static function bool Run(string Cmd)
 		// never does. "seen": on a tile TILES to TILES + 2 tiles out that a soldier with a standard shot of each player
 		// sees. "noshadow" (with "seen"): only soldiers without a Reaper's Shadow count, whose attacks break the squad's
 		// concealment (@shoot noshadow:SPEC); in run 20261206-055158-test_shared_camera-_r_5ascr Bob's Reaper alone had
-		// the dropped Muton as a target. "hidden": on a tile TILES to TILES + 2 tiles out with no line of sight to or from
-		// an XCom unit in its sight radius (a unit dropped where it sees XCom reveals its group at once). "reach:SPEC": the
-		// unit also sees a tile that unit SPEC can move to (CoopSharedSteps.PathSeenFrom, the tile @clickmove SPEC seenby:
-		// takes)
+		// the dropped Muton as a target. It also lands the unit out of its detection radius of each concealed soldier
+		// (ConcealedNear), so the squad stays concealed until such an attack. "hidden": on a tile TILES to TILES + 2 tiles
+		// out with no line of sight to or from an XCom unit in its sight radius (a unit dropped where it sees XCom reveals
+		// its group at once). "reach:SPEC": the unit also sees a tile that unit SPEC can move to
+		// (CoopSharedSteps.PathSeenFrom, the tile @clickmove SPEC seenby: takes)
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
 		{
@@ -725,10 +726,10 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	{
 		Anchor = FindUnit("xcom");
 	}
+	CharTemplate = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate(Template);
 	if (Reach != "")
 	{
 		Mover = FindUnit(Reach);
-		CharTemplate = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate(Template);
 		SightRadius = `METERSTOUNITS(CharTemplate.CharacterBaseStats[eStat_SightRadius]);
 	}
 	if (TeamIndex < 0 || Cheats == none || Anchor == none || (Reach != "" && (Mover == none || XGUnit(Mover.GetVisualizer()) == none)))
@@ -781,7 +782,8 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		{
 			// the spawn location the world gives still lies about Ring out
 			`XWORLD.GetFloorTileForPosition(Position, Tile);
-			if (Max(Abs(Tile.X - Anchor.TileLocation.X), Abs(Tile.Y - Anchor.TileLocation.Y)) < Ring - 1)
+			if (Max(Abs(Tile.X - Anchor.TileLocation.X), Abs(Tile.Y - Anchor.TileLocation.Y)) < Ring - 1
+				|| (bNoShadow && ConcealedNear(Position, CharTemplate)))
 			{
 				continue;
 			}
@@ -876,6 +878,32 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper) @ "seen=" $ class'CoopHarness'.static.BoolStr(bSeen)
 		@ "hidden=" $ class'CoopHarness'.static.BoolStr(bHidden) @ "noshadow=" $ class'CoopHarness'.static.BoolStr(bNoShadow)
 		@ "tile=" $ ((Dropped != none) ? TileStr(Dropped.TileLocation) : "none"),, 'CoopContent');
+}
+
+// DropUnitNearSquad ("noshadow"): a concealed soldier stands within the dropped unit's detection radius of Spot (2D, a
+// tile to spare): the unit would see it as it lands, and the squad's concealment would break. In run
+// 20261208-011853-test_shared_kept_concealment-zo45tso9 a Muton (12 m) dropped 12 tiles out landed on 91,0,1, 6.4
+// tiles (9.6 m) from Bob's concealed soldier on 87,5,1, and the concealment broke at the drop: Bob's attack later
+// alerted it with no concealment to wait for.
+static function bool ConcealedNear(vector Spot, X2CharacterTemplate CharTemplate)
+{
+	local XComGameState_Unit Unit;
+	local float Radius;
+
+	if (CharTemplate == none)
+	{
+		return false;
+	}
+	Radius = `METERSTOUNITS(CharTemplate.CharacterBaseStats[eStat_DetectionRadius]) + `TILESTOUNITS(1);
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.GetTeam() == eTeam_XCom && Unit.IsAlive() && !Unit.bRemovedFromPlay && Unit.IsConcealed()
+			&& VSize2D(`XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation) - Spot) <= Radius)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 // The players with a soldier whose standard shot the game offers at the target now; Shots lists each soldier's
