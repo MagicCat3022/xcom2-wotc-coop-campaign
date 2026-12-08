@@ -2,8 +2,9 @@
 //  FILE:    CoopModsScreen.uc
 //  PURPOSE: What a guest sees when the host refuses its join for different mods (CoopJoin.ShowRefusal), in the game's
 //           framed panel (CoopPanelStyle): a panel header, the text in white, when this mod's builds differ a sentence
-//           that says so with the two build ids under it in small grey print, then the host's mods the guest lacks and
-//           the guest's mods the host lacks, each under a label in cyan caps, one line per mod with its name in red.
+//           that says so with the two build ids under it in small grey print, when the Community Highlander's versions
+//           differ a sentence that names both, then the host's mods the guest lacks and the guest's mods the host
+//           lacks, each under a label in cyan caps, one line per mod with its name in red.
 //           The lists do not scroll: at most CoopJoin.MAX_LISTED_MODS names show, then "and N more". OK, Escape, Enter,
 //           right-click and the pad's A and B close it. Pushed on the screen stack, over the main menu the guest joined
 //           from.
@@ -15,6 +16,7 @@ const PAD = 40;                 // the box's inset to the header, the text, the 
 const ROW_H = 30;
 const LABEL_H = 36;
 const VERSIONS_H = 62;          // the build sentence and the ids under it
+const CHL_H = 56;               // the Community Highlander sentence, two lines
 const OK_W = 180;
 
 var string Diff;                // the guest's comparison (CoopModCheck.Compare), set before the push
@@ -24,7 +26,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 {
 	local UIPanel Fill;
 	local array<string> HostHas, YouHave;
-	local string Versions, HostBuild, YourBuild;
+	local string Versions, HostBuild, YourBuild, ChlVersions;
 	local int Y, BoxH;
 
 	super.InitScreen(InitController, InitMovie, InitName);
@@ -32,9 +34,11 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	HostBuild = class'CoopJoin'.static.TakeBuild(HostHas);
 	YourBuild = class'CoopJoin'.static.TakeBuild(YouHave);
 	Versions = class'CoopJoin'.static.VersionLine(HostBuild, YourBuild);
+	ChlVersions = class'CoopJoin'.static.ChlLine(class'CoopJoin'.static.TakeChl(HostHas), class'CoopJoin'.static.TakeChl(YouHave));
 	HostHas = class'CoopJoin'.static.Listed(HostHas);
 	YouHave = class'CoopJoin'.static.Listed(YouHave);
-	BoxH = 110 + 76 + (Versions == "" ? 0 : VERSIONS_H) + ListHeight(HostHas) + ListHeight(YouHave) + 90;
+	BoxH = 110 + 76 + (Versions == "" ? 0 : VERSIONS_H) + (ChlVersions == "" ? 0 : CHL_H) + ListHeight(HostHas)
+		+ ListHeight(YouHave) + 90;
 	BoxX = (class'UIMovie'.default.UI_RES_X - BOX_W) / 2;
 	BoxY = (class'UIMovie'.default.UI_RES_Y - BoxH) / 2;
 
@@ -55,6 +59,11 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 			$ "<br/>" $ class'CoopPanelStyle'.static.Styled(class'CoopChat'.static.Escape(class'CoopJoin'.static.BuildsLine(HostBuild, YourBuild)),
 				16, class'CoopPanelStyle'.const.NOTE_COLOUR));
 		Y += VERSIONS_H;
+	}
+	if (ChlVersions != "")
+	{
+		AddText('CoopModsChl', Y, class'CoopPanelStyle'.static.Styled(class'CoopChat'.static.Escape(ChlVersions), 20, "FFFFFF"));
+		Y += CHL_H;
 	}
 	Y = AddList('CoopModsHostHas', "THE HOST HAS, YOU LACK", HostHas, Y);
 	Y = AddList('CoopModsYouHave', "YOU HAVE, THE HOST LACKS", YouHave, Y);

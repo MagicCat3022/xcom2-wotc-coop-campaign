@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from coopkit import fixtures, game
+from coopkit import chl, fixtures, game
 from coopkit.lab import Copy
 
 # the first 24 bytes of fixture soak4's "save_Save 500", which run 20261129-102203-test_soak4 logged as
@@ -90,17 +90,22 @@ def test_step_with_a_double_quote_is_refused(copy):
         game.write_steps(copy, ['1|@say "hi"'], cutscenes=False)
 
 
-def test_mod_and_extra_mods_are_the_only_active_mods(copy, tmp_path):
+def test_chl_mod_and_extra_mods_are_the_only_active_mods(copy, tmp_path, monkeypatch):
     # the game rebuilds XComModOptions.ini from DefaultModOptions.ini. break: keep the old XComModOptions.ini, or
-    # leave out the extra mods
+    # leave out the Community Highlander or the extra mods
+    monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path / "lab"))
+    chl.cached().mkdir(parents=True)
+    chl.cached().joinpath(chl.STAMP).write_text(chl.SHA256)
     package = tmp_path / "package"
     package.joinpath("Config").mkdir(parents=True)
     copy.game.joinpath("Config", "XComEngine.ini").write_text(ENGINE_INI)
     copy.game.joinpath("Config", "XComModOptions.ini").write_text("[Engine.XComModOptions]\nActiveMods=OtherMod\n")
     game.prepare(copy, package, ["1|@histinfo"], cutscenes=False, extra_mods=["CoopDummyMod"])
     assert copy.game.joinpath("Config", "DefaultModOptions.ini").read_bytes() == (
-        b"[Engine.XComModOptions]\r\nActiveMods=WOTCCoopCampaign\r\nActiveMods=CoopDummyMod\r\n")
+        b"[Engine.XComModOptions]\r\nActiveMods=X2WOTCCommunityHighlander\r\nActiveMods=WOTCCoopCampaign\r\n"
+        b"ActiveMods=CoopDummyMod\r\n")
     assert not copy.game.joinpath("Config", "XComModOptions.ini").exists()
+    assert copy.game.joinpath("Mods", chl.NAME, chl.STAMP).read_text() == chl.SHA256
 
 
 def test_save_header_names_the_slot_it_was_saved_in():

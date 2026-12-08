@@ -12,6 +12,7 @@
 class CoopModCheck extends Object config(CoopHarness);
 
 const BUILD_PREFIX = "WOTCCoopCampaign build ";    // CheckedList's entry for this mod's build
+const CHL_PREFIX = "X2WOTCCommunityHighlander version ";    // CheckedList's entry for the running CHL's version
 
 var int ChunkSize;  // mod names per remote command (defaultproperties)
 
@@ -90,15 +91,17 @@ static function LogLocal()
 	`log("mods count=" $ Mods.Length @ "modsHash=" $ ModsHash @ "mpIniHash=" $ IniHash,, 'CoopModCheck');
 }
 
-// The list both ends compare: the active mods and this mod's build. Two builds of this mod do not work together
-// (two PCs 2026-11-18: a guest on the previous package passed the check, then drew a new message wrong), so a
-// different build is refused like a different mod ("-WOTCCoopCampaign build X +WOTCCoopCampaign build Y").
+// The list both ends compare: the active mods, this mod's build and the Community Highlander's version. Two builds of
+// this mod do not work together (two PCs 2026-11-18: a guest on the previous package passed the check, then drew a new
+// message wrong), so a different build is refused like a different mod ("-WOTCCoopCampaign build X +WOTCCoopCampaign
+// build Y"). Two CHL versions run different XComGame code on the two machines, so they are refused the same way.
 static function array<string> CheckedList()
 {
 	local array<string> Mods;
 
 	Mods = LocalMods();
 	Mods.AddItem(BUILD_PREFIX $ class'CoopBuildInfo'.const.BUILD_ID);
+	Mods.AddItem(CHL_PREFIX $ class'CoopChl'.static.VersionText());
 	return Mods;
 }
 

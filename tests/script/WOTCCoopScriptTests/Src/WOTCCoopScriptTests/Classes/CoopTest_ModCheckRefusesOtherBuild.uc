@@ -13,6 +13,7 @@ function Run()
 	Check = new class'CoopModCheck';
 	Check.Incoming = class'CoopModCheck'.static.LocalMods();
 	Check.Incoming.AddItem("WOTCCoopCampaign build 0badc0de");
+	Check.Incoming.AddItem(class'CoopModCheck'.const.CHL_PREFIX $ class'CoopChl'.static.VersionText());
 	Check.IncomingExpected = Check.Incoming.Length;
 	Check.Compare();
 	Expect(!class'CoopModCheck'.default.bMatch, "a partner on another build matched");

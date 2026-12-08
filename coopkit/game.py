@@ -24,7 +24,7 @@ from pathlib import Path
 
 import psutil
 
-from coopkit import desktop
+from coopkit import chl, desktop
 from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 
 # no -log: it opens a console window, and Launch.log is written without it. No -nosound: without an audio device
@@ -290,7 +290,8 @@ EXTRA_MOD_PREFIX = "CoopDummy"
 
 def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = (),
             normal_graphics: bool = False, end_screens: bool = False) -> None:
-    """Install the mod package, make it the only active mod besides extra_mods, and give the harness its steps.
+    """Install the mod package and the Community Highlander (coopkit.chl), make them the only active mods besides
+    extra_mods, and give the harness its steps.
     cutscenes, end_screens: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed
     and active as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
     (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the values the
@@ -299,6 +300,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     if copy.mod.exists():
         shutil.rmtree(copy.mod)
     shutil.copytree(mod_package, copy.mod)
+    chl.install(copy)
     remove_extra_mods(copy)
     for name in extra_mods:
         if not name.startswith(EXTRA_MOD_PREFIX):
@@ -308,7 +310,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
         replace_file(folder / f"{name}.XComMod",
                      f"[mod]\npublishedFileId=0\nTitle={name}\nDescription=Empty lab test mod.\nRequiresXPACK=true\n")
     # the game regenerates XComModOptions.ini from DefaultModOptions.ini
-    active = "".join(f"ActiveMods={m}\n" for m in [MOD, *extra_mods])
+    active = "".join(f"ActiveMods={m}\n" for m in [chl.NAME, MOD, *extra_mods])
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
     # the hosts and slots a guest remembers (CoopGuestMemory): each run starts with none, so a guest's first hello asks

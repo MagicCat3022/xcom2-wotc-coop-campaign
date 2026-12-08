@@ -4,7 +4,7 @@ Param(
     [string] $gamePath,     # ...\XCom2-WarOfTheChosen (use a TEST install)
     [string] $config,       # build configuration
     [string] $mod = "WOTCCoopCampaign",
-    [string] $include = ""  # a source folder of script packages the mod compiles against (X2ModBuildCommon IncludeSrc)
+    [string] $include = ""  # one more source folder of script packages the mod compiles against (X2ModBuildCommon IncludeSrc)
 )
 
 $ScriptDirectory = Split-Path $MyInvocation.MyCommand.Path
@@ -20,7 +20,23 @@ if ($env:COOP_WORKSPACE) {
 }
 
 $builder = [BuildProject]::new($mod, $srcDirectory, $sdkPath, $gamePath)
+
+# Every build compiles against the Community Highlander's source (the git submodule X2WOTCCommunityHighlander, pinned
+# to the tag the stable Workshop item runs): its XComGame, Core and Engine replace the SDK's in Development\Src. The next
+# build mirrors SrcOrig into Src again, and CHL's Globals.uci differs from the SDK's, so a build without CHL deletes the
+# compiled packages and compiles them again (X2ModBuildCommon _CopyToSrc, _CheckCleanCompiled). The build does not ship
+# CHL: players run the Workshop item.
+$chl = Join-Path (Split-Path $ScriptDirectory -Parent) "X2WOTCCommunityHighlander"
+if (-not (Test-Path "$chl\X2WOTCCommunityHighlander\Src\XComGame")) {
+    ThrowFailure "The Community Highlander source is missing at ${chl}: run git submodule update --init"
+}
+$builder.IncludeSrc("$chl\X2WOTCCommunityHighlander\Src")
 if ($include) { $builder.IncludeSrc($include) }
+# CHL's own build writes its version (VERSION.ps1) into its version classes; this one does the same, so the compiled
+# XComGame holds the version the Workshop item reports (CHXComGameVersionTemplate), and the script tests read it.
+$builder.AddPreMakeHook({
+    & "$chl\.scripts\update_version.ps1" -ps "$chl\VERSION.ps1" -srcDirectory "$sdkPath\Development\Src\"
+}.GetNewClosure())
 
 switch ($config)
 {

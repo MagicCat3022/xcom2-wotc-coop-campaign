@@ -11,7 +11,8 @@
 //---------------------------------------------------------------------------------------
 class CoopLootRecoveredView extends UIInventory_LootRecovered;
 
-// UIInventory_LootRecovered.PopulateData's list, with nothing written
+// UIInventory_LootRecovered.PopulateData's list, with nothing written. CHL's 'AfterActionModifyRecoveredLoot' event,
+// where a mod changes the loot, fires on the host's screen only: the list is the loot as the host's campaign holds it.
 simulated function PopulateData()
 {
 	local XComGameState_HeadquartersXCom Loot;

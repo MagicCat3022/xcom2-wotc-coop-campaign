@@ -926,6 +926,7 @@ Needs the XCOM 2 War of the Chosen SDK (Steam), PowerShell 7, Python with
 into or test with the install you play):
 
 ```powershell
+git submodule update --init             # once: the Community Highlander's source (X2WOTCCommunityHighlander)
 $env:XCOM2_SDK = "<SDK dir>"            # ...\XCOM 2 War of the Chosen SDK
 $env:COOP_WORKSPACE = "<workspace>"     # holds the test copies of the game, locks and run logs
 $env:SYSINTERNALS_HANDLE = "<handle64>" # Sysinternals handle64.exe (download it yourself)
@@ -951,6 +952,32 @@ changes.
 
 Build scripts: [X2ModBuildCommon](https://github.com/X2CommunityCore/X2ModBuildCommon)
 (MIT, in `.scripts/`). They need Windows PowerShell 5.1; `build_mod.ps1` starts them there.
+
+### Community Highlander
+
+The mod needs the Community Highlander (CHL), Workshop item 1134256495. The submodule
+`X2WOTCCommunityHighlander` pins the CHL tag the stable Workshop item runs (v1.32.0). Every build compiles
+against its source: `.scripts/build.ps1` adds its `Src` with X2ModBuildCommon's `IncludeSrc` and writes
+its version into it, as CHL's own build does. CHL's `XComGame`, `Core` and `Engine` replace the SDK's in
+`Development\Src` for the build. The next build mirrors `SrcOrig` into `Src` again, so the SDK keeps no
+CHL file; CHL's `Globals.uci` differs from the SDK's, so the first build after a switch compiles every
+package again (about 2.5 minutes). The package does not ship CHL: players run the Workshop item.
+
+In game, `CoopChl` reads the running CHL's version (`CHXComGameVersionTemplate`) and `CoopRequirements`
+refuses to host or join without CHL or with a version older than the pin: the main menu shows the reason
+once per game start, and again at **JOIN CO-OP** or **HOST CO-OP**. Without CHL the mod's package still
+loads, with no import error in the log: the CHL classes it names read `none`, so the check runs. (Checked
+by running the script tests on the vanilla game's script packages: all passed but the ten that need CHL or
+a server, which the refusal keeps closed.) The mod check compares the CHL versions of host and guest; the
+guest's dialog and the host's toast name both.
+`XComGame.ini` lists the four mods that replace the same game classes (`CHModDependency`, a popup from
+CHL at start) and runs the mod's DLC hooks last (`CHDLCRunOrder`).
+
+The lab copies run the same build as players: `coopkit.chl` downloads the pinned GitHub release asset,
+which is the Workshop item's upload, checks its SHA-256, unpacks it once into `<workspace>\chl\<tag>` and
+installs it into each copy's `Mods` folder; each run makes it an active mod. To move the pin: check out
+the new tag in the submodule, set `TAG` and `SHA256` in `coopkit/chl.py` and the `MIN_` constants in
+`CoopChl.uc` (`tests/offline/test_chl.py` checks that the three agree).
 
 ## Release
 

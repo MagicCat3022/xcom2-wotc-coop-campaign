@@ -41,10 +41,15 @@ static function int Players()
 }
 
 // Host by direct IP (the co-op screen's "Host co-op", the hosting dialog's "Host by address", @hostcoop, a load of a
-// co-op save). A server over Steam sockets with nobody connected closes first.
+// co-op save). A server over Steam sockets with nobody connected closes first. A machine that lacks what co-op needs
+// hosts nothing and the campaign stays as it was (CoopRequirements).
 static function HostFromAvenger()
 {
 	if (class'CoopRole'.static.IsGuest() || class'CoopSteamJoin'.default.bStarting)
+	{
+		return;
+	}
+	if (class'CoopRequirements'.static.Refuse("host"))
 	{
 		return;
 	}

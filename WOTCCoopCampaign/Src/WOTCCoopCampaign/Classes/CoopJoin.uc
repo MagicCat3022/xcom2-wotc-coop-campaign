@@ -668,8 +668,20 @@ static function string BuildsLine(string HostBuild, string YourBuild)
 	return "Your build:" @ (YourBuild == "" ? "unknown" : YourBuild) $ ". Host's build:" @ (HostBuild == "" ? "unknown" : HostBuild) $ ".";
 }
 
+// The sentence for two versions of the Community Highlander, both named ("" when they are the same or unknown)
+static function string ChlLine(string HostChl, string YourChl)
+{
+	if (HostChl == "" && YourChl == "")
+	{
+		return "";
+	}
+	return "Your X2WOTCCommunityHighlander is version" @ (YourChl == "" ? "unknown" : YourChl) $ ", the host's is version"
+		@ (HostChl == "" ? "unknown" : HostChl) $ ". Both players need the same version.";
+}
+
 // The guest's comparison (CoopModCheck.Compare) as two lists of names: the host's mods the guest lacks ("-") and the
-// guest's mods the host lacks ("+"). A name can hold spaces: this mod's build entry, "WOTCCoopCampaign build X".
+// guest's mods the host lacks ("+"). A name can hold spaces: this mod's build entry, "WOTCCoopCampaign build X", and
+// the Community Highlander's, "X2WOTCCommunityHighlander version 1.32.0".
 static function SplitDiff(string Diff, out array<string> HostHas, out array<string> GuestHas)
 {
 	local array<string> Words;
@@ -705,17 +717,27 @@ static function SplitDiff(string Diff, out array<string> HostHas, out array<stri
 // Removes this mod's build entry from Names and returns its build ("" when Names has none).
 static function string TakeBuild(out array<string> Names)
 {
-	local string Prefix, Build;
+	return TakeEntry(Names, class'CoopModCheck'.const.BUILD_PREFIX);
+}
+
+// Removes the Community Highlander's version entry from Names and returns its version ("" when Names has none).
+static function string TakeChl(out array<string> Names)
+{
+	return TakeEntry(Names, class'CoopModCheck'.const.CHL_PREFIX);
+}
+
+static function string TakeEntry(out array<string> Names, string Prefix)
+{
+	local string Value;
 	local int i;
 
-	Prefix = class'CoopModCheck'.const.BUILD_PREFIX;
 	for (i = 0; i < Names.Length; i++)
 	{
 		if (Left(Names[i], Len(Prefix)) == Prefix)
 		{
-			Build = Mid(Names[i], Len(Prefix));
+			Value = Mid(Names[i], Len(Prefix));
 			Names.Remove(i, 1);
-			return Build;
+			return Value;
 		}
 	}
 	return "";

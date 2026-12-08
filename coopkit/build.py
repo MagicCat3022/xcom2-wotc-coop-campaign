@@ -9,6 +9,10 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPT_TESTS = "WOTCCoopScriptTests"
 # The build's own scripts: they compile the package and write the build id of the mod's source into it.
 BUILD_SCRIPTS = (".scripts", "tools/build_mod.ps1", "tools/build_id.ps1")
+# The Community Highlander the build compiles against (.scripts/build.ps1): its script source and the version its build
+# writes into that source. A new CHL pin builds the mod and the script tests again.
+CHL = "X2WOTCCommunityHighlander"
+CHL_SOURCES = (f"{CHL}/{CHL}/Src", f"{CHL}/VERSION.ps1", f"{CHL}/.scripts/update_version.ps1")
 
 
 def source_hash(roots: tuple[str, ...]) -> str:
@@ -60,7 +64,7 @@ def _build(package: Path, stamp: Path, log: Path, roots: tuple[str, ...], args: 
 def build_mod() -> Path:
     """Returns the built package folder (<repo>\\.build\\Mods\\WOTCCoopCampaign)."""
     out = REPO / ".build"
-    return _build(out / "Mods" / MOD, out / "source.sha256", out / "build.log", (MOD, *BUILD_SCRIPTS),
+    return _build(out / "Mods" / MOD, out / "source.sha256", out / "build.log", (MOD, *BUILD_SCRIPTS, *CHL_SOURCES),
                   ["-OutDir", str(out / "Mods")])
 
 
@@ -69,7 +73,7 @@ def build_script_tests() -> Path:
     Script folder holds every script package the test commandlet loads, copied from the SDK in the same build."""
     out = REPO / ".build"
     return _build(out / "ScriptMods" / SCRIPT_TESTS, out / "scripttests.sha256", out / "scripttests.log",
-                  (MOD, *BUILD_SCRIPTS, "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
+                  (MOD, *BUILD_SCRIPTS, *CHL_SOURCES, "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
 
 
 def build_heap_hook() -> Path:

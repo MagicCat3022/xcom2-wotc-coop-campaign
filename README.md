@@ -39,6 +39,10 @@ Campaign** is ticked in the launcher.
 
 Run it again to update. [Installer options](#installer-options) has the rest.
 
+**Every player needs the Community Highlander.** Subscribe to
+[X2WOTCCommunityHighlander](https://steamcommunity.com/sharedfiles/filedetails/?id=1134256495) on the Steam
+Workshop and tick it in the launcher. Without it the mod does not host or join, and the main menu says so.
+
 **Every player needs the same mods.** The host's game checks each friend's mod list when they
 join, and tells both of you which mods differ:
 

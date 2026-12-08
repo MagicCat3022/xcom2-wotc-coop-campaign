@@ -112,11 +112,16 @@ static function float Now()
 // listen ... (10022)"), the engine then logged "Empty slot" thousands of times and crashed when a guest connected (live
 // game 2026-12-05, crash log 711.34 and 714.58). The callers that open on a timer (CoopSteamJoin.OpenServer, the reopen
 // on the Avenger in Tick) checked for an open server when they were scheduled, not when they run.
+// A machine that lacks what co-op needs opens no server (CoopRequirements).
 static function bool HostOpen(int Port, optional bool bSteam)
 {
 	local URL ServerURL;
 	local string Error;
 
+	if (class'CoopRequirements'.static.Refuse("host"))
+	{
+		return false;
+	}
 	if (`XCOMNETMANAGER.HasServerConnection())
 	{
 		`log("WARNING host: a server is open already on port" @ default.HostPort $ ": no second one opens on port" @ Port,, 'CoopLink');
@@ -870,6 +875,10 @@ static function HostSendMissionOnce()
 
 static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 {
+	if (class'CoopRequirements'.static.Refuse("join"))
+	{
+		return false;
+	}
 	if (Host != default.GuestHost || Port != default.GuestPort || bSteam != default.bGuestSteam)
 	{
 		class'CoopDebrief'.static.Forget();    // another host's campaign: no post-mission screens of the last one

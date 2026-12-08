@@ -2,7 +2,8 @@
 //  FILE:    X2EventListener_CoopCampaign.uc
 //  PURPOSE: Tactical start: the host writes the turn mode into the mission's history and, for per-player
 //           turns, splits the XCom initiative group by owner (CoopTactical), in a frame of its own right
-//           after begin play is submitted. Units an ability makes XCom units go to the owner of its user.
+//           after begin play is submitted. Units an ability makes XCom units go to the owner of its user. A unit
+//           mind-controlled in a co-op mission joins its controller's group, as in single player.
 //           Only when the campaign has a co-op object.
 //---------------------------------------------------------------------------------------
 class X2EventListener_CoopCampaign extends X2EventListener;
@@ -12,6 +13,7 @@ static function array<X2DataTemplate> CreateTemplates()
 	local array<X2DataTemplate> Templates;
 
 	Templates.AddItem(CreateSplitTemplate());
+	Templates.AddItem(CreateMindControlTemplate());
 	return Templates;
 }
 
@@ -26,6 +28,45 @@ static function X2EventListenerTemplate CreateSplitTemplate()
 	Template.AddEvent('UnitDied', OnUnitDied);
 	Template.AddEvent('AbilityActivated', OnAbilityActivated);
 	return Template;
+}
+
+// CHL calls X2Effect_MindControl.UpdateAIData at a mind control's start only in single player (CHL issue #188, kept for
+// PvP), and a co-op mission with its connection open is not single player (CoopLink). Without that call the controlled
+// unit stays in its own group: a soldier an alien controls never acts with the aliens, and an alien a soldier dominates
+// keeps its pod's turns. The control's end calls UpdateAIData in every game; with no record of the start it takes the
+// unit out of its group and finds no group to give it back to. The listener makes the start's call in the frame that
+// applies the control (ELD_Immediate: the event's GameState is that frame, not yet submitted).
+static function CHEventListenerTemplate CreateMindControlTemplate()
+{
+	local CHEventListenerTemplate Template;
+
+	`CREATE_X2TEMPLATE(class'CHEventListenerTemplate', Template, 'CoopMindControlGroups');
+	Template.RegisterInTactical = true;
+	Template.AddCHEvent('MindControlled', OnMindControlled, ELD_Immediate);
+	return Template;
+}
+
+static protected function EventListenerReturn OnMindControlled(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
+{
+	JoinControllerGroup(GameState, XComGameState_Unit(EventData), class'Engine'.static.GetEngine().IsSinglePlayerGame());
+	return ELR_NoInterrupt;
+}
+
+// Unit, mind-controlled in NewGameState, leaves its group for the group of the unit that controls it (the user of the
+// frame's ability), in a co-op campaign outside single player (bSinglePlayer: CHL has moved it already). True when it
+// moved.
+static function bool JoinControllerGroup(XComGameState NewGameState, XComGameState_Unit Unit, bool bSinglePlayer)
+{
+	local X2Effect_MindControl Effect;
+
+	if (bSinglePlayer || Unit == none || NewGameState == none || class'XComGameState_CoopCampaign'.static.Get() == none)
+	{
+		return false;
+	}
+	Effect = new class'X2Effect_MindControl';
+	Effect.UpdateAIData(NewGameState, Unit, true);
+	`log("mind control: unit" @ Unit.ObjectID @ Unit.GetMyTemplateName() @ "joins its controller's group",, 'CoopContent');
+	return true;
 }
 
 // Every death in a mission, with what caused it (the frame's ability, its user and that unit's team), for
