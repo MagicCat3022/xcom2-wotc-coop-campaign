@@ -401,11 +401,15 @@ static function bool MissionWaitsFor(int Slot)
 
 // New states for every slot, and whether the mission waits for each player: toasts for the changes, then keep them. No
 // toast says that a player the mission waits for reconnects, is back or left: CoopDropWait's notes say what happens to
-// it (MissionWaitsFor).
+// it (MissionWaitsFor). A player who joins or comes back can already be loading the Avenger in the first roster that
+// lists it: the host sends the campaign at once to a lone join (CoopLink.ScheduleJoinSend), and the guest starts its
+// load before the host's next tick. That player gets the same toast as a connected one. A player who was already in
+// gets no toast for a map load (run 20261208-173644-test_guestrestart_displaced-hq2qp28q: no machine said that
+// player 3 joined).
 static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 {
 	local int Slot, OldState, NewState, Now;
-	local bool bWaitedFor;
+	local bool bWaitedFor, bComesIn;
 
 	Now = class'CoopMissionLoading'.static.ClockSeconds();
 	if (default.JoinSeenAt.Length < MAX_PLAYERS)
@@ -422,8 +426,9 @@ static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 		{
 			continue;
 		}
-		// a new player: wait up to 5 s for its name, so the toast can say who it is
-		if (NewState == PS_CONNECTED && OldState == PS_NONE && default.PlayerNames[Slot] == "")
+		bComesIn = (NewState == PS_CONNECTED || NewState == PS_LOADING) && OldState != PS_CONNECTED && OldState != PS_LOADING;
+		// a new player: wait up to 10 s for its name, so the toast can say who it is
+		if (bComesIn && OldState == PS_NONE && default.PlayerNames[Slot] == "")
 		{
 			if (default.JoinSeenAt[Slot] == 0)
 			{
@@ -435,12 +440,12 @@ static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 			}
 		}
 		default.JoinSeenAt[Slot] = 0;
-		if (NewState == PS_LOADING || (NewState == PS_CONNECTED && OldState == PS_LOADING))
+		if (!bComesIn && (NewState == PS_LOADING || NewState == PS_CONNECTED))
 		{
 			default.PlayerStates[Slot] = NewState;    // no toast for loading a map
 			continue;
 		}
-		if (NewState == PS_CONNECTED)
+		if (bComesIn)
 		{
 			if (OldState == PS_RECONNECTING || OldState == PS_LEFT)
 			{
