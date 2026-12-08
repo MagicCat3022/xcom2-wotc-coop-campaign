@@ -1,0 +1,61 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopRequirements.uc
+//  PURPOSE: What co-op needs on this machine before it hosts or joins: the Community Highlander (CoopChl). Without it
+//           this machine does not host (CoopMenu.HostFromAvenger, CoopLink.HostOpen) or join (the main menu's JOIN
+//           CO-OP, CoopLink.GuestConnect), and says why in a dialog. The main menu shows that dialog once per game start.
+//---------------------------------------------------------------------------------------
+class CoopRequirements extends Object config(CoopHarness);
+
+var config bool bToldOnMenu;    // the main menu showed the dialog in this game start
+var config string TestProblem;  // test hook: Problem's answer when set; "" in normal play
+
+// The first requirement this machine does not meet, as the player reads it; "" when it meets them all
+static function string Problem()
+{
+	local string Text;
+
+	if (default.TestProblem != "")
+	{
+		return default.TestProblem;
+	}
+	Text = class'CoopChl'.static.Problem();
+	return Text;
+}
+
+// Host and join (Action: "host", "join"): true, with the dialog, when a requirement is not met; the caller stops.
+static function bool Refuse(string Action)
+{
+	local string Text;
+
+	Text = Problem();
+	if (Text == "")
+	{
+		return false;
+	}
+	`log("co-op refused to" @ Action $ ":" @ Text,, 'CoopRequirements');
+	class'CoopLink'.static.ShowDialog("Co-op unavailable", Text);
+	return true;
+}
+
+// The main menu, every 0.5 s (UIScreenListener_CoopMenu.KeepJoinItem): the dialog once the menu is in front
+// (bInFront) and settled, once per game start
+static function TellOnMenu(bool bInFront)
+{
+	local string Text;
+
+	if (default.bToldOnMenu || !bInFront)
+	{
+		return;
+	}
+	Text = Problem();
+	if (Text == "")
+	{
+		default.bToldOnMenu = true;
+		return;
+	}
+	if (class'CoopLink'.static.ShowDialog("Co-op unavailable", Text))
+	{
+		default.bToldOnMenu = true;
+		`log("main menu: co-op unavailable:" @ Text,, 'CoopRequirements');
+	}
+}

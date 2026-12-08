@@ -10,6 +10,8 @@
 //           that host from then on (CoopGuestMemory). The main menu and both HUDs make CoopSaveWatch hear the saves
 //           the game writes; the main menu opens before any campaign, so the first save of a process is heard too.
 //           The main menu and both HUDs make CoopSteamJoin take Steam invites over from the game's handler.
+//           A machine that lacks what co-op needs (CoopRequirements) gets a dialog on its first main menu, and again
+//           at JOIN CO-OP, which then opens nothing.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopMenu extends UIScreenListener;
 
@@ -99,6 +101,7 @@ function AddJoinItem(UIShell Shell)
 	`log("main menu: JOIN CO-OP item added at" @ Min(i + 1, Shell.MainMenu.Length - 1) @ "of" @ Shell.MainMenu.Length,, 'CoopMenu');
 }
 
+// The shell's timer, every 0.5 s: the bar's JOIN CO-OP, and the dialog of what co-op lacks once the menu is in front
 function KeepJoinItem()
 {
 	local UIShell Shell;
@@ -107,6 +110,7 @@ function KeepJoinItem()
 	if (Shell != none)
 	{
 		AddJoinItem(Shell);
+		class'CoopRequirements'.static.TellOnMenu(Shell.bIsFocused);
 	}
 }
 
@@ -128,7 +132,10 @@ function AddStatus(UIScreen Screen, float X, float Y, bool bBottomLeft)
 
 function OnJoinClicked(UIButton Button)
 {
-	class'CoopMenu'.static.OpenJoinDialog();
+	if (!class'CoopRequirements'.static.Refuse("join"))
+	{
+		class'CoopMenu'.static.OpenJoinDialog();
+	}
 }
 
 defaultproperties
