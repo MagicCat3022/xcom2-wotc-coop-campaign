@@ -493,26 +493,28 @@ def test_visibility_frames_rebuilt_at_each_history_read_pass():
 
 
 def test_launch_screen_that_covers_every_frame_to_the_mission_passes():
-    # run 20261201-133023-test_mission: the guest's launch screen is up when it leaves the Avenger and in the first
-    # frame after each loading movie, until the mission map shows. break: count a loading movie as uncovered
+    # run 20261208-060452-test_mission: the guest's drop-ship briefing is up when it leaves the Avenger, and a movie, the
+    # briefing or the black map with the load animation covers each frame until the mission map shows. break: count a
+    # frame of another kind as covered
     assert cover_problems("B", excerpt("cover-green-B.log")) == []
 
 
-def test_main_menu_and_black_map_between_launch_and_mission_are_reported():
-    # run 20261201-133332-test_mission, with the launch screen shown only once the main menu settled and closed when
-    # the mission map began loading; the Avenger's frame before the screen's first drawn frame is not a gap. break:
-    # check the frames from the launch's begin instead of from the Avenger's last frame
-    assert cover_problems("B", excerpt("cover-red-B.log")) == [
-        "B: between the launch screen and the mission, the screen showed: none, UIFinalShell on top on XPACK_Shell_Intro",
-        "B: between the launch screen and the mission, the screen showed: none, UIFinalShell on top on XPACK_Shell_Intro",
-        "B: between the launch screen and the mission, the screen showed: black map on Plot_TUN_Sewer_Guerilla_02"]
+def test_main_menu_and_uncovered_map_between_launch_and_mission_are_reported():
+    # the covered launch of run 20261208-060452-test_mission with the briefing's frame on the shell map and the black map's
+    # frame replaced by a bare map. break: check the frames from the launch's begin instead of from the Avenger's last frame
+    log = (excerpt("cover-green-B.log")
+           .replace("cover: drop-ship briefing on XPACK_Shell_Intro", "cover: none, UIFinalShell on top on XPACK_Shell_Intro")
+           .replace("cover: black map with the load animation on", "cover: black map on"))
+    assert cover_problems("B", log) == [
+        "B: between the launch and the mission, the screen showed: none, UIFinalShell on top on XPACK_Shell_Intro",
+        "B: between the launch and the mission, the screen showed: black map on Plot_ABN_GOps_Skyranger"]
 
 
 def test_avenger_left_without_the_launch_screen_is_reported():
     # the covered launch, with the Avenger's frames after the launch's begin showing the Avenger itself: the guest
-    # left it without the launch screen. break: drop the check of the Avenger's last frame
-    log = excerpt("cover-green-B.log").replace("[0046.61] CoopCover: cover: loading screen on Avenger_Root",
-                                               "[0046.61] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root")
+    # left it without the briefing. break: drop the check of the Avenger's last frame
+    log = excerpt("cover-green-B.log").replace("[0042.55] CoopCover: cover: drop-ship briefing on Avenger_Root",
+                                               "[0042.55] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root")
     assert cover_problems("B", log) == ["B: the last frame on Avenger_Root showed: none, UIFacilityGrid on top"]
 
 

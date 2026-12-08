@@ -1,12 +1,17 @@
-# copied from lab run 20261201-133023-test_mission-i7nj1777/Launch-B.log: the lines matching /CoopLoading: mission loading: begin|CoopCover: cover/
-[0013.06] CoopLoading: mission loading: begin (connecting to 127.0.0.1:7878)
-[0032.19] CoopCover: cover watch begins: 900.0000 s
-[0032.20] CoopCover: cover: movie on Avenger_Root
-[0032.40] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root
-[0046.61] CoopLoading: mission loading: begin Operation Amber Scepter - Neutralize Field Commander
-[0046.61] CoopCover: cover: loading screen on Avenger_Root
-[0049.39] CoopCover: cover: movie on XPACK_Shell_Intro
-[0050.86] CoopCover: cover: loading screen on XPACK_Shell_Intro
-[0058.86] CoopCover: cover: movie on Plot_TUN_Subway_Guerilla_01
-[0060.91] CoopCover: cover: loading screen on Plot_TUN_Subway_Guerilla_01
-[0064.63] CoopCover: cover: mission view on Plot_TUN_Subway_Guerilla_01
+# copied from lab run 20261208-060452-test_mission-5kswbynm/Launch-B.log: the lines matching /CoopLoading: mission loading: (begin|the loading movie stopped|the mission map was black)|CoopCover: cover/
+[0014.90] CoopLoading: mission loading: begin (connecting to 127.0.0.1:7878)
+[0028.92] CoopCover: cover watch begins: 900.0000 s
+[0028.93] CoopCover: cover: movie on Avenger_Root
+[0029.10] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root
+[0042.49] CoopLoading: mission loading: begin Operation Winter Fort - Protect the Device
+[0042.50] CoopCover: cover: loading screen on Avenger_Root
+[0042.50] CoopCover: cover: none, UIFacilityGrid on top on Avenger_Root
+[0042.51] CoopCover: cover: loading screen on Avenger_Root
+[0042.55] CoopCover: cover: drop-ship briefing on Avenger_Root
+[0045.01] CoopCover: cover: movie on XPACK_Shell_Intro
+[0046.40] CoopCover: cover: drop-ship briefing on XPACK_Shell_Intro
+[0060.60] CoopCover: cover: movie on Plot_ABN_GOps_Skyranger
+[0063.87] CoopCover: cover: black map with the load animation on Plot_ABN_GOps_Skyranger
+[0063.87] CoopLoading: mission loading: the loading movie stopped; the mission map is black under the load animation
+[0067.58] CoopLoading: mission loading: the mission map was black under the load animation for 3717 ms
+[0067.58] CoopCover: cover: mission view on Plot_ABN_GOps_Skyranger
