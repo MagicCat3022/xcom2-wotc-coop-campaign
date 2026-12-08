@@ -36,7 +36,7 @@ HEADER_RATIO = 3.0
 HEADER_SIZE = 24
 TRANSIENT = ("CoopToast", "CoopTurnBanner")      # shown for seconds: not persistent (check 3)
 UNIT_PARTS = ("SelectedUnitBox", "SelectedUnitFlag")
-TOP_SCRIMS = ("CoopLoadingFill",)                # drawn in the modal movie: nothing is above them
+TOP_SCRIMS = {"CoopLoadingFill": "CoopLoading"}  # drawn in the modal movie: nothing is above them; the value is the prefix of the screen's own boxes, every other co-op box is under it, whenever it was made (the main menu's button, made after the loading screen on the main menu map)
 FLAG_PARTS = ("CoopOwnerTag", "CoopOwnerTagBack")    # text and backing drawn into the game's own unit flag: judged as part of that flag, skipped by checks 1-6 and 8 (a modal screen's scrim covers the flags)
 MENU_PARTS = ("CoopPauseItem",)    # a co-op row of a game menu's own list (the pause menu's Co-op item): the menu draws and places it over the map, so it is judged as part of the menu, skipped by checks 1-6 and 8
 WORLD_LABELS = ("CoopPresenceName", "CoopPresenceNameBack")   # co-op labels over the 3D world: they move with the camera, so the overlap checks (1-3) skip them
@@ -141,8 +141,9 @@ def transient(shot: Shot) -> list:
 def check(shot: Shot) -> list:
     """The problems 1-6, 8 and 9 of one shot."""
     problems = []
+    tops = tuple(TOP_SCRIMS[b.name] for b in shot.boxes if b.name in TOP_SCRIMS)
     coop = [b for b in shot.boxes if b.origin == "coop" and b.kind != "scrim" and b.w > 0 and b.h > 0
-            and b.name not in FLAG_PARTS + MENU_PARTS]
+            and b.name not in FLAG_PARTS + MENU_PARTS and (not tops or b.name.startswith(tops))]
     modal = any(b.kind == "scrim" for b in shot.boxes)
     game = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name not in UNIT_PARTS]
     unit = [] if modal else [b for b in shot.boxes if b.origin == "game" and b.name in UNIT_PARTS]

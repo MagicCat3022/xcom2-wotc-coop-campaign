@@ -147,6 +147,14 @@ def test_the_loading_screen_is_in_the_modal_movie_and_covers_what_was_made_befor
     assert checks(text) == []
 
 
+def test_a_box_made_after_the_loading_screen_is_under_its_scrim_too():
+    # the main menu's button is made after the loading screen on the main menu map; the screen is in the modal movie, so
+    # it covers the button. break: judge only the boxes made before the scrim
+    text = lines("menu", ("coop", "CoopLoadingFill", "scrim", 0, 0, 1920, 1080), ("coop", "CoopLoadingTripLine", "text", 362, 1036, 1200, 26),
+                 ("coop", "CoopJoinButton", "button", 353, 1024, 132, 41))
+    assert [problem for problem in checks(text) if problem[0] == 1] == []
+
+
 def test_a_text_in_the_games_unit_flag_is_judged_as_part_of_the_flag():
     # break: drop FLAG_PARTS, so an owner tag over the selected unit's flag fails checks 3 and 5
     tag = ("coop", "CoopOwnerTag", "text", 1020, 400, 66, 28)
