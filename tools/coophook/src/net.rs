@@ -35,9 +35,10 @@
 //!   later:   ReceivedPacket acks every packet, also one whose read stopped early: a bunch header or size past the
 //!            packet's end, a channel it cannot open, or a connection marked closed. The bunches after that point are
 //!            lost with their ack, so the partner never sends them again.
-//! The engine marks a connection closed without closing it in two places: SendBunch when the channel's queue is full
-//! (QueueMessage +0x9b4a60, "Overflowed XCom Channel message queue"), and on the server ReceivedPacket after a bunch
-//! whose read failed critically (+0x94335d). Each is a "marked closed" line, and a bunch whose read failed is a "bunch
+//! The engine marks a connection closed (State 1) without closing it in two places: SendBunch when the channel's queue
+//! is full (QueueMessage +0x9b4a60, "Overflowed XCom Channel message queue"), and on the server ReceivedPacket after a
+//! bunch whose read failed critically (+0x94335d). The host's next TickDispatch closes such a connection (+0x94e577,
+//! CleanUp: a "NetComeGo: Close" log line). Each is a "marked closed" line, and a bunch whose read failed is a "bunch
 //! read error" line with its first bytes. A close the engine makes (UNetConnection::Close, about +0x929cb3, closes the
 //! control channel, Channels[0], first; a connection whose control channel is gone is closed in its tick, +0x94dec6)
 //! is a "closed" line: the other side hears of it.
