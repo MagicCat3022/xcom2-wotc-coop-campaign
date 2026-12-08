@@ -18,8 +18,9 @@ from tests.test_mission import cover_problems, panel_problems, trip_problems, vi
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
-                               alien_stream_problems, banner_problems, feed_problems, grenade_problems,
-                               lease_close_problems, lost_contact_problems, pathmove_problems, stream_problems)
+                               alien_stream_problems, banner_problems, feed_problems, first_turn_banner_problems,
+                               grenade_problems, lease_close_problems, lost_contact_problems, pathmove_problems,
+                               stream_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -865,6 +866,15 @@ def test_banner_before_the_shared_turn_is_reported_by_the_banner_check():
     # entry, 7.94 s before the shared turn began. break: compare the last banner, or accept a banner up to 8 s early
     assert banner_problems("A", excerpt("banner-red-A.log")) == [
         "A: the banner at 0042.88 came before the shared turn at 0050.82"]
+
+
+def test_guest_banner_shown_twice_in_the_first_turn_is_reported_by_the_first_turn_banner_check():
+    # banner-twice-B.log, run 20261207-224045-test_clips_shared_turn-w2jfwfnb: the guest showed the SHARED TURN banner
+    # at 73.42 while it loaded the mission (its sound at 76.60) and again at 78.77 with the turn in progress. break: count
+    # only the banners after the map shows, or accept one or more
+    assert first_turn_banner_problems("B", excerpt("banner-twice-B.log")) == [
+        "B: SHARED TURN banners of the first turn at ['0073.42', '0078.77'], not one",
+        "B: banner sounds of the first turn at ['0076.60', '0078.77'], not one"]
 
 
 def test_holder_shown_acting_after_its_connection_closed_is_reported_by_the_lost_contact_check():

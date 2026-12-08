@@ -369,6 +369,23 @@ def banner_problems(key: str, text: str) -> list[str]:
         if banner.start() < begins.start() else []
 
 
+# the banner's lines (CoopTurnBanner.Show, OverlayIn) and the one that takes it down for the enemies' turn
+BANNER_SHARED = re.compile(r"^\[(\d+\.\d+)\] CoopBanner: turn banner: SHARED TURN", re.M)
+BANNER_SOUND = re.compile(r"^\[(\d+\.\d+)\] CoopBanner: turn banner sound: ", re.M)
+ENEMY_TURN_BANNER = "CoopBanner: turn banner: (hidden: enemy turn)"
+
+
+def first_turn_banner_problems(key: str, text: str) -> list[str]:
+    """In the mission's first turn, up to the enemies' turn, the copy shows one SHARED TURN banner with one sound. Break:
+    a guest shows the host's banner while it still loads the mission, and again when the host answers its watching (run
+    20261207-224045-test_clips_shared_turn-w2jfwfnb: banners at 73.42 and 78.77, sounds at 76.60 and 78.77)."""
+    end = text.find(ENEMY_TURN_BANNER)
+    first = text if end < 0 else text[:end]
+    shown, sounds = BANNER_SHARED.findall(first), BANNER_SOUND.findall(first)
+    return ([f"{key}: SHARED TURN banners of the first turn at {shown}, not one"] if len(shown) != 1 else []) + (
+        [f"{key}: banner sounds of the first turn at {sounds}, not one"] if len(sounds) != 1 else [])
+
+
 # the counter's words for the sync, the show and the players still to finish before v0.2.10's quick wins
 OLD_COUNTER_WORDS = ["turn counter: SHARED TURN / syncing /", "turn counter: SHARED TURN / watching /",
                      "turn counter: SHARED TURN / to finish /"]
@@ -511,6 +528,7 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
               "B": [r"turn banner: SHARED TURN \(player 0\)",
                     r"clickmove unit=\d+ returned=true kept=true moving=false", COUNTER_SHARED]},
        also=grant_problems(a) + ready_problems(a) + look_problems(a, b) + kept_problems(b) + banner_problems("A", a)
+       + first_turn_banner_problems("B", b)
        + feed_problems("A", a, 1) + feed_problems("B", b, 1)
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")

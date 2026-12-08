@@ -1,0 +1,6 @@
+# copied from lab run 20261207-224045-test_clips_shared_turn-w2jfwfnb/Launch-B.log: the lines matching /CoopBanner: turn banner(: | sound: )/ up to the first enemy turn
+[0073.42] CoopBanner: turn banner: SHARED TURN (player 0)
+[0076.60] CoopBanner: turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn
+[0078.77] CoopBanner: turn banner: SHARED TURN (player 0)
+[0078.77] CoopBanner: turn banner sound: SoundTacticalUI.TacticalUI_XCOMTurn
+[0232.09] CoopBanner: turn banner: (hidden: enemy turn) (player -1)
