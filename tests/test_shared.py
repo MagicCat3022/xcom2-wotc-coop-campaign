@@ -719,10 +719,10 @@ def test_shared_camera(play):
     #    shot from Shadow may keep the squad's concealment, and the reveal then waits for a later break (run
     #    20261202-032642-test_shared_camera-wdvkwlzl; test_shared_kept_concealment).
     #    Ann meanwhile looks at the shot of one of her soldiers and leaves the HUD's targeting open. As Bob's kept shot
-    #    takes the token, the host's input goes to watching and her targeting closes, before her look-only input comes
-    #    on; no targeting camera stays on her camera stack after Bob's action (@cameras). The lease-out used to leave
-    #    the targeting open: the look-only input came on under the raised HUD, and the targeting closed only when Bob's
-    #    frames came (run 20261207-001204-test_shared_camera-7og866bk), or never in a lease with no action.
+    #    takes the token, her targeting stays open through the grant; it closes when Bob's frames, a shot, arrive,
+    #    before the replay shows them (a plain move would not close it: test_shared_picker), and no targeting camera
+    #    stays on her camera stack after Bob's action (@cameras). A targeting left open under the shot's
+    #    visualization kept its camera above the look-at cameras (run 20261207-001204-test_shared_camera-7og866bk).
     # 4. Ann drops a trooper 10 to 12 tiles out on a tile that no soldier sees, that sees no soldier, and that sees a
     #    tile her last soldier can move to; she moves that soldier to the nearest such tile: the trooper's group
     #    reveals itself in her move, and Bob watches the move and the reveal. A move next to the trooper ended on a roof

@@ -668,7 +668,8 @@ XCOM soldier. A watcher whose replay has reached the newest frame, with an idle 
 active-unit input state: it opens the ability bar and the target picker and sees hit chances. That
 input needs a selected soldier, and the watch's begin clears the selection (`CoopWatchHUD`), so the
 watcher selects its last soldier again, or one of its player's (`CoopTacticalController.LookOnly`).
-New frames close the target picker and take the input back until they are shown. The gate in 5
+New frames take the input back until they are shown, and close the target picker unless they are a
+plain move (below). The gate in 5
 refuses a confirm by a non-owner, and by an owner without the token, whose request it queues. Hit
 chances are current because each action reaches every machine before the next one starts.
 
@@ -677,11 +678,25 @@ its grant) keeps the soldier it had selected. The game gives the active-unit inp
 selection, and the replay's end asks for it while the replay still refuses it, so at each decision
 point the controller gives that soldier the input back when the watch left it off
 (`CoopTacticalController.GiveInputBack`). Without it the player had no cursor, no path and no move
-until they selected a soldier again or cancelled a targeting. As the token goes to a guest, the host's
-input goes to watching as a watcher's does, and a targeting its player has open closes
-(`CoopTacticalRuleset.TurnPhase_CoopLeaseOut`). The look-only input used to come on under the raised
-HUD, and the targeting closed only when the guest's frames came, or never when the guest returned the
-token unused.
+until they selected a soldier again or cancelled a targeting.
+
+A player's open target picker stays open while another player makes plain moves, and closes for
+anything else: a shot, a reveal, a break of the squad's concealment, a mission rule, a move that
+something interrupts. When frames arrive (`CoopTacticalRuleset.OnHistoryRead`, for a partial history
+and for a whole one) every frame the replay has yet to show is judged before the replay steps the
+first of them (`CoopSharedTurn.FramesArrived`). A plain frame is a `StandardMove` of an XCOM soldier
+with no interruption, and the game's `Analytics Unit Moved` change frame that counts it
+(`CoopSharedTurn.FramePlain`). The host's grant keeps an open picker as well
+(`CoopTacticalRuleset.TurnPhase_CoopLeaseOut`, `CoopReplayMgr.SetInputState`: the replay's start would
+give the input to watching), and the controller skips what would end it while the replay shows a plain
+move: the visualization-idle re-selection (`CoopTacticalController.OnVisualizationIdle`) and the
+visualizer's selection of the moving soldier. Any other frame closes the picker before the replay shows
+it, and the log says which frame and why (`input: targeting closed ... are not a plain move (frame N:
+...)`). A picker left open under a shot's or a reveal's visualization holds its targeting camera on the
+camera stack, above the look-at cameras that visualization sends, which then never arrive (5). The
+look-only input used to come on under the raised HUD, and the targeting closed only when the guest's
+frames came, or never when the guest returned the token unused. A drop of the test harness is no plain
+frame (the unit's addition): tests drop before they open a picker (`test_shared_picker`).
 
 The look-only input also sends the player's presence: cursor, selected soldier and planned path
 (`CoopPresence.Plans`), so every player sees the others plan while the token is free or another
