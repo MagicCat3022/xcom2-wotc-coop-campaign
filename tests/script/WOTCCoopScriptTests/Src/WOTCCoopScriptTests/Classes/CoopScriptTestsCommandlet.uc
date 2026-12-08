@@ -421,4 +421,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_WelcomeBeforeJoin')
 	Tests.Add(class'CoopTest_JoinBeforeForcedAttempt')
 	Tests.Add(class'CoopTest_LeftCampaignNoRejoin')
+	Tests.Add(class'CoopTest_JoinToastWhileLoading')
 }
