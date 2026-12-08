@@ -31,9 +31,9 @@ struct OwnOrder
 	var CoopSquadEdit.SquadEdit Edit;
 	var name Template;      // equip: the template of the item it takes
 	var int State;          // ORDER_*
-	var float ClickedAt;    // RealNow at the click
-	var int ClickTick;      // Ticks at the click
-	var bool bDrawn;        // the first frame after the click was checked (CheckDrawn)
+	var float ClickedAt;    // RealNow at the click: the time of the click's engine frame
+	var int ClickTick;      // Ticks in the click's engine frame
+	var bool bDrawn;        // the first engine frame after the click's frame was checked (CheckDrawn)
 	var int Why;            // refused: CoopSquadEdit.REFUSE_*
 	var int Who;            // refused: the player who took the thing first; -1 when not known
 	var int HostFrame;      // refused or done: the host's newest batch frame when it answered
@@ -153,8 +153,10 @@ static function bool Clicked(CoopSquadEdit.SquadEdit Edit)
 	return true;
 }
 
-// Guest, every frame of its Squad Select view: the first frame after a click checks that the screens show the change, and
-// logs the time from the click (the click's own screen drew it from the history, which holds the click's frame).
+// Guest, every frame of its Squad Select view: the first engine frame after the click's frame checks that the screens show
+// the change, and logs the time from the click. The click's frame drew the change (its screen drew it from the history,
+// which holds the click's frame), and the engine renders a frame before it ticks the next one. A tick in the click's own
+// frame (the click came before the screen's tick) only moves ClickTick, so the frame count is of engine frames.
 static function CheckDrawn()
 {
 	local OwnOrder Order;
@@ -164,8 +166,13 @@ static function CheckDrawn()
 	for (i = 0; i < default.Pending.Length; i++)
 	{
 		Order = default.Pending[i];
-		if (Order.bDrawn || Order.State != ORDER_SHOWN || Order.ClickTick == default.Ticks)
+		if (Order.bDrawn || Order.State != ORDER_SHOWN)
 		{
+			continue;
+		}
+		if (RealNow() <= Order.ClickedAt)
+		{
+			default.Pending[i].ClickTick = default.Ticks;
 			continue;
 		}
 		default.Pending[i].bDrawn = true;

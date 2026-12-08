@@ -615,6 +615,9 @@ CHOSEN_WEAPONS = ["ChosenRifle_XCOM", "ChosenShotgun_XCOM", "ChosenSniperRifle_X
 # the host's change while the guest's first edit waits in its queue: an armor in the HQ inventory, which no edit of the
 # guest's takes
 UNRELATED_ITEM = "MediumPlatedArmor"
+# the item of the race at the end: a vest no soldier holds (the guest's utility edit takes the first item of the list,
+# a PlatedVest), so the item's holders show who won
+RACE_ITEM = "NanofiberVest"
 # the guest's own edits (CoopOptimism): the change drawn on its screen, and the order settled by the host's batch, in ms
 # from the click; the undo of an edit that lost a race
 DRAWN = re.compile(r"optimistic: \w+ seq (\d+) drawn (\d+) ms after the click \((\d+) frames\)")
@@ -661,8 +664,8 @@ def median(values: list[int]) -> int:
 def optimism_problems(logs: dict[str, str]) -> list[str]:
     """The guest's four edits each showed on its screen within two frames of the click. The first was applied again on
     top of the host's unrelated batch and settled with no undo; the first three settled. The race (both players took the
-    one PlatedVest, the host first) undid the guest's fourth edit once, with one negative sound and one notice that names
-    the host, and the host refused it once. Each copy's last "squad weapons" lines show the vest on one soldier, the
+    one RACE_ITEM, the host first) undid the guest's fourth edit once, with one negative sound and one notice that names
+    the host, and the host refused it once. Each copy's last "squad weapons" lines show the item on one soldier, the
     host's."""
     a, b = logs.get("A", ""), logs.get("B", "")
     drawn = {int(m[1]): (int(m[2]), int(m[3])) for m in DRAWN.finditer(b)}
@@ -684,9 +687,9 @@ def optimism_problems(logs: dict[str, str]) -> list[str]:
     found += [f"{what}: {right} of seq 4 and {every} in all, not one" for what, (right, every) in counts.items() if (right, every) != (1, 1)]
     for tag in ("A", "B"):
         last = {m[1]: m for m in SQUAD_WEAPONS.finditer(logs.get(tag, ""))}
-        holders = [f"{unit}/{m[2]}" for unit, m in last.items() if "PlatedVest" in m[5].split(",")]
+        holders = [f"{unit}/{m[2]}" for unit, m in last.items() if RACE_ITEM in m[5].split(",")]
         if len(holders) != 1 or not holders[0].endswith("/0"):
-            found.append(f"{tag}: the PlatedVest is on {holders} (soldier/player), not on one soldier of the host's")
+            found.append(f"{tag}: the {RACE_ITEM} is on {holders} (soldier/player), not on one soldier of the host's")
     return found
 
 
@@ -704,9 +707,11 @@ def test_guest_squadselect(play):
     # show the weapon, and the copies agree (@sendfp / @waitfp, @histinfo). The same loadout then sends two more
     # edits, each applied by the host and shown by both copies: the Drop Item button of the primary weapon (@gsdrop:
     # the weapon goes back to the HQ, and the slot gets the best infinite weapon) and an item in the first utility slot
-    # (@ftab utility, @fequip). Last a race: the HQ holds one PlatedVest (@singleitem), the guest picks it for its
+    # (@ftab utility, @fequip). Last a race: the HQ holds one NanofiberVest (@singleitem), the guest picks it for its
     # soldier while the host holds its queue, and the host then equips it on its own soldier. The guest's change is
     # undone on its screen with one negative sound, and the host's refusal brings one notice that names the host.
+    # The host waits for the second and third edits by their count (@waitsquadapplied), which also sees an edit that
+    # came before the step.
     # The guest logs each edit's time from the click to its screen and to its settling batch. Shots: the guest's
     # view, its loadout before and after the edit (and while the edit waits), its view after the loadout closes, the
     # race's end, and the host's Squad Select after the edits (normal graphics: the loadout is a 3D screen).
@@ -715,11 +720,11 @@ def test_guest_squadselect(play):
         + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
         + ["1|@squadweapons", "1|@holdsquadedits 1", "1|@sendfp", "1|@histinfo", "1|@waitsquadqueue 1",
            f"1|AddItem {UNRELATED_ITEM} 1", "3|@applysquadedits 120", "2|@squadweapons", "2|@shot",
-           "1|@waitsquadedit 120", "2|@squadweapons", "1|@waitsquadedit 120", "2|@squadweapons", "2|@shot",
-           "1|@holdsquadedits 1", "1|AddItem PlatedVest 1", "1|@singleitem PlatedVest", "2|@sendfp", "1|@waitsquadqueue 1",
-           "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30", "1|@ftab utility", "1|@gsequip PlatedVest",
-           "3|@applysquadedits 120", "1|@closescreen UIArmory_Loadout", "2|@squadweapons", "1|@screens", "1|@sendfp",
-           "1|@histinfo"],
+           "1|@waitsquadapplied 2 120", "2|@squadweapons", "1|@waitsquadapplied 3 120", "2|@squadweapons", "2|@shot",
+           "1|@holdsquadedits 1", f"1|AddItem {RACE_ITEM} 1", f"1|@singleitem {RACE_ITEM}", "2|@sendfp",
+           "1|@waitsquadqueue 1", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30", "1|@ftab utility",
+           f"1|@gsequip {RACE_ITEM}", "3|@applysquadedits 120", "1|@closescreen UIArmory_Loadout", "2|@squadweapons",
+           "1|@screens", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
            "1|@guestsquad", "1|@waitlineup 120", "1|@squadweapons", "2|@shot", "1|@screens",
@@ -728,7 +733,7 @@ def test_guest_squadselect(play):
            "2|@squadweapons", "2|@shot", "1|@ftab utility", "1|@fequip", "1|@waitsquadedit 60", "2|@squadweapons",
            "2|@shot", "1|@closescreen UIArmory_Loadout", "3|@shot", "1|@screens",
            "1|@waitfp 300", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30", "1|@ftab utility",
-           "1|@gsequip PlatedVest", "1|@waitsquadedit 120", "2|@squadweapons", "2|@shot",
+           f"1|@gsequip {RACE_ITEM}", "1|@waitsquadedit 120", "2|@squadweapons", "2|@shot",
            "1|@closescreen UIArmory_Loadout", "1|@waitfp 300", "1|@histinfo"],
     }, normal_graphics=True, timeout=1500))
     print(f"screenshots: {result.shots}")
@@ -744,10 +749,10 @@ def test_guest_squadselect(play):
                       "optimistic: rolled back", "squad edit landed: seq 1", "waitsquadedit landed",
                       "squad edit landed: seq 2", "squad edit landed: seq 3", "waitsquadedit refused"]},
         forbid={"A": ["squad select: control lent to player", "squad select: dialog up", "baton prompt", "gsequip: no",
-                      "gsweapon failed", "DESYNC"],
+                      "gsweapon failed", "DESYNC", "waitsquadedit TIMEOUT"],
                 "B": ["baton requested", "guest closed", "Accessed None 'PRES'", "gsdrop: no", "gsequip: no",
                       "fdrive: @ftab utility failed", "fdrive: @fequip failed", "not drawn",
-                      "with no announcement before it", "DESYNC", "resync requested"]},
+                      "with no announcement before it", "DESYNC", "resync requested", "waitsquadedit TIMEOUT"]},
         also=edit_problems(result.logs) + optimism_problems(result.logs) + host_screen_problems(result.logs.get("A", ""))
         + wait_dialog_problems(result.logs.get("B", "")))
 

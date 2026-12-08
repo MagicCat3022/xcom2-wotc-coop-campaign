@@ -4,8 +4,9 @@
 //           test_guest_squad_race): the guest opens it (@guestsquad), opens the loadout of its own soldier there
 //           (@gsloadout, @gsweapon), picks a named item for the selected slot (@gsequip) or drops the soldier's
 //           primary weapon (@gsdrop), and waits until its edit landed or was refused, or on the host until an edit
-//           was applied or refused (@waitsquadedit). The host holds its queue (@holdsquadedits) and waits for edits
-//           in it (@waitsquadqueue). @squadweapons logs each squad soldier's primary weapon, armor and utility items
+//           was applied or refused (@waitsquadedit), or until it has applied N edits since the game started
+//           (@waitsquadapplied). The host holds its queue (@holdsquadedits) and waits for edits in it (@waitsquadqueue).
+//           @squadweapons logs each squad soldier's primary weapon, armor and utility items
 //           from the history. The waits hold the harness's step list (CoopHarness.WaitKind). Result lines use the
 //           'CoopSquad' tag.
 //---------------------------------------------------------------------------------------
@@ -18,6 +19,7 @@ var float WaitLeft;
 var int StartApplied;     // host: CoopSquadEdit's counts when the wait started
 var int StartRefused;
 var int QueueWanted;      // host: the wait ends once the queue holds this many edits
+var int AppliedWanted;    // host: the wait ends once CoopSquadEdit.Applied reaches this count
 
 static function CoopGuestSquadSteps EnsureSpawned(Actor Spawner)
 {
@@ -77,6 +79,12 @@ static function bool Run(string Cmd)
 	{
 		// "@waitsquadqueue N [SECONDS]" (host): the queue holds N edits
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartQueueWait(int(Mid(Cmd, 15)));
+	}
+	else if (Left(Cmd, 16) ~= "waitsquadapplied")
+	{
+		// "@waitsquadapplied N [SECONDS]" (host): N guest edits were applied or done since the game started. Unlike
+		// @waitsquadedit it also ends on an edit applied before the step began.
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartAppliedWait(int(Mid(Cmd, 17)), SecondsAfterCount(Mid(Cmd, 17)));
 	}
 	else if (Left(Cmd, 13) ~= "waitsquadedit")
 	{
@@ -372,6 +380,21 @@ function StartQueueWait(int Wanted)
 	SetTimer(0.5f, true, nameof(PollWait));
 }
 
+function StartAppliedWait(int Wanted, float Seconds)
+{
+	StartWait(Seconds);
+	AppliedWanted = Wanted;
+}
+
+// "N SECONDS": the seconds, or the default wait without them
+static function float SecondsAfterCount(string Args)
+{
+	local int Space;
+
+	Space = InStr(Args, " ");
+	return Space >= 0 ? float(Mid(Args, Space + 1)) : float(DEFAULT_WAIT_SECONDS);
+}
+
 function PollWait()
 {
 	local string Result;
@@ -379,6 +402,10 @@ function PollWait()
 	if (QueueWanted > 0)
 	{
 		Result = class'CoopSquadEdit'.default.Queue.Length >= QueueWanted ? "queued" : "";
+	}
+	else if (AppliedWanted > 0)
+	{
+		Result = class'CoopSquadEdit'.default.Applied >= AppliedWanted ? "applied" : "";
 	}
 	else if (class'CoopRole'.static.IsHost())
 	{
@@ -406,6 +433,7 @@ function PollWait()
 	}
 	ClearTimer(nameof(PollWait));
 	QueueWanted = 0;
+	AppliedWanted = 0;
 	`log("waitsquadedit" @ (Result != "" ? Result : "TIMEOUT"),, 'CoopSquad');
 	Harness.WaitKind = '';
 	Harness.ScheduleNext();
