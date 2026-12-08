@@ -47,18 +47,58 @@ BOX_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: (baton=mine|control box: 
 # the holder the Control box names ("you" or a player's name, then the box's button, if any) and the player panel's rows
 HOLDER_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: control box: Control: (.+?)(?: \[[^\]\r\n]*\])?"
                          r"|CoopHUD: co-op HUD rows: ([^\r\n]*))\r?$", re.M)
+# a departure from a running Avenger (CoopDeparture.Hold) starts under what the player sees during the world's pause
+# (CoopDeparture.Cover); with nothing on the screen over the Avenger, the game's loading movie starts for it
+DEPARTURE_START = r"leaving the Avenger: the world pauses (?:under|over) [^\r\n]*? before {what}"
+MOVIE_FOR_PAUSE = r"the game's loading movie \S+, started for the pause,"
+# what this copy's screen shows in a frame (@coverwatch), and what covers the paused Avenger
+COVER_FRAME = re.compile(r"\[([\d.]+)\] CoopCover: cover: ([^\r\n]+) on (\S+)")
+PAUSE_COVERS = ("movie", "loading screen")
+# the first frame after a departure's start (@coverwatch logs it when it differs from the frame before) comes within
+# this many seconds; until then the frame logged before the start still shows
+FIRST_FRAME_SECONDS = 0.25
+
+
+def departure_paused(what: str, cover: str = MOVIE_FOR_PAUSE) -> list[str]:
+    """The lines of a departure from a running Avenger (`what`, a pattern of the departure's name): it starts under
+    `cover` (a pattern), and leaves once the world has been paused for 1 s or more by the wall clock (a pause that
+    ended with its timer lasted 0.4 to 0.6 s after a long frame: run 20261207-173215-test_mission-fwsbv8aa). Without
+    the pause the Wwise race crashed about 2 % of departures, too rarely for one run to show it, so the lines are the
+    check."""
+    return [rf"leaving the Avenger: the world pauses under {cover} before {what}(?=[\r\n])",
+            rf"leaving the Avenger: paused [1-9]\d*\.\d s before {what}"]
 
 
 def launch_paused(source: str) -> list[str]:
     """The host's launch of a mission of `source` in a co-op campaign waits for the world's pause under the launch's
-    loading movie or its black screen, never over the Avenger, then leaves the Avenger (CoopStrategy). Unpaused, the
-    Wwise race crashed 1 of 965 host launches (run hlmj3gtg) and the race hits too rarely for a run to show it, so the
-    pause lines are the check. The pause lasts 1 s or more by the wall clock: the launch sets its timer in a long
-    frame, and a pause that ended with the timer lasted 0.4 to 0.6 s (run 20261207-173215-test_mission-fwsbv8aa)."""
-    launch = rf"the launch of [^(\r\n]+ \({source}, map \S+\)"
-    return [r"leaving the Avenger: the mission launch waits for the world's pause under "
-            rf"(?:the loading movie|a black screen) \(co-op campaign\): {launch}",
-            rf"leaving the Avenger: paused [1-9]\d*\.\d s before {launch}"]
+    loading movie (the XCOM logo for a Skyranger flight) or its black screen, never over the Avenger, then leaves the
+    Avenger (CoopStrategy). Unpaused, the Wwise race crashed 1 of 965 host launches (run hlmj3gtg)."""
+    return departure_paused(rf"the launch of [^(\r\n]+ \({source}, map \S+\)",
+                            r"(?:the loading movie \S+|the movie \S+|a black screen)")
+
+
+def pause_cover_problems(key: str, text: str, what: str) -> list[str]:
+    """Each departure `what` (a pattern) in this log, from its start to the next map's load: every frame @coverwatch
+    logged shows a movie or the loading screen, so the player never sees the paused Avenger. @coverwatch logs a frame
+    when it differs from the one before: the frame logged before the start shows until the first one after it."""
+    found = []
+    starts = list(re.finditer(r"\[([\d.]+)\] CoopDeparture: " + DEPARTURE_START.format(what=what), text))
+    if not starts:
+        return [f"{key}: no departure began: {what}"]
+    for start in starts:
+        load = text.find("Log: LoadMap: ", start.end())
+        if load < 0:
+            found.append(f"{key}: no map load after the departure at {start[1]}")
+            continue
+        before = list(COVER_FRAME.finditer(text, 0, start.start()))[-1:]
+        during = list(COVER_FRAME.finditer(text, start.end(), load))
+        if not during or float(during[0][1]) > float(start[1]) + FIRST_FRAME_SECONDS:
+            during = before + during
+        if not during:
+            found.append(f"{key}: no frame watched (@coverwatch) during the departure at {start[1]}")
+        found += [f"{key}: during the pause of the departure at {start[1]} the screen showed: {m[2]} on {m[3]}"
+                  for m in during if m[2] not in PAUSE_COVERS]
+    return found
 
 
 def fp_parts(fp: str) -> tuple[str, dict[str, str]]:

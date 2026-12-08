@@ -14,7 +14,8 @@
 //           pause is over. Before its map command the launch has faded the camera to black, hidden the UI and started
 //           the mission's loading movie (the XCOM logo for a Skyranger flight, the mission's own movie for the Avenger
 //           defense or a Chosen's assault or ambush; the final mission has none and stays black), so the pause runs
-//           under that movie or that black screen, and the player sees the loading movie as soon as before.
+//           under that movie or that black screen (CoopDeparture.Cover logs which), and the player sees the loading
+//           movie as soon as before.
 //           The UI takes no input during the pause (the screen stack's input gate). The screen the launch came from
 //           stays on the stack: UISkyrangerArrives answers Enter, Space and A with another launch, which would write
 //           frames after the mission's start state. In the game the map loads before the next frame's input.
@@ -50,8 +51,6 @@ function LaunchTacticalBattle(optional int MissionID = -1)
 		return;
 	}
 	Launch = LaunchName(MissionID, MapCommand);
-	`log("leaving the Avenger: the mission launch waits for the world's pause under" @ Cover() @ "(co-op campaign):"
-		@ Launch,, 'CoopDeparture');
 	`SCREENSTACK.IsInputBlocked = true;
 	LeaveForMission();
 }
@@ -98,21 +97,4 @@ static function string LaunchName(int MissionID, string Command)
 		return "the launch of mission" @ MissionID @ "(map" @ Map $ ")";
 	}
 	return "the launch of" @ Mission.GeneratedMission.BattleOpName @ "(" $ Mission.Source $ ", map" @ Map $ ")";
-}
-
-// What the player sees while the world is paused: the loading movie the launch started, or the black of its camera fade.
-function string Cover()
-{
-	local PlayerController PC;
-
-	if (class'XComEngine'.static.IsLoadingMoviePlaying())
-	{
-		return "the loading movie";
-	}
-	PC = GetALocalPlayerController();
-	if (PC != none && PC.PlayerCamera != none && PC.PlayerCamera.bEnableFading && PC.PlayerCamera.FadeAmount >= 1)
-	{
-		return "a black screen";
-	}
-	return "the Avenger's last frame";
 }

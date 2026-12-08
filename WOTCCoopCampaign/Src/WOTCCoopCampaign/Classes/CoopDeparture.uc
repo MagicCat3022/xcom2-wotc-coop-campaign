@@ -22,6 +22,12 @@
 //           that clock. In run 20261207-173215-test_mission-fwsbv8aa the frame ran 0.6 s before the pause.
 //           So Fire sets itself again until WorldInfo.RealTimeSeconds has also moved on by the pause, and no pause is
 //           shorter than the one the lab data supports.
+//           The player never sees the paused Avenger (Cover): a pause that nothing on the screen covers (the Avenger's
+//           UI, the credits, the pause menu) runs under the game's loading movie, started as the pause begins. It is
+//           the movie the map change plays next (XComEngine.PlayLoadMapMovie(-1), as UGameEngine::LoadMap does), and it
+//           goes on through the map's load, so the player sees one loading movie from the departure to the next map.
+//           Before, the guest's Avenger stood still for the 1 s pause after the host's campaign came (a player joined,
+//           a resync), and the credits stood still after their Back button, before the movie of the map change.
 //---------------------------------------------------------------------------------------
 class CoopDeparture extends Actor;
 
@@ -42,6 +48,7 @@ var float PausedAt;        // WorldInfo.RealTimeSeconds when the world was pause
 var bool bPausedHere;      // the world ran until this departure paused it (not the pause menu)
 var bool bDue;             // its pause is over (Fire)
 var bool bLeft;            // Hold let its caller leave
+var bool bMovieHere;       // Cover started the game's loading movie for this departure's pause
 
 // What: the departure, for the log. By: the function that leaves, which calls Hold first. Caller: the object By
 // belongs to (the test bot); none for the static functions Due knows.
@@ -75,11 +82,63 @@ static function bool Hold(string InWhat, name InBy, optional Object InCaller)
 	Departure.What = InWhat;
 	Departure.By = InBy;
 	Departure.Caller = InCaller;
+	Departure.Cover();
 	Departure.bPausedHere = PauseWorld();
 	Departure.PausedAt = WI.RealTimeSeconds;
 	Departure.SetTimer(Pause, false, nameof(Fire));
 	Departure.SetTimer(Pause + STUCK_SECONDS, false, nameof(Stuck));
 	return true;
+}
+
+// Before the world's pause: the player sees a movie that plays (the launch's loading movie), the co-op loading screen,
+// or the black of the camera's fade (the launch of the final mission); else the game's loading movie starts here (the
+// class header). Logs which, naming the departure.
+function Cover()
+{
+	local PlayerController PC;
+	local string Movie;
+
+	Movie = class'Engine'.static.GetLastMovieName();
+	if (class'XComEngine'.static.IsLoadingMoviePlaying())
+	{
+		`log("leaving the Avenger: the world pauses under the loading movie" @ Movie @ "before" @ What,, 'CoopDeparture');
+		return;
+	}
+	if (class'XComEngine'.static.IsAnyMoviePlaying())
+	{
+		`log("leaving the Avenger: the world pauses under the movie" @ Movie @ "before" @ What,, 'CoopDeparture');
+		return;
+	}
+	if (class'CoopMissionLoading'.default.bActive)
+	{
+		`log("leaving the Avenger: the world pauses under the co-op loading screen before" @ What,, 'CoopDeparture');
+		return;
+	}
+	PC = GetALocalPlayerController();
+	if (PC != none && PC.PlayerCamera != none && PC.PlayerCamera.bEnableFading && PC.PlayerCamera.FadeAmount >= 1)
+	{
+		`log("leaving the Avenger: the world pauses under a black screen before" @ What,, 'CoopDeparture');
+		return;
+	}
+	`XENGINE.PlayLoadMapMovie(-1);
+	Movie = class'Engine'.static.GetLastMovieName();
+	if (!class'XComEngine'.static.IsAnyMoviePlaying())
+	{
+		`log("leaving the Avenger: the world pauses over the Avenger before" @ What $ ": the game's loading movie did not"
+			@ "start (XComEngine.PlayLoadMapMovie)",, 'CoopDeparture');
+		return;
+	}
+	bMovieHere = true;
+	if (!class'XComEngine'.static.IsLoadingMoviePlaying())
+	{
+		// the Avenger's load waits for the end of a movie the engine does not count as a loading movie (XGStrategy's
+		// StartingFromTactical)
+		`log("leaving the Avenger: the world pauses under the movie" @ Movie $ ", started for the pause, before" @ What
+			$ "; the engine does not count it as a loading movie",, 'CoopDeparture');
+		return;
+	}
+	`log("leaving the Avenger: the world pauses under the game's loading movie" @ Movie $ ", started for the pause,"
+		@ "before" @ What,, 'CoopDeparture');
 }
 
 // Hold, a call while a departure is under way. By, What: the departure's. bDue: its pause is over (its timer fired).
@@ -207,11 +266,17 @@ function Stuck()
 	{
 		Why = "was dropped: its pause never ended; this game is still on";
 	}
-	`log("leaving the Avenger:" @ What @ Why @ WorldInfo.GetMapName() @ STUCK_SECONDS
-		@ "s after the pause: the world runs again",, 'CoopDeparture');
+	`log("leaving the Avenger:" @ What @ Why @ WorldInfo.GetMapName() @ STUCK_SECONDS @ "s after the pause: the world"
+		@ "runs again" $ (bMovieHere ? ", and the loading movie started for the pause stops" : ""),, 'CoopDeparture');
 	if (bPausedHere)
 	{
 		WorldInfo.Pauser = none;
+	}
+	if (bMovieHere)
+	{
+		// what XComPresentationLayerBase.HideLoadingScreen does, for any movie name
+		class'Engine'.static.StopMovie(false);
+		class'Helpers'.static.SetGameRenderingEnabled(true, 0);
 	}
 	Destroy();
 }

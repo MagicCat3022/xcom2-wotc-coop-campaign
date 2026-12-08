@@ -8,13 +8,16 @@ other copy still fails the run.
 import re
 
 from coopkit.runner import Scenario
-from tests.test_strategy import BATON_RULES, GUEST, HOST
+from tests.test_strategy import BATON_RULES, GUEST, HOST, departure_paused, pause_cover_problems
 
 MIRROR = "entering Avenger as mirror"
 # A guest on a running Avenger pauses the world before it opens the host's campaign (CoopDeparture). Without the pause
 # the game's sound callback could read the world that LoadMap had just cleared: C, which was in sync, crashed so at its
 # resync load (run 20261206-054813-test_resync_three-39_rxw3j, dump XCom2.exe.50808: XCom2.exe+0x6d0695, GWorld null).
-RESYNC_PAUSE = r"leaving the Avenger: paused \d+\.\d s before opening the Avenger with the host's campaign"
+# The pause runs under the game's loading movie, which starts when the campaign has come (CoopDeparture.Cover): before,
+# the guest's Avenger stood still for the pause.
+ENTER_DEPARTURE = r"opening the Avenger with the host's campaign \(CoopTacticalNet\.EnterAvengerAsGuest\)"
+ENTER_PAUSED = departure_paused(ENTER_DEPARTURE)
 
 
 def counts(text: str, wanted: dict[str, int], key: str) -> list[str]:
@@ -55,8 +58,10 @@ def test_resync(play):
 def test_resync_three(play):
     # Three players: B breaks its copy, C stays in sync. The host's next batch shows B the difference. The engine sends a
     # history to every connection, so B and C both load the host's campaign, each from its running Avenger after the
-    # world's pause (RESYNC_PAUSE: they joined from the main menu, so this is the resync's load). C stays in sync and
-    # playable: it opens the pause menu and the Geoscape after its load, and the host's next batch matches on both guests.
+    # world's pause (ENTER_PAUSED: they joined from the main menu, so this is the resync's load), and from the
+    # campaign's arrival to the Avenger's load each one's screen shows the loading movie (@coverwatch). C stays in sync
+    # and playable: it opens the pause menu and the Geoscape after its load, and the host's next batch matches on both
+    # guests.
     def guest(slot: int) -> list[str]:
         return [f"1|@remember 127.0.0.1 {{port}} {slot}", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp"]
 
@@ -64,17 +69,18 @@ def test_resync_three(play):
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3", "1|@waitguests 2",
               "1|@sendfp", "20|GiveResource Supplies 10", "1|@waitresync 2", "1|@sendfp", "30|GiveEngineer",
               "2|@sendfp", "1|@histinfo"],
-        "B": guest(1) + ["1|@breaksync", "1|@waitfp", "1|@waitfp", "1|@histinfo"],
-        "C": guest(2) + ["1|@waitresync 1", "1|@waitfp", "1|@pausemenu", "2|@screens", "1|@close", "1|@geoscape",
-                         "2|@screens", "1|@hud", "1|@waitfp", "1|@histinfo"],
+        "B": guest(1) + ["0|@coverwatch 300", "1|@breaksync", "1|@waitfp", "1|@waitfp", "1|@histinfo"],
+        "C": guest(2) + ["0|@coverwatch 300", "1|@waitresync 1", "1|@waitfp", "1|@pausemenu", "2|@screens", "1|@close",
+                         "1|@geoscape", "2|@screens", "1|@hud", "1|@waitfp", "1|@histinfo"],
     }, desync=("B",), timeout=600))
     after = {key: result.logs[key][result.logs[key].find("resync done: in sync"):] for key in "BC"}
     also = counts(result.logs["A"], {"resync sent": 1}, "A")
     also += [f"{key}: no batch in sync after its resync" for key in "BC" if not re.search(r"\bin sync remote=", after[key])]
+    also += [p for key in "BC" for p in pause_cover_problems(key, result.logs[key], ENTER_DEPARTURE)]
     result.check({
         "A": ["resync request from player 1: fingerprint differs after a batch", "resync: player 1 is in sync",
               "resync: player 2 is in sync"],
         "B": ["DESYNC remote=", "resync requested: fingerprint differs after a batch", "resync done: in sync"],
         "C": ["resync: the host's campaign is coming", "resync done: in sync", "screens UIPauseMenu",
               "screens UIStrategyMap"],
-    }, match={"B": [RESYNC_PAUSE], "C": [RESYNC_PAUSE]}, also=also)
+    }, match={"B": ENTER_PAUSED, "C": ENTER_PAUSED}, also=also)

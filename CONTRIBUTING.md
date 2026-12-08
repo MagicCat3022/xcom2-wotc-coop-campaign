@@ -371,11 +371,13 @@ Windows x64.
   first: a guest leaving for the main menu (`CoopLink.StartQuietLeave`), a guest opening the
   host's campaign again (a player joined, or a resync) or loading the host's mission
   (`CoopDeparture`), the credits' Back button at the campaign's end (`CoopCredits`), the host's
-  mission launch (`CoopStrategy`: the pause runs under the launch's loading movie or black screen,
-  so the movie starts as soon after the click as before), and the test bot's `@loadsaved` and
-  `@mainmenu`. Without that, the game's
-  sound callback could run after the map was gone and crash the game. The guest's leave logs
+  mission launch (`CoopStrategy`), and the test bot's `@loadsaved` and `@mainmenu`. Without that,
+  the game's sound callback could run after the map was gone and crash the game. The player never
+  sees the paused Avenger: the pause runs under the launch's loading movie or black screen, under
+  the co-op loading screen, or else under the game's loading movie, which `CoopDeparture` starts
+  as the pause begins and which goes on through the map's load. The guest's leave logs
   `guest: leaving the Avenger for the main menu in <s> s, world paused=true`, every other one
+  `leaving the Avenger: <what> waits for the world's pause under <cover>` and
   `leaving the Avenger: paused <s> s before <what>`.
   At every map change the objects that outlive the map drop what they hold of it (`CoopWorldCleanup`): the network
   manager keeps each context of a player's input while a connection is open (a shot's context holds the mesh its

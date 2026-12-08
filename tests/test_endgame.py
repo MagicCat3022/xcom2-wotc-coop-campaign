@@ -21,7 +21,7 @@ import pytest
 
 from coopkit.runner import RunResult, Scenario
 from tests.test_soak import mission_turns
-from tests.test_strategy import GUEST, HOST, launch_paused
+from tests.test_strategy import GUEST, HOST, departure_paused, launch_paused, pause_cover_problems
 
 HISTORY_KB = 12288
 ROUNDS = 3
@@ -35,10 +35,10 @@ WON = re.compile(r"winmission mission=(\S+) objectives=\d+ strategy=\d+ allDone=
 TRANSFER = re.compile(r"history transfer done: .*")
 # the credits' Back button leaves each copy's running Avenger for the main menu after the world's pause (CoopCredits):
 # without it a sound callback read the unloaded world, and the guest of run
-# 20261207-090321-test_finaltransfer[host]-0tsvzi9g crashed at XCom2.exe+0x6d0695 (the race happens in about 2 % of
-# departures, so the pause line is the check)
-CREDITS_PAUSE = r"leaving the Avenger: paused \d+\.\d s before the main menu \(the credits' Back button\)"
-ENDS_PAUSED = {"A": [CREDITS_PAUSE], "B": [CREDITS_PAUSE]}
+# 20261207-090321-test_finaltransfer[host]-0tsvzi9g crashed at XCom2.exe+0x6d0695. The pause runs under the game's
+# loading movie, which starts at the press (CoopDeparture.Cover): before, the credits stood still for the pause.
+CREDITS_DEPARTURE = r"the main menu \(the credits' Back button\)"
+ENDS_PAUSED = {"A": departure_paused(CREDITS_DEPARTURE), "B": departure_paused(CREDITS_DEPARTURE)}
 
 
 def mission_rounds(spawn: list[str], source: str, rounds: int = ROUNDS,
@@ -155,13 +155,13 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
                   f"1|@waitturn {ROUNDS + 2}", "2|@endturn"]
     end_mission = ["1|@markloaded", "1|@winmission"] if won else ["1|@markloaded", "1|EndBattle false"]
     host += end_mission + ["1|@waitstrategy", "1|@victory", "1|@waitloadedsince 1", "1|@syncfp", "1|@histinfo",
-                           "2|@finale"]
+                           "0|@coverwatch 600", "2|@finale"]
     # a delay on @finale itself would run again on every map that step reruns on. The guest's connection closes at
     # the mission's build, at the transfer (with one), at the return to the Avenger (a won mission) and when the host
     # leaves (runs 20261203-005743, -010638, 20261129-182437 and 20261204-113641: 2 closes for a lost mission, 3 for a
     # won one, 4 with a transfer).
     guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo",
-              f"1|@waitclosed {2 + won + bool(transfer)}", "5|@victory", "1|@finale"]
+              f"1|@waitclosed {2 + won + bool(transfer)}", "5|@victory", "0|@coverwatch 600", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)
     shots = result.shots
@@ -176,6 +176,9 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
                                                                         "guest: leaving the Avenger")
             if line in guest_end]
     also += guest_turn_problems(result, ROUNDS + bool(transfer))
+    # from the credits' Back button to the main menu's load, each copy's screen shows the loading movie (@coverwatch)
+    also += pause_cover_problems("A", result.logs["A"], CREDITS_DEPARTURE)
+    also += pause_cover_problems("B", result.logs["B"], CREDITS_DEPARTURE)
     won_type = "GP_FortressShowdown" if transfer else "GP_FortressLeadup"
     if won and WON.findall(result.logs["A"]) != [(won_type, "true")]:
         also.append(f"won {WON.findall(result.logs['A'])}, expected [('{won_type}', 'true')]")
