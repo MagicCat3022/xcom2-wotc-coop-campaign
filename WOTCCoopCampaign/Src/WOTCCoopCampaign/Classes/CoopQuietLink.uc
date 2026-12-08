@@ -600,7 +600,10 @@ static function TickHolds(float T)
 }
 
 // CoopJoin.AnswerHello, host: a quiet hello of guest Slot, whose game still holds the slot. Its hold ends; the slot's
-// silence counts from now. A transfer under way starts again for every guest: the new connection would get only its rest.
+// silence counts from now. A guest whose beats this game still heard as its old connection closed got no hold: the
+// roll call that close started counts it as present, or the roll call's end would drop it (lag60 run
+// 20261208-140253: the slot left 5 s after the quiet hello, and the guest's map loaded again). A transfer under way
+// starts again for every guest: the new connection would get only its rest.
 static function HostRejoin(int Slot)
 {
 	local int i;
@@ -612,6 +615,11 @@ static function HostRejoin(int Slot)
 			@ "its slot, soldiers and turn stayed with it",, 'CoopQuietLink');
 		default.HeldSlots.Remove(i, 1);
 		default.HeldAt.Remove(i, 1);
+	}
+	else if (class'CoopRole'.default.ClosedSlots.Find(Slot) != INDEX_NONE)
+	{
+		`log("quiet link: player" @ Slot @ "came back quietly while the roll call for its closed connection runs:"
+			@ "it counts as present",, 'CoopQuietLink');
 	}
 	else
 	{
@@ -626,6 +634,7 @@ static function HostRejoin(int Slot)
 		default.StallSlot = 0;
 	}
 	class'CoopRole'.default.ClosedSlots.RemoveItem(Slot);
+	class'CoopRole'.static.MarkPresent(Slot);
 	class'CoopHeartbeat'.static.Reset(Slot);
 	HostHeard(Slot);
 	class'CoopLedger'.static.Thaw(Slot);

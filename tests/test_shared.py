@@ -1809,8 +1809,9 @@ def quiet_problems(result, watchers: str = "") -> list[str]:
     return problems
 
 
-# the host takes a guest's turn frames in: a partial history, or the whole one the ledger asks for after a rejoin
-GUEST_HISTORY_IN = re.compile(r"CoopHandoff: (?:partial history received frames=|full history received from a guest)")
+# the host takes a guest's turn frames in: a partial history, or the whole one the ledger asks for after a rejoin, which
+# goes the partial history's way and logs this line too
+GUEST_HISTORY_IN = re.compile(r"CoopHandoff: partial history received frames=")
 
 
 def once_problems(result) -> list[str]:

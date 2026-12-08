@@ -454,15 +454,17 @@ static function ForgetSlot(int Slot)
 // Test (@holdack N rejoin): the echo of every guest connected now stays at its value until that guest rejoins.
 static function FreezeEchoes()
 {
-	local int Slot;
+	local int Slot, Echo;
 
 	foreach class'CoopRole'.default.ConnectedSlots(Slot)
 	{
 		if (default.FrozenSlots.Find(Slot) == INDEX_NONE)
 		{
+			// EchoFor reads the frozen value once the slot is in FrozenSlots
+			Echo = EchoFor(Slot);
 			default.FrozenSlots.AddItem(Slot);
-			default.FrozenEchoes.AddItem(EchoFor(Slot));
-			`log("test: the echo of player" @ Slot @ "stays at seq" @ EchoFor(Slot),, 'CoopLedger');
+			default.FrozenEchoes.AddItem(Echo);
+			`log("test: the echo of player" @ Slot @ "stays at seq" @ Echo,, 'CoopLedger');
 		}
 	}
 }
