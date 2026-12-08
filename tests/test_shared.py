@@ -343,6 +343,52 @@ def drop_stream_problems(text: str) -> list[str]:
     return []
 
 
+# CoopPresence's lines of a feed entry a copy sent and of a notice of another player's ability it showed, with their
+# log seconds
+FEED_SENT = re.compile(r"^\[(\d+\.\d+)\] CoopPresence: feed sent: ", re.M)
+NOTICE_SHOWN = re.compile(r"^\[(\d+\.\d+)\] CoopPresence: notice shown: ", re.M)
+
+
+def feed_problems(key: str, text: str, count: int) -> list[str]:
+    """The copy sent COUNT feed entries and showed COUNT notices, one per ability its own player and the other player
+    used. Break: the feed counts the interrupt step of an ability that reactions can interrupt, and sends each shot
+    twice (run 20261207-180704-test_shared_turn-_z7mrr5_)."""
+    sent, shown = FEED_SENT.findall(text), NOTICE_SHOWN.findall(text)
+    return ([f"{key}: feed entries sent at {sent}, not {count}"] if len(sent) != count else []) + (
+        [f"{key}: notices shown at {shown}, not {count}"] if len(shown) != count else [])
+
+
+def banner_problems(key: str, text: str) -> list[str]:
+    """The first SHARED TURN banner comes with the first shared turn, not before it. Break: the banner shows at the XCom
+    player's initiative entry, 8 s before the turn begins (run 20261207-180704-test_shared_turn-_z7mrr5_)."""
+    banner = re.search(r"^\[(\d+\.\d+)\] CoopBanner: turn banner: SHARED TURN", text, re.M)
+    begins = re.search(r"^\[(\d+\.\d+)\] CoopShared: " + TURN_BEGINS, text, re.M)
+    if banner is None or begins is None:
+        return [f"{key}: no SHARED TURN banner ({banner is not None}) or no shared turn ({begins is not None})"]
+    return [f"{key}: the banner at {banner.group(1)} came before the shared turn at {begins.group(1)}"] \
+        if banner.start() < begins.start() else []
+
+
+# the counter's words for the sync, the show and the players still to finish before v0.2.10's quick wins
+OLD_COUNTER_WORDS = ["turn counter: SHARED TURN / syncing /", "turn counter: SHARED TURN / watching /",
+                     "turn counter: SHARED TURN / to finish /"]
+# the host's turn counter lines (CoopTurnCounter.Apply): label, line and dial
+COUNTER_LINE = re.compile(r"^\[(\d+\.\d+)\] CoopBanner: turn counter: SHARED TURN / (.*?) / ", re.M)
+
+
+def lost_contact_problems(text: str, guest: str) -> list[str]:
+    """From the close of the connection of the guest who holds the token to the host's take-back of the turn ("left
+    holding the token"), the host's counter says that the guest lost contact, and never that it acts. Break: the counter
+    keeps the guest acting until the roll call ends (5.4 s in run 20261207-112724-test_shared_holder_drop-k6t2hkoq)."""
+    closed, back = text.find("CoopRole: a connection closed: roll call"), text.find("left holding the token")
+    if closed < 0 or back < closed:
+        return [f"A: no closed connection ({closed}) before the take-back of the turn ({back})"]
+    lines = COUNTER_LINE.findall(text, closed, back)
+    return ([] if any(line == f"{guest} lost contact" for _, line in lines) else
+            [f"A: no counter line '{guest} lost contact' between the close and the take-back: {lines}"]) + [
+        f"A: counter line {line!r} at {at} after the close" for at, line in lines if line.startswith(guest + " is acting")]
+
+
 def relay_problems(text: str) -> list[str]:
     """3-4 players: the host relayed the history to the guests once per lease of player 1, after the guest returned the
     token, and not while it held it. Break: the host relays each partial history of the holder as it arrives."""
@@ -448,20 +494,24 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
               "commit allowed: player 0 took the free token: StandardMove",
               "shared turn: player 1 returned the token; the host runs the turn again",
               "shared turn: player 0 returns the token (idle)", "shared turn: player 0 returns the token (acted)",
-              "shared turn: player 0 returns the token (ready)", "toast shown: Bob moves this soldier", ALL_READY],
+              "shared turn: player 0 returns the token (ready)", "toast shown: Bob moves this soldier",
+              "sound: NegativeSelection2Cue (player 1's soldier)", ALL_READY],
         "B": ["commit held: player 1 waits for the token (holder 0): StandardShot", "token returned (ready), grant",
-              "toast shown: Ann moves this soldier", "look-only input on at frame", "turn counter: SHARED TURN / Ann acts / ",
-              "turn counter: SHARED TURN / Ann acts, you're next / "],
+              "toast shown: Ann moves this soldier", "sound: NegativeSelection2Cue (player 0's soldier)",
+              "look-only input on at frame", "turn counter: SHARED TURN / Ann is acting / ",
+              "turn counter: SHARED TURN / You're next after Ann / "],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE,
-                     "toast waits: the notices are not ready: Bob moves this soldier"],
+                     "toast waits: the notices are not ready: Bob moves this soldier"] + OLD_COUNTER_WORDS,
                "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE, "toast shown: Waiting for",
-                     "status line: Shared turn", "toast waits: the notices are not ready: Ann moves this soldier"]},
+                     "status line: Shared turn", "toast waits: the notices are not ready: Ann moves this soldier"]
+               + OLD_COUNTER_WORDS},
        # the shot at the turn's start: the counter on the mission HUD shows the players the turn waits for
        match={"A": [r"turn banner: SHARED TURN \(player 0\)", r"move unit=\d+ owner=0 .* submitted=true",
                     COUNTER_SHARED],
               "B": [r"turn banner: SHARED TURN \(player 0\)",
                     r"clickmove unit=\d+ returned=true kept=true moving=false", COUNTER_SHARED]},
-       also=grant_problems(a) + ready_problems(a) + look_problems(a, b) + kept_problems(b)
+       also=grant_problems(a) + ready_problems(a) + look_problems(a, b) + kept_problems(b) + banner_problems("A", a)
+       + feed_problems("A", a, 1) + feed_problems("B", b, 1)
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
@@ -1032,6 +1082,8 @@ def test_shared_holder_drop(play):
     # watches the mission, as the toast says. A guest that reconnects gets a launch wait, and the host plays its soldiers
     # until it watches the mission: Ann's move right after Bob connects goes through. Bob then watches the mission; his
     # soldiers are his again, and he moves one in the same XCOM turn.
+    # As soon as Bob's connection closes, Ann's turn counter says that he lost contact; after Take over now one toast
+    # says what became of him, and none that he left the game.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitline Bob dropped", "1|@waitshared",
@@ -1055,12 +1107,12 @@ def test_shared_holder_drop(play):
         "B": ["loading the host's mission as a watcher:", "kept action re-issued: ability",
               "token returned (acted), grant"],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", NO_ACTIVE,
-                     "is player 1's soldier, this is player 0"],
+                     "is player 1's soldier, this is player 0", "toast shown: Bob left the game"],
                "B1": ["Accessed None 'PRES'", NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
                     r"move unit=\d+ owner=1 .* submitted=true"]},
        also=race_problems(a) + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a)
-       + drop_stream_problems(a))
+       + drop_stream_problems(a) + lost_contact_problems(a, "Bob"))
 
 
 def test_shared_threeplayers(play):

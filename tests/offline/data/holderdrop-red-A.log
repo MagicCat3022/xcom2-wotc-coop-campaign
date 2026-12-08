@@ -1,0 +1,19 @@
+# copied from lab run 20261207-112724-test_shared_holder_drop-k6t2hkoq/Launch-A.log: the lines matching /CoopRole: a connection closed|left holding the token|CoopBanner: turn counter: /
+[0055.20] CoopBanner: turn counter: SHARED TURN / XCOM turn / -
+[0065.14] CoopBanner: turn counter: SHARED TURN / syncing / 2
+[0066.15] CoopBanner: turn counter: SHARED TURN / to finish / 2
+[0070.14] CoopBanner: turn counter: SHARED TURN / Bob acts / 2
+[0072.99] CoopRole: a connection closed: roll call 98206; it was player 1's, which gets no wait for a load
+[0078.35] CoopShared: shared turn: player 1 left holding the token
+[0078.35] CoopHandoff: player 1 left holding the token: the host runs initiative 2346 again
+[0078.66] CoopBanner: turn counter: SHARED TURN / to finish / 2
+[0081.16] CoopBanner: turn counter: SHARED TURN / to finish / 1
+[0084.16] CoopBanner: turn counter: SHARED TURN / You act / 1
+[0086.15] CoopBanner: turn counter: SHARED TURN / to finish / 1
+[0105.16] CoopBanner: turn counter: SHARED TURN / to finish / 2
+[0106.66] CoopBanner: turn counter: SHARED TURN / You act / 2
+[0109.16] CoopBanner: turn counter: SHARED TURN / syncing / 2
+[0112.66] CoopBanner: turn counter: SHARED TURN / to finish / 2
+[0124.71] CoopBanner: turn counter: SHARED TURN / Bob acts / 2
+[0127.15] CoopBanner: turn counter: SHARED TURN / watching / 2
+[0127.65] CoopBanner: turn counter: SHARED TURN / to finish / 2

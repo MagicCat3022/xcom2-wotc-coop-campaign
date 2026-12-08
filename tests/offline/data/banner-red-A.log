@@ -1,0 +1,6 @@
+# copied from lab run 20261207-180704-test_shared_turn-_z7mrr5_/Launch-A.log: the lines matching /CoopBanner: turn banner: |CoopShared: shared turn begins/
+[0042.88] CoopBanner: turn banner: SHARED TURN (player 0)
+[0050.82] CoopShared: shared turn begins: initiative 2333 with 6 units
+[0209.38] CoopBanner: turn banner: (hidden: enemy turn) (player -1)
+[0231.07] CoopBanner: turn banner: SHARED TURN (player 0)
+[0231.16] CoopShared: shared turn begins: initiative 2333 with 6 units

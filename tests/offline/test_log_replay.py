@@ -18,8 +18,8 @@ from tests.test_mission import cover_problems, panel_problems, trip_problems, vi
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
-                               alien_stream_problems, grenade_problems, lease_close_problems, pathmove_problems,
-                               stream_problems)
+                               alien_stream_problems, banner_problems, feed_problems, grenade_problems,
+                               lease_close_problems, lost_contact_problems, pathmove_problems, stream_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -850,6 +850,29 @@ def test_targeting_closed_only_after_the_look_only_input_is_reported_by_the_leas
     # any close after the grant, or the first look-only line of the log
     assert lease_close_problems(excerpt("leaseclose-red-A.log")) == [
         "A: the targeting closed at 0097.24, after the look-only input came on at 0096.73 (grant at 0096.63)"]
+
+
+def test_shot_sent_to_the_feed_twice_is_reported_by_the_feed_check():
+    # feed-red-A.log, run 20261207-180704-test_shared_turn-_z7mrr5_: Ann's shot went to the feed at its interrupt step
+    # and at its resume, both at 76.44, and Bob's shot showed two notices at 169.22. break: count distinct entries, or
+    # accept one or more
+    assert feed_problems("A", excerpt("feed-red-A.log"), 1) == [
+        "A: feed entries sent at ['0076.44', '0076.44'], not 1", "A: notices shown at ['0169.22', '0169.22'], not 1"]
+
+
+def test_banner_before_the_shared_turn_is_reported_by_the_banner_check():
+    # banner-red-A.log, run 20261207-180704-test_shared_turn-_z7mrr5_: the SHARED TURN banner came at the XCom player's
+    # entry, 7.94 s before the shared turn began. break: compare the last banner, or accept a banner up to 8 s early
+    assert banner_problems("A", excerpt("banner-red-A.log")) == [
+        "A: the banner at 0042.88 came before the shared turn at 0050.82"]
+
+
+def test_holder_shown_acting_after_its_connection_closed_is_reported_by_the_lost_contact_check():
+    # holderdrop-red-A.log, run 20261207-112724-test_shared_holder_drop-k6t2hkoq: Bob's connection closed at 72.99
+    # while he held the token; the counter kept "Bob acts" from 70.14 until the host took the turn back at 78.35. break:
+    # read the counter lines from before the close, or only after the take-back
+    assert lost_contact_problems(excerpt("holderdrop-red-A.log"), "Bob") == [
+        "A: no counter line 'Bob lost contact' between the close and the take-back: []"]
 
 
 def test_grenade_whose_arc_reaches_the_far_tile_has_no_problems():

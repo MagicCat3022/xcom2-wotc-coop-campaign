@@ -300,15 +300,15 @@ def test_clips_mission(play):
 
 
 SHARED_BANNER = "turn banner: SHARED TURN (player 0)"
-QUEUED_LINE = "turn counter: SHARED TURN / Ann acts, you're next / "
+QUEUED_LINE = "turn counter: SHARED TURN / You're next after Ann / "
 GOES_OFF = "kept action re-issued"
 # Ann pressed End Turn: the dial counts one player less; then Bob holds the token
-READY = "turn counter: SHARED TURN / to finish / 1"
-READY_ACTS = "turn counter: SHARED TURN / You act / 1"
+READY = "turn counter: SHARED TURN / Players not ready / 1"
+READY_ACTS = "turn counter: SHARED TURN / You are acting / 1"
 # the turn bar low in the middle, the turn counter at the top right, the soldiers between them
 SHARED_CROP = (240, 20, 1040, 650)
 SHARED_GIFS = (
-    # the turn bar and the turn counter's "to finish"
+    # the turn bar and the turn counter's "Players not ready"
     Gif("shared-start", (Cut("shared-start", (SHARED_BANNER, 0.2), (SHARED_BANNER, 3.2)),), crop=SHARED_CROP),
     Gif("shared-queued", (
         # Bob confirms a shot while Ann holds the token: his line says that it waits
@@ -335,8 +335,8 @@ SHARED_SQUAD = ["1|@squad 6", "1|@tagsquad", "1|@forcemission ProtectDevice",
 
 def test_clips_shared_turn(play):
     # test_shared_turn's steps (run_shared_turn) with Bob's copy filming three moments, on the player's view, on the
-    # map of SHARED_SQUAD. At the turn's start Bob sees the SHARED TURN banner and the counter's "to finish". While
-    # Ann holds the token Bob confirms a shot: the counter says that Ann acts and that his action goes next, and
+    # map of SHARED_SQUAD. At the turn's start Bob sees the SHARED TURN banner and the counter's "Players not ready".
+    # While Ann holds the token Bob confirms a shot: the counter says that his action goes next after Ann's, and
     # it goes off once Ann gives the token back. After Ann presses End Turn, the counter's dial counts one player less. Each
     # moment is a GIF; the guide gets two stills.
     film = Films()
