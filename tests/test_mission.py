@@ -994,9 +994,10 @@ def test_squad_lend_clock(play):
     }, also=clock_problems(a))
 
 
-# the host's lines when it is back on the Avenger after a mission (CoopLink.HostBackOnAvenger) and when its guests have
-# acknowledged the campaign (CoopTacticalNet)
+# the host's lines when it is back on the Avenger after a mission (CoopLink.HostBackOnAvenger), when its server reopens
+# there, and when its guests have acknowledged the campaign (CoopTacticalNet)
 RETURNED = "host: back on the Avenger; the server reopens in"
+REOPENED = "host: back on the Avenger: server reopened"
 CAMPAIGN_ACKED = "guests have the campaign: telling them to enter the Avenger"
 # the guest's line when its quiet leave of the mission map begins (CoopLink.StartQuietLeave)
 QUIET_LEAVE = "guest: leaving the mission map for the main menu in"
@@ -1058,7 +1059,8 @@ def test_missionend(play):
     # (shot) until the host's movie ends. The host's movie plays in full. Neither game takes the other's silence for a
     # freeze (CoopHeartbeat). The scenario keeps its cutscenes for that movie. The guest's quiet leave of the mission
     # map takes its QuietLeaveSeconds (1 s) and a fast tick, not the 2.0 s it took on the one-second tick (p90 of 277
-    # leaves).
+    # leaves). The server reopens within 5 s of the host's return: ReturnReopenDelay (1 s) and the Avenger's load after
+    # it (3.4 s median, 4.0 s p90 past the delay in 930 returns with 5 s), not the 8.5 s median of those returns.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@waitmovieover", "1|@sendfp", "1|@histinfo"],
@@ -1073,7 +1075,7 @@ def test_missionend(play):
     result.check({
         "A": ["host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
               "afteraction: continue from the mission-end drop-ship",
-              "host: back on the Avenger; the server reopens in 5 s",
+              "host: back on the Avenger; the server reopens in 1 s",
               "host: back on the Avenger: server reopened; waiting for guests [1]",
               "host: guests back [1] of [1] : sending the campaign",
               CAMPAIGN_ACKED],
@@ -1093,6 +1095,7 @@ def test_missionend(play):
                      rf"shared movie \d+: {WELCOME} is over on every machine"]},
         also=order + movie_problems({"A": a, "B": b}, WELCOME, 100) + skip_problems(a, b, WELCOME)
         + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
+        + span_problems("A", a, RETURNED, REOPENED, 5)
         + span_problems("B", b, QUIET_LEAVE, "guest: leaving the mission map now", 1.5))
 
 
