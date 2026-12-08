@@ -541,17 +541,17 @@ read-only, and the player names under the cards are labels without arrows.</p>
   <img src="img/guest-squadselect.png" width="1280" height="720" alt="The guest's own Squad Select with six soldiers. Under each card the owner's name as a plain label, ANN for four soldiers and BOB for two, and no Launch button">
   <figcaption>The guest's own Squad Select.</figcaption>
 </figure>
-<p>A change goes to the host's game. Until the host's game has it, the soldier's card shows
-<span class="ui">CHANGE PENDING</span>.</p>
+<p>A change shows on the guest's screen at once, and goes to the host's game, which checks it.</p>
 <figure>
-  <img src="img/guest-pending.png" width="1280" height="720" alt="The guest's Squad Select: on the last card, Rk. Navarro's weapon slot reads Assault Rifle, CHANGE PENDING">
-  <figcaption>A change waits for the host's game.</figcaption>
+  <img src="img/guest-preview.png" width="1280" height="720" alt="The guest's Squad Select right after a change: on the last card, Rk. Baker's weapon slot reads Disruptor Rifle">
+  <figcaption>The change shows at once.</figcaption>
 </figure>
-<p>When the host's game refuses a change, for example because another player took the item first, the card shows
-<span class="ui">REFUSED</span> in yellow for a few seconds, and a notice names the reason.</p>
+<p>When the host's game refuses a change, for example because another player took the item first, the guest's game takes
+the change back: the card shows what the soldier has in the host's game, and the game plays its error sound. A notice on
+the Avenger names the reason and the player who took the item.</p>
 <figure>
-  <img src="img/guest-refused.png" width="1280" height="720" alt="The guest's Squad Select: on the last card, Rk. Navarro's weapon slot reads Disruptor Rifle, REFUSED">
-  <figcaption>The host's game refused the change.</figcaption>
+  <img src="img/guest-undone.png" width="1280" height="720" alt="The guest's Squad Select after the host's game refused a second weapon change: on the last card, Rk. Baker's weapon slot reads Disruptor Rifle again, not the weapon the guest picked">
+  <figcaption>The host's game refused the change, and the card shows the soldier's weapon again.</figcaption>
 </figure>
 <p>Some changes still need command: weapon upgrades, soldier appearance and implants. A guest makes them in their own Armory,
 which asks the player with command.</p>
@@ -843,9 +843,9 @@ reconnect.</p>
     <td>Wait until the guest closes the loadout, or click <span class="ui">Take command back</span>.</td>
   </tr>
   <tr>
-    <td>A soldier's card in your Squad Select shows <span class="ui">CHANGE PENDING</span> or <span class="ui">REFUSED</span>.</td>
-    <td><span class="ui">CHANGE PENDING</span>: wait, the host's game has not taken the change yet. <span class="ui">REFUSED</span>: the host's
-      game did not take it. The notice names the reason, for example that another player took the item first. Pick again.</td>
+    <td>A loadout change in your Squad Select goes back, and the game plays its error sound.</td>
+    <td>The host's game did not take the change. The notice names the reason, for example that another player took the
+      item first, and names that player. Pick again.</td>
   </tr>
   <tr>
     <td>A guest's Squad Select cannot upgrade a weapon, change a soldier's look or add an implant.</td>
