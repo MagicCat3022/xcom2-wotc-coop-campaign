@@ -66,4 +66,11 @@ defaultproperties
 	Tests.Add(class'CoopTest_SquadEditReadsPromotionFrame')
 	Tests.Add(class'CoopTest_SquadEditQueueArrivalOrder')
 	Tests.Add(class'CoopTest_SquadSlotHandOver')
+	Tests.Add(class'CoopTest_ProbeObliterateUndoesFrames')
+	Tests.Add(class'CoopTest_ProbeObjectIDCounter')
+	Tests.Add(class'CoopTest_ProbeOldVersionCopy')
+	Tests.Add(class'CoopTest_ProbeRebaseCycle')
+	Tests.Add(class'CoopTest_ProbeMergeOverOptimistic')
+	Tests.Add(class'CoopTest_ProbeObliterateTakesMerge')
+	Tests.Add(class'CoopTest_ProbeSecondRollbackKeepsMerge')
 }
