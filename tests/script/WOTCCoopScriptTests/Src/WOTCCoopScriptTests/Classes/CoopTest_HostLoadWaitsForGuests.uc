@@ -48,5 +48,6 @@ static function HostLoading(CoopTestNet Net, array<int> Connected)
 	class'CoopLink'.default.LoadReopenAt = 0;
 	class'CoopLink'.default.bCampaignSent = false;
 	Net.bServerConnection = true;
+	class'CoopLink'.default.ServerMapLoads = class'CoopLink'.default.MapLoads;    // the server opened on this map
 	class'CoopRole'.default.ConnectedSlots = Connected;
 }

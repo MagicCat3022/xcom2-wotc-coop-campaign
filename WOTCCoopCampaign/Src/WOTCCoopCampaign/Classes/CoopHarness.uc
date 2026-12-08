@@ -57,6 +57,7 @@ var bool bSaveWritten;
 // @loadsaved after a map load (never saved)
 var config string SavedFile;
 var config array<string> SavedFiles;    // "@loadsaved N": the files this process saved, in order (never saved)
+var config int HoldHudSeconds;    // @holdhud: the Avenger's next HUD comes this many seconds late (never saved)
 
 // @waitturn: the game had ended this copy's turn before the wait saw it; the @endturn after it ends nothing
 var bool bTurnOver;
@@ -99,6 +100,10 @@ event PostBeginPlay()
 	}
 	class'CoopFilm'.static.Resume(self);
 	class'CoopCoverWatch'.static.Resume(self);
+	if (default.HoldHudSeconds > 0 && XComHeadquartersGame(WorldInfo.Game) != none)
+	{
+		SetTimer(0.25f, true, nameof(PollHoldHud));
+	}
 }
 
 function float WallSeconds()
@@ -845,6 +850,18 @@ function RunHarnessCommand(string Cmd)
 		// guest: answer the host's mod list this many seconds late (a join whose check still runs)
 		class'CoopModCheck'.default.TestAnswerDelay = int(Mid(Cmd, 12));
 		`log("answerdelay" @ class'CoopModCheck'.default.TestAnswerDelay,, 'CoopHarness');
+	}
+	else if (Left(Cmd, 8) ~= "holdhud ")
+	{
+		// "@holdhud 20": the Avenger's next HUD comes 20 s late, as on a slow PC: on the Avenger now, or once a
+		// mission's end has brought this copy back (the step goes on at once, so @waitpostmission can click
+		// through the mission's end)
+		default.HoldHudSeconds = int(Mid(Cmd, 8));
+		`log("holdhud: the Avenger's next HUD comes" @ default.HoldHudSeconds @ "s late",, 'CoopHarness');
+		if (XComHeadquartersGame(WorldInfo.Game) != none)
+		{
+			SetTimer(0.25f, true, nameof(PollHoldHud));
+		}
 	}
 	else if (Left(Cmd, 5) ~= "port ")
 	{
@@ -2478,6 +2495,59 @@ function LogObjectRange(string Args)
 		Obj = `XCOMHISTORY.GetGameStateForObjectID(ID);
 		`log("obj" @ ID @ (Obj == none ? "none" : string(Obj.Class.Name)),, 'CoopHarness');
 	}
+}
+
+// @holdhud on the Avenger: the hold starts once the return from a mission has set its server's reopen
+// (CoopLink.HostBackOnAvenger, from the game's OnPostMission, which the pause would hold too) and the player can pause
+// the world; at once without a return under way.
+function PollHoldHud()
+{
+	local PlayerController PC;
+	local int Seconds;
+
+	PC = GetALocalPlayerController();
+	if (class'CoopLink'.default.bReturnPending || PC == none || PC.PlayerReplicationInfo == none)
+	{
+		return;
+	}
+	ClearTimer(nameof(PollHoldHud));
+	Seconds = default.HoldHudSeconds;
+	default.HoldHudSeconds = 0;
+	HoldHud(Seconds);
+}
+
+// @holdhud: the world pauses for Seconds, as the pause menu's pause does, before the Avenger's HUD is up. The game's
+// strategy code that brings the HUD up once the Avenger has streamed in (XGStrategy) waits; network data, the mod's
+// timer (CoopLinkTimer) and this harness go on. So the server that the return from a mission reopens on a timer, and its
+// guests, come before the HUD, as on a slow PC (run 20261207-193255-test_missionjoin_return-pw4843pt).
+function HoldHud(int Seconds)
+{
+	local XComHQPresentationLayer HQPres;
+	local PlayerController PC;
+
+	PC = GetALocalPlayerController();
+	HQPres = XComHQPresentationLayer(XComPlayerController(PC).Pres);
+	if (XComHeadquartersGame(WorldInfo.Game) == none || (HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited)
+		|| WorldInfo.Pauser != none || PC.PlayerReplicationInfo == none)
+	{
+		`log("holdhud: not held: Avenger=" $ BoolStr(XComHeadquartersGame(WorldInfo.Game) != none) @ "HUD up="
+			$ BoolStr(HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited)
+			@ "paused=" $ BoolStr(WorldInfo.Pauser != none),, 'CoopHarness');
+		return;
+	}
+	WorldInfo.Pauser = PC.PlayerReplicationInfo;
+	SetTimer(Seconds, false, nameof(ReleaseHud));
+	`log("holdhud: the world paused for" @ Seconds @ "s before the Avenger's HUD",, 'CoopHarness');
+}
+
+function ReleaseHud()
+{
+	local XComHQPresentationLayer HQPres;
+
+	WorldInfo.Pauser = none;
+	HQPres = XComHQPresentationLayer(XComPlayerController(GetALocalPlayerController()).Pres);
+	`log("holdhud: the world runs again; HUD up="
+		$ BoolStr(HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited),, 'CoopHarness');
 }
 
 // @blockonaccept: the game blocks while it plays the movie, as UIPlayMovie blocks it for a narrative movie (the host's

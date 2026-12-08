@@ -298,7 +298,10 @@ Windows x64.
   load are back, or after `WaitForGuestsSeconds`. A load that does not start opens the server
   again. A load that keeps the server open (the quick load key) does the same once the save
   has loaded: the host tells its guests, closes the server and opens it again a second later
-  (`CoopLink.HostLoadedKeptOpen`). When the host picks **Quit to Desktop**, the guest goes to
+  (`CoopLink.HostLoadedKeptOpen`). A server opened on the map itself (the return's reopen,
+  **Host co-op**) is no load's: it stays open at the Avenger's first HUD, also when its guests
+  are back before a slow PC's HUD; the host tells the two apart by its count of map changes
+  (`CoopLink.ServerFromEarlierMap`). When the host picks **Quit to Desktop**, the guest goes to
   the main menu with "<host> quit the game and ended the session". A host whose game closes
   the connection
   without a word (a crash) shows "The host left", one that goes silent "Connection to the

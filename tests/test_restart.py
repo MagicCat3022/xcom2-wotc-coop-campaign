@@ -727,23 +727,33 @@ def test_missionjoin_return(play):
     # control, and back on the Avenger with the host's campaign it sends no batch: the host merges nothing from it.
     # The guest of runs 20261201-181853-test_guide_campaign-xglb_tvi and 20261202-041851-test_guide_campaign-ufxe3yal
     # took control at that close, and its batch put the finished mission back into the host's XComHQ.
+    # The host's Avenger HUD comes 25 s late (@holdhud), as on a slow PC: the server the return reopens on a timer and
+    # its guest are back before it. The HUD finds a server opened on this map, which no save brought: it stays open,
+    # and the guest hears of no load. Break: CoopLink.HostLoadedGame reads it as a save loaded with the server open
+    # (run 20261207-193255-test_missionjoin_return-pw4843pt: the guest got the campaign, then "is loading a save", and
+    # rejoined).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them", "2|@endturn",
            "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@markloaded",
-           "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss", "20|@sendfp", "1|@histinfo"],
+           "1|@holdhud 25", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss", "20|@sendfp",
+           "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
     }, start_after={"B": ("A", "the host pressed Start without them after")}, timeout=1500))
     result.check({
         "A": ["host: player 1 joined the running mission: sending the mission history",
-              "host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]"],
+              "host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
+              "holdhud: the world paused for 25 s before the Avenger's HUD",
+              "host: kept the server: first Avenger HUD after hosting on this map (the return's reopen, Host co-op),"
+              " no save loaded with it open; guests connected: [1]"],
         "B": ["loading the host's mission as a watcher:",
               "connection closed: the host left; this copy of the campaign is no longer shared",
               "entering Avenger as mirror"],
-    }, forbid={"A": ["received merge state"],
-               "B": ["baton=mine", "sent batch of", "Accessed None 'PRES'"]})
+    }, forbid={"A": ["received merge state", "host: closes the server: a save loaded on"],
+               "B": ["baton=mine", "sent batch of", "Accessed None 'PRES'",
+                     "the host loads a save: its connection closes next"]})
 
 
 def test_guestrestart(play):

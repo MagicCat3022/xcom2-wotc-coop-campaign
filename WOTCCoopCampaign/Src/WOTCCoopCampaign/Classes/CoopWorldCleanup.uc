@@ -64,6 +64,7 @@ event Destroyed()
 simulated event OnCleanupWorld()
 {
 	ForgetWorld(WorldInfo.GetMapName());
+	class'CoopLink'.static.MapUnloaded();    // a server open from here on came over this map change (CoopLink.ServerFromEarlierMap)
 	super.OnCleanupWorld();
 }
 

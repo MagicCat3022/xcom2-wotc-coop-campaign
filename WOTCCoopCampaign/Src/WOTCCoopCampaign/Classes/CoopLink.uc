@@ -68,6 +68,8 @@ var config array<int> LoadSlots;           // host: guest slots connected when t
 var config float LoadCloseAt;              // host: a save loaded with the server open (HostLoadedKeptOpen): it closes at this time
 var config float LoadReopenAt;             // host: and opens again at this time
 var config string LoadWhere;               // host: where that save loaded ("a mission", "the Avenger")
+var config int MapLoads;                   // map changes of this game: each map's unload counts one (CoopWorldCleanup)
+var config int ServerMapLoads;             // host: MapLoads when this game's server last opened (HostOpen)
 var config string GuestHost;                // guest: address of the host we joined ("" = none)
 var config int GuestPort;
 var config bool bGuestSteam;
@@ -132,6 +134,7 @@ static function bool HostOpen(int Port, optional bool bSteam)
 	`XCOMNETMANAGER.CreateServer(ServerURL, Error);
 	default.HostPort = Port;
 	default.bHostSteam = bSteam;
+	default.ServerMapLoads = default.MapLoads;    // opened on this map (ServerFromEarlierMap)
 	`log("host: server opened on port" @ Port @ (bSteam ? "(steam)" : "") @ (Error != "" ? "error=" $ Error : ""),, 'CoopLink');
 	class'CoopJoin'.static.Init();
 	class'CoopLinkTimer'.static.Ensure();    // SweepNotices from now on
@@ -154,6 +157,11 @@ static function bool HostOpen(int Port, optional bool bSteam)
 // while a server is open or starting. A load from the pause menu closed the server first (HostCloseForLoad): the game
 // waits for the guests connected at that load (AwaitLoadGuests), and no hosting dialog opens, since they rejoin by
 // themselves. A load that kept the server open with guests connected closes it now (HostLoadedKeptOpen).
+// The HUD listener calls this at every Avenger HUD, also where no save loaded: a new campaign, and the return from a
+// mission, whose server reopens on a timer (HostBackOnAvenger) while the game still streams the Avenger in, so a slow
+// PC's HUD comes after the reopen and after its guests are back (run 20261207-193255-test_missionjoin_return-pw4843pt:
+// the guest got the campaign, then a false "loading a save" and a rejoin). A server this map opened is no load's: it
+// stays, and nothing of a load happens (ServerFromEarlierMap).
 static function HostLoadedGame(string Where)
 {
 	local bool bAfterLoad;
@@ -164,6 +172,20 @@ static function HostLoadedGame(string Where)
 	{
 		`log("host: the server closed for a mission's build or return reopens by itself; no hosting again for the load on"
 			@ Where,, 'CoopLink');
+		return;
+	}
+	if (!default.bLoadClosed && HostClosesForLoad() && !ServerFromEarlierMap())
+	{
+		if (Where == "the Avenger")
+		{
+			`log("host: kept the server: first Avenger HUD after hosting on this map (the return's reopen, Host co-op),"
+				@ "no save loaded with it open; guests connected:" @ SlotList(class'CoopRole'.default.ConnectedSlots),, 'CoopLink');
+		}
+		else
+		{
+			`log("host: kept the server: first unit actions after hosting on this map, no save loaded with it open;"
+				@ "guests connected:" @ SlotList(class'CoopRole'.default.ConnectedSlots),, 'CoopLink');
+		}
 		return;
 	}
 	class'CoopJoin'.default.NewPlayerSlots.Length = 0;    // slots of the campaign played before the load
@@ -229,6 +251,21 @@ static function bool HostClosesForLoad()
 	return class'CoopRole'.static.CoopActive() && !class'CoopRole'.static.IsGuest() && `XCOMNETMANAGER.HasServerConnection();
 }
 
+// CoopWorldCleanup: this game's map unloads (a save load, a mission's launch or return, the main menu).
+static function MapUnloaded()
+{
+	default.MapLoads++;
+}
+
+// HostLoadedGame: the open server came over a map change, so this map was reached with it open. Only a save loaded
+// with the server open does that (the quick load key, another mod's load, @loadsaved): a mission's launch and return,
+// a load from the pause menu and Exit to Main Menu close it before the map changes. False for a server opened on this
+// map: the return's reopen, Host co-op, the co-op box's hosting. By the map count, not by the time of the HUD.
+static function bool ServerFromEarlierMap()
+{
+	return default.ServerMapLoads != default.MapLoads;
+}
+
 // Host (UIScreenListener_CoopPauseMenu.LoadNow): the player loads a save from the pause menu, and the guests heard so
 // (CoopLeaving.KIND_LOAD). The server closes as for a mission's build, and the guests rejoin from the main menu as they
 // do after the host's Exit to Main Menu: the save may hold another day of the campaign, another map or another
@@ -280,8 +317,8 @@ static function CloseForLoad()
 // guests' soldiers wait for them from now on (HostMissionReady).
 static function HostLoadedKeptOpen(string Where)
 {
-	`log("host: a save loaded on" @ Where @ "with the server open (not from the pause menu's Load screen);"
-		@ "the guests on the game before the load rejoin once the server closes and opens again:"
+	`log("host: closes the server: a save loaded on" @ Where @ "with the server open (not from the pause menu's Load screen);"
+		@ "the guests on the game before the load rejoin once it closes and opens again:"
 		@ SlotList(class'CoopRole'.default.ConnectedSlots),, 'CoopLink');
 	class'CoopLeaving'.static.Announce(class'CoopLeaving'.const.KIND_LOAD);
 	default.LoadWhere = Where;

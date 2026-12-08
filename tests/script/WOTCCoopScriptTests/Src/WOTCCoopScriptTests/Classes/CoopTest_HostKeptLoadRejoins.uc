@@ -11,6 +11,7 @@ function Run()
 
 	Net = TestNet();
 	class'CoopTest_HostLoadWaitsForGuests'.static.HostLoading(Net, Ints(1));
+	class'CoopLink'.static.MapUnloaded();    // the save loads: the map changes with the server open
 	class'CoopLink'.static.HostLoadedGame("the Avenger");
 	Expect(Net.HasServerConnection(), "the server closed in the frame the load was announced");
 	Expect(class'CoopLink'.default.LoadCloseAt > 0, "no close of the server planned after a load with it open");
