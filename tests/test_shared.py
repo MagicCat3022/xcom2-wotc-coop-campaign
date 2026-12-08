@@ -688,7 +688,7 @@ def test_shared_kept_concealment(play):
     # Ann's shot breaks the squad's concealment, and the Muton's group reveals itself in her shot on both machines.
     # Ann hosts from the pause menu's Co-op item and switches the Mission turns spinner in the hosting dialog (the right
     # arrow) from per-player turns (@turnmode perplayer: shared turns are the default), after the alerts are closed
-    # (@shot): the mission she launches runs shared turns. Bob's loading screen names the mode the host sent.
+    # (@shot): the mission she launches runs shared turns. Bob's game logs the mode the host sent.
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + OPENING_ALERTS
         + ["1|@port {port}", PER_PLAYER] + HOST_FROM_PAUSE + ["1|@input RIGHT", "2|@shot",
