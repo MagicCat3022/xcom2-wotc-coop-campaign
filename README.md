@@ -23,7 +23,18 @@ every co-op screen in the order you meet it, with a screenshot of each.
 
 ## Install
 
-Every player runs this in PowerShell with XCOM 2 closed:
+Every player needs, before installing:
+
+- XCOM 2: War of the Chosen from Steam, on Windows. The mod's native part knows only the Steam
+  game's current `XCom2.exe`.
+- The Community Highlander. Subscribe to
+  [X2WOTCCommunityHighlander](https://steamcommunity.com/sharedfiles/filedetails/?id=1134256495) on the
+  Steam Workshop and wait until Steam has downloaded it.
+- Windows Smart App Control turned off. While it is on, Windows blocks the native part and XCOM 2
+  does not start. Turn it off in Windows Security > App & browser control > Smart App Control
+  settings. On most Windows builds you cannot turn it back on without reinstalling Windows.
+
+Then every player runs this in PowerShell with XCOM 2 closed:
 
 ```powershell
 irm https://raw.githubusercontent.com/MagicCat3022/xcom2-wotc-coop-campaign/master/install.ps1 | iex
@@ -34,24 +45,34 @@ Or download `WOTCCoopCampaign-<version>.zip` from the
 double-click `install.cmd`.
 
 The installer finds War of the Chosen in your Steam libraries, puts the mod in the game's `Mods`
-folder and turns it on. Your other mods stay as they are. Start XCOM 2 and check that **WOTC Co-op
-Campaign** is ticked in the launcher.
-
-The installer also adds the mod's native part, which co-op needs: `WOTCCoopNative.asi` in the game's
+folder and turns it on. Your other mods stay as they are. It also adds the mod's native part, which
+co-op needs: `WOTCCoopNative.asi` and its settings file `WOTCCoopNative.ini` in the game's
 `Binaries\Win64\scripts` folder, and [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)
-as `Binaries\Win64\dinput8.dll`, which loads it when the game starts. Without it, or after a game
-update the mod does not know yet, your game refuses to host or join and tells you why. After two
-crashes in a row the native part starts in safe mode, and co-op stays off until the next start.
+as `Binaries\Win64\dinput8.dll`, which loads the native part when the game starts. When another mod
+already brought Ultimate ASI Loader, under any of its file names, the installer uses that copy.
+Start XCOM 2 and check that **WOTC Co-op Campaign** and the Community Highlander are ticked in the
+launcher.
 
-Windows Smart App Control blocks the native part, so the installer stops while it is on. Turn it
-off in Windows Security > App & browser control > Smart App Control settings, then run the installer
-again. On most Windows builds you cannot turn Smart App Control back on without reinstalling Windows.
+The installer checks everything before it writes a file. It stops with a message and installs
+nothing when:
 
-Run the installer again to update. [Installer options](#installer-options) has the rest.
+- XCOM 2 or its launcher is running.
+- The release files are damaged or incomplete.
+- `XCom2.exe` is not the Steam version the native part knows, for example after a game update the
+  mod does not support yet.
+- Smart App Control is on. In evaluation mode the installer goes on and warns you.
+- The mod is also installed from the Steam Workshop.
+- The Community Highlander is not installed.
+- `Binaries\Win64\dinput8.dll` is another program's file, not Ultimate ASI Loader.
 
-**Every player needs the Community Highlander.** Subscribe to
-[X2WOTCCommunityHighlander](https://steamcommunity.com/sharedfiles/filedetails/?id=1134256495) on the Steam
-Workshop and tick it in the launcher. Without it the mod does not host or join, and the main menu says so.
+In the game, co-op refuses to host or join, and says why, when the Community Highlander is missing
+or older than 1.32.0, when the native part is missing, or when it does not know the game's
+`XCom2.exe`. After the game crashes twice in a row, the native part starts in safe mode and co-op
+stays off until the next start.
+
+Run the installer again to update. An update replaces `WOTCCoopNative.ini` with the release's and
+keeps a changed one as `WOTCCoopNative.ini.bak`. [Installer options](#installer-options) has the
+rest.
 
 **Every player needs the same mods.** The host's game checks each friend's mod list when they
 join, and tells both of you which mods differ:
@@ -394,8 +415,8 @@ or after `install.cmd` in a command prompt.
 
 | Option | Effect |
 | --- | --- |
-| `-Uninstall` | Remove the mod and turn it off |
-| `-Version v0.1.0` | Install that release instead of the newest |
+| `-Uninstall` | Remove the files the installer added and turn the mod off. Ultimate ASI Loader stays when another mod's plugin needs it |
+| `-Version v0.3.0` | Install that release instead of the newest. A release before v0.3.0 has no native part and installs the mod alone |
 | `-GameDir "<...>\XCOM 2\XCom2-WarOfTheChosen"` | Use this game folder when the installer can't find it |
 
 The installer needs no administrator rights. It refuses to run while XCOM 2 or its launcher is

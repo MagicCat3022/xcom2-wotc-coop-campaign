@@ -1,17 +1,13 @@
-# Builds the release zip .build\release\WOTCCoopCampaign-<Tag>.zip:
+# Builds the release zip .build\release\WOTCCoopCampaign-<Tag>.zip, which install.ps1 installs:
 #   WOTCCoopCampaign\                 the mod package (build_mod.ps1)
-#   Native\WOTCCoopNative.asi, .ini    the native DLL (-NativeDir, else tools\build_native.ps1)
+#   Native\WOTCCoopNative.asi, .ini    the player build of the native DLL (build_native.ps1, without -Lab)
 #   Native\dinput8.dll                 Ultimate ASI Loader, downloaded from the pinned URL and checked against its SHA-256
 #   Native\UltimateASILoader-LICENSE.txt, Native\native_pins.json
 #   install.ps1, install.cmd, collect_logs.ps1
 #   SHA256SUMS.txt                     a SHA-256 for every other file (sha256sum format), which install.ps1 checks
 # The DLL's .pdb goes beside the zip as WOTCCoopNative-<Tag>.pdb, for reading crash dumps; players do not need it.
-# Env as build_mod.ps1 (XCOM2_SDK, COOP_WORKSPACE).
-param(
-  [Parameter(Mandatory)][string]$Tag,
-  # a folder that holds WOTCCoopNative.asi, .ini and .pdb, instead of building the DLL here
-  [string]$NativeDir = ""
-)
+# Env as build_mod.ps1 (XCOM2_SDK, COOP_WORKSPACE); build_native.ps1 needs cargo.
+param([Parameter(Mandatory)][string]$Tag)
 $ErrorActionPreference = "Stop"
 $repo = Split-Path $PSScriptRoot -Parent
 $out = "$repo\.build\release"
@@ -24,21 +20,15 @@ function Get-Sha256([string]$path) {
   finally { $stream.Dispose() }
 }
 
-if (-not $NativeDir) {
-  $buildNative = "$PSScriptRoot\build_native.ps1"
-  if (-not (Test-Path $buildNative)) { throw "tools\build_native.ps1 is missing: pass -NativeDir <folder with WOTCCoopNative.asi and .ini>." }
-  $NativeDir = "$out\native"
-  & $buildNative -OutDir $NativeDir
-}
-foreach ($name in "WOTCCoopNative.asi", "WOTCCoopNative.ini") {
-  if (-not (Test-Path (Join-Path $NativeDir $name))) { throw "$NativeDir has no $name." }
-}
+# the player build: build_native.ps1 stops when the .asi holds a part of the lab build
+$native = "$out\native"
+& "$PSScriptRoot\build_native.ps1" -OutDir $native
 
 & "$PSScriptRoot\build_mod.ps1" -OutDir "$out\Mods"
 New-Item -ItemType Directory "$stage\Native" | Out-Null
 Copy-Item -Recurse "$out\Mods\WOTCCoopCampaign" "$stage\WOTCCoopCampaign"
 Copy-Item "$repo\install.ps1", "$repo\install.cmd", "$PSScriptRoot\collect_logs.ps1" $stage
-Copy-Item (Join-Path $NativeDir "WOTCCoopNative.asi"), (Join-Path $NativeDir "WOTCCoopNative.ini") "$stage\Native"
+Copy-Item "$native\WOTCCoopNative.asi", "$native\WOTCCoopNative.ini" "$stage\Native"
 Copy-Item "$PSScriptRoot\native_pins.json" "$stage\Native"
 
 # Ultimate ASI Loader: the pinned download (a zip whose member ual.file is the DLL, or the DLL itself)
@@ -70,7 +60,6 @@ $sums = Get-ChildItem $stage -Recurse -File | Sort-Object FullName | ForEach-Obj
 }
 [IO.File]::WriteAllText("$stage\SHA256SUMS.txt", (($sums -join "`n") + "`n"), (New-Object Text.UTF8Encoding $false))
 Compress-Archive -Path "$stage\*" -DestinationPath "$out\WOTCCoopCampaign-$Tag.zip"
-$pdb = Join-Path $NativeDir "WOTCCoopNative.pdb"
-if (Test-Path $pdb) { Copy-Item $pdb "$out\WOTCCoopNative-$Tag.pdb" }
+Copy-Item "$native\WOTCCoopNative.pdb" "$out\WOTCCoopNative-$Tag.pdb"
 Remove-Item -Recurse -Force $download
 Write-Host "$out\WOTCCoopCampaign-$Tag.zip"

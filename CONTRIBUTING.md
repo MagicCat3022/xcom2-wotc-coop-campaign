@@ -1057,13 +1057,42 @@ event `crash rva=... dump=<file>`, which the script logs at its first map. Read 
 ## Release
 
 ```powershell
-tools\make_release.ps1 -Tag v0.2.0      # .build\release\WOTCCoopCampaign-v0.2.0.zip: the mod, install.ps1, install.cmd
-gh release create v0.2.0 .build\release\WOTCCoopCampaign-v0.2.0.zip --prerelease
+tools\make_release.ps1 -Tag v0.3.0      # .build\release\WOTCCoopCampaign-v0.3.0.zip and WOTCCoopNative-v0.3.0.pdb
+gh release create v0.3.0 .build\release\WOTCCoopCampaign-v0.3.0.zip .build\release\WOTCCoopNative-v0.3.0.pdb --prerelease
 ```
 
+`make_release.ps1` builds the mod (`build_mod.ps1`) and the player build of the native DLL (`build_native.ps1`
+without `-Lab`), so it needs the SDK, cargo and the network. It deletes `.build\release` first: keep release notes
+elsewhere. The zip holds:
+
+| Path in the zip | What it is |
+| --- | --- |
+| `WOTCCoopCampaign\` | The mod package |
+| `Native\WOTCCoopNative.asi`, `Native\WOTCCoopNative.ini` | The player DLL and its default settings (`tools/native/WOTCCoopNative.ini`) |
+| `Native\dinput8.dll` | Ultimate ASI Loader, from the download `ual` pins in `tools/native_pins.json`, checked against its SHA-256 |
+| `Native\UltimateASILoader-LICENSE.txt` | UAL's licence (MIT), from its repo at the pinned tag |
+| `Native\native_pins.json` | `tools/native_pins.json`: the SHA-256 of each `XCom2.exe` the DLL knows, and the UAL pin |
+| `install.ps1`, `install.cmd`, `collect_logs.ps1` | The installer, and the script that zips a player's logs (`docs/playtest.md`) |
+| `SHA256SUMS.txt` | A SHA-256 for every other file, in `sha256sum` format |
+
+The DLL's `.pdb` stays out of the zip: attach it to the release, since WinDbg needs it to read a player's crash dump
+(see [Native layer](#native-layer)). An exe row in `native_pins.json` and a row of `BUILDS` in
+`tools/native/src/pin.rs` name the same game build: a new game build needs both.
+
+Before a release: `uv run pytest --tier release --rerun` on the lab build, `--tier smoke` with `COOP_NATIVE=player` (the
+DLL the zip ships), a session on two Steam accounts, and a playtest with a friend on the release candidate
+(`docs/playtest.md`).
+
 `install.ps1` installs the newest release, pre-releases included, from the zip asset whose name starts with
-`WOTCCoopCampaign-`. The README's install command fetches `install.ps1` from `master`.
-`tests/offline/test_installer.py` runs it in Windows PowerShell 5.1 on a fake Steam library.
+`WOTCCoopCampaign-`. The README's install command fetches `install.ps1` from `master`. Before it writes a file it
+checks the files against `SHA256SUMS.txt`, `XCom2.exe` against `native_pins.json`, Smart App Control, a Workshop copy
+of the mod, the Community Highlander and an existing UAL under any of its 19 DLL names, and stops on any problem with
+"Nothing was installed." It puts the DLL and its ini in `Binaries\Win64\scripts` and UAL in `Binaries\Win64\dinput8.dll`
+(only when no UAL is there), and lists each file it added in `<game>\WOTCCoopCampaign.install.json`; `-Uninstall`
+removes only those, and keeps UAL when another program replaced it or another plugin needs it. A release without
+`SHA256SUMS.txt` and `Native\` (before v0.3.0) installs the mod alone. `tests/offline/test_installer.py` runs it in
+Windows PowerShell 5.1 on a fake Steam library, and `tests/offline/test_collect_logs.py` runs `collect_logs.ps1` on a
+fake PC.
 
 A release carries the build id of the source it was built from (see [Build](#build)). Two releases
 built from different mod source get different ids, so their players cannot join each other; the mod
