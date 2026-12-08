@@ -1,16 +1,15 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopNarrativeMgr.uc
-//  PURPOSE: The game's narrative manager (UINarrativeMgr, replaced in XComEngine.ini) with a co-op announcement. A
-//           story movie that blocks the game (a Bink moment not played over gameplay: UIPlayMovie waits for its end,
-//           up to 204 s for CIN_XP_ChosenCallToAction) goes to the partners as a heartbeat phase first
-//           (CoopHeartbeat), so they do not take this game's silence for a crash, and their status line names it.
-//           The movie starts ANNOUNCE_LEAD later, once the network manager has sent the announcement: a call of
-//           the engine in that time starts nothing (StartAnnounced).
+//  PURPOSE: The game's narrative manager (UINarrativeMgr, replaced in XComEngine.ini) with the story movies of a co-op
+//           campaign. A story movie that blocks the game (a Bink moment not played over gameplay: UIPlayMovie waits for
+//           its end, up to 204 s for CIN_XP_ChosenCallToAction) plays on every machine at one moment
+//           (CoopSharedMovie): its conversation waits for the start (Shared), plays the movie as the game does
+//           (PlaySharedMovie), and goes on once the movie is over on every machine (EndShared).
 //           The host back on the Avenger after a mission holds such a movie up to HoldCutsceneSeconds for the
-//           mission's guests to rejoin, so that they get the announcement too: the server reopens in the second the
-//           movie after the first mission starts (run 20261129-162821-test_missionend-u1ad2iit), and the guests'
-//           connections came in only after it. Then it holds the movie up to SendingSeconds more, until those guests
-//           have acknowledged the campaign (HoldKind): the movie blocks the host's paced transfer.
+//           mission's guests to rejoin, so that they see it too: the server reopens in the second the movie after
+//           the first mission starts (run 20261129-162821-test_missionend-u1ad2iit), and the guests' connections came
+//           in only after it. Then it holds the movie up to SendingSeconds more, until those guests have acknowledged
+//           the campaign (HoldKind): the movie blocks the host's paced transfer.
 //---------------------------------------------------------------------------------------
 class CoopNarrativeMgr extends UINarrativeMgr;
 
@@ -18,11 +17,11 @@ const HOLD_NONE = 0;
 const HOLD_REJOIN = 1;      // the mission's guests have not all rejoined
 const HOLD_CAMPAIGN = 2;    // they are back, and the campaign goes out to them or waits for their acknowledgement
 
-var XComNarrativeMoment Announced;    // the moment whose announcement went out; cleared as its movie starts (a movie the end of a conversation starts shows it set)
+var XComNarrativeMoment Shared;       // the moment whose movie plays on every machine (CoopSharedMovie); its conversation waits for it
+var bool bSharedMuffle;               // BeginConversation's bMuffleVOOnly for it
 var int HeldSince;                    // clock seconds when the hold for the mission's guests began; 0 = none, -1 = over
 var int HeldKind;                     // HOLD_* of the hold under way
 var int KindSince;                    // clock seconds when it began; each kind has its own bound
-var bool bAnnounceDue;                // StartAnnounced is calling BeginConversation: the movie starts now
 
 simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 {
@@ -35,9 +34,8 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		return;
 	}
 	Moment = m_arrConversations[0].NarrativeMoment;
-	// the engine calls this again while the announcement is under way (CheckForNextConversation, BeginNarrative): only
-	// the announcement's own timer starts the movie
-	if (!bAnnounceDue && IsTimerActive('StartAnnounced', self))
+	// the engine calls this again while the movie waits for the other machines (CheckForNextConversation, BeginNarrative)
+	if (Shared == Moment)
 	{
 		return;
 	}
@@ -46,45 +44,81 @@ simulated function BeginConversation(optional bool bMuffleVOOnly = true)
 		SetTimer(1.0, false, 'BeginConversation', self);
 		return;
 	}
-	// a history announced a moment ago goes out first, and the movie's announcement leaves once the history had its lead
-	class'CoopTacticalNet'.static.SendAnnounced(true);
-	if (class'CoopTacticalNet'.static.WroteAgo() < class'CoopHeartbeat'.const.ANNOUNCE_LEAD)
+	if (!class'CoopSharedMovie'.static.Shares())
 	{
-		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'BeginConversation', self);
+		super.BeginConversation(bMuffleVOOnly);
 		return;
 	}
-	// a history send announced during the lead replaced the movie's phase: the movie is announced again
-	if (class'CoopHeartbeat'.default.MyPhase != class'CoopHeartbeat'.const.PHASE_CUTSCENE
-		&& class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_CUTSCENE))
-	{
-		Announced = Moment;
-		// the movie blocks the game, and the link timer with it: the player list hears of the movie from this send
-		class'CoopActivity'.static.Tick();
-		`log("narrative: movie" @ Moment.strBink @ "starts in" @ class'CoopHeartbeat'.const.ANNOUNCE_LEAD @ "s",, 'CoopHeartbeat');
-		SetTimer(class'CoopHeartbeat'.const.ANNOUNCE_LEAD, false, 'StartAnnounced', self);
-		return;
-	}
-	Announced = none;
-	ClearTimer('BeginConversation', self);    // a timer of ours must not look like the engine's retry below
-	super.BeginConversation(bMuffleVOOnly);
-	if (IsTimerActive('BeginConversation', self))
-	{
-		// the engine tries again in a moment (the movie's audio is loading): the retry is this movie, announced already
-		return;
-	}
-	// the movie is over; a next movie the conversation's end started has its own announcement under way
-	if (Announced == none)
-	{
-		class'CoopHeartbeat'.static.End(class'CoopHeartbeat'.const.PHASE_CUTSCENE);
-	}
+	Shared = Moment;
+	bSharedMuffle = bMuffleVOOnly;
+	class'CoopSharedMovie'.static.Request(Moment.strBink, AudioEventName(Moment), MovieFlags(Moment));
 }
 
-// The announced movie's timer: the announcement had ANNOUNCE_LEAD to leave
-function StartAnnounced()
+static function string AudioEventName(XComNarrativeMoment Moment)
 {
-	bAnnounceDue = true;
-	BeginConversation();
-	bAnnounceDue = false;
+	return Moment.BinkAudioEvent == none ? "" : string(Moment.BinkAudioEvent.Name);
+}
+
+static function int MovieFlags(XComNarrativeMoment Moment)
+{
+	return (Moment.DontStopAudioEventOnCompletion ? 0 : class'CoopSharedMovie'.const.FLAG_STOP_SOUND)
+		| (Moment.bUseCinematicSoundClass ? class'CoopSharedMovie'.const.FLAG_CINEMATIC_SOUND : 0);
+}
+
+// The shared movie's moment has come on this machine (CoopSharedMovie.Play): the conversation's movie plays as
+// UINarrativeMgr.BeginConversation plays a Bink that blocks the game, and its conversation stays until the movie is over
+// on every machine (EndShared). False when the conversation is gone: the movie plays without it.
+function bool PlaySharedMovie()
+{
+	local int SoundID;
+
+	if (Shared == none || m_arrConversations.Length == 0 || m_arrConversations[0].NarrativeMoment != Shared)
+	{
+		return false;
+	}
+	if (Shared.bUseCinematicSoundClass)
+	{
+		StartCinematicSound();
+	}
+	NotifyConversationStarted(Shared);
+	if (m_arrConversations[0].ConversationNode != none)
+	{
+		m_arrConversations[0].ConversationNode.Reset(m_arrConversations[0].ConversationNode.bModal);
+	}
+	if (bSharedMuffle)
+	{
+		MuffleVOOnly();
+	}
+	if (Shared.arrConversations.Length > 0)    // a mod's own sound for the movie
+	{
+		class'WorldInfo'.static.GetWorldInfo().PlaySound(SoundCue(DynamicLoadObject(string(Shared.arrConversations[0]), class'SoundCue')), true);
+	}
+	SoundID = XComPresentationLayerBase(Outer).UIPlayMovie(Shared.strBink, true, false, AudioEventName(Shared));
+	if (!Shared.DontStopAudioEventOnCompletion)
+	{
+		class'WorldInfo'.static.GetWorldInfo().StopAkSound(SoundID);
+	}
+	return true;
+}
+
+// The shared movie is over on every machine, or it does not play (CoopSharedMovie): its conversation ends as after the
+// game's own movie.
+static function EndShared()
+{
+	local CoopNarrativeMgr Mgr;
+	local XComNarrativeMoment Moment;
+
+	Mgr = class'CoopSharedMovie'.static.Manager();
+	if (Mgr == none || Mgr.Shared == none)
+	{
+		return;
+	}
+	Moment = Mgr.Shared;
+	Mgr.Shared = none;
+	if (Mgr.m_arrConversations.Length > 0 && Mgr.m_arrConversations[0].NarrativeMoment == Moment)
+	{
+		Mgr.EndCurrentConversation();
+	}
 }
 
 // Host on the Avenger, back from a mission: the movie waits until the mission's guests have rejoined and acknowledged

@@ -299,7 +299,7 @@ static function Announce(string Kind)
 }
 
 // Host, from CoopLink.Tick: the announced sends go out once the beat had time to leave. bNow: they go out now, for a
-// block that starts before the next tick (CoopNarrativeMgr: a story movie blocks the game, and the sends would wait
+// block that starts before the next tick (CoopSharedMovie: a story movie blocks the game, and the sends would wait
 // behind it).
 static function SendAnnounced(optional bool bNow)
 {
@@ -330,7 +330,7 @@ static function SendAnnounced(optional bool bNow)
 }
 
 // Seconds since a whole history went out on this map; 999 when none did. A command sent in the same moment can miss the
-// guest, which starts to apply the history (a story movie's announcement: CoopNarrativeMgr).
+// guest, which starts to apply the history (a story movie's start: CoopSharedMovie.TickHold).
 static function float WroteAgo()
 {
 	local float Ago;

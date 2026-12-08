@@ -21,9 +21,13 @@ _u32.IsWindowVisible.argtypes = [w.HWND]
 _u32.GetWindowRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
 _u32.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
 _u32.SetForegroundWindow.argtypes = [w.HWND]
+_u32.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+_u32.MapVirtualKeyW.argtypes = [w.UINT, w.UINT]
 
 SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE = 0x1, 0x4, 0x10
 VK_UNASSIGNED = 0x88
+WM_KEYDOWN, WM_KEYUP = 0x100, 0x101
+KEYS = {"escape": 0x1B, "space": 0x20, "enter": 0x0D}
 
 _ENUM_WINDOWS = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 _ENUM_MONITORS = ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
@@ -88,6 +92,18 @@ def _windows_of(pid: int) -> list[int]:
 
     _u32.EnumWindows(_ENUM_WINDOWS(check), 0)
     return found
+
+
+def post_key(pid: int, key: str) -> int:
+    """Posts a press and release of `key` (a name of KEYS) to each visible window of the process, in the background:
+    the focus and the user's own keys stay where they are. Returns the number of windows it went to."""
+    vk = KEYS[key]
+    scan = _u32.MapVirtualKeyW(vk, 0) << 16
+    windows = _windows_of(pid)
+    for hwnd in windows:
+        _u32.PostMessageW(hwnd, WM_KEYDOWN, vk, scan | 1)
+        _u32.PostMessageW(hwnd, WM_KEYUP, vk, scan | 1 | 0xC0000000)
+    return len(windows)
 
 
 def _mute(pid: int) -> None:

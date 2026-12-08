@@ -21,7 +21,7 @@ from pathlib import Path
 
 import psutil
 
-from coopkit import build, fixtures, game
+from coopkit import build, desktop, fixtures, game
 from coopkit.lab import TAGS, lease, workspace
 from tools import minidump_info
 
@@ -145,6 +145,9 @@ class Scenario:
     runner suspends the copy's game process for that many seconds, through the handle it started it with
     (game.suspend: a game that hangs, with its socket open), then resumes it. Each freeze writes what it did to
     Freeze-<n>.log in the run's folder (freeze_times reads it).
+    keys: (copy tag, line, seconds, key) per key press. Once that copy's process logs the line, the runner waits that
+    many seconds and posts a press of the key (a name of desktop.KEYS) to the copy's windows in the background
+    (desktop.post_key: a player's key in that game, with no focus change). Each writes what it did to Key-<n>.log.
     allow_warnings: "Class:Function" of the mod's script warnings the test expects (MOD_SCRIPT_WARNING): problems()
     does not report them. Every other script warning in a function of the mod fails the run, but those of
     EXIT_SCRIPT_WARNINGS after a process's last step."""
@@ -167,6 +170,7 @@ class Scenario:
     player_menu: bool = False
     whole_lab: bool = False
     freezes: list[tuple[str, str, str, float]] = field(default_factory=list)
+    keys: list[tuple[str, str, float, str]] = field(default_factory=list)
     allow_warnings: tuple[str, ...] = ()
 
 
@@ -522,16 +526,13 @@ class _Stranger(threading.Thread):
             self.sock.close()
 
 
-class _Freeze(threading.Thread):
-    """One of Scenario.freezes. It reads the other copy's log as it grows, every 50 ms."""
+class _OnLine(threading.Thread):
+    """Acts once a copy's log has a line (act). It reads the log as it grows, every 50 ms; stop ends it early."""
 
-    def __init__(self, tag: str, watched, procs: dict, line: str, seconds: float, record: Path):
+    def __init__(self, watched, line: str, record: Path):
         super().__init__(daemon=True)
-        self.tag = tag
         self.watched = watched
-        self.procs = procs
         self.line = line.encode("utf-8")
-        self.seconds = seconds
         self.record = record
         self._done = threading.Event()
 
@@ -557,6 +558,27 @@ class _Freeze(threading.Thread):
             carry = data[-len(self.line):]
         else:
             return
+        self.act()
+
+    def act(self) -> None:
+        raise NotImplementedError
+
+    def stop(self) -> None:
+        self._done.set()
+        if self.ident is not None:
+            self.join()
+
+
+class _Freeze(_OnLine):
+    """One of Scenario.freezes."""
+
+    def __init__(self, tag: str, watched, procs: dict, line: str, seconds: float, record: Path):
+        super().__init__(watched, line, record)
+        self.tag = tag
+        self.procs = procs
+        self.seconds = seconds
+
+    def act(self) -> None:
         proc = self.procs[self.tag]
         game.suspend(proc)
         self.note(f"suspended {self.tag} (pid {proc.pid}) for {self.seconds:g} s")
@@ -565,10 +587,23 @@ class _Freeze(threading.Thread):
         game.resume(proc)
         self.note(f"resumed {self.tag}")
 
-    def stop(self) -> None:
-        self._done.set()
-        if self.ident is not None:
-            self.join()
+
+class _Key(_OnLine):
+    """One of Scenario.keys."""
+
+    def __init__(self, tag: str, watched, procs: dict, line: str, delay: float, key: str, record: Path):
+        super().__init__(watched, line, record)
+        self.tag = tag
+        self.procs = procs
+        self.delay = delay
+        self.key = key
+
+    def act(self) -> None:
+        if self._done.wait(self.delay):
+            return
+        proc = self.procs[self.tag]
+        windows = desktop.post_key(proc.pid, self.key)
+        self.note(f"posted {self.key} to {self.tag} (pid {proc.pid}, {windows} windows)")
 
 
 FREEZE_LINE = re.compile(r"^(\S+) (suspended|resumed) ", re.M)
@@ -661,6 +696,8 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                      for n, (tag, opened, closed) in enumerate(scenario.strangers, 1)]
         freezes = [_Freeze(tag, copies[other], procs, line, seconds, outdir / f"Freeze-{n}.log")
                    for n, (tag, other, line, seconds) in enumerate(scenario.freezes, 1)]
+        keys = [_Key(tag, copies[tag], procs, line, delay, key, outdir / f"Key-{n}.log")
+                for n, (tag, line, delay, key) in enumerate(scenario.keys, 1)]
         try:
             # before the fixtures go in: clearing after them would delete the saves the scenario loads
             for c in copies.values():
@@ -670,7 +707,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
                              scenario.extra_mods.get(tag, []), scenario.normal_graphics)
-            for watcher in strangers + freezes:    # after prepare has removed the last run's logs
+            for watcher in strangers + freezes + keys:    # after prepare has removed the last run's logs
                 watcher.start()
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the
             # running process once it is done, "restart" waits for it to exit, "first" starts the copy)
@@ -730,8 +767,8 @@ def run(name: str, mod_package: Path, scenario: Scenario,
             # game's exit can log more (a guest's disconnect in its host's log).
             for tag, c in copies.items():
                 logs[tag] = game.read_log(c)
-            for freeze in freezes:    # first: a suspended game cannot exit
-                freeze.stop()
+            for watcher in freezes + keys:    # first: a suspended game cannot exit
+                watcher.stop()
             ended = game.end_games(list(procs.values()))
             killed_at_end = tuple(tag for tag, p in procs.items() if p in ended)
             for tag, p in procs.items():

@@ -334,7 +334,7 @@ Windows x64.
   (`CoopMissionLoading.WaitsForConnection`). The guest keeps reconnecting with no time limit
   until it connects or the player presses **Stop waiting**. A guest whose first join loses the
   host after the host gave it a slot, before the campaign came, waits and rejoins the same way.
-- **Frozen games** (`CoopHeartbeat`, `CoopNarrativeMgr`): each game sends the others a beat
+- **Frozen games** (`CoopHeartbeat`): each game sends the others a beat
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
   the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
   comes from a slot whose connection it closed. A guest whose host is silent for 25 s
@@ -357,10 +357,21 @@ Windows x64.
   a save from the pause menu, and the host's send of a whole history to its guests. The
   others wait for it up to 240 s for a movie, 300 s for a load, 120 s for an apply and 120 s
   for a send (`SendingSeconds`). Each whole send waits 0.5 to 1.5 s for its beat. A host load that does not start (the player cancels the question,
-  or the save fails to read) ends its announcement after about 1 s. Meanwhile the guests' status line says "<host> is watching a
-  cutscene." or "<host> is loading.", and the host's says "<guest> is watching a cutscene.".
-  Back on the Avenger after a mission, the host's next story movie waits up to 20 s for the
-  mission's guests to reconnect, so that they are told about it.
+  or the save fails to read) ends its announcement after about 1 s. Meanwhile the guests' status line says "<host> is
+  loading.".
+- **Story movies** (`CoopSharedMovie`, `CoopNarrativeMgr`, `CoopMovieWaitScreen`): a story movie that blocks the game
+  plays on every machine at one moment. When one machine's story starts it (a guest asks the host), the host calls
+  each guest every second, and holds the movie until every guest answers that it is ready: not on its way between
+  maps, its screens up, no other movie playing. A late start cannot join a movie mid-way: a Bink starts at a key frame,
+  and most story movies have one, their first. After 120 s (`ReadySeconds`) the movie starts without the players not
+  ready. The start command carries each guest's lead: the host starts 1 s plus the slowest round trip after it sends
+  it, a guest that lead less half its own round trip after it comes. Each machine plays the movie as the game does,
+  with the wait, so its game stops under it and the movie phase of the heartbeat covers it. A skip ends only the
+  skipper's movie: that player waits on a black screen that says who still watches ("Ann is still watching the
+  cutscene."), and every game goes on once the movie has ended on every machine. A player who leaves, or watches past
+  the 240 s bound, stops counting. Back on the Avenger after a mission, the host's next story movie first waits up to
+  20 s for the mission's guests to reconnect, and then for their campaign (`CoopNarrativeMgr.HoldForGuests`). The
+  log tag is `CoopMovie`; each start logs `wall=`, the PC's time of day in ms, so two lab copies' starts compare.
 - **A guest leaves a mission** from the pause menu: the host plays its soldiers at once,
   with no wait, until it is back.
 - **Stuck loading screens:** the launch and return screens show **Stop waiting** after 2
@@ -818,7 +829,7 @@ is on the alien team.
   clock that jumps by an hour (daylight saving) makes every guest drop the host once, or hides a
   freeze for an hour. Over direct IP a game that quits is noticed within about
   7 s, after the host's roll call.
-- Mods that replace `UINarrativeMgr` conflict with the announcement of story movies. Mods
+- Mods that replace `UINarrativeMgr` conflict with the shared story movies. Mods
   that replace `XComHeadquartersController` conflict with the guest's Avenger exit. Mods that
   replace `UICredits` conflict with the pause before the credits' Back button leaves the
   Avenger. Mods that replace `XGStrategy` conflict with the pause before the host's mission
@@ -1005,8 +1016,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   after the movie. The bot also stops the movies the game lets no player skip, such as the final
   mission's end movie, which plays while the Avenger loads.
   Each skip logs `cutscene skipped <name> after <s> s`. `Scenario(cutscenes=True)` keeps the cutscenes, for
-  a test of what a cutscene does to the run: `test_missionend` (the host's 98 s movie waits for the
-  guest to reconnect, and the guest's status line names it) and `test_soak40` (a real campaign). In
+  a test of what a cutscene does to the run: `test_missionend` (the host's 98 s movie waits for the guest to
+  reconnect, then plays on both machines at one moment; the guest skips it and waits) and `test_soak40` (a real campaign). In
   normal play nothing is skipped: only the harness file a test run writes sets `bSkipCutscenes`.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, a report of the heap check (below), an engine line that came before a hang

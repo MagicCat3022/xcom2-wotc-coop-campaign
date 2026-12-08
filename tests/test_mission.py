@@ -985,31 +985,75 @@ RETURNED = "host: back on the Avenger; the server reopens in"
 CAMPAIGN_ACKED = "guests have the campaign: telling them to enter the Avenger"
 # the guest's line when its quiet leave of the mission map begins (CoopLink.StartQuietLeave)
 QUIET_LEAVE = "guest: leaving the mission map for the main menu in"
+# the first mission's story movie, and the lines of a story movie that plays on every machine (CoopSharedMovie): its
+# start and its end on one machine, with the PC's clock (ms of the day: the lab's copies share it), and its end on every
+# machine as one machine sees it
+WELCOME = "CIN_TP_WelcomeResistance"
+MOVIE_START = re.compile(r"shared movie \d+: (\S+) starts now, wall=(\d+) ")
+MOVIE_END = re.compile(r"shared movie \d+: (\S+) ended here after (\d+) ms, wall=(\d+);")
+MOVIE_OVER = re.compile(r"shared movie \d+: (\S+) is over on every machine \([^)]*\), wall=(\d+):")
+DAY_MS = 86_400_000
+
+
+def wall_gap(a: int, b: int) -> int:
+    """ms from wall time a to wall time b (ms of the day), across midnight too."""
+    return (b - a) % DAY_MS
+
+
+def movie_problems(logs: dict[str, str], bink: str, skew_ms: int) -> list[str]:
+    """The story movie started once on each copy of logs, at one moment: the start times differ by less than skew_ms."""
+    starts = {tag: [int(wall) for b, wall in MOVIE_START.findall(text) if b == bink] for tag, text in logs.items()}
+    found = [f"{tag}: {bink} started {len(walls)} times, not once" for tag, walls in starts.items() if len(walls) != 1]
+    if found:
+        return found
+    walls = sorted(w[0] for w in starts.values())
+    skew = min(wall_gap(walls[0], walls[-1]), wall_gap(walls[-1], walls[0]))
+    print(f"{bink} start skew: {skew} ms ({starts})")
+    return [] if skew < skew_ms else [f"{bink} started {skew} ms apart; expected under {skew_ms} ms ({starts})"]
+
+
+def skip_problems(host: str, guest: str, bink: str) -> list[str]:
+    """The guest skipped the movie early, and its game went on only after the host's movie ended: a skip is local."""
+    ends = {key: [(int(ms), int(wall)) for b, ms, wall in MOVIE_END.findall(text) if b == bink]
+            for key, text in (("A", host), ("B", guest))}
+    over = [int(wall) for b, wall in MOVIE_OVER.findall(guest) if b == bink]
+    if not ends["A"] or not ends["B"] or not over:
+        return [f"no end of {bink} on each copy, or no end on every machine for B ({ends}, {over})"]
+    (host_ms, host_end), (guest_ms, _) = ends["A"][0], ends["B"][0]
+    print(f"{bink}: A played {host_ms} ms, B {guest_ms} ms; B went on {wall_gap(host_end, over[0])} ms after A's end")
+    return ([] if guest_ms < 30_000 else [f"B played {bink} {guest_ms} ms: its skip did not end it"]) \
+        + ([] if host_ms >= 90_000 else [f"A played {bink} {host_ms} ms: B's skip ended it there too"]) \
+        + ([] if wall_gap(host_end, over[0]) < 60_000 else [f"B went on {wall_gap(host_end, over[0])} ms after A's end"]) \
+        + ([] if wall_gap(host_end, over[0]) < wall_gap(over[0], host_end) else ["B went on before A's movie ended"])
 
 
 def test_missionend(play):
     # the host wins the mission once the guest watches it (its second "CoopLoaded") and clicks through the
     # mission end; it closes the connection for the return, reopens it on the Avenger and sends the campaign;
     # the guest leaves the mission map for the main menu, reconnects and enters the Avenger with it. After the
-    # loot screen the host plays the first mission's 98 s movie (CIN_TP_WelcomeResistance), which blocks its
-    # game. The guest's game freezes for 22 s once the host is back on the Avenger, so it reconnects after the
-    # movie would start (8 s after the host's return in run 20261129-162821-test_missionend-u1ad2iit, 20 s in run
+    # loot screen the host's narrative starts the first mission's 98 s movie (CIN_TP_WelcomeResistance). The guest's
+    # game freezes for 22 s once the host is back on the Avenger, so it reconnects after the movie would start (8 s
+    # after the host's return in run 20261129-162821-test_missionend-u1ad2iit, 20 s in run
     # 20261201-235757-test_missionend-vo4_o6ww): the movie waits for it, and then for its acknowledgement of the
     # campaign, since the movie blocks the host's paced transfer (CoopNarrativeMgr): the guest has the campaign within
     # 45 s of the host's return (the 22 s freeze and a join's 14 s p90 in the lab; 124 s median in the three runs of
-    # 2026-12-04 to 07, where the movie started as the guest came back). The host tells it about the movie before it
-    # starts: the guest's player list names it, and neither game takes the other's silence for a freeze
-    # (CoopHeartbeat). The scenario keeps its cutscenes for that movie. The guest's quiet leave of the mission map takes
-    # its QuietLeaveSeconds (1 s) and a fast tick, not the 2.0 s it took on the one-second tick (p90 of 277 leaves).
+    # 2026-12-04 to 07, where the movie started as the guest came back). Then the movie plays on both machines at one
+    # moment (CoopSharedMovie): the starts are under 100 ms apart (the spike measured 3-6 ms). The guest's player
+    # presses Escape 10 s after the start came: its movie ends, and it waits on the black screen that names the host
+    # (shot) until the host's movie ends. The host's movie plays in full. Neither game takes the other's silence for a
+    # freeze (CoopHeartbeat). The scenario keeps its cutscenes for that movie. The guest's quiet leave of the mission
+    # map takes its QuietLeaveSeconds (1 s) and a fast tick, not the 2.0 s it took on the one-second tick (p90 of 277
+    # leaves).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
-                                     "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
-    }, freezes=[("B", "A", RETURNED, 22)], timeout=1200, cutscenes=True))
-    # the engine logs the movie's played and full length; a skipped movie would leave the timeout check untested
-    a = result.logs["A"]
-    played = [float(s) for s in re.findall(r"Movie Finished Event: CIN_TP_WelcomeResistance, ([\d.]+),", a)]
-    acked, movie = a.rfind(CAMPAIGN_ACKED), a.find("narrative: movie CIN_TP_WelcomeResistance starts in")
+                                     "1|@waitloaded 3", "2|@dismiss", "1|@waitmovieover", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitstrategy", "1|@waitscreen CoopMovieWaitScreen 600", "2|@shot",
+                      "1|@waitmovieover", "1|@waitfp 600", "1|@histinfo"],
+    }, freezes=[("B", "A", RETURNED, 22)], keys=[("B", f"{WELCOME} starts here in", 10, "escape")], timeout=1200,
+        cutscenes=True))
+    print(f"screenshots: {result.shots}")
+    a, b = result.logs["A"], result.logs.get("B", "")
+    acked, movie = a.rfind(CAMPAIGN_ACKED), a.find(f"{WELCOME} starts on every machine at one moment")
     order = [] if 0 <= acked < movie else ["A: the movie started before the guest had the campaign"]
     result.check({
         "A": ["host: mission over: connection closed for the return to the Avenger; guests in the mission: [1]",
@@ -1021,15 +1065,20 @@ def test_missionend(play):
         "B": ["the host is going back to the Avenger; the connection closes until it is there",
               "guest: leaving the mission map now", "guest: reconnected, given player 1",
               "heartbeat: player 0: a cutscene"],
-    }, forbid={"A": ["heartbeat: no word from", "starts without the mission's guests"],
-               "B": ["Accessed None 'PRES'", "Connection timed out after", "heartbeat: no word from"]},
+    }, forbid={"A": ["heartbeat: no word from", "starts without the mission's guests", "starts without the players not ready"],
+               "B": ["Accessed None 'PRES'", "Connection timed out after", "heartbeat: no word from",
+                     "plays on this machine alone"]},
         match={"A": [r"narrative: movie CIN_TP_WelcomeResistance waits up to \d+ s for the mission's guests",
                      r"narrative: movie CIN_TP_WelcomeResistance starts: the mission's guests have the campaign after \d+ s",
-                     r"narrative: movie CIN_TP_WelcomeResistance starts in [\d.]+ s"],
-               "B": [r"co-op HUD rows: .*Watching a cutscene"]},
-        also=order + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
-        + span_problems("B", result.logs.get("B", ""), QUIET_LEAVE, "guest: leaving the mission map now", 1.5)
-        + ([] if any(p >= 90 for p in played) else [f"host did not play CIN_TP_WelcomeResistance in full (played {played} s)"]))
+                     r"shared movie \d+: every player is ready after \d+ ms",
+                     r"shared movie \d+: .+ ended it after \d+ ms; still watching: \S+"],
+               "B": [rf"shared movie \d+: {WELCOME} starts here in \d+ ms, on every machine at one moment",
+                     r"shared movie \d+: the wait screen shows: \S+ is still watching the cutscene\.",
+                     r"shot: drawn CoopMovieWaitText on CoopMovieWaitScreen: \S+ is still watching the cutscene\.",
+                     rf"shared movie \d+: {WELCOME} is over on every machine"]},
+        also=order + movie_problems({"A": a, "B": b}, WELCOME, 100) + skip_problems(a, b, WELCOME)
+        + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
+        + span_problems("B", b, QUIET_LEAVE, "guest: leaving the mission map now", 1.5))
 
 
 def test_mission_guestends(play):

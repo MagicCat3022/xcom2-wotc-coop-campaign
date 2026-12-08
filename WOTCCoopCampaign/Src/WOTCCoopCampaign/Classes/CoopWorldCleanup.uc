@@ -79,6 +79,7 @@ static function ForgetWorld(string MapName)
 	NetMgr.ContextHistory.Length = 0;
 	Screens = UIScreenListener_CoopLoadScreen(DefaultObject(class'UIScreenListener_CoopLoadScreen')).ForgetWorld()
 		+ UIScreenListener_CoopOwnerButton(DefaultObject(class'UIScreenListener_CoopOwnerButton')).ForgetWorld();
+	class'CoopSharedMovie'.static.MapUnloads();
 	`log("world cleanup: map" @ MapName @ "unloads; dropped what outlives it so its world can be collected:" @ Kept
 		@ "kept contexts of the network manager," @ Hits @ "with a hit component;" @ Screens @ "screens or lists kept by screen listeners",, 'CoopWorld');
 }

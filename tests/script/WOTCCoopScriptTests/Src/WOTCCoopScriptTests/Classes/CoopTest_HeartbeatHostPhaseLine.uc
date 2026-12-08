@@ -1,8 +1,7 @@
-// The guest's status line names what the host announced: "Ann is watching a cutscene." while the host's movie plays in a
-// mission, "Ann is loading." while its game loads, and nothing once the host beats with no phase. Off a mission the
-// player list says the movie ("Watching a cutscene", CoopActivity), so the line stays empty: the script tests run off a
-// mission.
-// Break: CoopHeartbeat.Line leaves out the host's load, or says the movie off a mission.
+// The guest's status line names the host's load: "Ann is loading." while its game loads, and nothing once the host
+// beats with no phase. It never names the host's story movie: that movie plays on the guest too (CoopSharedMovie), and
+// off a mission the player list says a movie a player watches alone ("Watching a cutscene", CoopActivity).
+// Break: CoopHeartbeat.Line leaves out the host's load, or names the host's movie.
 class CoopTest_HeartbeatHostPhaseLine extends CoopScriptTest;
 
 function Run()

@@ -26,8 +26,8 @@
 //           game, a block of this game, a host beat after a gap and this game's own paced transfer (its beats wait
 //           behind it, CoopHistoryPacer) restart that count. The host keeps the guest until its own SilenceSeconds,
 //           and holds its soldiers in the drop wait as for any drop.
-//           The status line shows a partner whose game stopped answering for LATE_BEAT_SECONDS (Late), a partner's
-//           announced movie, and on a guest the host's load (Line).
+//           The status line shows a partner whose game stopped answering for LATE_BEAT_SECONDS (Late), and on a guest
+//           the host's load (Line). A partner's story movie plays on this machine too (CoopSharedMovie).
 //           A plain Object (delegates on the network manager must not point at Actors); the state lives in class
 //           defaults.
 //---------------------------------------------------------------------------------------
@@ -669,9 +669,9 @@ static function HostGone(int i)
 		class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "stopped responding");
 }
 
-// The status line: a partner whose game stopped answering (Late), a partner's announced movie in a mission (on the
-// Avenger the player's row in the co-op panel says it: CoopActivity.PhaseText), and on a guest the host's load ("" when
-// none).
+// The status line: a partner whose game stopped answering (Late), and on a guest the host's load ("" when none). A
+// partner's story movie plays here too (CoopSharedMovie); on the Avenger the row of a player who watches one alone says
+// it (CoopActivity.PhaseText).
 static function string Line()
 {
 	local string S;
@@ -693,11 +693,7 @@ static function string Line()
 		{
 			continue;
 		}
-		if (default.Phases[i] == PHASE_CUTSCENE && class'CoopSession'.static.InTactical())
-		{
-			S $= (S == "" ? "" : "<br/>") $ class'CoopRoster'.static.DisplayName(default.Slots[i]) @ "is watching a cutscene.";
-		}
-		else if (default.Phases[i] == PHASE_LOADING && default.Slots[i] == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		if (default.Phases[i] == PHASE_LOADING && default.Slots[i] == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 		{
 			S $= (S == "" ? "" : "<br/>") $ class'CoopRoster'.static.DisplayName(default.Slots[i]) @ "is loading.";
 		}

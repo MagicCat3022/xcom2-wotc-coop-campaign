@@ -439,20 +439,19 @@ def test_guide_drops(play):
 
 def test_guide_cutscene(play):
     # Ann hosts, Bob joins, and Ann wins the first mission. Back on the Avenger, the first mission's story movie waits
-    # for Bob to reconnect; while it plays, Bob's player list names it (no box in the middle of the screen). The run keeps
-    # its cutscenes.
+    # for Bob to reconnect, then plays on both machines at one moment (CoopSharedMovie). Bob presses Escape 10 s in: his
+    # movie ends, and he waits on a black screen that names Ann until her movie ends. The run keeps its cutscenes.
     shot = Shots()
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
         "1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission", "1|@waitloaded 3", "2|@dismiss",
-        "1|@sendfp", "1|@histinfo"]
+        "1|@waitmovieover", "1|@sendfp", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
-        "1|@waittactical", "1|@waitactivity 0 watching a cutscene", "1|@clickui CoopDebriefClose", "3|@coopbar open",
-        shot("B", "cutscene-wait", 3, shows=(ROWS + r"Ann .*/ Watching a cutscene",),
-             # the guest's summary of the mission is closed, and no box says it in the middle
-             hides=(ROWS + ".*Looking at the inventory", drawn("CoopDebriefTitle", "CoopDebriefScreen", ""),
-                    drawn("Coop(?:WaitText|LoadingNoAnswer)", "Coop(?:HUD|Loading)Screen", r".*watching a cutscene"))),
-        "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"]
-    result = play(Scenario({"A": host, "B": guest}, timeout=1500, cutscenes=True, **PLAYER_VIEW))
+        "1|@waittactical", "1|@waitstrategy", "1|@waitscreen CoopMovieWaitScreen 600",
+        shot("B", "cutscene-wait", 2,
+             shows=(drawn("CoopMovieWaitText", "CoopMovieWaitScreen", r"Ann is still watching the cutscene\."),)),
+        "1|@waitmovieover", "1|@waitfp 600", "1|@histinfo"]
+    result = play(Scenario({"A": host, "B": guest}, keys=[("B", "CIN_TP_WelcomeResistance starts here in", 10, "escape")],
+                           timeout=1500, cutscenes=True, **PLAYER_VIEW))
     result.check(also=shot.save(result) + shot.problems(result))
 
 

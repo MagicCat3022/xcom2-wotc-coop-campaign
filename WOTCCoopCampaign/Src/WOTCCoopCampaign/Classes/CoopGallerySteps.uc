@@ -129,8 +129,8 @@ static function CoopGallerySteps EnsureSpawned(Actor Spawner)
 	return Spawner.Spawn(class'CoopGallerySteps');
 }
 
-// The story movie of a player who watches one: announced to the partners as CoopNarrativeMgr does (the heartbeat's phase,
-// then the activity that names it), and over after Seconds. Nothing plays, so the real heartbeat carries the state.
+// The story movie of a player who watches one alone: announced to the partners as CoopSharedMovie does (the heartbeat's
+// phase, then the activity that names it), and over after Seconds. Nothing plays, so the real heartbeat carries the state.
 function BeginCutscene(float Seconds)
 {
 	class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_CUTSCENE);

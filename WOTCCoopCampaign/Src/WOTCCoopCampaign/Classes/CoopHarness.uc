@@ -498,6 +498,10 @@ function PollWait()
 		// @galleryunitat: the camera has the selected unit's foot where the step asked (CoopGallerySteps.UnitAt)
 		bMet = class'CoopGallerySteps'.static.UnitAt(WaitText, WaitLeft <= 1.0f);
 	}
+	else if (WaitKind == 'MovieOver')
+	{
+		bMet = class'CoopSharedMovie'.default.OverCount >= WaitArg;
+	}
 	WaitLeft -= PollSeconds;
 	if (bMet || WaitLeft <= 0)
 	{
@@ -1354,6 +1358,13 @@ function RunHarnessCommand(string Cmd)
 		// the turn banner of this copy's own turn is gone (CoopTurnBannerPanel.BANNER_SECONDS after it came)
 		StartWait('BannerGone', 0);
 		WaitLeft = float(SHORT_WAIT_SECONDS);
+	}
+	else if (Left(Cmd, 13) ~= "waitmovieover")
+	{
+		// "@waitmovieover [N]": N story movies (1 when none given) are over on every machine, as this copy counts
+		// (CoopSharedMovie.Over); a hold for a player on its way and the movie itself can take minutes
+		StartWait('MovieOver', Max(int(Mid(Cmd, 14)), 1));
+		WaitLeft = 600.0f;
 	}
 	else if (Left(Cmd, 9) ~= "lookroom ")
 	{
