@@ -6,7 +6,7 @@ the same Avenger, everyone commands their own soldiers, and in missions everyone
 turn.
 </p>
 
-<p align="center"><img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: a notice says Ann moves a soldier and the turn counter reads SHARED TURN, You're next after Ann, 2. Bob confirms a shot; once Ann is done, the camera moves to Bob's soldier, the shot goes off and the counter reads You are acting"></p>
+<p align="center"><img src="docs/media/shared-queued.gif" width="880" alt="Bob's mission in a shared turn: the turn counter reads SHARED TURN, Ann is acting, 2. Bob confirms a shot and the counter reads You're next after Ann; once Ann is done, the camera moves to Bob's soldier, the shot goes off and the counter reads You are acting"></p>
 
 Works with XCOM 2: War of the Chosen on Steam for Windows. Early testing: friends have played
 it together, and automated tests play long campaigns, but expect rough edges.
