@@ -128,7 +128,7 @@ Windows x64.
   the game treat a campaign mission as multiplayer in several places (flank crits,
   suppression, Shadowbind, pausing, the Skulljack and Skullmine hit chance, which is 0 in multiplayer).
   `CoopRules.SwapAimCalcs` puts the co-op aim calcs into the ability templates at start-up.
-  Script test `SkulljackSinglePlayerChance`.
+  Script test `SkulljackSinglePlayerChance`; lab test `test_shared_hack` reads a Skulljack's chance on an ADVENT trooper.
 - **Soldiers who join mid-mission** (Avenger defense reinforcements, rescued soldiers)
   move into their owner's group at the next XCom turn.
 - **A guest that enters a running mission** (a join, a rejoin, a join after the host loads a mid-mission save)
@@ -136,7 +136,8 @@ Windows x64.
   every unit in its state at the newest frame, so units dead or bleeding out lie on the ground
   (they lie down while the loading screen is still up) and units that left are gone; deaths in
   later frames play as the guest watches. Test `test_deadbodies_rejoin`.
-- **Game content covered by tests:** mind control of and by guests' soldiers, the Lost,
+- **Game content covered by tests:** mind control of and by guests' soldiers (a soldier an alien controls joins the
+  alien's group and acts in the aliens' turn: `test_mindcontrol_guest`), the Lost,
   Chosen kidnapping a guest's soldier, retaliation, a story mission, Avenger defense.
 
 **What players see**

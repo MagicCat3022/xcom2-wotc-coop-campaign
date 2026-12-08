@@ -1141,6 +1141,27 @@ def domination_problems(a: str, b: str) -> list[str]:
     return found
 
 
+SKULLJACK_CHANCE = re.compile(r"hitchance SKULLJACKAbility source=\d+ target=\d+ AdvTrooperM1 calc=(\S+) coopmp=(\S+) "
+                              r"hit=(-?\d+) lancebase=(\d+)")
+
+
+def skulljack_chance_problems(logs: dict[str, str]) -> list[str]:
+    """Each copy's @hitchance of a Skulljack on the dropped ADVENT trooper, a non-officer (the game forces 100 only on
+    captains and Codices): the co-op calc, in a game it counts as co-op multiplayer, gives the single-player chance
+    (X2AbilityToHitCalc_StasisLance.BASE_CHANCE), where the base calc gives 0 in a multiplayer game."""
+    found = []
+    for tag in "AB":
+        m = SKULLJACK_CHANCE.search(logs.get(tag, ""))
+        if not m:
+            found.append(f"{tag}: no hitchance line of a Skulljack on the trooper")
+            continue
+        calc, coopmp, hit, base = m.groups()
+        if (calc, coopmp) != ("CoopToHitCalc_StasisLance", "true") or int(hit) != int(base) or int(hit) <= 0:
+            found.append(f"{tag}: Skulljack on the trooper: calc={calc} coopmp={coopmp} hit={hit}, expected "
+                         f"CoopToHitCalc_StasisLance, coopmp=true and hit={base}")
+    return found
+
+
 def test_shared_hack(play):
     # Two parts in one mission, one after the other (split_parts): the hack and the domination, then the slow aliens'
     # turn (the former test_shared_alien_turn). Each part's checks read only its part of the logs; Bob's signal after
@@ -1154,11 +1175,14 @@ def test_shared_hack(play):
     #    submits FinalizeSKULLJACK, and only then does Bob return the token. Ann's machine runs X2Action_SKULLJACK in
     #    its replay, where the hacking screen starts the hack and closes by itself: Ann takes the turn back, and no
     #    hacking screen stays open on her machine. Both copies hold the same units after the hack.
-    # 2. Then Ann drops a trooper, and Bob takes the token and dominates it with a soldier (the ability is granted at
-    #    the step): the trooper becomes an XCom unit, and the AbilityActivated listener gives it to Bob's slot on his
-    #    machine (CoopOwnership.InheritOwners). Both copies hold the same units after the domination, and Ann's has the
-    #    trooper as Bob's. Each copy shows the trooper's flag with Bob's name tag (BOB) in its last @shot: the flag
-    #    check of the unit flag listener, which has no other test of a flag that changes sides.
+    # 2. Then Ann drops a trooper, and each copy logs the hit chance a Skulljack of Bob's soldiers has on it (@hitchance,
+    #    as the HUD reads it): the trooper is no officer, so the game does not force the hit, and the co-op calc gives the
+    #    single-player chance, not the multiplayer 0 (CoopToHitCalc_StasisLance). Bob takes the token and dominates it
+    #    with a soldier (the ability is granted at the step): the trooper becomes an XCom unit, and the AbilityActivated
+    #    listener gives it to Bob's slot on his machine (CoopOwnership.InheritOwners). Both copies hold the same units
+    #    after the domination, and Ann's has the trooper as Bob's. Each copy shows the trooper's flag with Bob's name tag
+    #    (BOB) in its last @shot: the flag check of the unit flag listener, which has no other test of a flag that
+    #    changes sides.
     # Part 2, aliens' turn (from test_shared_alien_turn): the host streams the aliens' frames while the turn runs, so
     # the first shown wait of an XCOM turn covers only what Bob's replay has left of the aliens' turn when the turn
     # begins. Slowed to a twentieth, his replay trails the host's turn by far (before the stream, the whole replay came
@@ -1172,13 +1196,14 @@ def test_shared_hack(play):
     #    (@sharedlimits). His longest replay is over 10 s, and the host gave up no show wait.
     # 4. Bob then takes the token and moves, and both copies hold the same units after his move.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
+    chance = "1|@hitchance with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvTrooperM1"
     drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6[:2] + equip + SQUAD6[2:] + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit AdvCaptainM1 alien 3", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
-           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", "1|@sendfp",
+           "1|@dropunit AdvTrooperM1 alien 4", "1|@waitshared", chance, "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate * any", "1|@unitsnow", "2|@shot", "1|@histinfo", NEXT_PART,
            "1|@waitsignal 120", "1|@sharedlimits shown 10", "1|@sharedlimits cap 1200",
            "1|@waitshared"] + drops
@@ -1188,7 +1213,7 @@ def test_shared_hack(play):
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared",
            "1|@useability with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvCaptainM1", "1|@waitscreen UIHackingScreen 120",
            "2|@hackscreen", "3|@hackscreen", "1|@waitshared", "1|@screens", "1|@ustate FinalizeSKULLJACK 1",
-           "1|@sendfp", "1|@waitfp 600", "1|@waitshared", "1|@tokenrequest", "1|@waittoken",
+           "1|@sendfp", "1|@waitfp 600", chance, "1|@waitshared", "1|@tokenrequest", "1|@waittoken",
            "1|@useability owner:1 Domination newest:AdvTrooperM1", "1|@waitshared", "1|@ustate * any", "1|@sendfp",
            "2|@shot", "1|@histinfo", NEXT_PART, "1|@signal",
            "1|@waitfp 600", "1|@waitshared", "1|@slomo 0.05", "1|@sharedready",
@@ -1212,15 +1237,17 @@ def test_shared_hack(play):
                  }, forbid={"A": ["visualization action timed out:"]},
                     # the last @shot of each copy draws a BOB tag on a flag (any unit of Bob's; the dominated trooper's
                     # is by the CoopFlags line in domination_problems)
-                    match={"A": [r"shot: drawn CoopOwnerTag on UIUnitFlagManager: BOB"],
+                    match={"A": [r"shot: drawn CoopOwnerTag on UIUnitFlagManager: BOB",
+                                 r"hitchance SKULLJACKAbility source=\d+ target=\d+ AdvTrooperM1 calc="],
                            "B": [r"useability SKULLJACKAbility source=\d+ ", r"useability Domination source=\d+ .*submitted=true",
                                  r"unit \d+ AdvTrooperM1 goes to player 1 with an ability of unit \d+",
-                                 r"shot: drawn CoopOwnerTag on UIUnitFlagManager: BOB"]})]
+                                 r"shot: drawn CoopOwnerTag on UIUnitFlagManager: BOB",
+                                 r"hitchance SKULLJACKAbility source=\d+ target=\d+ AdvTrooperM1 calc="]})]
                  + [f"hack part: {p}" for p in
                     ([] if 0 <= started < returned else [f"B: the token went back at {returned}, the hack started at {started}"])
                     + ([] if screens and "UIHackingScreen" not in screens[-1] else [f"A: hacking screen after the hack: {screens[-1:]}"])
                     + same_units(hack, "AB", "FinalizeSKULLJACK", "1") + same_units(hack, "AB", "*", "any")
-                    + domination_problems(ha, hb)]
+                    + domination_problems(ha, hb) + skulljack_chance_problems(hack)]
                  + [f"aliens' turn part: {p}" for p in line_problems(alien, {
                      "A": [ALL_READY],
                      "B": ["game speed 0.05", "kept action re-issued: ability", "token returned (acted), grant"],

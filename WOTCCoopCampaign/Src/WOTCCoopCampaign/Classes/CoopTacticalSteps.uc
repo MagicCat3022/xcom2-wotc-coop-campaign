@@ -1,15 +1,16 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopTacticalSteps.uc
 //  PURPOSE: Harness commands for mission turns that leave a unit's usual group (tests/test_tactical.py): the
-//           Skirmisher's interrupt step, and what a unit carries (effects, group). Harm, kills and captures for the
-//           mission summary (tests/test_debrief.py), and how this machine shows units that are dead, bleeding out or
-//           removed from play (@deadpose, tests/test_restart.py). Unit specs as in CoopContentTests. Result lines use
-//           the 'CoopTacSteps' tag.
+//           Skirmisher's interrupt step, what a unit carries (effects, group), the abilities a mind-controlled soldier
+//           uses (@mcwatch), and an ability's hit chance as the HUD reads it (@hitchance, tests/test_shared.py). Harm,
+//           kills and captures for the mission summary (tests/test_debrief.py), and how this machine shows units that
+//           are dead, bleeding out or removed from play (@deadpose, tests/test_restart.py). Unit specs as in
+//           CoopContentTests. Result lines use the 'CoopTacSteps' tag.
 //---------------------------------------------------------------------------------------
 class CoopTacticalSteps extends Actor;
 
 var string InterruptSource, InterruptTarget;
-var bool bInterruptArmed;
+var bool bInterruptArmed, bMindControlWatch;
 
 static function CoopTacticalSteps EnsureSpawned(Actor Spawner)
 {
@@ -62,6 +63,26 @@ static function bool Run(string Cmd)
 		{
 			Hit(Args[0], name(Args[1]), int(Args[2]), int(Args[3]), (Args.Length > 4 && Left(Args[4], 8) ~= "contest:") ? int(Mid(Args[4], 8)) : -1);
 		}
+	}
+	else if (Left(Cmd, 10) ~= "hitchance ")
+	{
+		// "@hitchance SRC ABILITY TGT": the hit chance of SRC's ABILITY on TGT as the HUD reads it, with the class of the
+		// ability's to-hit calc and whether that calc counts the game as a co-op multiplayer game (HitChanceLine)
+		Args = SplitString(Mid(Cmd, 10), " ", true);
+		if (Args.Length < 3)
+		{
+			`log("hitchance: needs SRC ABILITY TGT",, 'CoopTacSteps');
+		}
+		else
+		{
+			LogHitChance(Args[0], name(Args[1]), Args[2]);
+		}
+	}
+	else if (Cmd ~= "mcwatch")
+	{
+		// "@mcwatch" (the machine that runs the aliens' turns): from now on, on this map, each ability a soldier with an
+		// owner uses while it is on another side than XCom's, as a mind-controlled soldier is (OwnedUseLine)
+		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).ArmMindControlWatch();
 	}
 	else if (Left(Cmd, 10) ~= "interrupt ")
 	{
@@ -334,6 +355,89 @@ static function Hit(string SourceSpec, name AbilityName, int Slot, int Index, in
 	`log("hit" @ AbilityName @ "slot=" $ Slot @ "index=" $ Index @ "no such soldier among" @ Seen,, 'CoopTacSteps');
 }
 
+static function LogHitChance(string SourceSpec, name AbilityName, string TargetSpec)
+{
+	local XComGameState_Unit Source, Target;
+	local XComGameState_Ability Ability;
+
+	Source = class'CoopContentTests'.static.FindUnit(SourceSpec);
+	Target = class'CoopContentTests'.static.FindUnit(TargetSpec);
+	if (Source != none)
+	{
+		Ability = XComGameState_Ability(`XCOMHISTORY.GetGameStateForObjectID(Source.FindAbility(AbilityName).ObjectID));
+	}
+	if (Ability == none || Target == none)
+	{
+		`log("hitchance failed: source=" $ SourceSpec $ "/" $ (Source != none) @ "ability=" $ AbilityName $ "/" $ (Ability != none)
+			@ "target=" $ TargetSpec $ "/" $ (Target != none),, 'CoopTacSteps');
+		return;
+	}
+	`log(HitChanceLine(Ability, Target),, 'CoopTacSteps');
+}
+
+// "hitchance ABILITY source=ID target=ID TEMPLATE calc=CLASS coopmp=B hit=N lancebase=N mods=REASON:N,...": the chance
+// the HUD shows for Ability on Target (XComGameState_Ability.GetShotBreakdown runs the template's to-hit calc), the
+// calc's class, CoopRules.CoopMP (a co-op multiplayer game, where X2AbilityToHitCalc_StasisLance gives 0 and the co-op
+// calc the single-player chance), Skulljack's single-player chance (X2AbilityToHitCalc_StasisLance.BASE_CHANCE) and
+// the breakdown's modifiers
+static function string HitChanceLine(XComGameState_Ability Ability, XComGameState_Unit Target)
+{
+	local X2AbilityToHitCalc HitCalc;
+	local AvailableTarget Avail;
+	local ShotBreakdown Breakdown;
+	local string Mods, CalcName;
+	local int i, Hit;
+
+	Avail.PrimaryTarget = Target.GetReference();
+	Hit = Ability.GetShotBreakdown(Avail, Breakdown);
+	for (i = 0; i < Breakdown.Modifiers.Length; i++)
+	{
+		Mods $= ((Mods != "") ? "," : "") $ Breakdown.Modifiers[i].Reason $ ":" $ Breakdown.Modifiers[i].Value;
+	}
+	CalcName = "none";
+	HitCalc = Ability.GetMyTemplate().AbilityToHitCalc;
+	if (HitCalc != none)
+	{
+		CalcName = string(HitCalc.Class.Name);
+	}
+	return "hitchance" @ Ability.GetMyTemplateName() @ "source=" $ Ability.OwnerStateObject.ObjectID @ "target=" $ Target.ObjectID
+		@ Target.GetMyTemplateName() @ "calc=" $ CalcName @ "coopmp=" $ class'CoopHarness'.static.BoolStr(class'CoopRules'.static.CoopMP())
+		@ "hit=" $ Hit @ "lancebase=" $ class'X2AbilityToHitCalc_StasisLance'.default.BASE_CHANCE @ "mods=" $ ((Mods != "") ? Mods : "none");
+}
+
+// "mcwatch: unit=ID used ABILITY owner=P team=T group=ID groupTeam=T turn=T": the source of Context is a soldier with an
+// owner on another side than XCom's (mind-controlled), with its group now and TurnTeam, the side whose turn it is; ""
+// for any other source
+static function string OwnedUseLine(XComGameStateContext_Ability Context, ETeam TurnTeam)
+{
+	local XComGameState_Unit Unit;
+	local XComGameState_AIGroup Group;
+	local string GroupID, GroupTeam;
+	local int UnitOwner;
+
+	Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Context.InputContext.SourceObject.ObjectID));
+	if (Unit == none)
+	{
+		return "";
+	}
+	UnitOwner = class'CoopOwnership'.static.OwnerOf(Unit);
+	if (UnitOwner == class'CoopOwnership'.const.NO_OWNER || Unit.GetTeam() == eTeam_XCom)
+	{
+		return "";
+	}
+	GroupID = "none";
+	GroupTeam = "none";
+	Group = Unit.GetGroupMembership();
+	if (Group != none)
+	{
+		GroupID = string(Group.ObjectID);
+		GroupTeam = class'CoopContentTests'.static.TeamStr(Group.TeamName);
+	}
+	return "mcwatch: unit=" $ Unit.ObjectID @ "used" @ Context.InputContext.AbilityTemplateName @ "owner=" $ UnitOwner
+		@ "team=" $ class'CoopContentTests'.static.TeamStr(Unit.GetTeam()) @ "group=" $ GroupID @ "groupTeam=" $ GroupTeam
+		@ "turn=" $ class'CoopContentTests'.static.TeamStr(TurnTeam);
+}
+
 static function LogEffects(string Spec)
 {
 	local XComGameStateHistory History;
@@ -495,6 +599,45 @@ function ArmInterrupt(string Source, string Target)
 	}
 	bInterruptArmed = true;
 	`log("interrupt armed source=" $ Source @ "target=" $ Target,, 'CoopTacSteps');
+}
+
+function ArmMindControlWatch()
+{
+	local Object SelfObj;
+
+	SelfObj = self;
+	if (!bMindControlWatch)
+	{
+		`XEVENTMGR.RegisterForEvent(SelfObj, 'AbilityActivated', OnWatchedAbility, ELD_OnStateSubmitted);
+	}
+	bMindControlWatch = true;
+	`log("mcwatch armed",, 'CoopTacSteps');
+}
+
+function EventListenerReturn OnWatchedAbility(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
+{
+	local XComGameStateContext_Ability Context;
+	local XComGameState_Player Player;
+	local ETeam TurnTeam;
+	local string Line;
+
+	Context = (GameState != none) ? XComGameStateContext_Ability(GameState.GetContext()) : none;
+	if (Context == none)
+	{
+		return ELR_NoInterrupt;
+	}
+	TurnTeam = eTeam_None;
+	Player = XComGameState_Player(`XCOMHISTORY.GetGameStateForObjectID(`TACTICALRULES.GetCachedUnitActionPlayerRef().ObjectID));
+	if (Player != none)
+	{
+		TurnTeam = Player.GetTeam();
+	}
+	Line = OwnedUseLine(Context, TurnTeam);
+	if (Line != "")
+	{
+		`log(Line,, 'CoopTacSteps');
+	}
+	return ELR_NoInterrupt;
 }
 
 function EventListenerReturn OnGroupTurnBegun(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)

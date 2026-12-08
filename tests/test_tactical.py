@@ -1,6 +1,7 @@
 """Mission turns that leave a soldier's usual group or its usual action points: the Skirmisher's interrupt step in
-the aliens' turn, and stun, daze and mind control on a guest's soldier across the turn handoffs. A hosts a
-cheat-start campaign and B joins as guest 1, as in tests/test_mission.py.
+the aliens' turn, stun, daze and mind control on a guest's soldier across the turn handoffs, and a mind-controlled
+guest's soldier acting with the aliens. A hosts a cheat-start campaign and B joins as guest 1, as in
+tests/test_mission.py.
 """
 import re
 
@@ -153,6 +154,78 @@ def test_effects_guest(play):
             also.append(f"{ability} {key}: no line matches {pattern!r}")
     result.check(forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied"],
                          "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]}, also=also)
+
+
+def _control(text: str, unit: str) -> list[dict[str, str]]:
+    """The fields of every @mcstate line of one unit in a log, in order."""
+    return [_fields(line) for line in re.findall(rf"CoopContent: (control unit={unit} .*)", text)]
+
+
+def _mindcontrol_problems(a: str, b: str) -> list[str]:
+    """The Sectoid's mind control of the guest's soldier, from the @mcstate lines (A: before the control, after it, at
+    its turns 2 and 3, after the Sectoid's death; B: at its turns 1 to 3), the pod of the @effects line and the
+    soldier's @mcwatch lines."""
+    hit = re.search(r"CoopTacSteps: hit PsiMindControl slot=1 index=0 unit=(\d+)", a)
+    if not hit or f"target={hit.group(1)} (eTeam_XCom owner=1) submitted=true" not in a:
+        return ["A: the mind control of the guest's soldier was not submitted"]
+    unit = hit.group(1)
+    found = []
+    if not re.search(rf"CoopContent: mind control: unit {unit} \S+ joins its controller's group", a):
+        found.append(f"A: no CoopMindControlGroups line for soldier {unit}")
+    pod = re.search(r"CoopTacSteps: effects newest:Sectoid unit=\d+ .* group=(\d+) groupTeam=eTeam_Alien \S+ members=(\S+)", a)
+    if not pod or f"{unit}/1" not in pod.group(2).split(","):
+        found.append(f"A: the Sectoid's group has not got soldier {unit}: {pod.group(0) if pod else 'no @effects line'}")
+        return found
+    pod_id = pod.group(1)
+    seen_a, seen_b = _control(a, unit), _control(b, unit)
+    if len(seen_a) != 5 or len(seen_b) != 3:
+        return found + [f"soldier {unit}: {len(seen_a)} control lines on A, {len(seen_b)} on B, not 5 and 3"]
+    own = seen_a[0].get("group")
+    controlled = {"team": "eTeam_Alien", "mc": "true", "group": pod_id, "groupTeam": "eTeam_Alien"}
+    back = {"team": "eTeam_XCom", "mc": "false", "group": own, "groupTeam": "eTeam_XCom"}
+    expected = [("A", "before the control", seen_a[0], {"team": "eTeam_XCom", "mc": "false", "groupTeam": "eTeam_XCom"}),
+                ("A", "after the control", seen_a[1], controlled), ("A", "at turn 2", seen_a[2], controlled),
+                ("A", "at turn 3", seen_a[3], controlled), ("A", "after the Sectoid died", seen_a[4], back),
+                ("B", "at turn 1", seen_b[0], controlled), ("B", "at turn 2", seen_b[1], controlled),
+                ("B", "at turn 3", seen_b[2], {**back, "ap": "2"})]
+    for key, when, got, want in expected:
+        wrong = {k: got.get(k) for k, v in want.items() if got.get(k) != v}
+        if wrong:
+            found.append(f"{key}: soldier {unit} {when}: {wrong}, not {want}")
+    used = re.findall(rf"CoopTacSteps: mcwatch: unit={unit} used (\S+) owner=1 team=\S+ group=(\S+) groupTeam=\S+ turn=(\S+)", a)
+    if not any(group == pod_id and turn == "eTeam_Alien" for _, group, turn in used):
+        found.append(f"A: soldier {unit} used no ability in the aliens' turn as a member of the Sectoid's group {pod_id}: {used}")
+    found += [f"A: soldier {unit} used {ability} in a turn of {turn}" for ability, _, turn in used if turn != "eTeam_Alien"]
+    return found
+
+
+def test_mindcontrol_guest(play):
+    # A Sectoid mind-controls a guest's soldier in the host's first turn (PsiMindControl, with the contest result that
+    # takes the soldier). The soldier leaves the guest's group for the Sectoid's pod, as in single player
+    # (X2EventListener_CoopCampaign.JoinControllerGroup, the CoopMindControlGroups listener: CHL moves the unit only in
+    # single player), and both copies have it there at their turns. The aliens play their turns (no SkipAI): the
+    # Sectoid's pod is revealed (its drop scampers), and the host's @mcwatch sees the soldier use an ability in an
+    # aliens' turn as a member of the pod, never in an XCom turn. In the host's turn 3 the host kills the Sectoid, which
+    # ends the control (bRemoveWhenSourceDies): the soldier is an XCom unit again, in the guest's group it came from,
+    # before the XCom turn's regroup could put it there (CoopTactical.RegroupOwnedUnits), and it has two action points
+    # at the guest's turn 3.
+    look = ["1|@mcstate"]
+    result = play(Scenario({
+        "A": HOST + SQUAD6 + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@mcwatch"] + look
+             + ["1|@dropunit Sectoid alien 4 scamper seen", "2|@hit newest:Sectoid PsiMindControl 1 0 contest:1",
+                "1|@effects newest:Sectoid"] + look
+             + (["2|@endturn", "1|@waitmyturn"] + look) * 2
+             + ["1|@kill newest:Sectoid"] + look + ["2|@endturn", "3|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical"] + (["1|@waitmyturn"] + look + ["2|@endturn"]) * 2 + ["1|@waitmyturn"] + look
+             + ["1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1800))
+    result.check({"A": ["mcwatch armed"]},
+                 forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied"],
+                         "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]},
+                 match={"A": [r"mind control: unit \d+ \S+ joins its controller's group",
+                              r"mcwatch: unit=\d+ used \S+ owner=1 team=eTeam_Alien group=\d+ groupTeam=eTeam_Alien turn=eTeam_Alien",
+                              r"kill unit=\d+ owner=-1 dead=true"]},
+                 also=_mindcontrol_problems(result.logs.get("A", ""), result.logs.get("B", "")))
 
 
 # the Warlock's reveal matinee as CoopCutsceneSkip logs it once it plays
