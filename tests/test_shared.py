@@ -1892,19 +1892,23 @@ def test_shared_link_stall_relay(play):
 def test_shared_link_stall_relay_transfer(play, cut):
     # Three players: Ann's move goes out to Bob and Cat in batches, and Cat holds her answer to its first mark 6 s
     # (@holdmark), so the transfer is still on its way when Bob's link, cut one way as it starts, comes back quietly
-    # (CoopQuietLink.HostRejoin). Cat shows no toast, all three copies hold the same units. "nocut" is the same run with
-    # no cut: Cat's time from the move to its frames and the pieces she gets twice compare against it.
+    # (CoopQuietLink.HostRejoin). The transfer keeps going for Cat (CoopHistoryPacer.KeepGoing): she throws nothing away
+    # and shows no toast; all three copies hold the same units. "nocut" is the same run with no cut: Cat's time from the
+    # move to its frames and the pieces she gets twice compare against it.
     result = play(Scenario({
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "0.01|@players 3",
               "1|@waitguests 2", "1|@waitloaded 2", "1|@hud", SHARED] + MISSION
-        + ["1|@waitshared"] + (["6|@stalllink 1"] if cut == "cut" else ["6|@hud"])
+        + ["1|@waitshared"] + (["6|@stalllink 1"] if cut == "cut" else ["6|@waitshared"])
         + ["1|@move mover:owner:0 2", "1|@waitshared", "1|@sendfp", "1|@ustate * any", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest(1) + ["1|@waitturn 1", "1|@waitshared", "1|@waitfp 900", "1|@ustate * any", "1|@histinfo"],
         "C": ["1|@playername Cat"] + guest(2)
         + ["1|@waitturn 1", "1|@waitshared", "1|@holdmark 6", "1|@waitfp 900", "1|@ustate * any", "1|@histinfo"],
     }, stall_link=("A",) if cut == "cut" else (), timeout=2400))
     also = same_units(result.logs, "ABC", "*", "any")
+    expect, forbid = {}, {"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE], "C": ["Accessed None 'PRES'", NO_ACTIVE]}
     if cut == "cut":
         also += quiet_problems(result, "C")
-    result.check({}, forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE], "C": ["Accessed None 'PRES'", NO_ACTIVE]},
-                 also=also)
+        expect["A"] = ["history transfer keeps going for the other guests: player 1"]
+        forbid["A"].append("history transfer dropped")
+        forbid["C"].append("the host dropped the history it was sending")
+    result.check(expect, forbid=forbid, also=also)

@@ -53,6 +53,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_PacerTurnFrameBatches')
 	Tests.Add(class'CoopTest_PacerStaleMark')
 	Tests.Add(class'CoopTest_PacerConnectionClosed')
+	Tests.Add(class'CoopTest_QuietDropHeadless')
 	Tests.Add(class'CoopTest_StrangerDropped')
 	Tests.Add(class'CoopTest_StrangerCloseIgnored')
 	Tests.Add(class'CoopTest_HelloKeepsGivenSlot')

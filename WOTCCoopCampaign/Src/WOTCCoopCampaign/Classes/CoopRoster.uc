@@ -689,11 +689,21 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 
 function OnConnectionClosed(int ConnectionIdx)
 {
+	local int Slot;
+
 	if (GuestSide() || class'CoopRole'.static.IsStranger(ConnectionIdx))
 	{
 		return;
 	}
-	class'CoopHistoryPacer'.static.ConnectionClosed();
+	Slot = class'CoopJoin'.static.ConnectionSlot(ConnectionIdx);
+	if (class'CoopQuietLink'.static.KeepsLink(ConnectionIdx, Slot))
+	{
+		class'CoopHistoryPacer'.static.KeepGoing(Slot, "lost its connection and may come back quietly");
+	}
+	else
+	{
+		class'CoopHistoryPacer'.static.ConnectionClosed();
+	}
 	default.LiveConnections = Max(0, default.LiveConnections - 1);
 	default.JoiningConnections = Min(default.JoiningConnections, default.LiveConnections);
 }

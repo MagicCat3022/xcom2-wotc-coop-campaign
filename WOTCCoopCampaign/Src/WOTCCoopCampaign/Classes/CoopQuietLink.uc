@@ -133,6 +133,10 @@ static function FastTick()
 		GiveUp(T);
 		return;
 	}
+	if (class'CoopRole'.static.IsGuest())
+	{
+		DropHeadless();
+	}
 	TickHolds(T);
 	TickPieces();
 	if (default.StallSlot > 0)
@@ -536,31 +540,26 @@ static function array<int> LinkedSlots()
 static function bool HoldClose(int ConnectionIdx, int Slot)
 {
 	local float Unheard;
-	local int i;
 
 	if (Slot <= 0)
 	{
 		return false;
 	}
-	for (i = 0; i < `XCOMNETMANAGER.Connections.Length; i++)
+	if (NewLinkLive(ConnectionIdx, Slot))
 	{
-		if (i != ConnectionIdx && class'CoopJoin'.static.ConnectionSlot(i) == Slot)
-		{
-			`log("quiet link: an old connection of player" @ Slot @ "closed; its new connection is live",, 'CoopQuietLink');
-			return true;
-		}
+		`log("quiet link: an old connection of player" @ Slot @ "closed; its new connection is live",, 'CoopQuietLink');
+		return true;
 	}
 	if (Held(Slot))
 	{
 		return true;
 	}
-	if (!InMission() || class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE
-		|| class'CoopRole'.default.ClosedSlots.Find(Slot) != INDEX_NONE)
+	if (!MayHold(Slot))
 	{
 		return false;
 	}
 	Unheard = Now() - HeardTime(Slot);
-	if (Unheard < default.HoldMinUnheard || Unheard > default.HoldMaxUnheard)
+	if (!UnheardFits(Slot))
 	{
 		`log("quiet link: player" @ Slot $ "'s connection closed" @ Unheard @ "s after its last beat: no quiet rejoin;"
 			@ "it leaves the normal way",, 'CoopQuietLink');
@@ -579,6 +578,77 @@ static function bool HoldClose(int ConnectionIdx, int Slot)
 	`log("quiet link: player" @ Slot $ "'s connection closed" @ Unheard @ "s after its last beat in a running mission:"
 		@ "its slot, soldiers and turn wait up to" @ default.HoldSeconds @ "s for it to come back",, 'CoopQuietLink');
 	return true;
+}
+
+// Host (CoopRoster.OnConnectionClosed): HoldClose is true for this close. The two close delegates run in either order,
+// so this asks the same questions without the hold's effects.
+static function bool KeepsLink(int ConnectionIdx, int Slot)
+{
+	return Slot > 0 && (NewLinkLive(ConnectionIdx, Slot) || Held(Slot) || (MayHold(Slot) && UnheardFits(Slot)));
+}
+
+// Host: another connection than ConnectionIdx belongs to guest Slot.
+static function bool NewLinkLive(int ConnectionIdx, int Slot)
+{
+	local int i;
+
+	for (i = 0; i < `XCOMNETMANAGER.Connections.Length; i++)
+	{
+		if (i != ConnectionIdx && class'CoopJoin'.static.ConnectionSlot(i) == Slot)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// Host: guest Slot is a live player of a running mission, so a close of its connection may be held.
+static function bool MayHold(int Slot)
+{
+	return InMission() && class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE
+		&& class'CoopRole'.default.ClosedSlots.Find(Slot) == INDEX_NONE;
+}
+
+// Host: guest Slot's last beat is recent enough, and old enough, for a quiet rejoin.
+static function bool UnheardFits(int Slot)
+{
+	local float Unheard;
+
+	Unheard = Now() - HeardTime(Slot);
+	return Unheard >= default.HoldMinUnheard && Unheard <= default.HoldMaxUnheard;
+}
+
+// Guest, each fast tick: history pieces that lack the first piece of their item came on the new connection after a
+// quiet rejoin. They are the rest of a history the host kept sending to the other guests (CoopHistoryPacer.KeepGoing);
+// its first part went with the old connection (Teardown). They never complete, and the engine puts a history together
+// only from the first item in InGameData, so every history behind them would wait for good. The whole history comes
+// after them (HostCaughtUp).
+static function DropHeadless()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local int Index, Removed;
+
+	NetMgr = `XCOMNETMANAGER;
+	if (NetMgr.InGameData.Length == 0 || NetMgr.InGameData[0].BunchOffset == 0)
+	{
+		return;
+	}
+	Index = NetMgr.InGameData[0].HistoryIndex;
+	for (Removed = 0; Removed < NetMgr.InGameData.Length; Removed++)
+	{
+		if (NetMgr.InGameData[Removed].HistoryIndex != Index || (Removed > 0 && NetMgr.InGameData[Removed].BunchOffset == 0)
+			|| (NetMgr.InGameData[Removed].GameDataType != eGDT_History && NetMgr.InGameData[Removed].GameDataType != eGDT_HistoryDelta))
+		{
+			break;
+		}
+	}
+	if (Removed == 0)
+	{
+		return;
+	}
+	NetMgr.InGameData.Remove(0, Removed);
+	`log("quiet link: dropped" @ Removed @ "pieces of history" @ Index @ "whose start went with the old connection;"
+		@ "the whole history comes after them",, 'CoopQuietLink');
 }
 
 // Host: the token holder's turn frames that were on their way when its connection closed never complete. Their pieces
@@ -627,7 +697,7 @@ static function TickHolds(float T)
 // silence counts from now. A guest whose beats this game still heard as its old connection closed got no hold: the
 // roll call that close started counts it as present, or the roll call's end would drop it (lag60 run
 // 20261208-140253: the slot left 5 s after the quiet hello, and the guest's map loaded again). A transfer under way
-// starts again for every guest: the new connection would get only its rest.
+// keeps going for the other guests (CoopHistoryPacer.KeepGoing).
 static function HostRejoin(int Slot)
 {
 	local int i;
@@ -662,11 +732,7 @@ static function HostRejoin(int Slot)
 	class'CoopHeartbeat'.static.Reset(Slot);
 	HostHeard(Slot);
 	class'CoopLedger'.static.Thaw(Slot);
-	if (class'CoopHistoryPacer'.static.Active())
-	{
-		`log("quiet link: the history transfer under way starts again for every guest",, 'CoopQuietLink');
-		class'CoopHistoryPacer'.static.ConnectionClosed();
-	}
+	class'CoopHistoryPacer'.static.KeepGoing(Slot, "is back on a new connection");
 }
 
 // "CoopRejoined"(slot, frames), host: the guest's ledger is in. A guest that holds fewer frames than this game, or whose

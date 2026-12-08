@@ -290,6 +290,26 @@ static function OnMarkAck(int AckMark, int Slot)
 	}
 }
 
+// Host: guest Slot's connection closed and waits for a quiet rejoin, or Slot came back on a new connection
+// (CoopQuietLink.KeepsLink, HostRejoin). The other guests keep the transfer. Dropping it for every guest made them
+// throw away what they held and wait for the whole history (run 20261208-143854-test_shared_link_stall_relay_transfer
+// [cut]: Cat dropped 48 pieces of Ann's 89-piece move and got its frames from the 702-piece whole history that caught
+// up Bob). Slot's answer to the mark in flight went with its old connection, so the transfer no longer waits for it. A
+// new connection of Slot gets the rest of the history in flight: that game drops it (CoopQuietLink.DropHeadless) and
+// gets the whole history after it (CoopQuietLink.HostCaughtUp). The engine sends every queued piece to every
+// connection (TickOutData), and a guest's engine applies a partial history only on its own base, so Slot cannot get
+// a smaller catch-up without the other guests.
+static function KeepGoing(int Slot, string Why)
+{
+	if (!Active())
+	{
+		return;
+	}
+	default.Awaiting.RemoveItem(Slot);
+	`log("history transfer keeps going for the other guests: player" @ Slot @ Why $ ";" @ default.Held.Length
+		@ "pieces held," @ default.Released @ "of" @ default.TransferPieces @ "released",, 'CoopHandoff');
+}
+
 // Host (CoopRoster): a connection closed. The mark of the batch in flight went down with it, so its answer never
 // comes; a guest that reconnects in the same frame keeps its slot, so ForgetLeftPeers keeps waiting for it as well.
 // The transfer then waited for good, and every whole send after it queued up behind it (lategame_soak 2026-11-28: the
