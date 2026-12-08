@@ -1,8 +1,8 @@
 """Daily figures of the lab from its run folders (<workspace>\\runs), for `python -m coopkit.lab stats [--days N]`.
 
 A run folder gives these times, none of which the lab records on purpose:
-  queued    the creation time of coophook.dll, copied in just before the run takes its place in the lease queue
-            (the creation time of the folder without one)
+  queued    the creation time of WOTCCoopNative.asi (coophook.dll in runs before 2026-12-08), copied in just before the
+            run takes its place in the lease queue (the creation time of the folder without one)
   started   the creation time of the first heap\\<tag> folder, made when the first copy's start asks for the launch lock
             (the first copy's process start, from its log, without one)
   ended     the creation time of the last Launch-*.log, written after the games ended
@@ -63,8 +63,8 @@ class Run:
 
 def read_run(folder: Path) -> Run:
     m = FOLDER.match(folder.name)
-    hook = folder / "coophook.dll"
-    run = Run(folder.name, m.group(2), born(hook) if hook.exists() else born(folder))
+    hook = next((p for p in (folder / "WOTCCoopNative.asi", folder / "coophook.dll") if p.exists()), None)
+    run = Run(folder.name, m.group(2), born(hook) if hook else born(folder))
     logs = sorted((p, LOG.match(p.name).group(1)) for p in folder.glob("Launch-*.log") if LOG.match(p.name))
     if not logs:
         return run

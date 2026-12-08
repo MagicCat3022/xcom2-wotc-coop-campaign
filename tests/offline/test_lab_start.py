@@ -131,6 +131,8 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(game, "desktop", SimpleNamespace(tame=lambda pid, slot: None))
     monkeypatch.setattr(game, "_close_remote_handle", lambda pid, handle: world.close_remote_handle(pid, handle))
     monkeypatch.setattr(game, "_mutex_exists", lambda: world.holder is not None)
+    world.loaded = []    # (pid, DLL) per load of the native DLL into a running game
+    monkeypatch.setattr(game, "_load_dll", lambda pid, dll: world.loaded.append((pid, dll)))
     return world
 
 
@@ -142,12 +144,55 @@ def copy(tmp_path):
     return c
 
 
+def start(copy: Copy, **options):
+    """game.start with the run's native DLL (runner.run copies it into the run's folder)."""
+    run = copy.install.parent.parent / "run"
+    return game.start(copy, (run / "WOTCCoopNative.asi", run / "heap" / copy.tag), **options)
+
+
+def test_start_loads_the_native_dll_into_each_game_after_a_clean_marker(world, copy):
+    # the mod refuses to host or join without the DLL, and the lab kills games on purpose: each start begins with no
+    # start marker, so the DLL never starts in safe mode. break: load the DLL only with the heap check, or keep start.txt
+    marker = game.native_logs(copy) / "start.txt"
+    marker.parent.mkdir(parents=True)
+    marker.write_text("state=running\r\nunclean=1\r\n")
+    proc = start(copy, heap_check=False)
+    assert world.loaded == [(proc.pid, copy.install.parent.parent / "run" / "WOTCCoopNative.asi")]
+    assert not marker.exists()
+
+
+def test_start_leaves_the_dll_to_ultimate_asi_loader_in_the_copy(world, copy, tmp_path):
+    # with UAL as dinput8.dll the game loads Binaries\Win64\scripts\WOTCCoopNative.asi itself, as a player's game
+    # does: prepare puts the run's DLL and ini there (new files, not writes through clean-reference's hard links), and
+    # start loads nothing. break: inject the DLL anyway (it would load twice), or write into the hard-linked file
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "WOTCCoopNative.asi").write_bytes(b"MZ lab build")
+    (run / "WOTCCoopNative.ini").write_text("[WOTCCoopNative]\nEnabled=1\n")
+    (copy.bin / game.UAL).write_bytes(b"MZ ual")
+    scripts = copy.bin / "scripts"
+    scripts.mkdir()
+    reference = tmp_path / "clean-reference.asi"
+    reference.write_bytes(b"MZ old")
+    os.link(reference, scripts / "WOTCCoopNative.asi")
+    package = tmp_path / "package"
+    package.joinpath("Config").mkdir(parents=True)
+    copy.game.joinpath("Config").mkdir()
+    copy.game.joinpath("Config", "XComEngine.ini").write_text("[SystemSettings]\n")
+    game.prepare(copy, package, ["1|@histinfo"], cutscenes=False, native=run / "WOTCCoopNative.asi")
+    assert (scripts / "WOTCCoopNative.asi").read_bytes() == b"MZ lab build"
+    assert (scripts / "WOTCCoopNative.ini").read_text() == "[WOTCCoopNative]\nEnabled=1\n"
+    assert reference.read_bytes() == b"MZ old"
+    start(copy)
+    assert world.loaded == []
+
+
 def test_start_waits_until_no_process_holds_the_mutex(world, copy):
     # a process outside the lab (a compile by hand) holds the mutex for 30 s. break: start without _wait_for_mutex (the
     # game exits with code 1)
     world.holder = SDK_COMPILER[0]
     world.at.append((30.0, lambda: setattr(world, "holder", None)))
-    proc = game.start(copy)
+    proc = start(copy)
     assert proc.poll() is None
     assert [when for when, _ in world.games] == [30.0]
 
@@ -159,15 +204,15 @@ def test_start_closes_the_new_games_mutex_within_a_poll_of_its_creation(world, c
     close = world.close_remote_handle
     world.close_remote_handle = lambda pid, handle: (closed.append(world.now), close(pid, handle))
     world.mutex_delay = 0.5
-    game.start(copy)
+    start(copy)
     assert len(closed) == 1 and closed[0] <= 0.61
 
 
 def test_a_player_menu_start_passes_review_as_steam_does(world, copy):
     # the guide's copies show the players' main menu (UIFinalShell). break: drop PLAYER_MENU_ARGS from the command
     # line, or pass them on every start
-    game.start(copy, player_menu=True)
-    game.start(copy)
+    start(copy, player_menu=True)
+    start(copy)
     assert ["-review" in g.args for _, g in world.games] == [True, False]
 
 
@@ -178,7 +223,7 @@ def test_start_does_not_wait_for_a_mod_build_that_holds_the_sdk_lock(world, copy
     build = open_unshared(tmp_path / "locks" / "sdk.lock")
     assert build is not None
     try:
-        game.start(copy)
+        start(copy)
     finally:
         _k32.CloseHandle(build)
     assert [when for when, _ in world.games] == [0.0]
@@ -191,7 +236,7 @@ def test_start_waits_for_another_runners_start_that_holds_the_launch_lock(world,
     other = open_unshared(tmp_path / "locks" / "launch.lock")
     assert other is not None
     world.at.append((20.0, lambda: _k32.CloseHandle(other)))
-    game.start(copy)
+    start(copy)
     assert [when for when, _ in world.games] == [20.0]
 
 
@@ -202,7 +247,7 @@ def test_start_waits_for_a_compiler_that_is_starting(world, copy, tmp_path):
     compiler = open_unshared(tmp_path / "locks" / "mutex.lock")
     assert compiler is not None
     world.at.append((20.0, lambda: _k32.CloseHandle(compiler)))
-    game.start(copy)
+    start(copy)
     assert [when for when, _ in world.games] == [20.0]
 
 
@@ -212,7 +257,7 @@ def test_a_compiler_start_that_keeps_the_mutex_lock_fails_the_start_as_a_lab_fai
     compiler = open_unshared(tmp_path / "locks" / "mutex.lock")
     try:
         with pytest.raises(LabFailure, match=r"mutex\.lock still held after 600 s"):
-            game.start(copy)
+            start(copy)
     finally:
         _k32.CloseHandle(compiler)
     assert world.games == []
@@ -225,7 +270,7 @@ def test_a_compiler_start_cannot_take_the_mutex_lock_until_the_copy_closed_its_m
     world.on_popen = lambda: compilers.append(open_unshared(mutex_lock))
     close = world.close_remote_handle
     world.close_remote_handle = lambda pid, handle: (compilers.append(open_unshared(mutex_lock)), close(pid, handle))
-    game.start(copy)
+    start(copy)
     assert compilers == [None, None]
     after = open_unshared(mutex_lock)
     assert after is not None
@@ -289,7 +334,7 @@ def test_a_mutex_held_past_the_wait_fails_the_start_as_a_lab_failure_naming_the_
     # break: start the game anyway after the wait, or name the lab's own copies (pid 88) as holders
     world.holder = STEAM_GAME[0]
     with pytest.raises(LabFailure) as failure:
-        game.start(copy)
+        start(copy)
     assert world.games == []
     assert world.now >= game.MUTEX_WAIT_SECONDS
     message = str(failure.value)
@@ -304,7 +349,7 @@ def test_a_game_that_exits_at_start_is_a_lab_failure_that_names_the_mutex(world,
     # break: raise the exit without its cause, or as an error that is not a LabFailure
     world.on_popen = lambda: setattr(world, "holder", SDK_COMPILER[0])
     with pytest.raises(LabFailure) as failure:
-        game.start(copy)
+        start(copy)
     message = str(failure.value)
     assert message.startswith("A exited at start with code 1 before it opened its log: UnrealEngine3_8 existed")
     assert f"XComGame.exe (pid 77, {SDK_COMPILER[2]})" in message

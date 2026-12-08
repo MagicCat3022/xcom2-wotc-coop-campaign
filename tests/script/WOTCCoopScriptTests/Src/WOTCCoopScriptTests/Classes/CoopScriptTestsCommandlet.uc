@@ -420,4 +420,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_PingLabelColor')
 	Tests.Add(class'CoopTest_WelcomeBeforeJoin')
 	Tests.Add(class'CoopTest_JoinBeforeForcedAttempt')
+	Tests.Add(class'CoopTest_NativeStatusParse')
+	Tests.Add(class'CoopTest_NativeRefusals')
+	Tests.Add(class'CoopTest_NativeAtMapLoad')
+	Tests.Add(class'CoopTest_NativeHelloLogged')
 }

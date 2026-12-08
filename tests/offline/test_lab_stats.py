@@ -1,7 +1,7 @@
 """`python -m coopkit.lab stats`: the daily figures from a small runs folder. Each test makes the run folders it needs,
-with the files' creation times set as the lab leaves them (coophook.dll when the run queued, heap\\<tag> when its first
-copy asked to start, Launch-*.log when it ended), and reads one line of the report. Expected figures are worked by hand
-from the times in the test.
+with the files' creation times set as the lab leaves them (WOTCCoopNative.asi when the run queued, heap\\<tag> when its
+first copy asked to start, Launch-*.log when it ended), and reads one line of the report. Expected figures are worked by
+hand from the times in the test.
 
 Every test names its break: the change to the code under test that turns it red.
 """
@@ -41,7 +41,7 @@ def make_run(runs: Path, day: date, name: str, queued: str, *, tags="AB", dirs=(
     at = lambda hms: datetime.combine(day, time.fromisoformat(hms))
     folder = runs / f"{day:%Y%m%d}-{queued.replace(':', '')}-test_{name}-abcdefgh"
     folder.mkdir(parents=True)
-    hook = folder / "coophook.dll"
+    hook = folder / "WOTCCoopNative.asi"
     hook.write_bytes(b"")
     set_born(hook, at(queued))
     if started is None:

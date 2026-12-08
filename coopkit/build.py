@@ -9,6 +9,8 @@ REPO = Path(__file__).resolve().parent.parent
 SCRIPT_TESTS = "WOTCCoopScriptTests"
 # The build's own scripts: they compile the package and write the build id of the mod's source into it.
 BUILD_SCRIPTS = (".scripts", "tools/build_mod.ps1", "tools/build_id.ps1")
+# the native DLL's default settings, installed beside the DLL (tools/build_native.ps1 copies the same file)
+NATIVE_INI = REPO / "tools" / "native" / "WOTCCoopNative.ini"
 
 
 def source_hash(roots: tuple[str, ...]) -> str:
@@ -72,16 +74,17 @@ def build_script_tests() -> Path:
                   (MOD, *BUILD_SCRIPTS, "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"])
 
 
-def build_heap_hook() -> Path:
-    """Returns <repo>\\.build\\coophook\\release\\coophook.dll, the double-free detector (tools\\coophook), built with
-    cargo when its source changed."""
-    out = REPO / ".build" / "coophook"
+def build_native() -> Path:
+    """Returns <repo>\\.build\\native-lab\\release\\WOTCCoopNative.dll, the lab's build of the mod's native DLL
+    (tools\\native with its cargo feature "lab": the heap check and the net probe besides the player's parts), built
+    with cargo when its source changed. tools\\build_native.ps1 -Lab builds the same DLL."""
+    out = REPO / ".build" / "native-lab"
     with FileLock(REPO / ".build" / "build.lock"):
         done = subprocess.run(
-            ["cargo", "build", "--release", "--quiet", "--manifest-path", str(REPO / "tools" / "coophook" / "Cargo.toml"),
-             "--target-dir", str(out)],
+            ["cargo", "build", "--release", "--quiet", "--features", "lab",
+             "--manifest-path", str(REPO / "tools" / "native" / "Cargo.toml"), "--target-dir", str(out)],
             capture_output=True, text=True, creationflags=subprocess.CREATE_NO_WINDOW,
         )
     if done.returncode != 0:
-        raise RuntimeError(f"coophook build failed ({done.returncode}):\n{done.stdout}{done.stderr}")
-    return out / "release" / "coophook.dll"
+        raise RuntimeError(f"native DLL build failed ({done.returncode}):\n{done.stdout}{done.stderr}")
+    return out / "release" / "WOTCCoopNative.dll"

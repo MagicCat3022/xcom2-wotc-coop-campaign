@@ -53,6 +53,11 @@ HANDLE_SECONDS = 30
 MUTEX_WAIT_SECONDS = 300
 # how often a start looks for the mutex that its new game creates: the next copy starts once it is closed
 MUTEX_POLL_SECONDS = 0.2
+# the mod's native DLL in a copy (tools\native): with Ultimate ASI Loader in the copy as Binaries\Win64\dinput8.dll
+# (tools\setup_lab.ps1 -NativeLoader), the game loads Binaries\Win64\scripts\WOTCCoopNative.asi at its start, as in a
+# player's install. The DLL keeps its log, start marker and crash records in <copy>\XComGame\Logs\WOTCCoopNative.
+UAL = "dinput8.dll"
+NATIVE = "WOTCCoopNative"
 # [SystemSettings] of each copy's XComEngine.ini: lowest textures, shadows and post effects, to cut the copy's memory;
 # the tests check game logic, not rendering. Scenario.normal_graphics writes the game's Medium preset instead. A
 # TextureLODBias above 0 lets the engine's texture array race crash a copy now and then (2 of 4,476 guest Avenger
@@ -240,7 +245,7 @@ def _load_dll(pid: int, dll: Path) -> None:
 def _attach_procdump(pid: int, tag: str) -> None:
     """COOP_DIAG_DUMPS (a folder): ProcDump (COOP_PROCDUMP) attaches to the copy and writes a full dump into
     <folder>\\<tag> at its first access violation, or at the first double free the heap check reports (exception
-    E0C0DF01, tools\\coophook)."""
+    E0C0DF01, tools\\native\\src\\lab\\heap.rs)."""
     dumps = os.environ.get("COOP_DIAG_DUMPS")
     if not dumps:
         return
@@ -288,13 +293,24 @@ def set_ini_keys(path: Path, section: str, keys: dict[str, str]) -> None:
 EXTRA_MOD_PREFIX = "CoopDummy"
 
 
+def native_logs(copy: Copy) -> Path:
+    """The native DLL's folder in the copy's Logs: WOTCCoopNative.log, start.txt (its start marker), crash records."""
+    return copy.game / "Logs" / NATIVE
+
+
+def ual_loads(copy: Copy) -> bool:
+    """Ultimate ASI Loader is in the copy, so the game loads the native DLL from Binaries\\Win64\\scripts itself."""
+    return (copy.bin / UAL).exists()
+
+
 def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = (),
-            normal_graphics: bool = False, end_screens: bool = False) -> None:
+            normal_graphics: bool = False, end_screens: bool = False, native: Path | None = None) -> None:
     """Install the mod package, make it the only active mod besides extra_mods, and give the harness its steps.
     cutscenes, end_screens: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed
     and active as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
     (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the values the
-    last run wrote otherwise."""
+    last run wrote otherwise. native: the run's WOTCCoopNative.asi (the lab build) with its .ini beside it: in a copy
+    with Ultimate ASI Loader (ual_loads) they go into Binaries\\Win64\\scripts, where the loader finds them."""
     drop_cut_photobooth(copy)
     if copy.mod.exists():
         shutil.rmtree(copy.mod)
@@ -318,6 +334,15 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     (copy.game / "Config" / "XComCoopHost.ini").unlink(missing_ok=True)
     # a guest's kept log (CoopGuestLog): each run starts with no previous game's lines to send to its host
     shutil.rmtree(copy.game / "Logs" / "CoopGuestLog", ignore_errors=True)
+    # the native DLL's log, start marker and crash records: each run starts with none
+    shutil.rmtree(native_logs(copy), ignore_errors=True)
+    if native and ual_loads(copy):
+        scripts = copy.bin / "scripts"
+        scripts.mkdir(exist_ok=True)
+        for src in (native, native.with_suffix(".ini")):
+            # unlinked first: a copy's files are hard links to clean-reference's
+            (scripts / f"{NATIVE}{src.suffix}").unlink(missing_ok=True)
+            shutil.copyfile(src, scripts / f"{NATIVE}{src.suffix}")
     write_steps(copy, steps, cutscenes, end_screens)
     graphics = LOW_GRAPHICS
     if normal_graphics:
@@ -393,29 +418,30 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
     copy.log.unlink(missing_ok=True)
 
 
-def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphics: bool = False,
+def start(copy: Copy, native: tuple[Path, Path], heap_check: bool = True, normal_graphics: bool = False,
           player_menu: bool = False, packet_sim: PacketSim | None = None, lose_handshake: bool = False,
           net_probe: bool = False) -> subprocess.Popen:
-    """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs.
+    """native: (the lab's build of the mod's native DLL, a folder for the logs of its lab parts). The mod refuses to
+    host or join without the DLL, so every game runs it: in a copy with Ultimate ASI Loader (ual_loads) the game loads
+    it at its start, else start loads it into the game once it runs. heap_check: the DLL's heap check (COOPHOOK_HEAP).
     normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well. packet_sim: the
     engine's packet simulation of its packets as they leave (PacketSim, read by each net driver it makes), else
     COOP_PACKET_SIM's (env_packet_sim). lose_handshake: the DLL drops the packet with the game's first answer to a
     guest's hello (COOPHOOK_LOSE_HANDSHAKE). net_probe: the DLL also logs the link (COOPHOOK_NET, the net probe), as it
-    does with a packet simulation, lose_handshake or COOP_NET_PROBE=1 in the runner's environment. lose_handshake and
-    net_probe need heap_check."""
+    does with a packet simulation, lose_handshake or COOP_NET_PROBE=1 in the runner's environment."""
     width, height = NORMAL_SIZE if normal_graphics else LAB_SIZE
     packet_sim = packet_sim or env_packet_sim()
     probe = net_probe or bool(packet_sim) or lose_handshake or os.environ.get("COOP_NET_PROBE") == "1"
-    if (lose_handshake or net_probe) and not heap_check:
-        raise ValueError(f"{copy.tag}: lose_handshake and net_probe need the heap check's DLL")
-    env = None
-    if heap_check:
-        heap_check[1].mkdir(parents=True, exist_ok=True)
-        # with ProcDump attached, the first double free also writes a dump
-        env = {**os.environ, "COOPHOOK_DIR": str(heap_check[1]),
-               "COOPHOOK_RAISE": "1" if os.environ.get("COOP_DIAG_DUMPS") else "0",
-               "COOPHOOK_NET": "1" if probe else "0",
-               "COOPHOOK_LOSE_HANDSHAKE": "1" if lose_handshake else "0"}
+    native[1].mkdir(parents=True, exist_ok=True)
+    # with ProcDump attached, the first double free also writes a dump
+    env = {**os.environ, "COOPHOOK_DIR": str(native[1]),
+           "COOPHOOK_HEAP": "1" if heap_check else "0",
+           "COOPHOOK_RAISE": "1" if os.environ.get("COOP_DIAG_DUMPS") else "0",
+           "COOPHOOK_NET": "1" if probe else "0",
+           "COOPHOOK_LOSE_HANDSHAKE": "1" if lose_handshake else "0"}
+    # the lab kills games on purpose (stop, a rejoin): each start begins as after a clean exit, so the DLL never starts
+    # in its safe mode (two unclean exits in a row), in which the mod refuses to host or join
+    (native_logs(copy) / "start.txt").unlink(missing_ok=True)
     # launch: one game start at a time. mutex: no compiler of a build or script test starts between this start's check
     # of the mutex and the close of its handle (the compiler's start takes the same lock; the SDK lock stays with the
     # build, which a game start does not wait for)
@@ -430,8 +456,8 @@ def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphi
                 cause = (f" before it opened its log: {MUTEX_NAME} existed (it can be held by: {_mutex_holders()})"
                          if proc.returncode == 1 and not copy.log.exists() else f"; log: {copy.log}")
                 raise ExitedAtStart(f"{copy.tag} exited at start with code {proc.returncode}{cause}")
-            if heap_check:
-                _load_dll(proc.pid, heap_check[0])
+            if not ual_loads(copy):
+                _load_dll(proc.pid, native[0])
             _attach_procdump(proc.pid, copy.tag)
             return proc
         except BaseException:
