@@ -1,8 +1,9 @@
 """Checks every lab test's scenarios and checks against the mod's sources, without the game (tests.offline.dryrun
 records them): each step names a harness command the harness runs (or an exec function the game has), the copy tags
 and step strings are ones the runner takes, every copy the runner compares logs a fingerprint, every fingerprint
-barrier has a sender, no copy waits for a fingerprint while it watches a mission, and every line a run waits for,
-expects or forbids is one the mod can log or a known line of the engine (KNOWN_LINES).
+barrier has a sender, no copy waits for a fingerprint while it watches a mission, every line a run waits for,
+expects or forbids is one the mod can log or a known line of the engine (KNOWN_LINES), and every turn counter text a
+run waits for or expects is one the counter can show (counter_texts).
 
     uv run python -m tests.offline.scenario_lint       (prints the findings of every lab test)
 """
@@ -24,6 +25,15 @@ PLACEHOLDERS = {"{port}": "7778", "{fixture}": "save_Fixture soak4", "{saved}": 
 # Lines of the engine and the base game that tests name (and mod lines whose named text is a value), each copied from
 # a lab run's log with the run in a comment above it. A line a test names is known when one of these holds it.
 KNOWN_LINES = Path(__file__).parent / "data" / "known_lines.log"
+LOCALIZATION = REPO / "WOTCCoopCampaign" / "Localization" / "WOTCCoopCampaign.int"
+# the texts in a log line before the turn counter's "label / line / dial" (CoopTurnCounter.Apply; the shot of the
+# drawn counter, CoopContentTests.LogText)
+COUNTER_LOGS = ("turn counter: ", "CoopTurnCounter on UISpecialMissionHUD: ")
+COUNTER_WAIT = "@waitcounter "
+# the dial: no number ("-"), or the players still to finish in a shared turn (CoopSharedTurn.StillToFinish)
+DIALS = ("-", "1", "2", "3", "4")
+# stands for the Steam name the lab's copies share: a copy's player name without its @playername step
+STEAM_NAME = "Steam name"
 # barrier steps that wait for a step of another copy
 BARRIERS = {"@waitfp": "@sendfp", "@waitsynced": "@syncfp", "@waitsignal": "@signal"}
 # steps that end a tactical mission on the copy that runs them (the win, the EndBattle cheat, the move to the
@@ -54,6 +64,85 @@ def line_problem(line: str) -> str | None:
     if any(line in known for known in known_lines()) or ucsource.find_format(line):
         return None
     return "no format in the mod's sources holds it, and no known engine line (data/known_lines.log)"
+
+
+@cache
+def localized(section: str) -> dict[str, str]:
+    """The texts of one section of the mod's English localization, by key."""
+    found, inside = {}, False
+    for line in LOCALIZATION.read_text(encoding="utf-8").splitlines():
+        if line.startswith("["):
+            inside = line.strip() == f"[{section}]"
+        elif inside and (m := re.match(r'(\w+)="(.*)"\s*$', line)):
+            found[m.group(1)] = m.group(2)
+    return found
+
+
+def body_tokens(cls: str, function: str, kind: str) -> list[str]:
+    """The texts of the tokens of one kind ("word", "str") in a function of the mod; a string literal unquoted."""
+    c = ucsource.code(ucsource.MOD_CLASSES / f"{cls}.uc")
+    span = c.body(function)
+    return [ucsource.unquote(t.text) if kind == "str" else t.text for t in c.toks[span.start:span.end] if t.kind == kind]
+
+
+def player_names(scenarios: list[dict]) -> tuple[str, ...]:
+    """The names the scenarios give their players (@playername), as the counter writes them: cut to
+    CoopRoster.MAX_NAME_CHARS (ShortName), without the characters CoopTurnCounter.Clean drops. A copy without the
+    step has the lab's Steam name, which a test cannot know: STEAM_NAME stands for it."""
+    names = set()
+    for sc in scenarios:
+        for tag in sc["steps"]:
+            named = False
+            for field in ("steps", "rejoin", "restart"):
+                for step in sc[field].get(tag, []):
+                    cmd = step.split("|", 1)[-1]
+                    if cmd.lower().startswith("@playername "):
+                        name = cmd.split(" ", 1)[1]
+                        name = name[:21] + "..." if len(name) > 24 else name
+                        names.add(re.sub("[<>&]", "", name))
+                        named = True
+            if not named:
+                names.add(STEAM_NAME)
+    return tuple(sorted(names))
+
+
+@cache
+def counter_texts(names: tuple[str, ...]) -> tuple[str, ...]:
+    """Every "label / line / dial" the turn counter can show with these player names (CoopTurnCounter.Describe).
+    Label: a literal of CoopTurnBanner.TurnText, alone or after a name in capitals. Line: a localized text of
+    CoopSharedTurn that its counter lines take (CounterLine, WaitLine, CoopTurnCounter.SharedLine), with each name for
+    %NAME, or a literal of CoopTurnCounter.LineText, alone or after a count or the names of one or two watchers."""
+    labels = [pre + lit for lit in body_tokens("CoopTurnBanner", "TurnText", "str")
+              for pre in ("", *(n.upper() for n in names))]
+    texts = localized("CoopSharedTurn")
+    keys = {w for cls, fn in (("CoopSharedTurn", "CounterLine"), ("CoopSharedTurn", "WaitLine"),
+                              ("CoopTurnCounter", "SharedLine"))
+            for w in body_tokens(cls, fn, "word") if w in texts}
+    lines = [texts[k].replace("%NAME", n) for k in keys for n in (names if "%NAME" in texts[k] else ("",))]
+    watchers = [*DIALS[1:], *names, *(f"{a}, {b}" for a in names for b in names if a != b)]
+    lines += [pre + lit for lit in body_tokens("CoopTurnCounter", "LineText", "str")
+              for pre in ("", *(w + " " for w in watchers))]
+    return tuple(f"{label} / {line} / {dial}" for label in labels for line in lines for dial in DIALS)
+
+
+def counter_problem(line: str, kind: str, names: tuple[str, ...]) -> str | None:
+    """Why the turn counter cannot show the counter text of an expected line (a substring of a log line) or of a
+    match line (a regular expression); None: it can, or the line names no counter text."""
+    log = next((p for p in COUNTER_LOGS if p in line), None)
+    if log is None:
+        return None
+    text = line.split(log, 1)[1]
+    if kind == "match":
+        try:
+            shown = re.compile(text)
+        except re.error:
+            return None
+        if any(shown.match(t) for t in counter_texts(names)):
+            return None
+    elif any(t.startswith(text) for t in counter_texts(names)):
+        return None
+    return (f"the turn counter shows no {text!r} (CoopTurnBanner.TurnText, CoopTurnCounter.LineText, the counter "
+            f"lines of CoopSharedTurn in {LOCALIZATION.name}; player names {list(names)})")
 
 
 def regex_samples(pattern: str) -> list[str]:
@@ -125,6 +214,12 @@ def step_problems(step: str, where: str, scenario: dict, tag: str, second: bool,
         if ucsource.harness_handler(cmd[1:]) is None:
             found.append(f"{where}: {step!r}: no harness branch takes @{cmd[1:].split(' ')[0]} "
                          "(the harness logs \"unknown harness command\")")
+        if cmd.lower().startswith(COUNTER_WAIT):
+            wanted, names = cmd[len(COUNTER_WAIT):], player_names([scenario])
+            if not any(wanted.lower() in t.lower() for t in counter_texts(names)):
+                found.append(f"{where}: {step!r}: the turn counter shows no text with {wanted!r} (any case; "
+                             f"CoopTurnBanner.TurnText, CoopTurnCounter.LineText, the counter lines of CoopSharedTurn "
+                             f"in {LOCALIZATION.name}; player names {list(names)})")
     elif sdk is not None:
         name = cmd.split(" ", 1)[0].lower()
         if name not in ucsource.exec_functions(sdk):
@@ -270,7 +365,7 @@ def watching_fp_problems(n: int, sc: dict) -> list[str]:
     return found
 
 
-def check_problems(n: int, check: dict, keys: set[str]) -> list[str]:
+def check_problems(n: int, check: dict, keys: set[str], names: tuple[str, ...]) -> list[str]:
     at = f"check {n}" if n else "check"
     found = []
     for kind in ("expect", "forbid", "match"):
@@ -291,6 +386,9 @@ def check_problems(n: int, check: dict, keys: set[str]) -> list[str]:
                               for sample in samples if (why := line_problem(sample))]
                 elif why := line_problem(line):
                     found.append(f"{at}: {kind}[{key}] {line!r}: {why}")
+                # a forbidden counter text may be one the counter no longer shows: a guard against old words
+                if kind != "forbid" and (why := counter_problem(line, kind, names)):
+                    found.append(f"{at}: {kind}[{key}] {line!r}: {why}")
     return found
 
 
@@ -308,8 +406,9 @@ def lint(rec: dict, sdk=None) -> list[str]:
             found += fingerprint_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
         found += turn_count_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
         found += watching_fp_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
+    names = player_names(rec["scenarios"])
     for n, check in enumerate(rec["checks"]):
-        found += check_problems(n if len(rec["checks"]) > 1 else 0, check, keys)
+        found += check_problems(n if len(rec["checks"]) > 1 else 0, check, keys, names)
     return found
 
 

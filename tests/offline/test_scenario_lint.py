@@ -141,3 +141,34 @@ def test_fingerprint_wait_in_the_copys_next_turn_passes_the_lint(tmp_path):
     lab_test = mission_barrier(["2|@endturn", "1|@sendfp", "1|@histinfo"],
                                ["1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"])
     assert lint_of(lab_test, tmp_path) == []
+
+
+def counter_test(wait: str, expect: str):
+    """A lab test whose guest, Bob, waits for a turn counter text and expects a counter line under SHARED TURN."""
+    def lab_test(play):
+        play(Scenario({"A": ["1|@playername Ann"] + HOST + ["1|@histinfo"],
+                       "B": ["1|@playername Bob"] + GUEST + [f"1|@waitcounter {wait}", "1|@histinfo"]})).check(
+            {"B": [f"turn counter: SHARED TURN / {expect} / "]})
+
+    return lab_test
+
+
+def test_lint_finds_a_counter_wait_for_words_the_mod_no_longer_has(tmp_path):
+    # commit 741a7bb changed the counter lines of the shared turn ("Ann acts" became "Ann is acting"), and
+    # test_shared_threeplayers still waited for "@waitcounter Ann acts" until its timeout. break: skip the
+    # @waitcounter lookup
+    found = lint_of(counter_test("Ann acts", "Ann is acting"), tmp_path)
+    assert len(found) == 1 and "'Ann acts'" in found[0]
+
+
+def test_lint_finds_an_expected_counter_line_the_mod_no_longer_has(tmp_path):
+    # commit 741a7bb: "Ann acts, you're next" became "You're next after Ann"; the expected line still passed the
+    # format lookup, since the counter's text is a value of its log line. break: skip counter_problem
+    found = lint_of(counter_test("Ann is acting", "Ann acts, you're next"), tmp_path)
+    assert len(found) == 1 and "Ann acts, you're next" in found[0]
+
+
+def test_counter_texts_of_the_mod_pass_the_lint(tmp_path):
+    # the localized line with the player's name, waited for in another case. break: a counter text without the
+    # names for %NAME, or a case-sensitive @waitcounter lookup
+    assert lint_of(counter_test("next after ann", "You're next after Ann"), tmp_path) == []

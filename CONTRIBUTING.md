@@ -974,7 +974,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
 - The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
   the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
   test waits for, expects or forbids is one the mod logs or a known engine line
-  (`tests/offline/data/known_lines.log`), each copy whose fingerprint the runner compares has an
+  (`tests/offline/data/known_lines.log`), each turn counter text a test waits for (`@waitcounter`) or
+  expects is one the counter can show with the test's player names (the labels, the localized counter
+  lines of `CoopSharedTurn`), each copy whose fingerprint the runner compares has an
   `@histinfo` step, and no mission is played to its end on counted turns: a copy that ends a fixed
   number of turns and then waits for the mission's end, which another copy brings after its own
   turns, hangs when the game gives a copy one turn more or less (it passes over a group none of
