@@ -396,7 +396,7 @@ Windows x64.
   game's log as before and into a copy in memory (the last 20,000 lines). A guest's game also keeps
   its last 3,000 lines on disk (`XComGame\Logs\CoopGuestLog\Part<n>.bin`, `BasicSaveObject`, at
   most one save a second: a save took 4.4 ms). It sends when the host presses **Get guests' logs**
-  on the co-op screen, at its next join after a connection close that was no mission build, and at
+  on the co-op screen (shown only with `CoopMenu.bShowDebugTools`; the harness's `@debugtools` sets it), at its next join after a connection close that was no mission build, and at
   the first join of a new game the lines its last game kept and never sent to that host (a crash or
   a quit). The chunks go at a low rate (`CoopGuestLogLink`'s header: 360 characters each, 4
   without an answer, 24 a second) and wait while a mission loads. The host writes each chunk as

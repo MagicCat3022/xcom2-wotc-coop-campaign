@@ -10,7 +10,7 @@ from tools.extract_guest_log import rebuild
 
 # a line of the mod in a Launch.log: "[12.34] CoopLink: guest: playing as player 1"
 MOD_LINE = re.compile(r"^\[\d+\.\d+\] (Coop\w+: .*?)\r?$", re.M)
-GET_LOGS = ["2|@pausemenu", "1|@pausepick Co-op", "1|@coopaction logs", "1|@closescreen UIPauseMenu"]
+GET_LOGS = ["1|@debugtools", "2|@pausemenu", "1|@pausepick Co-op", "1|@coopaction logs", "1|@closescreen UIPauseMenu"]
 
 
 def test_guestlog(play):

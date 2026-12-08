@@ -110,7 +110,7 @@ def test_firstmission_coop(play):
                "B": ["Accessed None 'PRES'", "co-op screen: action"]},
        match={"A": [r"co-op screen row: HOST \S+ \(you\): hosting - \S",
                     r"co-op screen row: P2 \S+: (playing|watching) - \S",
-                    r"co-op screen actions: .*dialog",
+                    r"co-op screen actions: .*dialog(?!, logs)",
                     r"shot: drawn CoopLobbyPlayer1 on CoopLobbyScreen: \S+ \| (playing|watching)"],
               "B": [r"co-op screen row: HOST \S+: ", r"co-op screen row: P2 \S+ \(you\): connected - \S",
                     r"shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You play in \S+'s campaign\."]})

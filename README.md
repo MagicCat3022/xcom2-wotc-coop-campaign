@@ -77,7 +77,8 @@ The host also gets these actions:
 - **INVITE A STEAM FRIEND** invites a friend through Steam, as in the hosting window.
 - **ADDRESS AND MISSION TURNS** opens the hosting window again while you host.
 - **GET GUESTS' LOGS** has each friend's game send the mod's log lines into the host's `Launch.log`
-  (`Documents\My Games\XCOM2 War of the Chosen\XComGame\Logs`). For a bug report, press it, then
+  (`Documents\My Games\XCOM2 War of the Chosen\XComGame\Logs`). It shows only with
+  `bShowDebugTools=true` in the mod's `Config\XComCoopCampaign.ini`. For a bug report, press it, then
   send that one file. A friend's game that crashed sends its last lines when it joins again.
 
 Friends see the same list, with no actions.

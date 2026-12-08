@@ -420,7 +420,10 @@ simulated function BuildActions()
 		Entry.bDisabled = false;
 		Entry.Why = "";
 		Actions.AddItem(Entry);
-		// every guest's game sends its log into this game's Launch.log (CoopGuestLogLink)
+	}
+	// every guest's game sends its log into this game's Launch.log (CoopGuestLogLink); a debug action, hidden in play
+	if (bHosting && class'CoopMenu'.default.bShowDebugTools)
+	{
 		Entry.Action = 'logs';
 		Entry.Label = "Get guests' logs";
 		Entry.bDisabled = class'CoopRole'.default.ConnectedSlots.Length == 0;

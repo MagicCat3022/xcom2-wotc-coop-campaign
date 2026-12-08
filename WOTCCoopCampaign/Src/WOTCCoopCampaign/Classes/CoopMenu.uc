@@ -16,6 +16,7 @@
 class CoopMenu extends Object config(CoopCampaign) dependson(CoopGuestMemory);
 
 var string Typed;      // the address dialog's text that was no address, for the dialog when it opens again
+var config bool bShowDebugTools;      // the co-op screen offers the host's debug actions (Get guests' logs)
 var config string TestLocalAddress;    // test hook (@localaddress): LocalAddress's answer; "" in normal play
 
 static function bool IsHosting()

@@ -903,6 +903,12 @@ function RunHarnessCommand(string Cmd)
 	{
 		PauseKey(Mid(Cmd, 9));
 	}
+	else if (Cmd ~= "debugtools")
+	{
+		// "@debugtools": the co-op screen offers the debug actions, as with bShowDebugTools=true (CoopMenu)
+		class'CoopMenu'.default.bShowDebugTools = true;
+		`log("debugtools: on",, 'CoopHarness');
+	}
 	else if (Left(Cmd, 11) ~= "coopaction ")
 	{
 		// "@coopaction host": a click on the open co-op screen's action row (host, steam, dialog, takeover,
