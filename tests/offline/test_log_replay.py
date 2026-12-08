@@ -18,8 +18,8 @@ from tests.test_mission import cover_problems, panel_problems, trip_problems, vi
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
-                               alien_stream_problems, banner_problems, feed_problems, first_turn_banner_problems,
-                               grenade_problems, kept_drawn_problems, lost_contact_problems,
+                               alien_stream_problems, banner_problems, beat_gap_problems, feed_problems,
+                               first_turn_banner_problems, grenade_problems, kept_drawn_problems, lost_contact_problems,
                                pathmove_problems, stream_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
@@ -1068,3 +1068,24 @@ def test_film_shot_that_shows_a_red_screen_is_not_a_frame():
     found, problems = films.films(runner.RunResult("replay", Path("replay"), {"A": FILM_RED_LOG}, final=[], shots=shots))
     assert problems == []
     assert found["mission-host"].frames == [(89.01, Path("replay", shots[0])), (89.22, Path("replay", shots[2]))]
+
+
+# beat_gap_problems (test_shared_link_stream): a copy heard its partners' beats less than MAX_BEAT_GAP seconds apart
+
+
+def test_beat_gaps_of_paced_streams_have_no_problems():
+    # run 20261208-131614-test_shared_link_stream-afm8djlz (paced in batches of 48), Launch-A.log and Launch-B.log
+    # break: a limit of 6 s or less
+    logs = {"A": "[0099.02] CoopHeartbeat: heartbeat: player 1 beat again after 6 s\r\n"
+                 "[0272.27] CoopHeartbeat: heartbeat: player 1 beat again after 6 s\r\n",
+            "B": "[0085.54] CoopHeartbeat: heartbeat: player 0 beat again after 6 s\r\n"}
+    assert beat_gap_problems(logs) == []
+
+
+def test_beat_gap_of_an_unpaced_stream_is_reported():
+    # run 20261208-141210-test_shared_link_stream-zgzvwp_b (BATCH_PIECES at 512), Launch-A.log: the host heard nothing
+    # from Bob while his stream of 593 pieces went out
+    # break: beat_gap_problems reads no gap, or a limit above 18 s
+    logs = {"A": "[0259.01] CoopHeartbeat: heartbeat: player 1 beat again after 7 s\r\n"
+                 "[0295.23] CoopHeartbeat: heartbeat: player 1 beat again after 18 s\r\n"}
+    assert beat_gap_problems(logs) == ["A: player 1's beat came 18 s after the one before (limit 9 s)"]

@@ -1733,28 +1733,41 @@ def test_shared_link(play, link):
 GUEST_STREAM = re.compile(r"CoopShared: shared turn: streamed frames up to \d+ to the host, (\d+) pieces")
 # @padframe's size in test_shared_link_stream: 100 KB are about 169 pieces of 608 bytes (200 KB went out as 337)
 LINK_STREAM_PAD_KB = 100
+# a partner's beat a copy heard this many seconds after the one before (CoopHeartbeat: "player N beat again after N s",
+# logged from 6 s on). Paced in batches of 48 the gaps were at most 6 s at 60 ms lag, 40 ms variance and 1% loss (run
+# 20261208-131614-test_shared_link_stream-afm8djlz); with BATCH_PIECES at 512 the host heard nothing from Bob for 12 s
+# and 18 s while his stream went out (runs 20261208-131737-...-s8v0uckp and 20261208-141210-...-zgzvwp_b)
+BEAT_AGAIN = re.compile(r"CoopHeartbeat: heartbeat: player (\d+) beat again after (\d+) s")
+MAX_BEAT_GAP = 10
+
+
+def beat_gap_problems(logs: dict[str, str]) -> list[str]:
+    """Each copy heard its partners' beats less than MAX_BEAT_GAP seconds apart."""
+    return [f"{key}: player {slot}'s beat came {gap} s after the one before (limit {MAX_BEAT_GAP - 1} s)"
+            for key, text in sorted(logs.items()) for slot, gap in BEAT_AGAIN.findall(text) if int(gap) >= MAX_BEAT_GAP]
 
 
 def test_shared_link_stream(play):
     # test_shared_turn over a link with 60 ms lag, 40 ms jitter and 1% loss on each side. Before his last move Bob adds a
-    # frame of 100 KB (@padframe), so the move's frames go out with the token as one stream of 300 to 512 pieces (the
-    # move's own frames were 174 to 312 pieces). An action's own frames alone were 107 to 415 pieces in the runs of
-    # 2026-12-08, too few to fill the channel every time (at most 230 in run
+    # frame of 100 KB (@padframe), so the move's frames go out with the token as one stream of 300 pieces or more (the
+    # move's own frames were 174 to 424 pieces; with the pad 343 to 593). An action's own frames alone were 107 to 415
+    # pieces in the runs of 2026-12-08, too few to fill the channel every time (at most 230 in run
     # 20261208-123852-test_shared_link_stream-34dqjvrg). Unpaced, such a stream filled the channel: the jitter reorders
     # the acks, the queue behind the first 127 pieces drained at about 30 pieces a second, and Bob's beats waited behind
     # it, so his game left a working link after 11 s ("link lost one way"; 394 pieces in run
     # 20261208-114822-test_shared_turn-v1tebohf). Paced in batches of 48 (CoopHistoryPacer.BATCH_PIECES), his beats,
-    # feed and presence pass between the batches, and the turn ends as test_shared_turn's does. Each batch takes a round
-    # trip or more (about 1 s here), so Bob's frames reach the host just before his return: B's log measures their lead
-    # (lagged). Break: BATCH_PIECES back at 512, so a stream of 512 pieces or fewer goes out unpaced. With the 200 KB
-    # pad the stream was 513 pieces, still paced (512 and 1), and it failed on the turn's order instead (run
-    # 20261208-131737-test_shared_link_stream-s8v0uckp).
+    # feed and presence pass between the batches: each copy hears the other's beats less than MAX_BEAT_GAP seconds
+    # apart, and the turn ends as test_shared_turn's does. Each batch takes a round trip or more (about 1 s here), so
+    # Bob's frames reach the host just before his return: B's log measures their lead (lagged). Break: BATCH_PIECES back
+    # at 512: the host heard nothing from Bob for 12 s and 18 s while his stream went out (runs
+    # 20261208-131737-test_shared_link_stream-s8v0uckp, 20261208-141210-test_shared_link_stream-zgzvwp_b). Bob no longer
+    # leaves: his deaf count waits while his paced transfer runs (CoopHeartbeat.CheckDeaf).
     link = LINKS["lag60"]
 
     def paced_problems(result) -> list[str]:
         b = result.logs.get("B", "")
         sizes = [int(n) for n in GUEST_STREAM.findall(b)]
-        problems = link_problems(result, link)
+        problems = link_problems(result, link) + beat_gap_problems(result.logs)
         if not sizes or max(sizes) < 300:
             problems.append(f"B: no stream of 300 pieces or more to the host (streams: {sizes})")
         elif "pieces, in batches of 48" not in b:
