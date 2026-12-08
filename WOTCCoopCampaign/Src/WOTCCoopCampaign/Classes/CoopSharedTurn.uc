@@ -103,7 +103,8 @@ var config int LeaseFrom;           // host: the history length when the token w
 
 // The words under the turn counter's "SHARED TURN", all of it in Localization\WOTCCoopCampaign.int ([CoopSharedTurn]): %NAME
 // is a player's name. They are short: the counter's sub-label holds about 22 characters.
-var localized string m_strToFinish, m_strYouAct, m_strActs, m_strActsNext, m_strActsLater, m_strSyncing, m_strShowing;
+var localized string m_strNotReady, m_strYouAct, m_strActs, m_strActsNext, m_strNext, m_strOrderWaits, m_strLostContact,
+	m_strWaitFor, m_strWaitPlayers;
 
 static function Init()
 {
@@ -1503,10 +1504,12 @@ static function SendShown(int ShowEpochValue)
 	`log("shown frames up to" @ (Frames() - 1) @ "(query" @ ShowEpochValue $ ")",, 'CoopShared');
 }
 
-// The words under "SHARED TURN" on the turn counter of player Me in a running shared turn (CoopTurnCounter): who acts and
-// whether this player's kept action goes next or later; while nobody holds the token, whether the turn's first frames or
-// the last action go to the players ("syncing") or the players watch the last action ("watching"); else "to finish",
-// for the dial's players still to finish. The words are the m_str strings of this class.
+// The words under "SHARED TURN" on the turn counter of player Me in a running shared turn (CoopTurnCounter): who acts, or
+// that the holder lost contact (LostContact); whether this player's kept order goes next or waits, also while nobody
+// holds the token; with nobody acting and the host waiting for nothing, that players are not ready (the dial counts
+// them). "" while the turn's first frames or the last action go to the players (PHASE_START, PHASE_SYNC) or the players
+// watch it (PHASE_SHOWN): these pass in about a second, so the counter keeps its last line and shows WaitLine only
+// once they last. The words are the m_str strings of this class.
 static function string CounterLine(int Me)
 {
 	local string HolderName;
@@ -1516,21 +1519,72 @@ static function string CounterLine(int Me)
 	{
 		return default.m_strYouAct;
 	}
+	Place = default.Queue.Find(Me);
 	if (default.Holder == NOBODY)
 	{
-		if (default.Phase == PHASE_START || default.Phase == PHASE_SYNC)
+		if (Place != INDEX_NONE || default.bPending)
 		{
-			return default.m_strSyncing;
+			return Place > 0 ? default.m_strOrderWaits : default.m_strNext;
 		}
-		return default.Phase == PHASE_SHOWN ? default.m_strShowing : default.m_strToFinish;
+		return default.Phase == PHASE_FREE ? default.m_strNotReady : "";
 	}
 	HolderName = class'CoopRoster'.static.ShortName(default.Holder);
-	Place = default.Queue.Find(Me);
+	if (LostContact(default.Holder))
+	{
+		return Repl(default.m_strLostContact, "%NAME", HolderName);
+	}
 	if (Place == INDEX_NONE && !default.bPending)
 	{
 		return Repl(default.m_strActs, "%NAME", HolderName);
 	}
-	return Repl(Place > 0 ? default.m_strActsLater : default.m_strActsNext, "%NAME", HolderName);
+	return Place > 0 ? default.m_strOrderWaits : Repl(default.m_strActsNext, "%NAME", HolderName);
+}
+
+// The line under "SHARED TURN" once a state that CounterLine leaves out lasts (CoopTurnCounter.WAIT_SHOW_SECONDS): whom
+// the turn waits for. The host waits for the guests whose acknowledgement of its last send (PHASE_START, PHASE_SYNC) or
+// whose "CoopShown" (PHASE_SHOWN) is missing; a guest that shows the newest frame (look-only input) waits for the
+// others. "" while the wait is this machine's own: a guest that still shows the action, a host that waits for no guest.
+static function string WaitLine()
+{
+	local array<string> Names;
+	local array<int> Slots;
+	local int Slot;
+
+	if (class'CoopRole'.static.IsHost())
+	{
+		Slots = default.Phase == PHASE_SHOWN ? default.ShownMissing : default.SyncAckSlots;
+		foreach Slots(Slot)
+		{
+			Names.AddItem(class'CoopTurnCounter'.static.Clean(class'CoopRoster'.static.ShortName(Slot)));
+		}
+		if (Slots.Length == 1 && LostContact(Slots[0]))
+		{
+			return Repl(default.m_strLostContact, "%NAME", Names[0]);
+		}
+	}
+	else if (default.bLookOnly)
+	{
+		Names = class'CoopTurnCounter'.static.Others();
+	}
+	if (Names.Length == 0)
+	{
+		return "";
+	}
+	return Names.Length == 1 ? Repl(default.m_strWaitFor, "%NAME", Names[0]) : default.m_strWaitPlayers;
+}
+
+// The game of player Slot left the session: on the host its connection closed, also while the roll call that followed
+// runs (CoopRole.LiveGuest); on a guest the host's roster says it reconnects or left.
+static function bool LostContact(int Slot)
+{
+	local int PState;
+
+	if (class'CoopRole'.static.IsHost())
+	{
+		return Slot > 0 && !class'CoopRole'.static.LiveGuest(Slot);
+	}
+	PState = class'CoopRoster'.static.StateOf(Slot);
+	return PState == class'CoopRoster'.const.PS_RECONNECTING || PState == class'CoopRoster'.const.PS_LEFT;
 }
 
 // One line with the token's state on this machine, for the test logs (@sharedstate).

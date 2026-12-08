@@ -21,13 +21,15 @@ m_strHostSaves="In co-op only the host saves the campaign"
 m_strHostRestarts="In co-op only the host restarts the mission"
 
 [CoopSharedTurn]
-m_strToFinish="to finish"
-m_strYouAct="You act"
-m_strActs="%NAME acts"
-m_strActsNext="%NAME acts, you're next"
-m_strActsLater="%NAME acts, you're later"
-m_strSyncing="syncing"
-m_strShowing="watching"
+m_strNotReady="Players not ready"
+m_strYouAct="You are acting"
+m_strActs="%NAME is acting"
+m_strActsNext="You're next after %NAME"
+m_strNext="You're next"
+m_strOrderWaits="Your order waits"
+m_strLostContact="%NAME lost contact"
+m_strWaitFor="Waiting for %NAME"
+m_strWaitPlayers="Waiting for players"
 
 [CoopSquadEdit]
 m_strLoadoutTitle="Loadout change refused"

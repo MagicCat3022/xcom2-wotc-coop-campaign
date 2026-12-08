@@ -18,8 +18,8 @@ function Run()
 	ExpectStr("the dial in a turn of one player", class'CoopTurnCounter'.static.Dial(false), "");
 	ExpectStr("the log line of a turn of one player", class'CoopTurnCounter'.static.Describe("YOUR TURN", "Bob watches", class'CoopTurnCounter'.static.Dial(false)),
 		"YOUR TURN / Bob watches / -");
-	ExpectStr("the log line of a shared turn", class'CoopTurnCounter'.static.Describe("SHARED TURN", "to finish", class'CoopTurnCounter'.static.Dial(true)),
-		"SHARED TURN / to finish / 2");
+	ExpectStr("the log line of a shared turn", class'CoopTurnCounter'.static.Describe("SHARED TURN", "Players not ready", class'CoopTurnCounter'.static.Dial(true)),
+		"SHARED TURN / Players not ready / 2");
 	class'CoopSharedTurn'.default.bTurnActive = false;
 	ExpectStr("the dial after the shared turn", class'CoopTurnCounter'.static.Dial(true), "");
 	class'CoopRole'.default.LocalSlotOverride = -1;

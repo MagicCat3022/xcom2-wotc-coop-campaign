@@ -1,6 +1,6 @@
 // The turn counter's line under the label says who watches: in this player's turn the connected others by name ("Bob
 // watches", "Bob, Cy watch", three or more counted), in another player's turn "You watch", in a running shared turn
-// "to finish" (CoopSharedTurn.CounterLine; the idle line between shared turns is "XCOM turn").
+// "Players not ready" while nobody acts (CoopSharedTurn.CounterLine; nothing between shared turns).
 // A player who is loading the mission, is on the way back or is awaited by a launch or drop wait is not named (the wait
 // box says it), and one who left is not either.
 // Break: LineText names this player among the watchers, or one who loads, has dropped or is awaited, or uses the singular for two, or names all the watchers.
@@ -41,9 +41,9 @@ function Run()
 	ExpectStr("the line in another player's turn", class'CoopTurnCounter'.static.LineText(2, false), "You watch");
 	class'CoopSharedTurn'.static.Reset();
 	class'CoopSharedTurn'.default.bTurnActive = true;
-	ExpectStr("the line in a running shared turn", class'CoopTurnCounter'.static.LineText(0, true), "to finish");
+	ExpectStr("the line in a running shared turn", class'CoopTurnCounter'.static.LineText(0, true), "Players not ready");
 	class'CoopSharedTurn'.default.bTurnActive = false;
-	ExpectStr("the line between shared turns", class'CoopTurnCounter'.static.LineText(0, true), "XCOM turn");
+	ExpectStr("the line between shared turns", class'CoopTurnCounter'.static.LineText(0, true), " ");
 	for (Slot = 0; Slot < class'CoopRoster'.const.MAX_PLAYERS; Slot++)
 	{
 		class'CoopRoster'.default.PlayerStates[Slot] = class'CoopRoster'.const.PS_NONE;

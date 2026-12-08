@@ -6,8 +6,10 @@
 //             label  "YOUR TURN", "ANN'S TURN" or "SHARED TURN" (CoopTurnBanner.TurnText)
 //             line   in a turn of one player: "Bob watches" under YOUR TURN (nothing while the only other player loads
 //                    or has dropped: the wait box says it), "You watch" under another's turn;
-//                    in a shared turn the token's state: "to finish", "Bob acts", "You act", "Bob acts, you're next"
-//                    (CoopSharedTurn.CounterLine)
+//                    in a shared turn who acts and where this player's order stands: "Players not ready", "You are
+//                    acting", "Bob is acting", "You're next after Bob", "Bob lost contact" (CoopSharedTurn.CounterLine).
+//                    The sync and the show after each action keep the line before them, and name whom the turn waits
+//                    for only once they last (SharedLine). Nothing between shared turns.
 //             dial   only in a running shared turn: the players the turn still waits for (CoopSharedTurn.StillToFinish).
 //                    In a turn of one player no number counts down: the dial shows none ("-" in the log) and its ring
 //                    is hidden (ShowRing)
@@ -20,7 +22,8 @@
 //---------------------------------------------------------------------------------------
 class CoopTurnCounter extends Object config(CoopCampaign);
 
-const SHARED_IDLE_LINE = "XCOM turn";
+const SHARED_IDLE_LINE = " ";
+const WAIT_SHOW_SECONDS = 2.0;   // a state CoopSharedTurn.CounterLine leaves out shows its wait after this long (as CoopStatusLine.HANDOFF_SHOW_SECONDS)
 const START_Y = 75;              // UI y where the mission HUD's counters start (UISpecialMissionHUD)
 const COUNTER1_Y = 75;           // the timer counter's and the turn counter's top and height when Flash gives no y
 const COUNTER1_H = 100;
@@ -29,6 +32,9 @@ const COUNTER2_H = 90;
 const WATCH_NAMES_MAX = 2;       // more watchers than this are counted, not named
 
 var config string LastLogged;    // config only so the default may be written
+var config string KeptLine;      // the last line CoopSharedTurn.CounterLine gave in this shared turn ("": none yet)
+var config bool bPassing;        // a state CounterLine leaves out runs, since PassingSince (CoopLink.Now)
+var config float PassingSince;
 
 // A name in the counter's text: its markup characters out, since the game's setters pass the text on as it is and
 // Flash may read it as HTML.
@@ -70,8 +76,12 @@ static function string LineText(int Slot, bool bShared)
 
 	if (bShared)
 	{
-		return class'CoopSharedTurn'.default.bTurnActive
-			? Clean(class'CoopSharedTurn'.static.CounterLine(class'CoopRole'.static.LocalSlot())) : SHARED_IDLE_LINE;
+		if (!class'CoopSharedTurn'.default.bTurnActive)
+		{
+			ForgetShared();
+			return SHARED_IDLE_LINE;
+		}
+		return Clean(SharedLine(class'CoopRole'.static.LocalSlot(), class'CoopLink'.static.Now()));
 	}
 	if (Slot != class'CoopRole'.static.LocalSlot())
 	{
@@ -91,6 +101,45 @@ static function string LineText(int Slot, bool bShared)
 		Joined $= (i > 0 ? ", " : "") $ Names[i];
 	}
 	return Joined @ (Names.Length == 1 ? "watches" : "watch");
+}
+
+// The line under "SHARED TURN" of player Me at At (CoopLink.Now) in a running shared turn: CoopSharedTurn.CounterLine;
+// while it gives none, the line before; once that lasts WAIT_SHOW_SECONDS, whom the turn waits for
+// (CoopSharedTurn.WaitLine). The sync and the show after an action pass in about a second (0.97 s and 1.02 s median in
+// 41 lab runs of v0.2.10): their own words ("syncing", "watching") flickered under the label at every action.
+static function string SharedLine(int Me, float At)
+{
+	local string Line;
+
+	Line = class'CoopSharedTurn'.static.CounterLine(Me);
+	if (Line != "")
+	{
+		default.KeptLine = Line;
+		default.bPassing = false;
+		return Line;
+	}
+	// a new map starts the clock again
+	if (!default.bPassing || At < default.PassingSince)
+	{
+		default.bPassing = true;
+		default.PassingSince = At;
+	}
+	if (At - default.PassingSince >= WAIT_SHOW_SECONDS)
+	{
+		Line = class'CoopSharedTurn'.static.WaitLine();
+	}
+	if (Line != "")
+	{
+		return Line;
+	}
+	return default.KeptLine != "" ? default.KeptLine : class'CoopSharedTurn'.default.m_strNotReady;
+}
+
+// The shared turn's line starts afresh: the turn ended, or the counter went down.
+static function ForgetShared()
+{
+	default.KeptLine = "";
+	default.bPassing = false;
 }
 
 // The dial's text: the players still to finish in a running shared turn, else "" (no dial).
@@ -238,6 +287,7 @@ static function Apply()
 	{
 		Counter.Hide();
 		default.LastLogged = "";
+		ForgetShared();
 		return;
 	}
 	Slot = class'CoopTurnBanner'.default.ShownSlot;
