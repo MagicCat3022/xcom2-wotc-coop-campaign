@@ -368,4 +368,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_MovieWaitsForCampaignAck')
 	Tests.Add(class'CoopTest_JoinSendOnFastTick')
 	Tests.Add(class'CoopTest_LoneJoinSendsAtOnce')
+	Tests.Add(class'CoopTest_LateHostLine')
 }

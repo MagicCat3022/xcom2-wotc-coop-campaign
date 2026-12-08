@@ -30,6 +30,8 @@ BEAT_AGAIN = re.compile(r"heartbeat: player 1 beat again after (\d+) s")
 # not hear it (CoopHeartbeat.CheckDeaf)
 UNHEARD_FROM = "heartbeat: beats of player 1 go unheard for"
 DEAF_DROP = "heartbeat: the host has not heard this game for"
+# a status line naming a partner whose game stopped answering (CoopHeartbeat.Line, Late)
+NOT_RESPONDING = "is not responding."
 # The host's Load screen blocks its game for minutes in a lab copy with many saves, with no beat sent: the guest joins
 # once the screen is built (@screens), and the host waits for it there.
 HOST_LOAD = ["1|@pausemenu", "1|@pausepick Load Game", "1|@screens", "1|@waitconn", "1|@waitloaded 1"]
@@ -59,7 +61,9 @@ def delay_problems(outdir, key: str, text: str, line: str, low: float, high: flo
 
 
 def test_heartbeat_guest_frozen(play):
-    # The guest's game freezes for 40 s once it watches the host's first turn. The host hears no beat for 25 s, closes
+    # The guest's game freezes for 40 s once it watches the host's first turn. The host's status line says that the
+    # guest is not responding once its last beat is 6 s old (CoopHeartbeat.Late): 4 to 12 s after the freeze, with beats
+    # every 2 s and the status line's second. The host hears no beat for 25 s, closes
     # the guest's connection, and its roll call starts the drop wait 5 s later: about 30 s after the freeze, while the
     # guest is still frozen (@shot of the host's screen). The guest wakes after 40 s and leaves at once: its last beat
     # left 40 s ago and it announced nothing, so the host has closed it (CoopHeartbeat.CheckOwnBlock). It shows
@@ -80,6 +84,7 @@ def test_heartbeat_guest_frozen(play):
               HOST_LEFT, "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["Accessed None 'PRES'", "heartbeat: no word from the host"]},
         also=delay_problems(result.outdir, "A", result.logs["A"], DROP_WAIT, 25, 40)
+        + delay_problems(result.outdir, "A", result.logs["A"], NOT_RESPONDING, 4, 12)
         + delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 38, 50))
 
 
@@ -106,7 +111,8 @@ def test_heartbeat_guest_frozen_rollcall(play):
 
 
 def test_heartbeat_host_frozen(play):
-    # The host's game freezes for 45 s on the Avenger with its guest there. The guest hears no beat for 25 s: it drops
+    # The host's game freezes for 45 s on the Avenger with its guest there. The guest's status line says that the host
+    # is not responding 4 to 12 s after the freeze (CoopHeartbeat.Late). The guest hears no beat for 25 s: it drops
     # the connection, shows "Connection to the host lost" with the host's name and its silence, and reconnects; a toast
     # names the host too. The woken host reads the guest's close and its new hello 0.03 s apart (run
     # 20261201-234541-test_heartbeat_host_frozen-4x29ts53), gives the guest its slot back and sends it the campaign,
@@ -120,7 +126,8 @@ def test_heartbeat_host_frozen(play):
         "B": ["heartbeat: no word from the host for", "guest: lost the host", HOST_LEFT,
               "s: their game froze or crashed, or the network dropped", "You rejoin once they are back in the campaign.",
               "toast: Lost the connection to", "guest: reconnected, given player 1"],
-    }, also=delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 23, 35))
+    }, also=delay_problems(result.outdir, "B", result.logs["B"], HOST_LEFT, 23, 35)
+        + delay_problems(result.outdir, "B", result.logs["B"], NOT_RESPONDING, 4, 12))
 
 
 def test_heartbeat_guest_unheard(play):
@@ -153,7 +160,7 @@ def test_heartbeat_guest_unheard(play):
 def test_heartbeat_slow_load(play):
     # The guest's game freezes for 40 s as it starts to load the mission map, after it told the host that it loads a
     # map: a load longer than the 25 s silence. The host hears no beat in that time and keeps the guest, which takes its
-    # turn once its map is up.
+    # turn once its map is up. The host's status line never calls the loading guest unresponsive.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
@@ -162,7 +169,7 @@ def test_heartbeat_slow_load(play):
     result.check({
         "A": ["heartbeat: player 1: a map load"],
         "B": ["turn banner: YOUR TURN (player 1)"],
-    }, forbid={"A": ["heartbeat: no word from player 1", "guest slot 1 disconnected"]},
+    }, forbid={"A": ["heartbeat: no word from player 1", "guest slot 1 disconnected", NOT_RESPONDING]},
         also=[] if any(s > 25 for s in silences) else
         [f"A: no silence of the guest longer than 25 s (beats again after {silences} s)"])
 
@@ -379,7 +386,8 @@ def test_heartbeat_host_send_frozen(play):
     # The host's game blocks for 30 s as it writes the campaign's whole history for its joining guest, the way a 62 MB
     # history blocks it for 13 s. The runner freezes the host once the guest hears the announcement (a freeze that
     # starts on the host's own line begins after the write, which is short here). The host announced the send first
-    # (PHASE_SENDING), so the guest waits for it and does not count the host as gone after 25 s of silence.
+    # (PHASE_SENDING), so the guest waits for it, does not count the host as gone after 25 s of silence, and does not
+    # call it unresponsive.
     result = play(Scenario({
         "A": HOST + ["1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitfp 300", "1|@histinfo"],
@@ -387,7 +395,7 @@ def test_heartbeat_host_send_frozen(play):
     result.check({
         "A": ["heartbeat: told the partners: a history send"],
         "B": ["heartbeat: player 0: a history send", "heartbeat: player 0: a history send is over"],
-    }, forbid={"B": ["heartbeat: no word from the host"]})
+    }, forbid={"B": ["heartbeat: no word from the host", NOT_RESPONDING]})
 
 
 def test_restart_mission(play):

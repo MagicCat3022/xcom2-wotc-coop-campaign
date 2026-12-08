@@ -26,7 +26,8 @@
 //           game, a block of this game, a host beat after a gap and this game's own paced transfer (its beats wait
 //           behind it, CoopHistoryPacer) restart that count. The host keeps the guest until its own SilenceSeconds,
 //           and holds its soldiers in the drop wait as for any drop.
-//           The status line shows a partner's announced movie, and on a guest the host's load (Line).
+//           The status line shows a partner whose game stopped answering for LATE_BEAT_SECONDS (Late), a partner's
+//           announced movie, and on a guest the host's load (Line).
 //           A plain Object (delegates on the network manager must not point at Actors); the state lives in class
 //           defaults.
 //---------------------------------------------------------------------------------------
@@ -674,8 +675,9 @@ static function HostGone(int i)
 		@ "s: their game froze or crashed, or the network dropped");
 }
 
-// The status line: a partner's announced movie in a mission (on the Avenger the player's row in the co-op panel says it:
-// CoopActivity.PhaseText), and on a guest the host's load ("" when none).
+// The status line: a partner whose game stopped answering (Late), a partner's announced movie in a mission (on the
+// Avenger the player's row in the co-op panel says it: CoopActivity.PhaseText), and on a guest the host's load ("" when
+// none).
 static function string Line()
 {
 	local string S;
@@ -687,6 +689,11 @@ static function string Line()
 	}
 	for (i = 0; i < default.Slots.Length; i++)
 	{
+		if (Late(default.Slots[i]))
+		{
+			S $= (S == "" ? "" : "<br/>") $ class'CoopRoster'.static.DisplayName(default.Slots[i]) @ "is not responding.";
+			continue;
+		}
 		if (!Busy(default.Slots[i]) || (!OnGuest()
 			&& class'CoopRole'.default.ConnectedSlots.Find(default.Slots[i]) == INDEX_NONE))
 		{
@@ -702,4 +709,26 @@ static function string Line()
 		}
 	}
 	return S;
+}
+
+// A partner whose last beat is LATE_BEAT_SECONDS old while it announced nothing that blocks its game (Busy): its game
+// stopped answering. The status line says so (Line), and a guest's loading screen offers Stop waiting
+// (CoopMissionLoading.StopLabel), long before SilenceSeconds counts it as gone: a frozen partner showed nothing for 25 s.
+// No judgement while this game itself was blocked (its last tick is BLOCKED_SECONDS old: it heard nothing meanwhile,
+// CheckOwnBlock) or reconnects; on the host, only for a connected guest.
+static function bool Late(int Slot)
+{
+	local int i;
+
+	i = default.Slots.Find(Slot);
+	if (i == INDEX_NONE || !HasPartners() || Busy(Slot) || class'CoopLink'.default.bReconnecting || default.TickAt == 0
+		|| class'CoopDropWait'.static.Since(default.TickAt) >= BLOCKED_SECONDS)
+	{
+		return false;
+	}
+	if (!OnGuest() && class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE)
+	{
+		return false;
+	}
+	return class'CoopDropWait'.static.Since(default.HeardAt[i]) >= LATE_BEAT_SECONDS;
 }
