@@ -1508,7 +1508,7 @@ def test_shared_start_transfer(play):
         + ["1|@waittactical", "1|@waitmapchange", "1|@waitdrawn CoopBriefingStart 120", "2|@shot", "1|@waittactical",
            "1|@waitfp 600", "1|@waitshared", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
-    result.check({"B": ["turn banner: SHARED TURN (player 0)"]},
+    result.check({"B": ["turn banner: SHARED TURN (player 0)", "shot: shown CoopBriefingStart in the modal movie"]},
                  forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
                  match={"A": [r"move unit=\d+ owner=0 .* submitted=true"]},
                  also=transfer_hold_problems(result.logs))
