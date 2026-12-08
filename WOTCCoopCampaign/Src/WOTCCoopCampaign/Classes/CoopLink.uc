@@ -1177,8 +1177,44 @@ static function GuestStopTrying()
 	default.bJoinRetry = false;
 }
 
-// ---------------------------------------------------------------- timer (CoopLinkTimer, every second)
+// ---------------------------------------------------------------- timers (CoopLinkTimer)
 
+// Every CoopLinkTimer.FAST_SECONDS: the short deadlines a player waits on. On the one-second Tick a deadline of N s took
+// up to N + 1 s: the quiet leave's 1 s took 2 s in 167 of 277 leaves, the join's 3 s took 4.0 to 5.0 s, and a send's
+// 0.5 s lead took up to 1.5 s (lab runs of 2026-12-06 and 07).
+static function FastTick()
+{
+	if (default.LeaveAt > 0)
+	{
+		if (Now() >= default.LeaveAt)
+		{
+			FinishQuietLeave();
+		}
+		return;
+	}
+	// the world is paused for a map change from the Avenger (CoopDeparture): nothing new starts on this map
+	if (class'CoopDeparture'.static.Pending())
+	{
+		return;
+	}
+	if (default.bJoinSendPending && Now() >= default.JoinSendAt)
+	{
+		default.bJoinSendPending = false;
+		class'CoopTacticalNet'.static.HostSendCampaign();
+	}
+	class'CoopTacticalNet'.static.SendAnnounced();
+	if (default.bReopenAfterReturn && Now() >= default.ReopenAt)
+	{
+		default.bReopenAfterReturn = false;
+		default.bCampaignSent = false;
+		default.bCampaignWait = true;
+		HostOpen(default.HostPort, default.bHostSteam);
+		default.WaitUntil = Now() + default.WaitForGuestsSeconds;
+		`log("host: back on the Avenger: server reopened; waiting for guests" @ SlotList(default.MissionSlots),, 'CoopLink');
+	}
+}
+
+// Every second.
 static function Tick()
 {
 	class'CoopTacticalNet'.static.KeepBase();
@@ -1212,23 +1248,9 @@ static function Tick()
 		default.NoAnswerText = "";
 	}
 	class'CoopLeaving'.static.Tick();
-	if (default.LeaveAt > 0)
+	if (default.LeaveAt > 0 || class'CoopDeparture'.static.Pending())
 	{
-		if (Now() >= default.LeaveAt)
-		{
-			FinishQuietLeave();
-		}
-		return;
-	}
-	// the world is paused for a map change from the Avenger (CoopDeparture): nothing new starts on this map
-	if (class'CoopDeparture'.static.Pending())
-	{
-		return;
-	}
-	if (default.bJoinSendPending && Now() >= default.JoinSendAt)
-	{
-		default.bJoinSendPending = false;
-		class'CoopTacticalNet'.static.HostSendCampaign();
+		return;    // the quiet leave (FastTick), or the world is paused for a map change from the Avenger (CoopDeparture): nothing new starts on this map
 	}
 	class'CoopTacticalNet'.static.SendHeld();
 	class'CoopTacticalNet'.static.SendHeldAck();
@@ -1241,7 +1263,6 @@ static function Tick()
 	{
 		class'CoopTacticalNet'.static.ResendHandoff();
 	}
-	class'CoopTacticalNet'.static.SendAnnounced();
 	class'CoopRole'.static.Tick();
 	class'CoopDropWait'.static.Tick();
 	class'CoopAutosaveMgr'.static.AvengerTick();
@@ -1252,15 +1273,6 @@ static function Tick()
 	if (default.LoadReopenAt > 0 && Now() >= default.LoadReopenAt)
 	{
 		ReopenAfterKeptLoad();
-	}
-	if (default.bReopenAfterReturn && Now() >= default.ReopenAt)
-	{
-		default.bReopenAfterReturn = false;
-		default.bCampaignSent = false;
-		default.bCampaignWait = true;
-		HostOpen(default.HostPort, default.bHostSteam);
-		default.WaitUntil = Now() + default.WaitForGuestsSeconds;
-		`log("host: back on the Avenger: server reopened; waiting for guests" @ SlotList(default.MissionSlots),, 'CoopLink');
 	}
 	if (default.bCampaignWait && Now() > default.WaitUntil)
 	{

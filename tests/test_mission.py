@@ -881,6 +881,8 @@ def test_squad_lend_clock(play):
 # acknowledged the campaign (CoopTacticalNet)
 RETURNED = "host: back on the Avenger; the server reopens in"
 CAMPAIGN_ACKED = "guests have the campaign: telling them to enter the Avenger"
+# the guest's line when its quiet leave of the mission map begins (CoopLink.StartQuietLeave)
+QUIET_LEAVE = "guest: leaving the mission map for the main menu in"
 
 
 def test_missionend(play):
@@ -895,7 +897,8 @@ def test_missionend(play):
     # 45 s of the host's return (the 22 s freeze and a join's 14 s p90 in the lab; 124 s median in the three runs of
     # 2026-12-04 to 07, where the movie started as the guest came back). The host tells it about the movie before it
     # starts: the guest's player list names it, and neither game takes the other's silence for a freeze
-    # (CoopHeartbeat). The scenario keeps its cutscenes for that movie.
+    # (CoopHeartbeat). The scenario keeps its cutscenes for that movie. The guest's quiet leave of the mission map takes
+    # its QuietLeaveSeconds (1 s) and a fast tick, not the 2.0 s it took on the one-second tick (p90 of 277 leaves).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|EndBattle true", "1|@waitpostmission",
                                      "1|@waitloaded 3", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
@@ -923,6 +926,7 @@ def test_missionend(play):
                      r"narrative: movie CIN_TP_WelcomeResistance starts in [\d.]+ s"],
                "B": [r"co-op HUD rows: .*Watching a cutscene"]},
         also=order + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
+        + span_problems("B", result.logs.get("B", ""), QUIET_LEAVE, "guest: leaving the mission map now", 1.5)
         + ([] if any(p >= 90 for p in played) else [f"host did not play CIN_TP_WelcomeResistance in full (played {played} s)"]))
 
 
