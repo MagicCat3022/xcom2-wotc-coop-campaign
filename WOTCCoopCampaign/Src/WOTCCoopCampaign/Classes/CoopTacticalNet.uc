@@ -108,6 +108,7 @@ static function bool SendTurnFrames(string Command, optional array<byte> Params)
 	if (class'CoopRole'.static.IsGuest())
 	{
 		class'CoopLedger'.static.Frames(`XCOMHISTORY.GetNumGameStates());    // its number goes ahead of the history's pieces
+		class'CoopLedger'.static.KeepFrameBase();
 	}
 	if (WholeInstead())
 	{
@@ -119,6 +120,7 @@ static function bool SendTurnFrames(string Command, optional array<byte> Params)
 	}
 	if (class'CoopRole'.static.IsGuest())
 	{
+		class'CoopLedger'.static.FramesSent();
 		default.bFramesUnacked = true;
 	}
 	return true;

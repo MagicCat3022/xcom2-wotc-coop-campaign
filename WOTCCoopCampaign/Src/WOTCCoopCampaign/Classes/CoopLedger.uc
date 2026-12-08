@@ -43,6 +43,8 @@ var config int NextSeq;                 // the last number given (never reset in
 var config int EchoedSeq;               // the highest number the host echoed
 var config array<LedgerEntry> Entries;  // sent, not echoed yet, oldest first
 var config int ResendWait;              // a send again waits for the host's answer to this frames entry (0 = none)
+var config array<byte> FrameBase;       // the network manager's BaseHistoryData as the last turn frames went out ...
+var config int FrameBaseSeq;            // ... and their number
 // host
 var config array<int> AppliedSlots;     // per slot: the highest number applied
 var config array<int> AppliedSeqs;
@@ -250,19 +252,75 @@ static function FramesHave(int Seq)
 	}
 }
 
-// Guest, "CoopFramesWanted"(slot, seq): the host lacks the frames of entry Seq. This game's whole history holds them,
-// and the host takes it in place of a partial one (CoopTacticalNet.OnReceiveHistory); its ack ends the wait for them.
+// Guest, "CoopFramesWanted"(slot, seq): the host lacks the frames of entry Seq. A partial history is a delta on
+// BaseHistoryData, which the receiver checks ("Base size mismatch", "Base hash mismatch" in XCom2.exe), and the host
+// still holds the base the lost frames went out on: they go out again on it, a few hundred pieces in place of a whole
+// history of 700 and more (757 pieces took 20.8 s at 60 +- 40 ms of lag, run 20261208-140253). With no such base the
+// whole history goes, which the host takes in place of a partial one (CoopTacticalNet.OnReceiveHistory). A base the
+// host does not hold makes its engine ask for the whole history (AnswerHistoryRequest). The ack ends the wait.
 static function FramesWanted(int Seq)
 {
-	`log("ledger: the host lacks the frames of seq" @ Seq $ ": this game's whole history goes out ("
-		$ `XCOMHISTORY.GetNumGameStates() @ "frames)",, 'CoopLedger');
-	`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+	local XComGameStateNetworkManager NetMgr;
+
+	NetMgr = `XCOMNETMANAGER;
+	if (Seq == default.FrameBaseSeq && default.FrameBase.Length > 0)
+	{
+		`log("ledger: the host lacks the frames of seq" @ Seq $ ": they go out again as a partial history on the base"
+			@ "they first went out on (" $ default.FrameBase.Length @ "bytes, mark" @ BaseMark(default.FrameBase) $ "),"
+			@ `XCOMHISTORY.GetNumGameStates() @ "frames",, 'CoopLedger');
+		NetMgr.BaseHistoryData = default.FrameBase;
+		NetMgr.SendPartialHistory(`XCOMHISTORY, `XEVENTMGR);
+	}
+	else
+	{
+		`log("ledger: the host lacks the frames of seq" @ Seq $ ": this game's whole history goes out ("
+			$ `XCOMHISTORY.GetNumGameStates() @ "frames; the base kept is of seq" @ default.FrameBaseSeq $ ")",, 'CoopLedger');
+		NetMgr.SendHistory(`XCOMHISTORY, `XEVENTMGR);
+	}
 	class'CoopHistoryPacer'.static.TakeOver();
 	class'CoopTacticalNet'.default.bFramesUnacked = true;
 	if (Seq == default.ResendWait)
 	{
 		ResendAbove(Seq);    // after the history on the channel: the host reads them after it
 	}
+}
+
+// Guest (CoopTacticalNet.SendTurnFrames), after Frames and before its turn frames go out: their base is kept for a
+// send again.
+static function KeepFrameBase()
+{
+	if (!Sequenced())
+	{
+		return;
+	}
+	default.FrameBase = `XCOMNETMANAGER.BaseHistoryData;
+	default.FrameBaseSeq = default.NextSeq;
+}
+
+// Guest (CoopTacticalNet.SendTurnFrames), after its turn frames went out: whether the send moved this game's base.
+static function FramesSent()
+{
+	if (!Sequenced() || default.FrameBaseSeq != default.NextSeq)
+	{
+		return;
+	}
+	`log("ledger: frames seq" @ default.NextSeq @ "went out on a base of" @ default.FrameBase.Length @ "bytes (mark"
+		@ BaseMark(default.FrameBase) $ "); the base is now" @ `XCOMNETMANAGER.BaseHistoryData.Length @ "bytes (mark"
+		@ BaseMark(`XCOMNETMANAGER.BaseHistoryData) $ ")",, 'CoopLedger');
+}
+
+// A cheap mark of a base for the log: its length and 64 of its bytes, evenly spread.
+static function int BaseMark(array<byte> Base)
+{
+	local int Mark, Step, i;
+
+	Mark = Base.Length;
+	Step = Max(1, Base.Length / 64);
+	for (i = 0; i < Base.Length; i += Step)
+	{
+		Mark = Mark * 31 + Base[i];
+	}
+	return Mark;
 }
 
 static function DropEntry(int Seq)
@@ -386,7 +444,7 @@ static function TakeFrames(int Slot, int Seq, int End, bool bResend)
 	if (bResend)
 	{
 		`log("ledger: the frames seq" @ Seq @ "of player" @ Slot @ "are not here (" $ `XCOMHISTORY.GetNumGameStates()
-			@ "frames, theirs end at" @ End $ "): asked for its whole history",, 'CoopLedger');
+			@ "frames, theirs end at" @ End $ "): asked for them again",, 'CoopLedger');
 		SendFramesAnswer("CoopFramesWanted", Slot, Seq);
 	}
 }

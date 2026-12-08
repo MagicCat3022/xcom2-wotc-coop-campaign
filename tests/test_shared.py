@@ -1829,8 +1829,8 @@ def once_problems(result) -> list[str]:
 
 STALL_CASES = {
     # case 1: the host drops Bob's sends from its grant on: his move never reaches it, his ledger sends it again
-    "drop": (["1|@stalllink 1 grant"], ["ledger: the frames seq", "are not here", "asked for its whole history"],
-             ["ledger: the host lacks the frames of seq", "this game's whole history goes out"]),
+    "drop": (["1|@stalllink 1 grant"], ["ledger: the frames seq", "are not here", "asked for them again"],
+             ["ledger: the host lacks the frames of seq", "go out again as a partial history on the base"]),
     # case 2: the host applies Bob's move; the ack and the echo never reach him, his link is cut as the move comes in,
     # and his ledger sends it again: the host drops what it applied
     "applied": (["1|@holdack 30 rejoin"], ["test: the ack of player 1's partial history goes down with its link",
@@ -1848,6 +1848,7 @@ def test_shared_link_stall(play, case):
     # the mission map with the same slot, and sends again every order above the host's last echo (CoopLedger); Ann's
     # game holds his slot, soldiers and token meanwhile, takes him back quietly and applies each order once. Neither copy
     # shows a toast, a "host left" screen, a drop wait or a map load; both hold the same units and history.
+    # Bob holds the token in both cases, so they also cover a quiet rejoin of the token holder.
     # Break: drop with no resend (@ledgerbreak resend on B): Bob's move never applies; applied with no dedupe
     # (@ledgerbreak dedupe on A): Ann takes his move in twice, his partial history and then his whole one.
     host_steps, host_lines, guest_lines = STALL_CASES[case]

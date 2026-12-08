@@ -316,6 +316,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_LedgerHostDropsApplied')
 	Tests.Add(class'CoopTest_LedgerEchoWaitsForFrames')
 	Tests.Add(class'CoopTest_LedgerFramesAnswered')
+	Tests.Add(class'CoopTest_LedgerFramesResentOnBase')
 	Tests.Add(class'CoopTest_QuietLinkFoundFast')
 	Tests.Add(class'CoopTest_QuietLinkPacedFramesHold')
 	Tests.Add(class'CoopTest_QuietLinkPiecesHold')

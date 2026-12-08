@@ -1,5 +1,5 @@
 // Turn frames sent again after a quiet rejoin: frames the host's history holds are answered "CoopFramesHave" (the guest
-// takes that as their ack), frames it lacks "CoopFramesWanted" (the guest then sends its whole history).
+// takes that as their ack), frames it lacks "CoopFramesWanted" (the guest then sends them again).
 // Break: TakeFrames answers "CoopFramesHave" for frames the history lacks.
 class CoopTest_LedgerFramesAnswered extends CoopScriptTest;
 

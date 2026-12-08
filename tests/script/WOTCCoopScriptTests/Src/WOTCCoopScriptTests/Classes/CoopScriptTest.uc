@@ -118,6 +118,8 @@ static function QuietOff()
 	class'CoopLedger'.default.EchoedSeq = 0;
 	class'CoopLedger'.default.Entries.Length = 0;
 	class'CoopLedger'.default.ResendWait = 0;
+	class'CoopLedger'.default.FrameBase.Length = 0;
+	class'CoopLedger'.default.FrameBaseSeq = 0;
 	class'CoopLedger'.default.AppliedSlots.Length = 0;
 	class'CoopLedger'.default.AppliedSeqs.Length = 0;
 	class'CoopLedger'.default.PendingSlot = -1;
