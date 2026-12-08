@@ -1161,10 +1161,18 @@ static function bool MayCommit(XComGameStateContext_Ability Context, XComGameSta
 }
 
 // "Ann moves this soldier": the answer to this player's order to another player's soldier, shown at once
-// (CoopToastPanel.ShowNow).
+// (CoopToastPanel.ShowNow), with the game's sound for an order it refuses (UITacticalHUD_AbilityContainer).
 static function NotYourSoldier(int Mover)
 {
+	local PlayerController PC;
+
 	class'CoopToastPanel'.static.ShowNow(class'CoopRoster'.static.ShortName(Mover) @ "moves this soldier");
+	PC = class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController();
+	if (PC != none)
+	{
+		PC.PlaySound(SoundCue'SoundUI.NegativeSelection2Cue', true);
+		`log("sound: NegativeSelection2Cue (player" @ Mover $ "'s soldier)",, 'CoopShared');
+	}
 }
 
 // The confirmed action, to send once the token comes, as the player confirmed it: its path with the player's waypoints,
