@@ -900,6 +900,24 @@ is on the alien team.
   call answer: such an apply blocks its game for up to about 6 s, and the game does not
   announce it (`CoopHeartbeat`). The claimant then gets the slot, and the live player joins
   again as a new player.
+- Over a link whose packets arrive out of order, histories move at about 35 pieces (608 bytes each) a
+  second, and the mod cannot change that. The engine counts a gap in the ack numbers as a lost packet and
+  sends that piece again, and it ignores the late ack of the first send. In the lab at 60 ± 40 ms lag
+  and 1 % loss on each copy, the engine sent 204 to 228 pieces a second again and delivered 35 to 37;
+  at a fixed 60 ms lag it delivered 148 to 157 a second, and with no lag 1,243 to 1,881 (runs
+  `20261208-141204-test_shared_link_stream-m3pacv3c` and `20261208-140705-test_shared_link_stream-aj94pz9v`).
+  The engine's rates (`MaxClientRate`, `MaxInternetClientRate`, `ConfiguredInternetSpeed`) do not limit
+  this path: set to 1,000,000, the same links carried 33 to 48 and 150 to 180 pieces a second (runs
+  `20261208-141424-test_shared_link_stream-y702ub2z` and `20261208-140941-test_shared_link_stream-d818epe_`).
+  `SendData` (XCom2.exe +0xe00f10) hands each piece to the channel and flushes it with no rate check. Over such a
+  link a guest's action of 500 pieces reaches the host about 15 s later, and the aliens' turn can show late;
+  `CoopHistoryPacer` keeps the beats coming between its batches (test `test_shared_link_stream`).
+- One slow guest sets the pace of the host's histories for every guest. The engine's `TickOutData`
+  (XCom2.exe +0xe05fa0) sends each queued piece to every connection in the same frame and then removes it,
+  and `SendData` never reads the piece's connection index, so script cannot send a batch to one guest only.
+  With one guest at 60 ± 40 ms lag and 1 % loss, the host's histories to both guests took 1.6 to 2.2 s for
+  622 to 697 pieces, against 0.2 to 0.4 s with one guest and no lag (runs
+  `20261208-131717-test_shared_threeplayers-lbe33h4u` and `20261208-132311-test_shared_turn-qshqunwn`).
 
 ## Build
 
