@@ -229,8 +229,8 @@ function Compare()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(default.bMatch, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopJoin'.static.MyNonce(), Params);    // the host's name for this join
-	// the list can come before the engine's join, with no connection to answer on (CoopJoin's header)
-	if (!class'CoopRole'.static.IsGuest())
+	// the list can come before the engine's join, when an answer goes to no connection (CoopJoin's header)
+	if (!class'CoopJoin'.static.JoinCame())
 	{
 		default.HeldAnswer = Params;
 		default.bAnswerAtJoin = true;

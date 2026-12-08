@@ -31,9 +31,10 @@
 //             connection is a guest whose mods matched (AllConnectionsApproved; CoopTacticalNet.HoldSend), and a
 //             guest whose own comparison failed ignores histories (RefusedHere).
 //           The engine's join (OnPlayerJoined, on its control channel) and the host's commands (on the XCom channel) keep
-//             no order between them: with packets out of order the welcome and the mod list can come first, while the
-//             guest's network manager has no connection to answer on. The guest then holds its hello (bHelloDue)
-//             and its mod answer (CoopModCheck.bAnswerAtJoin) until the join.
+//             no order between them: with packets out of order the welcome and the mod list can come first. The
+//             guest's network manager then has no connection in Connections yet, and SendRemoteCommand sends to
+//             nobody without a word (JoinCame). The guest holds its hello (bHelloDue) and its mod answer
+//             (CoopModCheck.bAnswerAtJoin) until the join.
 //           A plain Object (delegates on the network manager must not point at Actors).
 //---------------------------------------------------------------------------------------
 class CoopJoin extends Object config(CoopCampaign);
@@ -138,6 +139,14 @@ static function SendHello()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopRoster'.static.LocalName(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
 	`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
+}
+
+// Guest: the engine's join came. The join adds the host's connection to the network manager's Connections (XCom2.exe
+// +0xdf104a, before the PlayerJoined delegates at +0xdf1184), and SendRemoteCommand sends only to those (+0xe02630).
+// IsGuest is true earlier: it tells only that a client net driver exists, from CreateClient on (+0xddb850).
+static function bool JoinCame()
+{
+	return `XCOMNETMANAGER.Connections.Length > 0;
 }
 
 // Host: "CoopHello"(nonce, wanted slot, player name).
@@ -501,14 +510,14 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 
 	if (Command == "CoopWelcome")
 	{
-		if (class'CoopRole'.default.AssignedSlot != 0)
+		if (!class'CoopRole'.static.IsGuest() || class'CoopRole'.default.AssignedSlot != 0)
 		{
 			return;
 		}
-		// only the host sends a welcome, so a machine without a client connection here is a guest whose join has not
-		// come yet (run 20261208-105538-test_shared_link[lag20]-b915vrbv: the welcome at 24.54, the join at 24.55, no
-		// hello, and the host waited for one for good)
-		if (!class'CoopRole'.static.IsGuest())
+		// run 20261208-112015-test_shared_link[lag60]-a10bg_pq: the welcome at 24.11, the join at 24.12; the hello
+		// sent at the welcome went to no connection (the net probe: this guest's XCom channel sent nothing until its
+		// mod answer), and the host waited for a hello for good
+		if (!JoinCame())
 		{
 			default.bHelloDue = true;
 			`log("welcome before the engine's join: the hello waits for the join",, 'CoopJoin');
