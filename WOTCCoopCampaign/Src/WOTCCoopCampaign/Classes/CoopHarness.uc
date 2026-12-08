@@ -362,7 +362,9 @@ function PollWait()
 	}
 	else if (WaitKind == 'PassTurns')
 	{
-		bMet = !class'CoopSession'.static.InTactical() || MissionEnded();
+		// the guest's world keeps running under the host's mission summary until its player closes it (a guest's
+		// history never gets the end frame), so the summary also ends the passing
+		bMet = !class'CoopSession'.static.InTactical() || MissionEnded() || `SCREENSTACK.IsInStack(class'CoopMissionSummaryView');
 		if (!bMet && IsMyXComTurn() && int(WaitLeft) % 3 == 0)
 		{
 			`log("passturns: endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');

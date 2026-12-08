@@ -14,9 +14,29 @@ class CoopRewardsRecapView extends UIRewardsRecap;
 // the Blacksite's reveal is under way.
 static function bool Follows(XComGameState_MissionSite MissionState)
 {
-	return MissionState != none && !MissionState.GetMissionSource().bSkipRewardsRecap
-		&& class'XComGameState_HeadquartersXCom'.static.IsObjectiveCompleted('T0_M8_ReturnToAvengerPt2')
-		&& class'XComGameState_HeadquartersXCom'.static.GetObjectiveStatus('T2_M1_L1_RevealBlacksiteObjective') != eObjectiveState_InProgress;
+	local string Why;
+
+	if (MissionState == none)
+	{
+		Why = "the mission is not in the history";
+	}
+	else if (MissionState.GetMissionSource().bSkipRewardsRecap)
+	{
+		Why = "the mission source" @ MissionState.GetMissionSource().DataName @ "has none";
+	}
+	else if (!class'XComGameState_HeadquartersXCom'.static.IsObjectiveCompleted('T0_M8_ReturnToAvengerPt2'))
+	{
+		Why = "the tutorial's return to the Avenger is not done";
+	}
+	else if (class'XComGameState_HeadquartersXCom'.static.GetObjectiveStatus('T2_M1_L1_RevealBlacksiteObjective') == eObjectiveState_InProgress)
+	{
+		Why = "the Blacksite's reveal is under way";
+	}
+	if (Why != "")
+	{
+		`log("rewards recap: none after the loot:" @ Why,, 'CoopDebrief');
+	}
+	return Why == "";
 }
 
 simulated function BuildScreen()

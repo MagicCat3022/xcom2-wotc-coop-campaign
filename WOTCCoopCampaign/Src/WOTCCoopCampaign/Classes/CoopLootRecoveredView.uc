@@ -129,17 +129,27 @@ static function string ListText(UIInventory_LootRecovered Loot)
 }
 
 // The newest XComHQ since the return's strategy start that still holds the mission's loot: the host's game opens the
-// caches in it and then empties it into the inventory. The return's own when no later one holds any.
+// caches in it and then empties it into the inventory. The oldest one since the start when no later one holds any.
+// Each older version is read by its history index: GetPreviousGameStateForObject gave none on guests, whose history
+// is the host's campaign (it does not cross the history's archive boundary, SDK/XComGameStateHistory.uc:399-405; runs of
+// 2026-12-08: "Accessed None 'HQ' in CoopLootRecoveredView:LootHQ").
 static function XComGameState_HeadquartersXCom LootHQ()
 {
-	local XComGameState_HeadquartersXCom HQ;
+	local XComGameStateHistory History;
+	local XComGameState_HeadquartersXCom HQ, Older;
 	local int Start;
 
-	Start = `XCOMHISTORY.FindStartStateIndex();
+	History = `XCOMHISTORY;
+	Start = History.FindStartStateIndex();
 	HQ = `XCOMHQ;
-	while (HQ.GetParentGameState().HistoryIndex > Start && HQ.LootRecovered.Length == 0)
+	while (HQ.LootRecovered.Length == 0 && HQ.GetParentGameState() != none && HQ.GetParentGameState().HistoryIndex > Start)
 	{
-		HQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetPreviousGameStateForObject(HQ));
+		Older = XComGameState_HeadquartersXCom(History.GetGameStateForObjectID(HQ.ObjectID,, HQ.GetParentGameState().HistoryIndex - 1));
+		if (Older == none)
+		{
+			break;
+		}
+		HQ = Older;
 	}
 	return HQ;
 }
