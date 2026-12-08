@@ -28,9 +28,12 @@ pytestmark = pytest.mark.guide
 
 # a log line and its time stamp (seconds since the process started)
 STAMPED = re.compile(r"^\[(\d+\.\d+)\] (.*?)\r?$", re.M)
-# a line that stands for one screenshot file: a @shot, or a film's shot with the film's number in its process
-SHOT = re.compile(r"CoopContent: shot taken|CoopFilm: film (\d+) shot \d+")
+# a line that stands for one screenshot file: a @shot, or a film's shot with the film's number in its process and the
+# shot's number in the film
+SHOT = re.compile(r"CoopContent: shot taken|CoopFilm: film (\d+) shot (\d+)")
 BEGINS = re.compile(r"CoopFilm: film (\d+) begins")
+# a film's shot that shows a red screen (CoopFilm.Tick): the shot has its file, but no GIF or still shows it
+RED_SHOT = re.compile(r"CoopFilm: film (\d+): red screen on shot (\d+)")
 # the longest a frame stays in a GIF before its last: a film takes no shots while the game loads a map or plays a movie
 MAX_FRAME_SECONDS = 0.4
 # the README shows a GIF at most this wide
@@ -105,7 +108,7 @@ class Films:
     def films(self, result: RunResult) -> tuple[dict[str, Film], list[str]]:
         """Each film by label, and the problems: a copy with fewer screenshot files than logged shots, a
         film that never began. A restarted or rejoined copy's first process ("B1") filmed before its second ("B");
-        each process numbers its films from 1."""
+        each process numbers its films from 1. A shot that shows a red screen is not one of the film's frames."""
         found: dict[str, Film] = {}
         problems = []
         for tag, labels in self.labels.items():
@@ -119,6 +122,7 @@ class Films:
             for key in (f"{tag}1", tag):
                 text = result.logs.get(key, "")
                 numbered: dict[str, str] = {}
+                last_frame: dict[str, str] = {}   # film number -> the shot number of its last frame
                 matches = list(STAMPED.finditer(text))
                 last_shot = max((n for n, m in enumerate(matches) if SHOT.search(m[2])), default=-1)
                 for n, m in enumerate(matches):
@@ -131,7 +135,11 @@ class Films:
                             continue
                         if taken < len(files) and shot[1] in numbered:
                             found[numbered[shot[1]]].frames.append((float(m[1]), files[taken]))
+                            last_frame[shot[1]] = shot[2]
                         taken += 1
+                    elif (red := RED_SHOT.search(m[2])) and last_frame.get(red[1]) == red[2]:
+                        found[numbered[red[1]]].frames.pop()
+                        del last_frame[red[1]]
             # the runner reads a log before it ends its game: a film still running then leaves more files
             if taken > len(files):
                 problems.append(f"{tag}: {len(files)} screenshot files for {logged} logged shots")
@@ -258,8 +266,9 @@ MISSION_GIFS = (
         # up to a second after the ping goes: the GIF holds its last frame, and a frame with the ping would show it
         # longer than its six seconds
         Cut("mission-host", ("ping from player 1", -1.0), ("taken down", 1.0)),),
-        # the banner, the soldiers and the chat line at the left edge
-        crop=(0, 70, 860, 484)),
+        # the objectives at the top left, the soldiers, the ping, the chat line at the left edge and the sitrep: the
+        # crop from y 70 cut through the second objective (run 20261207-225437-test_clips_mission)
+        crop=(0, 0, 1024, 576)),
     # the turn counter and the wait box under it, at the top right
     Gif("drop-wait", (Cut("mission-host", ("status line: Bob dropped ", -0.5), ("Take over now pressed", 0.4)),),
         crop=(640, 90, 640, 360)),
