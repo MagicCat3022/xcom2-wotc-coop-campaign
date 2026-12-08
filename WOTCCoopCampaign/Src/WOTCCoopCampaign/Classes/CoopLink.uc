@@ -992,6 +992,10 @@ static function bool TryConnect()
 	// a welcome or mod list held from an earlier attempt is not this attempt's (CoopJoin's header)
 	class'CoopJoin'.default.bHelloDue = false;
 	class'CoopModCheck'.default.bAnswerAtJoin = false;
+	// The clock starts with the attempt, before CreateClient: on a local link the engine's join (CoopJoin.OnPlayerJoined
+	// clears the clock) can come before the next tick's forced attempt, and a clock set after the join drops a working
+	// connection ConnectAnswerSeconds later (run 20261208-152113-test_relay_rejoin-_f9vvnjj, C at 45.78).
+	default.AttemptAt = Max(1, class'CoopDropWait'.static.Clock());
 	`XCOMNETMANAGER.CreateClient(ClientURL, Error);
 	default.bForcePending = true;    // the connection attempt goes out on the next tick (as the harness did after 0.25 s)
 	class'CoopLinkTimer'.static.Ensure();
@@ -1342,7 +1346,6 @@ static function Tick()
 	{
 		default.bForcePending = false;
 		`XCOMNETMANAGER.ForceConnectionAttempt();
-		default.AttemptAt = Max(1, class'CoopDropWait'.static.Clock());
 		return;
 	}
 	// The engine's handshake stops for good when the packet with the host's first answer to an attempt is lost. The
