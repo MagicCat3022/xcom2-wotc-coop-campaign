@@ -144,13 +144,18 @@ def test_heartbeat_guest_unheard(play):
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
     found = QUIET_FOUND.search(result.logs.get("B", ""))
+    # the guest's reconnect as the host builds the mission logs a lost host and a roll call too: only those from the
+    # host's cut (A) and the guest's first turn (B) on count
+    late = [f"{tag}: after the cut: {line!r}" for tag, step, line in
+            (("A", '"cmd":"@ignorebeats ', "a connection closed: roll call"), ("B", '"cmd":"@waitmyturn"', "guest: lost the host"))
+            if (text := result.logs.get(tag, "")).find(line, max(text.find(step), 0)) >= 0]
     result.check({
         "A": [UNHEARD_FROM, "quiet link: player 1's connection closed", "quiet link: player 1 is back after"],
         "B": ["quiet link: back as player 1", "turn banner: YOUR TURN (player 1)"],
-    }, forbid={"A": ["alien=0 lost=", "heartbeat: no word from player 1", DROP_WAIT, "a connection closed: roll call"],
-               "B": ["heartbeat: no word from the host", DEAF_DROP, "guest: lost the host", HOST_LEFT]},
-        also=[] if found and float(found.group(1)) <= 3.0 else
-        [f"B: the lost link found after {found.group(1) if found else None} s, not within 3 s"])
+    }, forbid={"A": ["alien=0 lost=", "heartbeat: no word from player 1", DROP_WAIT],
+               "B": ["heartbeat: no word from the host", DEAF_DROP, HOST_LEFT]},
+        also=late + ([] if found and float(found.group(1)) <= 3.0 else
+                     [f"B: the lost link found after {found.group(1) if found else None} s, not within 3 s"]))
 
 
 def test_heartbeat_slow_load(play):

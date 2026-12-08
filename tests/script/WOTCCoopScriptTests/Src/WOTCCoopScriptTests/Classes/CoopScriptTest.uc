@@ -93,6 +93,8 @@ static function QuietOff()
 	class'CoopQuietLink'.default.HostBeatAt = 0;
 	class'CoopQuietLink'.default.CountFrom = 0;
 	class'CoopQuietLink'.default.MarkAnswerAt = 0;
+	class'CoopQuietLink'.default.HostPieces = 0;
+	class'CoopQuietLink'.default.PieceAt = 0;
 	class'CoopQuietLink'.default.WaitWhy = "";
 	class'CoopQuietLink'.default.bQuiet = false;
 	class'CoopQuietLink'.default.bTeardownDue = false;
@@ -104,6 +106,9 @@ static function QuietOff()
 	class'CoopQuietLink'.default.HeldSlots.Length = 0;
 	class'CoopQuietLink'.default.HeldAt.Length = 0;
 	class'CoopQuietLink'.default.BackSlots.Length = 0;
+	class'CoopQuietLink'.default.PieceSlots.Length = 0;
+	class'CoopQuietLink'.default.PieceTotals.Length = 0;
+	class'CoopQuietLink'.default.PieceWaiting.Length = 0;
 	class'CoopQuietLink'.default.StallSlot = 0;
 	class'CoopQuietLink'.default.StallAtGrant = 0;
 	class'CoopQuietLink'.default.bStallLogged = false;

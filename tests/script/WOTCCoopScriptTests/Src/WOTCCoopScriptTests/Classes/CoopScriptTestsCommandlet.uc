@@ -318,6 +318,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_LedgerFramesAnswered')
 	Tests.Add(class'CoopTest_QuietLinkFoundFast')
 	Tests.Add(class'CoopTest_QuietLinkPacedFramesHold')
+	Tests.Add(class'CoopTest_QuietLinkPiecesHold')
+	Tests.Add(class'CoopTest_QuietHostCountsPieces')
 	Tests.Add(class'CoopTest_QuietHoldKeepsSlot')
 	Tests.Add(class'CoopTest_QuietHoldEnds')
 	Tests.Add(class'CoopTest_QuietHelloKeepsLedger')

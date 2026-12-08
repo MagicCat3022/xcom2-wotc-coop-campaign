@@ -1763,20 +1763,38 @@ QUIET_HELD = "quiet link: player 1's connection closed"
 QUIET_HOST_BACK = "quiet link: player 1 is back after"
 FEED_FROM_BOB = re.compile(r"^\[\d+\.\d+\] CoopPresence: feed from player 1: ", re.M)
 BOB_RETURNS = "shared turn: player 1 returned the token; the host runs the turn again"
-# what a drop the players see logs: the host's roll call, drop wait and toasts, the guest's "host left" screen and load
-QUIET_FORBID_HOST = ["a connection closed: roll call", "guest slot 1 disconnected", "partner reconnected",
-                     "left holding the token", "Bob lost contact", "toast shown: Bob", NO_ACTIVE]
-QUIET_FORBID_GUEST = ["mission loading: begin", "guest: lost the host", "guest: reconnected", "toast shown: Ann",
-                      "heartbeat: the host has not heard this game for", "Accessed None 'PRES'", NO_ACTIVE]
+# what a drop the players see logs: the host's roll call, drop wait and toasts, the guest's "host left" screen and load.
+# The joins before the cut log some of them, so each counts only from the copy's step in QUIET_FROM on.
+QUIET_FORBID = {
+    "A": ["a connection closed: roll call", "guest slot 1 disconnected", "partner reconnected", "left holding the token",
+          "Bob lost contact", "toast shown: Bob"],
+    "B": ["mission loading: begin", "guest: lost the host", "guest: reconnected", "toast shown: Ann",
+          "heartbeat: the host has not heard this game for"],
+    "C": ["toast shown: Bob", "Bob lost contact"],
+}
+# the step each copy's quiet window starts at: the host's step that arms the cut, Bob's move, Cat's last wait
+QUIET_FROM = {"A": re.compile(r'"cmd":"@(?:stalllink|holdack) '), "B": re.compile(r'"cmd":"@clickmove '),
+              "C": re.compile(r'"cmd":"@waitfp ')}
 
 
 def quiet_problems(result, watchers: str = "") -> list[str]:
     """Bob's link was cut on the host (A), Bob's game (B) found it lost one way within 3 s and was back within 10 s of
-    that, the host held his slot and took him back, both logged it, and the DLL dropped what he sent meanwhile. No copy
-    showed a toast from the cut to the host's take-back (the watching guests in `watchers` included)."""
+    that, the host held his slot and took him back, both logged it, and the DLL dropped what he sent meanwhile. From
+    the cut on, no copy (the watching guests in `watchers` included) logged a line of QUIET_FORBID, and none showed a
+    toast from the cut to the take-back."""
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    problems = []
+    for tag in "AB" + watchers:
+        text = result.logs.get(tag, "")
+        start = QUIET_FROM[tag].search(text)
+        if start is None:
+            problems.append(f"{tag}: no step {QUIET_FROM[tag].pattern!r}")
+            continue
+        for line in QUIET_FORBID[tag]:
+            if (at := text.find(line, start.start())) >= 0:
+                problems.append(f"{tag}: after the cut: {text[text.rfind(chr(10), 0, at) + 1:text.find(chr(10), at)].strip()}")
     found, back = QUIET_FOUND.search(b), QUIET_BACK.search(b)
-    problems = [f"A: no line {line!r}" for line in (QUIET_CUT, QUIET_HELD, QUIET_HOST_BACK) if line not in a]
+    problems += [f"A: no line {line!r}" for line in (QUIET_CUT, QUIET_HELD, QUIET_HOST_BACK) if line not in a]
     if found is None or back is None:
         return problems + [f"B: no quiet link lines (found {found is not None}, back {back is not None})"]
     if float(found.group(2)) > 3.0:
@@ -1788,18 +1806,23 @@ def quiet_problems(result, watchers: str = "") -> list[str]:
     cut, held_back = a.find(QUIET_CUT), a.find(QUIET_HOST_BACK)
     problems += [f"A: toast between the cut and Bob's return: {t}" for t in re.findall(r"toast shown: [^\r\n]*", a[cut:held_back])]
     problems += [f"B: toast during the rejoin: {t}" for t in re.findall(r"toast shown: [^\r\n]*", b[found.start():back.end()])]
-    for tag in watchers:
-        text = result.logs.get(tag, "")
-        problems += [f"{tag}: {line!r}" for line in ("toast shown: Bob", "Bob lost contact") if line in text]
     return problems
 
 
+# the host takes a guest's turn frames in: a partial history, or the whole one the ledger asks for after a rejoin
+GUEST_HISTORY_IN = re.compile(r"CoopHandoff: (?:partial history received frames=|full history received from a guest)")
+
+
 def once_problems(result) -> list[str]:
-    """Each feed entry and token return Bob sent was applied once on the host: as many as Bob's log sent."""
+    """The host took Bob's move in once from the cut on (his partial history, or the whole one sent again), and applied
+    each feed entry and token return Bob sent once: as many as Bob's log sent."""
     a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    start = QUIET_FROM["A"].search(a)
+    moves = len(GUEST_HISTORY_IN.findall(a, start.start())) if start else 0
     sent, applied = len(FEED_SENT.findall(b)), len(FEED_FROM_BOB.findall(a))
     returns, taken = b.count("token returned (acted), grant"), a.count(BOB_RETURNS)
-    return ([] if sent == applied and sent > 0 else [f"A: {applied} feed entries of Bob applied, B sent {sent}"]) + (
+    return ([] if moves == 1 else [f"A: Bob's move taken in {moves} times from the cut on, not once"]) + (
+        [] if sent == applied else [f"A: {applied} feed entries of Bob applied, B sent {sent}"]) + (
         [] if returns == taken and returns > 0 else [f"A: {taken} returns of Bob's token taken, B sent {returns}"])
 
 
@@ -1825,7 +1848,7 @@ def test_shared_link_stall(play, case):
     # game holds his slot, soldiers and token meanwhile, takes him back quietly and applies each order once. Neither copy
     # shows a toast, a "host left" screen, a drop wait or a map load; both hold the same units and history.
     # Break: drop with no resend (@ledgerbreak resend on B): Bob's move never applies; applied with no dedupe
-    # (@ledgerbreak dedupe on A): Ann applies his feed entry and return twice.
+    # (@ledgerbreak dedupe on A): Ann takes his move in twice, his partial history and then his whole one.
     host_steps, host_lines, guest_lines = STALL_CASES[case]
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
@@ -1836,7 +1859,7 @@ def test_shared_link_stall(play, case):
            "1|@signal", "1|@waitfp 600", "1|@ustate * any", "1|@histinfo"],
     }, stall_link=("A",), timeout=1500))
     result.check({"A": host_lines + [BOB_RETURNS], "B": guest_lines + ["token returned (acted), grant"]},
-                 forbid={"A": QUIET_FORBID_HOST, "B": QUIET_FORBID_GUEST},
+                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
                  also=quiet_problems(result) + once_problems(result) + same_units(result.logs, "AB", "*", "any"))
 
 
@@ -1857,7 +1880,6 @@ def test_shared_link_stall_relay(play):
         + ["1|@waitturn 1", "1|@waitshared", "1|@waitfp 900", "1|@ustate * any", "1|@histinfo"],
     }, stall_link=("A",), timeout=2400))
     result.check({"A": [BOB_RETURNS], "B": ["token returned (acted), grant"]},
-                 forbid={"A": QUIET_FORBID_HOST, "B": QUIET_FORBID_GUEST,
-                         "C": ["Accessed None 'PRES'", NO_ACTIVE, "toast shown: Bob"]},
+                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE], "C": ["Accessed None 'PRES'", NO_ACTIVE]},
                  also=quiet_problems(result, "C") + once_problems(result)
                  + same_units(result.logs, "ABC", "*", "any") + relay_problems(result.logs.get("A", "")))
