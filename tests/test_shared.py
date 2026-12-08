@@ -29,6 +29,9 @@ LOOK = re.compile(r"lookshot unit=(\d+) owner=(-?\d+) controller=(-?\d+) local=(
 SHOWN = re.compile(r"lookshot shown unit=(\d+) aim=(\w+) raised=(\w+)")
 # the look-only input without a selected soldier: XComTacticalInput's ActiveUnit_Moving logs it on each tick
 NO_ACTIVE = "Accessed None 'ControllingUnitVisualizer'"
+# a watching machine's targeting closed by its own confirm or cancel: the move input it asked for, which the replay
+# refuses, is given back (CoopTacticalController.SetInputState)
+INPUT_BACK = "input: the move input given back to this watching machine as its targeting closed"
 # a Muton dropped where a soldier of each player without a Reaper's Shadow can shoot it (@dropunit ... seen noshadow)
 NOSHADOW_DROP = r"dropunit Muton team=eTeam_Alien unit=\d+ group=\d+ scamper=true seen=true hidden=false noshadow=true tile="
 
@@ -591,7 +594,7 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
         "B": ["commit held: player 1 waits for the token (holder 0): StandardShot", "token returned (ready), grant",
               "toast shown: Ann moves this soldier", "sound: NegativeSelection2Cue (player 0's soldier)",
               "look-only input on at frame", "turn counter: SHARED TURN / Ann is acting / ",
-              "turn counter: SHARED TURN / You're next after Ann / "],
+              "turn counter: SHARED TURN / You're next after Ann / ", INPUT_BACK],
     }, forbid={"A": ["alien=0 lost=", "shared turn: stopped waiting after", "visualization action timed out:", NO_ACTIVE,
                      "toast waits: the notices are not ready: Bob moves this soldier"] + OLD_COUNTER_WORDS,
                "B": ["Accessed None 'PRES'", "visualization action timed out:", NO_ACTIVE, "toast shown: Waiting for",
@@ -864,7 +867,9 @@ def test_shared_grenade(play):
     #    17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test removed after: it can break only with a
     #    game patch).
     # 3. Bob, the soldier still selected, aims at the same tile and throws: the aim, his cursor's chain and the throw
-    #    match Ann's reference, and both copies hold the same units after the throw.
+    #    match Ann's reference, and both copies hold the same units after the throw. His confirm while he watches
+    #    lowers the HUD and asks for the move input, which the replay refuses: it is given back (INPUT_BACK; in run
+    #    20261207-225505-test_shared_grenade-prpciwxd the input stayed in the targeting after Bob's kept grenade).
     thrower = "with:ThrowGrenade:owner:1"
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
@@ -878,7 +883,7 @@ def test_shared_grenade(play):
     }, timeout=1200))
     result.check({
         "A": ["turn mode of this mission: shared", "shared turn: player 1 returned the token; the host runs the turn again"],
-        "B": ["token returned (acted), grant", "replay start: the 3D cursor chained back to the selected unit"],
+        "B": ["token returned (acted), grant", "replay start: the 3D cursor chained back to the selected unit", INPUT_BACK],
     }, forbid={"A": [NO_ACTIVE, "visualization action timed out:"],
                "B": ["Accessed None 'PRES'", NO_ACTIVE, "visualization action timed out:"]},
        also=grenade_problems(result.logs.get("A", ""), result.logs.get("B", ""))
