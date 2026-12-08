@@ -115,8 +115,8 @@ STATES = [
     ("tag-2p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)",
                                 r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("tag-4p", "avenger", ["gallery: players 4", "gallery: coop bar closed", r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(4\)"]),
-    ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: P4 "]),
-    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept control"]),
+    ("tag-4p-open", "avenger", ["gallery: coop bar open", r"shot: drawn CoopPlayerRow on CoopHUDScreen: Dan "]),
+    ("notice", "avenger", [r"shot: drawn EventNotice on UIEventNotices: .*[Kk]ept command"]),
     ("notice-long", "avenger", ["gallery: toast", r"shot: drawn EventNotice on UIEventNotices: Join refused Cleo's co-op mod differs"]),
     # the notices of the longest texts the mod posts: each shows whole, with no cut
     ("notice-sync", "avenger", [r"shot: drawn EventNotice on UIEventNotices: Out of sync Loading the host's campaign"]),
@@ -128,7 +128,7 @@ STATES = [
     ("tag-commlink-open", "avenger", ["gallery: coop bar open", COMMLINK, r"shot: drawn CoopTag on CoopHUDScreen: Co-op \(2\)"]),
     ("tag-commlink-after", "avenger", [r"shot: drawn CoopPlayerRow on CoopHUDScreen: "]),
     ("pause-coop", "avenger", ["gallery: players 4", "shot: drawn CoopPauseItem on UIPauseMenu: Co-op"]),
-    ("coop-screen-host", "avenger", [r"shot: drawn CoopLobbyPlayer3 on CoopLobbyScreen: P4\s"]),
+    ("coop-screen-host", "avenger", [r"shot: drawn CoopLobbyPlayer3 on CoopLobbyScreen: Dan\s"]),
     # the stack hides the co-op screen under the hosting dialog
     ("coop-screen-dialog", "avenger", [screen("CoopHostScreen"), r"shot: screens .*CoopHostScreen\(shown\).*CoopLobbyScreen\(hidden\)"]),
     ("coop-screen-guest", "avenger", [r"shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You play in \S+'s campaign\."]),
@@ -367,7 +367,7 @@ def avenger(g: Gallery) -> Scenario:
                          # Bob's lobby lists the two real players
                          f"{SOON}|@galleryplayers 2", f"{SOON}|@waittag Co-op (2)",
                          SIGNAL, f"{SOON}|@histinfo"))
-    guest = ([name_step("B")] + JOIN + [f"{SOON}|@waitstrategy", f"{SOON}|@askbaton", f"{SOON}|@waittoast kept control",
+    guest = ([name_step("B")] + JOIN + [f"{SOON}|@waitstrategy", f"{SOON}|@askbaton", f"{SOON}|@waittoast kept command",
              shot("B", "notice", SOON),
              f"{SOON}|@gallerytoast Cleo's mods differ: join refused (co-op mod version 1a2b3c4d, yours 5e6f7a8b)", shot("B", "notice-long", 1),
              f"{SOON}|@coopbar closed", shot("B", "tag-2p", 1), f"{SOON}|@coopbar open", shot("B", "tag-2p-open", 1), SIGNAL,

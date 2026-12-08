@@ -1149,7 +1149,7 @@ static function GuestJoined(int Slot)
 		default.bReconnecting = false;
 		if (!class'CoopMissionLoading'.default.bActive)
 		{
-			class'CoopRoster'.static.Toast("Connected to the host");
+			class'CoopRoster'.static.Toast(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "is back");
 		}
 		`log("guest: reconnected, given player" @ Slot,, 'CoopLink');
 	}

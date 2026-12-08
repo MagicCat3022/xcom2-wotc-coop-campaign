@@ -247,13 +247,13 @@ simulated function CoopLobbyRow PlayerRow(int Slot, bool bMe)
 		&& class'CoopTurnBanner'.default.ShownMap == WorldInfo.GetMapName()
 		&& (class'CoopTactical'.static.SharedTurns() || class'CoopTurnBanner'.default.ShownSlot == Slot);
 	Line = StateText(class'CoopRoster'.static.StateOf(Slot), bMe, Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST,
-		class'CoopMenu'.static.ServerOpenOrPending(), WaitPhase, Gone, bAway, bMission, bPlaying,
+		class'CoopMenu'.static.ServerOpenOrPending(), WaitPhase, bAway, bMission, bPlaying,
 		bMe ? class'CoopActivity'.default.LocalShown : class'CoopActivity'.static.TextOf(Slot), Colour);
 	Soldiers = SoldiersOf(Slot, bMission);
 	Who = RowName(Slot, bMe) $ (bMe ? " (you)" : "");
 	Row.Slot = Slot;
-	Row.Desc = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopUnitFlag'.static.OwnerLabel(Slot)
-		$ "</b></font>  " $ class'CoopChat'.static.Escape(Who);
+	// the name in the player's colour; the slot's tag (HOST, P2) stays in the log line only
+	Row.Desc = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopChat'.static.Escape(Who) $ "</b></font>";
 	Row.Value = class'CoopPanelStyle'.static.Styled(Line, 20, Colour)
 		$ (Soldiers == "" ? "" : class'CoopPanelStyle'.static.Styled("    " $ class'CoopChat'.static.Escape(Soldiers), 18,
 			class'CoopPanelStyle'.const.NOTE_COLOUR));
@@ -277,13 +277,13 @@ static function string RowName(int Slot, bool bMe)
 
 // What a player's row says of them, the first that holds, and its colour (Colour, hex):
 //   this player's own row: the host's "hosting" or "not hosting", a guest's "connected";
-//   a wait of the mission for that guest (WaitPhase, CoopDropWait.PHASE_*), with the seconds it has been away (Gone):
-//     "dropped 2:31 ago" while its connection is closed, else "loading, 1:32 so far";
-//   the roster's left, reconnecting, loading;
+//   a wait of the mission for that guest (WaitPhase, CoopDropWait.PHASE_*): "rejoining" while its connection is closed,
+//     else "loading" (no clock: the game shows none while it waits);
+//   the roster's left, rejoining, loading;
 //   bAway: the host plays for that guest: "away, you play for them";
 //   in a mission (bMission): "playing" in that player's turn (bPlaying), else "watching";
 //   on the Avenger what that player does (CoopActivity: "in the Armory"), nothing out of the ordinary: "connected".
-static function string StateText(int PState, bool bMe, bool bHostRow, bool bHosting, int WaitPhase, int Gone,
+static function string StateText(int PState, bool bMe, bool bHostRow, bool bHosting, int WaitPhase,
 	bool bAway, bool bMission, bool bPlaying, string Activity, out string Colour)
 {
 	Colour = NORMAL_COLOUR;
@@ -298,12 +298,12 @@ static function string StateText(int PState, bool bMe, bool bHostRow, bool bHost
 	if (WaitPhase == class'CoopDropWait'.const.PHASE_RECONNECTING)
 	{
 		Colour = class'CoopPlayersPanel'.static.StateColor(class'CoopRoster'.const.PS_RECONNECTING);
-		return "dropped" @ class'CoopDropWait'.static.MinSec(Gone) @ "ago";
+		return "rejoining";
 	}
 	if (WaitPhase != 0)
 	{
 		Colour = class'CoopPlayersPanel'.static.StateColor(class'CoopRoster'.const.PS_LOADING);
-		return "loading," @ class'CoopDropWait'.static.MinSec(Gone) @ "so far";
+		return "loading";
 	}
 	if (PState == class'CoopRoster'.const.PS_LEFT)
 	{

@@ -56,10 +56,12 @@ SHORT_NAME = "Meowster's Kitten Ext..."
 # chat is the H key, not a button) and the box around them all (FitText)
 FOLLOW_BAR = [f"drawn CoopFollowBarText on CoopHUDScreen: Watching {SHORT_NAME}",
               "drawn CoopFollowStop on CoopHUDScreen: Stop following",
-              "drawn CoopFollowTake on CoopHUDScreen: Ask for control",
+              "drawn CoopFollowTake on CoopHUDScreen: Ask for command",
               "drawn CoopFollowBarFit on CoopHUDScreen: fits"]
 # the co-op tag and panel of the Avenger HUD (CoopPlayersPanel: the tag, the header and the rows), which take no clicks
 # while following (CoopFollow.Lock): hidden then, as the follow bar has its own buttons
+# the words a run before v0.2.10 used in place of "command" in these lines
+CONTROL_WORDS = {"Ask for control": "Ask for command", "you have control": "you have command"}
 HIDDEN_WHILE_FOLLOWING = ["drawn CoopTag on ", "drawn CoopHUDHeader on ", "drawn CoopPlayerRow on ",
                           "drawn CoopPanelAction on "]
 # the parts of a facility room that UIFacility hides when the room loses the focus (CoopContentTests.LogDrawnRoom)
@@ -285,10 +287,17 @@ def shot_problems(holder_log: str, follower_log: str, holder: str, follower: str
             if got != want:
                 found.append(f"{follower}: its shot on {top} draws {got}, {holder}'s draws {want}")
         found += [f"{follower}: its shot on {top} does not draw {bar!r}" for bar in FOLLOW_BAR
-                  if not any(line.startswith(bar) for line in followed_lines)]
+                  if not any(command_words(line).startswith(bar) for line in followed_lines)]
         found += [f"{follower}: its shot on {top} draws {line!r}" for line in followed_lines
                   if any(line.startswith(hidden) for hidden in HIDDEN_WHILE_FOLLOWING)]
     return found
+
+
+def command_words(text: str) -> str:
+    """The text with the words of a run before v0.2.10 (CONTROL_WORDS) in today's words."""
+    for old, new in CONTROL_WORDS.items():
+        text = text.replace(old, new)
+    return text
 
 
 def ask_problems(follower_part: str, follower: str) -> list[str]:
@@ -296,8 +305,8 @@ def ask_problems(follower_part: str, follower: str) -> list[str]:
     while it followed, the holder said no, the follower asked again while it still followed, and following ended once
     control arrived."""
     want = ["CoopFollow: followbar take clicked following=true", "CoopCampaign: baton request: the holder said no",
-            "CoopFollow: followbar take clicked following=true", "CoopFollow: follow: stopped: you have control"]
-    got = ASK_EVENTS.findall(follower_part)
+            "CoopFollow: followbar take clicked following=true", "CoopFollow: follow: stopped: you have command"]
+    got = ASK_EVENTS.findall(command_words(follower_part))
     return [] if got == want else [f"{follower}: asked for control with {got}, not {want}"]
 
 
@@ -481,7 +490,7 @@ def test_follow(play):
              + host_follows + ["1|@follow off", "1|@waitfp", "1|@histinfo"],
         "B": BATON_RULES + GUEST + ["1|@hud", "1|@waitfp", "1|@follow on", "1|@followframes", "1|@dialog", "1|@sendfp",
                                     NEXT_PART]
-             + guest_sweep + [NEXT_PART, "2|@followbar take", "1|@waittoast kept control", "1|@followbar take",
+             + guest_sweep + [NEXT_PART, "2|@followbar take", "1|@waittoast kept command", "1|@followbar take",
                               "1|@waitbaton", "1|@roomclick Laboratory", "1|@closescreen UIFacility_Labs", "1|@waitfp",
                               NEXT_PART]
              + guest_holds + ["1|@sendfp", "1|@histinfo"],

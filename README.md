@@ -119,20 +119,20 @@ soldier, or use the right stick on a pad.
 The soldier list tags each soldier with its player. Friends watch the squad as the host picks it:
 their **SQUAD** panel on the Avenger lists the soldiers with their players and says who is
 picking. **Open Squad Select** at the end of the panel opens a Squad Select of their own. A friend
-changes the loadouts of their own soldiers there, without asking for control. Edit, Remove, Promote
+changes the loadouts of their own soldiers there, without asking for command. Edit, Remove, Promote
 and Launch stay off, and other players' soldiers are read-only. A change shows **CHANGE PENDING**
 on the soldier's card until the host's game has it. When the host's game refuses a change, for
 example because another player took the item first, the card reads **REFUSED** in yellow for a few
 seconds and a notice names the reason.
 
-<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players, then the line Your loadouts with the button Open Squad Select; at the top right the co-op tag reads Co-op (2) · Control: Ann">
+<img src="docs/media/squad-view.png" width="880" alt="A friend's Avenger with the panel SQUAD and the line Ann is picking the squad, listing six soldiers with their players, then the line Your loadouts with the button Open Squad Select; at the top right the co-op tag reads Co-op (2) · Command: Ann">
 
-Some changes still need control of the Avenger: weapon upgrades, soldier appearance and implants.
-A friend makes them through their own Armory, which asks the player with control. When another mod
+Some changes still need command of the Avenger: weapon upgrades, soldier appearance and implants.
+A friend makes them through their own Armory, which asks the player with command. When another mod
 replaces Squad Select (robojumper's, for one), the panel has a **Loadout** button for each of the
-friend's soldiers instead of **Open Squad Select**. The button gives the friend control for that
+friend's soldiers instead of **Open Squad Select**. The button gives the friend command for that
 one change. The host's Squad Select waits under a dialog that names the change, and its **Take
-control back** button ends it.
+command back** button ends it.
 
 ## Missions
 
@@ -159,7 +159,7 @@ and hears. An arrow points to it when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Control: Ann and the notice Connected to Ann's game, then LAUNCHING MISSION with the mission name Operation Broken Law and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Command: Ann and the notice You joined Ann's campaign, then LAUNCHING MISSION with the mission name Operation Broken Law and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
 
 On the way back, each friend's screen shows how the mission went. Back on the Avenger, each friend
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
@@ -210,7 +210,7 @@ Known limits:
 - A waiting action is dropped, and you confirm it again, when an earlier action changed its soldier, its
   target or its path. Destroyed cover does not count, nor does a large unit standing on the path or a
   unit that walks into a grenade's area.
-- The Templar's Ghost, a hacked robot and an alien under mind control belong to the player whose
+- The Templar's Ghost, a hacked robot and an alien under mind command belong to the player whose
   soldier made them. Units that join without an owner, such as the VIP, are the host's.
 - When the Chosen arrive in the middle of a turn, the turn starts again, and every player presses
   End Turn again.
@@ -221,53 +221,53 @@ Known limits:
 
 ## On the Avenger
 
-The host has control of the Avenger: research, building, the Geoscape and launching missions.
-Friends look around freely, and a soldier's overview needs no control. A friend who opens a screen that changes one of
-their own soldiers, such as the loadout, gets control at once. When the player with control scans the Geoscape or has a
+The host has command of the Avenger: research, building, the Geoscape and launching missions.
+Friends look around freely, and a soldier's overview needs no command. A friend who opens a screen that changes one of
+their own soldiers, such as the loadout, gets command at once. When the player with command scans the Geoscape or has a
 screen open that changes the campaign, that player answers first, and the question names the soldier. The scan waits
-while the question is open and goes on if that player keeps control. While that player answers one friend, another
-friend's request gets no question: the friend is told to ask again in a moment. A scan stops when control moves on, and
+while the question is open and goes on if that player keeps command. While that player answers one friend, another
+friend's request gets no question: the friend is told to ask again in a moment. A scan stops when command moves on, and
 a notice tells both players why.
 
-**The co-op tag** sits at the top right under the resource bar. It reads "Co-op (2) · Control: Ann":
-how many players are in the game and who has control. A host that nobody has joined reads
+**The co-op tag** sits at the top right under the resource bar. It reads "Co-op (2) · Command: Ann":
+how many players are in the game and who has command. A host that nobody has joined reads
 "Co-op (1) · Waiting for players". Click the tag, or press **C** (the Back button on a pad, in the
 Avenger's rooms), to open the **CO-OP PLAYERS** panel under it. The panel has one row for each
-player, with their tag (HOST, P2, and so on), their name, and at the right what they do: "In the
+player, with their name in their colour, and at the right what they do: "In the
 Armory", "Watching a cutscene", or nothing while they look around the Avenger. Under the players,
-one row for each action that applies now: **ASK FOR CONTROL** (**TAKE CONTROL** on the host),
+one row for each action that applies now: **ASK FOR COMMAND** (**TAKE COMMAND** on the host),
 **FOLLOW ANN**, **CHAT**, and on the host **HOST ADDRESS**. Click a row, or move with Up and Down
 and press Enter (A on a pad). Escape (B) closes the panel. The panel hides over the game's own
 screens, while Central's portrait shows, and while you follow another player; the tag is not drawn
 in missions.
 
-<img src="docs/media/players.png" width="620" alt="The co-op tag Co-op (2) · Control: Ann, and under it the CO-OP PLAYERS panel: the rows HOST Ann and P2 Bob (you), then ASK FOR CONTROL, FOLLOW ANN and CHAT">
+<img src="docs/media/players.png" width="620" alt="The co-op tag Co-op (2) · Command: Ann, and under it the CO-OP PLAYERS panel: the rows Ann and Bob (you), then ASK FOR COMMAND, FOLLOW ANN and CHAT">
 
-To build or research yourself, click **ASK FOR CONTROL**. The player with control gets the
+To build or research yourself, click **ASK FOR COMMAND**. The player with command gets the
 question and answers it:
 
-<img src="docs/media/ask-control.gif" width="880" alt="Bob asks for control. Ann's Avenger shows the dialog Hand over control? with the line Bob asks for control of the Avenger and the buttons Keep control and Hand over control; Ann clicks Hand over control. Bob's tag then reads Co-op (2) · Control: you and a notice says You have control">
+<img src="docs/media/ask-control.gif" width="880" alt="Bob asks for command. Ann's Avenger shows the dialog Hand over command? with the line Bob asks for command of the Avenger and the buttons Keep command and Hand over command; Ann clicks Hand over command. Bob's tag then reads Co-op (2) · Command: you and a notice says You have command">
 
-The host can always take control back. With three or four players, a friend asks whoever has
-control at the moment.
+The host can always take command back. With three or four players, a friend asks whoever has
+command at the moment.
 
 **Notices.** What happens in the co-op shows as the game's own notices at the bottom left of the
 Avenger (the bottom right in a mission). Each has a short title and a whole sentence, for example
-"Ann: Kept control", "Co-op: Connected to Ann's game", or "Join refused: Cleo's co-op mod
-differs". What the player with control does shows the same way, one notice for each action.
+"Ann: Kept command", "Co-op: You joined Ann's campaign", or "Join refused: Cleo's co-op mod
+differs". What the player with command does shows the same way, one notice for each action.
 
 **Chat.** Press **H**, or click **CHAT** in the panel, to open the chat window at the left edge.
 Type up to 120 characters; Enter sends and Escape closes the row. Every player sees "name: text" in
 the sender's colour. Over the Armory, Squad Select and other menus the window hides, and a line
 that arrives shows as a notice with the sender as its title.
 
-**Follow** puts you on the same screens as the player with control, so you see the research list
+**Follow** puts you on the same screens as the player with command, so you see the research list
 or the soldier they are looking at. The **FOLLOW ANN** row is in the panel while a friend has
-control and you look around the Avenger. While you follow, the tag and panel hide, and a thin
+command and you look around the Avenger. While you follow, the tag and panel hide, and a thin
 follow bar at the top edge takes their place. It reads "Watching Ann" and has **Stop following** and
-the control button (**Ask for control** or **Take control**). H still opens the chat.
+the command button (**Ask for command** or **Take command**). H still opens the chat.
 
-<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the follow bar at the top edge: Watching and the host's shortened name, Stop following and Ask for control">
+<img src="docs/guide/img/follow-research.png" width="880" alt="A friend following the host into the research list, with the follow bar at the top edge: Watching and the host's shortened name, Stop following and Ask for command">
 
 ## When someone drops or leaves
 
@@ -316,7 +316,7 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | `DefaultPort` | 7778 | The port the host uses. Friends then join at `address:port` |
 | `WaitForGuestsSeconds` | 120 | How long the host waits for friends to load a mission before the friends already back get it; a friend's soldiers wait for them with no time limit |
 | `AvengerAutosaveSeconds` | 60 | Shortest time between two Avenger autosaves for friends' changes; 0 turns them off |
-| `bHostDecidesCampaign` | true | Friends need control for research, building and the Geoscape |
+| `bHostDecidesCampaign` | true | Friends need command for research, building and the Geoscape |
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |
 | `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window and on the co-op screen |
 | `TurnMode` | PerPlayer | `Shared` turns on [shared turns](#experimental-shared-turns) (experimental); the host's **Mission turns** button overrides it |
@@ -332,15 +332,15 @@ folder. Updating the mod replaces this file, so change them again after an updat
 - A friend who joins in the middle of a mission can miss their first turn.
 - If two players' games ever drift apart, every friend reloads the host's campaign. An open
   screen on their side closes.
-- With three or four players, other players see a friend's Avenger changes when control passes
+- With three or four players, other players see a friend's Avenger changes when command passes
   on, not while that friend works.
 - With a mod that replaces Squad Select (robojumper's, for one), a friend's squad panel has a
   **Loadout** button for each of their own soldiers and no Squad Select of their own. The button
-  lends them control for that one change.
+  lends them command for that one change.
 - A friend's own Squad Select cannot make weapon upgrades, appearance changes or implants. Those
-  need control, through the friend's Armory.
+  need command, through the friend's Armory.
 - Quitting to the main menu can crash the game.
-- A notice "Bob left the game" can show for a friend who did not leave.
+- A notice "Bob left the campaign" can show for a friend who did not leave.
 - A friend who takes a free seat in the middle of a mission gets no join notice.
 - When the PC's clock jumps for daylight saving time, every friend drops once and reconnects.
 - **Restart Mission** works from the host's pause menu only; do not use it from a friend's.

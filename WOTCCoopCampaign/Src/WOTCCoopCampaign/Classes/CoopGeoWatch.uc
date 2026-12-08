@@ -136,12 +136,12 @@ static function string ScanText(bool bGiver, int Other, int Kind, int SoldierID,
 	if (bGiver)
 	{
 		S = "Your scan stopped:" @ class'CoopRoster'.static.DisplayName(Other)
-			@ (Kind == class'CoopSession'.const.REQUEST_TAKE ? "took control" : "has control");
+			@ (Kind == class'CoopSession'.const.REQUEST_TAKE ? "took command" : "has command");
 	}
 	else
 	{
 		S = class'CoopRoster'.static.DisplayName(Other) $ "'s scan stopped:"
-			@ (Kind == class'CoopSession'.const.REQUEST_TAKE ? "you took control" : "you have control");
+			@ (Kind == class'CoopSession'.const.REQUEST_TAKE ? "you took command" : "you have command");
 	}
 	if (Kind == class'CoopSession'.const.REQUEST_SOLDIER)
 	{

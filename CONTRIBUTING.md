@@ -35,7 +35,7 @@ Windows x64.
   while that prompt is open gets "<holder> is answering <asker>'s request. Ask
   again."
 - **Why control moved:** a scan that stops because control leaves gives both players a
-  toast with the cause, for example "Your scan stopped: Bob has control for Sgt. Hicks's
+  toast with the cause, for example "Your scan stopped: Bob has command for Sgt. Hicks's
   loadout" (`CoopGeoWatch.ScanStopped`). When the host's take waits for a guest's edit
   screen, the guest's toast says so, and the host's wait dialog says what the guest does.
 - **Watching the host:** guests follow the Geoscape clock of the player with control
@@ -125,9 +125,9 @@ Windows x64.
 **What players see**
 
 - **Co-op tag and panel** (`CoopPlayersPanel`, `CoopBatonPanel`, `CoopHeadquartersInput`; on `CoopHUDScreen`): one tag at
-  the top right under the resource bar, "Co-op (2) · Control: Ann" (`CoopBatonPanel` words it), and the panel it
+  the top right under the resource bar, "Co-op (2) · Command: Ann" (`CoopBatonPanel` words it), and the panel it
   opens: the tag, the key C and the pad's Back button (Avenger rooms only) toggle it. A row of the game's own list
-  item for each player (tag HOST or P2, name in the player's colour, and at the right the connection state or
+  item for each player (the name in the player's colour, and at the right the connection state or
   what the player does: `CoopRoster`, `CoopActivity`; empty while the player looks around), then one row for each
   action that applies now (`CoopActionRow`: ask for or take control, follow, chat, and on the host the host
   address). Up, Down and Enter (A) work the rows, Escape (B) closes. The panel hides over the game's own screens,
@@ -246,7 +246,7 @@ Windows x64.
   reports). `CoopChat.KeyOpen` is the key H's entry point on the Avenger. The Flash clip's
   coordinates are the 1920x1080 stage: the lines end at y 494, the field is at y 496 and 24 high.
 - **Owner tags on unit flags** (`CoopUnitFlag`, `CoopFlagTag`, `UIScreenListener_CoopUnitFlag`):
-  a "HOST" or "P2" tag next to each XCom unit's flag. No class replaces `UIUnitFlag`: a screen
+  a tag with the owner's name in the player's colour next to each XCom unit's flag. No class replaces `UIUnitFlag`: a screen
   listener checks the flag manager's flags once a second, so a new flag or a new owner shows
   within a second.
 
@@ -277,7 +277,7 @@ Windows x64.
   back in the mission) shows at once in place of the older toasts about that guest. While
   the mission waits for a guest, also at the mission's start, the wait's box says where it
   is, a toast says each time its connection closes ("<name> dropped"), and no toast says
-  that it is reconnecting. "<name> is back" shows once it watches the mission after a drop
+  that it is rejoining. "<name> is back" shows once it watches the mission after a drop
   wait or after the host played its soldiers. A guest that never loaded the mission has the
   launch wait: its soldiers wait for it, with no time limit, until it watches the mission or
   the host presses **Start without Bob**. A guest that drops again while it loads stays in its
@@ -732,7 +732,7 @@ is on the alien team.
   screen); only the host launches missions.
 - A guest that joins mid-mission can lose its first turn.
 - Quitting to the main menu can crash the game (not fixed).
-- A "<name> left the game" notice can show for a guest that did not leave.
+- A "<name> left the campaign" notice can show for a guest that did not leave.
 - A guest that takes a free seat in the middle of a mission gets no join notice.
 - **Restart Mission** is supported from the host's pause menu only (`CoopLink.HostCloseForRestart`); a guest's
   is not handled.

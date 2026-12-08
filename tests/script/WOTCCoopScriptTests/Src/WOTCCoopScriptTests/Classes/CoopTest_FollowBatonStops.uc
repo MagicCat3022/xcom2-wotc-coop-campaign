@@ -12,7 +12,7 @@ function Run()
 	class'CoopSession'.default.bHasBaton = true;
 	class'CoopFollow'.static.FollowerTick();
 	Expect(!class'CoopFollow'.static.IsFollowing(), "still following with control");
-	ExpectStr("toasts", Toasts(), "Stopped following: you have control");
+	ExpectStr("toasts", Toasts(), "Stopped following: you have command");
 	class'CoopSession'.default.bHasBaton = false;
 	class'CoopRoster'.default.Toasts.Length = 0;
 }

@@ -51,10 +51,10 @@ static function Ask(int FromSlot, optional int Kind, optional int SoldierID, opt
 	}
 	Prompt = new class'CoopBatonPrompt';
 	Data.eType = eDialog_Normal;
-	Data.strTitle = "Hand over control?";
+	Data.strTitle = "Hand over command?";
 	Data.strText = Text(FromSlot, Kind, SoldierID, Work, bScanning);
-	Data.strAccept = "Hand over control";
-	Data.strCancel = "Keep control";
+	Data.strAccept = "Hand over command";
+	Data.strCancel = "Keep command";
 	Data.fnCallback = Prompt.OnAnswer;
 	class'CoopGeoWatch'.static.NoteScanPause();
 	`PRESBASE.UIRaiseDialog(Data);
@@ -66,7 +66,7 @@ static function string Text(int FromSlot, int Kind, int SoldierID, int Work, boo
 {
 	local string S;
 
-	S = class'CoopRoster'.static.DisplayName(FromSlot) @ "asks for control of the Avenger";
+	S = class'CoopRoster'.static.DisplayName(FromSlot) @ "asks for command of the Avenger";
 	if (Kind == class'CoopSession'.const.REQUEST_SOLDIER)
 	{
 		S @= "to change" @ class'CoopActivity'.static.SoldierWork(SoldierID, Work);

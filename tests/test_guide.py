@@ -167,7 +167,7 @@ def test_guide_hosting(play):
            "1|@pausepick Co-op",
            shot("A", "coop-screen", 2, shows=(
                drawn("CoopLobbyTitle", lobby, r"CO-OP / Host to let friends join this campaign\."),
-               drawn("CoopLobbyPlayer0", lobby, r"HOST\s+Ann \(you\) \| not hosting"),
+               drawn("CoopLobbyPlayer0", lobby, r"Ann \(you\) \| not hosting"),
                drawn("CoopLobbyAction0", lobby, "HOST CO-OP"),
                drawn("CoopLobbyClose", lobby, "Close")), hides=(drawn("CoopLobbyPlayer1", lobby, ""),)),
            "1|@port {port}", "1|@localaddress 192.168.1.20", "1|@coopaction host", "2|@hostcopied",
@@ -193,7 +193,7 @@ def test_guide_hosting(play):
            "1|@coopbar closed", "1|@waitrefused", "1|@waittoast mods differ: join refused",
            # the refused guest is no player of the campaign: the tag counts the host only
            "3|@coopbar open",
-           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ", ROWS + r"HOST +Ann"),
+           shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ", ROWS + r"Ann /"),
                 hides=(ROWS + ".*P2", TAG + r"Co-op \(2\)")),
            "1|@waitguests 0", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "30|@menurebuild",
@@ -277,7 +277,7 @@ def test_guide_campaign(play):
             + ["2|@hud", "1|MeetAllFactions 1", "2|@alerts all 180", "1|@hud", "1|@screens",
                f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1"] + SQUAD + [REPLACED]
             # the guest's research, twice: kept, then handed over; the host takes control back
-            + ["1|@waitprompt", shot("A", "baton-prompt", 2, shows=(DIALOG + r"Hand over control\?",)),
+            + ["1|@waitprompt", shot("A", "baton-prompt", 2, shows=(DIALOG + r"Hand over command\?",)),
                "6|@batonanswer no", "1|@waitprompt", "6|@batonanswer yes", "6|@batonreq", "1|@waitbaton",
                # chat (the key H) and soldier owners
                "5|@input KEY_H",
@@ -336,8 +336,8 @@ def test_guide_campaign(play):
                   drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Loading the campaign\.\.\. \[ \]"),
                   r"shot: box coop CoopLoadingSteps#1 row .*html=<font color='#9ACBCB'>.*Loading the campaign",
                   STOP + "Cancel")),
-              "1|@waitstrategy", "7|@open research", "3|@waittoast kept control",
-              shot("B", "baton-kept", 0.5, shows=(TOAST + ".*[Kk]ept control",)),
+              "1|@waitstrategy", "7|@open research", "3|@waittoast kept command",
+              shot("B", "baton-kept", 0.5, shows=(TOAST + ".*[Kk]ept command",)),
               "3|@open research", "1|@waitbaton",
               shot("B", "baton-mine", 3, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG, ROWS)),
               "1|@waitgrantreq",
@@ -441,7 +441,7 @@ def test_guide_cutscene(play):
         "1|@sendfp", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
         "1|@waittactical", "1|@waitactivity 0 watching a cutscene", "1|@clickui CoopDebriefClose", "3|@coopbar open",
-        shot("B", "cutscene-wait", 3, shows=(ROWS + r"HOST +Ann .*/ Watching a cutscene",),
+        shot("B", "cutscene-wait", 3, shows=(ROWS + r"Ann .*/ Watching a cutscene",),
              # the guest's summary of the mission is closed, and no box says it in the middle
              hides=(ROWS + ".*Looking at the inventory", drawn("CoopDebriefTitle", "CoopDebriefScreen", ""),
                     drawn("Coop(?:WaitText|LoadingNoAnswer)", "Coop(?:HUD|Loading)Screen", r".*watching a cutscene"))),
@@ -459,7 +459,7 @@ def control_rows_problems(tag: str, clip) -> list[str]:
     """tests.test_strategy.rows_problems over a film's own handover: the log of the filming process from the last
     Control box line before the film began to the film's end. The player panel's rows change with the Control box at
     every handover of the run, but only the film's is the clip's check."""
-    before = clip.log.rfind("CoopCampaign: control box: Control:", 0, clip.begins)
+    before = clip.log.rfind("CoopCampaign: control box: Command:", 0, clip.begins)
     start = clip.log.rfind("\n", 0, before) + 1 if before >= 0 else clip.begins
     end = clip.log.find("CoopFilm: film 1 ends", clip.begins)
     return rows_problems(tag, clip.log[start:end if end >= 0 else len(clip.log)])
@@ -498,24 +498,24 @@ def test_guide_avenger_hud(play):
     shot = Shots()
     film = Films()
     row = r"CoopSquadRow\d"
-    you_have_control = TOAST + "You have control"
+    you_have_command = TOAST + "You have command"
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|@hostcoop {port}", "1|@waitconn", "1|@waitloaded 1",
                "3|@hud", f"1|@narrative {CENTRAL_LINE}",
                shot("A", "layout-central-host", 2.5, shows=(COMMLINK, TAG)), "12|@armory 0",
                shot("A", "layout-armory-host", 3, hides=(TAG,)), "1|@hud", "1|@signal",
                "3|@coopbar open",
-               shot("A", "control-host", 4, shows=(TAG + r".*Control: you", CHAT, ROWS + r"HOST +Ann \(you\)")),
+               shot("A", "control-host", 4, shows=(TAG + r".*Command: you", CHAT, ROWS + r"Ann \(you\)")),
                "1|@armory 0", shot("A", "armory-hidden", 3, hides=(ROWS, TAG)), "1|@hud",
-               "1|@waitprompt", shot("A", "control-prompt", 1, shows=(DIALOG + r"Hand over control\?",)),
+               "1|@waitprompt", shot("A", "control-prompt", 1, shows=(DIALOG + r"Hand over command\?",)),
                "1|@batonanswer yes", "1|@waitnobaton",
                "3|@coopbar open",
                shot("A", "control-take", 3, shows=(
-                   TAG + r".*Control: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "TAKE CONTROL"), CHAT)),
+                   TAG + r".*Command: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "TAKE COMMAND"), CHAT)),
                "6|@batonreq", "3|@coopbar open",
-               shot("A", "control-deferred", 2, shows=(TAG + r".+ hands over control after closing their screen",),
-                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) CONTROL"),)),
-               "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_control,)),
+               shot("A", "control-deferred", 2, shows=(TAG + r".+ hands over command after closing their screen",),
+                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) COMMAND"),)),
+               "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_command,)),
                "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo",
                "1|@waitsignal 120", film("A", "control-host", 12), "1|@waitprompt", "2|@batonanswer yes",
                "1|@waitnobaton", "1|@sendfp", "1|@histinfo", "3|@batonreq", "1|@waitbaton"] + SQUAD6 + [REPLACED]
@@ -527,12 +527,12 @@ def test_guide_avenger_hud(play):
         "3|@hud", f"1|@narrative {CENTRAL_LINE}",
         shot("B", "layout-central-guest", 2.5, shows=(COMMLINK, TAG)), "1|@waitsignal 120",
         "8|@coopbar open",
-        shot("B", "players-shown", 5, shows=(ROWS + r"HOST +Ann", ROWS + r"P2 +Bob \(you\) ", TAG + r"Co-op \(2\)")),
+        shot("B", "players-shown", 5, shows=(ROWS + r"Ann /", ROWS + r"Bob \(you\) ", TAG + r"Co-op \(2\)")),
         "1|@input KEY_C", shot("B", "players-hidden", 1, shows=(TAG,), hides=(ROWS,)),
         "1|@input KEY_C", shot("B", "players-back", 1, shows=(ROWS,)),
         "8|@ask", "1|@waitbaton",
         shot("B", "control-arrives", 1.5, shows=(
-            you_have_control, TAG + r".*Control: you", ROWS + r"P2 +Bob \(you\)")),
+            you_have_command, TAG + r".*Command: you", ROWS + r"Bob \(you\)")),
         "1|@open research", "1|@waitgrantreq",
         shot("B", "control-asked", 1, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG,)),
         "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1", "3|@coopbar open",
@@ -560,11 +560,11 @@ def test_guide_avenger_hud(play):
             for problem in control_rows_problems(tag, films[label])]
     result.check({
         "A": ["player panel: hidden over UIArmory_MainMenu", "baton prompt: player 1 asks for control",
-              "baton prompt answered: hand it over", "sound: Play_MenuOpenSmall", "toast shown: You have control",
+              "baton prompt answered: hand it over", "sound: Play_MenuOpenSmall", "toast shown: You have command",
               "sound: Play_MenuSelect", f"narrative {CENTRAL_LINE} queued=true",
               "squad select: dialog up: Bob is changing", "squad select: control back from player 1"],
         "B": ["input class: CoopHeadquartersInput", "co-op key:", "player panel: closed", "player panel: open",
-              "toast shown: You have control", "sound: Play_MenuSelect",
+              "toast shown: You have command", "sound: Play_MenuSelect",
               "player panel: hidden over UIChooseResearch", "player panel: hidden over UIPauseMenu",
               f"narrative {CENTRAL_LINE} queued=true"],
     }, also=shot.save(result) + shot.problems(result) + geo + film.save(result, list(CONTROL_GIFS)) + rows)
@@ -583,14 +583,14 @@ def test_guide_follow(play):
     button = shot("B", "follow-button", 2.5, shows=(FEED + ".+ Started research on ", FOLLOW))
     research = shot("B", "follow-research", 2, shows=(
         BAR + re.escape(f"Watching {SHORT_NAME}"), drawn("CoopFollowStop", "CoopHUDScreen", "Stop following"),
-        drawn("CoopFollowTake", "CoopHUDScreen", "Ask for control"),
+        drawn("CoopFollowTake", "CoopHUDScreen", "Ask for command"),
         drawn("CoopFollowBarFit", "CoopHUDScreen", "fits"), r"shot: screens .*UIChooseResearch"),
         hides=(TAG, CHAT, FOLLOW,
                r"shot: drawn (FacilityHeader|StaffSlots|UpgradeButton) on "))
     customize = shot("B", "follow-customize", 2, shows=(
         BAR + r"Watching .+ - Customizing a soldier", drawn("CoopFollowBarFit", "CoopHUDScreen", "fits"),
         r"shot: screens .*UIArmory_MainMenu"), hides=(rf"shot: screens .*{CUSTOMIZE}",))
-    kept = shot("B", "follow-kept", 0.5, shows=(TOAST + ".+ [Kk]ept control", BAR + "Watching "))
+    kept = shot("B", "follow-kept", 0.5, shows=(TOAST + ".+ [Kk]ept command", BAR + "Watching "))
     holder, follower = lockstep([
         ("fopen room Laboratory", "UIFacility_Labs"), ("fopen research", "UIChooseResearch"),
         ("fselect 1", "UIChooseResearch", [research]), ("closescreen UIChooseResearch", "UIFacility_Labs"),
@@ -605,10 +605,10 @@ def test_guide_follow(play):
     guest = (BATON_RULES + [NAME_STEP["B"]] + GUEST
              + ["1|@hud", "1|@waitfp", "1|@sendfp", "1|@waitfeed 1", "3|@coopbar open", button,
                 "1|@follow on", "1|@followframes", "1|@sendfp"]
-             + follower + ["2|@followbar take", "1|@waittoast kept control", kept, "1|@followbar take",
+             + follower + ["2|@followbar take", "1|@waittoast kept command", kept, "1|@followbar take",
                            "1|@waitbaton", "1|@sendfp", "1|@histinfo"])
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     result.check({
         "B": ["follow: started following player 0", "baton request: the holder said no",
-              "follow: stopped: you have control"],
+              "follow: stopped: you have command"],
     }, also=shot.save(result) + shot.problems(result))

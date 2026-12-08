@@ -122,7 +122,7 @@ static function string TagTextOf(int Players, bool bReconnecting, bool bGuest, b
 
 	if (bReconnecting)
 	{
-		Right = "Reconnecting";
+		Right = "Rejoining";
 	}
 	else if (Players <= 1)
 	{
@@ -198,7 +198,7 @@ simulated function ShowRows()
 				}
 				else
 				{
-					StateText = "reconnecting";
+					StateText = "rejoining";
 				}
 			}
 			Activity = "";
@@ -218,8 +218,8 @@ simulated function ShowRows()
 			{
 				NameText = NameText $ " (you)";
 			}
-			Row.Desc = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ class'CoopUnitFlag'.static.OwnerLabel(Slot)
-				$ "</b></font>  " $ NameText;
+			// the name in the player's colour; the slot's tag (HOST, P2) stays in the log line only
+			Row.Desc = "<font color='#" $ class'CoopUnitFlag'.static.OwnerColor(Slot) $ "'><b>" $ NameText $ "</b></font>";
 			Row.Value = ValueOf(Activity, PState, StateText);
 			Row.Action = '';
 			Row.bDisabled = false;

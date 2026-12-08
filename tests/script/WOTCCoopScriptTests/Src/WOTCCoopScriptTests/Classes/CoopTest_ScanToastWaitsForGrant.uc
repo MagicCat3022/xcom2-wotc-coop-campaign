@@ -25,6 +25,6 @@ function Run()
 	class'CoopTacticalNet'.default.CampaignAckSlots.Length = 0;
 	class'CoopSession'.static.FlushBatch();
 	ExpectInt("\"CoopScanStopped\" sent when the grant goes out", Net.Count("CoopScanStopped"), 1);
-	ExpectStr("toasts when the grant goes out", Toasts(), "Your scan stopped: Bob has control for a soldier's loadout");
+	ExpectStr("toasts when the grant goes out", Toasts(), "Your scan stopped: Bob has command for a soldier's loadout");
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 }

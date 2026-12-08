@@ -481,7 +481,7 @@ static function string StopWhy()
 
 	if (class'CoopSession'.default.bHasBaton)
 	{
-		return "you have control";
+		return "you have command";
 	}
 	if (!class'CoopSession'.static.IsConnected() || class'CoopRoster'.static.StateOf(default.FollowSlot) == class'CoopRoster'.const.PS_LEFT)
 	{

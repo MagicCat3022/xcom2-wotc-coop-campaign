@@ -355,7 +355,7 @@ function ShowWaitDialog(UIScreen Screen, optional bool bForce)
 	Data.strDescription = Repl(default.m_strWaitText, "%NAME", class'CoopBatonPanel'.static.HolderName());
 	if (!bForce)
 	{
-		Data.strDescription = "Asked" @ class'CoopBatonPanel'.static.HolderName() @ "for control. Waiting for the answer...";
+		Data.strDescription = "Asked" @ class'CoopBatonPanel'.static.HolderName() @ "for command. Waiting for the answer...";
 	}
 	Data.strAbortButtonText = default.m_strCancel;
 	Data.fnCallback = OnWaitCancelled;
@@ -390,7 +390,7 @@ static function HolderBusyWith(string Doing)
 	}
 	Name = class'CoopBatonPanel'.static.HolderName();
 	Dialog.UpdateData(Repl(default.m_strWaitTitle, "%NAME", Name),
-		(Doing != "" ? Name $ ":" @ Doing $ ". " : "") $ "Control comes to you when" @ Name @ "closes the screen.");
+		(Doing != "" ? Name $ ":" @ Doing $ ". " : "") $ "Command comes to you when" @ Name @ "closes the screen.");
 	`log("wait dialog: the holder's screen holds control" $ (Doing != "" ? " (" $ Doing $ ")" : ""),, 'CoopCampaign');
 }
 

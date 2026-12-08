@@ -19,7 +19,7 @@ function Run()
 	class'CoopGeoWatch'.default.bScanPaused = true;
 
 	class'CoopBatonPrompt'.static.Answer(true);
-	ExpectText("toasts", Toasts(), "Your scan stopped: Bob has control for a soldier's loadout");
+	ExpectText("toasts", Toasts(), "Your scan stopped: Bob has command for a soldier's loadout");
 	Expect(!class'CoopGeoWatch'.default.bScanPaused, "the paused scan is still noted after the handover");
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 	class'CoopRole'.default.ConnectedSlots.Length = 0;

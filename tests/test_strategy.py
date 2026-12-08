@@ -41,11 +41,12 @@ SCREEN_LOOKUP = re.compile(r"(?:^\[([\d.]+)\] ([^\r\n]*)\s+)?^\[([\d.]+)\] Scrip
 # the Avenger flies on the running clock of the player who started the flight
 FLYING = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"
 AVENGER_AUTOSAVE = "Avenger autosave: a guest's changes merged since the last autosave"
-# the guest's baton, its Control box, and the toast the grant shows once it set the baton (CoopSession.TryAcceptGrant)
+# the guest's baton, its Control box, and the toast the grant shows once it set the baton (CoopSession.TryAcceptGrant);
+# the logs of runs before v0.2.10 (the offline replays) say "control" where the game now says "command"
 BOX_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: (baton=mine|control box: )"
-                      r"|CoopRoster: toast: (You have control))", re.M)
+                      r"|CoopRoster: toast: (You have (?:command|control)))", re.M)
 # the holder the Control box names ("you" or a player's name, then the box's button, if any) and the player panel's rows
-HOLDER_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: control box: Control: (.+?)(?: \[[^\]\r\n]*\])?"
+HOLDER_LINE = re.compile(r"^\[([\d.]+)\] (?:CoopCampaign: control box: (?:Command|Control): (.+?)(?: \[[^\]\r\n]*\])?"
                          r"|CoopHUD: co-op HUD rows: ([^\r\n]*))\r?$", re.M)
 # a departure from a running Avenger (CoopDeparture.Hold) starts under what the player sees during the world's pause
 # (CoopDeparture.Cover); with nothing on the screen over the Avenger, the game's loading movie starts for it
@@ -534,7 +535,7 @@ def test_guest_control(play):
         "C": ["baton request: the holder answers player 1's request first", "baton grant epoch=1 to player 1: not ours"],
     }, forbid={"C": ["baton=mine", "baton grant received"]}, match={
         "A": [r"baton granted epoch=1 .* to player 1"],
-        "C": [r'panel visible=true label="[^"]*" button=true "Ask for control"'],
+        "C": [r'panel visible=true label="[^"]*" button=true "Ask for command"'],
     })]
     also += shot_problems("C", first["C"], [([r"shot: drawn EventNotice on UIEventNotices: .*[Ii]s answering"], [])])
     also += [f"part 2: {p}" for p in line_problems(second, {
@@ -558,7 +559,7 @@ def test_guest_control(play):
         "C": ["baton request queued by partner", "baton request: the holder answers player 0's request first"],
     }, forbid={"C": ["baton=mine"]},
        match={"B": [r"baton granted epoch=5 .* to player 0"],
-              "C": [r'panel visible=true label="[^"]*" button=true "Ask for control"']})]
+              "C": [r'panel visible=true label="[^"]*" button=true "Ask for command"']})]
     also += [f"part 3: {p}" for p in shot_problems(
         "C", third["C"], [([r"shot: drawn EventNotice on UIEventNotices: .*[Ii]s answering"], [])])]
     result.check(also=also)
@@ -939,7 +940,7 @@ def test_soldier_request(play):
            "1|@closescreen UIChooseResearch", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@playername Bob"] + GUEST
         + ["1|@geoscape", "1|@waitholderscan 120", "1|@closescreen UIStrategyMap", "2|@loadout 0",
-           "1|@waittoast kept control", "1|@waitsignal 120", "0|@loadout 0", "1|@waitbaton",
+           "1|@waittoast kept command", "1|@waitsignal 120", "0|@loadout 0", "1|@waitbaton",
            "3|@closescreen UIArmory_Loadout", "1|@sendfp", "1|@waitnobaton",
            "1|@waitfp 300", NEXT_PART,
            "1|@fopen armory 0", "2|@fopen customize", "1|@waitbaton", "1|@waitgrantreq",
@@ -950,15 +951,15 @@ def test_soldier_request(play):
     result.check(also=scan_resumed_problems(scan["A"]) + [f"scan part: {p}" for p in line_problems(scan, {
         "A": ["baton prompt answered: keep it", "geoscape: the scan the prompt paused goes on",
               "baton prompt answered: hand it over", "geoscape: control leaves while scanning, scan stopped"],
-        "B": ["baton request: the holder said no", "toast: Ann kept control",
+        "B": ["baton request: the holder said no", "toast: Ann kept command",
               "geoscape: player 0's scan stopped as control comes here"],
     }, forbid={"B": ["baton requested (taking it)"]},
-        match={"A": [r"toast: Your scan stopped: Bob has control for .+'s loadout"],
-               "B": [r"baton requested \(for soldier \d+\)", r"toast: Ann's scan stopped: you have control for .+'s loadout"]})]
+        match={"A": [r"toast: Your scan stopped: Bob has command for .+'s loadout"],
+               "B": [r"baton requested \(for soldier \d+\)", r"toast: Ann's scan stopped: you have command for .+'s loadout"]})]
         + [f"customize part: {p}" for p in line_problems(customize, {
             "A": ["baton request queued by partner: Customizing a soldier",
                   "wait dialog: the holder's screen holds control (Customizing a soldier)", "baton grant received"],
-            "B": ["baton request deferred: edit screen open", "toast: Ann takes control when you close this screen",
+            "B": ["baton request deferred: edit screen open", "toast: Ann takes command when you close this screen",
                   "last edit screen closed, handing over the requested baton"],
         }, forbid={"A": ["baton prompt: player 1 asks"], "B": ["baton requested (taking it)"]},
             match={"A": [r"baton request of player 1 for its soldier \d+: nothing here needs control, handed over"]})]

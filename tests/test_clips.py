@@ -241,7 +241,7 @@ def write_gif(frames: list[tuple[Path, float]], gif: Gif, out: Path) -> list[str
 CONTROL_GIFS = (Gif("ask-control", (
     Cut("control-guest", ("cmd=@ask", -1.2), ("cmd=@ask", 1.0)),
     Cut("control-host", ("baton prompt: player 1 asks for control", 0), ("baton prompt answered: hand it over", 0.3)),
-    Cut("control-guest", ("toast shown: You have control", -0.2), ("toast shown: You have control", 2.0))),
+    Cut("control-guest", ("toast shown: You have command", -0.2), ("toast shown: You have command", 2.0))),
     # the whole Avenger: the co-op tag at the top right, the dialog in the middle and the notice at the bottom left
     hold=1.0),)
 

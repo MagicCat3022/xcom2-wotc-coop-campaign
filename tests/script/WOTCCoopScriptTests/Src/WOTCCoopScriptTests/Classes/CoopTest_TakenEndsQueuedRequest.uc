@@ -18,5 +18,5 @@ function Run()
 
 	Session.OnRemoteCommand("CoopBatonTaken", NoParams);
 	Expect(class'CoopBatonPanel'.static.CanAsk(), "the Ask button stays hidden");
-	ExpectText("toasts", Toasts(), "took control");
+	ExpectText("toasts", Toasts(), "took command");
 }

@@ -1,18 +1,18 @@
 [CoopEditGate]
-m_strWaitTitle="%NAME has control"
-m_strWaitText="Waiting for %NAME to hand over control..."
+m_strWaitTitle="%NAME has command"
+m_strWaitText="Waiting for %NAME to hand over command..."
 m_strCancel="Cancel"
 
 [CoopBatonPanel]
-m_strYou="Control: you"
-m_strYouAsked="%NAME takes control when you close this screen"
-m_strPartner="Control: %NAME"
-m_strArriving="%NAME hands you control..."
-m_strPartnerBusy="%NAME hands over control after closing their screen"
-m_strAsk="Ask for control"
+m_strYou="Command: you"
+m_strYouAsked="%NAME takes command when you close this screen"
+m_strPartner="Command: %NAME"
+m_strArriving="%NAME hands you command..."
+m_strPartnerBusy="%NAME hands over command after closing their screen"
+m_strAsk="Ask for command"
 m_strAsked="Asked..."
-m_strTake="Take control"
-m_strTaking="Taking control..."
+m_strTake="Take command"
+m_strTaking="Taking command..."
 m_strChat="Chat"
 m_strAnother="another player"
 

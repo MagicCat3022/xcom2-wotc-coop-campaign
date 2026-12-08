@@ -370,4 +370,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_LateHostLine')
 	Tests.Add(class'CoopTest_StopWaitingSilentHost')
 	Tests.Add(class'CoopTest_LoadingNamesHost')
+	Tests.Add(class'CoopTest_RosterToastsNames')
 }

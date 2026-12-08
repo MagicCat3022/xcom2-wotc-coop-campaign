@@ -111,7 +111,7 @@ def test_firstmission_coop(play):
        match={"A": [r"co-op screen row: HOST \S+ \(you\): hosting - \S",
                     r"co-op screen row: P2 \S+: (playing|watching) - \S",
                     r"co-op screen actions: .*dialog",
-                    r"shot: drawn CoopLobbyPlayer1 on CoopLobbyScreen: P2\s+\S+ \| (playing|watching)"],
+                    r"shot: drawn CoopLobbyPlayer1 on CoopLobbyScreen: \S+ \| (playing|watching)"],
               "B": [r"co-op screen row: HOST \S+: ", r"co-op screen row: P2 \S+ \(you\): connected - \S",
                     r"shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You play in \S+'s campaign\."]})
     assert result.logs["A"].count(" soldiers between 2 players") == 1, "the squad split more than once"
@@ -195,7 +195,7 @@ def test_firstmission_restart(play):
     assert host.count("host: hosting for direct IP on port") == 2, "the restarted first mission hosted again"
     second = host[host.rindex(NEW_CAMPAIGN_FORGETS):]
     assert second.count("host: server opened on port") == 1, "the second campaign opened more than one server"
-    assert "left the game" not in second, "the second campaign showed a player of the first one leaving"
+    assert "left the campaign" not in second, "the second campaign showed a player of the first one leaving"
     assert result.logs["B"].count("entering the mission as a watcher") >= 3, "B missed a mission"
     restarted = host[host.index("host: Restart Mission: the server closes"):host.rindex(NEW_CAMPAIGN_FORGETS)]
     assert "player 1 has to load the mission" in restarted, "the reopen after the restart did not wait for B"

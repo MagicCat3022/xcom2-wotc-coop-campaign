@@ -88,9 +88,9 @@ static function ShowLock()
 	Name = class'CoopRoster'.static.DisplayName(default.LendTo);
 	Lend = new class'CoopSquadLend';
 	Data.strTitle = Name @ "is changing" @ class'CoopActivity'.static.SoldierWork(default.LendSoldier, default.LendWork);
-	Data.strDescription = default.bRecalled ? "You take control back. " $ Name $ "'s screen closes."
+	Data.strDescription = default.bRecalled ? "You take command back. " $ Name $ "'s screen closes."
 		: "Squad Select shows the change when" @ Name @ "closes the screen.";
-	Data.strAbortButtonText = "Take control back";
+	Data.strAbortButtonText = "Take command back";
 	Data.fnCallback = Lend.OnTakeBack;
 	`HQPRES.UIProgressDialog(Data);
 	`log("squad select: dialog up:" @ Data.strTitle,, 'CoopSquad');
@@ -178,7 +178,7 @@ static function Recalled()
 
 	`log("squad select: the host takes control back",, 'CoopSquad');
 	class'CoopRoster'.static.Toast(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-		@ "took control back");
+		@ "took command back");
 	class'CoopEditGate'.static.CloseWaitDialog();
 	if (`SCREENSTACK == none)
 	{

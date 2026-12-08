@@ -1,5 +1,5 @@
-// The co-op screen's player rows say the state that matters most: a wait of the mission for a guest (with its time away)
-// before what the roster says, a guest who left before the host playing for them, and in a mission whose turn it is.
+// The co-op screen's player rows say the state that matters most: a wait of the mission for a guest (no clock) before
+// what the roster says, a guest who left before the host playing for them, and in a mission whose turn it is.
 // A row names its player; this player's own row has the game's name before the roster knows one (the host before it
 // hosts). The soldiers column lists the squad's soldiers of each owner, three names and a count. The Steam row follows
 // the hosting dialog's states.
@@ -26,27 +26,27 @@ function Run()
 	Dropped = class'CoopDropWait'.const.PHASE_RECONNECTING;
 	Loading = class'CoopDropWait'.const.PHASE_LOADING;
 
-	ExpectStr("the host's own row, hosting", class'CoopLobbyScreen'.static.StateText(Connected, true, true, true, 0, 0,
+	ExpectStr("the host's own row, hosting", class'CoopLobbyScreen'.static.StateText(Connected, true, true, true, 0,
 		false, false, false, "", Colour), "hosting");
-	ExpectStr("the host's own row, not hosting", class'CoopLobbyScreen'.static.StateText(Connected, true, true, false, 0, 0,
+	ExpectStr("the host's own row, not hosting", class'CoopLobbyScreen'.static.StateText(Connected, true, true, false, 0,
 		false, false, false, "", Colour), "not hosting");
-	ExpectStr("a guest's own row", class'CoopLobbyScreen'.static.StateText(Connected, true, false, false, 0, 0,
+	ExpectStr("a guest's own row", class'CoopLobbyScreen'.static.StateText(Connected, true, false, false, 0,
 		false, true, false, "", Colour), "connected");
 	ExpectStr("a dropped guest the mission waits for", class'CoopLobbyScreen'.static.StateText(Reconnecting, false, false,
-		true, Dropped, 151, true, true, false, "", Colour), "dropped 2:31 ago");
+		true, Dropped, true, true, false, "", Colour), "rejoining");
 	ExpectStr("a loading guest the mission waits for", class'CoopLobbyScreen'.static.StateText(Connected, false, false,
-		true, Loading, 92, false, true, false, "", Colour), "loading, 1:32 so far");
+		true, Loading, false, true, false, "", Colour), "loading");
 	ExpectStr("a guest who left, the host playing for them", class'CoopLobbyScreen'.static.StateText(Gone, false, false,
-		true, 0, 0, true, true, false, "", Colour), "left");
-	ExpectStr("a guest the host plays for", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0, 0,
+		true, 0, true, true, false, "", Colour), "left");
+	ExpectStr("a guest the host plays for", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0,
 		true, true, true, "", Colour), "away, you play for them");
-	ExpectStr("a guest in their turn", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0, 0,
+	ExpectStr("a guest in their turn", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0,
 		false, true, true, "", Colour), "playing");
-	ExpectStr("a guest in another player's turn", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0, 0,
+	ExpectStr("a guest in another player's turn", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0,
 		false, true, false, "", Colour), "watching");
-	ExpectStr("a guest in the Armory", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0, 0,
+	ExpectStr("a guest in the Armory", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0,
 		false, false, false, "In the Armory", Colour), "in the Armory");
-	ExpectStr("a guest looking around", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0, 0,
+	ExpectStr("a guest looking around", class'CoopLobbyScreen'.static.StateText(Connected, false, false, true, 0,
 		false, false, false, class'CoopActivity'.const.IDLE_TEXT, Colour), "connected");
 
 	TestName = class'CoopRoster'.default.TestName;

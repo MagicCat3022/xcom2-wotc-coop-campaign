@@ -115,7 +115,7 @@ static function string LocalName()
 	return "";
 }
 
-// "Host" / "Player 2": the slot itself (the join toasts, the chat log), and the name of a player whose name is not known.
+// "Host" / "Player 2": the slot itself (the chat log), and the name of a player whose name is not known.
 static function string SlotLabel(int Slot)
 {
 	if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
@@ -150,7 +150,7 @@ static function string StateText(int PState)
 	switch (PState)
 	{
 	case PS_CONNECTED:    return "connected";
-	case PS_RECONNECTING: return "reconnecting";
+	case PS_RECONNECTING: return "rejoining";
 	case PS_LEFT:         return "left";
 	case PS_LOADING:      return "loading";
 	}
@@ -440,27 +440,27 @@ static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 			}
 			else if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
 			{
-				Toast("Connected to" @ DisplayName(Slot) $ "'s game", Slot);
+				Toast("You joined" @ DisplayName(Slot) $ "'s campaign", Slot);
 			}
 			else if (default.PlayerNames[Slot] == "")
 			{
-				Toast("A player joined as" @ SlotLabel(Slot), Slot);
+				Toast("A new player joined the campaign", Slot);
 			}
 			else
 			{
-				Toast(DisplayName(Slot) @ "joined as" @ SlotLabel(Slot), Slot);
+				Toast(DisplayName(Slot) @ "joined the campaign", Slot);
 			}
 		}
 		else if (NewState == PS_RECONNECTING)
 		{
 			if (!bWaitedFor)
 			{
-				Toast(DisplayName(Slot) @ "is reconnecting...", Slot);
+				Toast(DisplayName(Slot) @ "is rejoining", Slot);
 			}
 		}
 		else if (NewState == PS_LEFT && OldState != PS_NONE)
 		{
-			Toast(DisplayName(Slot) @ "left the game", Slot);
+			Toast(DisplayName(Slot) @ "left the campaign", Slot);
 		}
 		default.PlayerStates[Slot] = NewState;
 	}

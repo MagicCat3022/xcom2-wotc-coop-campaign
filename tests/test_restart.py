@@ -25,7 +25,7 @@ TAKEOVER_TOASTS = re.compile(r"^\[(\d+\.\d+)\] CoopHUD: (Take over now pressed|t
 
 def takeover_toast_problems(key: str, text: str, guest: str) -> list[str]:
     """After the host's first Take over now, the first toast shown says within a second that the host plays the guest's
-    soldiers, and no toast says that the guest is reconnecting."""
+    soldiers, and no toast says that the guest is rejoining."""
     events = [(float(at), line) for at, line in TAKEOVER_TOASTS.findall(text)]
     pressed = next((at for at, line in events if line == "Take over now pressed"), None)
     if pressed is None:
@@ -40,13 +40,14 @@ def takeover_toast_problems(key: str, text: str, guest: str) -> list[str]:
         problems.append(f"{key}: the first toast after Take over now: {shown[0][1]!r} after {shown[0][0]} s; expected"
                         f" {expected!r} within 1 s")
     problems += [f"{key}: {toast!r} shown {seconds} s after Take over now"
-                 for seconds, toast in shown if toast == f"{guest} is reconnecting..."]
+                 for seconds, toast in shown if toast in (f"{guest} is rejoining", f"{guest} is reconnecting...")]
     return problems
 
 
 # the host's status line and the toasts it shows, with the log's seconds
 HUD_LINES = re.compile(r"^\[(\d+\.\d+)\] CoopHUD: (status line|toast shown): (.*?)\r?$", re.M)
-CONNECTION_TOAST = re.compile(r"(.+) is (?:back|reconnecting\.\.\.)$")
+# "is reconnecting..." in the logs of runs before v0.2.10 (the offline replays)
+CONNECTION_TOAST = re.compile(r"(.+) is (?:back|rejoining|reconnecting\.\.\.)$")
 TOAST_SECONDS = 4    # CoopHUDScreen.TOAST_SECONDS
 # A dropped guest's soldiers wait for it with no time limit: the host presses Take over now once its wait box says the
 # guest dropped ("Bob dropped 0:03 ago. Their soldiers wait for them.").
@@ -806,9 +807,9 @@ def test_guestrestart_displaced(play):
              + ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
                 "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",
                 "1|@waitloadedsince 1", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittoast joined as Player 3", "1|@quit"],
+        "B": GUEST + ["1|@waittoast joined the campaign", "1|@quit"],
         "C": ["1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
-              "1|@waittoast left the game", "1|@mainmenu", "10|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+              "1|@waittoast left the campaign", "1|@mainmenu", "10|@connect 127.0.0.1 {port}", "1|@waitstrategy",
               "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
     }, start_after={"C": ("B", "the host gave us player slot 1")}, apart=("B",), timeout=1200))
     c = result.logs["C"]

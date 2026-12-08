@@ -16,6 +16,6 @@ function Run()
 
 	Watch.OnRemoteCommand("CoopScanStopped", IntParams(Ints(0, 1, class'CoopSession'.const.REQUEST_SOLDIER, 0,
 		class'CoopActivity'.const.WORK_LOADOUT)));
-	ExpectStr("toasts", Toasts(), "Ann's scan stopped: you have control for a soldier's loadout");
+	ExpectStr("toasts", Toasts(), "Ann's scan stopped: you have command for a soldier's loadout");
 	class'CoopRoster'.default.PlayerNames.Length = 0;
 }

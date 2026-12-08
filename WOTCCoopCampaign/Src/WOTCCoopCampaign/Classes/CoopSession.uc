@@ -460,7 +460,7 @@ static function HostTookBaton(string Why)
 		default.bRequestQueued = false;
 		`log("baton request void:" @ Why,, 'CoopCampaign');
 		class'CoopEditGate'.static.RequestDenied(class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
-			@ "took control");
+			@ "took command");
 	}
 	if (default.bGrantPending)
 	{
@@ -585,7 +585,7 @@ function TryAcceptGrant()
 	}
 	default.bGrantPending = false;
 	SetBaton(true);
-	class'CoopRoster'.static.Toast("You have control");
+	class'CoopRoster'.static.Toast("You have command");
 	class'CoopHUDScreen'.static.PlayUISound("Play_MenuSelect");
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.BatonEpoch, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopBatonAck", Params);
@@ -1190,7 +1190,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 			default.bRequestSent = false;
 			default.bRequestQueued = false;
 			`log("baton request: the holder said no",, 'CoopCampaign');
-			class'CoopEditGate'.static.RequestDenied(class'CoopBatonPanel'.static.HolderName() @ "kept control");
+			class'CoopEditGate'.static.RequestDenied(class'CoopBatonPanel'.static.HolderName() @ "kept command");
 		}
 		else if (Command == "CoopBatonBusy")
 		{
