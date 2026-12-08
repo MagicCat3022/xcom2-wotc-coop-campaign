@@ -382,12 +382,12 @@ PARTIAL_RECEIVED = re.compile(r"\[(\d+\.\d+)\] CoopHandoff: partial history rece
 STREAM_LEAD_SECONDS = 0.4
 
 
-def stream_problems(text: str) -> list[str]:
+def stream_problems(text: str, arrival: bool = True) -> list[str]:
     """A's log shows the frames of each action streamed while it was played. Host: after each "commit allowed: player 0"
-    the host sent frames before it returned the token. Guest: of each grant to player 1, the first partial history
-    reached the host at least STREAM_LEAD_SECONDS before the guest returned the token (the guest sent no frame
-    when it had none). Breaks: the host sends its frames at the decision point only; the guest sends them with its
-    return only."""
+    the host sent frames before it returned the token. Guest (arrival): of each grant to player 1, the first partial
+    history reached the host at least STREAM_LEAD_SECONDS before the guest returned the token (the guest sent no frame
+    when it had none); over a link with lag the guest's side measures it instead (guest_stream_problems). Breaks: the
+    host sends its frames at the decision point only; the guest sends them with its return only."""
     problems = []
     start = 0
     while (commit := text.find(HOST_COMMIT, start)) >= 0:
@@ -398,7 +398,7 @@ def stream_problems(text: str) -> list[str]:
         if HOST_STREAMED not in text[commit:ret]:
             problems.append(f"A: the host streamed no frames between its action at {commit} and its return at {ret}")
         start = ret
-    for grant in GRANT_TO_GUEST.finditer(text):
+    for grant in GRANT_TO_GUEST.finditer(text) if arrival else ():
         ret = re.search(rf"\[(\d+\.\d+)\] CoopShared: shared turn: player 1 returns the token \(grant {grant.group(2)}\)",
                         text[grant.end():])
         if ret is None:
@@ -407,6 +407,27 @@ def stream_problems(text: str) -> list[str]:
         received = PARTIAL_RECEIVED.search(text, grant.end(), end)
         if received and (lead := float(ret.group(1)) - float(received.group(1))) < STREAM_LEAD_SECONDS:
             problems.append(f"A: grant {grant.group(2)}: the guest's frames came {lead:.2f} s before its return, "
+                            f"below {STREAM_LEAD_SECONDS} s")
+    return problems
+
+
+GUEST_GRANT = re.compile(r"\[(\d+\.\d+)\] CoopShared: token granted \(grant (\d+)\)")
+GUEST_SENT = re.compile(r"\[(\d+\.\d+)\] CoopShared: shared turn: streamed frames up to \d+ to the host")
+
+
+def guest_stream_problems(text: str) -> list[str]:
+    """Over a link with lag the host gets a guest's frames a round trip or more after they left, and the guest returns
+    the token once the host acks them, so B's log measures the lead: of each grant, the first frames left B at least
+    STREAM_LEAD_SECONDS before B returned the token. Break: the guest sends its frames with its return only."""
+    problems = []
+    for grant in GUEST_GRANT.finditer(text):
+        ret = re.search(rf"\[(\d+\.\d+)\] CoopShared: token returned \(acted\), grant {grant.group(2)}\b",
+                        text[grant.end():])
+        if ret is None:
+            continue
+        sent = GUEST_SENT.search(text, grant.end(), grant.end() + ret.start())
+        if sent and (lead := float(ret.group(1)) - float(sent.group(1))) < STREAM_LEAD_SECONDS:
+            problems.append(f"B: grant {grant.group(2)}: its frames left {lead:.2f} s before its return, "
                             f"below {STREAM_LEAD_SECONDS} s")
     return problems
 
@@ -532,11 +553,12 @@ def test_shared_turn(play):
     run_shared_turn(play)
 
 
-def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **view):
+def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagged=False, **view):
     # The scenario of test_shared_turn. `film` (tests/test_clips.py's Films) makes Bob's copy film the turn's start, his
     # kept shot and the ready marks; `view` are Scenario's options for the shots (PLAYER_VIEW); `after` returns the
     # problems of what the caller makes of the run; `squad` are the host's steps that pick the squad and spawn the mission
-    # (the clip pins the mission's map).
+    # (the clip pins the mission's map); `lagged`: the run's link has lag, so the guest's side measures how early its
+    # frames left (guest_stream_problems), not the host's.
     # One XCOM turn of Ann (host) and Bob, three soldiers each. The token goes host, Bob, host, Bob:
     # 1. Ann drops a trooper 4 tiles out and shoots at it (the squad's concealment breaks); a second trooper dropped
     #    6 tiles out goes on overwatch (no token: it is an alien's). Both drops are "seen": a tile where a soldier of
@@ -629,8 +651,8 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, **vi
        + hud_confirm_problems("A", a, r"commit refused: StandardShot of unit \d+ is player 1's soldier, this is player 0")
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
-       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a)
-       + alien_stream_problems(a) + after(result))
+       + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a, not lagged)
+       + (guest_stream_problems(b) if lagged else []) + alien_stream_problems(a) + after(result))
 
 
 def presence_problems(a: str, b: str) -> list[str]:
@@ -1715,10 +1737,11 @@ def test_shared_link_stream(play):
     # Unpaced, that stream filled the channel: the jitter reorders the acks, the queue behind the first 127 pieces
     # drained at about 30 pieces a second, and Bob's beats waited behind it, so his game left a working link after
     # 11 s ("link lost one way"). Paced in batches of 48 (CoopHistoryPacer.STREAM_PIECES), his beats, feed and
-    # presence pass between the batches, and the turn ends as test_shared_turn's does.
+    # presence pass between the batches, and the turn ends as test_shared_turn's does. Each batch takes a round trip
+    # (about 1 s here), so Bob's frames reach the host just before his return: B's log measures their lead (lagged).
     link = LINKS["lag60"]
 
-    def stream_problems(result) -> list[str]:
+    def paced_problems(result) -> list[str]:
         b = result.logs.get("B", "")
         sizes = [int(n) for n in GUEST_STREAM.findall(b)]
         problems = link_problems(result, link)
@@ -1728,4 +1751,4 @@ def test_shared_link_stream(play):
             problems.append(f"B: the stream of {max(sizes)} pieces was not paced in batches of 48")
         return problems
 
-    run_shared_turn(play, after=stream_problems, packet_sim=link)
+    run_shared_turn(play, after=paced_problems, lagged=True, packet_sim=link)
