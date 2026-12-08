@@ -1,0 +1,16 @@
+{
+  "exe": [
+    {
+      "name": "steam-8270065",
+      "sha256": "d830aad0bdc5aea35e3a62f51cbd7f0c22b4d297ac3c02cdea37a746fde110ae",
+      "size": 32006600,
+      "timestamp": "0x621562fa"
+    }
+  ],
+  "ual": {
+    "version": "v10.1.2",
+    "url": "https://github.com/ThirteenAG/Ultimate-ASI-Loader/releases/download/v10.1.2/Ultimate-ASI-Loader-NoPDB_x64.zip",
+    "sha256": "b0ba9ddb919ea41f206c3acfbb016264bfecbb4a1683a8c3529ce02eec330c9f",
+    "file": "dinput8.dll"
+  }
+}
