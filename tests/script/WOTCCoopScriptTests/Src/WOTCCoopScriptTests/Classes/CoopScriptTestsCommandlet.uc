@@ -256,6 +256,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostMenuKeepsReconnect')
 	Tests.Add(class'CoopTest_HostQuitEndsSession')
 	Tests.Add(class'CoopTest_HostLoadGuestRejoins')
+	Tests.Add(class'CoopTest_FirstJoinWaitsForHost')
 	Tests.Add(class'CoopTest_HostClosedNamesHost')
 	Tests.Add(class'CoopTest_HostLoadWaitsForGuests')
 	Tests.Add(class'CoopTest_HostLoadFailedReopens')

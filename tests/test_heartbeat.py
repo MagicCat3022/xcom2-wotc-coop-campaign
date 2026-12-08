@@ -289,6 +289,34 @@ def test_heartbeat_host_load(play):
         + ([] if sends == 1 else [f"A: the campaign went out {sends} times after the load, expected once"]))
 
 
+def test_first_join_host_load(play):
+    # A guest joins the campaign for the first time, and the host loads a save from its pause menu after it gave the
+    # guest its slot but before the campaign went out: the guest holds its answer to the host's mod list
+    # (@answerdelay), so no campaign goes out before the load. The host tells the guest that it loads a save and closes
+    # its server for the load. The guest has no campaign; it waits on the "host is loading a save" screen and rejoins
+    # (CoopLink.GuestLostHost), and the host sends the campaign once its guest of the load is back. No toast of the load:
+    # it came up on the Avenger 7 s after the rejoin (run 20261207-203247-test_first_join_host_load-7tyly0dw). Break: the
+    # join's screen goes with the connection and the guest sits on the main menu while the host waits for it (run
+    # 20261207-191326-test_saveload-gbumepu_, guest: "this game rejoins once the save has loaded", then nothing).
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", "1|@save", "1|@waitconn",
+              "1|@pausemenu", "1|@pausepick Load Game", "1|@screens", "1|@loadscreenpicksaved", "1|@dialogok",
+              "1|@waitstrategy", "1|@waitguests 1", "1|@waitloaded 1", "1|@sendfp", "1|@histinfo"],
+        "B": ["1|@answerdelay 30"] + GUEST[:1] + ["1|@waitloading is loading a save", "1|@answerdelay 0",
+                                                  "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
+    }, start_after={"B": ("A", "save slot=")}, timeout=900))
+    result.check({
+        "A": HOST_LOADS + ["host: waiting for the guests connected at the load [1] on the Avenger",
+                           "host: guests back [1] of [1] : sending the campaign"],
+        "B": ["test: the answer goes out in 30 s (TestAnswerDelay)",
+              "guest: lost the host during the join, before the campaign came, as player 1 (it loads a save): waits"
+              " for the host and rejoins, as a guest whose host left",
+              GUEST_SEES_LOAD[0], HOST_LEFT, "guest: reconnected, given player 1",
+              "entering the Avenger with the host's campaign"],
+    }, forbid={"B": ["mission loading: end (the connection to the host closed during the join)",
+                     "is loading a save - you rejoin after it"]})
+
+
 @pytest.mark.parametrize("how", ["pausemenu", "kept"])
 def test_host_load_mission(play, how):
     # The host loads a save of the running mission while its guest watches the mission. In the live game of 2026-12-06

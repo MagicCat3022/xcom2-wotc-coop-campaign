@@ -871,6 +871,7 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 		`log("guest: no slot remembered for" @ Host $ ":" $ Port @ "(" $ class'CoopGuestMemory'.default.Hosts.Length
 			@ "hosts remembered): asks for any slot",, 'CoopLink');
 	}
+	class'CoopJoin'.default.bRefused = false;    // a refusal of an earlier join: GuestLostHost reads this join's
 	class'CoopJoin'.static.Init();
 	// a first join retries like a reconnect (the host's server may not be open yet; before 2026-11-15 a failed
 	// first attempt left the guest on the main menu for good)
@@ -987,16 +988,41 @@ static function GuestLostHost(int Slot)
 	class'CoopHeartbeat'.static.Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);    // its beats came on this connection
 	// a close for a mission build or the way back is planned; any other one sends this game's log at the next join
 	class'CoopGuestLogLink'.static.HostLost(class'CoopMissionLoading'.static.WaitsForConnection());
-	// a guest that joins from the main menu has no co-op campaign to rejoin yet: its join screen goes with the
-	// connection, unless the host has not answered yet (bJoinRetry tries again)
-	if (class'CoopMissionLoading'.default.bJoin && !class'CoopRole'.static.CoopActive() && !default.bJoinRetry)
-	{
-		class'CoopMissionLoading'.static.End("the connection to the host closed during the join");
-	}
 	HostKind = class'CoopLeaving'.static.TakeHostKind();
-	if (default.GuestHost == "" || !class'CoopRole'.static.CoopActive() || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
+	if (default.GuestHost == "" || class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver())
 	{
 		return;
+	}
+	if (!class'CoopRole'.static.CoopActive())
+	{
+		// a guest that joins from the main menu has no co-op campaign yet. Before the host's slot the join keeps
+		// trying by itself (bJoinRetry; Slot 0 for a reconnect not answered yet), and a refused join ends with its
+		// dialog (CoopJoin.bRefused): its join screen goes with the connection.
+		if (default.bJoinRetry || Slot <= 0 || class'CoopJoin'.default.bRefused)
+		{
+			if (class'CoopMissionLoading'.default.bJoin && !default.bJoinRetry)
+			{
+				class'CoopMissionLoading'.static.End("the connection to the host closed during the join");
+			}
+			return;
+		}
+		// The host gave this join its slot and closed before the campaign came: it loads a save, went to the main
+		// menu, or its game closed. The guest waits for it as a guest of the campaign does, on the "host left" screen
+		// with Stop waiting, and rejoins. Before 2026-12-07 the join screen went and the guest sat on the main menu with
+		// no join under way (run 20261207-191326-test_saveload, guest: "this game rejoins once the save has loaded",
+		// then nothing).
+		if (HostKind == class'CoopLeaving'.const.KIND_QUIT)
+		{
+			`log("guest: the host quit the game during the join, before the campaign came: no rejoin",, 'CoopLink');
+			class'CoopMissionLoading'.static.End("the host quit the game during the join");
+		}
+		else
+		{
+			`log("guest: lost the host during the join, before the campaign came, as player" @ Slot
+				$ (HostKind == class'CoopLeaving'.const.KIND_LOAD ? " (it loads a save)"
+					: (HostKind == class'CoopLeaving'.const.KIND_MENU ? " (it went to the main menu)" : ""))
+				$ ": waits for the host and rejoins, as a guest whose host left",, 'CoopLink');
+		}
 	}
 	if (Slot > 0)
 	{
@@ -1032,7 +1058,9 @@ static function GuestLostHost(int Slot)
 				: class'CoopMissionLoading'.const.LEFT_CLOSED);
 		}
 		class'CoopMissionLoading'.static.BeginHostLeft(How, Reason);
-		if (class'CoopMissionLoading'.static.LeftToast() != "")
+		// not for a first join: the main menu shows no toast, and it came up on the Avenger after the rejoin (run
+		// 20261207-203247-test_first_join_host_load-7tyly0dw: 7 s after the guest entered); the screen says it
+		if (class'CoopMissionLoading'.static.LeftToast() != "" && class'CoopRole'.static.CoopActive())
 		{
 			class'CoopRoster'.static.Toast(class'CoopMissionLoading'.static.LeftToast());    // not the planned close for a mission build
 		}
@@ -1041,9 +1069,9 @@ static function GuestLostHost(int Slot)
 }
 
 // Guest: the host counts as lost (CoopHeartbeat, or the no-history watchdog in Tick). The teardown in Tick closes the
-// connection, and CoopJoin's close handler runs GuestLostHost. Not GuestLostHost from here: it does nothing before a
-// co-op campaign is active, which a guest on the main menu waiting for its first campaign does not have yet
-// (joinwatchdog 2026-11-17: no reconnect followed). How: CoopMissionLoading.LEFT_SILENT for a host that went silent,
+// connection, and CoopJoin's close handler runs GuestLostHost. Not GuestLostHost from here: it does nothing for a guest
+// with no co-op campaign and no slot, as a reconnect not answered yet (joinwatchdog 2026-11-17, a guest on the main
+// menu waiting for its first campaign: no reconnect followed). How: CoopMissionLoading.LEFT_SILENT for a host that went silent,
 // LEFT_HERE when this game left a host that is still there; Reason: what the "host left" screen and the status line
 // say, naming the host.
 static function DropHost(int How, string Reason)

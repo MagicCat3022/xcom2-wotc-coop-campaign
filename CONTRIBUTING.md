@@ -310,7 +310,8 @@ Windows x64.
   the mission or goes back to the Avenger); once the host has taken the guest back, a close
   shows the guest's screen for the host leaving, and the guest stays off the mission
   (`CoopMissionLoading.WaitsForConnection`). The guest keeps reconnecting with no time limit
-  until it connects or the player presses **Stop waiting**.
+  until it connects or the player presses **Stop waiting**. A guest whose first join loses the
+  host after the host gave it a slot, before the campaign came, waits and rejoins the same way.
 - **Frozen games** (`CoopHeartbeat`, `CoopNarrativeMgr`): each game sends the others a beat
   every 2 s. A guest silent for 25 s counts as dropped: the host closes its connection, and
   the drop wait starts about 30 s after the freeze. The host ignores a roll-call answer that
