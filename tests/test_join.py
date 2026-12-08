@@ -339,6 +339,26 @@ def test_join_noanswer(play):
     }, also=also)
 
 
+def test_join_lost_handshake(play):
+    # The packet with the host's first answer to the guest's hello is lost (Scenario.lost_handshake). The host starts
+    # each later packet with the connection's key, which the guest has only from that answer: the guest drops them all,
+    # the host drops the guest's packets, which carry no key, and neither times out (run
+    # 20261208-031943-test_shared_link_loss[AB5]: 5% loss, no join in 180 s). After CoopLink.ConnectAnswerSeconds the
+    # guest makes one new attempt, joins with it and gets the campaign.
+    result = play(Scenario({
+        "A": HOST + ["1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitfp", "1|@histinfo"],
+    }, lost_handshake=("A",)))
+    lost = "lost handshake: conn="
+    net = "".join(p.read_text(encoding="utf-8", errors="replace")
+                  for p in sorted((result.outdir / "heap" / "A").glob("*.net")))
+    again = "guest: the host did not answer the connection attempt in"
+    count = result.logs.get("B", "").count(again)
+    result.check({"B": ["guest: playing as player 1", "entering Avenger as mirror"]},
+                 also=([] if lost in net else [f"A: no {lost!r} line in heap\\A\\*.net: no packet was lost"])
+                 + ([] if count == 1 else [f"B: {count} lines {again!r}, not 1"]))
+
+
 def test_player_menu(play):
     # A copy started as Steam starts the game (Scenario.player_menu) shows the main menu players see, UIFinalShell, with
     # JOIN CO-OP in its bar, also after the menu builds its bar again (@menurebuild). With a server open (@host), the

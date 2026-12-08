@@ -49,6 +49,7 @@ var config int DefaultPort;                 // used when the server was opened s
 var config float ReconnectInterval;         // guest: seconds between attempts
 var config float JoinRetrySeconds;          // guest: how long a first join keeps trying
 var config float JoinNoHistorySeconds;      // guest: slot given but no history this long: reconnect
+var config float ConnectAnswerSeconds;      // guest: a connection attempt the host has not answered this long starts again
 var config bool bPartialResend;              // host: after the first whole history, send later ones as a delta (experiment)
 var config int WholeSendCount;              // host: whole histories sent this session (runtime)
 var config int TestHoldJoinSends;           // test hook (host): skip the campaign send for this many joins on the Avenger
@@ -78,6 +79,7 @@ var config bool bGuestSteam;
 var config int WantSlot;                    // guest: slot to ask for when reconnecting (0 = any)
 var config bool bReconnecting;
 var config bool bForcePending;              // guest: CreateClient done, ForceConnectionAttempt on the next tick
+var config int AttemptAt;                   // guest: wall clock (CoopDropWait.Clock) of the attempt the host has not answered yet (0 = none)
 var config bool bTearDownPending;           // guest: drop the dead client connection on the next tick
 var config int DropHow;                    // guest: how this game lost the host when it left the connection itself (DropHost; CoopMissionLoading.LEFT_*)
 var config string DropReason;               // guest: why this game left the connection (DropHost; "": the host left)
@@ -913,6 +915,7 @@ static function GuestStop(string Why)
 	default.bJoinRetry = false;
 	default.bReconnecting = false;
 	default.bForcePending = false;
+	default.AttemptAt = 0;
 	default.JoinedAt = 0;
 	default.GuestHost = "";    // first: the connection's close below starts no reconnect (GuestLostHost)
 	class'CoopDebrief'.static.Forget();
@@ -1336,7 +1339,25 @@ static function Tick()
 	{
 		default.bForcePending = false;
 		`XCOMNETMANAGER.ForceConnectionAttempt();
+		default.AttemptAt = Max(1, class'CoopDropWait'.static.Clock());
 		return;
+	}
+	// The engine's handshake stops for good when the packet with the host's first answer to an attempt is lost. The
+	// host starts each later packet with the connection's key, and this game drops every packet with a key until that
+	// answer has come; the host drops this game's packets, which carry no key. Neither side times out, as each keeps
+	// receiving packets (run 20261208-031943-test_shared_link_loss[AB5]: 5% loss, no join in 180 s, the attempt ran
+	// until the join's give-up). A new attempt gets a new handshake.
+	if (default.AttemptAt > 0 && class'CoopDropWait'.static.Since(default.AttemptAt) >= default.ConnectAnswerSeconds)
+	{
+		default.AttemptAt = 0;
+		if (`XCOMNETMANAGER.HasClientConnection())
+		{
+			`log("guest: the host did not answer the connection attempt in" @ int(default.ConnectAnswerSeconds) @ "s: a new attempt",, 'CoopLink');
+			`XCOMNETMANAGER.Disconnect();
+			`XCOMNETMANAGER.ResetConnectionData();
+			TryConnect();
+			return;
+		}
 	}
 	if (default.bReconnecting && !`XCOMNETMANAGER.HasClientConnection()
 		&& int(Now()) % Max(1, int(default.ReconnectInterval)) == 0)

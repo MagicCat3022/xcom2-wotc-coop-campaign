@@ -10,6 +10,8 @@ every player is.
 """
 import re
 
+import pytest
+
 from coopkit.runner import Scenario, line_problems
 from tests.test_mission import LAUNCH, NAME_STEP, SQUAD
 from tests.test_relay import MISSION, guest
@@ -1500,3 +1502,28 @@ def test_shared_start_transfer(play):
                  forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
                  match={"A": [r"move unit=\d+ owner=0 .* submitted=true"]},
                  also=transfer_hold_problems(result.logs))
+
+
+@pytest.mark.parametrize("loss", [{"B": 10}, {"A": 5, "B": 5}], ids=["B10", "AB5"])
+def test_shared_link_loss(play, loss):
+    # The shared turn under packet loss (Scenario.packet_loss: the engine drops that percent of a copy's packets as they
+    # leave). Bob moves five times in the shared turn by a click while he watches: each move asks for the token, the
+    # host's grant comes after its kismet state (about 20 sends in one frame), and Bob's kept order ends, his feed
+    # entry, his presence and his frames go out in one frame, as in run 20261207-225505-test_shared_grenade-prpciwxd,
+    # where nothing from Bob reached the host after such a frame. Each of Bob's returns reaches the host, and both
+    # copies hold the same units. At 5% loss on each side the join can lose the host's first answer to Bob's hello
+    # (test_join_lost_handshake): Bob then joins with a new attempt.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitsignal 900", "1|@waitshared",
+           "1|@ustate * any", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared"]
+        + ["1|@clickmove mover:owner:1 3", "1|@waitshared"] * 5
+        + ["1|@ustate * any", "1|@signal", "1|@histinfo"],
+    }, packet_loss=loss, timeout=1500))
+    result.check({
+        "A": ["shared turn: player 1 returned the token; the host runs the turn again"],
+        "B": ["token returned (acted), grant"],
+    }, forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+       also=same_units(result.logs, "AB", "*", "any"))

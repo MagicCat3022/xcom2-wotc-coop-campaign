@@ -1178,6 +1178,14 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   still ends the game. `Scenario(heap_check=False)` runs the game's allocator as it
   ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
+- The same DLL logs the link (the net probe, `tools/coophook/src/net.rs`) to `<run>\heap\<tag>\<pid>.net`: the
+  state of each XCom channel (the channel of every remote command and history piece) once a second while it waits on
+  something, and every 10 s otherwise: reliable bunches out and unacked, the channel's own queue, bunches received
+  ahead of a missing one, and the connection's packet numbers. A `packet cut` line names a packet the engine stopped
+  reading early; at 24 bits read, the packet's 3-byte connection key was not the one this side expects, and the engine
+  dropped it unread. `Scenario(packet_loss={tag: percent})` makes a copy's engine drop that share of its packets, and
+  `Scenario(lost_handshake=(tag,))` makes it lose the packet with its first answer to a guest's hello, after which the
+  engine's handshake never ends (`test_join_lost_handshake`).
 - `COOP_DIAG_DUMPS=<folder>` attaches ProcDump (`COOP_PROCDUMP`, default
   `<workspace>\..\tools\sysinternals\procdump\procdump64.exe`) to each copy. It writes a full dump
   (about 6 GB) at the first access violation, and with the heap check at its first report. The host

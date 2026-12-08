@@ -98,6 +98,7 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 
 	if (class'CoopRole'.static.IsGuest())
 	{
+		class'CoopLink'.default.AttemptAt = 0;    // the host answered this game's connection attempt (CoopLink.Tick)
 		return;
 	}
 	// Remote commands reach every connection and the host cannot tell which connection sent one, so the

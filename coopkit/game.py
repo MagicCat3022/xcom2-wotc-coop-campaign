@@ -358,22 +358,29 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
 
 
 def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphics: bool = False,
-          player_menu: bool = False) -> subprocess.Popen:
+          player_menu: bool = False, packet_loss: int = 0, lose_handshake: bool = False) -> subprocess.Popen:
     """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs.
-    normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well."""
+    normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well. packet_loss: the
+    percent of its packets the engine drops before they leave (PktLoss, read by each net driver it makes).
+    lose_handshake: the DLL drops the packet with the game's first answer to a guest's hello (COOPHOOK_LOSE_HANDSHAKE);
+    it needs heap_check."""
     width, height = NORMAL_SIZE if normal_graphics else LAB_SIZE
+    if lose_handshake and not heap_check:
+        raise ValueError(f"{copy.tag}: lose_handshake needs the heap check's DLL")
     env = None
     if heap_check:
         heap_check[1].mkdir(parents=True, exist_ok=True)
         # with ProcDump attached, the first double free also writes a dump
         env = {**os.environ, "COOPHOOK_DIR": str(heap_check[1]),
-               "COOPHOOK_RAISE": "1" if os.environ.get("COOP_DIAG_DUMPS") else "0"}
+               "COOPHOOK_RAISE": "1" if os.environ.get("COOP_DIAG_DUMPS") else "0",
+               "COOPHOOK_LOSE_HANDSHAKE": "1" if lose_handshake else "0"}
     # launch: one game start at a time. mutex: no compiler of a build or script test starts between this start's check
     # of the mutex and the close of its handle (the compiler's start takes the same lock; the SDK lock stays with the
     # build, which a game start does not wait for)
     with lock("launch"), lock("mutex"):
         _wait_for_mutex()
         proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, *(PLAYER_MENU_ARGS if player_menu else []),
+                                 *([f"PktLoss={packet_loss}"] if packet_loss else []),
                                  f"ResX={width}", f"ResY={height}", f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
         desktop.tame(proc.pid, copy.slot)
         try:
