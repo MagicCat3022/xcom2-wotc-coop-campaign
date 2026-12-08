@@ -52,6 +52,7 @@ var config bool bLoadingTestShots;
 var config bool bPushing;          // runtime: Show is pushing the overlay   // test hook: CoopLoadingScreen takes a screenshot on each step and map
 var config bool bTestClock;        // test hook: ClockSeconds reports TestClock
 var config int TestClock;          // test hook: the seconds of the day ClockSeconds reports while bTestClock is set
+var config string TestMissionName;   // test hook (@gallerymission): the name a launch's screen shows in place of the host's
 
 // Seconds of the day, 1 to 86399: midnight reads 1, so 0 is free for "never" in every timestamp field and
 // CoopDropWait.Since reads 0 as a time that never happened.
@@ -91,6 +92,11 @@ static function Begin(string Name, optional bool bBackToAvenger, optional string
 	default.bHostLeft = false;
 	default.bJoin = false;
 	default.MissionName = Name;
+	if (!bBackToAvenger && default.TestMissionName != "")
+	{
+		// the gallery's fixed long name: the host's mission names are random, and only some take two lines
+		default.MissionName = default.TestMissionName;
+	}
 	default.Step = STEP_BUILDING;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();

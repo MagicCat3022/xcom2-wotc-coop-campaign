@@ -106,6 +106,11 @@ COUNTER = r"shot: drawn CoopTurnCounter on UISpecialMissionHUD: "
 COMMLINK = r"shot: shown UINarrativeCommLink in the 2D movie"
 CENTRAL_LINE = "X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income"   # a voice line of Central's, with his portrait
 DROP_WAIT = r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ dropped \d+:\d\d ago\. Their soldiers wait for them\."
+# the loading screen's mission name for loading-launch (@gallerymission): a long name the game made (run
+# 20261207-215945-test_gallery[modals]-p5sb64hy), which takes two lines; the host's random names take one line in most runs
+LONG_MISSION = "Operation Forgotten Shield - Hack the Hidden Resistance Computer"
+# the name's box is two lines high: 85 (one line is 38 to 41)
+TWO_LINE_MISSION = r"shot: box coop CoopLoadingMission text x=-?\d+ y=-?\d+ w=\d+ h=(?:[6-9]\d|[1-9]\d\d) "
 STATES = [
     ("join-recent", "modals", [screen("CoopJoinScreen")]),
     ("mods-differ", "modals", ["gallery: mods screen", screen("CoopModsScreen")]),
@@ -156,7 +161,8 @@ STATES = [
     ("follow-bar", "armory", [r"shot: screens .*UIArmory_MainMenu", r"shot: drawn CoopFollowBarText on CoopHUDScreen: Watching ",
                                 "shot: drawn CoopFollowBarFit on CoopHUDScreen: fits"]),
     ("squad-view", "armory", [screen("CoopHUDScreen"), r"shot: drawn CoopSquadRow\d on CoopHUDScreen: .+ \[Open Squad Select\]"]),
-    ("loading-launch", "modals", [screen("CoopLoadingScreen")]),
+    ("loading-launch", "modals", ["gallery: mission name", screen("CoopLoadingScreen"),
+                                  r"shot: drawn CoopLoadingMission on CoopLoadingScreen: " + LONG_MISSION, TWO_LINE_MISSION]),
     ("wait-load", "presence", [COUNTER + r"YOUR TURN /\s+/ -", r"shot: drawn CoopWaitText on CoopHUDScreen: \w+ is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.",
                                r"shot: drawn CoopStartWithoutButton on CoopHUDScreen: Start without \w+"]),
     ("turn-yours", "presence", [COUNTER + r"YOUR TURN / \w+ watches / -"]),
@@ -313,7 +319,8 @@ def modals(g: Gallery) -> Scenario:
     """Ann loads the 4-mission campaign (it hosts again by itself) and grows its history, so that Bob's join takes a
     while and shows its progress. Bob's menu screens come first (the mods comparison and the Join list's recent hosts), then
     his join: the loading screen while the campaign arrives. Ann's host dialog stands before he connects. Once he is on
-    the Avenger Ann launches a mission: Bob's loading screen while the host builds it."""
+    the Avenger Ann launches a mission: Bob's loading screen while the host builds it, which names the mission with the
+    fixed long name LONG_MISSION (two lines) in place of the host's random one."""
     shot = g.shot
     host = (load_fixture(f"{SOON}|@waitstrategy",
                          # a second after the map is up (earlier the game is still resuming and loses the new frames) and
@@ -329,7 +336,7 @@ def modals(g: Gallery) -> Scenario:
              f"{SOON}|@waitdrawn CoopModsScreen 30", shot("B", "mods-differ", SOON), f"{SOON}|@closescreen CoopModsScreen",
              f"{SOON}|@clickui CoopJoinButton", f"{SOON}|@waitdrawn CoopJoinScreen 30", shot("B", "join-recent", SOON),
              f"{SOON}|@closescreen CoopJoinScreen", f"{SOON}|@connect 127.0.0.1 {{port}}",
-             f"{SOON}|@waitline Loading the campaign", shot("B", "loading-join", SOON),
+             f"{SOON}|@waitline Loading the campaign", shot("B", "loading-join", SOON), f"{SOON}|@gallerymission {LONG_MISSION}",
              f"{SOON}|@waitstrategy", f"{SOON}|@waitmapchange", f"{SOON}|@waitdrawn CoopLoadingScreen 120",
              shot("B", "loading-launch", SOON)]
     # Bob's copy starts once the history is grown: Ann's host dialog (which lists no guest yet) is shot while it boots, and

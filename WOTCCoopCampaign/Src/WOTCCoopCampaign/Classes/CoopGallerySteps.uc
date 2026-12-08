@@ -11,6 +11,8 @@
 //             @gallerycutscene S   this game announces a story movie for S seconds (no movie plays)
 //             @gallerychat SLOT T  the chat line T from SLOT, on this machine only
 //             @gallerytoast T      the toast T (a notice on the Avenger)
+//             @gallerymission T    this guest's loading screen names the mission T at the host's next launch, in place of
+//                                  the host's random name (CoopMissionLoading.TestMissionName)
 //             @coopbar open|closed the co-op panel opens or closes, as a click on the co-op tag does
 //             @chatopen            the chat's input row opens, as the key H does
 //             @chattype T          the text T is typed into the open input row, unsent
@@ -74,6 +76,11 @@ static function bool Run(string Cmd)
 	{
 		class'CoopRoster'.static.Toast(Mid(Cmd, Len(Parts[0]) + 1));
 		`log("gallery: toast" @ Mid(Cmd, Len(Parts[0]) + 1),, 'CoopGallery');
+	}
+	else if (Parts[0] ~= "gallerymission" && Parts.Length > 1)
+	{
+		class'CoopMissionLoading'.default.TestMissionName = Mid(Cmd, Len(Parts[0]) + 1);
+		`log("gallery: mission name" @ class'CoopMissionLoading'.default.TestMissionName,, 'CoopGallery');
 	}
 	else if (Parts[0] ~= "coopbar" && Parts.Length > 1)
 	{
