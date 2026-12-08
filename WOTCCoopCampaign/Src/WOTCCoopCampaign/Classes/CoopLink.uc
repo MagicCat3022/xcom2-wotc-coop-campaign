@@ -97,7 +97,7 @@ var config bool bJoinSendPending;
 var config float JoinSendAt;
 var config float QuietLeaveSeconds;         // the world paused this long before a guest leaves for the main menu, and before every other map change from a running Avenger (CoopDeparture)
 var config float LeaveAt;                   // guest: leave for the main menu at this time (0 = not leaving)
-var config bool bLeaveHeld;                 // guest: the leave is due and waits for the player to close the mission summary
+var config bool bLeaveHeld;                 // guest: the leave waits for the player to close the mission summary, the world not paused
 
 static function float Now()
 {
@@ -1111,13 +1111,22 @@ static function bool GuestLostHostOnAvenger()
 // (callback type 8, probably AK_Duration), and the game's handler for it reads the world, which is null while the map unloads:
 // the guest died silently (XCom2.exe+0x6d0695, thread AK::EventManager). Pausing the world stops Kismet and
 // matinee updates, so nothing new is posted; after QuietLeaveSeconds the callbacks already queued are done. Every other
-// map change from a running Avenger waits the same way (CoopDeparture). On the mission map the leave also waits for
-// the guest's mission summary (FastTick): its player leaves with its Continue.
+// map change from a running Avenger waits the same way (CoopDeparture). On the mission map with the guest's mission
+// summary up (CoopMissionSummaryView) the world runs under the summary, as under the host's own, and the pause and the
+// leave wait for its close (FastTick): its player leaves with its Continue.
 static function StartQuietLeave(string Where)
 {
-	class'CoopDeparture'.static.PauseWorld();
 	default.LeaveAt = Now() + default.QuietLeaveSeconds;
-	`log("guest: leaving the" @ Where @ "for the main menu in" @ default.QuietLeaveSeconds @ "s, world paused=" $ (class'WorldInfo'.static.GetWorldInfo().Pauser != none),, 'CoopLink');
+	if (class'CoopMissionSummaryView'.static.IsUp())
+	{
+		default.bLeaveHeld = true;
+		`log("guest: the leave for the main menu waits for the player to close the mission summary",, 'CoopLink');
+	}
+	else
+	{
+		class'CoopDeparture'.static.PauseWorld();
+		`log("guest: leaving the" @ Where @ "for the main menu in" @ default.QuietLeaveSeconds @ "s, world paused=" $ (class'WorldInfo'.static.GetWorldInfo().Pauser != none),, 'CoopLink');
+	}
 	class'CoopLinkTimer'.static.Ensure();
 }
 
@@ -1191,25 +1200,21 @@ static function FastTick()
 {
 	if (default.LeaveAt > 0)
 	{
-		if (Now() < default.LeaveAt)
-		{
-			return;
-		}
-		// the game's mission summary on the mission map (CoopMissionSummaryView): the player leaves with its Continue
-		if (class'CoopMissionSummaryView'.static.IsUp())
-		{
-			if (!default.bLeaveHeld)
-			{
-				default.bLeaveHeld = true;
-				`log("guest: the leave for the main menu waits for the player to close the mission summary",, 'CoopLink');
-			}
-			return;
-		}
 		if (default.bLeaveHeld)
 		{
+			if (class'CoopMissionSummaryView'.static.IsUp())
+			{
+				return;
+			}
+			default.bLeaveHeld = false;
 			class'CoopMissionLoading'.static.RestartClock("the player closed the mission summary");
+			StartQuietLeave("mission map");
+			return;
 		}
-		FinishQuietLeave();
+		if (Now() >= default.LeaveAt)
+		{
+			FinishQuietLeave();
+		}
 		return;
 	}
 	// the world is paused for a map change from the Avenger (CoopDeparture): nothing new starts on this map

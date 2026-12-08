@@ -136,9 +136,10 @@ def test_debrief(play):
         "B": ["summary: closed by the player", "line-up: up for mission", "line-up owners on CoopAfterActionView:",
               "line-up: continue", "loot: closed by the player", "rewards recap: closed by the player",
               "debrief: post-mission screens ended after the rewards recap", "debrief: Ann is back on the Avenger"],
-    }, match={"A": [rf"kill unit=\d+ owner=-1 dead=true by=\d+ kills=1",
-                    r"kill unit=\d+ owner=1 dead=true by=0 kills=0", r"capture unit=\d+ owner=0",
-                    r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false"]},
+    }, forbid={"B": ["opened without baton"]},  # the guest's screens are read-only: they ask for no control
+        match={"A": [rf"kill unit=\d+ owner=-1 dead=true by=\d+ kills=1",
+                     r"kill unit=\d+ owner=1 dead=true by=0 kills=0", r"capture unit=\d+ owner=0",
+                     r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false"]},
         also=summary_problems(result, "B", "MISSION COMPLETE") + lineup_problems(result, "B")
         + screens_problems(result, "B") + missing
         + shot.save(result) + shot.problems(result))

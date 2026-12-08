@@ -125,11 +125,10 @@ static function bool ContinueScreen(UIScreen Top)
 
 static function bool IsEndScreen(UIScreen Screen)
 {
-	return CoopMissionSummaryView(Screen) != none || CoopAfterActionView(Screen) != none
-		|| CoopLootRecoveredView(Screen) != none || CoopRewardsRecapView(Screen) != none;
+	return CoopMissionSummaryView(Screen) != none || class'CoopDebrief'.static.IsGuestScreen(Screen);
 }
 
 defaultproperties
 {
-	bAlwaysTick=true    // the guest's mission map stays paused under the summary (CoopLink.StartQuietLeave)
+	bAlwaysTick=true    // as the harness: it polls over a paused world too
 }

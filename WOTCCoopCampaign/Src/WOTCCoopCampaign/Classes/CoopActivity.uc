@@ -74,6 +74,9 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIChooseUpgrade'))               return "Upgrading a facility";
 	if (Screen.IsA('UIChooseFacility') || Screen.IsA('UIBuildFacilities'))
 	                                                 return "Building facilities";
+	// before the inventory: the loot recovered is a UIInventory
+	if (Screen.IsA('UIAfterAction') || Screen.IsA('UIMissionSummary') || Screen.IsA('UIInventory_LootRecovered') || Screen.IsA('UIRewardsRecap'))
+	                                                 return "Reviewing the mission";
 	if (Screen.IsA('UIInventory_BuildItems'))        return "Building items in Engineering";
 	if (Screen.IsA('UIOfficerTrainingSchool'))       return "At the Guerrilla Tactics School";
 	if (Screen.IsA('UIInventory'))                   return "Looking at the inventory";
@@ -86,8 +89,6 @@ static function string TextFor(UIScreen Screen)
 	if (Screen.IsA('UIStrategyPolicy'))              return "Setting Resistance Orders";
 	if (Screen.IsA('UIResistanceReport') || Screen.IsA('UIResistanceReport_ChosenEvents') || Screen.IsA('UIResistanceReport_FactionEvents'))
 	                                                 return "Reading the Resistance report";
-	if (Screen.IsA('UIAfterAction') || Screen.IsA('UIMissionSummary') || Screen.IsA('UIInventory_LootRecovered') || Screen.IsA('UIRewardsRecap'))
-	                                                 return "Reviewing the mission";
 	if (Screen.IsA('UIAlert'))                       return "Reading an alert";
 	if (Screen.IsA('UIFacility_Labs'))               return "In the Research Lab";
 	if (Screen.IsA('UIFacility_Workshop') || Screen.IsA('UIFacility_Storage'))

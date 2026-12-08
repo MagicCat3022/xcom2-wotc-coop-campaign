@@ -46,6 +46,11 @@ static function bool IsEditScreen(UIScreen Screen)
 	{
 		return false;
 	}
+	// a guest's post-mission screens show the host's campaign read-only (CoopDebrief): the loot is a UIInventory
+	if (class'CoopDebrief'.static.IsGuestScreen(Screen))
+	{
+		return false;
+	}
 	// looking is free: the barracks list, the memorial, a soldier's Armory overview (two-PC play test 2026-11-19:
 	// "players should be able to view the barracks without being the one in control")
 	if (default.ViewScreens.Find(Screen.Class.Name) != INDEX_NONE)

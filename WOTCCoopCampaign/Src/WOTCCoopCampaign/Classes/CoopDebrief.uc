@@ -110,6 +110,13 @@ static function bool ScreensUp()
 		|| Stack.IsInStack(class'CoopRewardsRecapView'));
 }
 
+// One of the guest's line-up, loot or rewards recap: they show the host's campaign and change nothing, so they are no
+// edit screen (CoopEditGate) and ask for no control
+static function bool IsGuestScreen(UIScreen Screen)
+{
+	return CoopAfterActionView(Screen) != none || CoopLootRecoveredView(Screen) != none || CoopRewardsRecapView(Screen) != none;
+}
+
 // The last screen's Continue: what XComHQPresentationLayer.ExitPostMissionSequence does for the picture and the sound
 // (the matinee's end, the post-mission set hidden, the base view's music and screens). Its frames ("Clear Mission ID"
 // and the events) are the host's.
