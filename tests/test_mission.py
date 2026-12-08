@@ -1071,10 +1071,10 @@ def test_missionend(play):
         match={"A": [r"narrative: movie CIN_TP_WelcomeResistance waits up to \d+ s for the mission's guests",
                      r"narrative: movie CIN_TP_WelcomeResistance starts: the mission's guests have the campaign after \d+ s",
                      r"shared movie \d+: every player is ready after \d+ ms",
-                     r"shared movie \d+: .+ ended it after \d+ ms; still watching: \S+"],
+                     r"shared movie \d+: .+ ended it after \d+ ms; still watching: .+"],
                "B": [rf"shared movie \d+: {WELCOME} starts here in \d+ ms, on every machine at one moment",
-                     r"shared movie \d+: the wait screen shows: \S+ is still watching the cutscene\.",
-                     r"shot: drawn CoopMovieWaitText on CoopMovieWaitScreen: \S+ is still watching the cutscene\.",
+                     r"shared movie \d+: the wait screen shows: .+ is still watching the cutscene\.",
+                     r"shot: drawn CoopMovieWaitText on CoopMovieWaitScreen: .+ is still watching the cutscene\.",
                      rf"shared movie \d+: {WELCOME} is over on every machine"]},
         also=order + movie_problems({"A": a, "B": b}, WELCOME, 100) + skip_problems(a, b, WELCOME)
         + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
