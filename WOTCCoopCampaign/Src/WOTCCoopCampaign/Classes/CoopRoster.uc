@@ -39,7 +39,7 @@ struct CoopToast
 var config bool bInited;
 var config array<string> PlayerNames;      // by slot
 var config array<int> PlayerStates;        // by slot (host: worked out; guest: from the host's roster)
-var config array<int> WaitedFor;           // by slot: 1 while the mission waits for that player (host: MissionWaitsFor; guest: from the host's roster)
+var config array<int> WaitedFor;           // by slot: 1 while the mission waits for that player or the host plays its soldiers (host: MissionWaitsFor; guest: from the host's roster)
 var config int SentAt;               // clock seconds of the last roster or name send
 var config string LastSent;          // the roster as last sent (host)
 var config array<CoopToast> Toasts;  // waiting to be shown (CoopToastPanel takes them)
@@ -383,14 +383,18 @@ static function bool ExpectedBack(int Slot)
 }
 
 // Host: the mission waits for this guest: the connection is closed while the mission is built, or its soldiers wait for
-// it (CoopDropWait).
+// it (CoopDropWait); or the host plays its soldiers until it is back. CoopDropWait's notes tell the players of these,
+// and Apply shows no toast of its own: after Take over now a second toast said that the guest left the game (run
+// 20261207-112724-test_shared_holder_drop-k6t2hkoq: "Bob is away: you play for them", then "Bob left the game").
 static function bool MissionWaitsFor(int Slot)
 {
-	return class'CoopDropWait'.static.IsAwaited(Slot)
+	return class'CoopDropWait'.static.IsAwaited(Slot) || class'CoopDropWait'.static.HostPlaysFor(Slot)
 		|| (class'CoopLink'.default.bReopenPending && class'CoopLink'.default.MissionSlots.Find(Slot) != INDEX_NONE);
 }
 
-// New states for every slot, and whether the mission waits for each player: toasts for the changes, then keep them.
+// New states for every slot, and whether the mission waits for each player: toasts for the changes, then keep them. No
+// toast says that a player the mission waits for reconnects, is back or left: CoopDropWait's notes say what happens to
+// it (MissionWaitsFor).
 static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 {
 	local int Slot, OldState, NewState, Now;
@@ -458,7 +462,7 @@ static function Apply(array<int> NewStates, array<int> NewWaitedFor)
 				Toast(DisplayName(Slot) @ "is rejoining", Slot);
 			}
 		}
-		else if (NewState == PS_LEFT && OldState != PS_NONE)
+		else if (NewState == PS_LEFT && OldState != PS_NONE && !bWaitedFor)
 		{
 			Toast(DisplayName(Slot) @ "left the campaign", Slot);
 		}

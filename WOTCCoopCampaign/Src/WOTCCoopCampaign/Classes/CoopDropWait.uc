@@ -184,6 +184,13 @@ static function bool InDropWait(int Slot)
 	return IsAwaited(Slot) && default.AwaitKind[Slot] == KIND_DROP;
 }
 
+// Host: the host plays the guest's soldiers until the guest watches the mission again (TakeOver, a leave from the pause
+// menu).
+static function bool HostPlaysFor(int Slot)
+{
+	return ValidSlot(Slot) && Slot < default.TakenOver.Length && default.TakenOver[Slot] != 0;
+}
+
 // Seconds the guest in Slot has been away: since its wait began.
 static function int GoneFor(int Slot)
 {
@@ -274,8 +281,7 @@ static function bool GuestPlays(int Slot)
 	{
 		return class'CoopRole'.default.ConnectedSlots.Find(Slot) != INDEX_NONE;
 	}
-	if (Slot == default.HostTurnSlot
-		|| (class'CoopTactical'.static.SharedTurns() && Slot > 0 && Slot < default.TakenOver.Length && default.TakenOver[Slot] != 0))
+	if (Slot == default.HostTurnSlot || (class'CoopTactical'.static.SharedTurns() && HostPlaysFor(Slot)))
 	{
 		return false;
 	}

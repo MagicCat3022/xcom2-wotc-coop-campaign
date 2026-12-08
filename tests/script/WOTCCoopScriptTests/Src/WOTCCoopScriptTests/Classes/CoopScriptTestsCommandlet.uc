@@ -98,6 +98,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_DropWaitUntilWatching')
 	Tests.Add(class'CoopTest_DropWaitNoTimeLimit')
 	Tests.Add(class'CoopTest_DropWaitTakeOver')
+	Tests.Add(class'CoopTest_TakeOverOneNotice')
 	Tests.Add(class'CoopTest_LaunchWaitNoTimeLimit')
 	Tests.Add(class'CoopTest_LaunchWaitStartWithout')
 	Tests.Add(class'CoopTest_PresenceDecode')
