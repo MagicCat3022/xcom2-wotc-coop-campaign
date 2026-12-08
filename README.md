@@ -181,7 +181,7 @@ and hears. An arrow points to it when it is off screen:
 
 When the host launches a mission, friends see it load step by step and join by themselves:
 
-<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Co-op (2) · Command: Ann and the notice You joined Ann's campaign, then LAUNCHING MISSION with the mission name Operation Dragon Tooth - Recover Item from Resistance Haven on two lines and its steps, up to Loading the mission map, then the mission map with the turn bar ANN'S TURN">
+<img src="docs/media/launch-loading.gif" width="880" alt="A friend's screen: the Avenger with the co-op tag Co-op (2) · Command: Ann and the notice You joined Ann's campaign, then the drop-ship briefing TRAVELING TO DROP POINT with the mission name Operation Glass Bell, its objectives and location Ruins of Tijuana, then the black map with the load animation and the mission map with the turn bar ANN'S TURN">
 
 On the way back, each friend's screen shows how the mission went. Back on the Avenger, each friend
 gets a summary of the whole squad: each soldier's player, kills, wounds with the days to heal,
