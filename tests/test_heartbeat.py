@@ -27,9 +27,10 @@ WOKE_DROP = "with no phase announced; the host heard nothing for"
 # a beat heard after a silence of LATE_BEAT_SECONDS or more (CoopHeartbeat.Heard)
 BEAT_AGAIN = re.compile(r"heartbeat: player 1 beat again after (\d+) s")
 # the host's line as it stops hearing a guest's beats (@ignorebeats), and the guest's as it leaves a host that does
-# not hear it (CoopHeartbeat.CheckDeaf)
+# not hear it: outside a mission CoopHeartbeat.CheckDeaf, in a running mission the quiet link (CoopQuietLink)
 UNHEARD_FROM = "heartbeat: beats of player 1 go unheard for"
 DEAF_DROP = "heartbeat: the host has not heard this game for"
+QUIET_FOUND = re.compile(r"quiet link: the host has not heard beat \d+ of this game for ([\d.]+) s while its own beats arrive")
 # a status line naming a partner whose game stopped answering (CoopHeartbeat.Line, Late)
 NOT_RESPONDING = "is not responding."
 # The host's Load screen blocks its game for minutes in a lab copy with many saves, with no beat sent: the guest joins
@@ -133,27 +134,23 @@ def test_heartbeat_guest_unheard(play):
     # The host stops hearing the guest's beats once it watches the host's first turn (@ignorebeats, as if the guest's
     # sends were lost on the way), while the host's beats reach the guest: live game 2026-12-05, where the host closed
     # the guest after 25 s of silence and the guest waited with nothing on screen. Each host beat reports the last beat
-    # it heard from the guest. The guest's oldest unheard beat is 10 s old (DeafSeconds) at a host beat 10 to 14 s after
-    # the host stopped hearing, so the guest leaves the connection (CoopHeartbeat.CheckDeaf), shows "Connection lost",
-    # and rejoins the mission before the host's 25 s run out. The host holds its soldiers in the drop wait,
-    # hears the rejoined guest again (a new connection ends @ignorebeats), and hands it its turn in the round.
+    # it heard from the guest. In the running mission the guest finds its link lost one way within 3 s (its oldest
+    # unheard beat 2 s old while the host's arrive: CoopQuietLink), connects again on its map with its slot, and the
+    # host holds that slot meanwhile and takes it back quietly (a new connection ends @ignorebeats): no drop wait, no
+    # "host left" screen. The host hands the guest its turn in the round as before.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@ignorebeats 1 60",
-                                     "1|@waittoast is back", "2|@endturn", "1|@waitmyturn", "2|@endturn",
-                                     "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@waitloading connection lost", "1|@waitmyturn",
-                      "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
+                                     "15|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
-    ignored = wall_time(result.logs["A"], UNHEARD_FROM)
-    deaf = wall_time(result.logs["B"], DEAF_DROP)
-    seconds = (deaf - ignored).total_seconds() if ignored and deaf else None
+    found = QUIET_FOUND.search(result.logs.get("B", ""))
     result.check({
-        "A": [UNHEARD_FROM, DROP_WAIT, "player 1 is back and has loaded the mission after"],
-        "B": [DEAF_DROP, "guest: lost the host", HOST_LEFT, "entering the mission as a watcher",
-              "turn banner: YOUR TURN (player 1)"],
-    }, forbid={"A": ["alien=0 lost=", "heartbeat: no word from player 1"], "B": ["heartbeat: no word from the host"]},
-        also=[] if seconds is not None and 9 <= seconds <= 16 else
-        [f"B: {DEAF_DROP!r} {seconds} s after the host stopped hearing it; expected 9 to 16 s"])
+        "A": [UNHEARD_FROM, "quiet link: player 1's connection closed", "quiet link: player 1 is back after"],
+        "B": ["quiet link: back as player 1", "turn banner: YOUR TURN (player 1)"],
+    }, forbid={"A": ["alien=0 lost=", "heartbeat: no word from player 1", DROP_WAIT, "a connection closed: roll call"],
+               "B": ["heartbeat: no word from the host", DEAF_DROP, "guest: lost the host", HOST_LEFT]},
+        also=[] if found and float(found.group(1)) <= 3.0 else
+        [f"B: the lost link found after {found.group(1) if found else None} s, not within 3 s"])
 
 
 def test_heartbeat_slow_load(play):

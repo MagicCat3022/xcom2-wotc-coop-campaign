@@ -387,7 +387,7 @@ static function Send()
 		{
 			class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Packed[i], Params);
 		}
-		`XCOMNETMANAGER.SendRemoteCommand("CoopKismet", Params);
+		class'CoopLedger'.static.Send("CoopKismet", Params);
 	}
 	`log("kismet state sent:" @ Objects.Length @ "objects; not carried:" @ Actors
 		@ "object variables holding other actors (" $ Repl(ActorClasses, "  ", " ") $ ")," @ Running

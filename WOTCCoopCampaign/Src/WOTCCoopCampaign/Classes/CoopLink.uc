@@ -1154,9 +1154,15 @@ static function FinishQuietLeave()
 	}
 }
 
-// CoopJoin, guest: the host gave us a slot (the wanted one if it was free).
+// CoopJoin, guest: the host gave us a slot (the wanted one if it was free). The end of a quiet rejoin keeps the map, the
+// screen and the frames waiting for their ack as they are (CoopQuietLink.Rejoined).
 static function GuestJoined(int Slot)
 {
+	if (class'CoopQuietLink'.static.Rejoined(Slot))
+	{
+		return;
+	}
+	class'CoopLedger'.static.GuestJoined();
 	default.bJoinRetry = false;
 	default.JoinedAt = Now();
 	class'CoopHeartbeat'.static.HostJoined();
@@ -1202,6 +1208,10 @@ static function GuestStopTrying()
 // 0.5 s lead took up to 1.5 s (lab runs of 2026-12-06 and 07).
 static function FastTick()
 {
+	if (default.LeaveAt == 0)
+	{
+		class'CoopQuietLink'.static.FastTick();
+	}
 	if (default.LeaveAt > 0)
 	{
 		if (default.bLeaveHeld)

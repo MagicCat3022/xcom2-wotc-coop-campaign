@@ -598,6 +598,26 @@ function RunHarnessCommand(string Cmd)
 		// the host's still reach it (CoopHeartbeat.CheckDeaf on that guest)
 		class'CoopHeartbeat'.static.IgnoreBeats(Mid(Cmd, 12));
 	}
+	else if (Left(Cmd, 10) ~= "stalllink ")
+	{
+		// "@stalllink SLOT [grant]", host: what player SLOT sends is dropped from now on, or from its next grant on,
+		// while its packets are still acked (CoopQuietLink.StallLink; the DLL's part needs Scenario.stall_link)
+		class'CoopQuietLink'.static.StallLink(Mid(Cmd, 10));
+	}
+	else if (Left(Cmd, 12) ~= "ledgerbreak ")
+	{
+		// "@ledgerbreak resend" (guest): nothing goes out again after a quiet rejoin; "@ledgerbreak dedupe" (host): an
+		// order sent again is applied again (CoopLedger)
+		if (Mid(Cmd, 12) ~= "resend")
+		{
+			class'CoopLedger'.default.bTestNoResend = true;
+		}
+		else if (Mid(Cmd, 12) ~= "dedupe")
+		{
+			class'CoopLedger'.default.bTestNoDedupe = true;
+		}
+		`log("ledgerbreak" @ Mid(Cmd, 12),, 'CoopHarness');
+	}
 	else if (Left(Cmd, 9) ~= "hostcoop ")
 	{
 		// the co-op screen's "Host co-op" on this port: makes the campaign a co-op one, then opens the server
@@ -938,9 +958,11 @@ function RunHarnessCommand(string Cmd)
 	else if (Left(Cmd, 8) ~= "holdack ")
 	{
 		// "@holdack 6": the next partial history's ack waits 6 s, so the sender's hand-over lasts that long
-		// (CoopTacticalNet.TestAckHoldSeconds)
-		class'CoopTacticalNet'.default.TestAckHoldSeconds = int(Mid(Cmd, 8));
-		`log("holdack" @ class'CoopTacticalNet'.default.TestAckHoldSeconds,, 'CoopHarness');
+		// (CoopTacticalNet.TestAckHoldSeconds). "@holdack 6 rejoin": the ack never goes out, the echo of every guest's
+		// orders stays where it is now, and the link of the guest that sent the history is cut one way as it comes in
+		// (CoopQuietLink.AckLostWithLink): the guest rejoins quietly and sends again what the host applied.
+		class'CoopQuietLink'.static.HoldAck(Mid(Cmd, 8));
+		`log("holdack" @ Mid(Cmd, 8),, 'CoopHarness');
 	}
 	else if (Left(Cmd, 9) ~= "holdmark ")
 	{

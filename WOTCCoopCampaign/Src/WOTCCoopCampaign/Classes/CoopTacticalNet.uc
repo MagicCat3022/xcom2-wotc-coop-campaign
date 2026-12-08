@@ -105,6 +105,10 @@ static function bool SendTurnFrames(string Command, optional array<byte> Params)
 	{
 		`XCOMNETMANAGER.SendRemoteCommand(Command, Params);
 	}
+	if (class'CoopRole'.static.IsGuest())
+	{
+		class'CoopLedger'.static.Frames(`XCOMHISTORY.GetNumGameStates());    // its number goes ahead of the history's pieces
+	}
 	if (WholeInstead())
 	{
 		`XCOMNETMANAGER.SendHistory(`XCOMHISTORY, `XEVENTMGR);
@@ -701,7 +705,7 @@ static function SendHistoryAck()
 	local array<byte> Params;
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopHistoryAck", Params);
+	class'CoopLedger'.static.Send("CoopHistoryAck", Params);
 }
 
 // CoopLink.Tick: a partial history's ack, or a history mark's answer, held by a test hook goes out once due.
@@ -824,10 +828,17 @@ function OnReceivePartialHistory(XComGameStateHistory InHistory, X2EventManager 
 	Rules = CoopTacticalRuleset(`TACTICALRULES);
 	`log("partial history received frames=" $ InHistory.GetNumGameStates() @ "shown=" $ ((Rules != none) ? Rules.ShownFrame() : -1)
 		@ "current=" $ InHistory.GetCurrentHistoryIndex(),, 'CoopHandoff');
+	if (!class'CoopRole'.static.IsGuest())
+	{
+		class'CoopLedger'.static.HistoryApplied();
+	}
 	if (default.TestAckHoldSeconds > 0)
 	{
-		default.HeldAckDueAt = Max(1, class'CoopMissionLoading'.static.ClockSeconds() + default.TestAckHoldSeconds);
-		`log("test: holding the partial history ack" @ default.TestAckHoldSeconds @ "s (TestAckHoldSeconds)",, 'CoopHandoff');
+		if (!class'CoopQuietLink'.static.AckLostWithLink())
+		{
+			default.HeldAckDueAt = Max(1, class'CoopMissionLoading'.static.ClockSeconds() + default.TestAckHoldSeconds);
+			`log("test: holding the partial history ack" @ default.TestAckHoldSeconds @ "s (TestAckHoldSeconds)",, 'CoopHandoff');
+		}
 		default.TestAckHoldSeconds = 0;
 	}
 	else
@@ -995,6 +1006,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		Mark = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		class'CoopHistoryPacer'.static.OnMarkAck(Mark, Slot);
+		if (class'CoopRole'.static.IsGuest())
+		{
+			class'CoopQuietLink'.static.MarkAnswered();
+		}
 		return;
 	}
 	if (Command == "CoopHistoryDropped")
@@ -1132,6 +1147,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		// an ack for the host's relay, not for a handoff of its own, from a guest the relay still waits for
 		Slot = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : -1;
+		if (!class'CoopRole'.static.IsGuest() && !class'CoopLedger'.static.Fresh(Slot, Command))
+		{
+			return;
+		}
 		if (!class'CoopRole'.static.IsGuest() && (default.RelayAckSlots.Find(Slot) != INDEX_NONE || default.RelayAckSlots.Find(-1) != INDEX_NONE))
 		{
 			if (TakeAck(default.RelayAckSlots, Slot))
@@ -1218,6 +1237,10 @@ static function ReceiveKismet(array<byte> RawParams)
 	if (!class'CoopRole'.static.IsGuest() && !class'CoopRole'.static.LiveGuest(Sender))
 	{
 		`log("host: CoopKismet of player" @ Sender @ "ignored: its connection is not live",, 'CoopHandoff');
+		return;
+	}
+	if (!class'CoopRole'.static.IsGuest() && !class'CoopLedger'.static.Fresh(Sender, "CoopKismet"))
+	{
 		return;
 	}
 	class'CoopTacticalKismet'.static.Receive(RawParams);

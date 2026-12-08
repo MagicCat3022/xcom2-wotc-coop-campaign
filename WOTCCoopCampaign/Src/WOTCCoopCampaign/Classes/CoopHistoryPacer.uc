@@ -230,8 +230,8 @@ static function int SinceProgress()
 	return class'CoopDropWait'.static.Since(default.ProgressAt);
 }
 
-// The machines that answer a mark: the host for a guest; for the host, the guests with a slot (any one when
-// none has a slot yet).
+// The machines that answer a mark: the host for a guest; for the host, the guests with a slot and a connection (any
+// one when none has a slot yet). A slot held for a quiet rejoin has no connection (CoopQuietLink.LinkedSlots).
 static function array<int> Peers()
 {
 	local array<int> Slots;
@@ -241,7 +241,7 @@ static function array<int> Peers()
 		Slots.AddItem(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 		return Slots;
 	}
-	Slots = class'CoopRole'.default.ConnectedSlots;
+	Slots = class'CoopQuietLink'.static.LinkedSlots();
 	if (Slots.Length == 0)
 	{
 		Slots.AddItem(-1);
@@ -249,18 +249,20 @@ static function array<int> Peers()
 	return Slots;
 }
 
-// Host: a guest that left will not answer.
+// Host: a guest that left, or whose slot waits for a quiet rejoin, will not answer.
 static function ForgetLeftPeers()
 {
+	local array<int> Linked;
 	local int i;
 
 	if (class'CoopRole'.static.IsGuest())
 	{
 		return;
 	}
+	Linked = class'CoopQuietLink'.static.LinkedSlots();
 	for (i = default.Awaiting.Length - 1; i >= 0; i--)
 	{
-		if (default.Awaiting[i] >= 0 && class'CoopRole'.default.ConnectedSlots.Find(default.Awaiting[i]) == INDEX_NONE)
+		if (default.Awaiting[i] >= 0 && Linked.Find(default.Awaiting[i]) == INDEX_NONE)
 		{
 			default.Awaiting.Remove(i, 1);
 		}

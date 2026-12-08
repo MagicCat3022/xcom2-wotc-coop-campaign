@@ -320,7 +320,7 @@ static function SendFeed(int FromSlot, string Text)
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(FromSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Text, Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopFeed", Params);
+	class'CoopLedger'.static.Send("CoopFeed", Params);
 }
 
 static function string DoingText(int What)
@@ -588,6 +588,10 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		FromSlot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Encoded = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 		if (FromSlot == class'CoopRole'.static.LocalSlot())
+		{
+			return;
+		}
+		if (!class'CoopRole'.static.IsGuest() && !class'CoopLedger'.static.Fresh(FromSlot, "CoopFeed"))
 		{
 			return;
 		}

@@ -77,6 +77,7 @@ static function Init()
 	class'CoopDropWait'.static.Init();
 	class'CoopLeaving'.static.Init();
 	class'CoopHeartbeat'.static.Init();
+	class'CoopLedger'.static.Init();
 	class'CoopSharedMovie'.static.Init();
 	class'CoopGuestLogLink'.static.Init();
 	class'CoopSteamJoin'.static.Init();    // only when bSteamInvites
@@ -128,7 +129,8 @@ function OnPlayerJoined(string RequestURL, string Address, const UniqueNetId Uni
 	}
 }
 
-// Guest: "CoopHello"(nonce, wanted slot, player name), the answer to the host's welcome.
+// Guest: "CoopHello"(nonce, wanted slot, player name, quiet), the answer to the host's welcome. Quiet: this game rejoins
+// on its mission map after its link was lost one way (CoopQuietLink).
 static function SendHello()
 {
 	local array<byte> Params;
@@ -137,6 +139,7 @@ static function SendHello()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MyNonce(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopLink'.default.WantSlot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopRoster'.static.LocalName(), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopQuietLink'.static.Rejoining() ? 1 : 0, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopHello", Params);
 	`XCOMNETMANAGER.SendSyncPoint(MyNonce());    // marks our connection's entry on the host (RollCallEnded)
 }
@@ -149,15 +152,17 @@ static function bool JoinCame()
 	return `XCOMNETMANAGER.Connections.Length > 0;
 }
 
-// Host: "CoopHello"(nonce, wanted slot, player name).
+// Host: "CoopHello"(nonce, wanted slot, player name, quiet).
 static function HostOnHello(array<byte> RawParams)
 {
 	local int Nonce, Want;
 	local string PlayerName;
+	local bool bQuiet;
 
 	Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	Want = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 	PlayerName = (RawParams.Length > 0) ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
+	bQuiet = RawParams.Length > 0 && class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) != 0;
 	if (class'CoopRole'.static.IsGuest() || default.WaitNonces.Find(Nonce) != INDEX_NONE)
 	{
 		return;    // a guest that waits for a roll call said hello twice (two welcomes): it gets one answer
@@ -175,11 +180,13 @@ static function HostOnHello(array<byte> RawParams)
 			`log("partner" @ PlayerName @ "asks for no slot and is not among this campaign's players",, 'CoopJoin');
 		}
 	}
-	AnswerHello(Nonce, Want, false);
+	AnswerHello(Nonce, Want, false, bQuiet);
 }
 
-// Host: the slot for a hello. bRollCallDone: the roll call this hello waited for has ended.
-static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
+// Host: the slot for a hello. bRollCallDone: the roll call this hello waited for has ended. bQuiet: a quiet rejoin of a
+// guest whose game kept its mission map and slot (CoopQuietLink): the same game process again for a slot that is still
+// connected (or held) gets it back with nothing sent and no drop wait.
+static function AnswerHello(int Nonce, int Want, bool bRollCallDone, optional bool bQuiet)
 {
 	local array<byte> Params;
 	local int Slot, Idx, i;
@@ -195,6 +202,16 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 		Want = 0;
 	}
 	Idx = default.HelloNonces.Find(Nonce);
+	if (bQuiet && Idx != INDEX_NONE && class'CoopRole'.default.ConnectedSlots.Find(default.HelloSlots[Idx]) != INDEX_NONE)
+	{
+		Slot = default.HelloSlots[Idx];
+		default.HelloClosed[Idx] = default.ClosedCount;
+		class'CoopQuietLink'.static.HostRejoin(Slot);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Nonce, Params);
+		class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
+		`XCOMNETMANAGER.SendRemoteCommand("CoopSlotFor", Params);
+		return;
+	}
 	if (Idx != INDEX_NONE && class'CoopRole'.default.ConnectedSlots.Find(default.HelloSlots[Idx]) != INDEX_NONE
 		&& default.HelloClosed[Idx] == default.ClosedCount)
 	{
@@ -474,6 +491,12 @@ function OnConnectionClosed(int ConnectionIdx)
 
 	if (class'CoopRole'.static.IsGuest() || class'CoopRole'.default.AssignedSlot > 0)
 	{
+		// a quiet rejoin keeps the slot and the map (CoopQuietLink)
+		if (class'CoopQuietLink'.static.Rejoining())
+		{
+			class'CoopQuietLink'.static.GuestClosed();
+			return;
+		}
 		// the guest lost the host: it reconnects asking for the same slot (CoopLink)
 		OldSlot = class'CoopRole'.default.AssignedSlot;
 		class'CoopRole'.default.AssignedSlot = 0;
@@ -510,7 +533,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 
 	if (Command == "CoopWelcome")
 	{
-		if (!class'CoopRole'.static.IsGuest() || class'CoopRole'.default.AssignedSlot != 0)
+		if (!class'CoopRole'.static.IsGuest() || (class'CoopRole'.default.AssignedSlot != 0 && !class'CoopQuietLink'.static.Rejoining()))
 		{
 			return;
 		}
@@ -535,7 +558,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	{
 		Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
 		Slot = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		if (class'CoopRole'.static.IsGuest() && Nonce == MyNonce() && Slot > 0 && class'CoopRole'.default.AssignedSlot != Slot)
+		if (class'CoopRole'.static.IsGuest() && Nonce == MyNonce() && Slot > 0
+			&& (class'CoopRole'.default.AssignedSlot != Slot || class'CoopQuietLink'.static.Rejoining()))
 		{
 			class'CoopRole'.default.AssignedSlot = Slot;
 			`log("the host gave us player slot" @ Slot,, 'CoopJoin');

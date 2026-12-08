@@ -1027,12 +1027,12 @@ static function SendSlotCommand(string Command, int Value)
 {
 	local array<byte> Params;
 
-	if (!`XCOMNETMANAGER.HasConnections())
+	if (!`XCOMNETMANAGER.HasConnections() && !class'CoopLedger'.static.Sequenced())
 	{
 		return;
 	}
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Value, Params);
-	`XCOMNETMANAGER.SendRemoteCommand(Command, Params);
+	class'CoopLedger'.static.Send(Command, Params);    // a guest's order waits in its ledger while it rejoins
 }
 
 // TurnPhase_CoopLeaseOut: the guest has every frame and the kismet state; it takes the turn on this.
@@ -1045,6 +1045,7 @@ static function SendGrant(int Slot, int InitiativeID, int Index, int GrantEpoch)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Index, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(GrantEpoch, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopTokenGrant", Params);
+	class'CoopQuietLink'.static.Granted(Slot);
 }
 
 // ------------------------------------------------------------------------------------------------------------------
@@ -1149,7 +1150,7 @@ static function SendRelease()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.LeaseEpoch, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(default.bFiredKept ? 1 : 0, Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopTokenRelease", Params);
+	class'CoopLedger'.static.Send("CoopTokenRelease", Params);
 	`log("token returned (" $ default.LeaseEnd $ "), grant" @ default.LeaseEpoch,, 'CoopShared');
 	if (default.bPending)
 	{
@@ -1837,7 +1838,7 @@ static function SendShown(int ShowEpochValue)
 
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRole'.static.LocalSlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(ShowEpochValue, Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopShown", Params);
+	class'CoopLedger'.static.Send("CoopShown", Params);
 	`log("shown frames up to" @ (Frames() - 1) @ "(query" @ ShowEpochValue $ ")",, 'CoopShared');
 }
 
@@ -1943,6 +1944,11 @@ static function HostCommand(string Command, int Slot, array<byte> RawParams, Coo
 	if (!class'CoopRole'.static.LiveGuest(Slot))
 	{
 		`log("shared turn:" @ Command @ "of player" @ Slot @ "ignored: its connection is not live",, 'CoopShared');
+		return;
+	}
+	// an order sent again after a quiet rejoin that this game applied before (CoopLedger)
+	if (!class'CoopLedger'.static.Fresh(Slot, Command))
+	{
 		return;
 	}
 	if (Command == "CoopTokenRequest")

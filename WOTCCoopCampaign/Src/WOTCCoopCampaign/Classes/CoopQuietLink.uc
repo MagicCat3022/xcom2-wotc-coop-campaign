@@ -1,0 +1,686 @@
+//---------------------------------------------------------------------------------------
+//  FILE:    CoopQuietLink.uc
+//  PURPOSE: In a mission, a guest's link that fails one way comes back within seconds, with no screen, toast or map
+//           load on either game, and nothing the guest sent lost or applied twice (CoopLedger).
+//           Why: the guest's XCom channel to the host can stop for good while the host's sends still arrive (live game
+//           2026-12-05: the guest's presence arrived, its feed entry and frames never; the engine's control channel still
+//           carried its close). The engine side of the cause is open: the guest's engine stops sending, or the host's
+//           engine acks a packet and drops the rest. The only way to a new channel is a new connection.
+//           Detection (guest): in a running mission both sides beat every PulseSeconds (CoopHeartbeat.Send), and the
+//           host's beat names the last beat it heard from each guest. A beat of this game the host has not reported for
+//           QuickDeafSeconds, while the host's beats come at most HostGapSeconds apart, means this game's sends are lost
+//           on the way (HostBeat). Phases of either game, a whole-history transfer and paced frames the host still answers
+//           hold the count (WaitReason): their beats wait behind data the host does read.
+//           Quiet rejoin (guest): the connection goes and a new one comes, with the same nonce and slot (Teardown). The
+//           map stays loaded; CoopLink's "host left" screen, its toast and its trip to the main menu do not run
+//           (CoopJoin.OnConnectionClosed, CoopLink.GuestJoined). The hello says the rejoin is quiet. Back in, the guest
+//           sends its ledger again. No answer in RejoinGiveUpSeconds: it leaves the host-left way (GiveUp).
+//           Hold (host): a guest's connection that closes in a running mission after HoldMinUnheard to HoldMaxUnheard
+//           seconds without a beat is a quiet rejoin under way (HoldClose). Its slot stays connected: no roll call, drop
+//           wait, toast or take-over, the token and its soldiers stay with the player, and the other guests' transfers
+//           do not wait for it (LinkedSlots). A quiet hello of the slot ends the hold (HostRejoin); history the guest
+//           missed meanwhile goes out once its ledger is in (HostCaughtUp). A hold with no hello for HoldSeconds ends
+//           the normal way (CoopRole.LeaveClosed).
+//           A plain Object; the state lives in class defaults.
+//---------------------------------------------------------------------------------------
+class CoopQuietLink extends Object config(CoopCampaign);
+
+const STALL_MARK = -777.0;    // test: ConnectionInfo.LastValidationTime of a connection whose guest data the heap check DLL drops
+const MAX_SENT = 256;         // guest: beats kept while the host has not reported them
+
+var config float PulseSeconds;         // in a running mission, a beat this often on both sides
+var config float QuickDeafSeconds;     // guest: a beat the host has not reported this long, while its beats arrive: one way
+var config float HostGapSeconds;       // guest: a host beat this long after the one before restarts the count
+var config float RejoinGiveUpSeconds;  // guest: a quiet rejoin with no slot by then leaves the host-left way
+var config float HoldMinUnheard;       // host: a close of a guest unheard for this long ...
+var config float HoldMaxUnheard;       // ... up to this long is held for a quiet rejoin
+var config float HoldSeconds;          // host: a held slot with no quiet hello by then leaves the normal way
+
+// runtime state (config only so the defaults may be written)
+var config float PulseAt;
+var config bool bTestInMission;        // script tests: a running mission
+var config bool bTestClock;            // script tests: Now() is TestNow
+var config float TestNow;
+// guest
+var config array<int> SentNumbers;     // its beats the host has not reported, oldest first, and when each left
+var config array<float> SentTimes;
+var config float HostBeatAt;           // the host's last beat
+var config float CountFrom;            // the count of a one-way loss starts no earlier than this
+var config float MarkAnswerAt;         // the host's last answer to a history mark of this game
+var config string WaitWhy;             // why the count waits, as last logged
+var config bool bQuiet;                // a quiet rejoin runs
+var config bool bTeardownDue;          // its connection goes at the next fast tick
+var config bool bForceDue;             // its connection attempt goes out at the next fast tick
+var config float QuietAt;              // when the loss was found
+var config float DetectAge;            // how long the oldest unreported beat had waited then
+// host
+var config array<int> HeardSlots;      // each guest's last beat
+var config array<float> HeardTimes;
+var config array<int> HeldSlots;       // slots held for a quiet rejoin, and since when
+var config array<float> HeldAt;
+var config array<int> BackSlots;       // slots back from a quiet rejoin whose "CoopRejoined" has not come yet
+var config int StallSlot;              // test (@stalllink): the guest whose sends the DLL drops (0 = none)
+var config int StallAtGrant;           // test (@stalllink SLOT grant): cut that guest's link at its next grant
+var config bool bStallLogged;
+var config bool bTestAckRejoin;        // test (@holdack N rejoin): the held ack goes down with the guest's link
+
+static function float Now()
+{
+	return default.bTestClock ? default.TestNow : class'CoopLink'.static.Now();
+}
+
+// A running mission with a co-op partner: a guest with its slot on the mission map, or the host once unit actions began.
+static function bool InMission()
+{
+	if (default.bTestInMission)
+	{
+		return true;
+	}
+	if (!class'CoopSession'.static.InTactical() || !class'CoopRole'.static.CoopActive() || CoopTacticalRuleset(`TACTICALRULES) == none)
+	{
+		return false;
+	}
+	return class'CoopRole'.default.AssignedSlot > 0 || class'CoopLink'.default.bMissionRunning;
+}
+
+// Guest: a quiet rejoin runs, from the loss found to the host's slot.
+static function bool Rejoining()
+{
+	return default.bQuiet;
+}
+
+static function bool Pulsing()
+{
+	return InMission() && class'CoopHeartbeat'.static.HasPartners() && !default.bQuiet
+		&& !class'CoopLink'.default.bReconnecting && !class'CoopLink'.default.bTearDownPending;
+}
+
+// CoopLink.FastTick
+static function FastTick()
+{
+	local float T;
+
+	T = Now();
+	if (default.bTeardownDue)
+	{
+		Teardown();
+		return;
+	}
+	if (default.bForceDue)
+	{
+		default.bForceDue = false;
+		if (class'CoopLink'.default.bForcePending)
+		{
+			class'CoopLink'.default.bForcePending = false;
+			`XCOMNETMANAGER.ForceConnectionAttempt();
+			class'CoopLink'.default.AttemptAt = Max(1, class'CoopDropWait'.static.Clock());
+		}
+		return;
+	}
+	if (default.bQuiet && T - default.QuietAt > default.RejoinGiveUpSeconds)
+	{
+		GiveUp(T);
+		return;
+	}
+	TickHolds(T);
+	if (default.StallSlot > 0)
+	{
+		MarkStall();
+	}
+	if (Pulsing() && (T - default.PulseAt >= default.PulseSeconds || T < default.PulseAt))
+	{
+		default.PulseAt = T;
+		class'CoopHeartbeat'.static.Send();
+	}
+}
+
+// ---------------------------------------------------------------- guest
+
+// CoopHeartbeat.Send, guest: beat Number left now.
+static function BeatSent(int Number)
+{
+	if (class'CoopRole'.default.AssignedSlot <= 0)
+	{
+		return;
+	}
+	if (default.SentNumbers.Length >= MAX_SENT)
+	{
+		default.SentNumbers.Remove(1, 1);
+		default.SentTimes.Remove(1, 1);
+	}
+	default.SentNumbers.AddItem(Number);
+	default.SentTimes.AddItem(Now());
+}
+
+// CoopTacticalNet, guest: the host answered a history mark of this game: it reads what this game sends.
+static function MarkAnswered()
+{
+	default.MarkAnswerAt = Now();
+}
+
+// CoopHeartbeat.Heard, guest: a beat of the host came, which reports this game's beat Last (-1: none).
+static function HostBeat(int Last)
+{
+	local float T, Gap, Age;
+	local string Why;
+
+	T = Now();
+	Gap = default.HostBeatAt > 0 ? T - default.HostBeatAt : 0.0;
+	default.HostBeatAt = T;
+	while (Last >= 0 && default.SentNumbers.Length > 0 && default.SentNumbers[0] <= Last)
+	{
+		default.SentNumbers.Remove(0, 1);
+		default.SentTimes.Remove(0, 1);
+	}
+	Why = WaitReason(Last, Gap);
+	if (Why != "")
+	{
+		LogWait(Why, T);
+		default.CountFrom = T;
+		return;
+	}
+	// a transfer the host answers holds the count, which runs on behind it: once the answers stop, a beat that waited
+	// that long is late already
+	Why = TransferHold(T);
+	if (Why != "")
+	{
+		LogWait(Why, T);
+		return;
+	}
+	default.WaitWhy = "";
+	if (default.SentNumbers.Length == 0)
+	{
+		return;
+	}
+	Age = FMin(T - default.SentTimes[0], T - default.CountFrom);
+	if (Age < default.QuickDeafSeconds)
+	{
+		return;
+	}
+	Begin(Age, Last);
+}
+
+// Once per reason, and only for a beat the host has missed long enough: a wait that hides a lost link shows.
+static function LogWait(string Why, float T)
+{
+	if (Why != default.WaitWhy && default.SentTimes.Length > 0 && T - default.SentTimes[0] >= default.QuickDeafSeconds)
+	{
+		default.WaitWhy = Why;
+		`log("quiet link: the host has not heard beat" @ default.SentNumbers[0] @ "of this game for" @ (T - default.SentTimes[0])
+			@ "s; the count waits:" @ Why,, 'CoopQuietLink');
+	}
+}
+
+// HostBeat: why the count of a one-way loss starts again ("" = it runs).
+static function string WaitReason(int Last, float Gap)
+{
+	if (!InMission())
+	{
+		return "no running mission";
+	}
+	if (Last < 0)
+	{
+		return "the host does not report this game";
+	}
+	if (Gap < 0 || Gap > default.HostGapSeconds)
+	{
+		return "the host's beat came" @ Gap @ "s after the one before";
+	}
+	if (default.bQuiet || class'CoopLink'.default.bReconnecting || class'CoopLink'.default.bTearDownPending)
+	{
+		return "the connection is being made again";
+	}
+	if (class'CoopHeartbeat'.default.MyPhase != class'CoopHeartbeat'.const.PHASE_NONE || class'CoopHeartbeat'.static.Covered())
+	{
+		return "a phase of this game runs";
+	}
+	if (class'CoopHeartbeat'.static.Busy(class'XComGameState_CoopCampaign'.const.SLOT_HOST))
+	{
+		return "a phase of the host's game runs";
+	}
+	return "";
+}
+
+// HostBeat: a transfer of this game that holds its beats behind data the host reads ("" = none).
+static function string TransferHold(float T)
+{
+	if (!class'CoopHistoryPacer'.static.Active())
+	{
+		return "";
+	}
+	// a batch of a whole history fills the channel ahead of the beats for seconds; the host's answers show it reads them
+	if (!class'CoopHistoryPacer'.default.bFrames
+		&& class'CoopHistoryPacer'.static.SinceProgress() < class'CoopHeartbeat'.default.DeafSeconds)
+	{
+		return "this game's history transfer holds its beats";
+	}
+	if (class'CoopHistoryPacer'.default.bFrames
+		&& T - FMax(default.MarkAnswerAt, class'CoopHistoryPacer'.default.TransferStart) < default.QuickDeafSeconds)
+	{
+		return "this game's paced frames hold its beats";
+	}
+	return "";
+}
+
+static function Begin(float Age, int Last)
+{
+	`log("quiet link: the host has not heard beat" @ default.SentNumbers[0] @ "of this game for" @ Age
+		@ "s while its own beats arrive (last heard" @ Last $ "): the link is lost one way; reconnecting quietly as player"
+		@ class'CoopRole'.default.AssignedSlot,, 'CoopQuietLink');
+	default.bQuiet = true;
+	default.QuietAt = Now();
+	default.DetectAge = Age;
+	default.bTeardownDue = true;
+	class'CoopLink'.default.bReconnecting = true;
+	class'CoopLink'.default.JoinedAt = 0;
+	class'CoopLink'.default.WantSlot = class'CoopRole'.default.AssignedSlot;
+	class'CoopLinkTimer'.static.Ensure();
+}
+
+// The connection goes, outside the network callback, and a new one starts. Pieces of a history the host was sending on
+// it never complete: they leave the queue, or the next history would land in their buffer. The history base both games
+// hold stays: the host's next partial history is built on it.
+static function Teardown()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local array<byte> Base;
+	local int Removed, i;
+
+	default.bTeardownDue = false;
+	NetMgr = `XCOMNETMANAGER;
+	for (i = NetMgr.InGameData.Length - 1; i >= 0; i--)
+	{
+		if (NetMgr.InGameData[i].GameDataType == eGDT_History || NetMgr.InGameData[i].GameDataType == eGDT_HistoryDelta)
+		{
+			NetMgr.InGameData.Remove(i, 1);
+			Removed++;
+		}
+	}
+	Base = NetMgr.BaseHistoryData;
+	NetMgr.Disconnect();
+	NetMgr.ResetConnectionData();
+	if (NetMgr.BaseHistoryData.Length == 0 && Base.Length > 0)
+	{
+		NetMgr.BaseHistoryData = Base;
+	}
+	`log("quiet link: left the connection to the host (" $ Removed @ "pieces of a history on their way dropped);"
+		@ "this game stays on the map and connects again",, 'CoopQuietLink');
+	class'CoopLink'.static.TryConnect();
+	default.bForceDue = true;
+}
+
+// CoopJoin, guest: the old connection closed during a quiet rejoin. The slot stays this game's.
+static function GuestClosed()
+{
+	class'CoopHeartbeat'.static.Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
+	`log("quiet link: the old connection to the host closed; this game keeps player slot"
+		@ class'CoopRole'.default.AssignedSlot,, 'CoopQuietLink');
+}
+
+// CoopLink.GuestJoined: the host gave this game its slot. True when that ends a quiet rejoin: no toast, no loading screen;
+// the ledger goes out again.
+static function bool Rejoined(int Slot)
+{
+	local float T;
+
+	if (!default.bQuiet)
+	{
+		return false;
+	}
+	T = Now();
+	default.bQuiet = false;
+	default.bForceDue = false;
+	class'CoopLink'.default.bJoinRetry = false;
+	class'CoopLink'.default.JoinedAt = 0;
+	class'CoopLink'.default.bReconnecting = false;
+	class'CoopLink'.default.WantSlot = Slot;
+	class'CoopLink'.default.bHistorySinceJoin = true;
+	class'CoopTacticalNet'.default.bWholeDue = false;
+	default.SentNumbers.Length = 0;
+	default.SentTimes.Length = 0;
+	default.HostBeatAt = 0;
+	default.CountFrom = T;
+	default.WaitWhy = "";
+	class'CoopHeartbeat'.static.HostJoined();
+	`log("quiet link: back as player" @ Slot @ (T - default.QuietAt) @ "s after the link was found lost one way (found after"
+		@ default.DetectAge @ "s)",, 'CoopQuietLink');
+	if (class'CoopLink'.default.bGuestSteam)
+	{
+		class'CoopSteamJoin'.static.GuestSendSteamId(Slot);
+	}
+	class'CoopLedger'.static.Resend();
+	return true;
+}
+
+// No slot RejoinGiveUpSeconds after the loss: this game leaves the connection as for a host that is gone, behind the
+// "host left" screen (CoopLink.GuestLostHost).
+static function GiveUp(float T)
+{
+	local int Slot;
+
+	`log("quiet link: no answer from the host" @ (T - default.QuietAt) @ "s after the quiet rejoin began:"
+		@ "this game leaves the connection as for a lost host",, 'CoopQuietLink');
+	default.bQuiet = false;
+	default.bForceDue = false;
+	default.bTeardownDue = false;
+	Slot = class'CoopRole'.default.AssignedSlot;
+	class'CoopLink'.default.DropHow = class'CoopMissionLoading'.const.LEFT_HERE;
+	class'CoopLink'.default.DropReason = class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		@ class'CoopHeartbeat'.const.DEAF_REASON;
+	if (`XCOMNETMANAGER.HasClientConnection())
+	{
+		class'CoopLink'.static.DropHost(class'CoopLink'.default.DropHow, class'CoopLink'.default.DropReason);
+		return;
+	}
+	class'CoopRole'.default.AssignedSlot = 0;
+	class'CoopLink'.static.GuestLostHost(Slot);
+}
+
+// ---------------------------------------------------------------- host
+
+// CoopHeartbeat.Heard, host: a beat of guest Slot came.
+static function HostHeard(int Slot)
+{
+	local int i;
+
+	i = default.HeardSlots.Find(Slot);
+	if (i == INDEX_NONE)
+	{
+		default.HeardSlots.AddItem(Slot);
+		default.HeardTimes.AddItem(Now());
+		return;
+	}
+	default.HeardTimes[i] = Now();
+}
+
+static function float HeardTime(int Slot)
+{
+	local int i;
+
+	i = default.HeardSlots.Find(Slot);
+	return i != INDEX_NONE ? default.HeardTimes[i] : -1000.0;
+}
+
+static function bool Held(int Slot)
+{
+	return default.HeldSlots.Find(Slot) != INDEX_NONE;
+}
+
+// The guest slots with a connection: the connected ones but those held for a quiet rejoin (CoopHistoryPacer.Peers).
+static function array<int> LinkedSlots()
+{
+	local array<int> Slots;
+	local int Slot;
+
+	foreach class'CoopRole'.default.ConnectedSlots(Slot)
+	{
+		if (!Held(Slot))
+		{
+			Slots.AddItem(Slot);
+		}
+	}
+	return Slots;
+}
+
+// CoopRole.ConnectionClosed, host: the connection at ConnectionIdx of guest Slot closed. True when it is held for a quiet
+// rejoin, or was the old connection of a guest whose new one is live: no roll call.
+static function bool HoldClose(int ConnectionIdx, int Slot)
+{
+	local float Unheard;
+	local int i;
+
+	if (Slot <= 0)
+	{
+		return false;
+	}
+	for (i = 0; i < `XCOMNETMANAGER.Connections.Length; i++)
+	{
+		if (i != ConnectionIdx && class'CoopJoin'.static.ConnectionSlot(i) == Slot)
+		{
+			`log("quiet link: an old connection of player" @ Slot @ "closed; its new connection is live",, 'CoopQuietLink');
+			return true;
+		}
+	}
+	if (Held(Slot))
+	{
+		return true;
+	}
+	if (!InMission() || class'CoopRole'.default.ConnectedSlots.Find(Slot) == INDEX_NONE
+		|| class'CoopRole'.default.ClosedSlots.Find(Slot) != INDEX_NONE)
+	{
+		return false;
+	}
+	Unheard = Now() - HeardTime(Slot);
+	if (Unheard < default.HoldMinUnheard || Unheard > default.HoldMaxUnheard)
+	{
+		`log("quiet link: player" @ Slot $ "'s connection closed" @ Unheard @ "s after its last beat: no quiet rejoin;"
+			@ "it leaves the normal way",, 'CoopQuietLink');
+		return false;
+	}
+	default.HeldSlots.AddItem(Slot);
+	default.HeldAt.AddItem(Now());
+	if (default.StallSlot == Slot)
+	{
+		default.StallSlot = 0;
+	}
+	if (class'CoopSharedTurn'.default.Holder == Slot)
+	{
+		DropGuestPieces(Slot);
+	}
+	`log("quiet link: player" @ Slot $ "'s connection closed" @ Unheard @ "s after its last beat in a running mission:"
+		@ "its slot, soldiers and turn wait up to" @ default.HoldSeconds @ "s for it to come back",, 'CoopQuietLink');
+	return true;
+}
+
+// Host: the token holder's turn frames that were on their way when its connection closed never complete. Their pieces
+// leave the queue, or the frames it sends again would land in their buffer (CoopHistoryPacer's header).
+static function DropGuestPieces(int Slot)
+{
+	local XComGameStateNetworkManager NetMgr;
+	local int Removed, i;
+
+	NetMgr = `XCOMNETMANAGER;
+	for (i = NetMgr.InGameData.Length - 1; i >= 0; i--)
+	{
+		if (NetMgr.InGameData[i].GameDataType == eGDT_History || NetMgr.InGameData[i].GameDataType == eGDT_HistoryDelta)
+		{
+			NetMgr.InGameData.Remove(i, 1);
+			Removed++;
+		}
+	}
+	if (Removed > 0)
+	{
+		`log("quiet link: dropped" @ Removed @ "pieces of player" @ Slot $ "'s frames that were on their way",, 'CoopQuietLink');
+	}
+}
+
+// Host, each fast tick: a hold with no quiet hello for HoldSeconds ends the normal way.
+static function TickHolds(float T)
+{
+	local int Slot, i;
+
+	for (i = default.HeldSlots.Length - 1; i >= 0; i--)
+	{
+		if (T - default.HeldAt[i] < default.HoldSeconds && T >= default.HeldAt[i])
+		{
+			continue;
+		}
+		Slot = default.HeldSlots[i];
+		default.HeldSlots.Remove(i, 1);
+		default.HeldAt.Remove(i, 1);
+		`log("quiet link: player" @ Slot @ "did not come back in" @ default.HoldSeconds @ "s: it leaves the normal way",, 'CoopQuietLink');
+		class'CoopLedger'.static.Thaw(Slot);
+		class'CoopRole'.static.LeaveClosed(Slot);
+	}
+}
+
+// CoopJoin.AnswerHello, host: a quiet hello of guest Slot, whose game still holds the slot. Its hold ends; the slot's
+// silence counts from now. A transfer under way starts again for every guest: the new connection would get only its rest.
+static function HostRejoin(int Slot)
+{
+	local int i;
+
+	i = default.HeldSlots.Find(Slot);
+	if (i != INDEX_NONE)
+	{
+		`log("quiet link: player" @ Slot @ "is back after" @ (Now() - default.HeldAt[i]) @ "s on hold;"
+			@ "its slot, soldiers and turn stayed with it",, 'CoopQuietLink');
+		default.HeldSlots.Remove(i, 1);
+		default.HeldAt.Remove(i, 1);
+	}
+	else
+	{
+		`log("quiet link: player" @ Slot @ "came back quietly before its old connection closed here",, 'CoopQuietLink');
+	}
+	if (default.BackSlots.Find(Slot) == INDEX_NONE)
+	{
+		default.BackSlots.AddItem(Slot);
+	}
+	if (default.StallSlot == Slot)
+	{
+		default.StallSlot = 0;
+	}
+	class'CoopRole'.default.ClosedSlots.RemoveItem(Slot);
+	class'CoopHeartbeat'.static.Reset(Slot);
+	HostHeard(Slot);
+	class'CoopLedger'.static.Thaw(Slot);
+	if (class'CoopHistoryPacer'.static.Active())
+	{
+		`log("quiet link: the history transfer under way starts again for every guest",, 'CoopQuietLink');
+		class'CoopHistoryPacer'.static.ConnectionClosed();
+	}
+}
+
+// "CoopRejoined"(slot, frames), host: the guest's ledger is in. A guest that holds fewer frames than this game, or whose
+// answer to a history this game sent while it was away is missing, gets the whole history in place of what it missed.
+static function HostCaughtUp(int Slot, int GuestFrames)
+{
+	local int Frames;
+
+	if (default.BackSlots.Find(Slot) == INDEX_NONE)
+	{
+		return;
+	}
+	default.BackSlots.RemoveItem(Slot);
+	Frames = `XCOMHISTORY.GetNumGameStates();
+	if (Frames <= GuestFrames && class'CoopSharedTurn'.default.SyncAckSlots.Find(Slot) == INDEX_NONE
+		&& class'CoopTacticalNet'.default.RelayAckSlots.Find(Slot) == INDEX_NONE)
+	{
+		`log("quiet link: player" @ Slot @ "holds every frame of this game (" $ Frames $ "): no history goes out",, 'CoopQuietLink');
+		return;
+	}
+	`log("quiet link: player" @ Slot @ "holds" @ GuestFrames @ "frames, this game" @ Frames $ ": the whole history goes out"
+		@ "in place of what it missed",, 'CoopQuietLink');
+	if (class'CoopTactical'.static.SharedTurns())
+	{
+		if (class'CoopSharedTurn'.default.SyncAckSlots.Find(Slot) == INDEX_NONE)
+		{
+			class'CoopSharedTurn'.default.SyncAckSlots.AddItem(Slot);
+		}
+		class'CoopTacticalNet'.static.Announce("shared");
+		return;
+	}
+	if (class'CoopTacticalNet'.default.RelayAckSlots.Find(Slot) == INDEX_NONE)
+	{
+		class'CoopTacticalNet'.default.RelayAckSlots.AddItem(Slot);
+	}
+	class'CoopTacticalNet'.static.Announce("relay");
+}
+
+// ---------------------------------------------------------------- test hooks
+
+// "@stalllink SLOT [grant]", host: what player SLOT sends is dropped from now, or from its next grant on, while its
+// packets are still acked (the heap check DLL with COOPHOOK_STALL=1, Scenario.stall_link).
+static function StallLink(string Args)
+{
+	local array<string> Parts;
+	local int Slot;
+
+	Parts = SplitString(Args, " ", true);
+	Slot = Parts.Length > 0 ? int(Parts[0]) : 1;
+	if (Parts.Length > 1 && Parts[1] ~= "grant")
+	{
+		default.StallAtGrant = Slot;
+		`log("test: the link of player" @ Slot @ "is cut one way at its next grant",, 'CoopQuietLink');
+		return;
+	}
+	CutLink(Slot);
+}
+
+static function CutLink(int Slot)
+{
+	default.StallSlot = Slot;
+	default.bStallLogged = false;
+	MarkStall();
+}
+
+// CoopSharedTurn.SendGrant, host: the grant to Slot went out.
+static function Granted(int Slot)
+{
+	if (default.StallAtGrant > 0 && Slot == default.StallAtGrant)
+	{
+		default.StallAtGrant = 0;
+		CutLink(Slot);
+	}
+}
+
+// "@holdack SECONDS [rejoin]", host: the next partial history's ack waits SECONDS (CoopTacticalNet.TestAckHoldSeconds).
+// With "rejoin" it never goes out: the echo of every guest stays where it is now (CoopLedger.FreezeEchoes), and the
+// link of the guest that sent the history is cut one way as it comes in (AckLostWithLink).
+static function HoldAck(string Args)
+{
+	local array<string> Parts;
+
+	Parts = SplitString(Args, " ", true);
+	class'CoopTacticalNet'.default.TestAckHoldSeconds = Parts.Length > 0 ? int(Parts[0]) : 6;
+	if (Parts.Length > 1 && Parts[1] ~= "rejoin")
+	{
+		default.bTestAckRejoin = true;
+		class'CoopLedger'.static.FreezeEchoes();
+	}
+}
+
+// CoopTacticalNet, host: a partial history whose ack a test holds (@holdack N rejoin) is in. The ack goes down with the
+// link of the player that sent it, which is cut now. True when the ack is not to go out at all.
+static function bool AckLostWithLink()
+{
+	local int Slot;
+
+	if (!default.bTestAckRejoin)
+	{
+		return false;
+	}
+	default.bTestAckRejoin = false;
+	Slot = class'CoopSharedTurn'.default.Holder;
+	if (Slot <= 0 && class'CoopRole'.default.ConnectedSlots.Length > 0)
+	{
+		Slot = class'CoopRole'.default.ConnectedSlots[0];
+	}
+	`log("test: the ack of player" @ Slot $ "'s partial history goes down with its link (holdack rejoin)",, 'CoopQuietLink');
+	CutLink(Slot);
+	return true;
+}
+
+// The test's mark on the connection of StallSlot, written again each fast tick until it closes. Only the slot's oldest
+// connection: the engine appends a new one at the end of its list, and the guest's quiet rejoin comes on that one.
+static function MarkStall()
+{
+	local XComGameStateNetworkManager NetMgr;
+	local int i;
+
+	NetMgr = `XCOMNETMANAGER;
+	for (i = 0; i < NetMgr.Connections.Length; i++)
+	{
+		if (class'CoopJoin'.static.ConnectionSlot(i) == default.StallSlot)
+		{
+			NetMgr.Connections[i].LastValidationTime = STALL_MARK;
+			if (!default.bStallLogged)
+			{
+				default.bStallLogged = true;
+				`log("test: the link of player" @ default.StallSlot @ "is cut one way from here: what it sends on connection" @ i
+					@ "is dropped",, 'CoopQuietLink');
+			}
+			return;
+		}
+	}
+}

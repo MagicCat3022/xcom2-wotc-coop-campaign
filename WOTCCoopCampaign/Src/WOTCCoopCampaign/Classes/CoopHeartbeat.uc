@@ -191,10 +191,12 @@ static function Send()
 		}
 		default.Unheard.AddItem(default.BeatNumber);
 		default.UnheardAt.AddItem(default.SentAt);
+		class'CoopQuietLink'.static.BeatSent(default.BeatNumber);
 	}
 }
 
-// Host: the number of the last beat heard from each guest, "slot:number,slot:number".
+// Host: the number of the last beat heard from each guest and the highest order number of it applied (CoopLedger),
+// "slot:number:echo,slot:number:echo".
 static function string HeardText()
 {
 	local string S;
@@ -204,14 +206,26 @@ static function string HeardText()
 	{
 		if (class'CoopRole'.default.ConnectedSlots.Find(default.Slots[i]) != INDEX_NONE)
 		{
-			S $= (S == "" ? "" : ",") $ default.Slots[i] $ ":" $ default.Numbers[i];
+			S $= (S == "" ? "" : ",") $ default.Slots[i] $ ":" $ default.Numbers[i] $ ":"
+				$ class'CoopLedger'.static.EchoFor(default.Slots[i]);
 		}
 	}
 	return S;
 }
 
-// The number HeardList ("slot:number,...") gives for Slot; -1 when it names no such slot.
+// The number HeardList ("slot:number:echo,...") gives for Slot; -1 when it names no such slot.
 static function int HeardNumber(string HeardList, int Slot)
+{
+	return HeardField(HeardList, Slot, 1);
+}
+
+// The order number the host echoes for Slot (CoopLedger); -1 when HeardList names no such slot.
+static function int EchoNumber(string HeardList, int Slot)
+{
+	return HeardField(HeardList, Slot, 2);
+}
+
+static function int HeardField(string HeardList, int Slot, int Field)
 {
 	local array<string> Items, Pair;
 	local int i;
@@ -220,9 +234,9 @@ static function int HeardNumber(string HeardList, int Slot)
 	for (i = 0; i < Items.Length; i++)
 	{
 		ParseStringIntoArray(Items[i], Pair, ":", false);
-		if (Pair.Length == 2 && int(Pair[0]) == Slot)
+		if (Pair.Length > Field && int(Pair[0]) == Slot)
 		{
-			return int(Pair[1]);
+			return int(Pair[Field]);
 		}
 	}
 	return -1;
@@ -273,6 +287,10 @@ static function Heard(int Slot, int Phase, optional int Number, optional string 
 	{
 		return;
 	}
+	if (!OnGuest())
+	{
+		class'CoopQuietLink'.static.HostHeard(Slot);
+	}
 	i = Track(Slot);
 	if (Number > 0)
 	{
@@ -292,6 +310,8 @@ static function Heard(int Slot, int Phase, optional int Number, optional string 
 	}
 	if (OnGuest())
 	{
+		class'CoopLedger'.static.Echoed(EchoNumber(HeardList, class'CoopRole'.default.AssignedSlot));
+		class'CoopQuietLink'.static.HostBeat(HeardNumber(HeardList, class'CoopRole'.default.AssignedSlot));
 		CheckDeaf(HeardList, Gap);
 	}
 }
@@ -303,7 +323,8 @@ static function Heard(int Slot, int Phase, optional int Number, optional string 
 // after a gap in its beats (HostGap: its game was blocked, and its report may predate the beats it holds), while a
 // phase of either game runs, and while this game's paced transfer holds its beats (CoopHistoryPacer) and the host still
 // answers its batches: a transfer with no answer for DeafSeconds holds the count no more, so a link lost one way during
-// a transfer is caught as well. The count starts again after each of them.
+// a transfer is caught as well. The count starts again after each of them. In a running mission the quiet link counts
+// faster and rejoins without a drop (CoopQuietLink.HostBeat); this count waits.
 static function CheckDeaf(string HeardList, int HostGap)
 {
 	local int Last, Age;
@@ -314,6 +335,11 @@ static function CheckDeaf(string HeardList, int HostGap)
 	{
 		default.Unheard.Remove(0, 1);
 		default.UnheardAt.Remove(0, 1);
+	}
+	if (class'CoopQuietLink'.static.InMission())
+	{
+		default.DeafFrom = class'CoopDropWait'.static.Clock();
+		return;
 	}
 	Why = DeafWaitReason(Last, HostGap);
 	if (Why != "")
@@ -714,6 +740,8 @@ static function bool Late(int Slot)
 
 	i = default.Slots.Find(Slot);
 	if (i == INDEX_NONE || !HasPartners() || Busy(Slot) || class'CoopLink'.default.bReconnecting || default.TickAt == 0
+		|| class'CoopQuietLink'.static.Rejoining()
+		|| class'CoopQuietLink'.static.Held(Slot)
 		|| class'CoopDropWait'.static.Since(default.TickAt) >= BLOCKED_SECONDS)
 	{
 		return false;

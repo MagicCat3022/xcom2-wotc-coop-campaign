@@ -206,6 +206,7 @@ static function SlotConnected(int Slot, int ConnectionIdx)
 		class'CoopRoster'.default.LoadingSince[Slot] = 0;
 	}
 	class'CoopDropWait'.static.SlotJoined(Slot);
+	class'CoopLedger'.static.ForgetSlot(Slot);
 	class'CoopHeartbeat'.static.Reset(Slot);
 	if (ConnectionIdx >= 0)
 	{
@@ -227,8 +228,19 @@ static function bool LiveGuest(int Slot)
 
 // Host: a connection closed; Slot is the slot of the hello whose nonce the closed entry holds as its mark
 // (CoopJoin.OnConnectionClosed), -1 when no hello's. Commands carry no connection, so the host asks the guests
-// (RollCall). The guest of Slot cannot answer, so the roll call does not wait for its load (Tick).
+// (RollCall). The guest of Slot cannot answer, so the roll call does not wait for its load (Tick). In a running mission
+// a guest whose link was lost one way rejoins quietly: its close is held (CoopQuietLink.HoldClose).
 static function ConnectionClosed(int ConnectionIdx, int Slot)
+{
+	if (class'CoopQuietLink'.static.HoldClose(ConnectionIdx, Slot))
+	{
+		return;
+	}
+	LeaveClosed(Slot);
+}
+
+// Host: guest Slot's connection closed for good, or its hold for a quiet rejoin ended (CoopQuietLink.TickHolds).
+static function LeaveClosed(int Slot)
 {
 	if (RollCall())
 	{
@@ -413,7 +425,7 @@ static function RollCallDone()
 	default.ClosedSlots.Length = 0;
 	foreach default.ConnectedSlots(Slot)
 	{
-		if (default.RollReplies.Find(Slot) != INDEX_NONE)
+		if (default.RollReplies.Find(Slot) != INDEX_NONE || class'CoopQuietLink'.static.Held(Slot))
 		{
 			continue;
 		}

@@ -51,6 +51,13 @@
 //!            connection.
 //! COOPHOOK_LOSE_HANDSHAKE=1 (with COOPHOOK_NET=1) loses one packet on purpose, as the network would: the host's first
 //! answer to a guest's hello (lose_handshake).
+//! COOPHOOK_STALL=1 (with COOPHOOK_NET=1) cuts a guest's link one way on the host, the way the live game of 2026-12-05
+//! lost it (candidate 2: the host's engine acks a packet and drops its bunches): every bunch of a connection's XCom
+//! channel is acked by the engine (UChannel::ReceivedSequencedBunch counts it read) and dropped before UFxsChannel
+//! reads it, while that connection's entry in the network manager's Connections holds the test's mark
+//! (LastValidationTime, f32 at +0x70 of the entry, at -777; CoopQuietLink.MarkStall). The control channel is left
+//! alone, so a close still arrives. A "stall drop" line names the first bunch dropped of each connection and every
+//! 100th.
 //! Offsets: UChannel (Connection 0x68, flags 0x70: 1 OpenAcked, 2 Closing; ChIndex 0x74, NumInRec 0x84,
 //! NumOutRec 0x88, InRec 0x90, OutRec 0x98), UFxsChannel's queue count 0xac, FOutBunch (Next 0xa8, Time 0xb8,
 //! ReceivedAck 0xc0, ChSequence 0xcc, PacketId 0xd0), FInBunch (Next 0xac, ChSequence 0xc4), FBitReader (ArIsError
@@ -65,7 +72,7 @@
 //! +0x101330 (FBitReader::SerializeBits), +0xdf8e20 (ReceiveData), +0xe00f10 (SendData) and +0xe05fa0 (TickOutData).
 use std::collections::HashMap;
 use std::io::Write;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, OnceLock};
 
 #[repr(C)]
@@ -108,6 +115,10 @@ static PATH: OnceLock<String> = OnceLock::new();
 // the network manager the wrapped data functions last ran for; every send handed to an XCom channel
 static NET_MANAGER: AtomicUsize = AtomicUsize::new(0);
 static SENDS: AtomicU64 = AtomicU64::new(0);
+static STALL: AtomicBool = AtomicBool::new(false);
+// the mark CoopQuietLink.MarkStall writes into a connection's LastValidationTime
+const STALL_MARK: f32 = -777.0;
+static STALL_DROPS: LazyLock<Mutex<HashMap<usize, u64>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 // a call or jump (E8 or E9 rel32), the game's function it leads to, and 12 bytes of padding near it
 const RECEIVED_PACKET: (usize, usize, usize) = (0x94_370a, 0x94_2d20, 0x94_3684);
@@ -187,6 +198,17 @@ unsafe fn xcom_channels(mgr: usize) -> Vec<usize> {
             (ch != 0).then_some(ch)
         })
         .collect()
+}
+
+/// True when the network manager's entry of conn holds the stall mark and ch is that connection's XCom channel.
+unsafe fn stalled(ch: usize, conn: usize) -> bool {
+    let mgr = NET_MANAGER.load(Relaxed);
+    if mgr == 0 || conn == 0 || rd::<usize>(conn + 0xfb0) != ch {
+        return false;
+    }
+    let (data, count): (usize, i32) = (rd(mgr + 0xb4), rd(mgr + 0xbc));
+    (0..count.clamp(0, 64) as usize)
+        .any(|i| rd::<usize>(data + i * 0x74) == conn && rd::<f32>(data + i * 0x74 + 0x70) == STALL_MARK)
 }
 
 /// n bytes from a bit reader at its position, without moving it; None when fewer bits are left.
@@ -395,6 +417,19 @@ unsafe extern "system" fn received_bunch(ch: usize, bunch: usize) {
     let seq: i32 = rd(bunch + 0xc4);
     let conn: usize = rd(ch + 0x68);
     let state = conn_state(conn);
+    if STALL.load(Relaxed) && stalled(ch, conn) {
+        let drops = {
+            let mut map = STALL_DROPS.lock().unwrap_or_else(|e| e.into_inner());
+            let n = map.entry(conn).or_default();
+            *n += 1;
+            *n
+        };
+        if drops == 1 || drops % 100 == 0 {
+            write(&format!("{} stall drop: conn={:x} ch={}@{:x} seq={seq} acked and dropped ({drops} so far)\n", clock(),
+                conn & 0xffff_ffff, rd::<i32>(ch + 0x74), ch & 0xffff_ffff));
+        }
+        return;
+    }
     real(ch, bunch);
     {
         let mut map = channels();
@@ -626,6 +661,12 @@ pub unsafe fn install(dir: &str, pid: u32) {
         Ok("1") => format!(" lose handshake {}", on(lose_handshake(base))),
         _ => String::new(),
     };
-    write(&format!("{} net probe on: pid={pid} t={} packet cuts {cut} tickout drops {tickout} data removals {removed}{lose}\n",
+    let stall = if std::env::var("COOPHOOK_STALL").as_deref() == Ok("1") {
+        STALL.store(true, Relaxed);
+        " stall link on"
+    } else {
+        ""
+    };
+    write(&format!("{} net probe on: pid={pid} t={} packet cuts {cut} tickout drops {tickout} data removals {removed}{lose}{stall}\n",
         clock(), GetTickCount64()));
 }

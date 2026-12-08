@@ -70,6 +70,113 @@ static function NewEngineState()
 	{
 		WI.Game = none;    // a test's ruleset (HostRuleset) ends with the test
 	}
+	QuietOff();
+}
+
+// No running mission, test clock, quiet rejoin, hold, cut or ledger entry on either side (CoopQuietLink, CoopLedger),
+// with the ini's settings. Before each test: a test of either class leaves none of it to the next.
+static function QuietOff()
+{
+	class'CoopQuietLink'.default.PulseSeconds = 0.5;
+	class'CoopQuietLink'.default.QuickDeafSeconds = 2.0;
+	class'CoopQuietLink'.default.HostGapSeconds = 1.5;
+	class'CoopQuietLink'.default.RejoinGiveUpSeconds = 12;
+	class'CoopQuietLink'.default.HoldMinUnheard = 1.5;
+	class'CoopQuietLink'.default.HoldMaxUnheard = 20;
+	class'CoopQuietLink'.default.HoldSeconds = 12;
+	class'CoopQuietLink'.default.bTestInMission = false;
+	class'CoopQuietLink'.default.bTestClock = false;
+	class'CoopQuietLink'.default.TestNow = 0;
+	class'CoopQuietLink'.default.PulseAt = 0;
+	class'CoopQuietLink'.default.SentNumbers.Length = 0;
+	class'CoopQuietLink'.default.SentTimes.Length = 0;
+	class'CoopQuietLink'.default.HostBeatAt = 0;
+	class'CoopQuietLink'.default.CountFrom = 0;
+	class'CoopQuietLink'.default.MarkAnswerAt = 0;
+	class'CoopQuietLink'.default.WaitWhy = "";
+	class'CoopQuietLink'.default.bQuiet = false;
+	class'CoopQuietLink'.default.bTeardownDue = false;
+	class'CoopQuietLink'.default.bForceDue = false;
+	class'CoopQuietLink'.default.QuietAt = 0;
+	class'CoopQuietLink'.default.DetectAge = 0;
+	class'CoopQuietLink'.default.HeardSlots.Length = 0;
+	class'CoopQuietLink'.default.HeardTimes.Length = 0;
+	class'CoopQuietLink'.default.HeldSlots.Length = 0;
+	class'CoopQuietLink'.default.HeldAt.Length = 0;
+	class'CoopQuietLink'.default.BackSlots.Length = 0;
+	class'CoopQuietLink'.default.StallSlot = 0;
+	class'CoopQuietLink'.default.StallAtGrant = 0;
+	class'CoopQuietLink'.default.bStallLogged = false;
+	class'CoopQuietLink'.default.bTestAckRejoin = false;
+	class'CoopLedger'.default.NextSeq = 0;
+	class'CoopLedger'.default.EchoedSeq = 0;
+	class'CoopLedger'.default.Entries.Length = 0;
+	class'CoopLedger'.default.ResendWait = 0;
+	class'CoopLedger'.default.AppliedSlots.Length = 0;
+	class'CoopLedger'.default.AppliedSeqs.Length = 0;
+	class'CoopLedger'.default.PendingSlot = -1;
+	class'CoopLedger'.default.PendingSeq = 0;
+	class'CoopLedger'.default.PendingCommand = "";
+	class'CoopLedger'.default.FrameSlots.Length = 0;
+	class'CoopLedger'.default.FrameSeqs.Length = 0;
+	class'CoopLedger'.default.FrameEnds.Length = 0;
+	class'CoopLedger'.default.FrozenSlots.Length = 0;
+	class'CoopLedger'.default.FrozenEchoes.Length = 0;
+	class'CoopLedger'.default.bTestNoDedupe = false;
+	class'CoopLedger'.default.bTestNoResend = false;
+}
+
+// A running mission (CoopQuietLink.InMission) on a test clock at 100 s, no transfer under way
+static function QuietMission()
+{
+	class'CoopQuietLink'.default.bTestInMission = true;
+	class'CoopQuietLink'.default.bTestClock = true;
+	class'CoopQuietLink'.default.TestNow = 100;
+	class'CoopHistoryPacer'.default.bRunning = false;
+}
+
+// The test clock of CoopQuietLink reads Seconds
+static function SetNow(float Seconds)
+{
+	class'CoopQuietLink'.default.TestNow = Seconds;
+}
+
+// The host's "CoopSeq"(slot, seq, command, frame end, resend), as the host's ledger receives it
+static function SeqIn(int Slot, int Seq, string Command, optional int FrameEnd, optional bool bResend)
+{
+	local CoopLedger Listener;
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Seq, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Command, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(FrameEnd, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bResend ? 1 : 0, Params);
+	Listener = new class'CoopLedger';
+	Listener.OnRemoteCommand("CoopSeq", Params);
+}
+
+// The numbers and commands of the "CoopSeq" lines Net holds, from index From on, as "seq:command:resend ..."
+static function string SeqsSent(CoopTestNet Net, optional int From)
+{
+	local array<byte> Params;
+	local string Text, Command;
+	local int i, Seq;
+
+	for (i = From; i < Net.Sent.Length; i++)
+	{
+		if (Net.Sent[i].Command != "CoopSeq")
+		{
+			continue;
+		}
+		Params = Net.Sent[i].Params;
+		class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+		Seq = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+		Command = class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params);
+		class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+		Text $= (Text == "" ? "" : " ") $ Seq $ ":" $ Command $ ":" $ class'XComGameStateNetworkManager'.static.GetCommandParam_Int(Params);
+	}
+	return Text;
 }
 
 // A ruleset that adds each frame the mod submits to the history, as the host's game on the Avenger does: a commandlet

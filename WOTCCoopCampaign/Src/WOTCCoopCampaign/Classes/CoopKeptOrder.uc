@@ -275,13 +275,13 @@ static function Send(int Slot, string Encoded)
 {
 	local array<byte> Params;
 
-	if (!`XCOMNETMANAGER.HasConnections())
+	if (!`XCOMNETMANAGER.HasConnections() && !class'CoopLedger'.static.Sequenced())
 	{
 		return;
 	}
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Slot, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Encoded, Params);
-	`XCOMNETMANAGER.SendRemoteCommand("CoopKeptOrder", Params);
+	class'CoopLedger'.static.Send("CoopKeptOrder", Params);
 }
 
 // "CoopKeptOrder"(slot, order) from another machine: that player's order as it is now. The host passes it on.
@@ -296,6 +296,10 @@ static function Receive(int Slot, string Encoded)
 	if (class'CoopRole'.static.IsHost() && !class'CoopRole'.static.LiveGuest(Slot))
 	{
 		`log("kept order of player" @ Slot @ "ignored: its connection is not live",, 'CoopShared');
+		return;
+	}
+	if (class'CoopRole'.static.IsHost() && !class'CoopLedger'.static.Fresh(Slot, "CoopKeptOrder"))
+	{
 		return;
 	}
 	Marks = Decode(Encoded);
