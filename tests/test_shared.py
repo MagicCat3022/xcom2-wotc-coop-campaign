@@ -1391,3 +1391,112 @@ def test_shared_start_guest_drops(play):
                "B": ["Accessed None 'PRES'", NO_ACTIVE]},
        match={"A": [r"move unit=\d+ owner=0 .* submitted=true"], "B": [r"move unit=\d+ owner=1 .* submitted=true"]},
        also=also + hold_order_problems(a, "its connection closed: it is away", 0))
+
+
+# the press of Start without them ends the hold (CoopDropWait.NotOnItsWay) and hands the guest's soldiers to the host
+# (CoopDropWait.TakeOver); the guest back on the mission plays them again (CoopDropWait.Tick, Back)
+PRESS_FREES = "the host ended its wait (Start without them, Take over now): the host plays its soldiers"
+PRESSED = "player 1: the host pressed Start without them after"
+BOB_BACK = "player 1 watches the mission again: it plays its soldiers from its group's next turn"
+HOST_MOVES_BOB = re.compile(r"CoopContent: move unit=\d+ owner=1 .* submitted=true")
+
+
+def press_problems(a: str, b: str) -> list[str]:
+    """Ann pressed Start without Bob once, while the first turn waited for Bob connected and loading; the press let him
+    go, the turn began, Ann moved one of Bob's soldiers before he watched the mission, and Bob moved one after."""
+    press = a.find(PRESSED)
+    if press < 0:
+        return ["A: no press of Start without Bob"]
+    found = [] if a.count(PRESSED) == 1 else [f"A: {a.count(PRESSED)} hand-overs of Bob's soldiers, not the one press"]
+    waits = a.rfind(HOLD_WAITS, 0, press)
+    why = a[waits + len(HOLD_WAITS):a.find("\n", waits)].strip() if waits >= 0 else ""
+    if not why.startswith("connected, it loads the map") or a.find("no longer holds the first turn", 0, press) >= 0:
+        found.append(f"A: at the press the hold did not wait for Bob connected and loading (last reason {why!r})")
+    freed, end, begins = a.find(PRESS_FREES, press), HOLD_ENDS.search(a, press), a.find(TURN_BEGINS, press)
+    if not (press < freed < (end.start() if end else -1) < begins):
+        found.append(f"A: press at {press}, hold let Bob go at {freed}, ended at {end.start() if end else None},"
+                     f" turn at {begins}")
+    watching = a.find("player 1 watches the mission", press)
+    move = HOST_MOVES_BOB.search(a, press)
+    if move is None or not 0 <= move.start() < watching:
+        found.append(f"A: no move of Bob's soldier by Ann between the press and Bob's watching ({watching})")
+    back = a.find(BOB_BACK, max(watching, 0))
+    if watching < 0 or back < 0:
+        found.append(f"A: Bob did not get his soldiers back once he watched (watching {watching}, back {back})")
+    told = b.find("told the host: watching the mission")
+    own = re.search(r"CoopContent: move unit=\d+ owner=1 .* submitted=true", b[max(told, 0):])
+    if told < 0 or own is None:
+        found.append(f"B: no move of his own soldier after he watched the mission (watching {told})")
+    return found
+
+
+def test_shared_start_without(play):
+    # Ann presses Start without Bob while the first shared turn waits for Bob, who is connected and loads the mission
+    # (the runner freezes his game for 40 s as it starts to load the map, as in test_shared_start_slow_guest; Ann waits
+    # for his reconnect, @waitjoins 2). The press ends the hold, and it alone hands Bob's soldiers to Ann: she moves one
+    # of them in the first turn. Once Bob watches the mission his soldiers are his again, as the toast says, and he
+    # moves one of them in the same turn; both copies hold the same units after it. Break: the hold goes on after the
+    # press (CoopDropWait.OnItsWay holds a guest whose wait the host ended), a second hand-over of Bob's soldiers (a
+    # timer's), or the host keeps them once Bob watches.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
+        + ["1|@waitjoins 2", "1|@waitline is loading the mission (", "1|@clickui CoopStartWithoutButton",
+           "1|@waittoast play for them", "1|@waitmyturn", "1|@move mover:owner:1 2", "1|@waitshared",
+           "1|@waittoast Bob is back", "1|@waitshared", "1|@sendfp", "1|@waitfp 900", "1|@waitshared",
+           "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitfp 900", "1|@waitshared", "1|@move mover:owner:1 2", "1|@waitshared",
+           "1|@sendfp", "1|@waitfp 600", "1|@ustate StandardMove 1", "1|@histinfo"],
+    }, freezes=[("B", "B", "loading the host's mission as a watcher:", 40)], timeout=1500))
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
+    result.check({
+        "A": [HOLD_WAITS + "connected, it loads the map", PRESS_FREES, PRESSED, BOB_BACK, TURN_BEGINS],
+        "B": ["turn banner: SHARED TURN (player 0)"],
+    }, forbid={"A": ["Take over now after", "left before it loaded the mission", NO_ACTIVE,
+                     "is player 1's soldier, this is player 0"],
+               "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+       also=press_problems(a, b) + same_units(result.logs, "AB", "StandardMove", "1"))
+
+
+# the final mission's two maps (test_endgame): the lead-up, and the showdown its kismet's Transfer To New Mission builds
+FINAL_LAUNCH = ["1|@hud", "1|@squad 4", "1|@tagsquad", "1|@missions", "2|@launch MissionSource_Final", "1|@waittactical",
+                "1|@missionstart"]
+
+
+def transfer_hold_problems(logs: dict[str, str]) -> list[str]:
+    """On the showdown map (Ann's log from her @transfer, Bob's from his second mission load) the first turn waited for
+    Bob, connected and loading, until he watched it, and its banner showed on both copies within 100 ms."""
+    a, b = logs.get("A", ""), logs.get("B", "")
+    at = a.find("cmd=@transfer")
+    if at < 0:
+        return ["A: no @transfer"]
+    loads = [m.start() for m in re.finditer("loading the host's mission as a watcher:", b)]
+    if len(loads) < 2:
+        return [f"B: {len(loads)} mission loads, not the lead-up's and the showdown's"]
+    showdown = {"A": a[at:], "B": b[loads[1]:]}
+    return [f"showdown: {p}" for p in line_problems(showdown, {
+        "A": ["transfer to GP_FortressShowdown frames=", "map=Plot_ALN_AvatarShowdown_01",
+              "player 1 has to load the mission", HOLD_WAITS + "connected, it loads the map",
+              "start hold: player 1 no longer holds the first turn after", "it watches the mission"]},
+        forbid={"A": ["start hold: none:"]})
+        + hold_order_problems(showdown["A"], "player 1 watches the mission", 0) + together_problems(showdown, "AB")]
+
+
+def test_shared_start_transfer(play):
+    # A final mission with shared turns. In the lead-up's first turn Ann fires its own Transfer To New Mission
+    # (@transfer). The showdown is a new map build: the connection closes, Bob comes back and loads the map, and the
+    # showdown's first turn waits for him again, connected and loading, until he watches it; then it begins, and its
+    # banner shows on both copies within 100 ms. Break: the showdown's first unit actions skip the hold (a transfer
+    # taken for a loaded game, bLoadingSavedGame, or a hold only once per mission): the turn begins while Bob loads.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + FINAL_LAUNCH
+        + ["1|@waitmyturn", "1|@transfer", "1|@waittactical", "1|@waitmyturn", "1|@move owner:0 2", "1|@waitshared",
+           "1|@sendfp", "1|@waitfp 600", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitmapchange", "1|@waittactical", "1|@waitfp 600", "1|@waitshared", "1|@sendfp",
+           "1|@histinfo"],
+    }, timeout=1500))
+    result.check({"B": ["turn banner: SHARED TURN (player 0)"]},
+                 forbid={"A": [NO_ACTIVE], "B": ["Accessed None 'PRES'", NO_ACTIVE]},
+                 match={"A": [r"move unit=\d+ owner=0 .* submitted=true"]},
+                 also=transfer_hold_problems(result.logs))

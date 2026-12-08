@@ -104,6 +104,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_StartHoldsForGuestOnItsWay')
 	Tests.Add(class'CoopTest_StartGoesOnWithoutDroppedLoader')
 	Tests.Add(class'CoopTest_StartHoldEndsWithGuestWait')
+	Tests.Add(class'CoopTest_StartWithoutEndsHold')
 	Tests.Add(class'CoopTest_PresenceDecode')
 	Tests.Add(class'CoopTest_PresenceOff')
 	Tests.Add(class'CoopTest_PresenceTwoPlayers')

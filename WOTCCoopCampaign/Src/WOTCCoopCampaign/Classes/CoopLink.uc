@@ -1382,6 +1382,14 @@ static function Tick()
 			TryConnect();
 		}
 	}
+	GuestWaitTick();
+}
+
+// Host, every second (Tick): the wait for the guests of a mission's build ends after WaitForGuestsSeconds, or at once
+// with Start without them (CoopDropWait.StartWithoutAll). The mission goes out to the guests connected then. It ends
+// no guest's wait: the soldiers of a guest not back yet still wait for it, with no time limit (CoopDropWait).
+static function GuestWaitTick()
+{
 	if (default.bMissionRunning && !default.bMissionHistorySent && default.MissionSlots.Length > 0 && Now() > default.WaitUntil)
 	{
 		`log("host: stopped waiting for guests after" @ class'CoopDropWait'.static.GuestWaitEnd(),, 'CoopLink');
