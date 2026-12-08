@@ -13,7 +13,8 @@
 //! One double free does not end the game: the engine's own at exit (engine_exit_free). The hook logs it as "engine
 //! exit double free", keeps it from the allocator, and lets the exit go on.
 //!
-//! The DLL also carries the net probe (net.rs): the state of every XCom channel, in <COOPHOOK_DIR>\<pid>.net.
+//! With COOPHOOK_NET=1 the DLL also installs the net probe (net.rs): the state of every XCom channel, in
+//! <COOPHOOK_DIR>\<pid>.net. Without it the DLL patches nothing but the allocator imports.
 mod net;
 
 use std::collections::HashSet;
@@ -335,7 +336,9 @@ pub extern "system" fn DllMain(_module: *mut c_void, reason: u32, _reserved: *mu
             RAISE.load(Relaxed),
             done
         ));
-        net::install(&dir, GetCurrentProcessId());
+        if std::env::var("COOPHOOK_NET").as_deref() == Ok("1") {
+            net::install(&dir, GetCurrentProcessId());
+        }
     }
     1
 }

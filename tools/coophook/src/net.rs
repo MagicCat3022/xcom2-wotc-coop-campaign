@@ -1,5 +1,7 @@
 //! Net probe: the state of each XCom channel (UFxsChannel, the channel of every remote command and history piece) of
 //! XCom2.exe, written to <COOPHOOK_DIR>\<pid>.net once a second while something waits, and every 10 s otherwise.
+//! Lab diagnostics only, and only with COOPHOOK_NET=1, which coopkit.game.start sets for COOP_NET_PROBE=1,
+//! Scenario.net_probe, Scenario.packet_loss and Scenario.lost_handshake.
 //!
 //! It patches four slots of the UFxsChannel vtable (XCom2.exe buildid 8270065; another build leaves them alone and
 //! logs so): SendBunch, ReceivedBunch, ReceivedNak and Tick. Each wrapper calls the game's function first and counts
@@ -22,8 +24,8 @@
 //!   later:   ReceivedPacket acks every packet, also one whose read stopped early: a bunch header or size past the
 //!            packet's end, a channel it cannot open, or a connection marked closed. The bunches after that point are
 //!            lost with their ack, so the partner never sends them again.
-//! COOPHOOK_LOSE_HANDSHAKE=1 loses one packet on purpose, as the network would: the host's first answer to a guest's
-//! hello (lose_handshake).
+//! COOPHOOK_LOSE_HANDSHAKE=1 (with COOPHOOK_NET=1) loses one packet on purpose, as the network would: the host's first
+//! answer to a guest's hello (lose_handshake).
 //! Offsets: UChannel (Connection 0x68, flags 0x70: 1 OpenAcked, 2 Closing; ChIndex 0x74, NumInRec 0x84,
 //! NumOutRec 0x88, InRec 0x90, OutRec 0x98), UFxsChannel's queue count 0xac, FOutBunch (Next 0xa8, Time 0xb8,
 //! ReceivedAck 0xc0, ChSequence 0xcc, PacketId 0xd0), FInBunch (Next 0xac, ChSequence 0xc4), UNetConnection (Driver

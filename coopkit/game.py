@@ -358,21 +358,25 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
 
 
 def start(copy: Copy, heap_check: tuple[Path, Path] | None = None, normal_graphics: bool = False,
-          player_menu: bool = False, packet_loss: int = 0, lose_handshake: bool = False) -> subprocess.Popen:
+          player_menu: bool = False, packet_loss: int = 0, lose_handshake: bool = False,
+          net_probe: bool = False) -> subprocess.Popen:
     """heap_check: (the coophook DLL, a folder for its logs): the DLL is loaded into the game once it runs.
     normal_graphics: a NORMAL_SIZE window, else LAB_SIZE. player_menu: PLAYER_MENU_ARGS as well. packet_loss: the
     percent of its packets the engine drops before they leave (PktLoss, read by each net driver it makes).
-    lose_handshake: the DLL drops the packet with the game's first answer to a guest's hello (COOPHOOK_LOSE_HANDSHAKE);
-    it needs heap_check."""
+    lose_handshake: the DLL drops the packet with the game's first answer to a guest's hello (COOPHOOK_LOSE_HANDSHAKE).
+    net_probe: the DLL also logs the link (COOPHOOK_NET, the net probe), as it does with packet_loss, lose_handshake or
+    COOP_NET_PROBE=1 in the runner's environment. lose_handshake and net_probe need heap_check."""
     width, height = NORMAL_SIZE if normal_graphics else LAB_SIZE
-    if lose_handshake and not heap_check:
-        raise ValueError(f"{copy.tag}: lose_handshake needs the heap check's DLL")
+    probe = net_probe or bool(packet_loss) or lose_handshake or os.environ.get("COOP_NET_PROBE") == "1"
+    if (lose_handshake or net_probe) and not heap_check:
+        raise ValueError(f"{copy.tag}: lose_handshake and net_probe need the heap check's DLL")
     env = None
     if heap_check:
         heap_check[1].mkdir(parents=True, exist_ok=True)
         # with ProcDump attached, the first double free also writes a dump
         env = {**os.environ, "COOPHOOK_DIR": str(heap_check[1]),
                "COOPHOOK_RAISE": "1" if os.environ.get("COOP_DIAG_DUMPS") else "0",
+               "COOPHOOK_NET": "1" if probe else "0",
                "COOPHOOK_LOSE_HANDSHAKE": "1" if lose_handshake else "0"}
     # launch: one game start at a time. mutex: no compiler of a build or script test starts between this start's check
     # of the mutex and the close of its handle (the compiler's start takes the same lock; the SDK lock stays with the

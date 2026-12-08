@@ -159,7 +159,9 @@ class Scenario:
     reliable data again, but for the host's first answer to a guest's hello (lost_handshake).
     lost_handshake: tags of the copies whose game loses the packet with its first answer to a guest's hello (the heap
     check's DLL drops it, COOPHOOK_LOSE_HANDSHAKE). Each later packet of the host starts with the connection's key,
-    which the guest has only from that answer, so it drops them all: the attempt gets no answer."""
+    which the guest has only from that answer, so it drops them all: the attempt gets no answer.
+    net_probe: every copy's heap check DLL also logs the link (the net probe, <run>\\heap\\<tag>\\<pid>.net). A copy
+    with packet_loss or lost_handshake logs it anyway, and COOP_NET_PROBE=1 turns it on for every run."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -184,6 +186,7 @@ class Scenario:
     allow_warnings: tuple[str, ...] = ()
     packet_loss: dict[str, int] = field(default_factory=dict)
     lost_handshake: tuple[str, ...] = ()
+    net_probe: bool = False
 
 
 @dataclass
@@ -401,15 +404,17 @@ def _sleep_until_done(copies, seconds: float) -> None:
 
 def _launch(copies, procs: dict, outdir: Path, key, hook: Path | None, normal_graphics: bool, player_menu: bool,
             check=lambda: None, deadline: float = math.inf, packet_loss: dict[str, int] | None = None,
-            lost_handshake: tuple[str, ...] = ()) -> None:
+            lost_handshake: tuple[str, ...] = (), net_probe: bool = False) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. hook: the heap
     check's DLL, or None. check(): runs during the wait for the copies' harness; it raises to stop the run. No wait
-    goes past deadline (time.monotonic()), and no start comes after it. packet_loss, lost_handshake: the Scenario's."""
+    goes past deadline (time.monotonic()), and no start comes after it. packet_loss, lost_handshake, net_probe: the
+    Scenario's."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
             procs[c.tag] = game.start(c, (hook, outdir / "heap" / c.tag) if hook else None, normal_graphics,
-                                      player_menu, (packet_loss or {}).get(c.tag, 0), c.tag in lost_handshake)
+                                      player_menu, (packet_loss or {}).get(c.tag, 0), c.tag in lost_handshake,
+                                      net_probe)
         ready = _wait_for(copies, "ready", min(time.monotonic() + READY_SECONDS, deadline), check)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return
@@ -730,7 +735,8 @@ def run(name: str, mod_package: Path, scenario: Scenario,
             second.update({tag: (None, "first") for tag in scenario.start_after if tag not in second})
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
                     lambda c: c.tag, hook, scenario.normal_graphics, scenario.player_menu,
-                    lambda: peaks.raise_over(name), cap, scenario.packet_loss, scenario.lost_handshake)
+                    lambda: peaks.raise_over(name), cap, scenario.packet_loss, scenario.lost_handshake,
+                    scenario.net_probe)
             deadline = min(cap, time.monotonic() + scenario.timeout)
             while second and time.monotonic() < deadline:
                 stop_on_failure()
@@ -758,7 +764,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                     if how == "first":
                         _launch([c], procs, outdir, lambda c: c.tag, hook, scenario.normal_graphics,
                                 scenario.player_menu, lambda: peaks.raise_over(name), deadline, scenario.packet_loss,
-                                scenario.lost_handshake)
+                                scenario.lost_handshake, scenario.net_probe)
                         continue
                     game.stop(procs[tag])
                     note_crash(f"{tag}1", procs[tag])    # a restart's first process crashed at its exit
@@ -770,7 +776,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes, scenario.end_screens)
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2", hook, scenario.normal_graphics,
                             scenario.player_menu, lambda: peaks.raise_over(name), deadline, scenario.packet_loss,
-                            scenario.lost_handshake)
+                            scenario.lost_handshake, scenario.net_probe)
                 if second:
                     _sleep_until_done([copies[tag] for tag, (_, how) in second.items()
                                        if how == "rejoin" and tag not in killed], 2)
