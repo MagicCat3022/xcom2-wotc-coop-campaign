@@ -960,7 +960,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 {
 	local CoopTacticalRuleset Rules;
 	local int Slot, InitiativeID, Index, Flags, Mark, i;
-	local string Mission;
+	local string Mission, TurnMode;
 
 	if (Command == "CoopHistoryMark")
 	{
@@ -1111,10 +1111,12 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	if (Command == "CoopMissionBuilding")
 	{
 		`log("the host is building the mission; the connection closes until its first turn",, 'CoopHandoff');
-		// the mission's name and its turn mode, each empty when the host sends none
+		// the mission's name and its turn mode, each empty when the host sends none, then the drop-ship briefing's
+		// mission, read before the trip begins: its screen comes up with it
 		Mission = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
-		class'CoopMissionLoading'.static.Begin(Mission, false,
-			RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "");
+		TurnMode = RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams) : "";
+		class'CoopMissionLoading'.static.ReadBriefing(RawParams);
+		class'CoopMissionLoading'.static.Begin(Mission, false, TurnMode);
 		return;
 	}
 	if (Command == "CoopHistoryAck" && class'CoopRole'.static.IsGuest())

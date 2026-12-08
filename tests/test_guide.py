@@ -56,6 +56,11 @@ BANNER = drawn("CoopTurnBannerText", "UITurnOverlay", "")
 WAIT = drawn("CoopWaitText", "CoopHUDScreen", "")
 LOADING = drawn("CoopLoadingTitle", "CoopLoadingScreen", "")
 STOP = drawn("CoopLoadingStop", "CoopLoadingScreen", "")
+# a launch's and a return's screens: the game's drop-ship briefing and return flight, over the loading screen's black
+# backdrop and its one line (the step)
+BRIEFING_START = r"shot: shown CoopBriefingStart in the modal movie"
+RETURN_FLIGHT = r"shot: shown CoopBriefingEnd in the modal movie"
+TRIP_LINE = drawn("CoopLoadingTripLine", "CoopLoadingScreen", "")
 COUNTER = drawn("CoopTurnCounter", "UISpecialMissionHUD", "")
 FEED = drawn("EventNotice", "UIEventNotices", "")
 FOLLOW = drawn("CoopPanelAction", "CoopHUDScreen", "FOLLOW ")
@@ -360,8 +365,8 @@ def test_guide_campaign(play):
               # the guest stops its scan as a player does (the scan key again), before game days pass on its clock
               "1|@geoscape", "10|@scankey", shot("B", "geo-asking", 1), "1|@waitbaton", "2.5|@scankey",
               "1|@waitnobaton", "2|@hud",
-              "1|@waitfp 600", "1|@ask", "1|@waitmapchange",
-              shot("B", "launch-loading", 8, shows=(LOADING + "LAUNCHING MISSION",))])
+              "1|@waitfp 600", "1|@ask", "1|@waitmapchange", "1|@waitdrawn CoopBriefingStart 120",
+              shot("B", "launch-loading", 3, shows=(BRIEFING_START, TRIP_LINE + r"\S"), hides=(LOADING,))])
     rejoin = ([NAME_STEP["B"], "1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn",
                shot("B", "turn-guest", 0.5, shows=(BANNER + "YOUR TURN", COUNTER + r"YOUR TURN / Ann watches / -")),
                "1|@cyclesoldier owner:0", "1|@clicksoldier owner:0",
@@ -369,7 +374,8 @@ def test_guide_campaign(play):
                "2|@move owner:1 4", "1|@presskey H",
                f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
-               shot("B", "return-loading", 6, shows=(LOADING + "RETURNING TO THE AVENGER",)),
+               "1|@waitdrawn CoopBriefingEnd 300",
+               shot("B", "return-loading", 2, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(LOADING,)),
                "1|@waitstrategy", "1|@waitendscreens 300",
                "1|@waitlinegone reviewing the mission", "1|@waitsynced", "1|@breaksync",
                "1|@waittoast Out of sync: loading",

@@ -7,9 +7,10 @@ the session: the guest goes to the main menu and a dialog says so. A guest's exi
 in a mission the host plays its soldiers at once. A crash or a lost network sends nothing, and the waits for a dropped
 player stay (tests/test_restart.py).
 
-A guest sees the game's own mission summary and after-action line-up with the host's data: the host sends the result
-and the summary's numbers with the return (CoopMissionReport), the guest's summary and return screen show them, and its
-line-up opens on the Avenger (CoopDebrief). A launch or a return that has taken 2 minutes offers Stop waiting.
+A guest sees the game's own mission summary, return flight and after-action line-up with the host's data: the host sends
+the result, the summary's numbers and the squad's statistics with the return (CoopMissionReport), the guest's summary and
+return flight (CoopBriefingEnd) show them, and its line-up opens on the Avenger (CoopDebrief). A launch or a return that
+has taken 2 minutes offers Stop waiting.
 
 Each @shot has a label: a run writes it as <run folder>\\guide\\<label>.png (tests/test_guide.py's Shots), and each
 shot names the co-op texts it must draw.
@@ -20,13 +21,20 @@ import pytest
 
 from coopkit.runner import Scenario
 from tests.test_debrief import HOST_END, lineup_problems, summary_problems
-from tests.test_guide import DIALOG, LOADING, STOP, TOAST, Shots, drawn
+from tests.test_guide import DIALOG, LOADING, RETURN_FLIGHT, STOP, TOAST, TRIP_LINE, Shots, drawn
 from tests.test_mission import LAUNCH, SQUAD
 from tests.test_strategy import GUEST, HOST
 
 MISSION = drawn("CoopLoadingMission", "CoopLoadingScreen", "")
 HINT = drawn("CoopLoadingHint", "CoopLoadingScreen", "")
 DIALOG_TEXT = drawn("DialogText", "UIDialogueBox", "")
+# the loading screen's own screen, whatever it shows
+SHOWN_LOADING = r"shot: shown CoopLoadingScreen"
+
+
+def return_flight_line(result: str) -> str:
+    """The guest's log line of its return flight that shows the host's result (CoopBriefingEnd)."""
+    return f"drop-ship briefing: the return flight shows the host's result {result} of "
 
 
 def attempts_after(log: str, line: str) -> list[str]:
@@ -112,27 +120,27 @@ def test_guest_leaves_mission(play):
 
 def test_return_stop_waiting(play):
     # The host wins a mission and stays on its mission summary: for the guest, a host whose game died on the way back.
-    # The guest's return screen names the result with no button at first (@shot), offers Stop waiting after 2 minutes
-    # (@shot), and the click closes it (@shot); the guest makes no connection attempt after the click. The 2 minutes
-    # come from the loading screen's clock, which @loadclock moves on (the boundary at 120 s is
-    # CoopTest_LoadingStopLabel's), so the run does not wait them out.
+    # The guest's return flight shows the host's result with the step under it and no button at first (@shot), offers
+    # Stop waiting at the bottom left after 2 minutes (@shot), and the click closes it (@shot); the guest makes no
+    # connection attempt after the click. The 2 minutes come from the loading screen's clock, which @loadclock moves on
+    # (the boundary at 120 s is CoopTest_LoadingStopLabel's), so the run does not wait them out.
     shot = Shots()
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@winmission",
                                       "1|@waitscreen UIMissionSummary 300", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical", "1|@passturns",
-                      shot("B", "return-waiting", 10, shows=(LOADING + "RETURNING TO THE AVENGER",
-                                                             MISSION + "Mission successful"), hides=(STOP,)),
+        "B": GUEST + ["1|@waittactical", "1|@passturns", "1|@waitdrawn CoopBriefingEnd 300",
+                      shot("B", "return-waiting", 1, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(STOP, LOADING)),
                       "1|@loadclock 120",
-                      shot("B", "return-stop-waiting", 3, shows=(STOP + "Stop waiting",)),
-                      "1|@clickui CoopLoadingStop", shot("B", "return-stopped", 3, hides=(LOADING,)),
+                      shot("B", "return-stop-waiting", 3, shows=(RETURN_FLIGHT, STOP + "Stop waiting")),
+                      "1|@clickui CoopLoadingStop", shot("B", "return-stopped", 3, hides=(RETURN_FLIGHT, SHOWN_LOADING)),
                       "1|@loadclock off", "20|@netinfo"],
     }, apart=("B",), timeout=1200))
     attempts = attempts_after(result.logs["B"], "guest: stopped (the player stopped waiting for the host)")
     result.check({
-        "B": ["mission report: Mission successful of mission", "loading screen: Stop waiting pressed",
-              "loadclock: the loading screen's clock reads 120 s",
-              "guest: stopped (the player stopped waiting for the host): no more connection attempts"],
+        "B": ["mission report: Mission successful of mission", return_flight_line("Mission successful"),
+              "loading screen: Stop waiting pressed", "loadclock: the loading screen's clock reads 120 s",
+              "guest: stopped (the player stopped waiting for the host): no more connection attempts",
+              "mission loading: drop-ship briefing CoopBriefingEnd removed: the trip is over"],
     }, also=shot.save(result) + shot.problems(result)
         + ([f"B: connection attempts after Stop waiting: {attempts}"] if attempts else []))
 
@@ -140,7 +148,7 @@ def test_return_stop_waiting(play):
 def test_return_report_failed(play):
     # The host's mission goes wrong for the guest's soldiers: its faction soldier (the newest) loses health, its rookie
     # takes a lethal hit, and the host loses the mission (EndBattle false). The guest's mission summary reads MISSION
-    # FAILED with the host's numbers (@shot), its return screen names the result (@shot), and its line-up on the
+    # FAILED with the host's numbers (@shot), its return flight shows the result (@shot), and its line-up on the
     # Avenger shows the host's cards (@shot). The host stops at its own line-up until the guest is back, so its cards are logged.
     shot = Shots()
     result = play(Scenario({
@@ -149,15 +157,14 @@ def test_return_report_failed(play):
            "2|EndBattle false", "1|@waitpostmission UIAfterAction", "1|@waitloaded 3"] + HOST_END,
         "B": GUEST + ["1|@waittactical", "1|@passturns", "1|@waitscreen CoopMissionSummaryView 300",
                       shot("B", "summary-failed", 2, shows=(r"shot: screens .*CoopMissionSummaryView",)),
-                      "1|@endscreen", "1|@waitloading returning",
-                      shot("B", "return-failed", 1, shows=(LOADING + "RETURNING TO THE AVENGER",
-                                                           MISSION + "Mission failed")),
+                      "1|@endscreen", "1|@waitdrawn CoopBriefingEnd 120",
+                      shot("B", "return-failed", 1, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(LOADING,)),
                       "1|@waitstrategy", "1|@waitpostmission UIAfterAction",
                       shot("B", "avenger-after-failed", 1, shows=(drawn(r"CoopLineupName\d", "CoopAfterActionView", ""),)),
                       "1|@waitpostmission", "1|@waitfp 600", "1|@histinfo"],
     }, end_screens=True, normal_graphics=True, timeout=1500))
-    result.check({"B": ["mission report: Mission failed of mission", "summary: shows MISSION FAILED;",
-                        "line-up: up for mission"]},
+    result.check({"B": ["mission report: Mission failed of mission", return_flight_line("Mission failed"),
+                        "summary: shows MISSION FAILED;", "line-up: up for mission"]},
                  match={"A": [r"damage unit=\d+ owner=1 hp=[1-9]\d* dead=false",
                               r"damage unit=\d+ owner=1 hp=[01] dead=\w+"]},
                  also=shot.save(result) + shot.problems(result) + summary_problems(result, "B", "MISSION FAILED")

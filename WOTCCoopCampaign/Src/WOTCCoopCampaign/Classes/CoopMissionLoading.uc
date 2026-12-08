@@ -4,18 +4,22 @@
 //           closes the connection while the mission is built (CoopLink explains why), the guest leaves the Avenger
 //           for the main menu, reconnects and loads the mission from there: half a minute to a few minutes. From
 //           the host's "CoopMissionBuilding" until the mission map shows (CoopTacticalRuleset ends the game's load),
-//           CoopLoadingScreen covers every screen with the mission's name and the step the guest is at, the main
-//           menu on the way and the mission map's black screen after its loading movie included. When the host
+//           the game's own pictures cover the trip, as they cover the host's (Briefs): on the Avenger and the main
+//           menu the game's drop-ship briefing with the host's mission (CoopBriefingStart) over CoopLoadingScreen's
+//           black backdrop, which carries the step the guest is at; the game's loading movie during each map change;
+//           on the mission map, once the game stops that movie, black with the game's load animation until the map
+//           shows (ShowBlackMap). The way back shows the game's return-flight screen with the host's result and
+//           statistics (CoopBriefingEnd, CoopMissionReport) from the close of the mission summary to the Avenger's
+//           load. The game's load animation shows on every map of these trips. When the host
 //           leaves without such a launch (it went to the main menu, loads a save, quit its game or crashed, or the
-//           network dropped), the same screen tells the guest how it lost the host while it reconnects
+//           network dropped), CoopLoadingScreen tells the guest how it lost the host while it reconnects
 //           (BeginHostLeft, LEFT_*), naming the host and what the guest can do. A
-//           guest that joins from the main menu gets the same screen from the moment it confirms the host
+//           guest that joins from the main menu gets that screen from the moment it confirms the host
 //           (BeginConnect) until the Avenger loads or, in a running mission, until the mission map shows, with how
 //           much of the campaign has arrived. A join, a wait for a host that left, and a launch or a return after
 //           STOP_SECONDS or with a host that stopped answering have a button that stops it (CoopLink.GuestStop), as has
-//           a trip to the mission map that failed (TripFailed), from that moment. The way back names the mission's
-//           result (CoopMissionReport). The state lives in class defaults, which survive the map changes.
-//           A plain Object.
+//           a trip to the mission map that failed (TripFailed), from that moment. The state lives in class defaults,
+//           which survive the map changes. A plain Object.
 //---------------------------------------------------------------------------------------
 class CoopMissionLoading extends Object config(CoopCampaign);
 
@@ -41,7 +45,6 @@ var config bool bHostLeft;  // the host left without a launch or a return (CoopL
 var config int LeftHow;     // how this game lost the host (LEFT_*)
 var config string LeftReason;   // how this game lost the host, naming it: the screen's line under its title (LeftText)
 var config bool bJoin;      // a guest on the main menu joined and receives the campaign (BeginJoin)
-var config string MissionName;
 var config int Step;
 var config int StartedAt;   // seconds of the day (wall clock: map changes reset the game's own clocks)
 var config int AckedAt;     // the guest acknowledged the mission history (clock seconds; 0 = not yet)
@@ -52,7 +55,15 @@ var config bool bLoadingTestShots;
 var config bool bPushing;          // runtime: Show is pushing the overlay   // test hook: CoopLoadingScreen takes a screenshot on each step and map
 var config bool bTestClock;        // test hook: ClockSeconds reports TestClock
 var config int TestClock;          // test hook: the seconds of the day ClockSeconds reports while bTestClock is set
-var config string TestMissionName;   // test hook (@gallerymission): the name a launch's screen shows in place of the host's
+var config string TestMissionName;   // test hook (@gallerymission): the operation a launch's briefing shows in place of the host's
+var config string BriefOp;          // the launch's mission for its drop-ship briefing (CoopBriefingStart), from the host's
+var config string BriefLocation;    // "CoopMissionBuilding" (ReadBriefing): its operation, its place, its mission
+var config name BriefMission;       // template and its quest item's template ('' = none)
+var config name BriefQuestItem;
+var config float BlackAt;           // the launch's mission map: WorldInfo.RealTimeSeconds when its loading movie stopped (0 = not yet)
+var config float AnimWaitAt;        // the launch's mission map: WorldInfo.RealTimeSeconds when its load began to wait for the
+                                    // load animation (HoldLoadingMovie; 0 = not yet, -1 = the wait is over)
+var config string LoadAnimMap;      // the map this game showed the game's load animation on for a trip ("" = none)
 
 // Seconds of the day, 1 to 86399: midnight reads 1, so 0 is free for "never" in every timestamp field and
 // CoopDropWait.Since reads 0 as a time that never happened.
@@ -91,14 +102,15 @@ static function Begin(string Name, optional bool bBackToAvenger, optional string
 	default.bReturn = bBackToAvenger;
 	default.bHostLeft = false;
 	default.bJoin = false;
-	default.MissionName = Name;
 	if (!bBackToAvenger && default.TestMissionName != "")
 	{
-		// the gallery's fixed long name: the host's mission names are random, and only some take two lines
-		default.MissionName = default.TestMissionName;
+		// the gallery's fixed long name: the host's operation names are random
+		default.BriefOp = default.TestMissionName;
 	}
 	default.Step = STEP_BUILDING;
 	default.AckedAt = 0;
+	default.BlackAt = 0;
+	default.AnimWaitAt = 0;
 	default.StartedAt = ClockSeconds();
 	if (bBackToAvenger)
 	{
@@ -136,7 +148,6 @@ static function BeginHostLeft(int How, optional string Reason)
 	default.LeftHow = How;
 	default.LeftReason = LeftText(How, Reason);
 	default.bJoin = false;
-	default.MissionName = "";
 	default.Step = STEP_BUILDING;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
@@ -184,7 +195,6 @@ static function BeginConnect(string Target)
 	default.bReturn = false;
 	default.bHostLeft = false;
 	default.bJoin = true;
-	default.MissionName = "";
 	default.Step = STEP_BUILDING;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
@@ -206,7 +216,6 @@ static function BeginJoin()
 	default.bReturn = false;
 	default.bHostLeft = false;
 	default.bJoin = true;
-	default.MissionName = "";
 	default.Step = STEP_JOINING;
 	default.AckedAt = 0;
 	default.StartedAt = ClockSeconds();
@@ -221,7 +230,10 @@ static function TestBegin()
 	default.bReturn = false;
 	default.bHostLeft = false;
 	default.bJoin = false;
-	default.MissionName = "Operation Test - Loading Screen";
+	default.BriefOp = "Operation Test";
+	default.BriefLocation = "Loading Screen";
+	default.BriefMission = '';
+	default.BriefQuestItem = '';
 	default.Step = STEP_BUILDING;
 	default.StartedAt = ClockSeconds();
 	`log("mission loading: test begin on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName(),, 'CoopLoading');
@@ -268,10 +280,18 @@ static function Advance(int NewStep, string Why)
 static function End(string Why)
 {
 	local CoopLoadingScreen Overlay;
+	local WorldInfo World;
 
 	if (!default.bActive)
 	{
 		return;
+	}
+	World = class'WorldInfo'.static.GetWorldInfo();
+	if (default.BlackAt > 0)
+	{
+		`log("mission loading: the mission map was black under the load animation for"
+			@ int((World.RealTimeSeconds - default.BlackAt) * 1000) @ "ms",, 'CoopLoading');
+		default.BlackAt = 0;
 	}
 	default.bActive = false;
 	default.bHostLeft = false;
@@ -279,11 +299,68 @@ static function End(string Why)
 	default.TripMap = "";
 	default.TripFailure = "";
 	`log("mission loading: end (" $ Why $ ") after" @ ElapsedSeconds() @ "s",, 'CoopLoading');
+	HideBriefing("the trip is over");
 	// now, not at the overlay's next refresh: a dialog can open in the same moment (a refused join, no answer)
-	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopLoadingScreen', Overlay)
+	foreach World.AllActors(class'CoopLoadingScreen', Overlay)
 	{
 		Overlay.Refresh();
 	}
+}
+
+// A launch or the way back: the game's own pictures show the trip, the drop-ship briefing (CoopBriefingStart,
+// CoopBriefingEnd) over CoopLoadingScreen's black backdrop and the game's load animation, as on the host's trip. A
+// join, a wait for a host that left and a trip to the mission map that failed (TripFailed) keep CoopLoadingScreen's
+// box: the game has no screen that says those.
+static function bool Briefs()
+{
+	return default.bActive && !default.bJoin && !default.bHostLeft && default.TripFailure == "";
+}
+
+// Host, "CoopMissionBuilding"'s parameters: the mission's name for the guests' loading screen, its turn mode, then
+// what the drop-ship briefing shows (CoopBriefingStart), as UIDropShipBriefing_MissionStart.UpdateBriefingScreen reads
+// it from the battle data: the operation, the place, the mission template and the quest item's template. A guest's
+// history has no battle data before the mission map, and its XComHQ names no mission (the host's launch frame never
+// reaches it: the connection closes first; spike Q1).
+static function array<byte> LaunchParams(XComGameState_MissionSite MissionState, string TurnMode)
+{
+	local GeneratedMissionData Generated;
+
+	if (MissionState == none)
+	{
+		return LaunchParamsFrom("", TurnMode, "", "", '', '');
+	}
+	Generated = MissionState.GeneratedMission;
+	return LaunchParamsFrom(class'X2DownloadableContentInfo_WOTCCoopCampaign'.static.MissionLabel(MissionState), TurnMode,
+		Generated.BattleOpName, MissionState.GetLocationDescription(), Generated.Mission.MissionName, Generated.MissionQuestItemTemplate);
+}
+
+static function array<byte> LaunchParamsFrom(string Label, string TurnMode, string Op, string Place, name Mission, name QuestItem)
+{
+	local array<byte> Params;
+
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Label, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(TurnMode, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Op, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Place, Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Mission == '' ? "" : string(Mission), Params);
+	class'XComGameStateNetworkManager'.static.AddCommandParam_String(QuestItem == '' ? "" : string(QuestItem), Params);
+	return Params;
+}
+
+// Guest, "CoopMissionBuilding" after the mission's name and its turn mode (CoopTacticalNet): the briefing's mission,
+// empty from a host that sends none.
+static function ReadBriefing(out array<byte> Params)
+{
+	local string Mission, QuestItem;
+
+	default.BriefOp = Params.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params) : "";
+	default.BriefLocation = Params.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params) : "";
+	Mission = Params.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params) : "";
+	QuestItem = Params.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_String(Params) : "";
+	default.BriefMission = Mission == "" ? '' : name(Mission);
+	default.BriefQuestItem = QuestItem == "" ? '' : name(QuestItem);
+	`log("mission loading: the drop-ship briefing's mission: operation=" $ default.BriefOp @ "place=" $ default.BriefLocation
+		@ "template=" $ default.BriefMission @ "quest item=" $ default.BriefQuestItem,, 'CoopLoading');
 }
 
 // CoopTacticalNet.LoadMissionAsWatcher: the command that loads the mission map Map went out. A map this game does not
@@ -355,16 +432,19 @@ static function TripFailed(string Why)
 // movie's last 0.12 to 0.76 s to come up: in run 20261207-131700-test_mission-hduwi0zl the movie ended 0.15 s after
 // that frame and the map showed black for 0.05 s before the overlay drew. Under the movie the overlay sends its
 // panels to Flash each frame (CoopLoadingScreen.SendUnderMovie), and the load waits for it before it stops the movie
-// (HoldLoadingMovie).
+// (HoldLoadingMovie). A launch shows no overlay there: the game's load animation (ShowBlackMap), which the load waits
+// for the same way.
 static function Show()
 {
 	local XComPlayerController PC;
 	local XComPresentationLayerBase Pres;
 	local CoopLoadingScreen Overlay;
 	local UIMovie Movie;
+	local bool bMissionMap;
 
 	CheckTrip();
-	if (!default.bActive || (class'CoopSession'.static.InTactical() && default.Step != STEP_LOADING))
+	bMissionMap = class'CoopSession'.static.InTactical();
+	if (!default.bActive || (bMissionMap && default.Step != STEP_LOADING && !LeavesMissionMap()))
 	{
 		return;
 	}
@@ -378,27 +458,133 @@ static function Show()
 	// not before the presentation layer is ready: a screen loaded earlier never shows (the game's own red screens
 	// wait for this too, XComPresentationLayerBase.UIRedScreen)
 	if (Pres == none || Pres.Get2DMovie() == none || !Pres.Get2DMovie().bIsInited
-		|| !OverlayMayLoad(class'CoopSession'.static.InTactical(), Pres.m_bPresLayerReady, Pres.IsPresentationLayerReady()))
+		|| !OverlayMayLoad(bMissionMap, Pres.m_bPresLayerReady, Pres.IsPresentationLayerReady()))
 	{
+		return;
+	}
+	if (Briefs() && bMissionMap && !default.bReturn)
+	{
+		ShowBlackMap(Pres);
 		return;
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopLoadingScreen', Overlay)
 	{
+		break;
+	}
+	if (Overlay != none)
+	{
 		Overlay.SendUnderMovie();
+	}
+	else
+	{
+		// the modal movie (the game's system dialogs; drawn above the rest) when there is one: on the main menu a guest
+		// returns to after leaving the Avenger the overlay never showed in the 2D movie (loadshow 2026-11-19)
+		Movie = Pres.GetModalMovie();
+		if (Movie == none || !Movie.bIsInited)
+		{
+			Movie = Pres.Get2DMovie();
+		}
+		Overlay = Pres.Spawn(class'CoopLoadingScreen', Pres);
+		Overlay.InitScreen(XComPlayerController(Pres.Owner), Movie);
+		Movie.LoadScreen(Overlay);
+		`log("mission loading: overlay shown on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName() @ "step" @ default.Step
+			@ (Movie == Pres.Get2DMovie() ? "(2D movie)" : "(modal movie)"),, 'CoopLoading');
+	}
+	if (Briefs())
+	{
+		ShowBriefing(Pres, Overlay);
+	}
+	else if (default.LoadAnimMap != "")
+	{
+		HideBriefing("the trip has no briefing now (a join, the host left, or the trip failed)");
+	}
+}
+
+// The way back on the mission map: the guest's player closed the mission summary and the quiet leave for the main
+// menu is under way (CoopLink.StartQuietLeave), so the return flight's screen shows from here, as the game's own
+// follows its summary.
+static function bool LeavesMissionMap()
+{
+	return default.bReturn && class'CoopLink'.default.LeaveAt > 0 && !class'CoopLink'.default.bLeaveHeld;
+}
+
+// Show, a launch or the way back: the trip's drop-ship briefing, loaded into the overlay's movie after the overlay so
+// that it draws above the overlay's black backdrop, and the game's load animation above both. The game draws the
+// briefing on the drop-ship's monitor at 172 %, which fills the screen (spike Q1).
+static function ShowBriefing(XComPresentationLayerBase Pres, CoopLoadingScreen Overlay)
+{
+	local class<UIScreen> Want;
+
+	Want = default.bReturn ? class<UIScreen>(class'CoopBriefingEnd') : class<UIScreen>(class'CoopBriefingStart');
+	if (Overlay.Briefing != none && Overlay.Briefing.Class != Want)
+	{
+		HideBriefing("the trip changed");
+	}
+	if (Overlay.Briefing == none)
+	{
+		Overlay.Briefing = Pres.Spawn(Want, Pres);
+		Overlay.Briefing.InitScreen(XComPlayerController(Pres.Owner), Overlay.Movie);
+		Overlay.Movie.LoadScreen(Overlay.Briefing);
+		`log("mission loading: drop-ship briefing" @ Want.Name @ "shown on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName()
+			@ "step" @ default.Step,, 'CoopLoading');
+	}
+	ShowLoadAnimation(Pres);
+}
+
+// The trip's briefing goes (Why), and the load animation the trip showed on this map with it. Nothing to do when
+// neither came since the last call (LoadAnimMap comes with each).
+static function HideBriefing(string Why)
+{
+	local CoopLoadingScreen Overlay;
+	local XComPlayerController PC;
+	local WorldInfo World;
+
+	if (default.LoadAnimMap == "")
+	{
 		return;
 	}
-	// the modal movie (the game's system dialogs; drawn above the rest) when there is one: on the main menu a guest
-	// returns to after leaving the Avenger the overlay never showed in the 2D movie (loadshow 2026-11-19)
-	Movie = Pres.GetModalMovie();
-	if (Movie == none || !Movie.bIsInited)
+	World = class'WorldInfo'.static.GetWorldInfo();
+	foreach World.AllActors(class'CoopLoadingScreen', Overlay)
 	{
-		Movie = Pres.Get2DMovie();
+		if (Overlay.Briefing != none)
+		{
+			`log("mission loading: drop-ship briefing" @ Overlay.Briefing.Class.Name @ "removed:" @ Why,, 'CoopLoading');
+			Overlay.Movie.RemoveScreen(Overlay.Briefing);
+			Overlay.Briefing = none;
+		}
 	}
-	Overlay = Pres.Spawn(class'CoopLoadingScreen', Pres);
-	Overlay.InitScreen(XComPlayerController(Pres.Owner), Movie);
-	Movie.LoadScreen(Overlay);
-	`log("mission loading: overlay shown on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName() @ "step" @ default.Step
-		@ (Movie == Pres.Get2DMovie() ? "(2D movie)" : "(modal movie)"),, 'CoopLoading');
+	PC = XComPlayerController(World.GetALocalPlayerController());
+	if (default.LoadAnimMap == World.GetMapName() && PC != none && PC.Pres != none)
+	{
+		PC.Pres.UILoadAnimation(false);
+	}
+	default.LoadAnimMap = "";
+}
+
+// The game's load animation (UILoadScreenAnimation, in the modal movie), as the game shows it over its own loads; it
+// comes once per map (the presentation layer keeps it) and after this trip's screens on that map, so it draws above them
+static function ShowLoadAnimation(XComPresentationLayerBase Pres)
+{
+	if (default.LoadAnimMap != class'WorldInfo'.static.GetWorldInfo().GetMapName())
+	{
+		default.LoadAnimMap = class'WorldInfo'.static.GetWorldInfo().GetMapName();
+		`log("mission loading: the game's load animation shows on" @ default.LoadAnimMap,, 'CoopLoading');
+	}
+	Pres.UILoadAnimation(true);
+}
+
+// Show, the launch's mission map once its UI is built: the game's loading movie covers the map's build, and once the
+// game stops it (the visuals' HideLoadingScreen, or the load's begin block for a guest's load) the map stays black
+// until the load ends (X2TacticalGameRuleset.LoadTacticalGame keeps the camera faded about 4 s). The game's load
+// animation shows over that black, as over the game's own loads; End logs how long it lasted (spike Q4: 3 to 5 s).
+static function ShowBlackMap(XComPresentationLayerBase Pres)
+{
+	if (default.BlackAt <= 0 && !class'XComEngine'.static.IsLoadingMoviePlaying())
+	{
+		default.BlackAt = class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds;
+		`log("mission loading: the loading movie stopped; the mission map is black under the load animation",, 'CoopLoading');
+	}
+	ShowLoadAnimation(Pres);
 }
 
 // Whether the overlay may load now: on a mission map (bMissionMap) once its UI is built (bUIBuilt, the presentation
@@ -410,8 +596,9 @@ static function bool OverlayMayLoad(bool bMissionMap, bool bUIBuilt, bool bLayer
 }
 
 // CoopTacticalRuleset, in the mission map's load: true while the load waits before it stops its loading movie, so
-// that the overlay is up in the movie's last frame and covers the map's black seconds from the first frame after it.
-// It loads the overlay if this frame's CoopLinkTimer has not yet. Logs once per map when the wait ends.
+// that the overlay (a launch: the game's load animation) is up in the movie's last frame and covers the map's black
+// seconds from the first frame after it. It loads the overlay if this frame's CoopLinkTimer has not yet. Logs once per
+// map when the wait ends.
 static function bool HoldLoadingMovie()
 {
 	local CoopLoadingScreen Overlay;
@@ -425,6 +612,10 @@ static function bool HoldLoadingMovie()
 		return false;
 	}
 	Show();
+	if (Briefs() && !default.bReturn)
+	{
+		return HoldForLoadAnimation();
+	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopLoadingScreen', Overlay)
 	{
 		break;
@@ -453,6 +644,44 @@ static function bool HoldLoadingMovie()
 			`log("mission loading: the loading screen is not up after" @ int((Now - Overlay.HeldAt) * 1000) @ "ms under the loading movie:"
 				@ Down @ "of" @ Overlay.ChildPanels.Length @ "panels not inited (" $ DownNames $ "); the load stops the movie without it",, 'CoopLoading');
 		}
+	}
+	return bHold;
+}
+
+// HoldLoadingMovie on a launch's mission map: the load waits for the game's load animation (ShowBlackMap) to be up,
+// from the frame it loads (the map's UI is built then).
+static function bool HoldForLoadAnimation()
+{
+	local UILoadScreenAnimation Animation;
+	local WorldInfo World;
+	local bool bLoaded, bUp, bHold;
+	local float Now;
+
+	if (default.AnimWaitAt < 0)
+	{
+		return false;    // this load's wait is over
+	}
+	World = class'WorldInfo'.static.GetWorldInfo();
+	foreach World.AllActors(class'UILoadScreenAnimation', Animation)
+	{
+		bLoaded = true;
+		bUp = bUp || Animation.bIsInited;
+	}
+	if (!bLoaded)
+	{
+		return false;    // nothing to wait for: it cannot load yet
+	}
+	Now = World.RealTimeSeconds;
+	if (default.AnimWaitAt == 0)
+	{
+		default.AnimWaitAt = Now;
+	}
+	bHold = HoldsLoadingMovie(true, bUp, Now - default.AnimWaitAt);
+	if (!bHold)
+	{
+		`log("mission loading: the game's load animation is" @ (bUp ? "up" : "not up") @ "under the loading movie (the load waited"
+			@ int((Now - default.AnimWaitAt) * 1000) @ "ms for it); the load stops the movie",, 'CoopLoading');
+		default.AnimWaitAt = -1;
 	}
 	return bHold;
 }
@@ -516,23 +745,15 @@ static function string Title()
 	return default.bReturn ? "RETURNING TO THE AVENGER" : "LAUNCHING MISSION";
 }
 
-// The line under the title: the mission's name, the mission's result on the way back, or how the host left. None on a
-// join: the title names the host.
+// The line under the title: how the host left, or the operation of a launch whose trip failed (a launch shows the
+// drop-ship briefing until then: Briefs). None on a join: the title names the host.
 static function string Subtitle()
 {
-	if (default.bJoin)
-	{
-		return "";
-	}
 	if (default.bHostLeft)
 	{
 		return default.LeftReason;
 	}
-	if (default.MissionName != "")
-	{
-		return default.MissionName;
-	}
-	return default.bReturn ? class'CoopMissionReport'.static.ResultText(class'CoopMissionReport'.default.Result) : "Mission";
+	return (default.bJoin || default.bReturn) ? "" : default.BriefOp;
 }
 
 // The line at the bottom: what happens next without the player, or after a failed trip to the mission map what the

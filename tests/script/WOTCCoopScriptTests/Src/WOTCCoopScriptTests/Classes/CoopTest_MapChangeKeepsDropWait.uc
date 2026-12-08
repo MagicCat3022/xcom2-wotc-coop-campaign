@@ -32,7 +32,7 @@ function Run()
 	Net.bServerConnection = true;    // the host's server stays open while the guest is away
 
 	class'CoopMissionLoading'.default.TestClock += 120;
-	class'CoopLink'.static.HostCloseForMission("Operation Test");    // ModifyTacticalTransferStartState
+	class'CoopLink'.static.HostCloseForMission(none);    // ModifyTacticalTransferStartState
 	Expect(class'CoopTactical'.static.MissionHasGuests(), "the next map's XCom group does not split for the away guest");
 	class'CoopLink'.static.HostMissionStart(false);
 	Expect(class'CoopDropWait'.static.InDropWait(1), "the drop wait ended at the transfer to the next map");
@@ -41,7 +41,7 @@ function Run()
 		"Player 2 dropped 2:00 ago. Their soldiers wait for them.");
 
 	class'CoopMissionLoading'.default.TestClock += 60;
-	class'CoopLink'.static.HostCloseForMission("Operation Test");    // HostCloseForRestart
+	class'CoopLink'.static.HostCloseForMission(none);    // HostCloseForRestart
 	Expect(class'CoopTactical'.static.MissionHasGuests(), "the restarted mission's XCom group does not split for the away guest");
 	class'CoopLink'.static.HostMissionStart(true);
 	Expect(class'CoopDropWait'.static.InDropWait(1), "the drop wait ended at the restart");

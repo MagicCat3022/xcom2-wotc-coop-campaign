@@ -18,7 +18,7 @@ static event InstallNewCampaign(XComGameState StartState)
 // (CoopLink explains why).
 static event OnPreMission(XComGameState StartGameState, XComGameState_MissionSite MissionState)
 {
-	class'CoopLink'.static.HostCloseForMission(MissionLabel(MissionState));
+	class'CoopLink'.static.HostCloseForMission(MissionState);
 }
 
 // Tactical, host: a multi-part mission goes on to its next map (XComPlayerController.TransferToNewMission, which
@@ -33,7 +33,7 @@ static event ModifyTacticalTransferStartState(XComGameState TransferStartState)
 	foreach TransferStartState.IterateByClassType(class'XComGameState_BattleData', BattleData)
 	{
 		BattleData.m_strMapCommand = "open" @ BattleData.MapData.PlotMapName $ "?game=XComGame.XComTacticalGame";
-		class'CoopLink'.static.HostCloseForMission(MissionLabel(XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(BattleData.m_iMissionID))));
+		class'CoopLink'.static.HostCloseForMission(XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(BattleData.m_iMissionID)));
 	}
 }
 

@@ -44,10 +44,17 @@ HISTORY_READ = re.compile(
     r"(?:partial history received|full history received during the mission)\D*frames=(\d+) shown=(-?\d+)")
 ENTERED = "entering the mission as a watcher"
 # a guest's launch screen for a mission launch (not a join, a host that left or the way back), and what its screen
-# shows in a frame (@coverwatch)
+# shows in a frame (@coverwatch): the game's own pictures of a launch, as the host sees them
 LAUNCH_BEGIN = re.compile(r"CoopLoading: mission loading: begin (?!\()")
 COVER = re.compile(r"CoopCover: cover: (.+) on (\S+)")
-COVERED = ("movie", "loading screen")
+COVERED = ("movie", "drop-ship briefing", "black map with the load animation")
+# the launch's mission map: how long it stayed black under the game's load animation (CoopMissionLoading.End)
+BLACK_GAP = re.compile(r"mission loading: the mission map was black under the load animation for (\d+) ms")
+# the guest's drop-ship briefing names the host's mission (CoopBriefingStart)
+BRIEFING_MISSION = r"drop-ship briefing: start shows operation=\S.* place=\S.* mission=\S+ objectives=[1-9]"
+# a launch's mission map stops its loading movie once the game's load animation is up (HoldLoadingMovie), or 2 s on
+ANIMATION_UP = "mission loading: the game's load animation is up under the loading movie"
+ANIMATION_DOWN = "mission loading: the game's load animation is not up under the loading movie"
 # each copy's player name (@playername): lab copies share one Steam name
 NAMES = {"A": "Ann", "B": "Bob"}
 NAME_STEP = {tag: f"1|@playername {name}" for tag, name in NAMES.items()}
@@ -137,10 +144,11 @@ def click_problems(text: str) -> list[str]:
 
 
 def cover_problems(key: str, text: str) -> list[str]:
-    """After the launch's "mission loading: begin", the launch screen is up in the last frame of the map the launch
-    began on (the Avenger, where the screen's own first frames come after the begin), and from that map's change to
-    the first frame of the mission map ("cover: mission view") a full-screen movie or the launch screen covers each
-    frame (@coverwatch): the guest sees neither the main menu nor the mission map's black screen."""
+    """After the launch's "mission loading: begin", the game's drop-ship briefing is up in the last frame of the map the
+    launch began on (the Avenger, where the briefing's first frames come after the begin), and from that map's change
+    to the first frame of the mission map ("cover: mission view") a full-screen movie, the briefing or the mission map's
+    black screen under the game's load animation covers each frame (@coverwatch), as on the host's launch: the guest
+    sees neither the main menu nor a black screen without the load animation. Prints how long the map was black."""
     begin = LAUNCH_BEGIN.search(text)
     if not begin:
         return [f"{key}: no launch screen began"]
@@ -153,9 +161,12 @@ def cover_problems(key: str, text: str) -> list[str]:
     end = next((n for n, (what, _) in enumerate(frames) if what == "mission view"), None)
     if end is None:
         return [f"{key}: the mission map never showed"]
-    found = [] if frames[left - 1][0] == "loading screen" else \
+    gap = BLACK_GAP.search(text, begin.end())
+    print(f"{key}: the mission map was black under the load animation for {gap[1] if gap else '(not logged)'} ms")
+    found = [] if gap else [f"{key}: no line says how long the mission map was black"]
+    found += [] if frames[left - 1][0] == "drop-ship briefing" else \
         [f"{key}: the last frame on {frames[left - 1][1]} showed: {frames[left - 1][0]}"]
-    return found + [f"{key}: between the launch screen and the mission, the screen showed: {what} on {where}"
+    return found + [f"{key}: between the launch and the mission, the screen showed: {what} on {where}"
                     for what, where in frames[left:end] if what not in COVERED]
 
 
@@ -207,10 +218,11 @@ def test_mission(play):
     # second (DefaultCamera.ini), and 5 s after the ping the arrow is gone while the label still shows. 9 s after that
     # ping nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
     # The guest's shot before the pings closes the red screens of the mission's first turn, so its shots after the
-    # pings are taken at once. From the launch screen to the mission map, the guest's screen shows only that screen
-    # or the game's loading movies (@coverwatch): the mission map's load waits for the launch screen to be up before it
-    # stops its loading movie (in run 20261207-131700-test_mission-hduwi0zl the movie ended first and the map showed
-    # black for 0.05 s).
+    # pings are taken at once. From the launch to the mission map, the guest's screen shows what the host's shows: the
+    # game's drop-ship briefing with the host's mission, the game's loading movies, and the mission map's black screen
+    # under the game's load animation (@coverwatch). The mission map's load waits for the load animation to be up
+    # before it stops its loading movie (in run 20261207-131700-test_mission-hduwi0zl the movie ended before the
+    # launch's screen was up and the map showed black for 0.05 s).
     # The host's launch leaves the Avenger after the world's pause, under the launch's loading movie (CoopStrategy;
     # launch_paused).
     # A player who watches the other's turn sees that turn's banner, the Chat button and the objectives, the guest
@@ -262,11 +274,12 @@ def test_mission(play):
               "turn banner: ANN'S TURN (player 0)", "chat Host: Ann is here", f"chat Host: {HOST_CHAT}",
               "chat input opened", f"chatsend field=tfInput.text typed={CHAT} press=true release=false open=false",
               f"chatsend field=tfInput.text typed={EARLY_CHAT} press=true release=false open=false",
-              "mission loading: the loading screen is up under the loading movie"],
+              ANIMATION_UP, "mission loading: drop-ship briefing CoopBriefingStart shown on",
+              "loading screen: laid out as the backdrop of the drop-ship briefing"],
     }, forbid={"A": ["alien=0 lost=", NO_CHAT_BUTTON],
-               "B": ["Accessed None 'PRES'", NO_CHAT_BUTTON, "mission loading: the loading screen is not up after"]},
+               "B": ["Accessed None 'PRES'", NO_CHAT_BUTTON, ANIMATION_DOWN]},
        match={"A": [PING_CUES] + launch_paused("MissionSource_GuerillaOp"),
-              "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN]},
+              "B": [PING_CUES, PING_ARROW_REMOVED, GUEST_LINES_SHOWN, BRIEFING_MISSION]},
        also=vis_problems("B", result.logs.get("B", "")) + click_problems(result.logs.get("B", ""))
        + [f"third turn: {p}" for p in line_problems(
            third_turn, {"A": ["handoff: switch sent, watching player 1", "active units: none"]},
@@ -333,18 +346,20 @@ def span_problems(key: str, text: str, start: str, end: str, limit: float) -> li
 
 def test_mission_map_missing(play):
     # The guest's trip from the main menu to the mission map fails: its game has no such map (@missingmap names one no
-    # game has). The launch screen says so at once, with its Stop waiting button, instead of keeping the guest
-    # waiting for STOP_SECONDS, and still says so 25 s later: the guest does not load the map again 20 s after it
-    # acknowledged the mission (CheckLoadOverdue). The button takes the screen down and stops the guest's connection.
+    # game has). The drop-ship briefing gives way to the loading screen's box, which says so at once, with its Stop
+    # waiting button, instead of keeping the guest waiting for STOP_SECONDS, and still says so 25 s later: the guest
+    # does not load the map again 20 s after it acknowledged the mission (CheckLoadOverdue). The button takes the
+    # screen down and stops the guest's connection.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@histinfo"],
         "B": ["1|@missingmap"] + GUEST
         + ["1|@waitloading did not load", "1|@shot", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot"],
     }, apart=("B",), timeout=900))
     failed = ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission did not load\.",
-               r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting"], [])
+               r"shot: drawn CoopLoadingStop on CoopLoadingScreen: Stop waiting"], ["shot: shown CoopBriefingStart"])
     result.check({
-        "B": [MAP_SENT, "loading screen: Stop waiting pressed",
+        "B": [MAP_SENT, "mission loading: drop-ship briefing CoopBriefingStart removed: the trip has no briefing now",
+              "loading screen: Stop waiting pressed",
               "guest: stopped (the player stopped waiting for the host): no more connection attempts"],
     }, forbid={"B": ["Accessed None 'PRES'", "mission loading: no load command"]},
        also=trip_problems(result.logs.get("B", ""))

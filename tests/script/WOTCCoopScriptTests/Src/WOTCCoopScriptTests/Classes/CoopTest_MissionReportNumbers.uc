@@ -6,6 +6,7 @@ class CoopTest_MissionReportNumbers extends CoopScriptTest;
 function Run()
 {
 	local CoopMissionReport.CoopMissionNumbers Sent, Got;
+	local CoopMissionReport.CoopMissionStats NoStats;
 
 	Sent.EnemiesKilled = 5;
 	Sent.EnemiesTotal = 6;
@@ -18,7 +19,7 @@ function Run()
 	Sent.Turns = 11;
 	Sent.bObjective = true;
 	class'CoopMissionReport'.static.Receive(class'CoopMissionReport'.static.BuildFrom(
-		class'CoopMissionReport'.const.RESULT_ABORTED, 42, Sent));
+		class'CoopMissionReport'.const.RESULT_ABORTED, 42, Sent, "", '', NoStats));
 	Got = class'CoopMissionReport'.default.Numbers;
 	ExpectInt("the result", class'CoopMissionReport'.default.Result, class'CoopMissionReport'.const.RESULT_ABORTED);
 	ExpectInt("the mission", class'CoopMissionReport'.default.Mission, 42);
@@ -27,6 +28,6 @@ function Run()
 
 	Sent.bObjective = false;
 	class'CoopMissionReport'.static.Receive(class'CoopMissionReport'.static.BuildFrom(
-		class'CoopMissionReport'.const.RESULT_SUCCESS, 42, Sent));
+		class'CoopMissionReport'.const.RESULT_SUCCESS, 42, Sent, "", '', NoStats));
 	Expect(!class'CoopMissionReport'.default.Numbers.bObjective, "a failed objective arrives as failed");
 }

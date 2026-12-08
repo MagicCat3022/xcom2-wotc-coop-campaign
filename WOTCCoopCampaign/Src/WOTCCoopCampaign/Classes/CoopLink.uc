@@ -583,8 +583,7 @@ static function HostCloseForRestart()
 	`log("host: Restart Mission: the server closes while the mission is built again",, 'CoopLink');
 	History = `XCOMHISTORY;
 	BattleData = XComGameState_BattleData(History.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
-	HostCloseForMission(class'X2DownloadableContentInfo_WOTCCoopCampaign'.static.MissionLabel(
-		XComGameState_MissionSite(History.GetGameStateForObjectID(BattleData.m_iMissionID))));
+	HostCloseForMission(XComGameState_MissionSite(History.GetGameStateForObjectID(BattleData.m_iMissionID)));
 	Coop = class'XComGameState_CoopCampaign'.static.Get();
 	if (Coop != none && History.GetGameStateForObjectID(Coop.ObjectID,, History.FindStartStateIndex()) == none)
 	{
@@ -594,7 +593,7 @@ static function HostCloseForRestart()
 
 // X2DownloadableContentInfo.OnPreMission or ModifyTacticalTransferStartState: the start state is built, the map
 // travel follows.
-static function HostCloseForMission(optional string MissionName)
+static function HostCloseForMission(XComGameState_MissionSite MissionState)
 {
 	local int Slot;
 	local array<byte> Params;
@@ -635,10 +634,9 @@ static function HostCloseForMission(optional string MissionName)
 	{
 		default.HostPort = default.DefaultPort;
 	}
-	// the guests' loading screen (CoopMissionLoading) with the mission's turn mode; it arrived before the close in
-	// every test run
-	class'XComGameStateNetworkManager'.static.AddCommandParam_String(MissionName, Params);
-	class'XComGameStateNetworkManager'.static.AddCommandParam_String(class'CoopTactical'.static.TurnModeName(), Params);
+	// the guests' loading screen (CoopMissionLoading) with the mission's turn mode, and their drop-ship briefing
+	// (CoopBriefingStart) with the mission; it arrived before the close in every test run
+	Params = class'CoopMissionLoading'.static.LaunchParams(MissionState, class'CoopTactical'.static.TurnModeName());
 	`XCOMNETMANAGER.SendRemoteCommand("CoopMissionBuilding", Params);
 	class'CoopRole'.default.ConnectedSlots.Length = 0;    // first: a deliberate close needs no roll call
 	class'CoopRole'.default.ConnectionSlots.Length = 0;
