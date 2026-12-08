@@ -1,5 +1,5 @@
 // A held slot whose guest does not come back within HoldSeconds (12 s) leaves the normal way: the roll call starts.
-// Break: TickHolds never ends a hold, or ends it early.
+// Break: TickHolds never ends a hold.
 class CoopTest_QuietHoldEnds extends CoopScriptTest;
 
 function Run()

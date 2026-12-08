@@ -1,7 +1,7 @@
 // While this game's paced turn frames go out and the host answers their batches, its beats wait behind them and the
 // count holds; once the answers stop for QuickDeafSeconds, a beat that waited that long is late already, and the
 // rejoin starts at once.
-// Break: TransferHold ignores the host's answers (no hold), or the hold starts the count again.
+// Break: the hold starts the count again.
 class CoopTest_QuietLinkPacedFramesHold extends CoopScriptTest;
 
 function Run()

@@ -1,6 +1,6 @@
 // The guest's old connection closes while its quiet rejoin runs: it keeps its slot, with no "host left" screen and no
 // teardown; the host's slot answer ends the rejoin with no toast, and the ledger goes out again.
-// Break: OnConnectionClosed takes the close as a lost host, or "CoopSlotFor" ignores the slot this game holds already.
+// Break: OnConnectionClosed takes the close as a lost host.
 class CoopTest_QuietRejoinGuestKeepsSlot extends CoopScriptTest;
 
 function Run()

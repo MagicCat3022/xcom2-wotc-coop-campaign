@@ -1,6 +1,6 @@
 // A beat of the guest that the host has not reported for QuickDeafSeconds (2 s), while the host's beats come every half
 // second, starts a quiet rejoin: the connection goes at the next fast tick, and the slot stays.
-// Break: HostBeat waits for CoopHeartbeat's DeafSeconds (10 s), or counts from the host's last report.
+// Break: HostBeat waits for CoopHeartbeat's DeafSeconds (10 s).
 class CoopTest_QuietLinkFoundFast extends CoopScriptTest;
 
 function Run()

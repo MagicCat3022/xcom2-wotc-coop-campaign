@@ -1,6 +1,6 @@
 // The host applies an order whose number is above the last it applied for that player, and drops one at or below it:
 // an order sent again after a quiet rejoin, which it applied before its answer was lost. An order with no number applies.
-// Break: Fresh does not compare numbers (as @ledgerbreak dedupe does), or compares them across players.
+// Break: Fresh does not compare numbers (as @ledgerbreak dedupe does).
 class CoopTest_LedgerHostDropsApplied extends CoopScriptTest;
 
 function Run()

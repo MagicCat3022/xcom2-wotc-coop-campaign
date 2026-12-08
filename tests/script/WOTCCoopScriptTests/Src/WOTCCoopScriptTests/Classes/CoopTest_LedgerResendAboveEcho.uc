@@ -1,6 +1,6 @@
 // After a quiet rejoin the guest sends again, in order and marked as sent again, every order above the host's last
-// echo, then "CoopRejoined"; an order the host echoed does not go out again.
-// Break: Resend sends every entry, or none (as @ledgerbreak resend does).
+// echo, then "CoopRejoined"; an order the host echoed left the ledger with the echo (LedgerNumbersOrders).
+// Break: ResendAbove sends nothing again (as @ledgerbreak resend does).
 class CoopTest_LedgerResendAboveEcho extends CoopScriptTest;
 
 function Run()

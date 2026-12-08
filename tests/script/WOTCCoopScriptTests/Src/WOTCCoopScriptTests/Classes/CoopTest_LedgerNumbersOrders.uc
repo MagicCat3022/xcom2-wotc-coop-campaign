@@ -1,6 +1,6 @@
 // In a mission each order a guest sends to the host goes out right behind a "CoopSeq" with the guest's next number, and
 // the guest keeps it until a beat of the host echoes that number or a higher one.
-// Break: Send does not number the order (no "CoopSeq"), or Echoed drops entries above the echo.
+// Break: the "CoopSeq" before an order carries no number (SendEntry).
 class CoopTest_LedgerNumbersOrders extends CoopScriptTest;
 
 function Run()
