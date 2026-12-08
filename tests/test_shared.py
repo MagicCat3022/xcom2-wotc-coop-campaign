@@ -1357,10 +1357,12 @@ def test_shared_start_slow_guest(play):
 def test_shared_start_guest_drops(play):
     # The user's decision Q124: a guest whose game dies while it loads the mission is away. The runner kills Bob's game
     # while its mission map loads (its steps end on that map's first frame, as test_guestdies_launch[load]): the first
-    # shared turn waited for Bob and begins once the host sees his connection close, not after CoopLink's wait for the
-    # build's guests, and Bob's soldiers wait for him. Bob starts again once the turn has begun, joins the running
-    # mission and moves his own soldier. Break: the hold keeps waiting for a guest whose connection closed (until the
-    # roll call ends, or the 120 s of WaitForGuestsSeconds).
+    # shared turn waited for Bob, the hold lets him go within 2 s of the host's sight of his closed connection (not
+    # after CoopLink's wait for the build's guests), and the turn begins; Bob's soldiers wait for him. Bob starts again
+    # once the turn has begun, joins the running mission and moves his own soldier. Break: the hold keeps waiting for a
+    # guest whose connection closed (until the roll call ends, or the 120 s of WaitForGuestsSeconds), or looks only
+    # after the mission's start has played on the visualizer (run 20261208-032453-test_shared_start_guest_drops-zb40bo0f:
+    # no line of Bob's reconnect, and the hold let him go 5.46 s after the close).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@move owner:0 2", "1|@waitshared", "1|@waitjoins 3", "1|@waitloaded 2", "1|@sendfp",

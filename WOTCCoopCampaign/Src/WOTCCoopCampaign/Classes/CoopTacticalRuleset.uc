@@ -1313,22 +1313,28 @@ function int StartHoldLook()
 // rules stand before the turn's begin and the player's input is off, as in another player's turn; the wait box says
 // whom the turn waits for (CoopStatusLine) and holds Start without them. Nothing is recorded in the history. Its end
 // begins the turn here, which shows its banner and sends it to every guest (CoopTurnBanner.OnLocalInitiativeBegun).
+// It looks every frame, also while the mission's start still plays on the visualizer, which the turn waits for in any
+// case (TurnPhase_UnitActions): a guest seen away then does not hold the turn past it (8.4 s of a visualizer wait with
+// no look in run 20261208-032453-test_shared_start_guest_drops-zb40bo0f).
 simulated state TurnPhase_CoopStartHold
 {
 Begin:
-	while (WaitingForVisualizer())
+	while (WaitingForVisualizer() && StartHoldLook() > 0)
 	{
 		sleep(0.0);
 	}
-	XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
-	`log("start hold: input" @ XComTacticalController(GetALocalPlayerController()).GetInputState() @ "until the first turn begins",, 'CoopShared');
-	// every frame: the turn begins in the frame the last guest is seen watching or away
-	while (StartHoldLook() > 0)
+	if (StartHoldLook() > 0)
 	{
-		sleep(0.0);
+		XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
+		`log("start hold: input" @ XComTacticalController(GetALocalPlayerController()).GetInputState() @ "until the first turn begins",, 'CoopShared');
+		// every frame: the turn begins in the frame the last guest is seen watching or away
+		while (StartHoldLook() > 0)
+		{
+			sleep(0.0);
+		}
 	}
 	`log("start hold: ends after" @ class'CoopLink'.static.Now() - StartHoldAt @ "s: every guest on its way watches the mission or is away;"
-		@ "the first turn begins",, 'CoopShared');
+		@ "the first turn begins once the visualizer is idle",, 'CoopShared');
 	GotoState('TurnPhase_UnitActions');
 }
 
