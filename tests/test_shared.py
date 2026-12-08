@@ -443,6 +443,18 @@ def lost_contact_problems(text: str, guest: str) -> list[str]:
         f"A: counter line {line!r} at {at} after the close" for at, line in lines if line.startswith(guest + " is acting")]
 
 
+def away_ready_problems(text: str) -> list[str]:
+    """With Bob away, Ann's End Turn ended the XCOM turn: Bob counted as ready. Nobody moved his soldiers until Ann
+    pressed Take over now in the next turn."""
+    away = text.find("shared turn: player 1 is away: counted as ready, its soldiers hold position for it")
+    ended = text.find(ALL_READY, max(away, 0))
+    taken = text.find("Take over now pressed")
+    if away < 0 or ended < 0 or taken < ended:
+        return [f"A: Bob away at {away}, the turn ended at {ended}, Take over now at {taken}"]
+    moved = re.search(r"move unit=\d+ owner=1 ", text[:taken])
+    return [f"A: a soldier of Bob's moved before Take over now: {moved.group(0)}"] if moved else []
+
+
 def relay_problems(text: str) -> list[str]:
     """3-4 players: the host relayed the history to the guests once per lease of player 1, after the guest returned the
     token, and not while it held it. Break: the host relays each partial history of the holder as it arrives."""
@@ -1133,7 +1145,8 @@ def race_problems(text: str) -> list[str]:
 def test_shared_holder_drop(play):
     # Bob asks for the token, moves a soldier six tiles or more, and the runner kills his game while the move plays. The
     # host holds the frames Bob streamed before it noticed he left (a partial history before "left holding the token"),
-    # takes the turn back at once and the token is free. Bob's soldiers wait for him: Ann presses Take over now and moves
+    # takes the turn back at once and the token is free. Bob's soldiers hold position for him and he counts as ready:
+    # Ann presses End Turn, and the XCOM turn ends. In the next turn Ann presses Take over now and moves
     # one of Bob's soldiers. Bob's game starts again only after that move, and joins the running mission. As soon as it
     # connects, Ann moves one of Bob's soldiers again while his game loads the mission: the host plays them until Bob
     # watches the mission, as the toast says. A guest that reconnects gets a launch wait, and the host plays its soldiers
@@ -1144,6 +1157,7 @@ def test_shared_holder_drop(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitline Bob dropped", "1|@waitshared",
+           "1|@sharedready", "1|@waitturn 2", "1|@waitshared",
            "0.5|@clickui CoopTakeOverButton", "1|@waittoast play for them", "1|@move owner:1 3", "1|@waitshared",
            "1|@waitjoins 3", "1|@move owner:1 2", "1|@waitshared",
            "1|@waittoast Bob is back", "1|@waitshared", "1|@sendfp", "1|@waitfp 900", "1|@waitshared",
@@ -1169,7 +1183,7 @@ def test_shared_holder_drop(play):
        match={"A": [r"commit allowed: player 0 took the free token: StandardMove of unit \d+",
                     r"move unit=\d+ owner=1 .* submitted=true"]},
        also=race_problems(a) + same_units(result.logs, "AB", "StandardMove", "1") + show_wait_problems(a)
-       + drop_stream_problems(a) + lost_contact_problems(a, "Bob"))
+       + drop_stream_problems(a) + lost_contact_problems(a, "Bob") + away_ready_problems(a))
 
 
 def test_shared_threeplayers(play):

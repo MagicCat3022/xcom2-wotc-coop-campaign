@@ -145,10 +145,11 @@ friend who moves it.
 The turn bar reads **SHARED TURN** when the turn begins. Then the turn counter under the mission
 timer stays for the whole turn: **SHARED TURN**, a line, and a number. The number is how many
 players the turn still waits for: those who have not pressed End Turn and have a soldier that can
-act. The line says who acts and where your action stands: "Players not ready" while nobody acts,
-"You are acting", "Ann is acting", or "You're next after Ann" when your action waits. When the turn
-waits more than 2 seconds for a friend's game, the line says "Waiting for Bob". When the friend who
-acts drops, it says "Bob lost contact" at once. The counter hides while the aliens move.
+act. A friend who dropped counts as ready, and their soldiers hold position until they are back. The
+line says who acts and where your action stands: "Players not ready" while nobody acts, "You are
+acting", "Ann is acting", or "You're next after Ann" when your action waits. When the turn waits more
+than 2 seconds for a friend's game, the line says "Waiting for Bob". When the friend who acts drops,
+it says "Bob lost contact" at once. The counter hides while the aliens move.
 
 If a friend is acting, your action waits and goes off when they finish. While it waits it shows on
 the map for both of you: the path of a move, or the target of an attack. Press **Esc**, or
@@ -279,8 +280,10 @@ the command button (**Ask for command** or **Take command**). H still opens the 
 
 **A friend drops in a mission.** Their soldiers wait for them, with no time limit, and everyone sees
 who is missing and for how long. Their game reconnects by itself and they play on; with turns one
-after another, their turn starts again. Only the host can end the wait: **Take over now** plays
-their soldiers until they are back:
+after another, their turn starts again. In a shared turn their soldiers hold position and the friend
+counts as ready, so the others can end the turn; the friend plays on with their soldiers once they
+are back, in that turn or the next. Only the host can end the wait: **Take over now** plays their
+soldiers until they are back:
 
 <img src="docs/media/drop-wait.gif" width="880" alt="The host's mission during Bob's turn: the turn counter reads BOB'S TURN, You watch. Bob drops, and the WAITING box under the counter says Bob dropped 0:02 ago, their soldiers wait for them, with the Take over now button. The host presses it and the counter changes to YOUR TURN">
 

@@ -10,8 +10,9 @@
 //           The drop wait: a guest who watched this mission ("CoopWatching" arrived) and whose connection closes
 //           (CoopRole's roll call); the host ends it with Take over now. While a guest is awaited its group's turn
 //           waits for it (CoopTacticalRuleset: TurnPhase_CoopAwait, or the turn it dropped in, which the host keeps
-//           watching), and a shared turn does not end (CoopSharedTurn.Waited); the other groups and the aliens play on
-//           until that turn comes. A wait ends when the guest watches the mission again: it is connected, its map is
+//           watching); the other groups and the aliens play on until that turn comes. In a shared turn the guest counts
+//           as ready (CoopSharedTurn.Waited): its soldiers hold position and the others may end the turn. A wait ends
+//           when the guest watches the mission again: it is connected, its map is
 //           loaded ("CoopLoaded") and its ruleset watches the turns ("CoopWatching"). A guest that only reconnected or
 //           acknowledged the mission history is still loading, and a turn handed to it then would arrive before its
 //           ruleset can take it. Take over now or Start without them leaves that guest's soldiers to the host until

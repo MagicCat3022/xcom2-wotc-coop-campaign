@@ -284,8 +284,9 @@ Windows x64.
   the host presses **Start without Bob**. A guest that drops again while it loads stays in its
   wait, and its time away counts from the wait's start. While a wait runs, the host's turn
   flow stops at that guest: in `PerPlayer` its group's turn waits (`TurnPhase_CoopAwait`, or
-  the turn it dropped in, which the host keeps watching); a shared turn does not end
-  (`CoopSharedTurn.Waited`, logged as "the XCOM turn waits with no time limit"). The aliens'
+  the turn it dropped in, which the host keeps watching); in a shared turn the guest counts as
+  ready (`CoopSharedTurn.Waited`): its soldiers hold position, and the others may end the turn
+  (logged as "player N is away: counted as ready"). The aliens'
   turn and the other players' turns run on. A transfer to the next map and a restart keep
   every wait (`CoopDropWait.Reset` with `bKeepAway`, then `ResumeAway`): a guest away at the
   map change is still awaited on the new map, with its time away counted from its wait's
@@ -437,7 +438,7 @@ XCOM turn: the turn banner and the turn counter read "SHARED TURN" on every mach
 when the shared turn begins, at the XCom group's entry (`CoopTurnBanner.SharedTurnBegins`), not at the
 XCom player's entry about 8 s before it. The counter is the
 one place of the shared turn's state: its dial is the players the turn waits for (`CoopSharedTurn.Waited`:
-those who have not pressed End Turn and have a soldier that can act, and a guest the host waits for; the host
+those who have not pressed End Turn and have a soldier that can act; a guest the host waits for counts as ready; the host
 sends the count with `CoopTokenState`; in a turn of one player the dial shows no number), and its sub-label
 says who acts and where this player's order stands: "Players not ready", "You are acting", "Ann is acting",
 "You're next after Ann", "Your order waits" (others go before it), "You're next" (nobody holds the token yet),

@@ -80,7 +80,6 @@ var config string AlienHold;        // host: why the aliens' frames wait, as Log
 var config bool bDirty;             // the token's state changed in this host tick: the guests hear of it at its end
 var config int LeaseOutAt;          // clock seconds of the last grant to a guest
 var config int RecalledEpoch;       // the last grant the host recalled
-var config string HeldFor;          // host: the awaited guests the ready XCOM turn waits for, as last logged ("": none)
 // this machine as the holder
 var config int GrantedAt;           // clock seconds of the grant
 var config int FramesAtGrant;       // history length as the grant came, before this machine took the turn
@@ -167,7 +166,6 @@ static function Reset()
 	default.AnsweredShow = 0;
 	default.ShownStalled.Length = 0;
 	default.bRecalled = false;
-	default.HeldFor = "";
 	default.bLookOnly = false;
 	default.KnownQueue = "";
 	default.KnownReady = "";
@@ -628,12 +626,9 @@ static function HostStep(CoopTacticalRuleset R)
 	else if (!default.bEnding && AllReady())
 	{
 		default.bEnding = true;
+		LogAway();
 		`log("shared turn: every player is ready: the host ends the XCOM turn",, 'CoopShared');
 		CoopTacticalController(R.GetALocalPlayerController()).EndSharedTurn();
-	}
-	else if (!default.bEnding)
-	{
-		NoteAwaitedHold();
 	}
 }
 
@@ -889,67 +884,51 @@ static function TakeBack(CoopTacticalRuleset R, string Why)
 	R.TakeLeaseBack(Why);
 }
 
-// Every player of the shared turn is ready: they pressed End Turn, or none of the soldiers they move can act. A guest
-// whose drop or launch wait runs is not.
+// Every player of the shared turn is ready: they pressed End Turn, none of the soldiers they move can act, or they are
+// away (Waited).
 static function bool AllReady()
 {
 	return Waited() == 0;
 }
 
-// Host: every player is ready but guests whose soldiers wait for them (CoopDropWait): the XCOM turn does not end, with no
-// time limit, until they are back or the host presses Take over now or Start without them. Logged once per change.
-static function NoteAwaitedHold()
+// Host, as the XCOM turn ends: the guests whose drop or launch wait runs, which counted as ready. Their soldiers held
+// position, and nobody took them.
+static function LogAway()
 {
-	local string Held;
-	local int Slot, Count;
-
-	for (Slot = 1; Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS; Slot++)
-	{
-		if (class'CoopDropWait'.static.IsAwaited(Slot))
-		{
-			Count++;
-			Held $= (Held == "" ? "" : ", ") $ Slot;
-		}
-	}
-	if (Count == 0 || Waited() != Count)
-	{
-		Held = "";
-	}
-	if (Held == default.HeldFor)
-	{
-		return;
-	}
-	default.HeldFor = Held;
-	if (Held != "")
-	{
-		`log("shared turn: every other player is ready; the XCOM turn waits with no time limit for player" @ Held
-			@ "until it is back or the host presses Take over now or Start without them",, 'CoopShared');
-	}
-}
-
-// Host: the players the shared turn waits for: each guest whose drop or launch wait runs, and each player who has not
-// pressed End Turn and has a soldier that can act.
-static function int Waited()
-{
-	local array<int> Slots, Waiting;
+	local string Away;
 	local int Slot;
 
 	for (Slot = 1; Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS; Slot++)
 	{
 		if (class'CoopDropWait'.static.IsAwaited(Slot))
 		{
-			Waiting.AddItem(Slot);
+			Away $= (Away == "" ? "" : ", ") $ Slot;
 		}
 	}
+	if (Away != "")
+	{
+		`log("shared turn: player" @ Away @ "is away: counted as ready, its soldiers hold position for it",, 'CoopShared');
+	}
+}
+
+// Host: the players the shared turn waits for: each player who has not pressed End Turn and has a soldier that can act.
+// A guest whose drop or launch wait runs (CoopDropWait) counts as ready: its soldiers hold position, nobody takes them
+// and no timer runs, so the others may end the turn. Once it watches the mission again it plays on with its soldiers,
+// in this turn or the next (the user's rule, 2026-12-07).
+static function int Waited()
+{
+	local array<int> Slots;
+	local int Slot, Count;
+
 	Slots = Players();
 	foreach Slots(Slot)
 	{
-		if (Waiting.Find(Slot) == INDEX_NONE && default.ReadySlots.Find(Slot) == INDEX_NONE && HasActions(Slot))
+		if (!class'CoopDropWait'.static.IsAwaited(Slot) && default.ReadySlots.Find(Slot) == INDEX_NONE && HasActions(Slot))
 		{
-			Waiting.AddItem(Slot);
+			Count++;
 		}
 	}
-	return Waiting.Length;
+	return Count;
 }
 
 // The players the shared turn waits for, for the counter on the mission HUD: the host counts them; a guest has the
