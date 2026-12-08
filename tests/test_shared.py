@@ -1485,7 +1485,8 @@ def transfer_hold_problems(logs: dict[str, str]) -> list[str]:
     begin = b.rfind("mission loading: begin Operation", loads[0], loads[1])
     trip = b[begin:loads[1]] if begin >= 0 else ""
     briefing = [] if SHOWDOWN_BRIEFING in trip else ["B: no drop-ship briefing names the showdown in the trip to it"]
-    briefing += ["B: the trip to the showdown showed the lead-up's briefing" for _ in [0] if "mission=AssaultFortressLeadup" in trip]
+    if "mission=AssaultFortressLeadup" in trip:
+        briefing.append("B: the trip to the showdown showed the lead-up's briefing")
     return briefing + [f"showdown: {p}" for p in line_problems(showdown, {
         "A": ["transfer to GP_FortressShowdown frames=", "map=Plot_ALN_AvatarShowdown_01",
               "player 1 has to load the mission", HOLD_WAITS + "connected, it loads the map",

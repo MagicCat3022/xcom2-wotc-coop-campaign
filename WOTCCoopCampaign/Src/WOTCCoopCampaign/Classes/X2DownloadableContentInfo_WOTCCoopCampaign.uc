@@ -21,13 +21,8 @@ static event OnPreMission(XComGameState StartGameState, XComGameState_MissionSit
 	class'CoopLink'.static.HostCloseForMission(MissionState);
 }
 
-// Tactical, host: a multi-part mission goes on to its next map (XComPlayerController.TransferToNewMission, which
-// the kismet's Transfer To New Mission calls; the final mission's lead-up goes on to the showdown). The start
-// state is built, the map travel follows. The next map is built as a launched mission is, without a connection,
-// and the guests come back and load it (CoopTacticalNet.LoadMissionAsWatcher opens BattleData.m_strMapCommand;
-// TransferToNewMission sets only MapData.PlotMapName). The guests' drop-ship briefing shows the mission the transfer
-// builds, BattleData.MapData.ActiveMission (TransferToNewMission sets it from the mission definition), with the
-// operation and place of the mission site the host started from: the site's own mission is the lead-up.
+// TransferToNewMission sets PlotMapName but leaves the map command that LoadMissionAsWatcher needs.
+// Use the destination's template for the briefing. The mission site still describes the first map.
 static event ModifyTacticalTransferStartState(XComGameState TransferStartState)
 {
 	local XComGameState_BattleData BattleData;
