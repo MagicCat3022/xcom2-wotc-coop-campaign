@@ -19,9 +19,11 @@ const NOTICE_H = 88;
 const DESC_Y = 590;
 const DESC_H = 145;
 
-// The Avenger's comm link while a voice line plays: the speaker's portrait and name under the resource bar, anchored to
-// the top right (UINarrativeCommLink.RefreshAnchorListener; measured on a layout shot at 1920x1080: UI x 1776 to 1912, y 102
-// to 264). The Flash clip's own rect counts its text field, so its logged rect (x 1892, w 933) is not the portrait.
+// The comm link while a voice line plays: the speaker's portrait and name anchored to the top right, under the resource
+// bar on the Avenger (UINarrativeCommLink.RefreshAnchorListener; measured on a layout shot at 1920x1080: UI x 1776 to
+// 1912, y 102 to 264), at the same place in a mission (run 20261209-170507-test_guide_campaign-szub0ehl, launch-wait: x
+// 1777 to 1908, y 92 to 254). The Flash clip's own rect counts its text field, so its rect (x 1892, w 933; in a mission
+// y 240) is not the portrait. CoopTurnCounter.COMM_BOTTOM is COMM_Y + COMM_H.
 const COMM_RIGHT = 144;
 const COMM_Y = 102;
 const COMM_W = 136;
@@ -2662,14 +2664,7 @@ static function LogCommonBoxes(XComPresentationLayerBase Pres)
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UINarrativeCommLink', Link)
 	{
-		if (XComHQPresentationLayer(Pres) != none)
-		{
-			LogPart("CommLink", Link, Pres.Get2DMovie().UI_RES_X - COMM_RIGHT, COMM_Y, COMM_W, COMM_H);
-		}
-		else
-		{
-			LogPart("CommLink", Link);
-		}
+		LogPart("CommLink", Link, Pres.Get2DMovie().UI_RES_X - COMM_RIGHT, COMM_Y, COMM_W, COMM_H);
 	}
 	Notices = Pres.m_kEventNotices;
 	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))

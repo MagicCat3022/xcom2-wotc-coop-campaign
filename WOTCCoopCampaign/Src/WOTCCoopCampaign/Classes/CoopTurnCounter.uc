@@ -29,6 +29,7 @@ const COUNTER1_Y = 75;           // the timer counter's and the turn counter's t
 const COUNTER1_H = 100;
 const COUNTER2_Y = 185;
 const COUNTER2_H = 90;
+const COMM_BOTTOM = 264;         // UI y under the comm link's portrait and name at the top right, in a mission as on the Avenger (CoopContentTests.COMM_Y + COMM_H)
 const WATCH_NAMES_MAX = 2;       // more watchers than this are counted, not named
 
 var config string LastLogged;    // config only so the default may be written
@@ -236,9 +237,9 @@ static function int PartBottom(UISpecialMissionHUD_TurnCounter Part, int Fallbac
 	return ClipTop(Part, Fallback) + Height;
 }
 
-// The UI y under the counters that show (the mission timer's and this turn counter), where the wait box docks in a
-// mission; START_Y while none shows. Read at each refresh: the comm link moves the counters down, and the turn counter
-// sits higher while no mission timer runs.
+// The UI y under the counters that show (the mission timer's and this turn counter), and under the comm link's portrait
+// while it shows (CommLinkBottom), where the wait box docks in a mission; START_Y while none shows. Read at each refresh:
+// the comm link moves the counters down, and the turn counter sits higher while no mission timer runs.
 static function int BottomY(Actor AnyActor)
 {
 	local XComPresentationLayer Pres;
@@ -248,10 +249,27 @@ static function int BottomY(Actor AnyActor)
 	Special = Pres != none ? Pres.GetSpecialMissionHUD() : none;
 	if (Special == none)
 	{
-		return START_Y;
+		return Max(START_Y, CommLinkBottom(AnyActor));
 	}
-	return Max(START_Y, Max(PartBottom(Special.m_kGenericTurnCounter, COUNTER1_Y, COUNTER1_H),
+	return Max(Max(START_Y, CommLinkBottom(AnyActor)), Max(PartBottom(Special.m_kGenericTurnCounter, COUNTER1_Y, COUNTER1_H),
 		PartBottom(Special.m_kTurnCounter2, COUNTER2_Y, COUNTER2_H)));
+}
+
+// COMM_BOTTOM while the game's comm link shows a voice line's portrait (UINarrativeCommLink), else 0. No counter shows
+// while the first turn waits for a guest, and the box docked at START_Y went behind the portrait of the mission's first
+// line (run 20261209-170507-test_guide_campaign-szub0ehl, launch-wait: Central's portrait over the end of the box's text).
+static function int CommLinkBottom(Actor AnyActor)
+{
+	local UINarrativeCommLink Link;
+
+	foreach AnyActor.AllActors(class'UINarrativeCommLink', Link)
+	{
+		if (Link.bIsInited && Link.bIsVisible)
+		{
+			return COMM_BOTTOM;
+		}
+	}
+	return 0;
 }
 
 // The dial's ring (the three rings and the shadow of the counter's Flash clip, as CoopHarness's @flashprobe found them)

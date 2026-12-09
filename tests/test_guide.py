@@ -536,10 +536,12 @@ def test_guide_avenger_hud(play):
                "1|@waitundrawn UINarrativeCommLink 60", "3|@coopbar open",
                shot("A", "control-take", 3, shows=(
                    TAG + r".*Command: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "TAKE COMMAND"), CHAT)),
-               # the guest's research stays open while its shot of the request is taken
+               # the guest's research stays open until this shot of the request is taken (the signal); closed 4 s after
+               # the guest's own shot, it gave control back 0.3 s before this shot's step in run
+               # 20261209-171034-test_guide_avenger_hud-muyzwz8g
                "6|@batonreq", "3|@coopbar open",
                shot("A", "control-deferred", 2, shows=(TAG + r".+ hands over command after closing their screen",),
-                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) COMMAND"),)),
+                    hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) COMMAND"),)), "1|@signal",
                "1|@waitbaton", shot("A", "control-back", 1.5, shows=(you_have_command,)),
                "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo",
                "1|@waitsignal 120", film("A", "control-host", 12), "1|@waitprompt", "2|@batonanswer yes",
@@ -563,7 +565,7 @@ def test_guide_avenger_hud(play):
             you_have_command, TAG + r".*Command: you", ROWS + r"Bob \(you\)")),
         "1|@open research", "1|@waitgrantreq",
         shot("B", "control-asked", 1, shows=(r"shot: screens .*UIChooseResearch",), hides=(TAG,)),
-        "4|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1", "3|@coopbar open",
+        "1|@waitsignal 120", "1|@closescreen UIChooseResearch", "1|@waitnobaton", "1|@waitfeed 1", "3|@coopbar open",
         shot("B", "feed-live", 2.5, shows=(FEED + "Ann Started research on ", FOLLOW + "ANN", TAG)),
         "1|@pausemenu", "1|@geoticks",
         shot("B", "pause-hides", 1, shows=(r"shot: screens .*UIPauseMenu\(shown\)",),
