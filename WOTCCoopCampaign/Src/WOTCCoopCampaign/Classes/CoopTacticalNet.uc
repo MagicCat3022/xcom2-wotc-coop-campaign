@@ -1105,6 +1105,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		`log("the host is going back to the Avenger; the connection closes until it is there",, 'CoopHandoff');
 		class'CoopMissionReport'.static.Receive(RawParams);
 		class'CoopMissionLoading'.static.Begin("", true);
+		class'CoopGuestLogLink'.static.MissionEnded();    // the guest's log goes once it is back on the Avenger
 		class'CoopMissionSummaryView'.static.Open();    // the leave for the trip waits for its close (CoopLink.FastTick)
 		return;
 	}

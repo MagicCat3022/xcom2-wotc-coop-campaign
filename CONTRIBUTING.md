@@ -440,17 +440,30 @@ Windows x64.
   only the host's log. The package's `Globals.uci` defines the `log` macro: every line goes to the
   game's log as before and into a copy in memory (the last 20,000 lines). A guest's game also keeps
   its last 3,000 lines on disk (`XComGame\Logs\CoopGuestLog\Part<n>.bin`, `BasicSaveObject`, at
-  most one save a second: a save took 4.4 ms). It sends when the host presses **Get guests' logs**
-  on the co-op screen (shown only with `CoopMenu.bShowDebugTools`; the harness's `@debugtools` sets it), at its next join after a connection close that was no mission build, and at
-  the first join of a new game the lines its last game kept and never sent to that host (a crash or
-  a quit). The chunks go at a low rate (`CoopGuestLogLink`'s header: 360 characters each, 4
-  without an answer, 24 a second) and wait while a mission loads. The host writes each chunk as
-  base64 (0.26 ms a chunk), so no guest line reads as one of the host's own. A toast says when a log
-  the host asked for is in; a log a guest sends by itself (after a reconnect, or its last game's
-  lines) is only logged, since a toast then came with every reconnect.
-  `uv run python tools/extract_guest_log.py Launch.log` writes each guest's log back
-  as `guest-<player>-<session>.log`. Script can read no file, so the engine's own lines (a crash's
+  most one save a second: a save took 4.4 ms). It sends with no step by either player: at the end
+  of every mission (`CoopMissionReturning`), when the guest opens the pause menu and when it accepts
+  Exit to Main Menu or Quit to Desktop (`UIScreenListener_CoopPauseMenu`), at its next join after a
+  connection close that was no mission build, at the first join after the native DLL reported a
+  crash or an unclean exit (`CoopNative.AtMap`), and at the first join of a new game the lines its
+  last game kept and never sent to that host (a crash or a quit). The host can also ask with **Get
+  guests' logs** on the co-op screen (shown only with `CoopMenu.bShowDebugTools`; the harness's
+  `@debugtools` sets it). The chunks go at a low rate (`CoopGuestLogLink`'s header: 360 characters
+  each, 4 without an answer, 24 a second). A send waits (`CoopGuestLogLink.WaitReason`) while the
+  guest has no slot or reconnects, while a mission loads, while either side sends a history
+  (`CoopHistoryPacer.Active()`; the host's from `CoopStatusLine`'s progress), and from a join or a
+  map change until the guest told the host its map loaded (`CoopRoster.GuestLoading(false)`): the
+  post-mission return, when the host sends the campaign and the guest loads the Avenger, is the
+  link's busiest moment. Each wait logs `guest: the log send (<kind>) waits: <why>` and its end
+  `... goes on; it waited: <why>`. The host writes each chunk as base64 (0.26 ms a chunk), so no
+  guest line reads as one of the host's own, and one line per complete log, `got its log (<kind>)`.
+  A toast says when a log the host asked for is in; a log a guest sends by itself is only logged,
+  since a toast then came with every mission. At the host's next start the native DLL decodes each
+  guest's log into the kept folder of that game (`CoopLogs`, [Native layer](#native-layer));
+  `uv run python tools/extract_guest_log.py Launch.log` does the same from any host log, as
+  `guest-<player>-<session>.log`. Script can read no file, so the engine's own lines (a crash's
   call stack among them) are not sent, nor a crashed guest's lines of its last second or two.
+  Script tests `CoopTest_GuestLogGate`, `CoopTest_GuestLogTriggers` and `CoopTest_GuestLogAfterDrop`; lab test
+  `test_guestlog`.
 
 ## Shared turns
 
@@ -1015,7 +1028,7 @@ tools\build_native.ps1 -OutDir <dir> -Lab   # the lab's build: the same DLL with
 
 The player build stops when the `.asi` names `CreateRemoteThread`, `WriteProcessMemory`, `VirtualAllocEx` or a
 `COOPHOOK_` switch: those belong to the lab. `cargo test` in `tools/native` (and `cargo test --features lab`) runs
-the unit tests: the exe pin and its byte checks, the bridge's commands, the start marker and the ini.
+the unit tests: the exe pin and its byte checks, the bridge's commands, the start marker, the ini and the log archive.
 `tests/offline/test_native.py` runs them, checks the player build, and loads the DLL into a stand-in for
 `XCom2.exe` (`tools/native/examples/host.rs`) through a normal exit and two crashes.
 
@@ -1031,10 +1044,17 @@ lab):
 | --- | --- |
 | `WOTCCoopNative.log` | One line per start (version, exe pin, bridge, safe mode, unclean exits, features), each finding of the pin, each crash; moved to `WOTCCoopNative.old.log` past 1 MB |
 | `start.txt` | The start marker and the events script has not read yet |
-| `crash-<date>-<time>.dmp` | A minidump per crash; the newest 3 stay |
+| `crash-<date>-<time>.dmp` | A minidump per crash; the newest 3 stay. The next start after a co-op game moves that game's dumps into `CoopLogs` |
+
+**Kept logs** (`tools/native/src/archive.rs`). At its start, before the engine moves `Launch.log` to a backup, the
+DLL reads the log the game before it left. When that game took part in a co-op session (a line of `COOP_LINES`:
+the host's server opened, or a guest's slot), it keeps the game in `<XComGame>\CoopLogs\<yyyymmdd-hhmmss>`, named by
+the time that game opened its log: `Launch.log`, `WOTCCoopNative.log`, `start.txt`, the co-op ini files, that game's
+crash dumps and the engine's crash folders (moved), and on a host each guest's log decoded as
+`guest-<player>-<session>.log`. The newest 10 folders stay. `tools/collect_logs.ps1` zips them for a bug report.
 
 `WOTCCoopNative.ini` (beside the `.asi`): `Enabled=0` turns every part off but the bridge, `CrashRecord=0` turns the
-crash record off.
+crash record off, `KeepLogs=0` the kept logs.
 
 **Build pin.** At its start the DLL reads `XCom2.exe`'s PE header (TimeDateStamp, SizeOfImage, CheckSum) and picks
 the row of `BUILDS` (`tools/native/src/pin.rs`) with that header; today one row, `steam-8270065` (Steam build
@@ -1091,7 +1111,7 @@ elsewhere. The zip holds:
 | `Native\dinput8.dll` | Ultimate ASI Loader, from the download `ual` pins in `tools/native_pins.json`, checked against its SHA-256 |
 | `Native\UltimateASILoader-LICENSE.txt` | UAL's licence (MIT), from its repo at the pinned tag |
 | `Native\native_pins.json` | `tools/native_pins.json`: the SHA-256 of each `XCom2.exe` the DLL knows, and the UAL pin |
-| `install.ps1`, `install.cmd`, `collect_logs.ps1` | The installer, and the script that zips a player's logs (`docs/playtest.md`) |
+| `install.ps1`, `install.cmd`, `collect_logs.ps1` | The installer, and the script that zips a player's logs for a bug report (README "Logs and bug reports", `docs/playtest.md`) |
 | `SHA256SUMS.txt` | A SHA-256 for every other file, in `sha256sum` format |
 
 The DLL's `.pdb` stays out of the zip: attach it to the release, since WinDbg needs it to read a player's crash dump

@@ -2,18 +2,23 @@
 //  FILE:    CoopGuestLogLink.uc
 //  PURPOSE: A guest's game sends its kept log (CoopGuestLog) to the host, which writes it into its own Launch.log.
 //
-//           When: the host asks (the Co-op screen's Get logs, "CoopLogRequest"); at the next join after the
-//           connection closed without a mission build behind it (a drop, the host or the guest leaving); and at the
-//           first join of a game, the lines a previous game of this guest kept on disk for the same host and did not
-//           get to send (a crash or a quit). A send covers the stream from what the host has (AckedTo) to the end
-//           at its start; lines logged meanwhile go with the next one. The host shows a toast for a log it asked for
-//           only; it logs the others.
+//           When, with no step by either player: at the end of every mission (the host's "CoopMissionReturning");
+//           when the guest opens the pause menu, where a player leaves, and when it accepts Exit to Main Menu or Quit
+//           to Desktop; at the next join after the connection closed without a mission build behind it (a drop, the
+//           host or the guest leaving); at the first join after the native DLL reported a crash or an unclean exit of
+//           the game before (CoopNative.AtMap); and at the first join of a game, the lines a previous game of this
+//           guest kept on disk for the same host and did not get to send (a crash or a quit). The host can also ask
+//           (the Co-op screen's Get guests' logs, a debug action: "CoopLogRequest"). A send covers the stream from
+//           what the host has (AckedTo) to the end at its start; lines logged meanwhile go with the next one. The host
+//           shows a toast for a log it asked for only, and logs one line for each log.
 //
 //           How: "CoopLogChunk"(slot, session, offset, n, m, kind, text) carries CHUNK_CHARS characters of the
 //           stream; the host answers each with "CoopLogAck"(slot, session, n). At most WINDOW chunks wait for an
-//           answer, at most CHUNKS_PER_TICK go out per second, and none while a mission loads, the history pacer
-//           sends or the connection is not there. A closed connection stops a send; it goes on from what the host
-//           has at the next join.
+//           answer and at most CHUNKS_PER_TICK go out per second. A send waits (WaitReason) while the guest has no
+//           slot or reconnects, a mission loads, this game or the host sends a history, and from a join or a map
+//           load until this game told the host its map loaded ("CoopLoaded", MapLoaded): the busiest moments of the
+//           link, such as the way back from a mission, when the host sends the campaign and the guest loads the
+//           Avenger. A closed connection stops a send; it goes on from what the host has at the next join.
 //
 //           Why the chunk size: a remote command of 809 bytes arrived, one of 1209 closed the connection on both
 //           sides at once (CoopLogProbe, run 20261206-225421). A string goes as one byte per character, or two when
@@ -21,7 +26,9 @@
 //
 //           The host writes each chunk as one line, "CoopGuestLog: player 1 (Bob) session 20261206-225421 chunk 3/9
 //           at 720 (360 characters): <base64 of the UTF-8 text>". Base64, so that no line of a guest reads as a line
-//           of the host's own game; tools/extract_guest_log.py rebuilds each guest's log from it.
+//           of the host's own game. At the host's next start the native DLL decodes them into
+//           CoopLogs\<date-time>\guest-<player>-<session>.log beside that game's Launch.log (tools\native\src\archive.rs);
+//           tools/extract_guest_log.py does the same from any host log.
 //---------------------------------------------------------------------------------------
 class CoopGuestLogLink extends Object config(CoopCampaign);
 
@@ -36,6 +43,10 @@ const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 const KIND_ASKED = 0;
 const KIND_DROP = 1;
 const KIND_PREVIOUS = 2;
+const KIND_MISSION = 3;    // the host went back to the Avenger after a mission
+const KIND_MENU = 4;       // the guest opened the pause menu
+const KIND_LEAVE = 5;      // the guest accepted Exit to Main Menu or Quit to Desktop
+const KIND_CRASH = 6;      // the first join after the native DLL reported a crash or an unclean exit
 
 var config bool bInited;    // config only so the default may be written
 
@@ -51,6 +62,9 @@ var config int SendFrom, SendEnd; // the stream the send covers
 var config int SendChunks, SentN, AckedN;
 var config int StartedAt, LastAckAt;    // CoopMissionLoading.ClockSeconds
 var config int Budget;            // chunks this second may still send
+var config bool bMapReady;        // this game told the host its map loaded, with no join or map load since
+var config bool bCrashSeen;       // the native DLL reported a crash or an unclean exit; no join since
+var config string WaitWhy;        // why the wanted send waits, as logged last ("": it may go)
 
 // host, by slot: the send under way
 var config array<string> RecvSession;
@@ -82,9 +96,9 @@ static function AskGuests()
 	class'CoopRoster'.static.Toast("Asked the guests for their logs");
 }
 
-// A chunk from the guest in Slot: one line in this game's log, the answer, and a line once the send is complete. A
-// toast says so only for a send the host asked for (Get guests' logs); a guest sends by itself after each reconnect and
-// at the first join after a crash, and a toast then would come with every reconnect.
+// A chunk from the guest in Slot: one line in this game's log, the answer, and one line once the send is complete. A
+// toast says so only for a send the host asked for (Get guests' logs); a guest sends by itself after each mission, at
+// the pause menu, after a reconnect and after a crash, and a toast then would come with each of them.
 static function Received(int Slot, string Session, int Offset, int N, int Chunks, int Kind, string Text)
 {
 	local string Name, Encoded;
@@ -137,15 +151,11 @@ static function Received(int Slot, string Session, int Offset, int N, int Chunks
 	{
 		`log("player" @ Slot @ "(" $ Name $ ") session" @ Session $ ": got its log (" $ KindText(default.RecvKind[Slot]) $ "):"
 			@ Chunks @ "chunk(s)," @ default.RecvChars[Slot] @ "characters," @ default.RecvLines[Slot] @ "lines in"
-			@ SecondsSince(default.RecvStartedAt[Slot]) @ "s",, 'CoopGuestLog');
+			@ SecondsSince(default.RecvStartedAt[Slot]) @ "s"
+			$ (Kind == KIND_ASKED ? "; a toast says so" : "; no toast: the guest's game sent it by itself"),, 'CoopGuestLog');
 		if (Kind == KIND_ASKED)
 		{
 			class'CoopRoster'.static.Toast(Name $ "'s log arrived:" @ default.RecvLines[Slot] @ "lines", Slot);
-		}
-		else
-		{
-			`log("no toast for player" @ Slot $ "'s log (" $ KindText(Kind)
-				$ "): the guest sent it by itself; only a log the host asked for with Get guests' logs shows one",, 'CoopGuestLog');
 		}
 		default.RecvSession[Slot] = "";
 	}
@@ -161,7 +171,8 @@ static function Answer(int Slot, string Session, int N)
 	`XCOMNETMANAGER.SendRemoteCommand("CoopLogAck", Params);
 }
 
-// A send's reason, one word: the host asked, a join after a closed connection, or a previous game's lines it did not send
+// A send's reason in a few words: the host asked, a join after a closed connection, a previous game's lines it did not
+// send, the end of a mission, the pause menu, the player's exit, the first join after a crash
 static function string KindText(int Kind)
 {
 	switch (Kind)
@@ -170,6 +181,14 @@ static function string KindText(int Kind)
 		return "reconnect";
 	case KIND_PREVIOUS:
 		return "unsent";
+	case KIND_MISSION:
+		return "mission end";
+	case KIND_MENU:
+		return "pause menu";
+	case KIND_LEAVE:
+		return "leaving";
+	case KIND_CRASH:
+		return "after a crash";
 	}
 	return "asked";
 }
@@ -221,13 +240,21 @@ static function string Base64(string Text, out int Feeds)
 // ---------------------------------------------------------------- guest
 
 // CoopLink.GuestJoined: the first join of this game loads the previous session for this host; a join after a drop
-// sends what the host does not have yet.
+// sends what the host does not have yet, and the first join after a crash this game's lines. The host sends its
+// campaign or its mission next and this game loads it, so every send waits for the map (MapLoaded).
 static function Joined(string Address)
 {
 	class'CoopGuestLog'.static.Activate(Address);
+	default.bMapReady = false;
 	if (class'CoopGuestLog'.static.HasPrevious())
 	{
 		default.bPrevWanted = true;
+	}
+	if (default.bCrashSeen)
+	{
+		default.bCrashSeen = false;
+		Want(KIND_CRASH);
+		`log("guest: the native DLL reported that the last game crashed or did not end cleanly: this game's log goes to the host",, 'CoopGuestLog');
 	}
 	if (default.bPrevWanted || default.bCurWanted || default.bSending)
 	{
@@ -247,6 +274,48 @@ static function HostLost(bool bPlanned)
 	if (!bPlanned)
 	{
 		Want(KIND_DROP);
+	}
+}
+
+// CoopRoster.GuestLoading: this game told the host that it loads a map (bLoaded false) or that its map loaded.
+static function MapLoaded(bool bLoaded)
+{
+	default.bMapReady = bLoaded;
+}
+
+// CoopNative.AtMap: an event of the native DLL. A crash or an unclean exit of the game before sends this game's log at
+// the next join (Joined); the log holds the event's line.
+static function NativeEvent(string Event)
+{
+	if (Left(Event, 6) == "crash " || Left(Event, 14) == "unclean exits=")
+	{
+		default.bCrashSeen = true;
+	}
+}
+
+// CoopTacticalNet, "CoopMissionReturning": the mission ended. The send goes once this game is back on the Avenger.
+static function MissionEnded()
+{
+	if (class'CoopRole'.static.IsGuest())
+	{
+		Want(KIND_MISSION);
+	}
+}
+
+// UIScreenListener_CoopPauseMenu: the guest opened the pause menu (bLeave false), where a player leaves, or accepted
+// Exit to Main Menu or Quit to Desktop (bLeave). The lines go to disk at once: the connection closes 0.15 to 0.5 s after
+// the answer, and what is not sent by then goes at the next join to this host as the previous session.
+static function PauseMenu(bool bLeave)
+{
+	if (!class'CoopRole'.static.IsGuest())
+	{
+		return;
+	}
+	Want(bLeave ? KIND_LEAVE : KIND_MENU);
+	Pump();
+	if (bLeave)
+	{
+		class'CoopGuestLog'.static.SaveNow();
 	}
 }
 
@@ -279,18 +348,75 @@ static function int SecondsSince(int At)
 	return Seconds < 0 ? Seconds + 86400 : Seconds;    // past midnight
 }
 
-// A guest with its slot, not reconnecting, no mission loading, nothing paced on the connection.
-static function bool CanSend()
+// Why a send this game wants waits now; "" when it may go. The order is the order a player's trip clears them in.
+static function string WaitReason()
 {
-	return class'CoopRole'.static.IsGuest() && class'CoopRole'.default.AssignedSlot > 0
-		&& !class'CoopLink'.default.bReconnecting && !class'CoopMissionLoading'.default.bActive
-		&& !class'CoopHistoryPacer'.static.Active();
+	if (!class'CoopRole'.static.IsGuest() || class'CoopRole'.default.AssignedSlot <= 0)
+	{
+		return "this game has no slot from a host";
+	}
+	if (class'CoopLink'.default.bReconnecting)
+	{
+		return "this game reconnects to the host";
+	}
+	if (class'CoopMissionLoading'.default.bActive)
+	{
+		return "a mission loads";
+	}
+	if (class'CoopHistoryPacer'.static.Active())
+	{
+		return "this game sends a history";
+	}
+	if (HostSends())
+	{
+		return "the host sends a history (" $ class'CoopStatusLine'.default.ProgressDone $ " of"
+			@ class'CoopStatusLine'.default.ProgressTotal @ "pieces in)";
+	}
+	if (!default.bMapReady)
+	{
+		return "this game has not told the host that its map loaded since the join or its last map change";
+	}
+	return "";
 }
 
-// The chunks the window and this second's budget allow; a new send when none runs and one is wanted.
+// A batch of the host's history came in the last PROGRESS_STALE_SECONDS and the transfer's last piece has not
+// (CoopHistoryMark, CoopStatusLine.NoteProgress). A transfer whose connection closed counts until then.
+static function bool HostSends()
+{
+	return class'CoopStatusLine'.default.ProgressDone < class'CoopStatusLine'.default.ProgressTotal
+		&& class'CoopDropWait'.static.Since(class'CoopStatusLine'.default.ProgressAt) <= class'CoopStatusLine'.const.PROGRESS_STALE_SECONDS;
+}
+
+static function bool Wanted()
+{
+	return default.bSending || default.bCurWanted || (default.bPrevWanted && class'CoopGuestLog'.static.HasPrevious());
+}
+
+// The chunks the window and this second's budget allow; a new send when none runs and one is wanted. A wanted send
+// that waits logs why, once per reason.
 static function Pump()
 {
-	if (!CanSend())
+	local string Why;
+
+	if (!Wanted())
+	{
+		default.WaitWhy = "";
+		return;
+	}
+	Why = WaitReason();
+	if (Why != default.WaitWhy)
+	{
+		if (Why != "")
+		{
+			`log("guest: the log send (" $ KindText(Waiting()) $ ") waits:" @ Why,, 'CoopGuestLog');
+		}
+		else
+		{
+			`log("guest: the log send (" $ KindText(Waiting()) $ ") goes on; it waited:" @ default.WaitWhy,, 'CoopGuestLog');
+		}
+		default.WaitWhy = Why;
+	}
+	if (Why != "")
 	{
 		return;
 	}
@@ -309,6 +435,16 @@ static function Pump()
 	{
 		SendChunk(default.SentN + 1);
 	}
+}
+
+// The kind of the send under way or of the one that goes next
+static function int Waiting()
+{
+	if (default.bSending)
+	{
+		return default.SendKind;
+	}
+	return (default.bPrevWanted && class'CoopGuestLog'.static.HasPrevious()) ? KIND_PREVIOUS : default.CurKind;
 }
 
 static function Start(bool bPrev, int Kind)

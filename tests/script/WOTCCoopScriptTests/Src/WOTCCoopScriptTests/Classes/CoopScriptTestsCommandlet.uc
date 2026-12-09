@@ -403,6 +403,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_GuestLogWindow')
 	Tests.Add(class'CoopTest_GuestLogAfterDrop')
 	Tests.Add(class'CoopTest_GuestLogHostWrites')
+	Tests.Add(class'CoopTest_GuestLogGate')
+	Tests.Add(class'CoopTest_GuestLogTriggers')
 	Tests.Add(class'CoopTest_GuestFramesWhole')
 	Tests.Add(class'CoopTest_HistoryRequestAnswer')
 	Tests.Add(class'CoopTest_PacerWholeHistoriesApart')

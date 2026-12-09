@@ -386,6 +386,16 @@ static function LoadPrevious(string Address)
 	}
 }
 
+// CoopGuestLogLink.PauseMenu, the player's exit or quit: the lines since the last save go to disk now, before the game
+// closes the connection or ends.
+static function SaveNow()
+{
+	if (default.bPersist && class'WorldInfo'.static.GetWorldInfo() != none)
+	{
+		Save(NowMs());
+	}
+}
+
 static function bool HasPrevious()
 {
 	return default.PrevSession != "";

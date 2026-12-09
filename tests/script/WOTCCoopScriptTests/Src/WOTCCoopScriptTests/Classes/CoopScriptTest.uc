@@ -175,9 +175,9 @@ static function CoopTestNet TestNet()
 	return Net;
 }
 
-// A guest in slot 1 connected to the host, with nothing loading or paced, a kept log with no line (CoopGuestLog) that
-// no file holds, no send under way and a full budget for this second (CoopGuestLogLink). Lines the test or the mod
-// logs from here on are kept.
+// A guest in slot 1 connected to the host, with nothing loading or paced, its map loaded and told to the host, no
+// history coming in, a kept log with no line (CoopGuestLog) that no file holds, no send under way and a full budget
+// for this second (CoopGuestLogLink). Lines the test or the mod logs from here on are kept.
 static function GuestLogGuest(CoopTestNet Net)
 {
 	Net.bClientConnection = true;
@@ -206,6 +206,12 @@ static function GuestLogGuest(CoopTestNet Net)
 	class'CoopGuestLogLink'.default.bCurWanted = false;
 	class'CoopGuestLogLink'.default.Budget = class'CoopGuestLogLink'.const.CHUNKS_PER_TICK;
 	class'CoopGuestLogLink'.default.RecvSession.Length = 0;
+	class'CoopGuestLogLink'.default.bMapReady = true;
+	class'CoopGuestLogLink'.default.bCrashSeen = false;
+	class'CoopGuestLogLink'.default.WaitWhy = "";
+	class'CoopStatusLine'.default.ProgressDone = 0;
+	class'CoopStatusLine'.default.ProgressTotal = 0;
+	class'CoopStatusLine'.default.ProgressAt = 0;
 }
 
 // Count lines of Width characters kept in the guest's log
@@ -273,6 +279,27 @@ static function AnswerGuestChunks(int Last)
 	{
 		class'CoopGuestLogLink'.static.Acked(1, class'CoopGuestLogLink'.default.SendSession, N);
 	}
+}
+
+// The kind of a chunk's head from GuestChunks ("offset n/m kind")
+static function int ChunkKind(string Head)
+{
+	return int(Mid(Head, InStr(Head, " ", true) + 1));
+}
+
+// The newest line of the guest's kept log (CoopGuestLog) that holds Part, "none" for none
+static function string KeptLine(string Part)
+{
+	local int i;
+
+	for (i = class'CoopGuestLog'.default.Lines.Length - 1; i >= 0; i--)
+	{
+		if (InStr(class'CoopGuestLog'.default.Lines[i], Part) != INDEX_NONE)
+		{
+			return class'CoopGuestLog'.default.Lines[i];
+		}
+	}
+	return "none";
 }
 
 // A baton test on player Me's machine; Connected: the host's guests. Its slot is LocalSlotOverride, with no slot from a

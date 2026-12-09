@@ -791,6 +791,7 @@ static function GuestLoading(bool bLoading)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(MySlot(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand(bLoading ? "CoopLoading" : "CoopLoaded", Params);
 	`log("told the host:" @ (bLoading ? "loading a map" : "map loaded"),, 'CoopRoster');
+	class'CoopGuestLogLink'.static.MapLoaded(!bLoading);
 	if (bLoading)
 	{
 		class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING);

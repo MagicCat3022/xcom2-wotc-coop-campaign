@@ -44,6 +44,8 @@ event OnInit(UIScreen Screen)
 	{
 		class'CoopPauseHook'.static.AddCoopItem(UIPauseMenu(Screen));
 	}
+	// a guest's new log lines go to the host while the menu is open (CoopGuestLogLink: a player leaves from here)
+	class'CoopGuestLogLink'.static.PauseMenu(false);
 }
 
 event OnLoseFocus(UIScreen Screen)
@@ -103,6 +105,7 @@ function OnExitAnswer(name Action)
 	if (class'CoopRole'.static.CoopActive())
 	{
 		class'CoopLeaving'.static.Announce(class'CoopLeaving'.const.KIND_MENU);
+		class'CoopGuestLogLink'.static.PauseMenu(true);
 	}
 	if (class'CoopLink'.static.JoinUnderWay())
 	{
@@ -125,6 +128,7 @@ function OnQuitAnswer(name Action)
 		Menu.QuitGameDialogueCallback(Action);
 		return;
 	}
+	class'CoopGuestLogLink'.static.PauseMenu(true);
 	Menu.Hide();
 	Menu.SetTimer(QUIT_DELAY, false, nameof(QuitNow), self);
 }

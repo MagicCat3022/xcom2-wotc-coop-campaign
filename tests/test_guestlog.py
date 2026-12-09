@@ -1,6 +1,7 @@
 """A guest's game sends its log to the host (CoopGuestLogLink): on the host's request from the Co-op screen, and at its
-next join after a game that ended before it sent its last lines. A hosts, B joins as guest 1. The host writes each chunk
-as a base64 line of its own log; tools/extract_guest_log.py rebuilds the guest's log from it.
+next join after a game that ended before it sent its last lines, once the map that join brings has loaded. A hosts, B
+joins as guest 1. The host writes each chunk as a base64 line of its own log and one line per complete log;
+tools/extract_guest_log.py rebuilds the guest's log from it.
 """
 import re
 
@@ -55,6 +56,8 @@ def test_guestlog(play):
         "B1": ["guest: the host asked for this game's log"],
         "B": ["lines on disk, the host has"],
     }, forbid={"A": ["chunks missing", "the last send stopped"], "B1": ["could not save"], "B": ["could not save"]},
-       match={"A": [r"got its log \(asked\): \d+ chunk", r"got its log \(unsent\): \d+ chunk",
-                    r"no toast for player 1's log \(unsent\): the guest sent it by itself"],
-              "B1": [r"guest: sent log \S+ \(asked\)"], "B": [r"guest: sent log \S+ \(unsent\)"]}, also=also)
+       match={"A": [r"got its log \(asked\): \d+ chunk.*; a toast says so",
+                    r"got its log \(unsent\): \d+ chunk.*; no toast: the guest's game sent it by itself"],
+              "B1": [r"guest: sent log \S+ \(asked\)"],
+              "B": [r"guest: the log send \(unsent\) waits: ", r"guest: the log send \(unsent\) goes on; it waited:",
+                    r"guest: sent log \S+ \(unsent\)"]}, also=also)

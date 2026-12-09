@@ -111,6 +111,7 @@ static function AtMap()
 	for (i = 1; i < Lines.Length; i++)
 	{
 		`log("native event:" @ Lines[i],, 'CoopNative');
+		class'CoopGuestLogLink'.static.NativeEvent(Lines[i]);
 	}
 }
 
