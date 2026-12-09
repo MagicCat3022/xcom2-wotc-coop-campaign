@@ -250,8 +250,9 @@ function bool PollGeoTime()
 	return false;
 }
 
-// One stage per call: the top alert clicked (its "not now" button where it has one), or a soldier class movie (the
-// new-soldier alert's callback plays one) ended once it has run for 3 s. True once the wait is met (see Run).
+// One stage per call: the top alert clicked (its "not now" button where it has one), a debug red screen closed, or
+// a soldier class movie (the new-soldier alert's callback plays one) ended once it has run for 3 s. True once the
+// wait is met (see Run).
 function bool PollAlerts()
 {
 	local UIScreen Top;
@@ -273,6 +274,12 @@ function bool PollAlerts()
 			Alert.OnConfirmClicked(none);
 		}
 		return WaitArg > 0 && AlertsClicked >= WaitArg;
+	}
+	if (UIRedScreen(Top) != none)
+	{
+		`log("alerts closed=" $ Top.Class.Name,, 'CoopSoak');
+		Top.CloseScreen();
+		return false;
 	}
 	if (UISoldierIntroCinematic(Top) != none)
 	{

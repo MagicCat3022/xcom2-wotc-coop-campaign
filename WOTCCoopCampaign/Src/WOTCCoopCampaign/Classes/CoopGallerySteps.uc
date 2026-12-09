@@ -322,7 +322,8 @@ static function ListSelect(string Which)
 	`log("gallery: listselect failed: no list with rows on" @ (Top != none ? string(Top.Class.Name) : "no screen"),, 'CoopGallery');
 }
 
-// The panel and its parents show, as the script knows it (bIsVisible), whatever the movie has drawn.
+// The panel and its parents show, as the script knows it. The first guest in a squad test sits behind the base game's
+// debug red screens, which hold the HUD's movie back: nothing there is drawn, and the lists still take the click.
 static function bool ScriptShown(UIPanel Panel)
 {
 	local UIPanel Up;

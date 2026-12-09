@@ -419,7 +419,7 @@ function bool PollHoldClock()
 			UIAlert(Top).OnConfirmClicked(none);
 		}
 	}
-	else if (UIX2SimpleScreen(Top) != none)
+	else if (UIRedScreen(Top) != none || UIX2SimpleScreen(Top) != none)
 	{
 		`log("holdclock closed=" $ Top.Class.Name,, 'CoopClock');
 		Top.CloseScreen();
@@ -450,6 +450,11 @@ function bool PollGeoScreen()
 				return true;
 			}
 		}
+	}
+	while (UIRedScreen(Top) != none)
+	{
+		Top.CloseScreen();
+		Top = Stack.GetCurrentScreen();
 	}
 	if (UIAlert(Top) != none)
 	{

@@ -441,8 +441,8 @@ function PollFinale()
 	}
 }
 
-// One stage per call, as a player clicks: the stats' "fetching world stats" dialog cancelled, the next stats page,
-// then the credits' Back button after a few seconds of credits.
+// One stage per call, as a player clicks: script warnings away, the stats' "fetching world stats" dialog
+// cancelled, the next stats page, then the credits' Back button after a few seconds of credits.
 function ClickThrough()
 {
 	local UIScreen Screen;
@@ -450,6 +450,11 @@ function ClickThrough()
 	local UICredits Credits;
 
 	Screen = `SCREENSTACK.GetCurrentScreen();
+	while (UIRedScreen(Screen) != none)
+	{
+		Screen.CloseScreen();
+		Screen = `SCREENSTACK.GetCurrentScreen();
+	}
 	if (Screen == none)
 	{
 		return;

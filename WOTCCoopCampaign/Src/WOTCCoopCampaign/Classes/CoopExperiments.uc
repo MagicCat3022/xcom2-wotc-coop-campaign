@@ -1062,7 +1062,13 @@ function bool AfterAction(optional bool bStopThere)
 {
 	local UIScreen Screen;
 
+	// script warnings (UIRedScreen, the game is started without -noRedScreens) cover the screens below
 	Screen = `SCREENSTACK.GetCurrentScreen();
+	while (UIRedScreen(Screen) != none)
+	{
+		Screen.CloseScreen();
+		Screen = `SCREENSTACK.GetCurrentScreen();
+	}
 	if (Screen == none)
 	{
 		return false;

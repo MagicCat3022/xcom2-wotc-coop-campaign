@@ -44,6 +44,12 @@ function Poll()
 	{
 		return;
 	}
+	// script warnings (UIRedScreen: the lab starts the game without -noRedScreens) over the guest's screens
+	if (Pres.ScreenStack.IsCurrentClass(class'UIRedScreen')
+		&& (class'CoopMissionSummaryView'.static.IsUp() || class'CoopDebrief'.static.ScreensUp()))
+	{
+		class'CoopContentTests'.static.CloseRedScreens();
+	}
 	Top = Pres.ScreenStack.GetCurrentScreen();
 	if (!IsEndScreen(Top))
 	{

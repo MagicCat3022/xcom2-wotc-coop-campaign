@@ -567,6 +567,15 @@ function PollWait()
 			`log("chatsend: no input row opened in time; window hidden by a screen=" $ BoolStr(class'CoopChat'.default.bHidden),, 'CoopHarness');
 		}
 	}
+	else if (WaitKind == 'Shot')
+	{
+		// a red screen at each poll: at the wait's end the shot shows the screen as it is (its LogDrawn lines say what)
+		bMet = !class'CoopContentTests'.static.CloseRedScreens() || WaitLeft <= 1.0f;
+		if (bMet)
+		{
+			class'CoopContentTests'.static.TakeShot();
+		}
+	}
 	else if (WaitKind == 'UnitAt')
 	{
 		// @galleryunitat: the camera has the selected unit's foot where the step asked (CoopGallerySteps.UnitAt)

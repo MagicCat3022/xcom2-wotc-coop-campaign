@@ -10,6 +10,7 @@ import pytest
 
 from coopkit import runner
 from coopkit.lab import Copy
+from tests.test_clips import Films
 from tests.test_endgame import CREDITS_DEPARTURE, ENDS_PAUSED, counts_down, kismet_counters, rejoin_problems
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_guestlog import kept_name, kept_problems
@@ -1127,6 +1128,29 @@ def test_alerts_on_every_attempt_end_in_the_last_stop(tmp_path):
     with pytest.raises(runner.RunStopped):
         play_scan(play, "scenario")
     assert len(runs) == SCAN_ATTEMPTS
+
+
+# Films.films (test_clips): run 20261207-225437-test_clips_mission, Launch-A.log lines 1588 and 1704-1706. The shot
+# of 89.13 (A-ScreenShot00088.bmp) shows the red screen "SeqAct_IsUnitAGivenTemplate: No unit or invalid unit passed
+# to kismet action", which the game posted after the film's tick. The film of that run logged no red screen line; the
+# one below is the line CoopFilm.Tick now logs when it closes that screen in its next tick.
+FILM_RED_LOG = """\
+[0082.31] CoopFilm: film 1 begins: 45.0000 s at 10.0000 shots a second
+[0089.01] CoopFilm: film 1 shot 68
+[0089.13] CoopFilm: film 1 shot 69
+[0089.14] CoopFilm: film 1: red screen on shot 69
+[0089.22] CoopFilm: film 1 shot 70
+"""
+
+
+def test_film_shot_that_shows_a_red_screen_is_not_a_frame():
+    # break: keep the red shot, drop the shot after it, or give the shots after it the files of the shots before them
+    films = Films()
+    films("A", "mission-host", 45)
+    shots = ["A-ScreenShot00087.bmp", "A-ScreenShot00088.bmp", "A-ScreenShot00089.bmp"]
+    found, problems = films.films(runner.RunResult("replay", Path("replay"), {"A": FILM_RED_LOG}, final=[], shots=shots))
+    assert problems == []
+    assert found["mission-host"].frames == [(89.01, Path("replay", shots[0])), (89.22, Path("replay", shots[2]))]
 
 
 # beat_gap_problems (test_shared_link_stream): a copy heard its partners' beats less than MAX_BEAT_GAP seconds apart

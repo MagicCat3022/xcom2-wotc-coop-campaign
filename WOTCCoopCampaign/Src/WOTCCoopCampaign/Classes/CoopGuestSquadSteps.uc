@@ -38,6 +38,7 @@ static function bool Run(string Cmd)
 	if (Cmd ~= "guestsquad")
 	{
 		// the guest's own Squad Select opens over its screen (CoopGuestSquadSelect.Open)
+		class'CoopContentTests'.static.CloseRedScreens();
 		`log("guestsquad opened=" $ class'CoopGuestSquadSelect'.static.Open(),, 'CoopSquad');
 	}
 	else if (Left(Cmd, 9) ~= "gsweapon ")
@@ -127,6 +128,7 @@ static function ClickWeapon(array<string> TemplateNames)
 	local string TemplateName;
 	local int i;
 
+	class'CoopContentTests'.static.CloseRedScreens();
 	View = class'CoopSquadEdit'.static.GuestView();
 	if (View == none && class'CoopRole'.static.IsHost())
 	{

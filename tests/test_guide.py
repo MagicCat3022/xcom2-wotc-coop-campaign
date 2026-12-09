@@ -24,7 +24,7 @@ from tests.test_tactical import SQUAD6
 pytestmark = pytest.mark.guide
 
 # the new campaign's opening alert, closed by class once it is up (@waitscreen: a new campaign's Avenger always opens
-# one); a second alert can stack (test_avenger_autosave)
+# one); a debug red screen can sit over it, and a second can stack (test_avenger_autosave)
 CLOSE_ALERTS = ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert"]
 # a campaign large enough that the guest's join screen shows the transfer's progress for a few seconds
 HISTORY_KB = 4300

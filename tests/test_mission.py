@@ -218,7 +218,8 @@ def test_mission(play):
     # player's next ping replaces their last). The guest's camera then moves to that alien, at most 3,000 units a
     # second (DefaultCamera.ini), and 5 s after the ping the arrow is gone while the label still shows. 9 s after that
     # ping nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
-    # From the launch to the mission map, the guest's screen shows what the host's shows: the
+    # The guest's shot before the pings closes the red screens of the mission's first turn, so its shots after the
+    # pings are taken at once. From the launch to the mission map, the guest's screen shows what the host's shows: the
     # game's drop-ship briefing with the host's mission, the game's loading movies, and the mission map's black screen
     # under the game's load animation (@coverwatch). The mission map's load waits for the load animation to be up
     # before it stops its loading movie (in run 20261207-131700-test_mission-hduwi0zl the movie ended before the
@@ -539,7 +540,9 @@ def test_squad_lend(play):
     # the host's soldiers, 3-4 the guest's (@tagsquad). The guest's squad panel has a loadout button for each of its
     # soldiers; the first of them opens that soldier's loadout (@clickrow CoopSquadList button: the squad panel's rows
     # follow the order of the host's screen). One Squad Select, in five parts; each copy logs a "mark next part" line
-    # between them, and a part's checks read only its own lines.
+    # between them, and a part's checks read only its own lines. The guest closes the base game's debug red screens
+    # first: a dialog pushed over a red screen shows before its Movie is set (UIScreenStack.ForceStackOrder), which
+    # logs "Accessed None 'Movie'" for the guest's wait dialog.
     # 1. Owner strips (was test_squadselect): each of the four soldiers' slots shows its owner under the card, "< ANN >"
     #    (hosting split them 1-2 host, 3-4 player 2). A click on the right arrow of the third slot from the left gives
     #    it to the next player, the host (@shot before and after). The copies agree (@sendfp / @waitfp, @histinfo).
@@ -571,7 +574,7 @@ def test_squad_lend(play):
            "2|@squadshown", "1|@sendfp", "1|@histinfo", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240",
            "2|@clickui Button0", "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "1|@histinfo",
+        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "1|@histinfo",
            "1|@guestsquad", "2|@loadout 0", "2|@screens", NEXT_PART,
            "1|@clickrow CoopSquadList button", "1|@waitbaton", "2|@fselect 0", "2|@screens",
            "1|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
@@ -750,7 +753,7 @@ def test_guest_squadselect(play):
            f"1|@gsequip {RACE_ITEM}", "3|@applysquadedits 120", "1|@closescreen UIArmory_Loadout", "2|@squadweapons",
            "1|@screens", "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "1|@histinfo",
+        + ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
            "1|@guestsquad", "1|@waitlineup 120", "1|@squadweapons", "2|@shot", "1|@screens",
            "1|@gsweapon " + ",".join(CHOSEN_WEAPONS), "1|@waitscreen UIArmory_Loadout 30", "3|@shot", "1|@fequip",
            "1|@shot", "1|@waitsquadedit 60", "2|@shot", "1|@squadweapons", "1|@gsdrop", "1|@waitsquadedit 60",
@@ -824,7 +827,7 @@ def test_slot_handover(play):
            "1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitsquadedit 300", "2|@squadweapons", "2|@shot",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "1|@histinfo", "2|@shot",
+        + ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "2|@shot",
            "1|@guestsquad", "1|@waitlineup 120", "2|@shot", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30",
            "1|@ftab utility", "1|@fequip", "1|@waitsquadedit 60", "2|@squadweapons", "1|@closescreen UIArmory_Loadout",
            "2|@shot", "1|@waitfp 300", "1|@histinfo"],
@@ -943,7 +946,7 @@ def guest_with_slot(slot: int) -> list[str]:
 
 
 def race_guest() -> list[str]:
-    return ["1|@waitfp 600", "1|@histinfo",
+    return ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
             "1|@guestsquad", "1|@waitlineup 120", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30",
             "1|@ftab utility", "1|@gsequip PlatedVest", "1|@waitsquadedit 120", "1|@shot",
             "1|@closescreen CoopGuestSquadSelect", "10|@shot",
@@ -1285,7 +1288,7 @@ def test_guest_upgrade(play):
         + ["1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitnobaton", "2|@screens", "1|@waitbaton", "2|@squadweapons", "2|@shot", "1|@screens",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waitfp 600", "1|@histinfo",
+        + ["1|@waitfp 600", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen", "1|@histinfo",
            "1|@squadweapons", "2|@gsarmory", "1|@fopen weaponupgrade", "1|@waitbaton", "2|@fupgrade", "2|@shot",
            "1|@squadweapons", "1|@closescreen UIArmory_WeaponUpgrade", "1|@closescreen UIArmory_MainMenu",
            "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"],

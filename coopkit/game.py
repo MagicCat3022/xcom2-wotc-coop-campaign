@@ -34,14 +34,12 @@ from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
 # with Scenario.player_menu: the main menu players see. Steam starts the game with "-review -noRedScreens" (its launch
 # options for app 268500, Steam\appcache\appinfo.vdf); -review makes the main menu UIFinalShell, not the developer menu
-# (UIShell with its debug buttons: XComShellPresentationLayer.EnterMainMenu, XComEngine.bReviewFlagged).
+# (UIShell with its debug buttons: XComShellPresentationLayer.EnterMainMenu, XComEngine.bReviewFlagged). The lab keeps
+# the red screens: the harness closes them, and the runner reads their lines (runner.HANG). With red screens off
+# (-noRedScreens, or [XComGame.RedScreenManager] bDisabled=True) the engine ends a visualization action at its
+# time-out (X2Action.TimeoutSeconds) and logs no "detected a time out" line, so the hang tests see no hang (runs
+# 20261209-115904-test_shared_show_stall-41l_m1_2 and 20261209-123700-test_shared_show_stall-sbnvk3ss).
 PLAYER_MENU_ARGS = ["-review"]
-# [XComGame.RedScreenManager] of each copy's XComGame.ini, and of DefaultGame.ini, from which the game makes
-# XComGame.ini again: the copy shows no script-warning screen (RedScreenManager.ActivateRedScreen reads bDisabled) and
-# still logs each red screen's text, which the runner reads (runner.HANG). The lab does not pass -noRedScreens: with it
-# the engine completes a visualization action at its time-out with no "detected a time out" line (run
-# 20261209-115904-test_shared_show_stall-41l_m1_2, Launch-B.log 73.03 to 83.06).
-RED_SCREENS_OFF = {"bDisabled": "True"}
 # the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
 LAB_SIZE = (960, 540)
@@ -284,10 +282,8 @@ def _keys(path: Path, section: str) -> dict[str, str]:
 
 
 def set_ini_keys(path: Path, section: str, keys: dict[str, str]) -> None:
-    """Set existing keys of one ini section; a key the section lacks is added at its end. A file that already holds
-    the values stays as it is."""
-    old = path.read_text(encoding="ascii")
-    lines = old.splitlines()
+    """Set existing keys of one ini section; a key the section lacks is added at its end."""
+    lines = path.read_text(encoding="ascii").splitlines()
     start, end = _section(lines, section)
     missing = dict(keys)
     for i in range(start + 1, end):
@@ -295,9 +291,7 @@ def set_ini_keys(path: Path, section: str, keys: dict[str, str]) -> None:
         if name in missing:
             lines[i] = f"{name}={missing.pop(name)}"
     lines[end:end] = [f"{k}={v}" for k, v in missing.items()]
-    new = "\n".join(lines) + "\n"
-    if new != old:    # read_text gives "\n" for "\r\n"
-        replace_file(path, new)
+    replace_file(path, "\n".join(lines) + "\n")
 
 
 EXTRA_MOD_PREFIX = "CoopDummy"
@@ -404,8 +398,6 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
         base = _keys(copy.install / "Engine" / "Config" / "BaseEngine.ini", "SystemSettings")
         graphics = {k: base[k] for k in LOW_GRAPHICS} | _keys(copy.game / "Config" / "DefaultCompat.ini", MEDIUM_BUCKET)
     set_ini_keys(copy.game / "Config" / "XComEngine.ini", "SystemSettings", graphics)
-    for name in ("DefaultGame.ini", "XComGame.ini"):
-        set_ini_keys(copy.game / "Config" / name, "XComGame.RedScreenManager", RED_SCREENS_OFF)
 
 
 # a headshot path in PhotoboothData.x2 names its campaign's folder

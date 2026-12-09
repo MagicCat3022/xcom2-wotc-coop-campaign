@@ -45,6 +45,7 @@ static function bool Run(string Cmd)
 	local array<string> Args;
 	local XComGameState_EvacZone Zone;
 	local X2Camera_LookAtLocationTimed LookAt;
+	local CoopHarness Harness;
 	local string Reach;
 	local int i;
 
@@ -270,9 +271,26 @@ static function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "shot")
 	{
-		// "@shot": a screenshot of this copy's screen (console "shot"; tests move it into the run folder). Logs what
-		// the shot shows (LogDrawn), so a test checks it from the log.
-		TakeShot();
+		// "@shot": a screenshot of this copy's screen (console "shot"; tests move it into the run folder), with the
+		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first. Logs what
+		// the shot shows (LogDrawn), so a test checks it from the log. The game moves the first red screen back on top
+		// of each screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus); a
+		// second red screen stays where it was pushed, and the first one's hidden 2D movie and red overlay stay until
+		// every red screen is closed. Closing them shows the screens again through Flash commands the movie runs at
+		// its next update, and fades the main menu in (UIShell.OnReceiveFocus), so the shot waits a second for them
+		// ('Shot' in CoopHarness.PollWait): read in this frame, the clips are still the hidden ones the red screen
+		// covered. A red screen the game posts in that second (a mission's first turn posts several) is closed too,
+		// and the shot waits again; after 5 s it takes the shot as the screen is.
+		if (!CloseRedScreens())
+		{
+			TakeShot();
+		}
+		else
+		{
+			Harness = class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
+			Harness.StartWait('Shot', 0);
+			Harness.WaitLeft = 5.0f;
+		}
 	}
 	else if (Left(Cmd, 10) ~= "narrative ")
 	{
@@ -2232,6 +2250,22 @@ static function string ScreensOf(UIMovie Movie, string Kind)
 		}
 	}
 	return Line;
+}
+
+// Closes the script-warning screens (UIRedScreen) anywhere in the screen stack; true if it closed one.
+static function bool CloseRedScreens()
+{
+	local UIScreen Screen;
+	local bool bClosed;
+
+	Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
+	while (Screen != none)
+	{
+		Screen.CloseScreen();
+		bClosed = true;
+		Screen = `SCREENSTACK.GetFirstInstanceOf(class'UIRedScreen');
+	}
+	return bClosed;
 }
 
 // "@pingat SPEC"
