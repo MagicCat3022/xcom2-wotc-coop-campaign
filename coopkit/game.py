@@ -31,11 +31,13 @@ from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 # no -log: it opens a console window, and Launch.log is written without it. No -nosound: without an audio device
 # UINarrativeMgr.FinishConversation0 hits a None AudioComponent, the conversation never ends, and the next
 # X2Action_PlayNarrative stalls the visualizer (the host's turn never comes). The desktop helper mutes each copy.
-ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
-# with Scenario.player_menu: the main menu players see. Steam starts the game with "-review -noRedScreens" (its launch
-# options for app 268500, Steam\appcache\appinfo.vdf); -review makes the main menu UIFinalShell, not the developer menu
-# (UIShell with its debug buttons: XComShellPresentationLayer.EnterMainMenu, XComEngine.bReviewFlagged). The lab keeps
-# the red screens: the harness closes them, and the runner reads their lines (runner.HANG).
+# -noRedScreens, as Steam starts the game (its launch options for app 268500, Steam\appcache\appinfo.vdf): the game
+# shows no script-warning screen (UIRedScreen) and logs "Redscreens disabled"; it still logs each red screen's text
+# ("Warning: Redscreen: ...", "Error: Redscreen: ..."), which the runner reads (runner.HANG).
+ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies", "-noRedScreens"]
+# with Scenario.player_menu: the main menu players see. Steam starts the game with "-review" as well: it makes the main
+# menu UIFinalShell, not the developer menu (UIShell with its debug buttons: XComShellPresentationLayer.EnterMainMenu,
+# XComEngine.bReviewFlagged).
 PLAYER_MENU_ARGS = ["-review"]
 # the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)

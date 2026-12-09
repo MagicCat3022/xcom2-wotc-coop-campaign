@@ -749,8 +749,8 @@ again, so Bob's last targeting in `test_shared_picker` does not depend on where 
 A kept picker takes the player's own keys as a fresh one does: Escape and the right button close it
 (`UITacticalHUD.OnUnrealCommand`), Enter confirms its shot. `test_shared_picker` sends them through the
 game's input (`@inputkey`, which is `XComInputBase.InputEvent`), never a call of the HUD. A red screen
-on top of the stack takes every key before the HUD sees it (`XComInputBase.InputEvent` gives it the key
-first and `UIRedScreen` consumes input), so `@inputkey` closes every red screen right before its key.
+on top of the stack would take every key before the HUD sees it (`XComInputBase.InputEvent` gives it the
+key first and `UIRedScreen` consumes input); test copies start with `-noRedScreens`, as players' do.
 
 The look-only input also sends the player's presence: cursor, selected soldier and planned path
 (`CoopPresence.Plans`), so every player sees the others plan while the token is free or another

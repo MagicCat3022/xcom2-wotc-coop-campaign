@@ -210,7 +210,7 @@ static function MissionLaunch()
 {
 	local UIMission Screen;
 
-	// a debug red screen the mission screen raised (a map's missing encounter list) sits over it
+	// an alert over the mission screen goes first
 	ClearTop();
 	Screen = UIMission(`SCREENSTACK.GetCurrentScreen());
 	if (Screen == none)
@@ -384,7 +384,7 @@ function PollWait()
 	}
 	else if (Mode == 'Drawn' || Mode == 'Undrawn')
 	{
-		// a red screen or an alert over the screen hides it (the movie loses its focus), as it does in the shot
+		// an alert over the screen hides it (the movie loses its focus), as it does in the shot
 		ClearTop();
 		Found = DrawnScreen();
 		bMet = (Mode == 'Drawn') == (Found != none);
@@ -487,35 +487,25 @@ static function string ScreenName(UIScreen Screen)
 	return Screen != none ? string(Screen.Class.Name) : "none";
 }
 
-// Debug red screens and alerts sit on top of the stack, where they take a click on the map. The red screens
-// close; each alert goes as a player clicks it away, with its "not now" button where it has one.
+// Alerts sit on top of the stack, where they take a click on the map. Each goes as a player clicks it away, with its
+// "not now" button where it has one.
 static function ClearTop()
 {
-	local UIScreen Top;
 	local UIAlert Alert;
 	local int Tries;
 
-	Top = `SCREENSTACK.GetCurrentScreen();
-	for (Tries = 0; Tries < 10 && (UIRedScreen(Top) != none || UIAlert(Top) != none); Tries++)
+	Alert = UIAlert(`SCREENSTACK.GetCurrentScreen());
+	for (Tries = 0; Tries < 10 && Alert != none; Tries++)
 	{
-		Alert = UIAlert(Top);
-		if (Alert == none)
+		`log("clicking away alert=" $ Alert.eAlertName,, 'CoopLaunch');
+		if (Alert.CanBackOut())
 		{
-			`log("closing a red screen",, 'CoopLaunch');
-			Top.CloseScreen();
+			Alert.OnCancelClicked(none);
 		}
 		else
 		{
-			`log("clicking away alert=" $ Alert.eAlertName,, 'CoopLaunch');
-			if (Alert.CanBackOut())
-			{
-				Alert.OnCancelClicked(none);
-			}
-			else
-			{
-				Alert.OnConfirmClicked(none);
-			}
+			Alert.OnConfirmClicked(none);
 		}
-		Top = `SCREENSTACK.GetCurrentScreen();
+		Alert = UIAlert(`SCREENSTACK.GetCurrentScreen());
 	}
 }

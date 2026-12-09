@@ -183,9 +183,8 @@ static function bool Run(string Cmd)
 	{
 		// "@inputkey Escape|Enter|RightClick": a press and release of that key (RightClick: the right mouse button)
 		// through this machine's input, as the keyboard and mouse send them: the screens first (the tactical HUD closes
-		// its targeting for Escape and the right button, confirms it for Enter), then the input state (CoopTacticalInput).
-		// A red screen on top of the stack takes the key (XComInputBase.InputEvent), so the step closes every red screen
-		// first, in the same frame as the key (InputKey).
+		// its targeting for Escape and the right button, confirms it for Enter), then the input state (CoopTacticalInput)
+		// (InputKey).
 		InputKey(Parts[1] ~= "Escape" ? class'UIUtilities_Input'.const.FXS_KEY_ESCAPE
 			: (Parts[1] ~= "Enter" ? class'UIUtilities_Input'.const.FXS_KEY_ENTER : class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN), Parts[1]);
 	}
@@ -208,9 +207,7 @@ static function bool Run(string Cmd)
 	return true;
 }
 
-// A red screen came on the stack between a @closescreen UIRedScreen and the key a second later (run
-// 20261208-181340-test_shared_picker-pp7tc5s0, A at 119.42), so the red screens close right before the key goes in. A
-// player never sees one (the game runs with -noRedScreens); the log line says whether one was closed.
+// The key's press and release through the game's input, with its input state and gates logged first
 static function InputKey(int Key, string KeyName)
 {
 	local XComTacticalInput TacticalInput;
@@ -221,8 +218,7 @@ static function InputKey(int Key, string KeyName)
 		`log("inputkey" @ KeyName $ ": no tactical input",, 'CoopShared');
 		return;
 	}
-	`log("inputkey" @ KeyName $ ": press and release in input state" @ TacticalInput.GetStateName()
-		@ "red screens closed=" $ class'CoopHarness'.static.BoolStr(class'CoopContentTests'.static.CloseRedScreens()),, 'CoopShared');
+	`log("inputkey" @ KeyName $ ": press and release in input state" @ TacticalInput.GetStateName(),, 'CoopShared');
 	LogInputGates(TacticalInput, Key);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);

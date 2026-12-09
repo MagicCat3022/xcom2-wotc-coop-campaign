@@ -900,8 +900,9 @@ def test_shared_picker(play):
     # saw a world narrative ("World Narrative Seen", a voice line with a look at it), which closed Ann's targeting; her
     # Escape then opened the pause menu, and the paused game never finished her move.
     # A red screen on top of the stack takes every key (run 20261208-074002-test_shared_picker_diag-m4u5jx1z:
-    # UIRedScreen consumes input; the @inputkey of run 20261208-071240-test_shared_picker-losy1zzs went nowhere), so
-    # @inputkey closes every red screen right before its key, and the run fails when one still stood on the stack.
+    # UIRedScreen consumes input; the @inputkey of run 20261208-071240-test_shared_picker-losy1zzs went nowhere). The
+    # lab starts the game with -noRedScreens (coopkit.game.ARGS), and the run fails when one stood on the stack as a
+    # key went in.
     # A guest's rules cache has its units' abilities only after a frame of the host's arrived since its own last action
     # (run 20261208-080551-test_shared_picker-2frfyk8l: @lookshot "no unit matching" right after Bob's own move), so a
     # guest's targeting follows a frame of Ann's.

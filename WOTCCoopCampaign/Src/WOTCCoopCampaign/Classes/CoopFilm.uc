@@ -5,10 +5,7 @@
 //           picture of what the copy shows (tests/test_clips.py makes GIFs of it). Every shot the game is asked for
 //           in one frame makes one file, so the film asks at most once a tick. Each shot logs "film <n> shot <k>"
 //           ('CoopFilm'), so a test knows from the log which screenshot files are the film's and when each was
-//           taken. The film closes the script-warning screens (UIRedScreen) as they come, as @shot does. A red screen
-//           the game pushes after the film's tick shows in that frame's shot, and the film closes it in its next tick:
-//           it then logs "film <n>: red screen on shot <k>" (tests/test_clips.py leaves that shot out) and takes no
-//           shot in that tick, as the screens under the red screen come back at their movie's next update.
+//           taken.
 //           A full-screen movie (a map's loading movie) keeps the game from drawing its frames, and the shots asked
 //           for meanwhile make one file at most once it ends (run 20261201-111000-test_clips_mission): the film takes
 //           no shot while one plays. A map change ends this actor; the next map's harness spawns it again until the
@@ -26,7 +23,6 @@ var float StartedAt;   // WorldInfo.RealTimeSeconds when the film started or cam
 var float NextAt;      // of the next shot
 var float EndAt;       // of the film's end
 var int Frames;        // ticks on this map since StartedAt
-var bool bShotLastTick;    // the film took a shot in its last tick
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -90,13 +86,11 @@ static function Resume(CoopHarness Harness)
 	Camera.NextAt = Camera.StartedAt;
 	Camera.EndAt = Camera.StartedAt + Remaining;
 	Camera.Frames = 0;
-	Camera.bShotLastTick = false;
 }
 
 event Tick(float DeltaTime)
 {
 	local PlayerController PC;
-	local XComPresentationLayerBase Pres;
 	local float Now;
 
 	Now = WorldInfo.RealTimeSeconds;
@@ -110,22 +104,10 @@ event Tick(float DeltaTime)
 	}
 	Frames++;
 	PC = GetALocalPlayerController();
-	Pres = XComPlayerController(PC) != none ? XComPlayerController(PC).Pres : none;
-	if (Pres != none && Pres.ScreenStack != none && class'CoopContentTests'.static.CloseRedScreens())
-	{
-		if (bShotLastTick)
-		{
-			`log("film" @ default.Film $ ": red screen on shot" @ default.Taken,, 'CoopFilm');
-		}
-		bShotLastTick = false;
-		return;
-	}
-	bShotLastTick = false;
 	if (Now >= NextAt && PC != none && !class'XComEngine'.static.IsAnyMoviePlaying())
 	{
 		PC.ConsoleCommand("shot");
 		default.Taken++;
-		bShotLastTick = true;
 		`log("film" @ default.Film @ "shot" @ default.Taken,, 'CoopFilm');
 		// a slow frame does not shift the shots after it; a film behind its time takes one shot a frame
 		NextAt = FMax(NextAt + default.Interval, Now);

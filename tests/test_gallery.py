@@ -207,7 +207,6 @@ SECTION = {"modals": "avenger", "avenger": "avenger", "chat": "avenger", "armory
            "presence": "turns", "debrief": "turns", "shared": "shared"}
 
 MOD_WARNING = re.compile(r"Accessed None[^\n]*\n[^\n]*\n\s*Function WOTCCoopCampaign\.\w+:\w+:\d+")
-RED_SCREEN = re.compile(r"shot: screens .*UIRedScreen\(shown\)")
 
 
 def gallery_folder() -> Path:
@@ -234,8 +233,8 @@ class Gallery:
     def collect(self, result: RunResult) -> list[str]:
         """Writes each state's image to the run's folder and the gallery folder, adds its boxes and layout problems to
         the gallery folder's boxes.json (the groups run side by side, so the file is read and written under a lock),
-        and returns the problems that fail the run: check 7 of every state, a mod's "Accessed None" or a red screen in
-        any log, and the checks 1-6, 8 and 9 of the states in STRICT."""
+        and returns the problems that fail the run: check 7 of every state, a mod's "Accessed None" in any log, and the
+        checks 1-6, 8 and 9 of the states in STRICT."""
         folder = result.outdir / "gallery"
         folder.mkdir(exist_ok=True)
         keep = gallery_folder()
@@ -277,7 +276,6 @@ class Gallery:
         for tag, text in result.logs.items():
             text = text.split("cmd=@quit")[0]  # the teardown of a copy that quits is not the screens' fault
             found += [f"{tag}: mod warning: {m.group(0).splitlines()[-1].strip()}" for m in MOD_WARNING.finditer(text)][:3]
-            found += [f"{tag}: red screen" for _ in RED_SCREEN.finditer(text)][:1]
         with lock("gallery-index"):
             entries = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
             entries.update(made)

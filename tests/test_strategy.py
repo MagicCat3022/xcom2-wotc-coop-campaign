@@ -255,7 +255,6 @@ def test_edit_gate(play):
     #    Then B drops the baton locally and asks again: with two players nobody holds it, so the host takes it and
     #    grants it. Each time B gets the baton, its Control box says so at once (box_problems).
     result = play(Scenario({
-        # @closescreen: the game's debug red screens can sit on top of the stack, where @close would hit them
         "A": BATON_RULES + HOST + ["2|@open research", "5|@screens", "1|@waitprompt", "1|@batonanswer yes",
                                    "1|@waitgrantreq", "3|@hud", "1|@waitnobaton", "3|@open research", "5|@screens",
                                    "1|@waitbaton", "3|@closescreen UIChooseResearch", "1|@sendfp", "1|@histinfo",
@@ -343,11 +342,11 @@ def test_watch_clock(play):
 def test_avenger_autosave(play):
     # The guest takes the baton and gives the campaign an engineer. The host closes the campaign's opening alerts first,
     # before the guest asks: an open edit screen holds the baton back. The host signals after its last alert close and
-    # the guest waits for the signal. The opening can stack two UIAlerts or put a debug red screen over one, where
-    # @close would hit the red screen, so the host closes UIAlert by class twice. The base game autosaves on the
-    # Avenger only on a switch to or from the Geoscape and after a mission, so the host autosaves once a guest's batch
-    # has merged: when the guest's frames have stopped for 5 s and nothing is being sent, joined, edited or launched,
-    # at most once per AvengerAutosaveSeconds (60 s). The host stays on the Avenger past that limit.
+    # the guest waits for the signal. The opening can stack two UIAlerts, so the host closes UIAlert by class twice.
+    # The base game autosaves on the Avenger only on a switch to or from the Geoscape and after a mission, so the host
+    # autosaves once a guest's batch has merged: when the guest's frames have stopped for 5 s and nothing is being
+    # sent, joined, edited or launched, at most once per AvengerAutosaveSeconds (60 s). The host stays on the Avenger
+    # past that limit.
     result = play(Scenario({
         "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
                                    "1|@closescreen UIAlert", "1|@signal", "2|@screens", "1|@waitprompt",
@@ -819,10 +818,9 @@ def test_georegions_geoactions(play):
     # flight does not answer, and with the host's clock paused, which georegions needs running. The georegions part
     # ends with the Avenger at a region in contact (no scan to leave), the host holding the baton and its clock
     # running, as the geoactions part starts. Each part's @dismiss closes an alert that, as an edit screen
-    # (CoopEditGate.EditAlerts), would hold the baton. The georegions part dismisses twice: a red screen the new
-    # campaign's load raised (lab only: players start with -noRedScreens) can reach the stack before the point of
-    # interest alert opens, and the alert waits until the Geoscape is the top screen (CHHelpers.GeoscapeReadyForUpdate),
-    # so it opens just after the first @dismiss closed the red screen (run 20261209-102039-...-0x6vro4x).
+    # (CoopEditGate.EditAlerts), would hold the baton. The georegions part dismisses twice: the point of interest alert
+    # waits until the Geoscape is the top screen (CHHelpers.GeoscapeReadyForUpdate), so it can open just after the
+    # first @dismiss closed the screens over the Geoscape (run 20261209-102039-...-0x6vro4x).
     take = ["1|@batonreq", "1|@waitbaton"]
     answer = ["1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton"]
     result = play(Scenario({

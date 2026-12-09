@@ -32,8 +32,6 @@ STAMPED = re.compile(r"^\[(\d+\.\d+)\] (.*?)\r?$", re.M)
 # shot's number in the film
 SHOT = re.compile(r"CoopContent: shot taken|CoopFilm: film (\d+) shot (\d+)")
 BEGINS = re.compile(r"CoopFilm: film (\d+) begins")
-# a film's shot that shows a red screen (CoopFilm.Tick): the shot has its file, but no GIF or still shows it
-RED_SHOT = re.compile(r"CoopFilm: film (\d+): red screen on shot (\d+)")
 # the longest a frame stays in a GIF before its last: a film takes no shots while the game loads a map or plays a movie
 MAX_FRAME_SECONDS = 0.4
 # the README shows a GIF at most this wide
@@ -108,7 +106,7 @@ class Films:
     def films(self, result: RunResult) -> tuple[dict[str, Film], list[str]]:
         """Each film by label, and the problems: a copy with fewer screenshot files than logged shots, a
         film that never began. A restarted or rejoined copy's first process ("B1") filmed before its second ("B");
-        each process numbers its films from 1. A shot that shows a red screen is not one of the film's frames."""
+        each process numbers its films from 1."""
         found: dict[str, Film] = {}
         problems = []
         for tag, labels in self.labels.items():
@@ -122,7 +120,6 @@ class Films:
             for key in (f"{tag}1", tag):
                 text = result.logs.get(key, "")
                 numbered: dict[str, str] = {}
-                last_frame: dict[str, str] = {}   # film number -> the shot number of its last frame
                 matches = list(STAMPED.finditer(text))
                 last_shot = max((n for n, m in enumerate(matches) if SHOT.search(m[2])), default=-1)
                 for n, m in enumerate(matches):
@@ -135,11 +132,7 @@ class Films:
                             continue
                         if taken < len(files) and shot[1] in numbered:
                             found[numbered[shot[1]]].frames.append((float(m[1]), files[taken]))
-                            last_frame[shot[1]] = shot[2]
                         taken += 1
-                    elif (red := RED_SHOT.search(m[2])) and last_frame.get(red[1]) == red[2]:
-                        found[numbered[red[1]]].frames.pop()
-                        del last_frame[red[1]]
             # the runner reads a log before it ends its game: a film still running then leaves more files
             if taken > len(files):
                 problems.append(f"{tag}: {len(files)} screenshot files for {logged} logged shots")

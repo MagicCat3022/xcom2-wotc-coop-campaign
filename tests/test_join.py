@@ -155,8 +155,7 @@ COOPBOX_FORGETS = re.escape(NEW_CAMPAIGN_FORGETS) + r"[^\r\n]*\r*\n[^\r\n]*new c
 SQUAD_REGISTERED = r"Kismet: +(\d+) : Units registered to XCOM squad list"
 
 
-# the guest's screen stack after its click on Restart Mission: the pause menu, no question (UIDialogueBox); a test
-# copy's debug red screen can sit above the menu
+# the guest's screen stack after its click on Restart Mission: the pause menu, no question (UIDialogueBox)
 RESTART_NOT_ASKED = r"CoopHarness: screens (?:(?!UIDialogueBox)[^\r\n])*UIPauseMenu(?:(?!UIDialogueBox)[^\r\n])* baton="
 
 
@@ -392,7 +391,7 @@ def test_player_menu(play):
     # A copy started as Steam starts the game (Scenario.player_menu) shows the main menu players see, UIFinalShell, with
     # JOIN CO-OP in its bar, also after the menu builds its bar again (@menurebuild). With a server open (@host), the
     # menu's status line names it (@shot: the line sits above the menu's buttons). A new campaign starts from the menu,
-    # and @shot closes the red screens over the Avenger. The copy stays in the campaign: an exit to the main menu loads
+    # and the Avenger shows. The copy stays in the campaign: an exit to the main menu loads
     # a random shell map, and run 20261201-152400 crashed (0xC0000005) while it loaded XPACK_Shell_AC_Lost.
     result = play(Scenario({"A": ["30|@menurebuild", "1|@host {port}", "8|@shot", "2|@newcampaign", "1|@waitstrategy",
                                   "1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert",
@@ -404,7 +403,7 @@ def test_player_menu(play):
                      ([r"shot: drawn CoopJoinButton on UIFinalShell: JOIN CO-OP",
                        r"shot: drawn CoopStatusText on UIFinalShell: Co-op: hosting on port \d+ - waiting for players"],
                       []),
-                     ([r"shot: screens .*UIAvengerHUD\(shown\)"], ["UIRedScreen(shown)"]),
+                     ([r"shot: screens .*UIAvengerHUD\(shown\)"], []),
                  ]))
 
 
