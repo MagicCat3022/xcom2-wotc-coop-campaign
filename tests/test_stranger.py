@@ -44,11 +44,13 @@ def test_login_after_block(play):
     # co-op tick runs before the engine reads the login, as over Steam (run 20261130-090513-steamprobe_button: the host
     # dropped the guest as a stranger, and it stalled on its loading screen). The login limit counts the seconds the
     # host's game ran: the host keeps the connection, and the guest loads the Avenger again; both end with the same
-    # campaign fingerprint (RunResult.problems).
+    # campaign fingerprint (RunResult.problems). B leaves the Avenger only once it has told A "map loaded"
+    # (@waitmaploaded): A's @waitloaded 1 counts it, and A arms the block after it.
     result = play(Scenario({
         "A": HOST + ["1|@blockonaccept CIN_TP_PostIntro", "1|@waitguests 0", "1|@waitloaded 2", "1|@sendfp",
                      "1|@histinfo"],
-        "B": GUEST + ["2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitmaploaded", "2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp",
+                      "1|@histinfo"],
     }))
     result.check(forbid={"A": ["never logged in within"]},
                  match={"A": [r"blockonaccept: the game blocked (1[5-9]|[2-9]\d) s for CIN_TP_PostIntro; connections: "
