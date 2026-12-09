@@ -40,6 +40,8 @@ var config bool bSkipCutscenes;
 // test runs: CoopEndScreenSkip continues a guest's post-mission screens on every map (coopkit sets it unless a
 // scenario keeps them)
 var config bool bSkipEndScreens;
+// test runs: the game's Zip Mode option on (SetZipMode; coopkit sets it unless a scenario keeps the normal speed)
+var config bool bZipMode;
 
 // config only so default.NextStep may be written: it carries progress across map loads (never saved)
 var config int NextStep;
@@ -120,11 +122,39 @@ event PostBeginPlay()
 	{
 		class'CoopEndScreenSkip'.static.EnsureSpawned(self);
 	}
+	if (Steps.Length > 0)
+	{
+		SetZipMode();
+	}
 	class'CoopFilm'.static.Resume(self);
 	class'CoopCoverWatch'.static.Resume(self);
 	if (default.HoldHudSeconds > 0 && XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		SetTimer(0.25f, true, nameof(PollHoldHud));
+	}
+}
+
+// The game's Zip Mode option (Options > Gameplay): faster unit animations and shorter action delays
+// (X2Action.ShouldPlayZipMode reads the profile's bEnableZipMode at each action). Set on every map, both ways, so that
+// neither a profile read after an earlier map nor a profile the copy saved in another run decides it.
+function SetZipMode()
+{
+	local XComOnlineProfileSettings Profile;
+
+	Profile = `XPROFILESETTINGS;
+	if (Profile == none)
+	{
+		`log("zip mode: no profile settings yet on map=" $ WorldInfo.GetMapName(),, 'CoopHarness');
+		return;
+	}
+	Profile.Data.bEnableZipMode = bZipMode;
+	if (bZipMode)
+	{
+		`log("zip mode on, map=" $ WorldInfo.GetMapName(),, 'CoopHarness');
+	}
+	else
+	{
+		`log("zip mode off, map=" $ WorldInfo.GetMapName(),, 'CoopHarness');
 	}
 }
 
@@ -319,6 +349,21 @@ static function int GuestsWithMission()
 	return Count;
 }
 
+// Host: the guests that watch the mission (CoopDropWait.IsReady).
+static function int GuestsWatching()
+{
+	local int Slot, Count;
+
+	for (Slot = class'XComGameState_CoopCampaign'.const.SLOT_HOST + 1; Slot < class'CoopDropWait'.const.MAX_PLAYERS; Slot++)
+	{
+		if (class'CoopDropWait'.static.IsReady(Slot))
+		{
+			Count++;
+		}
+	}
+	return Count;
+}
+
 // A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
 {
@@ -374,6 +419,10 @@ function CheckWait()
 	else if (WaitKind == 'Loaded')
 	{
 		bMet = class'CoopHarnessNet'.default.LoadedCount >= WaitArg;
+	}
+	else if (WaitKind == 'Watchers')
+	{
+		bMet = GuestsWatching() >= WaitArg;
 	}
 	else if (WaitKind == 'NoBaton')
 	{
@@ -814,6 +863,11 @@ function RunHarnessCommand(string Cmd)
 	{
 		// host: the N-th "CoopLoaded" from a guest (it finished loading a map; the host sends merges again)
 		StartWait('Loaded', int(Mid(Cmd, 11)));
+	}
+	else if (Left(Cmd, 13) ~= "waitwatchers ")
+	{
+		// host: N guests watch the mission (CoopDropWait.IsReady: they count at the next XCom turn's squad split)
+		StartWait('Watchers', int(Mid(Cmd, 13)));
 	}
 	else if (Cmd ~= "waitnobaton")
 	{

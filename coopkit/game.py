@@ -35,7 +35,10 @@ ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
 # with Scenario.player_menu: the main menu players see. Steam starts the game with "-review -noRedScreens" (its launch
 # options for app 268500, Steam\appcache\appinfo.vdf); -review makes the main menu UIFinalShell, not the developer menu
 # (UIShell with its debug buttons: XComShellPresentationLayer.EnterMainMenu, XComEngine.bReviewFlagged). The lab keeps
-# the red screens: the harness closes them, and the runner reads their lines (runner.HANG).
+# the red screens: the harness closes them, and the runner reads their lines (runner.HANG). With red screens off
+# (-noRedScreens, or [XComGame.RedScreenManager] bDisabled=True) the engine ends a visualization action at its
+# time-out (X2Action.TimeoutSeconds) and logs no "detected a time out" line, so the hang tests see no hang (runs
+# 20261209-115904-test_shared_show_stall-41l_m1_2 and 20261209-123700-test_shared_show_stall-sbnvk3ss).
 PLAYER_MENU_ARGS = ["-review"]
 # the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
@@ -344,14 +347,14 @@ def ual_loads(copy: Copy) -> bool:
 
 def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = (),
             normal_graphics: bool = False, end_screens: bool = False, native: Path | None = None,
-            chl_component: bool = True) -> None:
+            chl_component: bool = True, normal_speed: bool = False) -> None:
     """Install the mod package and the Community Highlander with its Alien Hunters component when the copy has that
     DLC (coopkit.chl), make them the only active mods besides extra_mods, and give the harness its steps.
-    cutscenes, end_screens: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty mods installed
-    and active as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's shipped values
-    (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the values the
-    last run wrote otherwise. native: the run's WOTCCoopNative.asi (the lab build) with its .ini beside it: in a copy
-    with Ultimate ASI Loader (ual_loads) they go into Binaries\\Win64\\scripts, where the loader finds them.
+    cutscenes, end_screens, normal_speed: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty
+    mods installed and active as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's
+    shipped values (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the
+    values the last run wrote otherwise. native: the run's WOTCCoopNative.asi (the lab build) with its .ini beside it:
+    in a copy with Ultimate ASI Loader (ual_loads) they go into Binaries\\Win64\\scripts, where the loader finds them.
     chl_component: False leaves out the Alien Hunters component (chl.install)."""
     drop_cut_photobooth(copy)
     if copy.mod.exists():
@@ -390,7 +393,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
             # unlinked first: a copy's files are hard links to clean-reference's
             (scripts / f"{NATIVE}{src.suffix}").unlink(missing_ok=True)
             shutil.copyfile(src, scripts / f"{NATIVE}{src.suffix}")
-    write_steps(copy, steps, cutscenes, end_screens)
+    write_steps(copy, steps, cutscenes, end_screens, normal_speed)
     graphics = LOW_GRAPHICS
     if normal_graphics:
         base = _keys(copy.install / "Engine" / "Config" / "BaseEngine.ini", "SystemSettings")
@@ -446,13 +449,15 @@ def remove_extra_mods(copy: Copy) -> None:
         shutil.rmtree(folder)
 
 
-def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool = False) -> None:
+def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool = False,
+                normal_speed: bool = False) -> None:
     """steps: "delay|command" lines; a command starting with '@' is a harness command, any other a console command.
     A delay of 1 becomes STEP_PAUSE. cutscenes: the copy plays the game's cutscenes; otherwise its harness skips them
     (CoopCutsceneSkip). end_screens: a guest's post-mission screens wait for a step or a key; otherwise its harness
-    continues each a second after it shows (CoopEndScreenSkip)."""
+    continues each a second after it shows (CoopEndScreenSkip). normal_speed: the copy plays mission animations at the
+    game's normal speed; otherwise its harness turns on the game's Zip Mode option (CoopHarness.SetZipMode)."""
     lines = [f"[{MOD}.CoopHarness]", f'InstanceTag="{copy.tag}"', f"bSkipCutscenes={str(not cutscenes).lower()}",
-             f"bSkipEndScreens={str(not end_screens).lower()}"]
+             f"bSkipEndScreens={str(not end_screens).lower()}", f"bZipMode={str(not normal_speed).lower()}"]
     for step in steps:
         delay, cmd = step.split("|", 1)
         if float(delay) == 1:

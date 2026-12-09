@@ -8,6 +8,10 @@
 //             movie, which plays while the Avenger loads). A narrative moment's movie blocks the game until its
 //             end (UIPlayMovie waits for it), so this actor puts CoopCutsceneNarrativeMgr in place of the game's
 //             narrative manager, which plays the movie without that wait.
+//           - A new campaign's first movie, CIN_XP_PreIntro: UIShellDifficulty.StartIntroMovie plays it and waits for
+//             its end inside one script call (XComEngine.WaitForMovie), which holds the game thread, so no poll runs
+//             while it plays (150.9 s). The skip clears that function's timer before it fires and runs the rest of
+//             the function: the intro as the loading movie of the next map, which SkipMovie stops.
 //           - Matinees of tactical visualization actions (X2Action_PlayMatinee: the drop-ship intro, Chosen
 //             reveals, ADVENT troop drops): CANCELMATINEE, the command the Escape key runs. A matinee that is
 //             still playing after it (not skippable) jumps to its end, firing its events on the way.
@@ -47,9 +51,29 @@ event PostBeginPlay()
 function Poll()
 {
 	UseNarrativeMgr();
+	SkipPreIntro();
 	SkipMovie();
 	SkipMatinee();
 	LastPollAt = WorldInfo.RealTimeSeconds;
+}
+
+// UIShellDifficulty.OnDifficultyConfirm sets the 0.6 s timer StartIntroMovie, which plays CIN_XP_PreIntro, waits
+// for it, then plays CIN_TP_Intro as the loading movie of the map its next timer opens (the Avenger, or the tutorial's
+// save). This runs that last part in place of the timer.
+function SkipPreIntro()
+{
+	local UIShellDifficulty Screen;
+
+	foreach DynamicActors(class'UIShellDifficulty', Screen)
+	{
+		if (Screen.IsTimerActive('StartIntroMovie'))
+		{
+			Screen.ClearTimer('StartIntroMovie');
+			`XENGINE.PlaySpecificLoadingMovie("CIN_TP_Intro.bk2", "X2_001_Intro");
+			`XENGINE.PlayLoadMapMovie(-1);
+			Skipped("CIN_XP_PreIntro", 0, "movie, not started (UIShellDifficulty.StartIntroMovie)");
+		}
+	}
 }
 
 // Swaps in CoopCutsceneNarrativeMgr between narratives only: a conversation the game's manager has queued or

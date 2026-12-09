@@ -1297,11 +1297,22 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   jumps to its end. A story movie blocks the game until it ends (the first mission's 98 s movie, the 73 s
   loss movie); in a test it plays without that wait (`CoopCutsceneNarrativeMgr`), and the story goes on as
   after the movie. The bot also stops the movies the game lets no player skip, such as the final
-  mission's end movie, which plays while the Avenger loads.
+  mission's end movie, which plays while the Avenger loads. A new campaign's first movie,
+  `CIN_XP_PreIntro`, holds the game until its end (`XComEngine.WaitForMovie`), so the bot does not let it
+  start: it runs the rest of `UIShellDifficulty.StartIntroMovie` in its place.
   Each skip logs `cutscene skipped <name> after <s> s`. `Scenario(cutscenes=True)` keeps the cutscenes, for
   a test of what a cutscene does to the run: `test_missionend` (the host's 98 s movie waits for the guest to
   reconnect, then plays on both machines at one moment; the guest skips it and waits) and `test_soak40` (a real campaign). In
   normal play nothing is skipped: only the harness file a test run writes sets `bSkipCutscenes`.
+- Test copies play missions with the game's Zip Mode option on (faster unit animations, shorter action
+  delays): the bot sets it on every map and logs `zip mode on`. `Scenario(normal_speed=True)` keeps the
+  normal speed, for the guide's shots, the README's clips and the gallery (`PLAYER_VIEW`) and for the
+  tests whose checks time animations or streams: `test_mission`, the shared-turn tests (`test_shared_turn`,
+  `test_shared_link_stream`, `test_shared_alien_stream`, `test_shared_holder_drop`,
+  `test_shared_threeplayers`). Only the harness file a test run writes sets `bZipMode`.
+- Test copies start with `-noRedScreens`, as Steam starts the game: no script-warning screen (`UIRedScreen`)
+  covers the screens a step clicks or shoots. The game still logs each red screen's text (`Warning: Redscreen:`,
+  `Error: Redscreen:`), and the runner reads it.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, a report of the heap check (below), an engine line that came before a hang
   every time (`coopkit.runner.HANG`: the time-out of `X2Action_PlayMatinee` or
@@ -1321,7 +1332,9 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   seconds. `@waitprompt`, `@waitnobaton`, `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s:
   in every passing lab run of 1-3 December 2026 they were met within 30 s.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
-  finished loading a map), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
+  finished loading a map), `@waitwatchers N` (host: N guests watch the mission, so the next XCom
+  turn's squad split counts them; a guest that is still away when the host ends its turn gets
+  its soldiers a turn later), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
   guest has told its host "map loaded") and `@sendfp` / `@waitfp [seconds]` (the waiting copy
   goes on once its campaign fingerprint equals the sender's). `@waitstrategy` can be met while
   the game's loading movie still plays; a guest that leaves the Avenger soon after it, before

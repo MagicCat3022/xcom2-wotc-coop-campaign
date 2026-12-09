@@ -83,7 +83,8 @@ def test_firstmission_coop(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
         + ["1|@shot", "1|@closescreen CoopHostScreen",
-           "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "1|@groups", "1|@owned 0", "1|@owned 1", "2|@shot",
+           "1|@waitloaded 1", "1|@waitwatchers 1", "2|@endturn", "1|@waitmyturn", "1|@groups", "1|@owned 0", "1|@owned 1",
+           "2|@shot",
            "1|@endturn", "1|@waitmyturn", "1|@pausemenu", "2|@shot", "1|@pausepick Co-op", "2|@shot",
            "1|@coopaction dialog", "2|@shot", "1|@closescreen UIPauseMenu", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@owned 1", "1|@move owner:1 4", "2|@shot", "3|@endturn",
@@ -129,7 +130,7 @@ def test_firstmission_coop_shared(play):
     steps[1:1] = ["3|@coopbox"]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
-        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitshared", "1|@sharedready",
+        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitwatchers 1", "1|@waitshared", "1|@sharedready",
            "1|@waitturn 2", "1|@waitshared", "1|@owned 0", "1|@owned 1", "1|@sharedstate",
            "1|@tokenrequest", "1|@waittoken", "1|@sharedready", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitturn 2", "1|@waitshared",
@@ -149,8 +150,10 @@ def test_firstmission_coop_shared(play):
 # the line CoopLink.ForgetCampaign logs at each new campaign; the main menu's own start states log it too (twice at a
 # game's start, run 20261206-011602-test_firstmission_restart)
 NEW_CAMPAIGN_FORGETS = "new campaign: the co-op state of the game played before is gone"
-# a campaign started with the co-op box ticked forgets the one before right before it starts
-COOPBOX_FORGETS = re.escape(NEW_CAMPAIGN_FORGETS) + r"[^\r\n]*\r*\n[^\r\n]*new campaign: started with the co-op box ticked"
+# a campaign started with the co-op box ticked forgets the one before right before it starts: no other "new campaign:"
+# line comes between (the skips of the intro movies do)
+COOPBOX_FORGETS = (re.escape(NEW_CAMPAIGN_FORGETS) + r"[^\r\n]*\r*\n(?:(?![^\r\n]*new campaign:)[^\r\n]*\r*\n)*"
+                   r"[^\r\n]*new campaign: started with the co-op box ticked")
 # the squad kismet counts at each mission start (0 on the mission rebuilt from a replay's frame)
 SQUAD_REGISTERED = r"Kismet: +(\d+) : Units registered to XCOM squad list"
 
@@ -179,7 +182,7 @@ def test_firstmission_restart(play):
     steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
-        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitshared", "1|@sharedready",
+        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitwatchers 1", "1|@waitshared", "1|@sharedready",
            "1|@waitturn 2", "1|@waitshared", "1|@waitwatching", "2|@pausemenu", "1|@restartdialog", "1|@dialogok",
            "1|@waittactical", "1|@missionstart", "1|@waitloaded 2", "1|@waitshared", "1|@histinfo",
            "1|@mainmenu", "5|@screens"] + steps
