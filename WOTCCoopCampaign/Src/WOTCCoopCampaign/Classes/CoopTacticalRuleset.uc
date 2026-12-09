@@ -171,7 +171,53 @@ function StartCoopTimers(string Why)
 	class'CoopTurnBanner'.static.ForgetShown();
 	SetTimer(0.1f, true, nameof(SharedTick));
 	SetTimer(1.0f, true, nameof(LogTimedOutActions));
+	ListenForActionEnds();
 	`log("co-op timers started (shared-turn token, hang log):" @ Why $ "; turn mode" @ class'CoopTactical'.static.TurnModeName(),, 'CoopTactical');
+}
+
+// Every visualization action's end ('X2Action_Completed', X2Action.CompleteAction), for OnActionCompleted. Each second
+// LogTimedOutActions registers it again if the event manager lost it: a received history drops other listeners
+// (CoopListenerRepair).
+function ListenForActionEnds()
+{
+	local Object ThisObj;
+
+	ThisObj = self;
+	if (`XEVENTMGR.IsRegistered(ThisObj, 'X2Action_Completed', ELD_Immediate, OnActionCompleted))
+	{
+		return;
+	}
+	`XEVENTMGR.RegisterForEvent(ThisObj, 'X2Action_Completed', OnActionCompleted, ELD_Immediate);
+	`log("listening for visualization actions that end at their time-out",, 'CoopTactical');
+}
+
+// A visualization action that ends past its time-out and that this machine has not logged (TimedOutLogged). With red
+// screens off, as Steam starts players' games (-noRedScreens) or with [XComGame.RedScreenManager] bDisabled=True, the
+// engine ends a running action in the frame its ExecutingTime reaches TimeoutSeconds: X2Action.UpdateExecutingTime
+// (XCom2.exe +0xe06ab0) calls IsTimedOutNativeHook and, with red screens off or the action in immediate mode, an event
+// with no parameters, where red screens on log "detected a time out" and let the action run on. LogTimedOutActions then
+// never sees the action running, and its cameras stay on the camera stack: the end stops the action's state code before
+// the line that removes them. A camera with no end of its own (the hidden-movement indicator's X2Camera_LookAtActor)
+// then outranks every later look, which waits out its own time-out each time (runs
+// 20261209-115904-test_shared_show_stall-41l_m1_2 and 20261209-123700-test_shared_show_stall-sbnvk3ss: the hung
+// action's camera stayed, and the next look took 10.5 s). Logs the action and the camera stack, then takes the action's
+// cameras off as FinishTimedOutActions does. An action in immediate mode (ForceImmediateTimeout) reads as timed out from
+// its start and is left alone.
+function EventListenerReturn OnActionCompleted(Object EventData, Object EventSource, XComGameState GameState, Name EventID, Object CallbackData)
+{
+	local X2Action Action;
+
+	Action = X2Action(EventSource);
+	if (Action == none || !Action.IsTimedOut() || Action.IsImmediateMode() || TimedOutLogged.Find(Action) != INDEX_NONE)
+	{
+		return ELR_NoInterrupt;
+	}
+	TimedOutLogged.AddItem(Action);
+	`log("visualization action ended at its time-out:" @ Action.Class.Name @ Action.Name @ "on frame" @ Action.CurrentHistoryIndex
+		@ "after" @ int(Action.ExecutingTime) @ "s state=" $ GetStateName() $ HoldDetails(Action) $ "; its cameras come off the stack",, 'CoopTactical');
+	LogCameras("a visualization action ended at its time-out");
+	Action.HandleNewUnitSelection();
+	return ELR_NoInterrupt;
 }
 
 // A visualization action that times out ("detected a time out, which will likely result in a hang") is logged once, with
@@ -181,12 +227,9 @@ function StartCoopTimers(string Why)
 function LogTimedOutActions()
 {
 	local X2Action Action;
-	local X2Action_CameraLookAt LookAt;
-	local X2Action_PlayMatinee Matinee;
-	local SeqAct_Interp Interp;
-	local string Extra;
 	local bool bFound;
 
+	ListenForActionEnds();
 	foreach AllActors(class'X2Action', Action)
 	{
 		if (!Action.IsInState('Executing') || !Action.IsTimedOut() || TimedOutLogged.Find(Action) != INDEX_NONE)
@@ -195,29 +238,40 @@ function LogTimedOutActions()
 		}
 		TimedOutLogged.AddItem(Action);
 		bFound = true;
-		Extra = "";
-		LookAt = X2Action_CameraLookAt(Action);
-		if (LookAt != none)
-		{
-			Extra = " camera=" $ ((LookAt.GetCamera() != none) ? (LookAt.GetCamera().Name @ "priority=" $ int(LookAt.GetCamera().Priority)
-				@ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(LookAt.GetCamera()))) : "none");
-		}
-		Matinee = X2Action_PlayMatinee(Action);
-		if (Matinee != none)
-		{
-			Extra = " matinees=" $ Matinee.Matinees.Length;
-			foreach Matinee.Matinees(Interp)
-			{
-				Extra @= Interp.Name $ ":playing=" $ class'CoopHarness'.static.BoolStr(Interp.bIsPlaying);
-			}
-		}
 		`log("visualization action timed out:" @ Action.Name @ "on frame" @ Action.CurrentHistoryIndex @ "state=" $ GetStateName()
-			@ "newunit=" $ class'CoopHarness'.static.BoolStr(Action.bNewUnitSelected) $ Extra,, 'CoopTactical');
+			@ "newunit=" $ class'CoopHarness'.static.BoolStr(Action.bNewUnitSelected) $ HoldDetails(Action),, 'CoopTactical');
 	}
 	if (bFound)
 	{
 		LogCameras("a visualization action timed out");
 	}
+}
+
+// What can hold an action: a look's camera, with its priority and whether it is in the stack, or a matinee action's
+// matinees and whether each plays.
+static function string HoldDetails(X2Action Action)
+{
+	local X2Action_CameraLookAt LookAt;
+	local X2Action_PlayMatinee Matinee;
+	local SeqAct_Interp Interp;
+	local string Extra;
+
+	LookAt = X2Action_CameraLookAt(Action);
+	if (LookAt != none)
+	{
+		Extra = " camera=" $ ((LookAt.GetCamera() != none) ? (LookAt.GetCamera().Name @ "priority=" $ int(LookAt.GetCamera().Priority)
+			@ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(LookAt.GetCamera()))) : "none");
+	}
+	Matinee = X2Action_PlayMatinee(Action);
+	if (Matinee != none)
+	{
+		Extra = " matinees=" $ Matinee.Matinees.Length;
+		foreach Matinee.Matinees(Interp)
+		{
+			Extra @= Interp.Name $ ":playing=" $ class'CoopHarness'.static.BoolStr(Interp.bIsPlaying);
+		}
+	}
+	return Extra;
 }
 
 // The camera stack, bottom to top (X2CameraStack logs it), and every unit's targeting camera.
@@ -742,14 +796,17 @@ function CheckTakeoverStall()
 // (an X2Camera_LookAtActor, priority eCameraPriority_GameActions) has no end of its own, and the host's next
 // X2Action_CameraLookAt (frame 632, its camera of priority eCameraPriority_LookAt in the stack) never arrived and held
 // the visualizer for good. Running actions only: DebugClearHangs completes a finished action again, and in that run a
-// finished X2Action_MarkerInterruptEnd popped the interruption stack a second time. Names: the classes finished.
+// finished X2Action_MarkerInterruptEnd popped the interruption stack a second time. Names: the classes finished. Each
+// goes into TimedOutLogged first, so OnActionCompleted does not log its end again.
 static function int FinishTimedOutActions(string Why, out string Names)
 {
 	local X2Action Action;
 	local array<X2Action> Hung;
+	local CoopTacticalRuleset Rules;
 	local int Finished;
 
 	Names = "";
+	Rules = CoopTacticalRuleset(`TACTICALRULES);
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'X2Action', Action)
 	{
 		if (Action.IsInState('Executing') && Action.IsTimedOut())
@@ -766,6 +823,7 @@ static function int FinishTimedOutActions(string Why, out string Names)
 		}
 		`log("finished a timed-out visualization action, its cameras taken off the stack:" @ Action.Name @ "on frame"
 			@ Action.CurrentHistoryIndex @ "after" @ int(Action.ExecutingTime) @ "s (" $ Why $ ")",, 'CoopTactical');
+		Rules.TimedOutLogged.AddItem(Action);
 		Action.HandleNewUnitSelection();
 		Action.ForceComplete();
 		Names @= Action.Class.Name;
