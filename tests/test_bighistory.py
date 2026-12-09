@@ -34,10 +34,12 @@ def test_bighistory_join(play):
 def test_bighistory_restart(play):
     # The host grows the campaign, makes it a co-op one, saves and quits. The runner starts it again: it loads that
     # save and hosts again by itself (bAutoHostOnLoad). A guest that never held this campaign joins only then, so
-    # the first send after the load is a whole history of over 4 MB.
+    # the first send after the load is a whole history of over 4 MB. The loaded history can be about 230 KB smaller
+    # than the grown one (run 20261209-023424-test_bighistory_restart-3enma2wa: grown 4309 KB, sent 4078 KB), so this
+    # test grows 400 KB more.
     result = play(Scenario({
-        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", PER_PLAYER, "1|@save",
-              "1|@quit"],
+        "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB + 400}", "1|@hostcoop {port}", PER_PLAYER,
+              "1|@save", "1|@quit"],
         "B": GUEST + ["1|@waitfp 600", "1|@histinfo"],
     }, restart={
         "A": ["1|@port {port}", "2|@loadfile {saved}", "1|@waitstrategy", "1|@waitguests 1", "3|@sendfp", "1|@histinfo"],
