@@ -86,6 +86,7 @@ var config string DropReason;               // guest: why this game left the con
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
 var config float JoinRetryUntil;           // wall clock (CoopMissionLoading.ClockSeconds): a failed attempt reloads the main menu, which resets Now()
 var config string NoAnswerText;            // guest: the dialog's text after a first join got no answer, shown once the main menu is up
+var config string InviteRefusedText;       // the dialog's text after a co-op Steam invite this game refused (CoopSteamJoin.RefuseInvite), shown once the map is settled
 var config float JoinedAt;                  // guest: when the host gave us a slot or sent the last history batch (0 = not waiting for a history)
 var config bool bHistorySinceJoin;
 var config float ReturnReopenDelay;         // host: seconds after OnPostMission before the server reopens on the Avenger
@@ -1319,6 +1320,11 @@ static function Tick()
 		`log("join: no answer dialog:" @ default.NoAnswerText,, 'CoopLink');
 		default.NoAnswerText = "";
 	}
+	if (default.InviteRefusedText != "" && ShowDialog("Co-op: Steam invite", default.InviteRefusedText))
+	{
+		`log("join: invite refused dialog:" @ default.InviteRefusedText,, 'CoopLink');
+		default.InviteRefusedText = "";
+	}
 	class'CoopLeaving'.static.Tick();
 	if (default.LeaveAt > 0 || class'CoopDeparture'.static.Pending())
 	{
@@ -1505,7 +1511,7 @@ static function bool NeedsTimer()
 {
 	// once this game has hosted or joined: SweepNotices
 	return default.LeaveAt > 0 || default.GuestHost != "" || default.HostPort > 0 || default.bJoinSendPending || class'CoopTacticalNet'.default.bRelayPending || class'CoopRole'.default.RollToken > 0 || default.bReconnecting || default.bForcePending || default.bTearDownPending || default.bReopenAfterReturn || default.bCampaignWait || (default.bMissionRunning && !default.bMissionHistorySent && default.MissionSlots.Length > 0)
-		|| default.NoAnswerText != "" || class'CoopDropWait'.static.AnyAwaited();
+		|| default.NoAnswerText != "" || default.InviteRefusedText != "" || class'CoopDropWait'.static.AnyAwaited();
 }
 
 // A dialog with OK, once the map is up and settled; false until then. A failed join's attempt can reload the main menu,

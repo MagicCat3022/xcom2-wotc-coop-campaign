@@ -276,9 +276,12 @@ Windows x64.
   A join that never reached the host's campaign is not listed. A guest asks each host for
   the slot it had there, also after a restart of its game. A join starts only from a game
   that holds no connection to a host: in a campaign or a mission a guest's join to another
-  host (a Steam invite accepted there) makes no attempt, and on the main menu a join replaces
-  a join or a wait for a host that left (`CoopLink.GuestConnect`). Exit to Main Menu ends a
-  join that the host has not answered (`UIScreenListener_CoopPauseMenu.OnExitAnswer`).
+  host makes no attempt, and on the main menu a join replaces a join or a wait for a host
+  that left (`CoopLink.GuestConnect`). A co-op Steam invite accepted away from the main menu
+  in a co-op campaign, with a connection or during a reconnect is refused before it changes
+  anything, with a dialog: "Cleo invited you. Exit to the main menu first to join their
+  campaign." (`CoopSteamJoin.RefuseInvite`). Exit to Main Menu ends a join that the host has
+  not answered (`UIScreenListener_CoopPauseMenu.OnExitAnswer`).
 - **Hosting dialog** (`CoopHostScreen`, `CoopMenu.OpenHostScreen`): after the co-op screen's Host co-op, a dialog
   shows what guests enter on the same network, on Tailscale and over the internet, and "Waiting
   for players" until somebody joins; the co-op screen's "Address and mission turns" and the co-op panel's
@@ -835,9 +838,9 @@ is on the alien team.
   a load on the Avenger and hosting again after a load from the main menu work. The invite
   click in Steam, the host's Steam lobby with a second account, and Steam between two PCs
   are untested. A Steam invite takes one friend (the game's Steam lobby holds two
-  players); a group of 3 or 4 hosts by address. A co-op Steam invite that a guest accepts
-  in another host's campaign makes no attempt and shows no message; the guest leaves with
-  Exit to Main Menu and joins from there. That case is untested over Steam.
+  players); a group of 3 or 4 hosts by address. The refusal of a co-op Steam invite in a
+  co-op campaign (see Joining) is untested over Steam; whether Steam lets the player accept
+  the same invite again from the main menu is unknown.
 - Over Steam a guest whose game quits closes no connection: the host notices it when its
   beats stop, after about 30 s (`CoopHeartbeat`). This is untested over Steam.
 - A guest goes through the main menu during a mission launch (covered by the loading
