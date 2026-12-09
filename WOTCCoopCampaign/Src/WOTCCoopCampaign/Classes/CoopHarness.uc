@@ -450,6 +450,10 @@ function PollWait()
 	{
 		bMet = class'CoopRole'.static.GuestsReached(WaitArg);
 	}
+	else if (WaitKind == 'GuestLogs')
+	{
+		bMet = class'CoopGuestLogLink'.default.LogsIn >= WaitArg;
+	}
 	else if (WaitKind == 'Refused')
 	{
 		bMet = class'CoopJoin'.default.bRefused;
@@ -859,6 +863,11 @@ function RunHarnessCommand(string Cmd)
 	{
 		// the holder's "hand over control?" prompt is up (answer it with @batonanswer yes|no)
 		StartWait('Prompt', 0);
+	}
+	else if (Left(Cmd, 14) ~= "waitguestlogs ")
+	{
+		// host: N whole guest logs arrived in this game (CoopGuestLogLink.LogsIn), for whatever reason each was sent
+		StartWait('GuestLogs', int(Mid(Cmd, 14)));
 	}
 	else if (Cmd ~= "waitgrantreq")
 	{

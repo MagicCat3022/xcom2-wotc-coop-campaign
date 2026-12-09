@@ -66,6 +66,9 @@ var config bool bMapReady;        // this game told the host its map loaded, wit
 var config bool bCrashSeen;       // the native DLL reported a crash or an unclean exit; no join since
 var config string WaitWhy;        // why the wanted send waits, as logged last ("": it may go)
 
+// host: whole guest logs this game received (the harness's @waitguestlogs)
+var config int LogsIn;
+
 // host, by slot: the send under way
 var config array<string> RecvSession;
 var config array<int> RecvNext, RecvChunks, RecvChars, RecvLines, RecvStartedAt, RecvKind;
@@ -158,6 +161,7 @@ static function Received(int Slot, string Session, int Offset, int N, int Chunks
 			class'CoopRoster'.static.Toast(Name $ "'s log arrived:" @ default.RecvLines[Slot] @ "lines", Slot);
 		}
 		default.RecvSession[Slot] = "";
+		default.LogsIn++;
 	}
 }
 

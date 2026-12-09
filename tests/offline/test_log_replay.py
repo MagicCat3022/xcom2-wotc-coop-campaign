@@ -13,6 +13,7 @@ from coopkit.lab import Copy
 from tests.test_clips import Films
 from tests.test_endgame import CREDITS_DEPARTURE, ENDS_PAUSED, counts_down, kismet_counters, rejoin_problems
 from tests.test_follow import control_problems, follow_problems, shot_problems
+from tests.test_guestlog import kept_name, kept_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
@@ -1147,3 +1148,34 @@ def test_beat_gap_of_an_unpaced_stream_is_reported():
     logs = {"A": "[0259.01] CoopHeartbeat: heartbeat: player 1 beat again after 7 s\r\n"
                  "[0295.23] CoopHeartbeat: heartbeat: player 1 beat again after 18 s\r\n"}
     assert beat_gap_problems(logs) == ["A: player 1's beat came 18 s after the one before (limit 9 s)"]
+
+
+# the start of a Launch.log the native DLL keeps (archive.rs opened_stamp reads this line) and the line its next start
+# logs about it (archive.rs keep)
+KEPT_OPEN = "Log: Log file open, 12/06/26 22:52:58\r\n"
+KEPT_NOTE = ("2026-12-06 23:10:04.512 co-op logs: kept the last game in C:\\xcom-coop\\lab\\test-install\\XCom2-WarOfTheChosen"
+             "\\XComGame\\CoopLogs\\20261206-225258: 4 file(s), {} guest log(s), 0 crash record(s); 0 older session(s) "
+             "deleted, the newest 10 stay\r\n")
+
+
+def test_kept_logs_check_reads_each_copys_own_folder(tmp_path):
+    # test_kept_logs reads the folders the runner copied out of the copies (CoopLogs-<tag>). break: kept_name reads the
+    # date as day/month, kept_problems takes another copy's Launch.log or a DLL log that is not the start of the run's
+    logs = {"A1": KEPT_OPEN + "[0001.00] CoopLink: host: server opened on port 7778\r\n",
+            "B1": KEPT_OPEN + "[0001.20] CoopLink: guest: playing as player 1\r\n"}
+    assert kept_name(logs["A1"]) == "20261206-225258"
+    for tag, guests in (("A", 1), ("B", 0)):
+        kept = tmp_path / f"CoopLogs-{tag}" / "20261206-225258"
+        kept.mkdir(parents=True)
+        (kept / "Launch.log").write_bytes(logs[f"{tag}1"].encode())
+        first = f"2026-12-06 22:52:58.100 WOTCCoopNative pid {tag}\r\n".encode()
+        (kept / "WOTCCoopNative.log").write_bytes(first)
+        (tmp_path / f"Native-{tag}.log").write_bytes(first + KEPT_NOTE.format(guests).encode())
+    result = runner.RunResult("replay", tmp_path, logs, final=[])
+    assert kept_problems(result, "A", 1) == [] and kept_problems(result, "B", 0) == []
+    assert kept_problems(result, "B", 1)[0].startswith("B: the second start's DLL log does not say it kept")
+    (tmp_path / "CoopLogs-A" / "20261206-225258" / "Launch.log").write_bytes(logs["B1"].encode())
+    (tmp_path / "Native-A.log").write_bytes(KEPT_NOTE.format(1).encode())
+    found = kept_problems(result, "A", 1)
+    assert len(found) == 2 and found[0].endswith("Launch.log is not the Launch.log of A's first game")
+    assert found[1].endswith("WOTCCoopNative.log is not the start of Native-A.log")

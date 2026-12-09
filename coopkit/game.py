@@ -20,6 +20,7 @@ import time
 from contextlib import suppress
 from ctypes import wintypes as w
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 import psutil
@@ -296,6 +297,22 @@ EXTRA_MOD_PREFIX = "CoopDummy"
 def native_logs(copy: Copy) -> Path:
     """The native DLL's folder in the copy's Logs: WOTCCoopNative.log, start.txt (its start marker), crash records."""
     return copy.game / "Logs" / NATIVE
+
+
+def kept_games(copy: Copy, since: float) -> list[Path]:
+    """The games the native DLL kept in the copy at a later start (tools\\native\\src\\archive.rs: a folder in
+    <copy>\\XComGame\\CoopLogs per co-op game, named yyyymmdd-hhmmss by the time that game opened its log) that opened
+    it at `since` (epoch seconds) or later, oldest first. Each copy has its own XComGame folder (-nohomedir)."""
+    root = copy.game / "CoopLogs"
+    found = []
+    for folder in sorted(root.iterdir()) if root.is_dir() else ():
+        try:
+            opened = datetime.strptime(folder.name, "%Y%m%d-%H%M%S").timestamp()
+        except ValueError:
+            continue
+        if folder.is_dir() and opened >= int(since):
+            found.append(folder)
+    return found
 
 
 def ual_loads(copy: Copy) -> bool:

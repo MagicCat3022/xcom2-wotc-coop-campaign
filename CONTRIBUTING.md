@@ -462,8 +462,9 @@ Windows x64.
   `uv run python tools/extract_guest_log.py Launch.log` does the same from any host log, as
   `guest-<player>-<session>.log`. Script can read no file, so the engine's own lines (a crash's
   call stack among them) are not sent, nor a crashed guest's lines of its last second or two.
-  Script tests `CoopTest_GuestLogGate`, `CoopTest_GuestLogTriggers` and `CoopTest_GuestLogAfterDrop`; lab test
-  `test_guestlog`.
+  Script tests `CoopTest_GuestLogGate`, `CoopTest_GuestLogTriggers`, `CoopTest_GuestLogAfterDrop` and
+  `CoopTest_GuestLogHostWrites`; lab tests `test_guestlog` and `test_kept_logs` (the folders a restart keeps after a
+  mission end).
 
 ## Shared turns
 
@@ -1303,7 +1304,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   guest has told its host "map loaded") and `@sendfp` / `@waitfp [seconds]` (the waiting copy
   goes on once its campaign fingerprint equals the sender's). `@waitstrategy` can be met while
   the game's loading movie still plays; a guest that leaves the Avenger soon after it, before
-  its co-op HUD came, sends its host no "map loaded".
+  its co-op HUD came, sends its host no "map loaded". `@waitguestlogs N` (host) waits for N whole
+  guest logs (`CoopGuestLogLink.LogsIn`).
 - Saved campaigns (fixtures) spare a test the hours of play a long campaign takes. A fixture
   is a host's save in `<workspace>\fixtures\<name>`, with `fixture.json` beside it (missions,
   history size, frames, fingerprint, commit, date). `test_soak4` and `test_soak40` keep
@@ -1426,6 +1428,10 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   still ends the game. `Scenario(heap_check=False)` runs the game's allocator as it
   ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
+- With Ultimate ASI Loader in a copy, a start of the DLL keeps the copy's last game when it took part in co-op, in that
+  copy's own `XComGame\CoopLogs` (each copy runs with `-nohomedir`; [Native layer](#native-layer)). The runner copies
+  each folder of a game of the run, kept by a later start of the same copy (a `restart` or `rejoin`), into
+  `CoopLogs-<tag>\<yyyymmdd-hhmmss>` in the run's folder (`game.kept_games`); `test_kept_logs` checks them.
 - `COOP_NATIVE=player` in the runner's environment loads the DLL players get instead (no `lab` feature, the same
   cargo build as `tools\build_native.ps1` and the release zip), for a check of what ships: run the smoke tier that
   way before a release. That build has no heap check and no net probe, so the runner turns both off, and a scenario

@@ -829,6 +829,11 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                 for shot in sorted(taken, key=lambda p: p.stat().st_mtime):
                     shutil.move(shot, outdir / f"{tag}-{shot.name}")
                     shots.append(f"{tag}-{shot.name}")
+            # the games of this lease that a later start kept (game.kept_games), copied: later leases' starts add
+            # folders there and prune the oldest
+            for tag, c in copies.items():
+                for kept in game.kept_games(c, leased_at):
+                    shutil.copytree(kept, outdir / f"CoopLogs-{tag}" / kept.name)
             # after the games' exit, before the lease ends: the next lease's start clears the copies' saves
             for tag, c in copies.items():
                 game.keep_saves(c, fixtures.run_saves(outdir, tag), installed.get(tag))
