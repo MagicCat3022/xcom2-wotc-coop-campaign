@@ -1,9 +1,10 @@
 """Checks every lab test's scenarios and checks against the mod's sources, without the game (tests.offline.dryrun
 records them): each step names a harness command the harness runs (or an exec function the game has), the copy tags
 and step strings are ones the runner takes, every copy the runner compares logs a fingerprint, every fingerprint
-barrier has a sender, no copy waits for a fingerprint while it watches a mission, every line a run waits for,
-expects or forbids is one the mod can log or a known line of the engine (KNOWN_LINES), and every turn counter text a
-run waits for or expects is one the counter can show (counter_texts).
+barrier has a sender, no copy waits for a fingerprint while it watches a mission, the final fingerprints the runner
+compares are of one moment of a mission, every line a run waits for, expects or forbids is one the mod can log or a
+known line of the engine (KNOWN_LINES), and every turn counter text a run waits for or expects is one the counter can
+show (counter_texts).
 
     uv run python -m tests.offline.scenario_lint       (prints the findings of every lab test)
 """
@@ -365,6 +366,41 @@ def watching_fp_problems(n: int, sc: dict) -> list[str]:
     return found
 
 
+def handover_fp_problems(n: int, sc: dict) -> list[str]:
+    """problems() compares the last @histinfo of every copy not apart (fingerprint_problems). A copy that takes it after
+    its @endturn, with no step after it that brings frames, holds the mission as of its hand-over; a copy that takes
+    it after a turn wait holds the turns played since, the aliens' turn among them. Without a fingerprint barrier
+    between that turn wait and its @histinfo, the run compares two moments of the mission, which differ once the turns
+    between change the campaign (run 20261209-062818-test_restart_mission-jirvciad: the guest took its fingerprint
+    right after its @endturn and the host after the aliens' turn, whose three will rolls changed sol:)."""
+    at = f"scenario {n}" if n else "scenario"
+    lasts = {}
+    for tag in sc["steps"]:
+        if tag in sc["apart"]:
+            continue
+        field = "restart" if tag in sc["restart"] else "rejoin" if tag in sc["rejoin"] else "steps"
+        cmds = commands(sc[field][tag])
+        if "@histinfo" not in cmds:
+            continue
+        hist = len(cmds) - 1 - cmds[::-1].index("@histinfo")
+        last = next((i for i in range(hist - 1, -1, -1) if cmds[i] == "@endturn" or cmds[i] in FRAMES_IN), None)
+        if last is not None:
+            lasts[tag] = (f"{field}[{tag}]", cmds[last], "@waitfp" in cmds[last + 1:hist])
+    found = []
+    for tag, (where, last, waits) in lasts.items():
+        # a copy that waits for a fingerprint after its @endturn compares there (watching_fp_problems checks that wait)
+        if last != "@endturn" or waits:
+            continue
+        for other, (other_where, other_last, barrier) in lasts.items():
+            if other != tag and other_last in TURN_WAITS and not barrier:
+                found.append(f"{at}: {where} takes its final fingerprint (@histinfo) after its @endturn, and "
+                             f"{other_where} after its {other_last} with no @waitfp before it: the run compares the "
+                             "mission before and after the turns between (wait for the turn the hand-over gives "
+                             "with @waitmyturn and compare there: @endturn, then @sendfp on one copy, @waitfp on the "
+                             "other)")
+    return found
+
+
 def check_problems(n: int, check: dict, keys: set[str], names: tuple[str, ...]) -> list[str]:
     at = f"check {n}" if n else "check"
     found = []
@@ -404,6 +440,7 @@ def lint(rec: dict, sdk=None) -> list[str]:
         found += scenario_problems(n if len(rec["scenarios"]) > 1 else 0, sc, sdk)
         if rec["checks"]:
             found += fingerprint_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
+            found += handover_fp_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
         found += turn_count_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
         found += watching_fp_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
     names = player_names(rec["scenarios"])

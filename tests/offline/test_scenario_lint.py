@@ -137,10 +137,19 @@ def test_lint_finds_a_fingerprint_wait_while_the_copy_watches(tmp_path):
 
 def test_fingerprint_wait_in_the_copys_next_turn_passes_the_lint(tmp_path):
     # the host sends after its hand-over and the guest compares in the turn that hand-over gives it. break: flag
-    # every @waitfp that follows an @endturn
+    # every @waitfp that follows an @endturn, or every final @histinfo that follows one
     lab_test = mission_barrier(["2|@endturn", "1|@sendfp", "1|@histinfo"],
                                ["1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"])
     assert lint_of(lab_test, tmp_path) == []
+
+
+def test_lint_finds_final_fingerprints_of_two_moments(tmp_path):
+    # run 20261209-062818-test_restart_mission-jirvciad: the guest took its final fingerprint right after its @endturn
+    # and the host after the aliens' turn, whose will rolls the guest had no frames of. break: leave the rule out of
+    # lint()
+    found = lint_of(mission_barrier(["1|@sendfp", "1|@histinfo"], ["1|@sendfp", "1|@histinfo"]), tmp_path)
+    assert len(found) == 1 and found[0].startswith("scenario: steps[B] takes its final fingerprint (@histinfo) after "
+                                                   "its @endturn, and steps[A] after its @waitmyturn")
 
 
 def counter_test(wait: str, expect: str):

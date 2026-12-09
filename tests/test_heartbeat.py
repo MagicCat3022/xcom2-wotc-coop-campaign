@@ -203,12 +203,13 @@ def test_heartbeat_stale_tactical_commands(play):
     # The host ignores the mission end, the transfer, the kismet state and the switch of a slot it does not have
     # connected, as it ignores the commands of a guest whose connection closed. B sends them with slot 2 (no player 2 is
     # connected) on its turn (@sendcmd), then ends its turn: the host runs no mission end, no transfer and no switch, and
-    # gets its turn back.
+    # gets its turn back. Both compare the campaign in B's next turn (scenario_lint.handover_fp_problems).
     result = play(Scenario({
-        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "1|@sendfp",
-                                      "1|@histinfo"],
+        "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitmyturn", "2|@endturn",
+                                      "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@sendcmd CoopMissionEnd 2 0 0", "1|@sendcmd CoopTransfer 2",
-                      "1|@sendcmd CoopKismet 2 0 0", "1|@sendcmd CoopSwitchTurn 2 0 0 0 0", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+                      "1|@sendcmd CoopKismet 2 0 0", "1|@sendcmd CoopSwitchTurn 2 0 0 0 0", "2|@endturn",
+                      "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=900))
     result.check({
         "A": ["host: CoopMissionEnd of player 2 ignored: its connection is not live",
@@ -406,13 +407,16 @@ def test_restart_mission(play):
     # The host picks Restart Mission on the pause menu in its first turn. The mission is built again, and a mission
     # built with a connection open has no aliens, so the host closes the server as for a launch
     # (CoopLink.HostCloseForRestart): the guest gets the loading screen, rejoins at the host's first turn and plays
-    # its turn on the rebuilt mission.
+    # its turn on the rebuilt mission. Both compare the campaign in the guest's next turn: its fingerprint right after
+    # its @endturn missed the aliens' turn the host's held (run 20261209-062818-test_restart_mission-jirvciad: three
+    # will rolls in the aliens' turn, and the final fingerprints differed in sol:).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@pausemenu", "1|@restartdialog", "1|@dialogok",
                                       "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
-                                      "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
+                                      "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp",
+                                      "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmapchange", "1|@waittactical", "1|@waitmyturn", "2|@endturn",
-                      "1|@sendfp", "1|@histinfo"],
+                      "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1800))
     result.check({
         "A": ["host: Restart Mission: the server closes while the mission is built again",
