@@ -39,11 +39,13 @@
 //           entry, a presence. The channel sends while fewer than 127 reliable bunches wait to be released and queues
 //           the rest ahead of every later command, and the receiver answers each piece with a reliable bunch of its
 //           own (+send follows +recv in the net probe), so its channel fills the same way. Under jitter that reorders
-//           acks the engine sends the first unacked bunch again at each out-of-order ack and ignores the late ack of
-//           its older packet, and the acked bunches behind it stay counted until it is acked: a queue drained at about
-//           30 pieces a second. In run 20261208-114822-test_shared_turn-v1tebohf (60 ms lag, 40 ms variance, 1% loss)
-//           Bob's 394 turn-frame pieces queued 270 deep, and the host heard none of his beats for 11 s, though every
-//           piece arrived. Whole histories in batches of 512 held the host's beats the same way, 11 and 13 s in run
+//           acks the engine's own ReceivedNak sends the first unacked bunch again at each out-of-order ack and ignores
+//           the late ack of its older packet, and the acked bunches behind it stay counted until it is acked: a queue
+//           drained at about 30 pieces a second. The native DLL's link part (DelayedNak) holds each NAK 100 ms, so the
+//           late ack counts; a lost packet still holds the window for a round trip. With the engine's own NAKs, in run
+//           20261208-114822-test_shared_turn-v1tebohf (60 ms lag, 40 ms variance, 1% loss) Bob's 394 turn-frame
+//           pieces queued 270 deep, and the host heard none of his beats for 11 s, though every piece arrived. Whole
+//           histories in batches of 512 held the host's beats the same way, 11 and 13 s in run
 //           20261208-123852-test_shared_link_stream-34dqjvrg (the join's 629 pieces queued 390 deep, then the
 //           mission's 696). A second batch in flight doubles the pieces per round trip on a clean link: a join of 7,445
 //           pieces took 3.8 s, against 10.8 to 12.4 s in batches of 512 (test_bighistory_join, runs of 2026-12-04 to 07

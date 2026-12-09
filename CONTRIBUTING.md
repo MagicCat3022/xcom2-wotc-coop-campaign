@@ -951,18 +951,6 @@ is on the alien team.
   call answer: such an apply blocks its game for up to about 6 s, and the game does not
   announce it (`CoopHeartbeat`). The claimant then gets the slot, and the live player joins
   again as a new player.
-- Over a link whose packets arrive out of order, histories move at about 35 pieces (608 bytes each) a
-  second, and the mod cannot change that. The engine counts a gap in the ack numbers as a lost packet and
-  sends that piece again, and it ignores the late ack of the first send. In the lab at 60 ± 40 ms lag
-  and 1 % loss on each copy, the engine sent 204 to 228 pieces a second again and delivered 35 to 37;
-  at a fixed 60 ms lag it delivered 148 to 157 a second, and with no lag 1,243 to 1,881 (runs
-  `20261208-141204-test_shared_link_stream-m3pacv3c` and `20261208-140705-test_shared_link_stream-aj94pz9v`).
-  The engine's rates (`MaxClientRate`, `MaxInternetClientRate`, `ConfiguredInternetSpeed`) do not limit
-  this path: set to 1,000,000, the same links carried 33 to 48 and 150 to 180 pieces a second (runs
-  `20261208-141424-test_shared_link_stream-y702ub2z` and `20261208-140941-test_shared_link_stream-d818epe_`).
-  `SendData` (XCom2.exe +0xe00f10) hands each piece to the channel and flushes it with no rate check. Over such a
-  link a guest's action of 500 pieces reaches the host about 15 s later, and the aliens' turn can show late;
-  `CoopHistoryPacer` keeps the beats coming between its batches (test `test_shared_link_stream`).
 - One slow guest sets the pace of the host's histories for every guest. The engine's `TickOutData`
   (XCom2.exe +0xe05fa0) sends each queued piece to every connection in the same frame and then removes it,
   and `SendData` never reads the piece's connection index, so script cannot send a batch to one guest only.
@@ -1066,7 +1054,9 @@ tools\build_native.ps1 -OutDir <dir> -Lab   # the lab's build: the same DLL with
 
 The player build stops when the `.asi` names `CreateRemoteThread`, `WriteProcessMemory`, `VirtualAllocEx` or a
 `COOPHOOK_` switch: those belong to the lab. `cargo test` in `tools/native` (and `cargo test --features lab`) runs
-the unit tests: the exe pin and its byte checks, the bridge's commands, the start marker, the ini and the log archive.
+the unit tests: the exe pin and its byte checks (also against the lab's clean `XCom2.exe`, or the file `XCOM2_EXE`
+names), the bridge's commands, the start marker, the ini, the log archive, and the link part's NAK wait, resend timer
+and counts on a made-up channel and clock.
 `tests/offline/test_native.py` runs them, checks the player build, and loads the DLL into a stand-in for
 `XCom2.exe` (`tools/native/examples/host.rs`) through a normal exit and two crashes.
 
@@ -1094,14 +1084,16 @@ Every start logs `co-op logs:` lines in `WOTCCoopNative.log`: what it kept, or w
 no co-op session, `KeepLogs=0`), and each file it could not find, copy or move.
 
 `WOTCCoopNative.ini` (beside the `.asi`): `Enabled=0` turns every part off but the bridge, `CrashRecord=0` turns the
-crash record off, `KeepLogs=0` the kept logs.
+crash record off, `KeepLogs=0` the kept logs, and `DelayedNak=0`, `ResendTimer=0`, `NoAckBadPacket=0` and
+`NetStat=0` each turn one part of the link off (see Link).
 
 **Build pin.** At its start the DLL reads `XCom2.exe`'s PE header (TimeDateStamp, SizeOfImage, CheckSum) and picks
 the row of `BUILDS` (`tools/native/src/pin.rs`) with that header; today one row, `steam-8270065` (Steam build
 8270065, the same exe as `tools/native_pins.json`). Before it changes a pointer it checks the bytes there: the slot
-must hold the game's function, and the function must start with the bytes the row names. An exe with no row, or with
-other bytes at a site, is unknown: the DLL patches nothing, logs the header (`unknown exe: no row for timestamp ...
-size ...`) and reports `exe=unknown`. A new game build needs a new row, its sites found again.
+must hold the game's function, and the function must start with the bytes the row names. The link's call, cave and
+jumps must hold their bytes too. An exe with no row, or with other bytes at a site, is unknown: the DLL patches
+nothing but the bridge, logs the header (`unknown exe: no row for timestamp ... size ...`) or the site, and reports
+`exe=unknown`. A new game build needs a new row, its sites found again.
 
 **Bridge.** Script calls `WorldInfo.ConsoleCommand("coopnative <command>", false)`. `AActor::ConsoleCommand` hands
 each line to `UXComEngine::Exec` through slot 0 of the engine's `FExec` vtable (RVA `0x17dfb88`, holding `+0xb92120`)
@@ -1114,6 +1106,7 @@ and, with `bWriteToLog` false, returns what Exec wrote. The DLL swaps that one p
 | `events` | `coopnative events n=<count>`, then one event per line, oldest first; each comes once |
 | `menu` | `coopnative ok`; the game is on the main menu, so the start marker reads clean |
 | `play` | `coopnative ok`; the game is on another map, so the start marker reads running |
+| `netstat` | `coopnative netstat on=<parts\|-> n=<channels> waiting=<n> readfail=<n>`, then one line per XCom channel (see Link) |
 
 `CoopNative.AtMap` asks `status` once per map load (`UIScreenListener_CoopNative`), logs it as
 `CoopNative: status ...`, sends `menu` or `play`, and logs each event as `CoopNative: native event: ...`. A guest
@@ -1132,6 +1125,41 @@ crash it writes `crash-<date>-<time>.dmp` through the game's own `dbghelp.dll`, 
 event `crash rva=... dump=<file>`, which the script logs at its first map. Read the dump with
 `tools/minidump_info.py`, or open it in WinDbg with the game's `XCom2.exe` and `WOTCCoopNative.pdb` (from
 `build_native.ps1`) on the symbol path.
+
+**Link.** The engine's reliable channel for co-op data is `UFxsChannel`, the XCom channel: every remote command and
+history piece goes through it. Over a link whose packets arrive out of order the engine alone moves histories at about
+35 pieces (608 bytes each) a second. `UNetConnection::ReceivedPacket` counts each packet id in a gap of the acks as
+lost (`+0x942f45`), and `UChannel::ReceivedNak` (`+0x942990`) sends each unacked bunch of that packet again under a
+new packet id at once; the late ack of the first send then matches nothing. In the lab at 60 ± 40 ms lag and 1 % loss
+on each copy, the engine sent 204 to 228 pieces a second again and delivered 35 to 37; at a fixed 60 ms lag it
+delivered 148 to 157 a second, and with no lag 1,243 to 1,881 (runs `20261208-141204-test_shared_link_stream-m3pacv3c`
+and `20261208-140705-test_shared_link_stream-aj94pz9v`). The engine's rates (`MaxClientRate`,
+`MaxInternetClientRate`, `ConfiguredInternetSpeed`) do not limit this path: set to 1,000,000, the same links carried
+33 to 48 and 150 to 180 pieces a second (runs `20261208-141424-test_shared_link_stream-y702ub2z` and
+`20261208-140941-test_shared_link_stream-d818epe_`). On a pinned exe outside safe mode the DLL's link part
+(`tools/native/src/link`) changes when this game sends again and what it acks; no byte on the wire changes:
+
+| Switch | What it does |
+| --- | --- |
+| `DelayedNak` | The XCom channel's `ReceivedNak` slot (vtable RVA `0x166af30`) holds a NAK 100 ms. The channel's next tick after that calls the game's `ReceivedNak`, which sends only what is still unacked; a NAK whose bunches were acked meanwhile sends nothing (`saved`) |
+| `ResendTimer` | After the channel's open the engine sent a bunch again only on a NAK. The wrapper of the channel's `Tick` slot (`0x166af38`) sends each of the first 8 unacked bunches again through `SendRawBunch` (`+0x948d60`) once it went 1 s without an ack, as the engine's own `Tick` does before the open |
+| `NoAckBadPacket` | `ReceivedPacket` acked a packet whose read failed, so the partner freed bunches this game never read. Six jumps from a failed read (`+0x942edb` to `+0x943247`) go past the ack instead, and the partner sends those bunches again |
+| `NetStat` | The call of `ReceivedPacket` in `ReceivedRawPacket` (`+0x94370a`, through 12 bytes of padding at `+0x943684`) counts packets whose read failed, and `coopnative netstat` answers the counts |
+
+`WOTCCoopNative.log` names the parts that are on at the start (`link: delayednak, resendtimer, ...`) and each packet
+whose read failed (the first 20, then every 100th). The `netstat` answer's channel lines are
+`ch=<index> conn=<address> st=<state> open=<0|1> sent=<n> recv=<n> naks=<n> resent=<n> saved=<n> timed=<n>
+readfail=<n> out=<n> unacked=<n> oldest=<ms> q=<n> in=<n> deafms=<ms> heard=<ms> rtt=<ms>`: reliable bunches this
+game numbered and read in order since the channel's first tick, NAKs that held its bunches, bunches sent again (after
+a NAK or by the timer), NAKs that sent nothing, bunches the timer sent, packets of its connection that failed their
+read, bunches out and unacked (the window holds 127), the time since the partner last acked the head of the window,
+messages queued behind the window, bunches received ahead of a missing one, the time the head waited past 1 s, the
+time since the last packet from the partner, and the engine's round trip. Script logs the answer as
+`CoopNative: netstat, <why>: ...` (`CoopNative.TickNetStat`, from the heartbeat's tick): while a partner is late or
+a guest's beats go unheard, and while a channel holds data back, at most every 5 s, and at once when a packet failed
+its read; and before a leave because a partner went quiet (`LogNetStat`). The lab's net probe chains in front of the
+link part's slots and reads packets through it. `test_shared_link_stream` checks the rate at 60 ± 40 ms lag and 1 %
+loss.
 
 ## Release
 
