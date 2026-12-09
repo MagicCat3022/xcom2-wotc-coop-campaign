@@ -46,10 +46,10 @@ def test_release_takes_every_mark_less_the_docs_and_untiered_runs():
     # names by id
     tests = [candidate("test_shared_turn"), candidate("test_clips_shared_turn", "guide"),
              candidate("test_guide_campaign", "guide"), candidate("test_guide_follow", "guide"),
-             candidate("test_soak40", "long"), candidate("test_soak40_solo", "reference"),
+             candidate("test_stronghold", "long"), candidate("test_soak40_solo", "reference"),
              candidate("test_fixture_join[soak4]"), candidate("test_fixture_join[grown12mb-m4]"),
              candidate("test_lategame_size[64]", "long")]
-    assert names(tiers.select("release", tests)) == ["test_shared_turn", "test_guide_campaign", "test_soak40",
+    assert names(tiers.select("release", tests)) == ["test_shared_turn", "test_guide_campaign", "test_stronghold",
                                                     "test_fixture_join[grown12mb-m4]"]
 
 

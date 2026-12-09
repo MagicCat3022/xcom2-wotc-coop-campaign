@@ -1206,9 +1206,10 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
     the endings, the saved-campaign joins, `test_soak4`, the guest-clock runs). The integrator runs it on the merged head
     after a batch of merges.
   - `release`: every lab test, including the guide, gallery, long and reference marks, less the docs-only tier and the runs
-    of `tiers.NO_TIER`: `test_soak40_solo`, `test_lategame_soak`, `test_fixture_join[soak4]`, `[soak16]` and
-    `[soak40]`, and `test_lategame_size[64]`. Their checks repeat other release runs (`test_soak40`,
-    `test_fixture_join[grown12mb-m4]`, `test_lategame_busyjoin`); run one by its node id when its subject changes.
+    of `tiers.NO_TIER`: `test_soak40`, `test_soak40_solo`, `test_lategame_soak`, `test_fixture_join[soak4]`, `[soak16]`
+    and `[soak40]`, and `test_lategame_size[64]`. `test_soak40` takes 95 minutes: run it by its node id before a minor
+    release. The others repeat checks of other runs (`test_soak40`, `test_fixture_join[grown12mb-m4]`,
+    `test_lategame_busyjoin`); run one by its node id when its subject changes.
   - `docs-only`: `test_clips_shared_turn`, `test_clips_mission`, `test_guide_cutscene`, `test_guide_avenger_hud`,
     `test_guide_drops` and `test_guide_follow`, for a change to the player's guide or the README's clips. The release
     tier keeps `test_guide_campaign` and `test_guide_hosting`, and `test_shared_turn` for the clip's checks. (The tier

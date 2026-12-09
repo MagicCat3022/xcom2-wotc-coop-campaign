@@ -50,6 +50,7 @@ DOCS = ("test_clips_shared_turn", "test_clips_mission", "test_guide_cutscene", "
         "test_guide_drops", "test_guide_follow")
 # in no tier: another release run carries their checks (test value audit, 2026-12-07: no catch since 12-04)
 NO_TIER = (
+    "test_soak40",              # 95 min a run: run it by its node id before a minor release (user Q165, 2026-12-09)
     "test_soak40_solo",         # the single-player reference of test_soak40
     "test_lategame_soak",       # test_soak40 is the long session: memory at each of its 40 missions, not one peak
     "test_fixture_join[soak4]", "test_fixture_join[soak16]", "test_fixture_join[soak40]",  # [grown12mb-m4] stays
