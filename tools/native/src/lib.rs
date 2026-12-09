@@ -9,7 +9,7 @@
 //! At its start the DLL:
 //! - reads WOTCCoopNative.ini beside itself (config.rs);
 //! - with KeepLogs=1, keeps the game before it in <XComGame>\CoopLogs when that game took part in a co-op session
-//!   (archive.rs), before the engine moves Launch.log to a backup and before this start writes its own files;
+//!   (archive.rs), before the engine copies Launch.log to a backup and before this start writes its own files;
 //! - reads and rewrites the start marker in <Logs>\WOTCCoopNative (marker.rs): two unclean exits in a row start safe
 //!   mode, which patches nothing but the bridge;
 //! - pins the exe by its PE header and checks the bytes at every site before it patches (pin.rs);
@@ -116,13 +116,10 @@ fn start() {
     let logs = exe.as_deref().and_then(|e| paths::logs_dir(&win::command_line(), e, win::documents().as_deref()));
     let dir = logs.as_ref().map(|logs| logs.join(paths::FOLDER));
     // before nlog::init, which may move the DLL's log aside, and before the start marker is rewritten
-    let kept = match &logs {
-        Some(logs) if config.keep_logs() => {
-            shield("the co-op log archive", || archive::keep(logs, &win::local_time().file_stamp()))
-                .unwrap_or_else(|| vec!["co-op logs: a panic stopped the archive".into()])
-        }
-        _ => Vec::new(),
-    };
+    let kept = shield("the co-op log archive", || {
+        archive::at_start(logs.as_deref(), config.keep_logs(), &win::local_time().file_stamp())
+    })
+    .unwrap_or_else(|| vec!["co-op logs: a panic stopped the archive".into()]);
     if let Some(dir) = &dir {
         let _ = std::fs::create_dir_all(dir);
         nlog::init(dir);

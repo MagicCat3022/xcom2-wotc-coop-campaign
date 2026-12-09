@@ -299,6 +299,27 @@ def native_logs(copy: Copy) -> Path:
     return copy.game / "Logs" / NATIVE
 
 
+# copy's Launch.log path -> the first line of the last game's Launch.log, which a restart keeps (keep_last_log)
+_LAST_LOGS: dict[Path, bytes] = {}
+
+
+def keep_last_log(copy: Copy) -> None:
+    """A restart or a rejoin leaves the copy's Launch.log of the game before it where it is: at the next start the
+    native DLL keeps that game in <copy>\\XComGame\\CoopLogs (tools\\native\\src\\archive.rs) before the engine copies
+    the file to a Launch-backup-<time>.log and starts a new Launch.log in its place; with no file it keeps nothing.
+    Until the new log is there read_log reads nothing, so the runner never takes the last game's lines (its "ready"
+    and "done") for the new game's: the new log starts with another "Log: Log file open" time."""
+    try:
+        with copy.log.open("rb") as f:
+            first = f.readline()
+    except FileNotFoundError:
+        first = b""
+    if first:
+        _LAST_LOGS[copy.log] = first
+    else:
+        _LAST_LOGS.pop(copy.log, None)
+
+
 def kept_games(copy: Copy, since: float) -> list[Path]:
     """The games the native DLL kept in the copy at a later start (tools\\native\\src\\archive.rs: a folder in
     <copy>\\XComGame\\CoopLogs per co-op game, named yyyymmdd-hhmmss by the time that game opened its log) that opened
@@ -357,6 +378,10 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     shutil.rmtree(copy.game / "Logs" / "CoopGuestLog", ignore_errors=True)
     # the native DLL's log, start marker and crash records: each run starts with none
     shutil.rmtree(native_logs(copy), ignore_errors=True)
+    # the last run's Launch.log: each run's first start begins with none, so the runner reads only this run's lines.
+    # The native DLL then keeps no game at that start; a restart keeps the log (keep_last_log)
+    copy.log.unlink(missing_ok=True)
+    _LAST_LOGS.pop(copy.log, None)
     if native and ual_loads(copy):
         scripts = copy.bin / "scripts"
         scripts.mkdir(exist_ok=True)
@@ -436,7 +461,6 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
         lines.append(f'.Steps=(Delay={delay},Cmd="{cmd}")')
     replace_file(copy.mod / "Config" / "XComCoopHarness.ini", "\n".join(lines) + "\n")
     (copy.game / "Config" / "XComCoopHarness.ini").unlink(missing_ok=True)
-    copy.log.unlink(missing_ok=True)
 
 
 def start(copy: Copy, native: tuple[Path, Path], heap_check: bool = True, normal_graphics: bool = False,
@@ -475,7 +499,7 @@ def start(copy: Copy, native: tuple[Path, Path], heap_check: bool = True, normal
         try:
             if not release_mutex(proc):
                 cause = (f" before it opened its log: {MUTEX_NAME} existed (it can be held by: {_mutex_holders()})"
-                         if proc.returncode == 1 and not copy.log.exists() else f"; log: {copy.log}")
+                         if proc.returncode == 1 and not read_log(copy) else f"; log: {copy.log}")
                 raise ExitedAtStart(f"{copy.tag} exited at start with code {proc.returncode}{cause}")
             if not ual_loads(copy):
                 _load_dll(proc.pid, native[0])
@@ -550,7 +574,13 @@ def end_games(procs: list[subprocess.Popen]) -> list[subprocess.Popen]:
 
 
 def read_log(copy: Copy) -> str:
+    """The copy's Launch.log of its current game: "" while there is none, or while it is still the last game's that
+    a restart kept (keep_last_log)."""
     try:
-        return copy.log.read_bytes().decode("utf-8", errors="replace")
+        raw = copy.log.read_bytes()
     except FileNotFoundError:
         return ""
+    last = _LAST_LOGS.get(copy.log)
+    if last and raw.startswith(last):
+        return ""
+    return raw.decode("utf-8", errors="replace")

@@ -104,10 +104,11 @@ def test_guestlog(play):
 
 def test_kept_logs(play):
     # A real session leaves its logs behind. B wins a mission on its turn; back on the Avenger with its map loaded, its
-    # game sends its log by itself ("mission end"). A waits for that log, both quit and the runner starts both again:
-    # at each second start the native DLL keeps the first game in that copy's XComGame\CoopLogs, and the runner copies
-    # the folders of the run into the run folder (game.kept_games). Each folder holds its game's Launch.log and the
-    # DLL's log; A's also holds B's log, decoded: B's mod lines up to the send's start, the text
+    # game sends its log by itself ("mission end"). A waits for that log, both quit and the runner starts both again,
+    # with the first game's Launch.log left in place (game.keep_last_log): at each second start the native DLL keeps
+    # the first game in that copy's XComGame\CoopLogs, and the runner copies the folders of the run into the run folder
+    # (game.kept_games). Each folder holds its game's Launch.log and the DLL's log (no start.txt: the runner removes it
+    # before each start); A's also holds B's log, decoded: B's mod lines up to the send's start, the text
     # tools/extract_guest_log.py rebuilds from A's log. B's send starts only after B told A that the Avenger loaded.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@passturns",

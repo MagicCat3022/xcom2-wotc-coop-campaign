@@ -1077,12 +1077,14 @@ lab):
 | `start.txt` | The start marker and the events script has not read yet |
 | `crash-<date>-<time>.dmp` | A minidump per crash; the newest 3 stay. The next start after a co-op game moves that game's dumps into `CoopLogs` |
 
-**Kept logs** (`tools/native/src/archive.rs`). At its start, before the engine moves `Launch.log` to a backup, the
+**Kept logs** (`tools/native/src/archive.rs`). At its start, before the engine copies `Launch.log` to a backup, the
 DLL reads the log the game before it left. When that game took part in a co-op session (a line of `COOP_LINES`:
 the host's server opened, or a guest's slot), it keeps the game in `<XComGame>\CoopLogs\<yyyymmdd-hhmmss>`, named by
 the time that game opened its log: `Launch.log`, `WOTCCoopNative.log`, `start.txt`, the co-op ini files, that game's
 crash dumps and the engine's crash folders (moved), and on a host each guest's log decoded as
 `guest-<player>-<session>.log`. The newest 10 folders stay. `tools/collect_logs.ps1` zips them for a bug report.
+Every start logs `co-op logs:` lines in `WOTCCoopNative.log`: what it kept, or why it kept nothing (no `Launch.log`,
+no co-op session, `KeepLogs=0`), and each file it could not find, copy or move.
 
 `WOTCCoopNative.ini` (beside the `.asi`): `Enabled=0` turns every part off but the bridge, `CrashRecord=0` turns the
 crash record off, `KeepLogs=0` the kept logs.
@@ -1429,8 +1431,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   ships, without the check: `test_soak40` and `test_soak40_solo` do. `test_soak4` also checks
   that the detector loaded in both copies.
 - With Ultimate ASI Loader in a copy, a start of the DLL keeps the copy's last game when it took part in co-op, in that
-  copy's own `XComGame\CoopLogs` (each copy runs with `-nohomedir`; [Native layer](#native-layer)). The runner copies
-  each folder of a game of the run, kept by a later start of the same copy (a `restart` or `rejoin`), into
+  copy's own `XComGame\CoopLogs` (each copy runs with `-nohomedir`; [Native layer](#native-layer)). A run's first
+  start begins with no `Launch.log` (`game.prepare`), so it keeps nothing. A `restart` or `rejoin` leaves the last
+  game's `Launch.log` where it is for the next start's DLL (`game.keep_last_log`); `game.read_log` reads nothing from
+  it until the new game's log, which starts with another open time, replaces it. The runner removes `start.txt` before
+  each start, so a kept folder of the lab has none. The runner copies each folder of a game of the run into
   `CoopLogs-<tag>\<yyyymmdd-hhmmss>` in the run's folder (`game.kept_games`); `test_kept_logs` checks them.
 - `COOP_NATIVE=player` in the runner's environment loads the DLL players get instead (no `lab` feature, the same
   cargo build as `tools\build_native.ps1` and the release zip), for a check of what ships: run the smoke tier that

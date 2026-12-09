@@ -786,6 +786,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                     game.stop(procs[tag])
                     note_crash(f"{tag}1", procs[tag])    # a restart's first process crashed at its exit
                     logs[f"{tag}1"] = game.read_log(c)
+                    game.keep_last_log(c)    # the next start's native DLL keeps that game (archive.rs)
                     peaks.rename(tag, f"{tag}1")
                     slots = fixtures.SAVE_LINE.findall(logs[f"{tag}1"])
                     if slots and any("{saved}" in s for s in steps):

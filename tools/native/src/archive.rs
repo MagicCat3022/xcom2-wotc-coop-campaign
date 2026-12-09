@@ -1,8 +1,9 @@
 //! The co-op log archive: each game that took part in a co-op session is kept for a bug report, with no step by the
-//! player. At its start the DLL reads the Launch.log the game before it left, before the engine moves that file to
-//! Launch-backup-<yyyy.mm.dd-hh.mm.ss>.log (the engine names the backup by the time of the new start and never deletes
-//! one). A Launch.log with one of COOP_LINES (CoopLink.uc) is kept in <XComGame>\CoopLogs\<yyyymmdd-hhmmss>, named by
-//! the time that game opened its log ("Log: Log file open, 12/06/26 22:52:58"):
+//! player. At its start the DLL reads the Launch.log the game before it left, before the engine copies that file to
+//! Launch-backup-<yyyy.mm.dd-hh.mm.ss>.log and starts it anew (the engine names the backup by the time of the new
+//! start and never deletes one). A Launch.log with one of COOP_LINES (CoopLink.uc) is kept in
+//! <XComGame>\CoopLogs\<yyyymmdd-hhmmss>, named by the time that game opened its log ("Log: Log file open, 12/06/26
+//! 22:52:58"):
 //! - Launch.log, WOTCCoopNative.log, and start.txt with the events the script has not read (a crash record);
 //! - the DLL's crash dumps and the engine's crash folders (<Logs>\XCom-*-<yyyy.mm.dd-hh.mm.ss>-Crash) from that
 //!   game, moved there;
@@ -65,12 +66,13 @@ impl GuestLog {
 }
 
 /// What a Launch.log tells: when it was opened (as yyyymmdd-hhmmss), whether its game took part in a co-op session,
-/// and the guest logs in it.
+/// and the guest logs in it. error: the read error that stopped the scan, if one did; the fields hold what came before.
 #[derive(Debug, Default)]
 pub struct Scan {
     pub opened: Option<String>,
     pub coop: bool,
     pub guests: Vec<GuestLog>,
+    pub error: Option<String>,
 }
 
 pub fn scan(mut reader: impl BufRead) -> Scan {
@@ -80,8 +82,13 @@ pub fn scan(mut reader: impl BufRead) -> Scan {
     let mut first = true;
     loop {
         buf.clear();
-        if !matches!(reader.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
-            break;
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                found.error = Some(e.to_string());
+                break;
+            }
         }
         let line = String::from_utf8_lossy(&buf);
         if first {
@@ -185,8 +192,15 @@ pub fn to_prune(mut names: Vec<String>, keep: usize) -> Vec<String> {
     names
 }
 
-fn names_in(dir: &Path, dirs: bool) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
+/// The names of dir's folders (dirs) or files; a dir that cannot be listed gives none and a note.
+fn names_in(dir: &Path, dirs: bool, notes: &mut Vec<String>) -> Vec<String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) => {
+            notes.push(format!("co-op logs: could not list {}: {e}", dir.display()));
+            return Vec::new();
+        }
+    };
     entries.filter_map(|e| {
         let e = e.ok()?;
         (e.file_type().ok()?.is_dir() == dirs).then(|| e.file_name().into_string().ok()).flatten()
@@ -199,25 +213,51 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<u64> {
     std::io::copy(&mut source, &mut target)
 }
 
+/// The archive at the DLL's start: `keep` when the ini has it on and the game's Logs folder is known, else a note why
+/// not. logs: <XComGame>\Logs (paths::logs_dir); on: Config::keep_logs.
+pub fn at_start(logs: Option<&Path>, on: bool, fallback: &str) -> Vec<String> {
+    match logs {
+        _ if !on => vec!["co-op logs: off in WOTCCoopNative.ini (KeepLogs=0 or Enabled=0): nothing kept".into()],
+        None => vec!["co-op logs: no Logs folder (no Documents folder and no -nohomedir): nothing kept".into()],
+        Some(logs) => keep(logs, fallback),
+    }
+}
+
 /// Keeps the game before this one when it took part in a co-op session (the module header). logs: <XComGame>\Logs;
-/// fallback: the folder's name when Launch.log has no open line. One note per finding, for the DLL's log.
+/// fallback: the folder's name when Launch.log has no open line. One note per finding, for the DLL's log: every way
+/// out says what it kept, or why it kept nothing.
 pub fn keep(logs: &Path, fallback: &str) -> Vec<String> {
     let launch = logs.join("Launch.log");
-    let Ok(file) = fs::File::open(&launch) else { return Vec::new() };
+    let file = match fs::File::open(&launch) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return vec![format!("co-op logs: no {}: nothing kept", launch.display())];
+        }
+        Err(e) => return vec![format!("co-op logs: could not open {}: {e}: nothing kept", launch.display())],
+    };
     let found = scan(BufReader::new(file));
-    if !found.coop {
-        return vec!["co-op logs: the last game took part in no co-op session: nothing kept".into()];
+    let mut notes = Vec::new();
+    if let Some(e) = &found.error {
+        notes.push(format!("co-op logs: the read of {} stopped at an error: {e}; what came before counts", launch.display()));
     }
-    let Some(xcomgame) = logs.parent() else { return Vec::new() };
+    if !found.coop {
+        notes.insert(0, "co-op logs: the last game took part in no co-op session: nothing kept".into());
+        return notes;
+    }
+    let Some(xcomgame) = logs.parent() else {
+        notes.insert(0, format!("co-op logs: {} has no parent folder for {FOLDER}: nothing kept", logs.display()));
+        return notes;
+    };
     let root = xcomgame.join(FOLDER);
     let dir = root.join(found.opened.as_deref().unwrap_or(fallback));
     if dir.exists() {
-        return vec![format!("co-op logs: {} already holds the last game", dir.display())];
+        notes.insert(0, format!("co-op logs: {} already holds the last game", dir.display()));
+        return notes;
     }
     if let Err(e) = fs::create_dir_all(&dir) {
-        return vec![format!("co-op logs: could not make {}: {e}", dir.display())];
+        notes.insert(0, format!("co-op logs: could not make {}: {e}", dir.display()));
+        return notes;
     }
-    let mut notes = Vec::new();
     let mut kept = 0;
     let native = logs.join(crate::paths::FOLDER);
     let config = xcomgame.join("Config");
@@ -225,14 +265,16 @@ pub fn keep(logs: &Path, fallback: &str) -> Vec<String> {
     for name in ["WOTCCoopNative.log", "start.txt"] {
         copies.push((native.join(name), dir.join(name)));
     }
-    for name in names_in(&config, false) {
+    for name in names_in(&config, false, &mut notes) {
         let lower = name.to_ascii_lowercase();
         if lower == "xcommodoptions.ini" || (lower.starts_with("xcomcoop") && lower.ends_with(".ini")) {
             copies.push((config.join(&name), dir.join("Config").join(&name)));
         }
     }
+    let mut absent = Vec::new();
     for (from, to) in copies {
         if !from.exists() {
+            absent.push(from.display().to_string());
             continue;
         }
         let made = to.parent().map_or(Ok(()), fs::create_dir_all);
@@ -241,15 +283,18 @@ pub fn keep(logs: &Path, fallback: &str) -> Vec<String> {
             Err(e) => notes.push(format!("co-op logs: could not copy {}: {e}", from.display())),
         }
     }
+    if !absent.is_empty() {
+        notes.push(format!("co-op logs: not there, so not kept: {}", absent.join(", ")));
+    }
     // the crash files of that game: the ones from the time its log opened on (all of them without that time)
     let since = found.opened.as_deref().unwrap_or("");
     let mut moves = Vec::new();
-    for name in names_in(&native, false) {
+    for name in names_in(&native, false, &mut notes) {
         if dump_stamp(&name).is_some_and(|s| s.as_str() >= since) {
             moves.push((native.join(&name), dir.join(&name)));
         }
     }
-    for name in names_in(logs, true) {
+    for name in names_in(logs, true, &mut notes) {
         if crash_dir_stamp(&name).is_some_and(|s| s.as_str() >= since) {
             moves.push((logs.join(&name), dir.join(&name)));
         }
@@ -266,7 +311,7 @@ pub fn keep(logs: &Path, fallback: &str) -> Vec<String> {
             notes.push(format!("co-op logs: could not write {}: {e}", guest.file_name()));
         }
     }
-    let gone = to_prune(names_in(&root, true), KEEP);
+    let gone = to_prune(names_in(&root, true, &mut notes), KEEP);
     for name in &gone {
         if let Err(e) = fs::remove_dir_all(root.join(name)) {
             notes.push(format!("co-op logs: could not delete the old session {name}: {e}"));
@@ -420,9 +465,59 @@ mod tests {
         let logs = game(&temp.0, "Log: Log file open, 12/06/26 23:50:30\r\n[0001.00] CoopNative: status coopnative 1\r\n");
         assert!(keep(&logs, "20990101-000000")[0].contains("no co-op session"));
         assert!(!temp.0.join("XComGame").join(FOLDER).exists());
-        // no Launch.log (a first start): nothing to say
-        fs::remove_file(logs.join("Launch.log")).unwrap();
-        assert!(keep(&logs, "20990101-000000").is_empty());
+    }
+
+    #[test]
+    fn a_start_that_keeps_nothing_says_why() {
+        // every start says what it kept or why it kept nothing: no Launch.log (a first start, or a start after
+        // something removed it), the archive off in the ini, no Logs folder. break: return no note for one of them
+        let temp = Temp::new("why");
+        let logs = temp.0.join("XComGame").join("Logs");
+        fs::create_dir_all(&logs).unwrap();
+        let launch = logs.join("Launch.log");
+        assert_eq!(keep(&logs, "20990101-000000"), [format!("co-op logs: no {}: nothing kept", launch.display())]);
+        assert_eq!(at_start(Some(&logs), true, "20990101-000000"), keep(&logs, "20990101-000000"));
+        assert_eq!(at_start(Some(&logs), false, "20990101-000000"),
+            ["co-op logs: off in WOTCCoopNative.ini (KeepLogs=0 or Enabled=0): nothing kept"]);
+        assert_eq!(at_start(None, true, "20990101-000000"),
+            ["co-op logs: no Logs folder (no Documents folder and no -nohomedir): nothing kept"]);
+        assert!(!temp.0.join("XComGame").join(FOLDER).exists());
+    }
+
+    /// Gives its bytes, then fails every read
+    struct Broken<'a>(&'a [u8]);
+
+    impl std::io::Read for Broken<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() {
+                return Err(std::io::Error::other("the disk went away"));
+            }
+            let n = buf.len().min(self.0.len());
+            buf[..n].copy_from_slice(&self.0[..n]);
+            self.0 = &self.0[n..];
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn a_read_error_stops_the_scan_and_is_kept_with_what_came_before() {
+        // break: take a read error for the end of the log
+        let found = scan(BufReader::new(Broken(b"Log: Log file open, 12/06/26 23:50:30\r\nCoopLink: guest: playing as player 1\r\n")));
+        assert!(found.coop && found.opened.as_deref() == Some("20261206-235030"));
+        assert_eq!(found.error.as_deref(), Some("the disk went away"));
+        assert_eq!(scan(EXCERPT.as_bytes()).error, None);
+    }
+
+    #[test]
+    fn files_that_are_not_there_are_named() {
+        // the lab removes start.txt before each start. break: skip a missing file with no note
+        let temp = Temp::new("absent");
+        let logs = game(&temp.0, "Log: Log file open, 12/06/26 23:50:30\r\nCoopLink: guest: playing as player 1\r\n");
+        let native = logs.join(crate::paths::FOLDER);
+        fs::write(native.join("WOTCCoopNative.log"), "load\r\n").unwrap();
+        let notes = keep(&logs, "20990101-000000");
+        assert!(notes[0].contains(": 2 file(s), 0 guest log(s)"), "{notes:?}");
+        assert_eq!(notes[1], format!("co-op logs: not there, so not kept: {}", native.join("start.txt").display()));
     }
 
     #[test]
