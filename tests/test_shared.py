@@ -851,16 +851,20 @@ def test_shared_picker(play):
     # action (the user, Q123: "plain moves by a partner don't close my open picker; reveals, concealment breaks and
     # shots still close it"), and works as a targeting does: the player's own Escape, right click and Enter reach it
     # through the game's input (@inputkey: XComInputBase.InputEvent, the screen stack, UITacticalHUD.OnUnrealCommand),
-    # not through a call of the HUD's functions. A plain move is a StandardMove of an XCom soldier that nothing
-    # interrupts, with the game's count of it and the kismet frames that show nothing (CoopSharedTurn.FramesPlain;
-    # script test PickerPlainMoves). Ann drops a Muton 12 tiles out that a soldier of each player can shoot and that
+    # not through a call of the HUD's functions. A plain move is a StandardMove of an XCom soldier, interrupted or not,
+    # with the game's count of it, an alerted enemy's knowledge of the soldier and the kismet frames that show nothing
+    # (CoopSharedTurn.FramesPlain; script test PickerPlainMoves); what interrupted it is judged by its own frames: an
+    # alerted enemy that sees the soldier at a tile interrupts the move with a frame that shows nothing (run
+    # 20261209-003920-test_shared_picker-2o6y3xjz: "frame 512: an interrupted move" closed Bob's targeting after the
+    # squad's concealment broke). Ann drops a Muton 12 tiles out that a soldier of each player can shoot and that
     # never scampers, so a targeting has a target and no move reveals it, and a trooper 10 to 12 tiles out that no
     # soldier sees, for the reveal at the end; both drops come first, as a drop's frames close a targeting too (the
     # unit's addition is no plain move) and a hidden tile that a soldier can still reach is found at the start (run
     # 20261208-080111-test_shared_picker-g2j6fe1v found none after six moves: "dropunit ... tile=none"). The soldier
     # that reveals (newest:owner:0) takes no plain move.
-    # No shot comes before the plain moves: it breaks the squad's concealment, and the next move is then interrupted by
-    # the alerted Muton (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted move"). Each plain
+    # No shot comes before the plain moves: it breaks the squad's concealment, and the next move can then make the
+    # alerted Muton take its alert ability (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted
+    # move", OnAlertDataTriggerAlertAbility on Ann's machine), which is no plain frame. Each plain
     # move is quiet (@clickmove SPEC N quiet): from no tile of it does the soldier see a group no soldier has seen, on
     # none does it stand within an enemy's detection distance, and from its end it sees no world narrative. Ann's 3-tile
     # move in run 20261208-181340-test_shared_picker-pp7tc5s0 sighted an enemy group, with the game's first sighting and
