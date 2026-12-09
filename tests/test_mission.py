@@ -1104,7 +1104,9 @@ def test_missionend(play):
                      rf"shared movie \d+: {WELCOME} is over on every machine"]},
         also=order + movie_problems({"A": a, "B": b}, WELCOME, 100) + skip_problems(a, b, WELCOME)
         + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
-        + span_problems("A", a, RETURNED, REOPENED, 5)
+        # The 1 s reopen timer runs while the host streams the Avenger in, and that load stalls the game 2-4 s
+        # (runs 0mg81w_c 3.64 s, sx2jj7ov 3.25 s, y2rsg0hs 5.20 s); a ReturnReopenDelay of 5 s gives 7.2-9.1 s.
+        + span_problems("A", a, RETURNED, REOPENED, 6.5)
         + span_problems("B", b, QUIET_LEAVE, "guest: leaving the mission map now", 1.5))
 
 
