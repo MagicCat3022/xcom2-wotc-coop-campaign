@@ -79,4 +79,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_OptimismGapClick')
 	Tests.Add(class'CoopTest_OptimismGuardLowered')
 	Tests.Add(class'CoopTest_OptimismSecondRollbackKeepsMerge')
+	Tests.Add(class'CoopTest_NoiseAlertVisualization')
 }

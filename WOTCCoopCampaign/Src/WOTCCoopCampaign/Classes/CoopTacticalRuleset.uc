@@ -898,11 +898,13 @@ function XComGameState_Destructible StateOfActor(XComDestructibleActor Actor)
 // history's new-state delegates set aside (XCom2.exe+0xdf7c20), so the visibility manager builds no frame from it and
 // its frames keep naming the objects of the history this machine had. The game reads each object a frame names without
 // a null check: a guest crashed at its take-over on an object its own load had created, which the re-read dropped
-// (runs 20261130-181553-test_relay and 20261130-001715-test_evac_rejoin). After each re-read, map actors bind to the new
-// history's states, and the visibility frames are built again as a load builds them (LoadTacticalGame), before the
-// replay steps through the received frames.
+// (runs 20261130-181553-test_relay and 20261130-001715-test_evac_rejoin). After each re-read, a civilian's yell frames
+// get a visualization this machine can run (CoopNoiseAlert), map actors bind to the new history's states, and the
+// visibility frames are built again as a load builds them (LoadTacticalGame), before the replay steps through the
+// received frames.
 function OnHistoryRead(string Why)
 {
+	class'CoopNoiseAlert'.static.RepairHistory(Why);
 	class'CoopSharedTurn'.static.FramesArrived(self, Why);
 	BindMapActors(Why);
 	bVisibilityStale = true;

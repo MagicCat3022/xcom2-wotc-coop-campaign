@@ -136,6 +136,11 @@ Windows x64.
   every unit in its state at the newest frame, so units dead or bleeding out lie on the ground
   (they lie down while the loading screen is still up) and units that left are gone; deaths in
   later frames play as the guest watches. Test `test_deadbodies_rejoin`.
+- **A civilian's yell shows on every machine** (`CoopNoiseAlert`): CHL's `DoNoiseAlert` (issue #510) binds the yell
+  frame's visualization to the behavior tree node of the machine that ran the civilian. Another machine that receives
+  the frame cannot run it, and its replay stopped the game at the frame ("Failed to find function
+  BuildVisualizationForNoiseAlert"). After each history a machine reads in a mission, every yell frame shows through
+  the mod's copy of that visualization (log `noise alert: after`). Script test `NoiseAlertVisualization`.
 - **Game content covered by tests:** mind control of and by guests' soldiers (a soldier an alien controls joins the
   alien's group and acts in the aliens' turn: `test_mindcontrol_guest`), the Lost,
   Chosen kidnapping a guest's soldier, retaliation, a story mission, Avenger defense.
