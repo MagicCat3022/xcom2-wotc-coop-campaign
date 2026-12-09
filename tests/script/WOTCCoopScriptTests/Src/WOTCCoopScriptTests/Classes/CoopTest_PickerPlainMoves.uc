@@ -1,10 +1,13 @@
 // A watching player's open picker stays open through a partner's plain moves and closes for any other frame. A plain move
 // is a StandardMove of an XCom soldier that no enemy interrupts; a shot, an interrupted or resumed move, an alien's move
 // and a game rule frame are not; the game's count of a move (a change frame) is. FramesPlain names the first frame that is not.
+// A kismet frame is plain when its op shows nothing: the map's answer to a soldier's sight (SeqEvent_UnitSawObject, then
+// SeqCond_CompareUnit) is, an op that plays a voice is not, and so is an op this machine does not hold.
 // In the commandlet this test ends with the template managers' assert, so it runs with the game's templates
 // (CoopTemplateTests).
 // Break: FramePlain takes any ability, any team or any interruption status as plain, or loses the first frame it
-// names (CoopSharedTurn.FramesPlain).
+// names (CoopSharedTurn.FramesPlain); OpsShowNothing takes an op that builds a visualization, or no op, as plain, or
+// KismetOpName keeps the summary's head or reads a missing op as a name.
 class CoopTest_PickerPlainMoves extends CoopScriptTest;
 
 function Run()
@@ -61,6 +64,32 @@ function Run()
 	Expect(class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "the count of a move was judged not plain: " $ Why);
 	ChangeFrame(Soldier, "Analytics Break Door");
 	Expect(!class'CoopSharedTurn'.static.FramePlain(LastFrame(), Why), "a door's break was judged plain");
+
+	KismetOps();
+}
+
+// The ops of a kismet frame (the replay builds a visualization only for an op that is an X2KismetSeqOpVisualizer), and the
+// op's name in the frame's summary (XComGameStateContext_Kismet.SummaryString)
+function KismetOps()
+{
+	local array<SequenceObject> Ops;
+	local string Why;
+
+	Ops.AddItem(new class'SeqEvent_UnitSawObject');
+	Expect(class'CoopSharedTurn'.static.OpsShowNothing(Ops, Why), "a soldier's sight event was judged to show something: " $ Why);
+	Ops[0] = new class'SeqCond_CompareUnit';
+	Expect(class'CoopSharedTurn'.static.OpsShowNothing(Ops, Why), "a unit compare was judged to show something: " $ Why);
+	Ops.AddItem(new class'SeqAct_PlayUnitVoiceover');
+	Expect(!class'CoopSharedTurn'.static.OpsShowNothing(Ops, Why), "two ops of that name, one a voice, were judged to show nothing");
+	ExpectText("what shows something", Why, "SeqAct_PlayUnitVoiceover");
+	Ops.Length = 0;
+	Expect(!class'CoopSharedTurn'.static.OpsShowNothing(Ops, Why), "an op this machine does not hold was judged to show nothing");
+
+	ExpectStr("the op a kismet frame names", class'CoopSharedTurn'.static.KismetOpName("Kismet: SeqEvent_UnitSawObject_1"),
+		"SeqEvent_UnitSawObject_1");
+	ExpectStr("a kismet frame whose op this machine does not hold",
+		class'CoopSharedTurn'.static.KismetOpName("Kismet: SeqOp not found: 'Plot_TUN_Subway_Guerilla_01.SeqEvent_UnitSawObject_1'"), "");
+	ExpectStr("a summary that is not a kismet frame's", class'CoopSharedTurn'.static.KismetOpName("SeqEvent_UnitSawObject_1"), "");
 }
 
 // a change frame of the game with Info as its text, holding a state of Unit

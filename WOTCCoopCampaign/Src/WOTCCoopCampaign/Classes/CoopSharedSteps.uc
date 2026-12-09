@@ -21,6 +21,8 @@ const LOOK_STEP_SECONDS = 1.5;
 const PATH_HOLD_SECONDS = 4.0;
 // @lookvis: the look's action times out after 10 s (X2Action.TimeoutSeconds) and then holds the visualizer for good
 const LOOK_VIS_WAIT_SECONDS = 60;
+// @clickmove SPEC N quiet: the reachable tiles nearest N tiles out that it tries for a quiet path (QuietPath)
+const QUIET_TRIES = 40;
 
 var CoopHarness Harness;
 var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit', 'Alien', 'LookShot', 'PathMove' or 'LookVis'
@@ -108,10 +110,12 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "clickmove" && Parts.Length > 2)
 	{
-		// "@clickmove SPEC N|TARGET|seenby:SHOOTER": move that soldier about N tiles, next to the TARGET unit as @moveto
-		// does, or to the nearest tile the SHOOTER unit sees (PathSeenBy), as a click on a tile does in a shared turn
-		// (CoopTacticalController.PerformPath), then tell whether the gate kept the move and the soldier counts as moving
-		ClickMove(Parts[1], Parts[2]);
+		// "@clickmove SPEC N|TARGET|seenby:SHOOTER [quiet]": move that soldier about N tiles, next to the TARGET unit as
+		// @moveto does, or to the nearest tile the SHOOTER unit sees (PathSeenBy), as a click on a tile does in a shared
+		// turn (CoopTacticalController.PerformPath), then tell whether the gate kept the move and the soldier counts as
+		// moving. "quiet" (with N): a path on which the move sets off no sighting of an enemy group and no break of
+		// concealment (QuietPath)
+		ClickMove(Parts[1], Parts[2], Parts.Length > 3 && Parts[3] ~= "quiet");
 	}
 	else if (Parts[0] ~= "pathmove" && Parts.Length > 1)
 	{
@@ -179,7 +183,8 @@ static function bool Run(string Cmd)
 		// "@inputkey Escape|Enter|RightClick": a press and release of that key (RightClick: the right mouse button)
 		// through this machine's input, as the keyboard and mouse send them: the screens first (the tactical HUD closes
 		// its targeting for Escape and the right button, confirms it for Enter), then the input state (CoopTacticalInput).
-		// A red screen on top of the stack takes the key (XComInputBase.InputEvent): close it first (@closescreen UIRedScreen).
+		// A red screen on top of the stack takes the key (XComInputBase.InputEvent), so the step closes every red screen
+		// first, in the same frame as the key (InputKey).
 		InputKey(Parts[1] ~= "Escape" ? class'UIUtilities_Input'.const.FXS_KEY_ESCAPE
 			: (Parts[1] ~= "Enter" ? class'UIUtilities_Input'.const.FXS_KEY_ENTER : class'UIUtilities_Input'.const.FXS_R_MOUSE_DOWN), Parts[1]);
 	}
@@ -196,6 +201,9 @@ static function bool Run(string Cmd)
 	return true;
 }
 
+// A red screen came on the stack between a @closescreen UIRedScreen and the key a second later (run
+// 20261208-181340-test_shared_picker-pp7tc5s0, A at 119.42), so the red screens close right before the key goes in. A
+// player never sees one (the game runs with -noRedScreens); the log line says whether one was closed.
 static function InputKey(int Key, string KeyName)
 {
 	local XComTacticalInput TacticalInput;
@@ -206,7 +214,8 @@ static function InputKey(int Key, string KeyName)
 		`log("inputkey" @ KeyName $ ": no tactical input",, 'CoopShared');
 		return;
 	}
-	`log("inputkey" @ KeyName $ ": press and release in input state" @ TacticalInput.GetStateName(),, 'CoopShared');
+	`log("inputkey" @ KeyName $ ": press and release in input state" @ TacticalInput.GetStateName()
+		@ "red screens closed=" $ class'CoopHarness'.static.BoolStr(class'CoopContentTests'.static.CloseRedScreens()),, 'CoopShared');
 	LogInputGates(TacticalInput, Key);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
@@ -376,7 +385,7 @@ static function string WhereRules()
 	return (Rules() != none) ? Rules().WhereWaiting() : "none";
 }
 
-static function ClickMove(string Spec, string Where)
+static function ClickMove(string Spec, string Where, optional bool bQuiet)
 {
 	local XComGameState_Unit Unit, Target;
 	local XGUnit Vis;
@@ -389,7 +398,11 @@ static function ClickMove(string Spec, string Where)
 	Unit = class'CoopContentTests'.static.FindUnit(Spec);
 	Vis = (Unit != none) ? XGUnit(Unit.GetVisualizer()) : none;
 	TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
-	if (Vis != none && string(int(Where)) == Where)
+	if (Vis != none && string(int(Where)) == Where && bQuiet)
+	{
+		QuietPath(Unit, Vis, int(Where), Path);
+	}
+	else if (Vis != none && string(int(Where)) == Where)
 	{
 		class'CoopContentTests'.static.PathOfLength(Unit, Vis, int(Where), Path);
 	}
@@ -472,6 +485,109 @@ static function PathSeenFrom(XComGameState_Unit Unit, XGUnit Vis, TTile From, fl
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
 	}
+}
+
+// Path: a path of the unit to a reachable tile about Tiles tiles away (as PathOfLength) on which the move sets off
+// nothing a player must see: from no tile of it does the soldier see a unit of an enemy group no soldier has seen (the
+// game's first sighting of the group, with a look at it: XComGameState_BattleData.CheckFirstSightingOfSpecificEnemyFromViewer),
+// and on none does an enemy see a concealed soldier within its detection distance (a break of the squad's concealment:
+// XComGameState_Unit.OnUnitEnteredTile). Ann's 3-tile move sighted a group in run
+// 20261208-181340-test_shared_picker-pp7tc5s0, and the sighting closed Bob's targeting. The nearest tiles to the length
+// come first; empty when none of the first QUIET_TRIES is quiet. Logs the tiles it passed over and why.
+static function QuietPath(XComGameState_Unit Unit, XGUnit Vis, int Tiles, out array<TTile> Path)
+{
+	local array<TTile> All;
+	local TTile From;
+	local string Why, FirstWhy;
+	local int Score, BestScore, Best, Try, i;
+
+	FirstWhy = "";
+	From = Unit.TileLocation;
+	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
+	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
+	for (Try = 0; Try < QUIET_TRIES; Try++)
+	{
+		Best = INDEX_NONE;
+		BestScore = 1000000;
+		for (i = 0; i < All.Length; i++)
+		{
+			Score = Abs(Max(Abs(All[i].X - From.X), Abs(All[i].Y - From.Y)) - Tiles) * 10 + Abs(All[i].Z - From.Z);
+			if (Score < BestScore && All[i] != From)
+			{
+				Best = i;
+				BestScore = Score;
+			}
+		}
+		if (Best == INDEX_NONE)
+		{
+			break;
+		}
+		Path.Length = 0;
+		Vis.m_kReachableTilesCache.BuildPathToTile(All[Best], Path);
+		Why = "no path";
+		if (Path.Length > 1 && !LoudOn(Unit, Path, Why))
+		{
+			`log("clickmove quiet: tile" @ class'CoopContentTests'.static.TileStr(All[Best]) @ "after" @ Try
+				@ "loud tiles" $ (FirstWhy != "" ? " (first: " $ FirstWhy $ ")" : ""),, 'CoopShared');
+			return;
+		}
+		FirstWhy = (FirstWhy == "") ? class'CoopContentTests'.static.TileStr(All[Best]) $ ":" @ Why : FirstWhy;
+		All.Remove(Best, 1);
+	}
+	Path.Length = 0;
+	`log("clickmove quiet: no quiet tile in" @ Try @ "tries (first: " $ FirstWhy $ ")",, 'CoopShared');
+}
+
+// A move of the unit along Path sets off a sighting of an enemy group or a break of its concealment (QuietPath); Why
+// names the tile and the enemy. The game's sight from each tile of the path counts peeks (GetVisibilityInfoFromRemoteLocation);
+// an enemy's sight of the tile is the world's, both ways and a tile beyond its detection distance, to spare.
+static function bool LoudOn(XComGameState_Unit Unit, array<TTile> Path, out string Why)
+{
+	local XComGameState_Unit Enemy;
+	local XComGameState_AIGroup Group;
+	local GameRulesCache_VisibilityInfo Info;
+	local float Detection;
+	local int i;
+
+	for (i = 1; i < Path.Length; i++)
+	{
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Enemy)
+		{
+			if (!Enemy.IsAlive() || Enemy.bRemovedFromPlay || !Unit.IsEnemyUnit(Enemy))
+			{
+				continue;
+			}
+			Group = Enemy.GetGroupMembership();
+			if (Group != none && !Group.EverSightedByEnemy
+				&& `TACTICALRULES.VisibilityMgr.GetVisibilityInfoFromRemoteLocation(Unit.ObjectID, Path[i], Enemy.ObjectID, Info)
+				&& (Info.bVisibleBasic || Info.bVisibleGameplay))
+			{
+				Why = "on" @ class'CoopContentTests'.static.TileStr(Path[i]) @ "sees unit" @ Enemy.ObjectID @ "of group"
+					@ Group.ObjectID $ ", never sighted";
+				return true;
+			}
+			if (Unit.IsConcealed())
+			{
+				Detection = Unit.GetConcealmentDetectionDistance(Enemy) + `TILESTOUNITS(1);
+				if (SeesTile(Enemy.TileLocation, Path[i], Detection) || SeesTile(Path[i], Enemy.TileLocation, Detection))
+				{
+					Why = "on" @ class'CoopContentTests'.static.TileStr(Path[i]) @ "within the detection distance of unit"
+						@ Enemy.ObjectID;
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+// The world's sight from tile A to tile B within Radius (unreal units)
+static function bool SeesTile(TTile A, TTile B, float Radius)
+{
+	local GameRulesCache_VisibilityInfo Info;
+
+	`XWORLD.CanSeeTileToTile(A, B, Info);
+	return (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Square(Radius);
 }
 
 function StartWait(name Kind, float Seconds)

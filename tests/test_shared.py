@@ -344,6 +344,8 @@ def alien_guest_problems(a: str, guests: int) -> list[str]:
 
 WAITALIEN = re.compile(r"\[(\d+\.\d+)\] CoopShared: waitalien: the aliens' turn is here at frame (\d+)")
 ACTION_SEEN = re.compile(r"\[(\d+\.\d+)\] CoopContent: actionwatch instance (X2Action_\w+) \(")
+REVEAL_SEEN = "CoopContent: actionwatch instance X2Action_RevealAIBegin ("
+LANDED_SEEN = re.compile(r"CoopContent: dropunit: the hidden unit (\d+) was seen as it landed")
 MIN_ALIEN_LEAD = 3        # seconds a guest knows of the aliens' turn before the host's XCOM turn asks it to show it
 LONG_ALIEN_LEAD = 8       # an aliens' turn of this many seconds on the host gives a guest that lead
 
@@ -351,12 +353,16 @@ LONG_ALIEN_LEAD = 8       # an aliens' turn of this many seconds on the host giv
 def alien_lead_problems(a: str, b: str) -> list[str]:
     """Guest B (@waitalien: its history holds the aliens' turn's first frame) had the aliens' turn at least MIN_ALIEN_LEAD
     seconds before its first "CoopShowQuery" of the next XCOM turn, when that turn lasted LONG_ALIEN_LEAD seconds or more
-    on the host A (one clock, B's), and its @actionwatch saw the Chosen's reveal and three other actions in that time.
-    Break: the host sends the aliens' turn after it ends, so B holds it only with the XCOM turn's first send."""
+    on the host A (one clock, B's), and its @actionwatch saw a pod's reveal and three other actions in that time. The
+    reveal is a hidden pod's that walks into sight while the aliens act; the Chosen's reveal plays in XCOM's turn 1,
+    before B's @actionwatch starts. When B saw no reveal, the problem counts the reveals of the host's aliens' turn and
+    names the hidden units the game saw as they landed: those revealed themselves in XCOM's turn (run
+    20261208-183015-test_shared_alien_stream-igk37pnd). Break: the host sends the aliens' turn after it ends, so B holds
+    it only with the XCOM turn's first send."""
     turns = alien_turns(a)
     if not turns:
         return ["A: no aliens' turn"]
-    start, end = turns[0][:2]
+    start, end, at, begin_at = turns[0]
     met = WAITALIEN.search(b)
     if met is None:
         return ["B: @waitalien never met"]
@@ -370,8 +376,9 @@ def alien_lead_problems(a: str, b: str) -> list[str]:
                         f"XCOM turn's show query, below {MIN_ALIEN_LEAD} s")
     seen = [name for t, name in ACTION_SEEN.findall(b) if since <= float(t) <= queries[0]]
     if "X2Action_RevealAIBegin" not in seen or len(seen) < 4:
-        problems.append(f"B: its @actionwatch saw {len(seen)} actions while the aliens acted, the Chosen's reveal among them: "
-                        f"{'X2Action_RevealAIBegin' in seen}")
+        problems.append(f"B: its @actionwatch saw {len(seen)} actions while the aliens acted, a pod's reveal among them: "
+                        f"{'X2Action_RevealAIBegin' in seen} (reveals in the host's aliens' turn: {a.count(REVEAL_SEEN, at, begin_at)}; "
+                        f"hidden units seen as they landed: {LANDED_SEEN.findall(a, 0, at) or 'none'})")
     return problems
 
 
@@ -845,17 +852,23 @@ def test_shared_picker(play):
     # shots still close it"), and works as a targeting does: the player's own Escape, right click and Enter reach it
     # through the game's input (@inputkey: XComInputBase.InputEvent, the screen stack, UITacticalHUD.OnUnrealCommand),
     # not through a call of the HUD's functions. A plain move is a StandardMove of an XCom soldier that nothing
-    # interrupts, with the game's count of it (CoopSharedTurn.FramesPlain; script test PickerPlainMoves). Ann drops a
-    # Muton 12 tiles out that a soldier of each player can shoot and that never scampers, so a targeting has a target
-    # and no move reveals it, and a trooper 10 to 12 tiles out that no soldier sees, for the reveal at the end; both
-    # drops come first, as a drop's frames close a targeting too (the unit's addition is no plain move) and a hidden
-    # tile that a soldier can still reach is found at the start (run 20261208-080111-test_shared_picker-g2j6fe1v found
-    # none after six moves: "dropunit ... tile=none"). The soldier that reveals (newest:owner:0) takes no plain move.
+    # interrupts, with the game's count of it and the kismet frames that show nothing (CoopSharedTurn.FramesPlain;
+    # script test PickerPlainMoves). Ann drops a Muton 12 tiles out that a soldier of each player can shoot and that
+    # never scampers, so a targeting has a target and no move reveals it, and a trooper 10 to 12 tiles out that no
+    # soldier sees, for the reveal at the end; both drops come first, as a drop's frames close a targeting too (the
+    # unit's addition is no plain move) and a hidden tile that a soldier can still reach is found at the start (run
+    # 20261208-080111-test_shared_picker-g2j6fe1v found none after six moves: "dropunit ... tile=none"). The soldier
+    # that reveals (newest:owner:0) takes no plain move.
     # No shot comes before the plain moves: it breaks the squad's concealment, and the next move is then interrupted by
-    # the alerted Muton (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted move"). A red
-    # screen on top of the stack takes every key (run 20261208-074002-test_shared_picker_diag-m4u5jx1z: UIRedScreen
-    # consumes input; the @inputkey of run 20261208-071240-test_shared_picker-losy1zzs went nowhere), so each key
-    # follows a @closescreen UIRedScreen and the run fails when one stood on the stack.
+    # the alerted Muton (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted move"). Each plain
+    # move is quiet (@clickmove SPEC N quiet): from no tile of it does the soldier see a group no soldier has seen, and
+    # on none does it stand within an enemy's detection distance. Ann's 3-tile move in run
+    # 20261208-181340-test_shared_picker-pp7tc5s0 sighted an enemy group, with the game's first sighting and its look at
+    # the group, which a player must see: on Bob's machine "frame 447: an interrupted move" closed his targeting, and
+    # the steps after it went wrong.
+    # A red screen on top of the stack takes every key (run 20261208-074002-test_shared_picker_diag-m4u5jx1z:
+    # UIRedScreen consumes input; the @inputkey of run 20261208-071240-test_shared_picker-losy1zzs went nowhere), so
+    # @inputkey closes every red screen right before its key, and the run fails when one still stood on the stack.
     # A guest's rules cache has its units' abilities only after a frame of the host's arrived since its own last action
     # (run 20261208-080551-test_shared_picker-2frfyk8l: @lookshot "no unit matching" right after Bob's own move), so a
     # guest's targeting follows a move of Ann's.
@@ -873,7 +886,6 @@ def test_shared_picker(play):
     # 5. Bob opens a targeting; Ann moves a soldier to the nearest tile that sees the trooper: the trooper's reveal
     #    comes in the move (the case of test_shared_camera, 4), and Bob's targeting closes. Both copies show each
     #    action to its end.
-    key = "1|@closescreen UIRedScreen"
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared",
@@ -883,10 +895,10 @@ def test_shared_picker(play):
            "1|@waitsignal 600",
            # 2: Ann's targeting through Bob's move, her Escape and move
            "1|@lookshot shooter:owner:0", "1|@signal",
-           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", key, "1|@inputkey Escape",
-           "1|@pickerstate", "1|@cameras", "1|@clickmove owner:0 3", "1|@waitshared", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Escape",
+           "1|@pickerstate", "1|@cameras", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@signal",
            # 3: Ann's plain move under Bob's targeting, then her own targeting; his Enter shoots
-           "1|@waitsignal 600", "1|@clickmove owner:0 3", "1|@waitshared", "1|@lookshot shooter:owner:0", "1|@signal",
+           "1|@waitsignal 600", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@lookshot shooter:owner:0", "1|@signal",
            # 4: his shot closes hers
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
            # 5: the reveal
@@ -896,15 +908,15 @@ def test_shared_picker(play):
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "1|@waitshared", "1|@waitunit shooter:owner:1 120",
            "1|@waitunit newest:AdvTrooperM1 60",
            # 1
-           "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", key, "1|@inputkey Escape",
+           "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", "1|@inputkey Escape",
            "1|@pickerstate", "1|@cameras",
-           "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", key, "1|@inputkey RightClick",
-           "1|@pickerstate", "1|@cameras", "1|@clickmove mover:owner:1 2", "1|@waitshared", "1|@signal",
+           "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", "1|@inputkey RightClick",
+           "1|@pickerstate", "1|@cameras", "1|@clickmove mover:owner:1 2 quiet", "1|@waitshared", "1|@signal",
            # 2
-           "1|@waitsignal 600", "1|@clickmove mover:owner:1 2", "1|@waitshared", "1|@signal",
+           "1|@waitsignal 600", "1|@clickmove mover:owner:1 2 quiet", "1|@waitshared", "1|@signal",
            # 3
            "1|@waitsignal 600", "1|@lookshot shooter:owner:1", "1|@signal",
-           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", key, "1|@inputkey Enter",
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Enter",
            "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
            # 5
            "1|@waitsignal 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@signal",
@@ -915,8 +927,8 @@ def test_shared_picker(play):
     result.check({
         "A": ["shared turn: the open targeting of soldier", "stays through the grant to player 1", "picker kept: frames"],
         "B": ["picker kept: frames", "token returned (acted), grant"],
-    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE],
-               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE]},
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE, "clickmove quiet: no quiet tile"],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE, "clickmove quiet: no quiet tile"]},
        also=picker_problems(a, b) + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
 
 
@@ -1282,14 +1294,15 @@ def test_shared_alien_stream(play):
     # Ann's second part back until the first part's log is cut on both machines. Cutscenes play (Scenario.cutscenes):
     # the Chosen's reveal card and the pods' reveal matinees are part of what the guest shows.
     # Part 1, a live aliens' turn: the guests see the aliens as the host's game plays them, not after it.
-    # 1. Ann drops the Warlock 8 tiles out with its group's scamper and shoots it (its reveal and the Chosen card on both
-    #    machines), and drops two troopers hidden 10 tiles out with scamper (a pod that may walk into sight). Bob puts
+    # 1. Ann drops the Warlock 8 tiles out with its group's scamper and shoots it: its reveal and the Chosen card play on
+    #    both machines in XCOM's turn, and the card closes on Bob's machine (the bot closes it as a player does). She drops
+    #    two troopers hidden 10 tiles out with scamper, each on a tile of its own that XCom does not see: pods that walk
+    #    into sight in the aliens' turn (the three passing runs of Dec 7 revealed one to three of them then). Bob puts
     #    two soldiers on overwatch (the token goes to him for each). Both run @actionwatch 900 and press ready.
     # 2. The aliens' turn runs. On Ann's machine the host streams the aliens' frames (alien_stream_problems) and the
     #    guest has shown them when the XCOM turn begins; Bob's history holds the aliens' turn at least 3 s before the
     #    host's first show query of turn 2 when the turn took the host 8 s or more (alien_lead_problems, Bob's clock),
-    #    his @actionwatch saw the Chosen's reveal and alien actions in that time, and the Chosen card closed on his
-    #    machine while he watched (the bot closes it as a player does). Both copies hold the same units at turn 2.
+    #    and his @actionwatch saw a pod's reveal and alien actions in that time. Both copies hold the same units at turn 2.
     # Part 2, a drop in the aliens' turn: Ann's game runs at a twentieth of its speed from before the aliens' turn, so it
     # outlasts Bob's restart. Ann drops three troopers that reveal themselves (as in test_shared_hack), both press
     # ready, and Bob's game, which holds the aliens' first frames (@waitalien), is killed. Ann notes he left, Bob's
