@@ -1292,6 +1292,15 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   a test of what a cutscene does to the run: `test_missionend` (the host's 98 s movie waits for the guest to
   reconnect, then plays on both machines at one moment; the guest skips it and waits) and `test_soak40` (a real campaign). In
   normal play nothing is skipped: only the harness file a test run writes sets `bSkipCutscenes`.
+- Test copies play missions with the game's Zip Mode option on (faster unit animations, shorter action
+  delays): the bot sets it on every map and logs `zip mode on`. `Scenario(normal_speed=True)` keeps the
+  normal speed, for the guide's shots, the README's clips and the gallery (`PLAYER_VIEW`) and for the
+  tests whose checks time animations or streams: `test_mission`, the shared-turn tests (`test_shared_turn`,
+  `test_shared_link_stream`, `test_shared_alien_stream`, `test_shared_holder_drop`,
+  `test_shared_threeplayers`). Only the harness file a test run writes sets `bZipMode`.
+- Test copies start with `-noRedScreens`, as Steam starts the game: no script-warning screen (`UIRedScreen`)
+  covers the screens a step clicks or shoots. The game still logs each red screen's text (`Warning: Redscreen:`,
+  `Error: Redscreen:`), and the runner reads it.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, a report of the heap check (below), an engine line that came before a hang
   every time (`coopkit.runner.HANG`: the time-out of `X2Action_PlayMatinee` or

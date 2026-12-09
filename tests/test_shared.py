@@ -604,6 +604,10 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagg
     # 6. Ann takes the token and presses End Turn: she gives it back at once, and the turn goes on. Bob does the same,
     #    and the host ends the XCOM turn. Both copies see the second turn begin with the same units and campaign.
     # Through the turn, a hand-over to watching keeps each copy's soldier panel (@panelwatch).
+    # Normal speed: the stream checks time the frames against the moves' animations, and the normal speed's long
+    # animations keep the races of a shared turn in reach (Scenario.normal_speed).
+    view["normal_speed"] = True
+
     def filming(tag: str, label: str, seconds: float) -> list[str]:
         return [film(tag, label, seconds)] if film else []
 
@@ -1381,7 +1385,7 @@ def test_shared_alien_stream(play):
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitturn 3",
               "1|@waitshared 900", "1|@move mover:owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
               "1|@histinfo"],
-    }, start_after={"B": ("A", AWAY_HOLD)}, cutscenes=True, timeout=2400))
+    }, start_after={"B": ("A", AWAY_HOLD)}, cutscenes=True, timeout=2400, normal_speed=True))
     one, two = split_parts(result.logs, 2)
     a1, b1 = one.get("A", ""), one.get("B1", "")
     a2, b = two.get("A", ""), result.logs.get("B", "")
@@ -1458,7 +1462,7 @@ def test_shared_holder_drop(play):
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitshared",
               "1|@move newest:owner:1 3", "1|@waitshared", "1|@sendfp", "1|@waitfp 600", "1|@ustate StandardMove 1",
               "1|@histinfo"],
-    }, start_after={"B": ("A", "CoopContent: move unit=")}, timeout=1800))
+    }, start_after={"B": ("A", "CoopContent: move unit=")}, timeout=1800, normal_speed=True))
     a = result.logs.get("A", "")
     result.check({
         "A": ["shared turn: player 1 left holding the token", "player 1 left holding the token: the host runs initiative",
@@ -1514,7 +1518,7 @@ def test_shared_threeplayers(play):
            "1|@waitcounter next after Bob",
            "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo",
            "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@histinfo"],
-    }, timeout=2400))
+    }, timeout=2400, normal_speed=True))
     result.check({
         "A": ["shared turn: player 1 returned the token; the host runs the turn again",
               "shared turn: kept action of player 1 went from frame", "shared turn: kept action of player 2 went from frame"],

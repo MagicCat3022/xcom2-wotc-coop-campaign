@@ -207,7 +207,8 @@ def test_mission(play):
     # guest has watched it for a few seconds. Turn order: 0 XCom player, 1 host group, 2 guest group, 3 alien player.
     # The fingerprint barrier sits in the guest's second turn, whose hand-over brings the frames of the aliens' turn
     # and the host's second turn. At the guest's second turn, its visibility manager holds no frame from before the
-    # history it received last (@vischeck).
+    # history it received last (@vischeck). The run keeps the game's normal speed (Scenario.normal_speed): its long
+    # animations keep the hand-overs' races in reach, which Zip Mode's short ones would close.
     # The players have names (Ann hosts, Bob joins): the host's soldier list tags the guest's soldiers with Bob's name,
     # each banner names the other player, and in its first turn the guest presses Tab twice and clicks a host soldier,
     # pings and chats with the key H (the chat window is hidden over the Armory); the host sees Bob's ping and line. Once the guest's map is up,
@@ -255,7 +256,7 @@ def test_mission(play):
            "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@presskey H",
            f"1|@chatsend {CHAT}", "2.5|@shot",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn", "1|@waitturn 3"],
-    }, timeout=1200))
+    }, timeout=1200, normal_speed=True))
     third_turn = split_parts(result.logs, 2)[1]
     result.check({
         "A": ["guests at launch: [1] single=true", "host: mission built, server reopened; waiting for guests [1]",

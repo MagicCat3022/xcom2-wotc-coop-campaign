@@ -37,6 +37,8 @@ var config bool bSkipCutscenes;
 // test runs: CoopEndScreenSkip continues a guest's post-mission screens on every map (coopkit sets it unless a
 // scenario keeps them)
 var config bool bSkipEndScreens;
+// test runs: the game's Zip Mode option on (SetZipMode; coopkit sets it unless a scenario keeps the normal speed)
+var config bool bZipMode;
 
 // config only so default.NextStep may be written: it carries progress across map loads (never saved)
 var config int NextStep;
@@ -115,11 +117,39 @@ event PostBeginPlay()
 	{
 		class'CoopEndScreenSkip'.static.EnsureSpawned(self);
 	}
+	if (Steps.Length > 0)
+	{
+		SetZipMode();
+	}
 	class'CoopFilm'.static.Resume(self);
 	class'CoopCoverWatch'.static.Resume(self);
 	if (default.HoldHudSeconds > 0 && XComHeadquartersGame(WorldInfo.Game) != none)
 	{
 		SetTimer(0.25f, true, nameof(PollHoldHud));
+	}
+}
+
+// The game's Zip Mode option (Options > Gameplay): faster unit animations and shorter action delays
+// (X2Action.ShouldPlayZipMode reads the profile's bEnableZipMode at each action). Set on every map, both ways, so that
+// neither a profile read after an earlier map nor a profile the copy saved in another run decides it.
+function SetZipMode()
+{
+	local XComOnlineProfileSettings Profile;
+
+	Profile = `XPROFILESETTINGS;
+	if (Profile == none)
+	{
+		`log("zip mode: no profile settings yet on map=" $ WorldInfo.GetMapName(),, 'CoopHarness');
+		return;
+	}
+	Profile.Data.bEnableZipMode = bZipMode;
+	if (bZipMode)
+	{
+		`log("zip mode on, map=" $ WorldInfo.GetMapName(),, 'CoopHarness');
+	}
+	else
+	{
+		`log("zip mode off, map=" $ WorldInfo.GetMapName(),, 'CoopHarness');
 	}
 }
 

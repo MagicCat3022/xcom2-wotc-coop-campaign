@@ -28,8 +28,9 @@ pytestmark = pytest.mark.guide
 CLOSE_ALERTS = ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens", "1|@closescreen UIAlert"]
 # a campaign large enough that the guest's join screen shows the transfer's progress for a few seconds
 HISTORY_KB = 4300
-# what a player's PC shows: the game's shipped graphics settings and the main menu without the developer buttons
-PLAYER_VIEW = dict(normal_graphics=True, player_menu=True)
+# what a player's PC shows: the game's shipped graphics settings, its normal animation speed (Zip Mode off) and the
+# main menu without the developer buttons
+PLAYER_VIEW = dict(normal_graphics=True, player_menu=True, normal_speed=True)
 
 
 @pytest.fixture(autouse=True)
