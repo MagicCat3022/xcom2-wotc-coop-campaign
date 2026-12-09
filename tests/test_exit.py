@@ -132,7 +132,10 @@ def test_return_stop_waiting(play):
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@winmission",
                                       "1|@waitscreen UIMissionSummary 300", "1|@histinfo"],
+        # the map change ends a wait begun on the mission map and the next step runs on the shell map: wait there again,
+        # as run 20261209-145441-test_return_report_failed-zsovs3_d shot 0.2 s after the load, before the briefing drew
         "B": GUEST + ["1|@waittactical", "1|@passturns", "1|@waitdrawn CoopBriefingEnd 300",
+                      "1|@waitdrawn CoopBriefingEnd 30",
                       shot("B", "return-waiting", 1, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(STOP, LOADING)),
                       "1|@loadclock 120",
                       shot("B", "return-stop-waiting", 3, shows=(RETURN_FLIGHT, STOP + "Stop waiting")),
@@ -162,7 +165,8 @@ def test_return_report_failed(play):
            "2|EndBattle false", "1|@waitpostmission UIAfterAction", "1|@waitloaded 3"] + HOST_END,
         "B": GUEST + ["1|@waittactical", "1|@passturns", "1|@waitscreen CoopMissionSummaryView 300",
                       shot("B", "summary-failed", 2, shows=(r"shot: screens .*CoopMissionSummaryView",)),
-                      "1|@endscreen", "1|@waitdrawn CoopBriefingEnd 120",
+                      # a second wait on the shell map, as in test_return_stop_waiting
+                      "1|@endscreen", "1|@waitdrawn CoopBriefingEnd 120", "1|@waitdrawn CoopBriefingEnd 30",
                       shot("B", "return-failed", 1, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(LOADING,)),
                       "1|@waitstrategy", "1|@waitpostmission UIAfterAction",
                       shot("B", "avenger-after-failed", 1, shows=(drawn(r"CoopLineupName\d", "CoopAfterActionView", ""),)),
