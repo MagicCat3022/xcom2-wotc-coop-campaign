@@ -5,8 +5,8 @@
 //           selected soldier through the input state the machine is in (@pathmove), a look at another player's soldier
 //           through the HUD's targeting, the camera stack, the token's time limits, a frame whose visualization hangs on
 //           one player's machine, a frame this machine shows with a look at a unit (@lookvis), an alert that keeps the
-//           squad's concealment, the game's speed, a key pressed through the input (@inputkey), and a frame of a given
-//           size (@padframe). The waits @waitshared,
+//           squad's concealment, the game's speed, a key pressed through the input (@inputkey), a frame of a given
+//           size (@padframe), and a turn's action points given again (@refillap). The waits @waitshared,
 //           @waittoken, @waitunit, @waitalien and @lookvis hold the harness's step list (CoopHarness.WaitKind). Unit specs
 //           as in CoopContentTests. Result lines use the 'CoopShared' tag.
 //---------------------------------------------------------------------------------------
@@ -194,6 +194,12 @@ static function bool Run(string Cmd)
 		// so the frames this machine streams next are that much larger (test_shared_link_stream)
 		PadFrame(int(Parts[1]));
 	}
+	else if (Parts[0] ~= "refillap" && Parts.Length > 1)
+	{
+		// "@refillap SPEC": every unit matching SPEC (CoopContentTests.UnitMatches) gets its turn's standard action
+		// points again, in one frame of this machine (RefillActionPoints)
+		RefillActionPoints(Parts[1]);
+	}
 	else
 	{
 		return false;
@@ -331,6 +337,36 @@ static function PadFrame(int KB)
 		Pad.Data.AddItem(Value);
 	}
 	`log("padframe: frame" @ `XCOMHISTORY.GetNumGameStates() @ "holds" @ KB @ "KB, submitted="
+		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
+}
+
+// Every unit matching Spec gets its turn's standard action points again (XComGameState_Unit.GiveStandardActionPoints),
+// in one change frame, as a turn's start gives them. A soldier that spent them can act again in the same turn whatever
+// the map: in test_shared_picker Bob's soldier that shot keeps its target, and with its action points back it has one
+// for Bob's last targeting.
+static function RefillActionPoints(string Spec)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit, Changed;
+	local string IDs;
+
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: action points given again to" @ Spec);
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (class'CoopContentTests'.static.UnitMatches(Unit, Spec))
+		{
+			Changed = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+			Changed.GiveStandardActionPoints();
+			IDs $= (IDs == "" ? "" : ",") $ Unit.ObjectID $ ":" $ Changed.ActionPoints.Length;
+		}
+	}
+	if (IDs == "")
+	{
+		`XCOMHISTORY.CleanupPendingGameState(NewGameState);
+		`log("refillap" @ Spec $ ": no unit matching",, 'CoopShared');
+		return;
+	}
+	`log("refillap" @ Spec $ ": units [" $ IDs $ "] (unit:action points), submitted="
 		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
 }
 
@@ -490,10 +526,12 @@ static function PathSeenFrom(XComGameState_Unit Unit, XGUnit Vis, TTile From, fl
 // Path: a path of the unit to a reachable tile about Tiles tiles away (as PathOfLength) on which the move sets off
 // nothing a player must see: from no tile of it does the soldier see a unit of an enemy group no soldier has seen (the
 // game's first sighting of the group, with a look at it: XComGameState_BattleData.CheckFirstSightingOfSpecificEnemyFromViewer),
-// and on none does an enemy see a concealed soldier within its detection distance (a break of the squad's concealment:
-// XComGameState_Unit.OnUnitEnteredTile). Ann's 3-tile move sighted a group in run
-// 20261208-181340-test_shared_picker-pp7tc5s0, and the sighting closed Bob's targeting. The nearest tiles to the length
-// come first; empty when none of the first QUIET_TRIES is quiet. Logs the tiles it passed over and why.
+// on none does an enemy see a concealed soldier within its detection distance (a break of the squad's concealment:
+// XComGameState_Unit.OnUnitEnteredTile), and from its end the soldier sees no world narrative (a voice line with a look
+// at it: XComGameState_WorldNarrativeTracker.OnUnitMoveFinished). Ann's 3-tile move sighted a group in run
+// 20261208-181340-test_shared_picker-pp7tc5s0, and Bob's 2-tile move saw a world narrative in run
+// 20261208-233230-test_shared_picker-gq_fjs6p ("World Narrative Seen"); each closed the partner's targeting. The nearest
+// tiles to the length come first; empty when none of the first QUIET_TRIES is quiet. Logs the tiles it passed over and why.
 static function QuietPath(XComGameState_Unit Unit, XGUnit Vis, int Tiles, out array<TTile> Path)
 {
 	local array<TTile> All;
@@ -538,9 +576,10 @@ static function QuietPath(XComGameState_Unit Unit, XGUnit Vis, int Tiles, out ar
 	`log("clickmove quiet: no quiet tile in" @ Try @ "tries (first: " $ FirstWhy $ ")",, 'CoopShared');
 }
 
-// A move of the unit along Path sets off a sighting of an enemy group or a break of its concealment (QuietPath); Why
-// names the tile and the enemy. The game's sight from each tile of the path counts peeks (GetVisibilityInfoFromRemoteLocation);
-// an enemy's sight of the tile is the world's, both ways and a tile beyond its detection distance, to spare.
+// A move of the unit along Path sets off a sighting of an enemy group, a break of its concealment or a world narrative
+// (QuietPath); Why names the tile and what it sets off. The game's sight from each tile of the path counts peeks
+// (GetVisibilityInfoFromRemoteLocation); an enemy's sight of the tile is the world's, both ways and a tile beyond its
+// detection distance, to spare.
 static function bool LoudOn(XComGameState_Unit Unit, array<TTile> Path, out string Why)
 {
 	local XComGameState_Unit Enemy;
@@ -576,6 +615,41 @@ static function bool LoudOn(XComGameState_Unit Unit, array<TTile> Path, out stri
 					return true;
 				}
 			}
+		}
+	}
+	return NarrativeSeenFrom(Unit, Path[Path.Length - 1], Why);
+}
+
+// From tile End the unit would see a world narrative the map holds, as XComGameState_WorldNarrativeTracker judges it at
+// the end of a move: the game's sight of the narrative's actor, within the unit's sight radius times the actor's range.
+// A narrative already played or on cooldown (the tracker keeps those private) counts too; the world's sight as well, to
+// spare.
+static function bool NarrativeSeenFrom(XComGameState_Unit Unit, TTile End, out string Why)
+{
+	local XComGameState_WorldNarrativeActor Narrative;
+	local X2WorldNarrativeActor Actor;
+	local GameRulesCache_VisibilityInfo Info;
+	local float Range;
+	local bool bSeen;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_WorldNarrativeActor', Narrative)
+	{
+		Actor = X2WorldNarrativeActor(Narrative.GetVisualizer());
+		if (Actor == none || Actor.NarrativeMoment == none)
+		{
+			continue;
+		}
+		Range = `METERSTOUNITS(Unit.GetVisibilityRadius()) * Narrative.GetSightRangePct();
+		if (VSizeSq(`XWORLD.GetPositionFromTileCoordinates(Narrative.TileLocation) - `XWORLD.GetPositionFromTileCoordinates(End)) >= Square(Range))
+		{
+			continue;
+		}
+		bSeen = `TACTICALRULES.VisibilityMgr.GetVisibilityInfoFromRemoteLocation(Unit.ObjectID, End, Narrative.ObjectID, Info)
+			&& (Info.bVisibleBasic || Info.bVisibleGameplay);
+		if (bSeen || SeesTile(End, Narrative.TileLocation, Range))
+		{
+			Why = "from" @ class'CoopContentTests'.static.TileStr(End) @ "sees world narrative" @ Narrative.ObjectID;
+			return true;
 		}
 	}
 	return false;

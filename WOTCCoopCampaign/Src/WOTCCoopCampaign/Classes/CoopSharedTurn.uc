@@ -42,6 +42,7 @@ const PHASE_SHOWN = 3;    // host: "CoopShown" answers missing
 const PHASE_START = 4;    // host: the shared turn began; its first frames have yet to reach the guests
 const PROGRESS_SECONDS = 2;    // guest: how often a replay that has yet to show the asked frames reports its progress
 const NOBODY = -1;
+const FRAME_TEXT_MAX = 24;    // FramesText: the frames a "picker frames" line names
 // What the frames before the grant did to a kept action (KeptChange, KeptCheck)
 const KEPT_STANDS = 0;    // nothing it was built on
 const KEPT_CHANGED = 1;   // its soldier, or a unit on its path
@@ -1656,12 +1657,18 @@ static function PressReady()
 	`log("ready sent by player" @ class'CoopRole'.static.LocalSlot(),, 'CoopShared');
 }
 
-// A frame that leaves an open picker open: a move of an XCom soldier that nothing interrupts (the ability StandardMove,
-// InterruptionStatus none), the game's change frame that counts it (Analytics Unit Moved), and a kismet frame whose
-// sequence op shows nothing (KismetShowsNothing). Why: what it is when it is not. Any other context is one a player must
-// see with the targeting closed: a shot, an alien's reveal or first sighting, a break of the squad's concealment, a
-// mission rule that shows something, a move an enemy interrupts. The team reads from the frame's own state of the
-// soldier, the frame the history shows may be older.
+// A frame that leaves an open picker open: a move of an XCom soldier (the ability StandardMove, interrupted or not), the
+// game's change frames that count it (Analytics Unit Moved) and that give an enemy that sees it its knowledge of the
+// soldier (UpdateAlertData), and a kismet frame whose sequence op shows nothing (KismetShowsNothing). Why: what it is
+// when it is not. Any other context is one a player must see with the targeting closed: a shot, an alien's reveal or
+// first sighting, a break of the squad's concealment, a mission rule that shows something, a world effect on the
+// soldier. The team reads from the frame's own state of the soldier, the frame the history shows may be older.
+// A move is interrupted at a tile when anything submits a frame there (X2GameRuleset.SubmitGameStateContext_Internal
+// keeps the interrupted frame only then): an overwatch shot, the first sighting of a group, and also the change frame
+// of an alerted enemy that sees the soldier at that tile (XComGameState_Unit.OnUnitEnteredTile, UpdateAlertData), which
+// shows nothing. Once the squad's concealment is broken nearly every move in an enemy's sight is interrupted so, and in
+// run 20261209-003920-test_shared_picker-2o6y3xjz such a move ("frame 512: an interrupted move") closed a partner's
+// picker. What interrupted a move has frames of its own between the interrupted and the resumed one, judged here each.
 static function bool FramePlain(int Index, out string Why)
 {
 	local XComGameStateHistory History;
@@ -1676,9 +1683,9 @@ static function bool FramePlain(int Index, out string Why)
 	Ability = XComGameStateContext_Ability(Context);
 	Change = XComGameStateContext_ChangeContainer(Context);
 	Kismet = XComGameStateContext_Kismet(Context);
-	if (Change != none && Change.ChangeInfo == "Analytics Unit Moved")
+	if (Change != none && (Change.ChangeInfo == "Analytics Unit Moved" || Left(Change.ChangeInfo, 17) == "UpdateAlertData ["))
 	{
-		return true;    // the game's count of a move, after the move's own frames; nothing to see
+		return true;    // the game's count of a move, an enemy's knowledge of a unit: no visualization of their own
 	}
 	if (Kismet != none)
 	{
@@ -1692,11 +1699,6 @@ static function bool FramePlain(int Index, out string Why)
 	if (Ability.InputContext.AbilityTemplateName != 'StandardMove')
 	{
 		Why = "ability" @ Ability.InputContext.AbilityTemplateName;
-		return false;
-	}
-	if (Ability.InterruptionStatus != eInterruptionStatus_None)
-	{
-		Why = "an interrupted move";
 		return false;
 	}
 	Unit = XComGameState_Unit(History.GetGameStateForObjectID(Ability.InputContext.SourceObject.ObjectID, eReturnType_Reference, Index));
@@ -1805,6 +1807,26 @@ static function bool FramesPlain(int From, int To, out string Why)
 	return true;
 }
 
+// The frames from From to To, one "index: context summary" each, an ability's interruption status with it: the log
+// names what a picker stayed or closed for. At most FRAME_TEXT_MAX frames, then how many more.
+static function string FramesText(int From, int To)
+{
+	local XComGameStateContext Context;
+	local XComGameStateContext_Ability Ability;
+	local string Text;
+	local int i;
+
+	for (i = From; i <= To && i < From + FRAME_TEXT_MAX; i++)
+	{
+		Context = `XCOMHISTORY.GetGameStateFromHistory(i, eReturnType_Reference).GetContext();
+		Ability = XComGameStateContext_Ability(Context);
+		Text $= (Text == "" ? "" : "; ") $ i $ ":" @ Context.Class.Name @ Context.SummaryString()
+			$ ((Ability != none && Ability.InterruptionStatus == eInterruptionStatus_Interrupt) ? " (interrupted)"
+			: ((Ability != none && Ability.InterruptionStatus == eInterruptionStatus_Resume) ? " (resumed)" : ""));
+	}
+	return Text $ ((To >= From + FRAME_TEXT_MAX) ? "; and" @ string(To - From + 1 - FRAME_TEXT_MAX) @ "more" : "");
+}
+
 // A machine that watches (CoopTacticalRuleset in PerformingReplay) just received frames: a partial history, or a
 // whole one the host relays. The sender sends whole event chains only (HostStreamDue, GuestStreamDue, AlienStreamDue),
 // so the frames the replay has yet to show are all there is to know of what it shows next, and the context of each is
@@ -1833,6 +1855,7 @@ static function FramesArrived(CoopTacticalRuleset R, string Via)
 	if (From <= To && !FramesPlain(From, To, Why))
 	{
 		PC.LookOnly(false, "the frames that arrived by" @ Via @ "are not a plain move (" $ Why $ ")");
+		`log("picker frames" @ From @ "to" @ To $ ":" @ FramesText(From, To),, 'CoopShared');
 		return;
 	}
 	default.PickerFrames = Frames();
@@ -1840,6 +1863,7 @@ static function FramesArrived(CoopTacticalRuleset R, string Via)
 	{
 		`log("picker kept: frames" @ From @ "to" @ To @ "(by" @ Via $ ") are plain moves; the open targeting of soldier"
 			@ PC.ControllingUnit.ObjectID @ "stays open while they show",, 'CoopShared');
+		`log("picker frames" @ From @ "to" @ To $ ":" @ FramesText(From, To),, 'CoopShared');
 	}
 }
 

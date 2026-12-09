@@ -851,27 +851,33 @@ def test_shared_picker(play):
     # action (the user, Q123: "plain moves by a partner don't close my open picker; reveals, concealment breaks and
     # shots still close it"), and works as a targeting does: the player's own Escape, right click and Enter reach it
     # through the game's input (@inputkey: XComInputBase.InputEvent, the screen stack, UITacticalHUD.OnUnrealCommand),
-    # not through a call of the HUD's functions. A plain move is a StandardMove of an XCom soldier that nothing
-    # interrupts, with the game's count of it and the kismet frames that show nothing (CoopSharedTurn.FramesPlain;
-    # script test PickerPlainMoves). Ann drops a Muton 12 tiles out that a soldier of each player can shoot and that
+    # not through a call of the HUD's functions. A plain move is a StandardMove of an XCom soldier, interrupted or not,
+    # with the game's count of it, an alerted enemy's knowledge of the soldier and the kismet frames that show nothing
+    # (CoopSharedTurn.FramesPlain; script test PickerPlainMoves); what interrupted it is judged by its own frames: an
+    # alerted enemy that sees the soldier at a tile interrupts the move with a frame that shows nothing (run
+    # 20261209-003920-test_shared_picker-2o6y3xjz: "frame 512: an interrupted move" closed Bob's targeting after the
+    # squad's concealment broke). Ann drops a Muton 12 tiles out that a soldier of each player can shoot and that
     # never scampers, so a targeting has a target and no move reveals it, and a trooper 10 to 12 tiles out that no
     # soldier sees, for the reveal at the end; both drops come first, as a drop's frames close a targeting too (the
     # unit's addition is no plain move) and a hidden tile that a soldier can still reach is found at the start (run
     # 20261208-080111-test_shared_picker-g2j6fe1v found none after six moves: "dropunit ... tile=none"). The soldier
     # that reveals (newest:owner:0) takes no plain move.
-    # No shot comes before the plain moves: it breaks the squad's concealment, and the next move is then interrupted by
-    # the alerted Muton (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted move"). Each plain
-    # move is quiet (@clickmove SPEC N quiet): from no tile of it does the soldier see a group no soldier has seen, and
-    # on none does it stand within an enemy's detection distance. Ann's 3-tile move in run
-    # 20261208-181340-test_shared_picker-pp7tc5s0 sighted an enemy group, with the game's first sighting and its look at
-    # the group, which a player must see: on Bob's machine "frame 447: an interrupted move" closed his targeting, and
-    # the steps after it went wrong.
+    # No shot comes before the plain moves: it breaks the squad's concealment, and the next move can then make the
+    # alerted Muton take its alert ability (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted
+    # move", OnAlertDataTriggerAlertAbility on Ann's machine), which is no plain frame. Each plain
+    # move is quiet (@clickmove SPEC N quiet): from no tile of it does the soldier see a group no soldier has seen, on
+    # none does it stand within an enemy's detection distance, and from its end it sees no world narrative. Ann's 3-tile
+    # move in run 20261208-181340-test_shared_picker-pp7tc5s0 sighted an enemy group, with the game's first sighting and
+    # its look at the group, which a player must see: on Bob's machine "frame 447: an interrupted move" closed his
+    # targeting, and the steps after it went wrong. Bob's 2-tile move in run 20261208-233230-test_shared_picker-gq_fjs6p
+    # saw a world narrative ("World Narrative Seen", a voice line with a look at it), which closed Ann's targeting; her
+    # Escape then opened the pause menu, and the paused game never finished her move.
     # A red screen on top of the stack takes every key (run 20261208-074002-test_shared_picker_diag-m4u5jx1z:
     # UIRedScreen consumes input; the @inputkey of run 20261208-071240-test_shared_picker-losy1zzs went nowhere), so
     # @inputkey closes every red screen right before its key, and the run fails when one still stood on the stack.
     # A guest's rules cache has its units' abilities only after a frame of the host's arrived since its own last action
     # (run 20261208-080551-test_shared_picker-2frfyk8l: @lookshot "no unit matching" right after Bob's own move), so a
-    # guest's targeting follows a move of Ann's.
+    # guest's targeting follows a frame of Ann's.
     # 1. Bob opens a targeting and takes it back with Escape, opens another and takes it back with a right click (no
     #    partner action before them): his targeting camera leaves each time, and his next move completes.
     # 2. Ann opens a targeting; Bob moves a soldier 2 tiles, which takes the token: the host's input stays with the
@@ -882,7 +888,11 @@ def test_shared_picker(play):
     #    her own, and Bob's Enter confirms the shot of his kept targeting (no new one is opened): it asks for the token
     #    and goes out, his shot completes, and no targeting camera stays.
     # 4. Bob's shot is no plain move, so Ann's targeting closes when his frames arrive, before the replay shows them;
-    #    none stays on her camera stack.
+    #    none stays on her camera stack. Ann then gives Bob's soldiers their action points again (@refillap owner:1): the
+    #    soldier that shot still has its target, and the others may have none (runs 20261208-222420-...-sgm8r37w and
+    #    20261208-232415-...-zurpfxoj: Bob's mover and shooter had spent theirs, and his third soldier had no standard
+    #    shot, so a second Muton's drop found no tile that a soldier of his could shoot). The frame comes before Bob's
+    #    targeting, whose close it would be.
     # 5. Bob opens a targeting; Ann moves a soldier to the nearest tile that sees the trooper: the trooper's reveal
     #    comes in the move (the case of test_shared_camera, 4), and Bob's targeting closes. Both copies show each
     #    action to its end.
@@ -899,8 +909,9 @@ def test_shared_picker(play):
            "1|@pickerstate", "1|@cameras", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@signal",
            # 3: Ann's plain move under Bob's targeting, then her own targeting; his Enter shoots
            "1|@waitsignal 600", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@lookshot shooter:owner:0", "1|@signal",
-           # 4: his shot closes hers
-           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
+           # 4: his shot closes hers; Bob's soldiers get their action points again
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@refillap owner:1",
+           "1|@waitshared", "1|@signal",
            # 5: the reveal
            "1|@waitsignal 600", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@signal",
            "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
@@ -919,7 +930,8 @@ def test_shared_picker(play):
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Enter",
            "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
            # 5
-           "1|@waitsignal 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@waitunit shooter:owner:1 120", "1|@lookshot shooter:owner:1",
+           "1|@signal",
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate",
            "1|@ustate * any", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1800))

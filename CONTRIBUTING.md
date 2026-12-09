@@ -704,17 +704,25 @@ point the controller gives that soldier the input back when the watch left it of
 until they selected a soldier again or cancelled a targeting.
 
 A player's open target picker stays open while another player makes plain moves, and closes for
-anything else: a shot, a reveal, a break of the squad's concealment, a mission rule, a move that
-something interrupts. When frames arrive (`CoopTacticalRuleset.OnHistoryRead`, for a partial history
-and for a whole one) every frame the replay has yet to show is judged before the replay steps the
-first of them (`CoopSharedTurn.FramesArrived`). A plain frame is a `StandardMove` of an XCOM soldier
-with no interruption, the game's `Analytics Unit Moved` change frame that counts it, and a kismet frame
-whose sequence op builds no visualization (`CoopSharedTurn.FramePlain`). A soldier's sight of a unit or
-an object it had not seen fires the map's `SeqEvent_UnitSawObject` and its `SeqCond_CompareUnit` with a
-frame each, and the replay shows nothing for them: one closed a picker in a partner's 2-tile move
-(run `20261208-181340-test_shared_picker-pp7tc5s0`). An op that shows something (an
-`X2KismetSeqOpVisualizer`: a narrative, a matinee, a voice) still closes it with its own frame, and so
-does a frame whose op the machine does not hold. The host's grant keeps an open picker as well
+anything else: a shot, a reveal, a break of the squad's concealment, a mission rule, an overwatch shot
+or a world effect on the moving soldier. When frames arrive (`CoopTacticalRuleset.OnHistoryRead`, for a
+partial history and for a whole one) every frame the replay has yet to show is judged before the replay
+steps the first of them (`CoopSharedTurn.FramesArrived`). A plain frame is a `StandardMove` of an XCOM
+soldier, interrupted or not, the game's change frames that count it (`Analytics Unit Moved`) and that
+give an alerted enemy its knowledge of the soldier (`UpdateAlertData [...]`), and a kismet frame whose
+sequence op builds no visualization (`CoopSharedTurn.FramePlain`). The game keeps a move's interrupted
+frame whenever anything submits a frame at that tile (`X2GameRuleset.SubmitGameStateContext_Internal`):
+an overwatch shot, a first sighting, and also an alerted enemy that sees the soldier there
+(`XComGameState_Unit.OnUnitEnteredTile`), which shows nothing. Once the squad's concealment is broken
+nearly every move in an enemy's sight is interrupted so, and one closed a picker (run
+`20261209-003920-test_shared_picker-2o6y3xjz`, "frame 512: an interrupted move"). What interrupted a
+move has frames of its own between the interrupted and the resumed one, and each is judged. A soldier's
+sight of a unit or an object it had not seen fires the map's `SeqEvent_UnitSawObject` and its
+`SeqCond_CompareUnit` with a frame each, and the replay shows nothing for them: one closed a picker in a
+partner's 2-tile move (run `20261208-181340-test_shared_picker-pp7tc5s0`). An op that shows something
+(an `X2KismetSeqOpVisualizer`: a narrative, a matinee, a voice) still closes it with its own frame, and
+so does a frame whose op the machine does not hold. Each judgement logs the frames it read
+(`picker frames N to M: ...`, with each move's interruption). The host's grant keeps an open picker as well
 (`CoopTacticalRuleset.TurnPhase_CoopLeaseOut`, `CoopReplayMgr.SetInputState`: the replay's start would
 give the input to watching), and the controller skips what would end it while the replay shows a plain
 move: the visualization-idle re-selection (`CoopTacticalController.OnVisualizationIdle`) and the
@@ -726,9 +734,12 @@ look-only input used to come on under the raised HUD, and the targeting closed o
 frames came, or never when the guest returned the token unused. A drop of the test harness is no plain
 frame (the unit's addition): tests drop before they open a picker (`test_shared_picker`). A move that
 sights an enemy group for the first time is no plain move either (the game's first sighting looks at
-the group), nor one that breaks the squad's concealment, so the test's plain moves are quiet
-(`@clickmove SPEC N quiet`, `CoopSharedSteps.QuietPath`): no tile of the path sees a group no soldier
-has seen or stands within an enemy's detection distance.
+the group), nor one that breaks the squad's concealment or ends where the soldier sees a world
+narrative (a voice line with a look at it), so the test's plain moves are quiet (`@clickmove SPEC N
+quiet`, `CoopSharedSteps.QuietPath`): no tile of the path sees a group no soldier has seen or stands
+within an enemy's detection distance, and no world narrative is in sight from its end. A soldier that
+shot has no action points left for another targeting; `@refillap SPEC` gives a turn's action points
+again, so Bob's last targeting in `test_shared_picker` does not depend on where his other soldiers stand.
 A kept picker takes the player's own keys as a fresh one does: Escape and the right button close it
 (`UITacticalHUD.OnUnrealCommand`), Enter confirms its shot. `test_shared_picker` sends them through the
 game's input (`@inputkey`, which is `XComInputBase.InputEvent`), never a call of the HUD. A red screen
