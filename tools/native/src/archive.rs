@@ -300,7 +300,7 @@ mod tests {
         }
     }
 
-    // the host's CoopGuestLog lines of run 20261206-232722-test_guestlog (tests/offline/test_extract_guest_log.py)
+    // a host's CoopGuestLog lines with one guest's log in them (tests/offline/test_extract_guest_log.py reads it too)
     const EXCERPT: &str = include_str!("../../../tests/offline/data/guestlog-A.log");
 
     #[test]

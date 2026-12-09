@@ -51,11 +51,12 @@ If a game crashes, write a mark, start it again and carry on from the next step.
 2. Both run, in the unzipped folder:
 
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File collect_logs.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File collect_logs.ps1 -Marks "1 20:31:05; 4 20:58:12 friend's soldier froze"
    ```
 
-   It asks for your marks: type each one as written, then press Enter on an empty line. It writes
-   `WOTCCoop-logs-<date>-<time>.zip` on your Desktop, with the game's logs, crash dumps of the last 24 hours, the
-   mod's settings files and the `Playtest` saves.
+   with your own marks in `-Marks`, split by `;`, or without `-Marks` and send your marks beside the zip. It writes
+   `WOTCCoop-logs-<date>-<time>.zip` on your Desktop, with the logs of your last 10 co-op games (`CoopLogs`; on the
+   host each friend's log too), the game's logs since its last start, crash dumps of the last 24 hours, the mod's
+   settings files and the `Playtest` saves.
 3. Send the zip to the person who runs the playtest. It holds no passwords; it does hold your Windows version, your
    graphics card, the mods you have on, and the names of the PC and the saves.

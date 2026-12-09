@@ -1,13 +1,16 @@
-# Collects what a co-op playtest needs from this PC into one zip, or with -Check prints how the mod is installed.
-# The release zip carries this script. Run it in PowerShell with XCOM 2 closed:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File collect_logs.ps1 -Check
+# The bug report in one step: puts every log the mod keeps on this PC into one zip, or with -Check prints how the mod is
+# installed. The release zip carries this script. Run it in PowerShell, with XCOM 2 open or closed:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File collect_logs.ps1
+#   powershell -NoProfile -ExecutionPolicy Bypass -File collect_logs.ps1 -Check
 #
 # -Check prints the mod's build id, the ActiveMods list, a Workshop copy of the mod, the game's build (Version.txt and
 # the Steam appmanifest), the Community Highlander, the native DLL and its last status line in Launch.log.
-# Without -Check it asks for the step marks (unless -Marks gives them) and writes a zip (default: on the Desktop) with:
-# - Logs\Launch.log, and the Launch backups, game crash folders and Windows crash dumps of XCom2.exe from the last
-#   -Hours hours;
+# Without -Check it writes a zip (default: on the Desktop) with:
+# - CoopLogs\*: the last 10 co-op games the native DLL kept, each with its Launch.log, the DLL's log, crash records,
+#   co-op settings and, on a host, each guest's log (tools\native\src\archive.rs);
+# - the state since the last game start, which the DLL keeps at the next start: Logs\Launch.log with each guest's log
+#   in it decoded as Logs\guest-<player>-<session>.log, and the Launch backups, game crash folders and Windows crash
+#   dumps of XCom2.exe from the last -Hours hours;
 # - Logs\WOTCCoopNative\* (the native DLL's log, start marker and crash dumps);
 # - Config\XComModOptions.ini and the co-op ini files (XComCoop*.ini);
 # - the saves whose names match -Saves (default Playtest*);
@@ -15,7 +18,7 @@
 #
 # -GameDir, -SteamDir  as install.ps1
 # -MyGamesDir          Documents\My Games\XCOM2 War of the Chosen
-# -Marks               step marks such as "3 20:41"; several in one string split at ';'
+# -Marks               a playtest's step marks such as "3 20:41"; several in one string split at ';'
 # -Saves               save names, wildcards allowed; several in one string split at ';'
 # -Hours               how far back backups, crash folders and dumps go (default 24)
 # -Out                 the zip's path
@@ -65,11 +68,46 @@ function Get-Sha256([string]$path) {
   finally { $stream.Dispose() }
 }
 
-# Lines of a file the game may hold open for writing.
-function Read-Shared([string]$path) {
+# The text of a file the game may hold open for writing.
+function Read-SharedText([string]$path) {
   $stream = [IO.File]::Open($path, "Open", "Read", "ReadWrite")
   $reader = New-Object IO.StreamReader $stream
-  try { return $reader.ReadToEnd() -split "`r?`n" } finally { $reader.Dispose() }
+  try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+}
+
+function Read-Shared([string]$path) {
+  return (Read-SharedText $path) -split "`r?`n"
+}
+
+# Each guest's log in a host's log text: the CoopGuestLog chunk lines (CoopGuestLogLink.Received), decoded and put
+# together by offset, with "[... N characters missing ...]" where chunks never came, as tools\extract_guest_log.py and
+# the native DLL do. File name (guest-<player>-<session>.log) -> text.
+function Get-GuestLogs([string]$text) {
+  $chunk = 'CoopGuestLog: player (\d+) \((.*)\) session (\S+) chunk \d+/\d+ at (\d+) \(\d+ characters\): ([A-Za-z0-9+/=]*)\s*$'
+  $sessions = [ordered]@{}
+  foreach ($m in [regex]::Matches($text, $chunk, [Text.RegularExpressions.RegexOptions]::Multiline)) {
+    $name = "guest-$($m.Groups[1].Value)-$($m.Groups[3].Value).log"
+    if (-not $sessions.Contains($name)) { $sessions[$name] = New-Object 'Collections.Generic.SortedDictionary[int,string]' }
+    $sessions[$name][[int]$m.Groups[4].Value] = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($m.Groups[5].Value))
+  }
+  $guests = [ordered]@{}
+  foreach ($name in $sessions.Keys) {
+    $out = New-Object Text.StringBuilder
+    $pos = -1
+    foreach ($piece in $sessions[$name].GetEnumerator()) {
+      $offset = $piece.Key
+      if ($pos -lt 0) { $pos = $offset }
+      if ($offset -gt $pos) {
+        if ($out.Length -gt 0 -and $out.Chars($out.Length - 1) -ne [char]10) { [void]$out.Append("`n") }
+        [void]$out.Append("[... $($offset - $pos) characters missing ...]`n").Append($piece.Value)
+      } else {
+        [void]$out.Append($piece.Value.Substring([Math]::Min($pos - $offset, $piece.Value.Length)))
+      }
+      $pos = [Math]::Max($pos, $offset + $piece.Value.Length)
+    }
+    $guests[$name] = $out.ToString()
+  }
+  return $guests
 }
 
 function Split-List([string[]]$items) {
@@ -136,21 +174,22 @@ if ($Check) {
 }
 
 $Marks = Split-List $Marks
-if ($Marks.Count -eq 0) {
-  Write-Host "Type each step mark you noted, as the step number and the clock time (for example: 3 20:41)."
-  Write-Host "Press Enter on an empty line to finish."
-  while ($true) {
-    $line = Read-Host "Mark"
-    if (-not $line) { break }
-    $Marks += $line.Trim()
-  }
-}
 
 $since = (Get-Date).AddHours(-$Hours)
 # zip entry name -> source file
 $pick = [ordered]@{}
 function Add-Pick([string]$entry, [IO.FileInfo]$file) { $pick[$entry] = $file.FullName }
-if (Test-Path -LiteralPath $launch) { Add-Pick "Logs/Launch.log" (Get-Item -LiteralPath $launch) }
+# zip entry name -> text the script made
+$texts = [ordered]@{}
+$coopLogs = Join-Path $MyGamesDir "XComGame\CoopLogs"
+foreach ($file in Get-ChildItem -LiteralPath $coopLogs -File -Recurse -ErrorAction SilentlyContinue) {
+  Add-Pick ("CoopLogs/" + $file.FullName.Substring($coopLogs.Length + 1).Replace('\', '/')) $file
+}
+if (Test-Path -LiteralPath $launch) {
+  Add-Pick "Logs/Launch.log" (Get-Item -LiteralPath $launch)
+  $guests = Get-GuestLogs (Read-SharedText $launch)
+  foreach ($name in $guests.Keys) { $texts["Logs/$name"] = $guests[$name] }
+}
 foreach ($file in Get-ChildItem -LiteralPath $logs -Filter "Launch-backup-*.log" -File -ErrorAction SilentlyContinue) {
   if ($file.LastWriteTime -ge $since) { Add-Pick "Logs/$($file.Name)" $file }
 }
@@ -182,7 +221,7 @@ $manifest = [ordered]@{
   gpu = $gpu
 }
 foreach ($key in $state.Keys) { $manifest[$key] = $state[$key] }
-$manifest.files = @($pick.Keys)
+$manifest.files = @($pick.Keys) + @($texts.Keys)
 
 if (-not $Out) { $Out = Join-Path ([Environment]::GetFolderPath("Desktop")) ("WOTCCoop-logs-" + $now.ToString("yyyyMMdd-HHmmss") + ".zip") }
 Add-Type -AssemblyName System.IO.Compression
@@ -198,7 +237,12 @@ try {
       try { $source.CopyTo($target) } finally { $target.Dispose() }
     } finally { $source.Dispose() }
   }
+  foreach ($entry in $texts.Keys) {
+    $writer = New-Object IO.StreamWriter ($zip.CreateEntry($entry).Open()), (New-Object Text.UTF8Encoding $false)
+    try { $writer.Write($texts[$entry]) } finally { $writer.Dispose() }
+  }
   $writer = New-Object IO.StreamWriter ($zip.CreateEntry("manifest.json").Open()), (New-Object Text.UTF8Encoding $false)
   try { $writer.Write(($manifest | ConvertTo-Json -Depth 4)) } finally { $writer.Dispose() }
 } finally { $zip.Dispose() }
-Write-Host "Wrote $Out ($($pick.Count) files). Send this file to the person who runs the playtest."
+$sessions = @(Get-ChildItem -LiteralPath $coopLogs -Directory -ErrorAction SilentlyContinue).Count
+Write-Host "Wrote $Out ($($pick.Count + $texts.Count) files, $sessions co-op game(s) from CoopLogs). Send this file with your bug report."

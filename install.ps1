@@ -350,6 +350,8 @@ function Remove-Installed([string]$game, $manifest, [bool]$otherLoader) {
       }
       $active = @(Get-Content -LiteralPath (Join-Path $ConfigDir "XComModOptions.ini") | Where-Object { Test-ModLine $_ $Chl })
       if ($active.Count -eq 0) { Write-Host "Tick $Chl (Community Highlander) in the launcher's mod list too." }
+      Write-Host ("The mod keeps the logs of your last 10 co-op games in " + (Join-Path (Split-Path $ConfigDir -Parent) "CoopLogs") +
+        ". For a bug report, collect_logs.ps1 puts them in one zip: see Logs and bug reports in the README.")
     }
     Write-Host "Start XCOM 2 and check that WOTC Co-op Campaign is ticked in the launcher's mod list. Every player needs the same version and the same mods."
   } catch {

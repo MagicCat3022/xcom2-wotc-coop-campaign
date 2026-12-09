@@ -1,5 +1,6 @@
 """tools/collect_logs.ps1 in Windows PowerShell 5.1 on a fake PC: a Steam library with the game, the mod and a Workshop
-copy of it, a My Games folder with logs, crash folders, ini files and saves, and %LOCALAPPDATA%\\CrashDumps.
+copy of it, a My Games folder with logs (the host's Launch.log holds a guest's log as chunk lines), crash folders, ini
+files, saves and a CoopLogs folder the native DLL kept, and %LOCALAPPDATA%\\CrashDumps.
 
 Every test names its break: the change to collect_logs.ps1 that turns it red.
 """
@@ -12,6 +13,9 @@ import zipfile
 from pathlib import Path
 
 import pytest
+
+from tests.offline.test_extract_guest_log import EXCERPT
+from tools.extract_guest_log import rebuild
 
 REPO = Path(__file__).resolve().parents[2]
 POWERSHELL = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -42,7 +46,10 @@ def pc(tmp_path):
 
     my_games = tmp_path / "My Games" / "XCOM2 War of the Chosen"
     logs = my_games / "XComGame" / "Logs"
-    write(logs / "Launch.log", "[0001.00] CoopNative: status coopnative 1 version=0.1.0 exe=steam-8270065 safe=0 features=bridge\n")
+    launch = logs / "Launch.log"
+    write(launch)
+    launch.write_bytes(b"[0001.00] CoopNative: status coopnative 1 version=0.1.0 exe=steam-8270065 safe=0 features=bridge\r\n"
+                       + EXCERPT.read_bytes())
     write(logs / "Launch-backup-2026.12.08-20.00.00.log")
     write(logs / "Launch-backup-2026.12.01-20.00.00.log", old=True)
     write(logs / "FileIO.log")
@@ -61,6 +68,10 @@ def pc(tmp_path):
     write(saves / "save_Playtest 6")
     write(saves / "save_Other")
     write(saves / "save_Picked")
+    kept = my_games / "XComGame" / "CoopLogs" / "20261208-190000"
+    write(kept / "Launch.log")
+    write(kept / "guest-1-20261208-190500.log")
+    write(kept / "Config" / "XComCoopGuest.ini")
 
     local = tmp_path / "LocalAppData"
     write(local / "CrashDumps" / "XCom2.exe.100.dmp")
@@ -81,7 +92,7 @@ def pc(tmp_path):
 
 def test_zip_holds_the_session_files_and_leaves_out_the_rest(pc):
     """Break: drop the -Hours filter on backups, crash folders or dumps, take every *.dmp of CrashDumps, take every ini of
-    Config, or take every save."""
+    Config, take every save, or leave out the CoopLogs folder."""
     out = pc.tmp / "logs.zip"
 
     result = pc("-Marks", "1 20:01;3 20:41", "-Saves", "Playtest*;Picked", "-Out", str(out))
@@ -92,6 +103,10 @@ def test_zip_holds_the_session_files_and_leaves_out_the_rest(pc):
         manifest = json.loads(z.read("manifest.json"))
     assert names == {
         "Logs/Launch.log",
+        "Logs/guest-1-20261206-235054.log",
+        "CoopLogs/20261208-190000/Launch.log",
+        "CoopLogs/20261208-190000/guest-1-20261208-190500.log",
+        "CoopLogs/20261208-190000/Config/XComCoopGuest.ini",
         "Logs/Launch-backup-2026.12.08-20.00.00.log",
         "Logs/XCom-PC-CL469133-2026.12.08-20.10.00-Crash/Minidump.dmp",
         "Logs/WOTCCoopNative/WOTCCoopNative.log",
@@ -127,3 +142,20 @@ def test_check_prints_install_state(pc):
     assert "Highlander:      MISSING" in out
     assert "loader dinput8.dll" in out
     assert "safe=0" in out
+
+
+def test_one_step_report_decodes_the_guests_logs_and_asks_nothing(pc):
+    """The guest's log in the host's current Launch.log (a game the native DLL has not kept yet) lands in the zip
+    decoded, with the same text tools/extract_guest_log.py rebuilds, and the script asks for no mark.
+    Break: drop Get-GuestLogs from the zip, put the chunks together in their order with no regard to their offsets, or
+    ask for marks again with Read-Host."""
+    out = pc.tmp / "report.zip"
+
+    result = pc("-Out", str(out))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "mark" not in result.stdout.lower() and "1 co-op game(s) from CoopLogs" in result.stdout
+    (guest,) = rebuild([EXCERPT.read_bytes().decode("utf-8")])
+    with zipfile.ZipFile(out) as z:
+        assert z.read("Logs/guest-1-20261206-235054.log") == guest.text.encode("utf-8")
+        assert json.loads(z.read("manifest.json"))["marks"] == []

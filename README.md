@@ -18,8 +18,8 @@ every co-op screen in the order you meet it, with a screenshot of each.
 [Share the soldiers](#share-the-soldiers) · [Missions](#missions) ·
 [Turns one after another](#turns-one-after-another) ·
 [On the Avenger](#on-the-avenger) · [When someone drops or leaves](#when-someone-drops-or-leaves) ·
-[Saves](#saves) · [Settings](#settings) · [Known limits](#known-limits) ·
-[Contributing](#contributing)
+[Saves](#saves) · [Settings](#settings) · [Logs and bug reports](#logs-and-bug-reports) ·
+[Known limits](#known-limits) · [Contributing](#contributing)
 
 ## Install
 
@@ -111,10 +111,10 @@ The host also gets these actions:
 - **HOST CO-OP** hosts the campaign and opens the hosting window.
 - **INVITE A STEAM FRIEND** invites a friend through Steam, as in the hosting window.
 - **ADDRESS AND MISSION TURNS** opens the hosting window again while you host.
-- **GET GUESTS' LOGS** has each friend's game send the mod's log lines into the host's `Launch.log`
-  (`Documents\My Games\XCOM2 War of the Chosen\XComGame\Logs`). It shows only with
-  `bShowDebugTools=true` in the mod's `Config\XComCoopCampaign.ini`. For a bug report, press it, then
-  send that one file. A friend's game that crashed sends its last lines when it joins again.
+- **GET GUESTS' LOGS** has each friend's game send the mod's log lines to the host now. It shows only
+  with `bShowDebugTools=true` in the mod's `Config\XComCoopCampaign.ini`. A friend's game also sends
+  them by itself, so a bug report needs no step from friends: see
+  [Logs and bug reports](#logs-and-bug-reports).
 
 Friends see the same list, with no actions.
 
@@ -369,6 +369,34 @@ folder. Updating the mod replaces this file, so change them again after an updat
 | `bGateJoinOnMods` | true | Refuse a friend whose mods differ |
 | `bSteamInvites` | true | Show **Invite a Steam friend** in the hosting window and on the co-op screen |
 | `TurnMode` | Shared | `PerPlayer` gives each player a turn of their own ([Turns one after another](#turns-one-after-another)); the host's **Mission turns** button overrides it |
+
+## Logs and bug reports
+
+The mod keeps the logs of your last 10 games of XCOM 2 that took part in co-op, in
+`Documents\My Games\XCOM2 War of the Chosen\XComGame\CoopLogs`, one folder per game, named by the
+time the game started. It copies them at the next start of XCOM 2, so it keeps a game that crashed
+too. Each folder holds the game's `Launch.log`, the log of the mod's native part, the game's crash
+records and the co-op settings files.
+
+A friend's game sends the mod's log lines to the host's game: after each mission, when the friend
+opens the pause menu or leaves, and when it joins again after a drop or a crash. It waits while a
+campaign or a map loads. The host's folder for that game then holds each friend's log too, as
+`guest-<player>-<session>.log`.
+
+For a bug report, run this in PowerShell, with XCOM 2 open or closed. The host's zip has every
+friend's log; a friend whose game crashed sends a zip too, since the crash records stay on their PC.
+
+```powershell
+irm https://raw.githubusercontent.com/MagicCat3022/xcom2-wotc-coop-campaign/master/tools/collect_logs.ps1 | iex
+```
+
+or `collect_logs.ps1` from the release zip. It writes `WOTCCoop-logs-<date>-<time>.zip` on the
+Desktop with the kept logs, the logs of the game since its last start and the mod's settings. Send
+that file with your report. It holds no passwords; it does hold your Windows version, your graphics
+card, the mods you have on, and the names of the PC and the saves.
+
+To keep no logs, set `KeepLogs=0` in `WOTCCoopNative.ini` in the game's `Binaries\Win64\scripts`
+folder. An update of the mod sets it back to 1.
 
 ## Known limits
 

@@ -110,7 +110,8 @@ def assert_refused(s: Setup, result, text: str, before: set[str]):
 
 
 def test_installs_mod_dll_and_loader_and_turns_mod_on(s):
-    """Break: drop the UAL copy, or the .asi copy into Binaries\\Win64\\scripts."""
+    """Break: drop the UAL copy, or the .asi copy into Binaries\\Win64\\scripts, or the line that says where the kept
+    co-op logs are."""
     old = s.game / "XComGame" / "Mods" / "WOTCCoopCampaign"
     (old / "Script").mkdir(parents=True)
     (old / "Script" / "Stale.u").write_text("old")
@@ -128,6 +129,7 @@ def test_installs_mod_dll_and_loader_and_turns_mod_on(s):
     assert {f.replace("\\", "/") for f in manifest["files"]} == {
         "XComGame/Mods/WOTCCoopCampaign/WOTCCoopCampaign.XComMod", "XComGame/Mods/WOTCCoopCampaign/Script/WOTCCoopCampaign.u",
         *NATIVE, *UAL_FILES}
+    assert f"co-op games in {s.config.parent / 'CoopLogs'}." in result.stdout.replace("\n", "")
 
 
 def test_second_install_keeps_one_active_entry_and_its_loader(s):
