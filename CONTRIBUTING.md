@@ -1196,7 +1196,7 @@ uv run pytest -m guide -n 0 tests/test_guide.py  # the screenshots of the player
 uv run pytest -m guide -n 0 tests/test_clips.py  # the README's GIFs (docs/media/*.gif); needs ffmpeg on PATH
 uv run pytest -m gallery -n 2 tests/test_gallery.py::test_gallery  # the UI gallery: one image per state of the co-op screens, every group on both lab pairs (under 5 min); one group: "...::test_gallery[armory]" (modals, avenger, chat, armory, presence, debrief, shared)
 uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the contact sheet (--before <folder>, --boxes, --group <group>, --state <state>)
-uv run pytest tests/offline -n 4    # the offline checks, no game: about 1 min on a built checkout while the lab runs games (-n 0: one test at a time, 1.5 to 4 min)
+uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on a built checkout, 1 min while the lab runs games (-n 0: one test at a time, 1.5 to 4 min)
 ```
 
 - Four tiers (`coopkit/tiers.py`; `--tier` replaces `-m`):
