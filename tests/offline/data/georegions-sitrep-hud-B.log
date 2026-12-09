@@ -1,0 +1,29 @@
+# copied from lab run 20261209-105423-test_georegions_geoactions-ybqbor7v/Launch-B.log: lines 1265-1292
+[0159.13] CoopHarness: step 36 cmd=@openmission MissionSource_GuerillaOp
+[0159.13] CoopTest: {"event":"step","tag":"B","step":36,"cmd":"@openmission MissionSource_GuerillaOp"}
+[0159.13] CoopLaunch: openmission id=2351 source=MissionSource_GuerillaOp region=WorldRegion_WestAS avengerRegion=WorldRegion_WestAS requiresAvenger=false skyrangerTravel=true baton=false timescale=0 destination=27 avenger=landed skyranger=landed->363
+[0159.13] CoopCampaign: dropped frame without baton (Geoscape Pause): the history keeps the holder's clock
+[0159.13] ScriptWarning: Accessed None 'CenteredNavHelp'
+	UIStrategyMap Avenger_Root.TheWorld:PersistentLevel.UIStrategyMap_1
+	Function XComGame.UIStrategyMap:OnLoseFocus:018A
+[0159.13] CoopCampaign: local frame without baton: CC UIMission: Update Chosen Spawning Tags total=10
+[0159.13] CoopCampaign: local frame without baton: CC UIMission: UpdateMissionTacticalTags total=11
+[0159.13] CoopCampaign: local frame without baton: CC UIMission: AddMissionTacticalTags total=12
+[0159.13] ScriptWarning: Control reached the end of non-void function (make certain that all paths through the function 'return <value>'
+	X2DownloadableContentInfo_DLC_Day60 DLC_2.Default__X2DownloadableContentInfo_DLC_Day60
+	Function DLC_2.X2DownloadableContentInfo_DLC_Day60:ShouldUpdateMissionSpawningInfo:0114
+[0159.14] CoopCampaign: local frame without baton: CC Update Cached Mission Data total=13
+[0159.14] CoopCampaign: local frame without baton: CC Trigger Event: On Shadow Chamber UI Display total=14
+[0159.14] CoopCampaign: local frame without baton: CC Trigger Objective Narrative Moment total=15
+[0159.14] CoopCampaign: local frame without baton: CC Sitrep Intro alert seen total=16
+[0159.14] CoopChat: chat window hidden with the stack  UIMission_GOps UIStrategyMap UIFacilityGrid UIAvengerHUD UIEventNotices
+[0159.14] CoopHUD: player panel: hidden over UIMission_GOps
+[0159.14] ScriptWarning: Accessed None 'Screens'
+	XComHQPresentationLayer Avenger_Root.TheWorld:PersistentLevel.XComHQPresentationLayer_0
+	Function XComGame.XComHQPresentationLayer:OnMissionSelected:0080
+[0159.14] CoopLaunch: openmission top=UIAlert
+[0159.20] CoopHUD: player panel: hidden over UIAlert
+[0159.20] CoopCampaign: local frame without baton: CC New Popup Event total=17
+[0159.20] CoopRights: guest locked Launch on UIMission_GOps
+[0159.60] CoopHarness: event RemoteCommand cmd=CoopBeat bytes=21
+[0159.60] CoopHarness: event RemoteCommand cmd=CoopGeoTime bytes=39
