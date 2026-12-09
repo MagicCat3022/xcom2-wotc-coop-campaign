@@ -66,7 +66,9 @@ CLICKED = "cmd=@clicksoldier owner:0"
 CLICK_TOAST = "toast: Ann moves this soldier on their turn"
 CHAT = "Squad two moving"
 # the guest's chat in the first frames of its mission HUD, and the host's line that comes in them: the guest's window is
-# the game's, built before the HUD (the keys and the lines wait for its Flash clip), and the host's is ours
+# the game's, built before the HUD (the keys and the lines wait for its Flash clip), and the host's is ours. The key
+# waits for the HUD (@waitscreen UITacticalHUD): until it is on the stack, the screens of the load own the window's area
+# and the key opens nothing (run 20261204-121252-test_mission-b_9_bdh4, with steps 0.3 s apart)
 EARLY_CHAT = "Ready when you are"
 HOST_CHAT = "Over to you"
 # every line that reaches the guest's window shows in it: Ann's, the guest's two and the host's
@@ -247,7 +249,8 @@ def test_mission(play):
            "1|@useability owner:0 Overwatch owner:0", "2|@useability newest:owner:0 Overwatch newest:owner:0",
            "1|@waitwatching", "1|@activeunits"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@coverwatch 900", "1|@waittactical", "0|@panelwatch 900", "0|@presskey H", f"1|@chatsend {EARLY_CHAT}", "1|@waitwatching", "0|@shot",
+        + ["1|@coverwatch 900", "1|@waittactical", "0|@panelwatch 900", "0|@waitscreen UITacticalHUD 60", "0|@presskey H",
+           f"1|@chatsend {EARLY_CHAT}", "1|@waitwatching", "0|@shot",
            "1|@waitmyturn", "1|@groups", "1|@cyclesoldier owner:0",
            "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
@@ -405,8 +408,9 @@ def test_mission_load_cut(play, how):
     # mission's history and the quit goes (the host's load command went out 0.9 s after step 2 in the runs of
     # 2026-12-08, so the quit came during the load). join: the host's game closes as the guest rejoins it, in the
     # join's step 2, before the host's load command. The guest holds its answer to the first mark of the mission's
-    # history 15 s (@holdmark), so that command waits as long: @waitjoins looks once a second, and without the hold it
-    # passed 0.96 s after the join, after the load command (run 20261208-212442-test_mission_load_cut[join]-4__835sf).
+    # history 15 s (@holdmark), so that command waits as long: the host sends it 0.87-0.93 s after the join's step 2,
+    # and a @waitjoins with no hold passed 0.96 s after the join, after the load command (run
+    # 20261208-212442-test_mission_load_cut[join]-4__835sf).
     # The guest does not wait for that mark: the host may quit before it sends one (run
     # 20261209-104620-test_mission_load_cut[join]-iy3vn11y: @waitjoins passed 0.3 s after the join).
     # Either way the guest's screen says that the host left and why, and the guest goes to the main menu to wait for

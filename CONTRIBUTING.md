@@ -1216,8 +1216,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
     is not called `docs`: pytest would read that as the repo's `docs` folder to test and not know `--tier`.)
   `test_gallery_fixtures` (it makes the gallery's mission fixtures) runs in no tier and in no `-m gallery` run: add
   `--gallery-fixtures`, or name it by node id, when a fixture needs a refresh (a new fixture format).
-- `COOP_STEP_PAUSE` (seconds, default 1) sets the pause before every step that a scenario spells `1|`; a step with any other
-  delay keeps it.
+- `COOP_STEP_PAUSE` (seconds, default 0.3) sets the pause before every step that a scenario spells `1|`; a step with any
+  other delay keeps it. A step that needs a state the steps before it bring about waits for that state, not on the pause.
 - The default suite leaves out three marks: `long` (`test_soak40`, the late-game runs), `reference` (a single-player
   run of what a co-op test compares against, such as `test_interrupt[solo]`) and `guide` (`tests/test_guide.py`, the
   runs that take the player's guide's screenshots on the game's Medium graphics preset; each run writes its
@@ -1304,9 +1304,10 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   mod's script warnings of that function pass. The warnings of the mod's panels while a game
   exits pass after its last step (`coopkit.runner.EXIT_SCRIPT_WARNINGS`); the shipped game logs
   no script warning, so a lab run is the only place they show.
-- A harness wait times out after 180 s unless its step names seconds. `@waitprompt`, `@waitnobaton`,
-  `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s: in every passing lab run
-  of 1-3 December 2026 they were met within 30 s.
+- A harness wait looks at its state on the tick after its step, then every 0.25 s (`@waitbanner` and `@waitwatching`
+  ten times a second, the red-screen wait of `@shot` once a second), and times out after 180 s unless its step names
+  seconds. `@waitprompt`, `@waitnobaton`, `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s:
+  in every passing lab run of 1-3 December 2026 they were met within 30 s.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
   finished loading a map), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
   guest has told its host "map loaded") and `@sendfp` / `@waitfp [seconds]` (the waiting copy

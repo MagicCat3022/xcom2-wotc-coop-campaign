@@ -673,7 +673,8 @@ function StartWait(name Kind, float Seconds)
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
 	`log("wait" $ Locs(Kind) @ int(Seconds),, 'CoopShared');
-	SetTimer(0.5f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
 function StartAlienWait(float Seconds)
@@ -707,7 +708,14 @@ static function int AlienTurnFrame(int From)
 	return -1;
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local bool bMet;
 
@@ -746,10 +754,10 @@ function PollWait()
 		}
 		break;
 	}
-	WaitLeft -= 0.5f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		`log("wait" @ Mode @ (bMet ? ((WaitFailed != "") ? "FAILED:" @ WaitFailed : "met") : "TIMEOUT") @ class'CoopSharedTurn'.static.Describe()
 			@ "rules=" $ WhereRules(),, 'CoopHarness');
 		// a result other than "met" stops the run at this step (coopkit.runner)

@@ -278,7 +278,7 @@ static function bool Run(string Cmd)
 		// second red screen stays where it was pushed, and the first one's hidden 2D movie and red overlay stay until
 		// every red screen is closed. Closing them shows the screens again through Flash commands the movie runs at
 		// its next update, and fades the main menu in (UIShell.OnReceiveFocus), so the shot waits a second for them
-		// ('Shot' in CoopHarness.PollWait): read in this frame, the clips are still the hidden ones the red screen
+		// ('Shot' in CoopHarness.CheckWait): read in this frame, the clips are still the hidden ones the red screen
 		// covered. A red screen the game posts in that second (a mission's first turn posts several) is closed too,
 		// and the shot waits again; after 5 s it takes the shot as the screen is.
 		if (!CloseRedScreens())

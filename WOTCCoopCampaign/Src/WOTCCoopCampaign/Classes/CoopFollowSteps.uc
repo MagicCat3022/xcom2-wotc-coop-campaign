@@ -216,9 +216,17 @@ function StartWait(name Kind, float Seconds)
 	Harness.WaitKind = Kind;
 	`log("wait" @ Kind @ (Kind == 'Follow' ? string(TopClass) : "") @ Seconds $ "s",, 'CoopFollow');
 	SetTimer(POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local array<CoopFollow.FollowEntry> Chain;
 	local bool bMet;
@@ -236,12 +244,12 @@ function PollWait()
 		bMet = class'CoopFollow'.static.ShowsLatest(TopClass);
 		break;
 	}
-	WaitLeft -= POLL_SECONDS;
 	if (!bMet && WaitLeft > 0)
 	{
 		return;
 	}
 	ClearTimer(nameof(PollWait));
+	ClearTimer(nameof(CheckWait));
 	if (!bMet && Mode == 'Follow')
 	{
 		Chain = class'CoopFollow'.default.Shown;

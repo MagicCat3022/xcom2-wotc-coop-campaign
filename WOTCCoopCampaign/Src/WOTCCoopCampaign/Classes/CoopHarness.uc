@@ -9,15 +9,18 @@ class CoopHarness extends Actor config(CoopHarness);
 
 // Default time of the waits that every passing lab run met within 30 s (see StartWait). Every other wait keeps 180 s.
 const SHORT_WAIT_SECONDS = 60;
+// A wait looks at its state on the tick after its step, then every POLL_SECONDS.
+const POLL_SECONDS = 0.25;
 // The waits for a state that lasts a moment look this often. The turn banner's (@waitbanner): the banner shows for
-// CoopTurnBannerPanel.BANNER_SECONDS (3 s), and a once-a-second poll met it up to a second late, so a shot after the
-// wait came after the banner had gone (guide run 20261207-063447-test_guide_campaign: the wait met 0.95 s after the
-// banner showed). A rejoined guest's watch of the host's turn (@waitwatching): it lasted 0.9 s, from the mission map's
-// first frame to the host's end of turn, and a once-a-second poll missed it (run
-// 20261207-160154-test_deadbodies_rejoin-j_x0ey2b); the 11 runs before met it 0.05 to 2.0 s into watches of 0.85 to
-// 5.6 s, one in the watch's last frame (20261207-050438-test_deadbodies_rejoin-0fxmuvh9). Every other wait looks
-// once a second.
+// CoopTurnBannerPanel.BANNER_SECONDS (3 s), and a shot after the wait must come while it shows (guide run
+// 20261207-063447-test_guide_campaign: a wait that looked once a second met it 0.95 s after the banner showed). A
+// rejoined guest's watch of the host's turn (@waitwatching): it lasted 0.9 s, from the mission map's first frame to the
+// host's end of turn (run 20261207-160154-test_deadbodies_rejoin-j_x0ey2b); the 11 runs before met it 0.05 to 2.0 s
+// into watches of 0.85 to 5.6 s, one in the watch's last frame (20261207-050438-test_deadbodies_rejoin-0fxmuvh9).
 const FAST_POLL_SECONDS = 0.1;
+// The red screens' wait of @shot looks a second after the step closed them, and once a second after that: the screens
+// they hid show again through Flash commands their movie runs at its next update (CoopContentTests @shot).
+const SHOT_POLL_SECONDS = 1.0;
 // SwitchState: the join of the host a @connect named came (or no @connect waits), is under way, or is not under way
 const SWITCH_DONE = 0;
 const SWITCH_WAITS = 1;
@@ -47,11 +50,13 @@ var config float StepDueAt;
 // @holdmark: 1 + the step that set the hold (0 = none), so that the step's run after a map load keeps that hold
 var config int HoldMarkStep;
 
-// Active wait started by @waitconn / @waithist; polled every PollSeconds.
+// Active wait started by @waitconn / @waithist and the other wait steps: looked at on the next tick (CheckWait), then
+// every PollSeconds (PollWait).
 var name WaitKind;
 var int WaitArg;
 var float WaitLeft;
 var float PollSeconds;
+var float PressLeft;   // @endturn, @passturns: seconds until the wait presses End Turn again
 var string WaitText;   // @waitline, @waittoast
 
 // @netwatch: queue logging
@@ -213,8 +218,14 @@ function StartWait(name Kind, int Arg)
 	{
 		default.NextStep = CurrentStep;
 	}
-	PollSeconds = (Kind == 'Banner' || Kind == 'Watching') ? FAST_POLL_SECONDS : 1.0f;
+	PollSeconds = (Kind == 'Banner' || Kind == 'Watching') ? FAST_POLL_SECONDS : (Kind == 'Shot' ? SHOT_POLL_SECONDS : POLL_SECONDS);
+	PressLeft = 1.0f;
 	SetTimer(PollSeconds, true, nameof(PollWait));
+	if (Kind != 'Shot')
+	{
+		// on the next tick: the step that starts a wait sets its seconds and its text after this call
+		SetTimer(0.001f, false, nameof(CheckWait));
+	}
 }
 
 function bool IsMyXComTurn()
@@ -308,7 +319,27 @@ static function int GuestsWithMission()
 	return Count;
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= PollSeconds;
+	PressLeft -= PollSeconds;
+	CheckWait();
+}
+
+// @endturn, @passturns: End Turn is pressed 1 s into the wait and every 3 s after that.
+function bool PressDue()
+{
+	if (PressLeft > 0)
+	{
+		return false;
+	}
+	PressLeft += 3.0f;
+	return true;
+}
+
+// Ends the wait once its state is there or its seconds are up; the last look comes as WaitLeft reaches 0.
+function CheckWait()
 {
 	local bool bMet;
 	local int Turn;
@@ -382,11 +413,11 @@ function PollWait()
 	{
 		// PerformEndTurn returns false and does nothing while an action is still being shown (a Chosen's Corrupt,
 		// corruptguest 2026-11-17): the host's next @waitmyturn then returned at once and its turn count ran ahead
-		// of the game. Ask again every 3 s until the group whose turn this step ended is no longer active. The next
-		// group can be this machine's too, a guest's group the host plays while that guest is away: its turn is the
-		// next @endturn's to end.
+		// of the game. Ask again every 3 s (PressDue) until the group whose turn this step ended is no longer active.
+		// The next group can be this machine's too, a guest's group the host plays while that guest is away: its turn
+		// is the next @endturn's to end.
 		bMet = !IsMyXComTurn() || `TACTICALRULES.CachedUnitActionInitiativeRef.ObjectID != EndTurnInitiative;
-		if (!bMet && int(WaitLeft) % 3 == 0)
+		if (!bMet && PressDue())
 		{
 			`log("endturn retry result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
 		}
@@ -396,7 +427,7 @@ function PollWait()
 		// the guest's world keeps running under the host's mission summary until its player closes it (a guest's
 		// history never gets the end frame), so the summary also ends the passing
 		bMet = !class'CoopSession'.static.InTactical() || MissionEnded() || `SCREENSTACK.IsInStack(class'CoopMissionSummaryView');
-		if (!bMet && IsMyXComTurn() && int(WaitLeft) % 3 == 0)
+		if (!bMet && PressDue() && IsMyXComTurn())
 		{
 			`log("passturns: endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
 		}
@@ -532,7 +563,7 @@ function PollWait()
 	else if (WaitKind == 'ChatSend')
 	{
 		bMet = class'CoopChat'.static.HarnessSend(WaitText);
-		if (!bMet && WaitLeft <= 1.0f)
+		if (!bMet && WaitLeft <= 0)
 		{
 			`log("chatsend: no input row opened in time; window hidden by a screen=" $ BoolStr(class'CoopChat'.default.bHidden),, 'CoopHarness');
 		}
@@ -540,7 +571,7 @@ function PollWait()
 	else if (WaitKind == 'Shot')
 	{
 		// a red screen at each poll: at the wait's end the shot shows the screen as it is (its LogDrawn lines say what)
-		bMet = !class'CoopContentTests'.static.CloseRedScreens() || WaitLeft <= 1.0f;
+		bMet = !class'CoopContentTests'.static.CloseRedScreens() || WaitLeft <= 0;
 		if (bMet)
 		{
 			class'CoopContentTests'.static.TakeShot();
@@ -549,18 +580,18 @@ function PollWait()
 	else if (WaitKind == 'UnitAt')
 	{
 		// @galleryunitat: the camera has the selected unit's foot where the step asked (CoopGallerySteps.UnitAt)
-		bMet = class'CoopGallerySteps'.static.UnitAt(WaitText, WaitLeft <= 1.0f);
+		bMet = class'CoopGallerySteps'.static.UnitAt(WaitText, WaitLeft <= 0);
 	}
 	else if (WaitKind == 'MovieOver')
 	{
 		bMet = class'CoopSharedMovie'.default.OverCount >= WaitArg;
 	}
-	WaitLeft -= PollSeconds;
 	if (bMet || WaitLeft <= 0)
 	{
 		`log("wait" @ WaitKind @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 		TestEvent("wait", JStr("wait", string(WaitKind)) $ "," $ JStr("result", bMet ? "met" : "timeout"));
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		WaitKind = '';
 		default.NextStep = NextStep;
 		ScheduleNext();
@@ -610,7 +641,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	if (Cmd ~= "endturn" && IsMyXComTurn())
 	{
-		// end the turn, then wait until it is really over (see 'EndTurn' in PollWait)
+		// end the turn, then wait until it is really over (see 'EndTurn' in CheckWait)
 		EndTurnInitiative = `TACTICALRULES.CachedUnitActionInitiativeRef.ObjectID;
 		`log("endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopExp');
 		StartWait('EndTurn', 0);

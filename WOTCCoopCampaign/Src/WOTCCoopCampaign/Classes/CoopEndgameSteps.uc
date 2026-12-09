@@ -408,10 +408,19 @@ function StartFinale()
 	{
 		LogVictory("finale on the Avenger:");
 	}
-	SetTimer(1.0f, true, nameof(PollFinale));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollFinale));
+	SetTimer(0.001f, false, nameof(CheckFinale));    // on the next tick, after the step
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollFinale()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CreditsLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckFinale();
+}
+
+function CheckFinale()
 {
 	local bool bMet;
 
@@ -423,10 +432,10 @@ function PollFinale()
 	{
 		ClickThrough();
 	}
-	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollFinale));
+		ClearTimer(nameof(CheckFinale));
 		if (bMet)
 		{
 			`log("finale: on the main menu after the credits won=" $ class'CoopHarness'.static.BoolStr(default.bFinaleWon)
@@ -478,7 +487,7 @@ function ClickThrough()
 			default.FinaleStage = STAGE_STATS;
 			default.bFinaleWon = Stats.bGameWon;
 			`log("finale: end-game stats won=" $ class'CoopHarness'.static.BoolStr(Stats.bGameWon) @ "(shot)",, 'CoopEndgame');
-			// the engine's screenshot (XComGame\ScreenShots\PCConsole); the first page stays up this poll
+			// the engine's screenshot (XComGame\ScreenShots\PCConsole); the first page stays up until the next look
 			GetALocalPlayerController().ConsoleCommand("shot");
 			return;
 		}
@@ -495,7 +504,6 @@ function ClickThrough()
 			`log("finale: credits gameOver=" $ class'CoopHarness'.static.BoolStr(Credits.m_bGameOver) @ "(shot)",, 'CoopEndgame');
 			GetALocalPlayerController().ConsoleCommand("shot");
 		}
-		CreditsLeft -= 1.0f;
 		if (CreditsLeft <= 0 && default.FinaleStage < STAGE_LEFT)
 		{
 			// the Back button (UICredits.OnCancel): with m_bGameOver it ends the game and disconnects to the main menu
