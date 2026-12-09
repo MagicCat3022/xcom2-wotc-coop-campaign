@@ -1847,29 +1847,51 @@ def beat_gap_problems(logs: dict[str, str]) -> list[str]:
             for key, text in sorted(logs.items()) for slot, gap in BEAT_AGAIN.findall(text) if int(gap) >= MAX_BEAT_GAP]
 
 
+# a history transfer of the pacer: its pieces and seconds (CoopHistoryPacer)
+TRANSFER_DONE = re.compile(r"CoopHandoff: history transfer done: (\d+) pieces in \d+ batches, ([\d.]+) s")
+# the pieces a second of the median transfer of 300 pieces or more, over both copies, at 60 ms lag, 40 ms variance and
+# 1% loss. The engine's own NAKs carried 27 to 39 (median 35, run 20261208-141204-test_shared_link_stream-m3pacv3c);
+# at a fixed 60 ms lag, with no out-of-order acks, 129 to 261 (median 150, run 20261208-140705-...-aj94pz9v)
+MIN_STREAM_RATE = 70
+
+
+def transfer_rate_problems(logs: dict[str, str]) -> list[str]:
+    """The median history transfer of 300 pieces or more carried MIN_STREAM_RATE pieces a second or more. Prints each
+    rate."""
+    rates = sorted(int(n) / float(s) for text in logs.values() for n, s in TRANSFER_DONE.findall(text)
+                   if int(n) >= 300 and float(s) > 0)
+    print("history transfers of 300 pieces or more, pieces a second: " + (", ".join(f"{r:.0f}" for r in rates) or "none"))
+    if not rates:
+        return ["no history transfer of 300 pieces or more"]
+    median = statistics.median(rates)
+    return [] if median >= MIN_STREAM_RATE else [
+        f"the median history transfer of 300 pieces or more carried {median:.0f} pieces a second (limit {MIN_STREAM_RATE})"]
+
+
 def test_shared_link_stream(play):
     # test_shared_turn over a link with 60 ms lag, 40 ms jitter and 1% loss on each side. Before his last move Bob adds a
     # frame of 100 KB (@padframe), so the move's frames go out with the token as one stream of 300 pieces or more (the
     # move's own frames were 174 to 424 pieces; with the pad 343 to 593). An action's own frames alone were 107 to 415
     # pieces in the runs of 2026-12-08, too few to fill the channel every time (at most 230 in run
     # 20261208-123852-test_shared_link_stream-34dqjvrg). Unpaced, such a stream filled the channel: the jitter reorders
-    # the acks, the queue behind the first 127 pieces drained at about 30 pieces a second, and Bob's beats waited behind
-    # it, so his game left a working link after 11 s ("link lost one way"; 394 pieces in run
+    # the acks, the engine's own NAKs drained the queue behind the first 127 pieces at about 30 pieces a second, and
+    # Bob's beats waited behind it, so his game left a working link after 11 s ("link lost one way"; 394 pieces in run
     # 20261208-114822-test_shared_turn-v1tebohf). Paced in batches of 48 (CoopHistoryPacer.BATCH_PIECES), his beats,
     # feed and presence pass between the batches: each copy hears the other's beats less than MAX_BEAT_GAP seconds
-    # apart, and the turn ends as test_shared_turn's does. Each batch takes a round trip or more (about 1 s here), so
-    # Bob's frames reach the host just before his return: B's log measures their lead (lagged). Break: BATCH_PIECES back
-    # at 512: the host heard nothing from Bob for 12 s and 18 s while his stream went out (runs
+    # apart, and the turn ends as test_shared_turn's does. Each batch takes a round trip or more, so Bob's frames reach
+    # the host just before his return: B's log measures their lead (lagged). Break: BATCH_PIECES back at 512: the host
+    # heard nothing from Bob for 12 s and 18 s while his stream went out (runs
     # 20261208-131737-test_shared_link_stream-s8v0uckp, 20261208-141210-test_shared_link_stream-zgzvwp_b). Bob does not
-    # leave: his deaf count waits while his paced transfer runs (CoopHeartbeat.CheckDeaf). The aliens' turn's first
-    # show wait is printed, not checked: this link carries about 35 pieces a second, and an aliens' turn of about 1,600
-    # pieces showed 5 to 9 s after the XCOM turn began (CONTRIBUTING, Known issues).
+    # leave: his deaf count waits while his paced transfer runs (CoopHeartbeat.CheckDeaf). The native DLL's link part
+    # holds each NAK 100 ms, so the late ack of an older packet counts: the history transfers of 300 pieces or more
+    # carry MIN_STREAM_RATE pieces a second or more (transfer_rate_problems). Break: WOTCCoopNative.ini DelayedNak=0
+    # (a median of 35 a second). The aliens' turn's first show wait is printed, not checked.
     link = LINKS["lag60"]
 
     def paced_problems(result) -> list[str]:
         b = result.logs.get("B", "")
         sizes = [int(n) for n in GUEST_STREAM.findall(b)]
-        problems = link_problems(result, link) + beat_gap_problems(result.logs)
+        problems = link_problems(result, link) + beat_gap_problems(result.logs) + transfer_rate_problems(result.logs)
         if not sizes or max(sizes) < 300:
             problems.append(f"B: no stream of 300 pieces or more to the host (streams: {sizes})")
         elif "pieces, in batches of 48" not in b:

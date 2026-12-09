@@ -21,7 +21,7 @@ from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (AWAY_HOLD, MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
                                alien_stream_problems, banner_problems, beat_gap_problems, drop_problems, feed_problems,
                                first_turn_banner_problems, grenade_problems, kept_drawn_problems, lost_contact_problems,
-                               pathmove_problems, picker_problems, stream_problems)
+                               pathmove_problems, picker_problems, stream_problems, transfer_rate_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -1203,3 +1203,35 @@ def test_kept_logs_check_reads_each_copys_own_folder(tmp_path):
     found = kept_problems(result, "A", 1)
     assert len(found) == 2 and found[0].endswith("Launch.log is not the Launch.log of A's first game")
     assert found[1].endswith("WOTCCoopNative.log is not the start of Native-A.log")
+
+
+# transfer_rate_problems (test_shared_link_stream): the median history transfer of 300 pieces or more carried
+# MIN_STREAM_RATE pieces a second or more
+
+
+def transfer_lines(*transfers: tuple[int, float]) -> str:
+    return "".join(f"[0044.58] CoopHandoff: history transfer done: {n} pieces in {n // 48 + 1} batches, {s} s; 0 pieces "
+                   "queued meanwhile went after it; 2 batches went out with another one in flight\r\n"
+                   for n, s in transfers)
+
+
+def test_transfer_rate_with_the_engines_own_naks_is_reported():
+    # run 20261208-141204-test_shared_link_stream-m3pacv3c (60 ms lag, 40 ms variance, 1% loss, no link part),
+    # Launch-A.log and Launch-B.log; the transfers of 93 and 135 pieces do not count
+    # break: transfer_rate_problems reads no transfer, takes the fastest one, or a limit of 35 or less
+    logs = {"A": transfer_lines((629, 18.2872), (738, 22.4591), (325, 10.0173), (328, 8.5032), (93, 0.7139),
+                                (135, 3.3005), (479, 17.62), (518, 13.5984)),
+            "B": transfer_lines((417, 11.8052), (389, 10.4197))}
+    assert transfer_rate_problems(logs) == [
+        "the median history transfer of 300 pieces or more carried 35 pieces a second (limit 70)"]
+
+
+def test_transfer_rate_without_out_of_order_acks_has_no_problems():
+    # run 20261208-140705-test_shared_link_stream-aj94pz9v (a fixed 60 ms lag), Launch-A.log and Launch-B.log
+    # break: a limit above 150, or a rate read from the wrong numbers
+    logs = {"A": transfer_lines((629, 4.4326), (685, 3.3125), (65, 0.5841), (311, 2.0674), (415, 2.6337),
+                                (474, 1.815), (347, 2.1841), (402, 3.1077)),
+            "B": transfer_lines((355, 2.5214), (369, 2.6365))}
+    assert transfer_rate_problems(logs) == []
+    assert transfer_rate_problems({"A": "", "B": transfer_lines((65, 0.5841))}) == [
+        "no history transfer of 300 pieces or more"]
