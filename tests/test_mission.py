@@ -244,6 +244,7 @@ def test_mission(play):
     # The turn adds no fingerprint barrier: the barrier above stays the last @histinfo of both copies.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + ["2|@barracks", "3|@shot", "1|@hud"] + LAUNCH
+        # the guest watches the host's first turn for a few seconds before the hand-over, the docstring's premise
         + ["0|@panelwatch 900", "1|@waitmyturn", "1|@groups", "1|@waitloaded 2", "0.1|@say Ann is here", "1|CoopPing", "7|@endturn",
            "1|@waitbanner BOB'S TURN", "1|@shot", "1|@presskey H", f"1|@chatsend {HOST_CHAT}", "1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@sendfp", "1|@histinfo", NEXT_PART, "1|@waitmyturn",
@@ -357,6 +358,7 @@ def test_mission_map_missing(play):
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@histinfo"],
         "B": ["1|@missingmap"] + GUEST
+        # the box still says so 25 s after the failed trip: the guest makes no load of its own at 20 s
         + ["1|@waitloading did not load", "1|@shot", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot"],
     }, apart=("B",), timeout=900))
     failed = ([r"shot: drawn CoopLoadingNoAnswer on CoopLoadingScreen: The mission did not load\.",
@@ -434,6 +436,7 @@ def test_mission_load_cut(play, how):
            else ["1|@waitjoins 2", "0|@histinfo", "0|@quit"] if how == "join"
            else ["1|@waitmissionack 1", "1|EndBattle true", "1|@waitpostmission", "1|@waitguests 1", "1|@sendfp",
                  "1|@histinfo"]),
+        # the guest stays off the mission past its 20 s load deadline (CheckLoadOverdue): @netinfo comes after it
         "B": GUEST + hold + (["1|@waitloading back in the campaign", "25|@netinfo"] if quits
                              else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
                                    "1|@histinfo"]),
@@ -469,11 +472,16 @@ def test_geolaunch(play):
     # The host's @sendfp / the guest's @waitfp: the guest asks once the host's screen is up.
     result = play(Scenario({
         "A": HOST + ["1|@squad 4", "1|@tagsquad", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
+                     # the guest opens its Geoscape and runs its clock before the host's first launch; no host step sees
+                     # the guest's Geoscape
                      "1|@spawnfar MissionSource_Council Reward_Supplies", "1|@geoscape", "1|@grant", "15|@screens",
                      "2|@openmission MissionSource_Council", "4|@missionlaunch", "1|@waitscreen UISquadSelect 300",
                      "1|@waitlineup", "2|@closescreen UISquadSelect",
+                     # the host's Geoscape takes map clicks again some seconds after Squad Select closes
                      "10|@openmission MissionSource_GuerillaOp", "1|@sendfp"] + ANSWER
              + ["1|@closescreen UIMission", "1|@waitnobaton"] + OPEN_MISSION + ["1|@sendfp"] + ANSWER
+             # the guest uses the baton and closes its research before the host's mission screen takes the baton back;
+             # no host step sees the guest's research close
              + ["1|@closescreen UISquadSelect", "1|@waitnobaton", "12|@screens"] + OPEN_MISSION + ["1|@sendfp"] + ANSWER
              + ["2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                 "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn",
@@ -568,7 +576,7 @@ def test_squad_lend(play):
     #    with the change, and the host's Squad Select shows the soldier with the items it holds (@squadshown before the
     #    lend and after). The copies agree, and the host launches the mission with the guest in it.
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + SQUAD + [REPLACED, "1|@geoscape", "10|@screens"] + OPEN_MISSION
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + [REPLACED, "1|@geoscape", "1|@screens"] + OPEN_MISSION
         + ["2|@shot", "1|@squadowner 1 next", "2|@shot", "1|@squadowner 1 give", "1|@dialogok", "2|@shot",
            "1|@sendfp", "1|@histinfo", NEXT_PART,
            "1|@waitnobaton", "1|@waitbaton", "2|@screens", "1|@sendfp", "1|@histinfo", NEXT_PART,
@@ -748,7 +756,7 @@ def test_guest_squadselect(play):
     # race's end, and the host's Squad Select after the edits (normal graphics: the loadout is a 3D screen).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [f"1|AddItem {item} 1" for item in CHOSEN_WEAPONS] + SQUAD
-        + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@geoscape", "1|@screens"] + OPEN_MISSION
         + ["1|@squadweapons", "1|@holdsquadedits 1", "1|@sendfp", "1|@histinfo", "1|@waitsquadqueue 1",
            f"1|AddItem {UNRELATED_ITEM} 1", "3|@applysquadedits 120", "2|@squadweapons", "2|@shot",
            "1|@waitsquadapplied 2 120", "2|@squadweapons", "1|@waitsquadapplied 3 120", "2|@squadweapons", "2|@shot",
@@ -826,7 +834,7 @@ def test_slot_handover(play):
     # soldier and the host applies it. Shots: the host's preview, the question, and the host after the answer; Bob's
     # panel, his Squad Select, and his Squad Select after the edit.
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + ["1|@geoscape", "1|@screens"] + OPEN_MISSION
         + ["1|@squadowner 1 next", "2|@shot", "1|@squadowner 1 give", "2|@shot", "1|@dialogok", "2|@shot",
            "1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitsquadedit 300", "2|@squadweapons", "2|@shot",
            "1|@sendfp", "1|@histinfo"],
@@ -927,9 +935,11 @@ def test_guest_squad_race(play):
         "A": [NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
               "1|@waitguests 2", "1|@waitloaded 2", "1|AddItem PlatedVest 1", "1|@singleitem PlatedVest", "1|@squad 4",
               "1|@tagowners 0 1 2 0",
-              "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies", "1|@geoscape", "10|@screens"] + OPEN_MISSION
+              "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies", "1|@geoscape", "1|@screens"] + OPEN_MISSION
         + ["1|@holdsquadedits 1", "1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitsquadqueue 2",
-           "2|@holdsquadedits 0", "1|@waitsquadedit 120", "4|@squadweapons", "2|@shot", "1|@screens", "1|@sendfp",
+           # the queue applies both edits in the step that lets it go, so @waitsquadedit (an edit after it) never
+           # ended: run 20261209-123835-test_guest_squad_race-24zub4m7 waited out its 120 s
+           "1|@holdsquadedits 0", "1|@waitsquadapplied 1 60", "1|@squadweapons", "2|@shot", "1|@screens", "1|@sendfp",
            "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest_with_slot(1) + race_guest(),
         "C": [f"1|@playername {RACE_NAMES['C']}"] + guest_with_slot(2) + race_guest(),
@@ -940,7 +950,7 @@ def test_guest_squad_race(play):
                       "squad edit applied: player", "squad edit refused: player"],
                 "B": ["guestsquad opened=True", "squad edit sent: player 1 seq 1"],
                 "C": ["guestsquad opened=True", "squad edit sent: player 2 seq 1"]},
-        forbid={"A": ["squad select: control lent to player", "baton prompt"],
+        forbid={"A": ["squad select: control lent to player", "baton prompt", "waitsquadedit TIMEOUT"],
                 "B": ["baton requested", "Accessed None 'PRES'"], "C": ["baton requested", "Accessed None 'PRES'"]},
         also=race_problems(result.logs))
 
@@ -953,6 +963,7 @@ def race_guest() -> list[str]:
     return ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
             "1|@guestsquad", "1|@waitlineup 120", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30",
             "1|@ftab utility", "1|@gsequip PlatedVest", "1|@waitsquadedit 120", "1|@shot",
+            # the guest's Avenger view comes back some seconds after its Squad Select closes; the shot shows it
             "1|@closescreen CoopGuestSquadSelect", "10|@shot",
             "1|@screens", "1|@waitfp 300", "1|@histinfo"]
 
@@ -1288,7 +1299,7 @@ def test_guest_upgrade(play):
     # host's Squad Select after control came back (normal graphics: the Armory is a 3D screen).
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + ["1|AddItem CritUpgrade_Bsc 1", "1|@upgradeready"] + SQUAD
-        + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
+        + ["1|@geoscape", "1|@screens"] + OPEN_MISSION
         + ["1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitnobaton", "2|@screens", "1|@waitbaton", "2|@squadweapons", "2|@shot", "1|@screens",
            "1|@sendfp", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST

@@ -201,18 +201,22 @@ def test_baton_objects(play):
     # 4. (test_client_save) the guest holding the baton saves while sending (this crashed it before guest saves were
     #    disabled, CoopAutosaveMgr): "autosave skipped: co-op client" and "sent batch" on B; the host still saves
     #    while sending after the take-back.
-    # B signals when its last autosave is done and A takes the baton back after that.
+    # B signals after its first @histinfo, so A's next unit comes after both first fingerprints, and when its last
+    # autosave is done, and A takes the baton back after that. @waitsent before each burst keeps the burst's frames in
+    # a batch of their own.
     result = play(Scenario({
         "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
-                                   "1|@closescreen UIAlert", "2|@hud", "3|GiveEngineer", "1|@sendfp", "2|@crewinfo 3",
-                                   "1|@histinfo", "3|GiveScientist", "0.01|@grant", "1|@waitsignal 120", "1|@batonreq",
-                                   "1|@waitbaton", "1|@walkback 20", "1|GiveEngineer", "1|GiveResource Supplies 77",
-                                   "3|@burst 10", "3|@burst 50", "1|@autosave", "0.05|@burst 5", "3|@sendfp",
-                                   "3|@crewinfo 4", "1|@verchain", "1|@histinfo"],
-        "B": BATON_RULES + GUEST + ["2|GiveScientist", "1|@waitfp", "2|@crewinfo 3", "1|@histinfo", "1|@waitbaton",
-                                    "0.01|GiveEngineer", "0.01|GiveResource AlienAlloy 9", "3|@burst 10",
-                                    "3|@burst 50", "5|@autosave", "0.05|@burst 5", "5|@autosave", "0.05|@burst 5",
-                                    "5|@autosave", "1|@signal", "1|@waitfp", "1|@crewinfo 4", "1|@walkback 20",
+                                   "1|@closescreen UIAlert", "2|@hud", "3|GiveEngineer", "1|@sendfp", "1|@crewinfo 3",
+                                   "1|@histinfo", "1|@waitsignal 120", "1|GiveScientist", "0.01|@grant",
+                                   "1|@waitsignal 120", "1|@batonreq", "1|@waitbaton", "1|@walkback 20", "1|GiveEngineer",
+                                   "1|GiveResource Supplies 77", "1|@waitsent", "1|@burst 10", "1|@waitsent",
+                                   "1|@burst 50", "1|@autosave", "0.05|@burst 5", "1|@sendfp", "1|@crewinfo 4",
+                                   "1|@verchain", "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["2|GiveScientist", "1|@waitfp", "1|@crewinfo 3", "1|@histinfo", "1|@signal",
+                                    "1|@waitbaton", "0.01|GiveEngineer", "0.01|GiveResource AlienAlloy 9", "1|@waitsent",
+                                    "1|@burst 10", "1|@waitsent", "1|@burst 50", "1|@waitsent", "1|@autosave",
+                                    "0.05|@burst 5", "1|@waitsent", "1|@autosave", "0.05|@burst 5", "1|@waitsent",
+                                    "1|@autosave", "1|@signal", "1|@waitfp", "1|@crewinfo 4", "1|@walkback 20",
                                     "1|@verchain", "1|@histinfo"],
     }))
     a, b = result.logs["A"], result.logs["B"]
@@ -236,6 +240,7 @@ def test_baton_objects(play):
 def test_facility(play):
     # a facility is removed and built again; the guest swaps the room map both times
     play(Scenario({
+        # the removal and the build each swap the room's map on both copies for seconds; no step waits for a swap
         "A": HOST + ["2|@hud", "8|@clearroom 3", "10|@buildroom 3 Laboratory", "8|@rooms", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@hud", "1|@waitfp", "3|@rooms", "1|@histinfo"],
     })).check({
@@ -254,21 +259,27 @@ def test_edit_gate(play):
     #    meanwhile; the signals tell each copy when the other is ready. A closes research when B has logged its panel.
     #    Then B drops the baton locally and asks again: with two players nobody holds it, so the host takes it and
     #    grants it. Each time B gets the baton, its Control box says so at once (box_problems).
+    # A and B signal each other when the other may go on: A when its research is open (B asks) and, in part 2, when B
+    # may cancel and when it answered; B when it holds the baton (A takes it), after its ask and after its panel.
     result = play(Scenario({
         # @closescreen: the game's debug red screens can sit on top of the stack, where @close would hit them
-        "A": BATON_RULES + HOST + ["2|@open research", "5|@screens", "1|@waitprompt", "1|@batonanswer yes",
-                                   "1|@waitgrantreq", "3|@hud", "1|@waitnobaton", "3|@open research", "5|@screens",
-                                   "1|@waitbaton", "3|@closescreen UIChooseResearch", "1|@sendfp", "1|@histinfo",
+        "A": BATON_RULES + HOST + ["1|@open research", "1|@waitscreen UIChooseResearch", "1|@signal", "1|@screens",
+                                   "1|@waitprompt", "1|@batonanswer yes", "1|@waitgrantreq", "1|@hud", "1|@waitnobaton",
+                                   "1|@waitsignal 120", "1|@open research", "1|@waitscreen UIChooseResearch",
+                                   "1|@screens", "1|@waitbaton", "1|@closescreen UIChooseResearch", "1|@sendfp",
+                                   "1|@histinfo",
                                    NEXT_PART,
                                    "2|@open research", "1|@signal", "1|@waitprompt", "1|@waitsignal 120",
-                                   "1|@batonanswer yes", "1|@signal", "1|@waitsignal 120", "1|@hud",
-                                   "1|@waitsignal 120", "1|@histinfo"],
-        "B": BATON_RULES + GUEST + ["8|@open research", "1|@waitbaton", "1|@waitgrantreq", "2|@screens",
-                                    "3|@closescreen UIChooseResearch", "1|@waitfp", "1|@histinfo",
+                                   "1|@batonanswer yes", "1|@signal", "1|@waitsignal 120", "1|@hud", "1|@waitfp",
+                                   "1|@histinfo"],
+        "B": BATON_RULES + GUEST + ["1|@waitsignal 120", "1|@open research", "1|@waitbaton", "1|@signal",
+                                    "1|@waitgrantreq", "1|@screens", "1|@closescreen UIChooseResearch", "1|@waitfp",
+                                    "1|@histinfo",
                                     NEXT_PART,
-                                    "1|@waitsignal 120", "1|@open research", "3|@cancelwait", "3|@ask", "1|@signal",
-                                    "1|@waitsignal 120", "1|@panel", "1|@signal", "1|@waitbaton", "1|@nobaton",
-                                    "1|@ask", "1|@waitbaton", "3|@panel", "1|@signal", "5|@histinfo"],
+                                    "1|@waitsignal 120", "1|@open research", "1|@waitscreen UIProgressDialogue",
+                                    "1|@cancelwait", "1|@ask", "1|@signal", "1|@waitsignal 120", "1|@panel",
+                                    "1|@signal", "1|@waitbaton", "1|@nobaton", "1|@ask", "1|@waitbaton", "1|@panel",
+                                    "1|@sendfp", "1|@histinfo"],
     }))
     first, second = split_parts(result.logs, 2)
     also = [f"part 1: {p}" for p in line_problems(first, {
@@ -324,6 +335,7 @@ def test_watch_clock(play):
                                    "1|@closescreen UIAlert", "1|@geoscape", "2|@dismiss", "1|@research AlienBiotech",
                                    "1|@time", "1|@sendfp", "1|@waitprompt",
                                    "1|@batonanswer yes", "1|@waitnobaton", "2|@time", "1|@waitbaton", "2|@time",
+                                   # the scan runs 6 s of real time: the days it scans move the clocks the test reads
                                    "1|@scan", "6|@pause", "2|@dismiss", "1|@time", "1|@sendfp", "1|@waitprompt",
                                    "1|@batonanswer yes", "1|@waitnobaton", "2|@time", "2|@time", "1|@waitbaton",
                                    "2|@time", "1|@pause", "1|@time", "1|@sendfp", "1|@histinfo"],
@@ -351,6 +363,7 @@ def test_avenger_autosave(play):
     result = play(Scenario({
         "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@closescreen UIAlert", "2|@screens",
                                    "1|@closescreen UIAlert", "1|@signal", "2|@screens", "1|@waitprompt",
+                                   # the host stays on the Avenger past AvengerAutosaveSeconds (60 s), the limit checked
                                    "1|@batonanswer yes", "1|@waitfp", "70|@histinfo"],
         "B": BATON_RULES + GUEST + ["1|@waitsignal 120", "1|@ask", "1|@waitbaton", "1|GiveEngineer", "1|@sendfp",
                                     "1|@histinfo"],
@@ -373,12 +386,16 @@ def test_queued_popups(play):
     result = play(Scenario({
         "A": BATON_RULES + HOST + ["1|@waitscreen UIAlert 60", "1|@dismiss", "2|@hud", "2|@open research",
                                    "2|@screens", "1|GiveFactionSoldiers",
+                                   # research stays open 25 s while the partner gets the queued popups' merges and must
+                                   # show none of them: the check is that nothing shows in that time
                                    "2|@popups", "1|@sendfp", "25|@closescreen UIChooseResearch", "1|@alerts all 180",
                                    "2|@popups", "1|@grant", "1|@waitfp 300", "1|@alerts 0 15", "1|@popups",
                                    "1|@waitfp 300", "1|@popups", "1|@histinfo"],
+        # the guest's start alerts come at no fixed time after its Avenger loads, or not at all: no state to wait for
         "B": BATON_RULES + GUEST + ["10|@dismiss", "2|@hud", "1|@screens", "1|@waitfp 300", "1|@screens",
                                     "1|@alerts 0 15", "1|@popups", "1|@waitbaton", "2|@dismiss", "1|@hud",
                                     "2|@open research", "2|@screens", "1|GiveFactionSoldiers", "2|@popups", "1|@sendfp",
+                                    # research stays open 25 s while the partner must show none of the popups
                                     "25|@closescreen UIChooseResearch", "1|@alerts all 180", "2|@popups", "1|@sendfp",
                                     "1|@histinfo"],
     }, timeout=600))
@@ -417,9 +434,13 @@ def test_rejoin(play):
     # the guest dies (process killed) while holding the baton and comes back; the host takes the baton back on
     # the closed connection, its change reaches the rejoined guest, and the baton goes to the rejoined guest
     play(Scenario({
+        # the 5 s pauses let a change's batch reach the other copy before the next event (the grant, the kill at B's
+        # last step); no step waits for a batch's arrival
         "A": BATON_RULES + HOST + ["5|GiveScientist", "1|@grant", "1|@histinfo", "1|@waitclosed 1", "2|@panel",
+                                   # the rejoined guest takes merges only some seconds after its "map loaded"
                                    "1|@waitjoins 2", "1|@waitloaded 2", "5|GiveResource Supplies 5", "5|@grant",
                                    "1|@waitfp", "1|@crewinfo 3", "1|@verchain", "1|@histinfo"],
+        # B's engineer reaches the host before the runner kills B at its last step
         "B": BATON_RULES + GUEST + ["1|@waitbaton", "1|GiveEngineer", "5|@histinfo"],
     }, rejoin={
         "B": BATON_RULES + ["2|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitbaton",
@@ -444,7 +465,10 @@ def test_client_save_menu(play):
     result = play(Scenario({
         "A": HOST + ["1|@waitscreen UIAlert 60", "1|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@shot",
                      "1|@close", "1|@sendfp",
+                     # the host's next batch comes after the guest's @difficulty 3, which follows the guest's menu
+                     # steps; nothing tells the host that the change is made
                      "30|GiveResource Supplies 10", "1|@waitresync 1", "1|@sendfp", "1|@difficulty", "1|@histinfo"],
+        # the guest's start alert comes at no fixed time after its join, or not at all
         "B": GUEST + ["10|@close", "3|@hud", "3|@pausemenu", "2|@screens", "1|@shot", "1|@savescreen", "2|@screens",
                       "1|@pausepick Load Game", "2|@screens", "1|@pausepick Change Difficulty", "2|@screens",
                       "1|@close", "1|@waitfp", "1|@difficulty 3", "1|@waitfp", "1|@difficulty", "1|@histinfo"],
@@ -476,6 +500,7 @@ def test_client_save_menu(play):
 # three copies with the guest rules: A hosts for two guests and holds control, B joins as player 2 (slot 1) and C as
 # player 3 (slot 2)
 HOST_OF_TWO = BATON_RULES + ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
+                             # the start alerts come at no fixed time after the joins, or not at all
                              "1|@waitguests 2", "5|@screens", "1|@closescreen UIAlert", "2|@screens",
                              "1|@closescreen UIAlert", "2|@screens", "1|@hud", "1|@sendfp"]
 
@@ -515,21 +540,29 @@ def test_guest_control(play):
     #    holds research open (an edit screen). C asks and B says yes: control is promised to C once B closes the screen.
     #    The host then takes control: its take goes first, C's toast says to ask again and C's Ask button comes back,
     #    and B's closing hands control to the host. C never holds control in this part.
+    # The host's signals reach both guests and only C waits for them: C asks once the host's prompt for B is up, C
+    # takes its panel and starts part 2 once part 1's last fingerprint is sent, and C asks in part 3 once B holds
+    # research open. A guest's signal reaches only the host: C's once its toast shows (the host has its request), B's
+    # once its research is open and once C's request waits for it.
     result = play(Scenario({
-        "A": HOST_OF_TWO + ["1|@waitprompt", "8|@batonanswer yes", "1|@waitfp 180", "1|@sendfp", NEXT_PART,
+        "A": HOST_OF_TWO + ["1|@waitprompt", "1|@signal", "1|@waitsignal 120", "1|@batonanswer yes", "1|@waitfp 180",
+                            "1|@sendfp", "1|@signal", NEXT_PART,
                             "1|@waitfp 300", "1|@batonreq", "1|@waitbaton", "1|@sendfp", "1|@histinfo", NEXT_PART,
-                            "1|@waitprompt", "2|@batonanswer yes", "25|@batonreq", "1|@waitbaton", "2|@sendfp",
-                            "1|@histinfo"],
+                            "1|@waitprompt", "2|@batonanswer yes", "1|@waitsignal 120", "1|@signal",
+                            "1|@waitsignal 120", "1|@batonreq", "1|@waitbaton", "2|@sendfp", "1|@histinfo"],
         "B": guest(1) + ["2|@ask", "1|@waitbaton", "1|@research AlienBiotech", "1|GiveResource Supplies 7",
                          "3|@sendfp", "1|@waitfp", NEXT_PART,
-                         "1|@waitprompt", "3|@batonanswer yes", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
-                         "2|@ask", "1|@waitbaton", "2|@open research", "5|@screens", "1|@waitprompt",
-                         "2|@batonanswer yes", "1|@waitgrantreq", "20|@closescreen UIChooseResearch", "1|@waitfp",
+                         "1|@waitprompt", "1|@batonanswer yes", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
+                         "2|@ask", "1|@waitbaton", "1|@open research", "1|@waitscreen UIChooseResearch", "1|@screens",
+                         "1|@signal", "1|@waitprompt", "2|@batonanswer yes", "1|@waitgrantreq", "1|@signal",
+                         "1|@waittoast takes command when you close", "1|@closescreen UIChooseResearch", "1|@waitfp",
                          "1|@histinfo"],
-        "C": guest(2) + ["6|@ask", "1|@waittoast is answering", "0.5|@shot", "20|@panel", NEXT_PART,
+        "C": guest(2) + ["1|@waitsignal 120", "1|@ask", "1|@waittoast is answering", "0.5|@shot", "1|@signal",
+                         "1|@waitsignal 120", "1|@panel", NEXT_PART,
                          "1|@ask", "1|@waitbaton", "1|@waitfp 60", "1|@time", "1|GiveResource Supplies 3", "2|@sendfp",
                          "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo", NEXT_PART,
-                         "15|@ask", "1|@waittoast is answering", "0.5|@shot", "2|@panel", "1|@waitfp", "1|@histinfo"],
+                         "1|@waitsignal 120", "1|@ask", "1|@waittoast is answering", "0.5|@shot", "2|@panel",
+                         "1|@waitfp", "1|@histinfo"],
     }, timeout=1200))
     first, second, third = split_parts(result.logs, 3)
     also = [f"part 1: {p}" for p in line_problems(first, {
@@ -575,7 +608,9 @@ def test_desync_guestdoom(play):
     # against its own campaign: the Alien HQ part of the fingerprints differs, the XComHQ part agrees.
     with pytest.raises(RunStopped, match="DESYNC") as stopped:
         play(Scenario({
+            # the host's batch comes after the guest's Dark Event, which nothing tells the host about
             "A": HOST + ["1|@sendfp", "30|GiveResource Supplies 10", "1|@histinfo"],
+            # the guest's DESYNC line stops the run within these 60 s; the @histinfo after it never runs
             "B": GUEST + ["1|@waitfp", "1|ActivateDarkEvent DarkEvent_MinorBreakthrough", "1|@deepfp", "60|@histinfo"],
         }))
     remote, local = (fp_parts(fp) for fp in re.search(r"DESYNC remote=(\S+) local=(\S+)", str(stopped.value)).groups())
@@ -623,15 +658,18 @@ def test_retaliation_projects(play):
     # the baton with the host, as the projects part starts. The expiry's steps make no use of the guest rules
     # (@hostrules 0), which the projects part needs from the start.
     obj = "@objstate N_XPFirstChosenLocated N_XPChosenLocated"
+    # each round's scan runs 10 s of real time; the 12 rounds' weeks of game time finish the projects
     geo_loop = ["1|@dismiss", "1|@geoscape", "2|@scan", "10|@time", "1|@screens"] * 12
     result = play(Scenario({
         "A": BATON_RULES + HOST + ["1|@spawnmission MissionSource_Retaliation Reward_None expires", "1|" + obj,
                                    "1|@geotime 30", "1|" + obj, "1|@sendfp", "1|@histinfo", NEXT_PART,
+                                   # the cleared room's swap plays before the construction starts on it
                                    "3|@hud", "3|@clearroom 3", "5|@construct 3 Laboratory", "3|@hud",
                                    "2|@research AlienBiotech", "2|@time", "1|@grant", "1|@waitfp 500", "1|@rooms",
                                    "1|@time", "1|@histinfo"],
         "B": BATON_RULES + GUEST + ["1|@waitfp", "1|" + obj, "1|@histinfo", NEXT_PART,
                                     "1|@waitbaton", "2|@time", "1|@geoscape"] + geo_loop
+             # the guest's rooms swap after its return to the Avenger HUD; no step waits for the swap
              + ["1|@pause", "1|@dismiss", "2|@hud", "5|@rooms", "1|@time", "1|@sendfp", "1|@histinfo"],
     }, timeout=900))
     expiry, projects = split_parts(result.logs, 2)
@@ -828,6 +866,7 @@ def test_georegions_geoactions(play):
     result = play(Scenario({
         "A": HOST + ["2|@spawnpoi 20", "1|@spawnpoi 25", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
                      "1|@regionsetup", "1|@dismiss", "1|@dismiss", "1|@screens", "1|@geoscape", "1|@sendfp",
+                     # the host's clock runs 10 s before its @pause, for the guest's watched clock to move
                      "1|@time", "10|@pause", "1|@time"]
         + answer + ["1|@waitarriveregion 0 240"] + take
         + answer + ["1|@waitarrive 20 240"] + take
@@ -845,6 +884,7 @@ def test_georegions_geoactions(play):
            "2|@grant", "1|@waitnobaton", "2|@scankey", "1|@waitbaton", "1|@pause", "1|@sendfp",
            "1|@geostate", "1|@histinfo"],
         "B": GUEST + ["1|@geoscape", "1|@waitfp 300",
+                      # the guest watches the host's clock run 10 s before its next @time line
                       "1|@time", "1|@closescreen UIStrategyMap", "1|@time", "1|@geoscape", "10|@time",
                       "1|@contact 0", "1|@alertyes eAlert_Contact 120"] + take
         + ["1|@waitarriveregion 0 240", "1|@waitnobaton", "3|@padpress 20", "1|@dialogyes 60"] + take

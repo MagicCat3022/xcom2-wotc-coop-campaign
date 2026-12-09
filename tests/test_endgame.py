@@ -177,6 +177,7 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     # leaves (runs 20261203-005743, -010638, 20261129-182437 and 20261204-113641: 2 closes for a lost mission, 3 for a
     # won one, 4 with a transfer).
     guest += ["1|@passturns", "1|@waitstrategy", "1|@victory", "1|@waitsynced", "1|@histinfo",
+              # the guest's main menu comes up some seconds after its last connection closes, before @victory reads it
               f"1|@waitclosed {2 + won + bool(transfer)}", "5|@victory", "0|@coverwatch 600", "1|@finale"]
     result = play(Scenario({"A": host, "B": guest}, timeout=TIMEOUT))
     report(result)

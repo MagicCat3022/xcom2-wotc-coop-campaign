@@ -489,6 +489,10 @@ function CheckWait()
 	{
 		bMet = class'CoopBatonPrompt'.default.bOpen; // a guest asked this holder for the baton
 	}
+	else if (WaitKind == 'Sent')
+	{
+		bMet = class'CoopSession'.static.BatchSettled();
+	}
 	else if (WaitKind == 'Fp')
 	{
 		CloseChosenReveal();    // a shared mission's Chosen card holds the game (the host waits for this machine to show it)
@@ -757,6 +761,12 @@ function RunHarnessCommand(string Cmd)
 		// "@waitfp 500": a longer wait (the partner plays the Geoscape for minutes first)
 		StartWait('Fp', 0);
 		WaitLeft = float(Mid(Cmd, 7));
+	}
+	else if (Cmd ~= "waitsent")
+	{
+		// the frames this holder made on the strategy layer have gone out in batches the partner acknowledged, so the
+		// next frames go out in a batch of their own
+		StartWait('Sent', 0);
 	}
 	else if (Cmd ~= "signal")
 	{

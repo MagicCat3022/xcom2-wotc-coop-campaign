@@ -49,6 +49,7 @@ def test_login_after_block(play):
     result = play(Scenario({
         "A": HOST + ["1|@blockonaccept CIN_TP_PostIntro", "1|@waitguests 0", "1|@waitloaded 2", "1|@sendfp",
                      "1|@histinfo"],
+        # B connects again 5 s after its exit, once the host has counted its leave and armed the block
         "B": GUEST + ["1|@waitmaploaded", "2|@mainmenu", "5|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@waitfp",
                       "1|@histinfo"],
     }))

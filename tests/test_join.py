@@ -49,7 +49,9 @@ def test_tutorial_host(play, tutorial):
     # on each batch ("in sync"), and a host that changes nothing after the join sends none.
     steps, waited = NEW_GAME[tutorial]
     play(Scenario({
+        # the first return to the Avenger runs its narratives and alerts for some 30 s, with no state marking the end
         "A": steps + ["1|@waitpostmission", "30|@screens", "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn 900", "1|@waitloaded 1",
+                      # the Power Core's tutorial objective completes in frames some seconds after the entry
                       "2|@facility PowerCore", "5|@sendfp", "1|@histinfo", "1|@screens"],
         "B": GUEST + ["1|@waitfp", "1|@histinfo"],
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, timeout=2400)).check({
@@ -185,6 +187,7 @@ def test_firstmission_restart(play):
         + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitwatchers 1", "1|@waitshared", "1|@sharedready",
            "1|@waitturn 2", "1|@waitshared", "1|@waitwatching", "2|@pausemenu", "1|@restartdialog", "1|@dialogok",
            "1|@waittactical", "1|@missionstart", "1|@waitloaded 2", "1|@waitshared", "1|@histinfo",
+           # the main menu settles before the next campaign starts
            "1|@mainmenu", "5|@screens"] + steps
         + ["1|@closescreen CoopHostScreen", "1|@waitloaded 3", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "2|@pausemenu",
@@ -230,6 +233,7 @@ def test_joinmismatch(play):
     host = HOST[:3] + [PER_PLAYER, "1|@squad 4", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies"] + LAUNCH
     host += ["1|@waitmyturn", "1|@waitrefused", "2|@endturn", "1|@waitmyturn", "1|@histinfo"]
     result = play(Scenario(
+        # the refused guest's disconnect ends some seconds after the refusal, before @netinfo logs the connections
         {"A": host, "B": GUEST[:1] + ["1|@waitrefused", "10|@netinfo"]},
         start_after={"B": ("A", "turn banner: YOUR TURN (player 0)")}, extra_mods={"B": [EXTRA_MOD]}, apart=("B",),
         timeout=900))
@@ -323,9 +327,11 @@ def test_join_noanswer(play):
     # the chat window's input row (@shot), and Escape closes it (@chatclose).
     result = play(Scenario({
         "A": HOST + ["3|@sendfp", "1|@histinfo"],
+        # the main menu's shell map and bar come up about 30 s after the start; the Join box needs the bar
         "B": ["30|@menurebuild", "8|@shot"] + OPEN_ADDRESS_BOX
         + ["2|@inputaccept host.example.com", "2|@shot", "1|@dialogcancel", "2|@shot", "1|@inputclick 1",
            "2|@dialogcancel", "2|@inputclick 0"] + OPEN_ADDRESS_BOX
+        # the joining screen shows its hint after 20 s, what the second shot checks
         + [f"1|@inputaccept {NO_ANSWER}", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot",
            "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
         + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host", "1|@shot", "1|@dialogcancel",
@@ -419,6 +425,7 @@ def test_joinmismatch_mixed(play):
     result = play(Scenario({
         "A": HOST[:3] + ["0.01|@players 3", "1|@waitrefused", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
         "B": ["1|@remember 127.0.0.1 {port} 1"] + GUEST + ["1|@waitfp", "1|@histinfo"],
+        # the refused guest's disconnect ends some seconds after the refusal, before @netinfo logs the connections
         "C": ["1|@answerdelay 60", "1|@remember 127.0.0.1 {port} 2"] + GUEST[:1] + ["1|@waitrefused", "10|@netinfo"],
     }, start_after={"B": ("C", "the host gave us player slot")}, extra_mods={"C": [EXTRA_MOD]}, apart=("C",),
         timeout=900))
@@ -451,7 +458,9 @@ def test_recenthosts(play):
     result = play(Scenario({
         "A": HOST[:3] + ["0.01|@players 3", "1|@waitconn", "1|@waitloaded 1", "1|@waitguests 0", "1|@waitloaded 2",
                          "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
+        # the main menu's bar comes up some seconds after the map change: @remember and the Join button need it
         "B": GUEST + ["1|@waitmaploaded", "2|@mainmenu", f"5|@remember 127.0.0.1 {c} 2", f"1|@connect 127.0.0.1 {c}",
+                      # the main menu's bar comes up some seconds after the map change
                       "1|@waitstrategy", "1|@waitmaploaded", "2|@mainmenu", "6|@clickui CoopJoinButton", "3|@shot",
                       "1|@clickrow CoopRecentHosts 1", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
         "C": ["2|@newcampaign", "1|@waitstrategy", f"1|@hostcoop {c}", "0.01|@players 3", "1|@waitconn 900",

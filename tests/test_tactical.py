@@ -245,6 +245,7 @@ def test_reveal_guest(play):
     # The guest gets the Warlock in the host's frames and plays the reveal as it watches the turn.
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@dropunit ChosenWarlock alien 8 scamper",
+                                     # the Warlock's reveal plays on both copies before the AI turn is skipped
                                      "4|@shoot owner:0", "10|SkipAI", "1|@endturn", "1|@waitmyturn", "2|@endturn",
                                      "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600",

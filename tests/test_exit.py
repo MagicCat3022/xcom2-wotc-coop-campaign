@@ -50,6 +50,8 @@ def test_host_menu_reload(play):
     shot = Shots()
     result = play(Scenario({
         "A": HOST + ["1|@save", "1|@pausemenu", "1|@pausepick Exit to Main Menu", "1|@dialogok",
+                     # the host stays on its main menu while the guest gets there and shoots its "the host left" screen;
+                     # no host step sees that
                      "25|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange",
                       shot("B", "host-at-menu", 6, shows=(LOADING + r"\S.* LEFT", MISSION + r"\S.* went to the main menu",
@@ -80,6 +82,7 @@ def test_host_quit(play, where):
         + ["1|@waitmapchange", "1|@waitdialog Co-op session ended",
            shot("B", f"host-quit-{where}", 1, shows=(DIALOG + "Co-op session ended",
                                                      DIALOG_TEXT + r"\S.* quit the game and ended the session\. Join again")),
+           # the guest makes no connection attempt in these 10 s, what @netinfo then shows
            "1|@dialogok", "10|@netinfo"],
     }, apart=("B",), normal_graphics=where == "avenger", timeout=1200 if where == "mission" else 600))
     attempts = attempts_after(result.logs["B"], "the host quit the game: no reconnect")
@@ -103,6 +106,7 @@ def test_guest_leaves_mission(play):
            shot("A", "guest-left-mission", 0.5, shows=(TOAST + r"\S.* left You play for them",)),
            "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@pausemenu", "1|@pausepick Exit to Main Menu",
+                      # the guest makes no connection attempt in these 20 s, what @netinfo then shows
                       "1|@dialogok", "20|@netinfo"],
     }, apart=("B",), timeout=1200))
     attempts = attempts_after(result.logs["B"], "told the others: this player leaves")
@@ -128,11 +132,15 @@ def test_return_stop_waiting(play):
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "2|@winmission",
                                       "1|@waitscreen UIMissionSummary 300", "1|@histinfo"],
+        # the map change ends a wait begun on the mission map and the next step runs on the shell map: wait there again,
+        # as run 20261209-145441-test_return_report_failed-zsovs3_d shot 0.2 s after the load, before the briefing drew
         "B": GUEST + ["1|@waittactical", "1|@passturns", "1|@waitdrawn CoopBriefingEnd 300",
+                      "1|@waitdrawn CoopBriefingEnd 30",
                       shot("B", "return-waiting", 1, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(STOP, LOADING)),
                       "1|@loadclock 120",
                       shot("B", "return-stop-waiting", 3, shows=(RETURN_FLIGHT, STOP + "Stop waiting")),
                       "1|@clickui CoopLoadingStop", shot("B", "return-stopped", 3, hides=(RETURN_FLIGHT, SHOWN_LOADING)),
+                      # the guest makes no connection attempt in these 20 s after the click, what @netinfo then shows
                       "1|@loadclock off", "20|@netinfo"],
     }, apart=("B",), timeout=1200))
     attempts = attempts_after(result.logs["B"], "guest: stopped (the player stopped waiting for the host)")
@@ -157,7 +165,8 @@ def test_return_report_failed(play):
            "2|EndBattle false", "1|@waitpostmission UIAfterAction", "1|@waitloaded 3"] + HOST_END,
         "B": GUEST + ["1|@waittactical", "1|@passturns", "1|@waitscreen CoopMissionSummaryView 300",
                       shot("B", "summary-failed", 2, shows=(r"shot: screens .*CoopMissionSummaryView",)),
-                      "1|@endscreen", "1|@waitdrawn CoopBriefingEnd 120",
+                      # a second wait on the shell map, as in test_return_stop_waiting
+                      "1|@endscreen", "1|@waitdrawn CoopBriefingEnd 120", "1|@waitdrawn CoopBriefingEnd 30",
                       shot("B", "return-failed", 1, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(LOADING,)),
                       "1|@waitstrategy", "1|@waitpostmission UIAfterAction",
                       shot("B", "avenger-after-failed", 1, shows=(drawn(r"CoopLineupName\d", "CoopAfterActionView", ""),)),

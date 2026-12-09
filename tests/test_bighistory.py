@@ -65,6 +65,7 @@ def test_bighistory_guestquits(play):
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {QUIT_KB}", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3",
               "1|@waitguests 1", "3|@sendfp", "1|@histinfo"],
+        # B logs the pieces it holds 15 s and 45 s after C quit: the host's new send comes in between
         "B": GUEST[:1] + ["1|@waitmarks 4", "15|@indata", "30|@indata", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
         "C": GUEST[:1] + ["1|@waitmarks 4", "0.01|@quit"],
     }, apart=("C",), timeout=1200))
