@@ -802,12 +802,15 @@ def test_georegions_geoactions(play):
     # flight does not answer, and with the host's clock paused, which georegions needs running. The georegions part
     # ends with the Avenger at a region in contact (no scan to leave), the host holding the baton and its clock
     # running, as the geoactions part starts. Each part's @dismiss closes an alert that, as an edit screen
-    # (CoopEditGate.EditAlerts), would hold the baton.
+    # (CoopEditGate.EditAlerts), would hold the baton. The georegions part dismisses twice: a red screen the new
+    # campaign's load raised (lab only: players start with -noRedScreens) can reach the stack before the point of
+    # interest alert opens, and the alert waits until the Geoscape is the top screen (CHHelpers.GeoscapeReadyForUpdate),
+    # so it opens just after the first @dismiss closed the red screen (run 20261209-102039-...-0x6vro4x).
     take = ["1|@batonreq", "1|@waitbaton"]
     answer = ["1|@waitprompt", "1|@batonanswer yes", "1|@waitnobaton"]
     result = play(Scenario({
         "A": HOST + ["2|@spawnpoi 20", "1|@spawnpoi 25", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
-                     "1|@regionsetup", "1|@dismiss", "1|@screens", "1|@geoscape", "1|@sendfp",
+                     "1|@regionsetup", "1|@dismiss", "1|@dismiss", "1|@screens", "1|@geoscape", "1|@sendfp",
                      "1|@time", "10|@pause", "1|@time"]
         + answer + ["1|@waitarriveregion 0 240"] + take
         + answer + ["1|@waitarrive 20 240"] + take
