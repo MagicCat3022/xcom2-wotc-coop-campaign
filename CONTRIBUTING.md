@@ -713,9 +713,12 @@ look-only input used to come on under the raised HUD, and the targeting closed o
 frames came, or never when the guest returned the token unused. A drop of the test harness is no plain
 frame (the unit's addition): tests drop before they open a picker (`test_shared_picker`). A move that
 sights an enemy group for the first time is no plain move either (the game's first sighting looks at
-the group), nor one that breaks the squad's concealment, so the test's plain moves are quiet
-(`@clickmove SPEC N quiet`, `CoopSharedSteps.QuietPath`): no tile of the path sees a group no soldier
-has seen or stands within an enemy's detection distance.
+the group), nor one that breaks the squad's concealment or ends where the soldier sees a world
+narrative (a voice line with a look at it), so the test's plain moves are quiet (`@clickmove SPEC N
+quiet`, `CoopSharedSteps.QuietPath`): no tile of the path sees a group no soldier has seen or stands
+within an enemy's detection distance, and no world narrative is in sight from its end. A soldier that
+shot has no action points left for another targeting; `@refillap SPEC` gives a turn's action points
+again, so Bob's last targeting in `test_shared_picker` does not depend on where his other soldiers stand.
 A kept picker takes the player's own keys as a fresh one does: Escape and the right button close it
 (`UITacticalHUD.OnUnrealCommand`), Enter confirms its shot. `test_shared_picker` sends them through the
 game's input (`@inputkey`, which is `XComInputBase.InputEvent`), never a call of the HUD. A red screen
