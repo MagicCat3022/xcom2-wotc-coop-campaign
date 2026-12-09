@@ -937,7 +937,9 @@ def test_guest_squad_race(play):
               "1|@tagowners 0 1 2 0",
               "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies", "1|@geoscape", "1|@screens"] + OPEN_MISSION
         + ["1|@holdsquadedits 1", "1|@squadweapons", "1|@sendfp", "1|@histinfo", "1|@waitsquadqueue 2",
-           "2|@holdsquadedits 0", "1|@waitsquadedit 120", "4|@squadweapons", "2|@shot", "1|@screens", "1|@sendfp",
+           # the queue applies both edits in the step that lets it go, so @waitsquadedit (an edit after it) never
+           # ended: run 20261209-123835-test_guest_squad_race-24zub4m7 waited out its 120 s
+           "1|@holdsquadedits 0", "1|@waitsquadapplied 1 60", "1|@squadweapons", "2|@shot", "1|@screens", "1|@sendfp",
            "1|@histinfo"],
         "B": [NAME_STEP["B"]] + guest_with_slot(1) + race_guest(),
         "C": [f"1|@playername {RACE_NAMES['C']}"] + guest_with_slot(2) + race_guest(),
@@ -948,7 +950,7 @@ def test_guest_squad_race(play):
                       "squad edit applied: player", "squad edit refused: player"],
                 "B": ["guestsquad opened=True", "squad edit sent: player 1 seq 1"],
                 "C": ["guestsquad opened=True", "squad edit sent: player 2 seq 1"]},
-        forbid={"A": ["squad select: control lent to player", "baton prompt"],
+        forbid={"A": ["squad select: control lent to player", "baton prompt", "waitsquadedit TIMEOUT"],
                 "B": ["baton requested", "Accessed None 'PRES'"], "C": ["baton requested", "Accessed None 'PRES'"]},
         also=race_problems(result.logs))
 
