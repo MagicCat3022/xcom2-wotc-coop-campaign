@@ -51,23 +51,24 @@ def test_player_build_holds_no_lab_part(tmp_path):
 
 
 @pytest.mark.parametrize("choice, lab", [(None, True), ("lab", True), ("player", False)])
-def test_coop_native_picks_the_dll_lab_runs_load(monkeypatch, choice, lab):
+def test_coop_native_picks_the_dll_lab_runs_load(monkeypatch, tmp_path, choice, lab):
     # break: build_native ignores COOP_NATIVE (every run loads the lab build), or builds the player DLL with the lab
     # feature
     if choice:
         monkeypatch.setenv("COOP_NATIVE", choice)
     else:
         monkeypatch.delenv("COOP_NATIVE", raising=False)
-    data = build.build_native().read_bytes()
+    build.build_native(tmp_path)
+    data = (tmp_path / "WOTCCoopNative.asi").read_bytes()
     assert b"InitializeASI" in data
     assert (b"COOPHOOK" in data) == lab
 
 
-def test_coop_native_refuses_another_name(monkeypatch):
+def test_coop_native_refuses_another_name(monkeypatch, tmp_path):
     # break: accept any value, so a typo such as "players" runs the lab build with no word
     monkeypatch.setenv("COOP_NATIVE", "players")
     with pytest.raises(ValueError, match="COOP_NATIVE is lab or player"):
-        build.build_native()
+        build.build_native(tmp_path)
 
 
 class Game:

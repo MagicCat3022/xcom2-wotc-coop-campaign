@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from coopkit import game, runner  # noqa: E402
 from coopkit.awake import keep_awake  # noqa: E402
-from coopkit.build import build_mod  # noqa: E402
+from coopkit.build import pinned  # noqa: E402
 from tests.test_guide import CLOSE_ALERTS  # noqa: E402
 from tests.test_strategy import HOST_FROM_PAUSE  # noqa: E402
 
@@ -128,8 +128,8 @@ def main():
     stop = threading.Event()
     threading.Thread(target=watch, args=(stop,), daemon=True).start()
     try:
-        with keep_awake():
-            result = runner.run(f"steamprobe_{MODE}", build_mod(), scenario)
+        with keep_awake(), pinned() as pin:
+            result = runner.run(f"steamprobe_{MODE}", pin, scenario)
         print("probe: problems:", result.problems(), flush=True)
         outdir = result.outdir
     except runner.RunStopped as e:

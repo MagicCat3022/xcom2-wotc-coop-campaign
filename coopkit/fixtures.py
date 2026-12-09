@@ -20,7 +20,7 @@ from datetime import datetime
 from pathlib import Path
 
 from coopkit.awake import keep_awake
-from coopkit.build import REPO, build_mod
+from coopkit.build import REPO, pinned
 from coopkit.lab import MOD, PAIRS, lock, workspace
 
 INFO = "fixture.json"
@@ -126,8 +126,8 @@ def refresh(name: str) -> str:
     info = load(name)
     if info is None:
         raise FileNotFoundError(f"no fixture {name} in {root()}")
-    with keep_awake():
-        result = run(f"refresh-{name}", build_mod(), Scenario(
+    with keep_awake(), pinned() as pin:
+        result = run(f"refresh-{name}", pin, Scenario(
             {"A": ["1|@port {port}", "2|@loadfile {fixture}", "1|@waitstrategy", "1|@histinfo"]},
             fixtures={"A": name}, timeout=900))
     result.check()

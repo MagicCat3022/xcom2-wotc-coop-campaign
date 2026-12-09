@@ -988,7 +988,9 @@ tools\build_mod.ps1                     # package in .build\Mods\WOTCCoopCampaig
 
 The build compiles inside the SDK, so `build_mod.ps1` holds `<workspace>\locks\sdk.lock`
 and builds run one at a time. Script test runs hold the same lock; game starts do not (see the
-mutex note under [Tests](#tests-several-game-copies-on-one-pc)).
+mutex note under [Tests](#tests-several-game-copies-on-one-pc)). The tests build through `coopkit.build`, which keeps
+the six newest builds of the mod and of the script tests in `<workspace>\builds`, by the hash of their source: a checkout
+whose source another checkout of the PC built (a new worktree, a branch switch) copies that build instead of compiling.
 
 Each build writes a build id into the package. `tools/build_id.ps1` prints it: 8 hex digits of a
 SHA-256 over the files in `WOTCCoopCampaign`, by path and content. The `.x2proj` stays out, because the
@@ -1194,7 +1196,7 @@ uv run pytest -m guide -n 0 tests/test_guide.py  # the screenshots of the player
 uv run pytest -m guide -n 0 tests/test_clips.py  # the README's GIFs (docs/media/*.gif); needs ffmpeg on PATH
 uv run pytest -m gallery -n 2 tests/test_gallery.py::test_gallery  # the UI gallery: one image per state of the co-op screens, every group on both lab pairs (under 5 min); one group: "...::test_gallery[armory]" (modals, avenger, chat, armory, presence, debrief, shared)
 uv run python tools/gallery_sheet.py <gallery folder> --out sheet.png  # the contact sheet (--before <folder>, --boxes, --group <group>, --state <state>)
-uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
+uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on a built checkout, 1 min while the lab runs games (-n 0: one test at a time, 1.5 to 4 min)
 ```
 
 - Four tiers (`coopkit/tiers.py`; `--tier` replaces `-m`):
@@ -1234,7 +1236,12 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `@waitline`, `@waitsignal` between the copies) and not for a time; a fixed delay in it carries a comment saying why.
   `test_gallery_fixtures` plays the two mission saves its mission groups start from. `tests/ui_layout.py` checks the
   boxes (overlap, text in its box, contrast); `tools/gallery_sheet.py` draws the contact sheet.
-- The offline checks (`tests/offline`) run before a lab run. They lint every lab test's scenarios against
+- The offline checks (`tests/offline`) run before a lab run. With `-n 4` four workers share them, one test at a
+  time, except that the script tests share one worker, as do the native tests (`tests/offline/conftest.py`). The
+  slowest parts are the script tests (two engine runs, which wait for any SDK build of another checkout), the scans
+  of the SDK's sources in `test_avenger_travel.py` and `test_listener_fields.py` (about 1 s with the files in the
+  system's file cache, 20 to 30 s while the lab's games have pushed them out) and the lease waits of
+  `test_lab_queue_locks.py` (about 30 s together). They lint every lab test's scenarios against
   the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
   test waits for, expects or forbids is one the mod logs or a known engine line
   (`tests/offline/data/known_lines.log`), each turn counter text a test waits for (`@waitcounter`) or
@@ -1262,8 +1269,13 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   builds the project (about 20 s, under the SDK lock); a run loads only this checkout's build.
   `uv run python -m coopkit.scriptunit [--templates] [name ...]` runs them by hand.
 - The tests (`tests/`) build the mod once per source state and run scenarios through
-  `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
-  test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
+  `coopkit`. A pytest session builds the mod and the native DLL once, at its first lab test, and copies both into
+  `<workspace>\pins\<session>`; every run of the session loads that copy, so a merge, a checkout or a build in the
+  checkout while the session runs changes nothing its later runs load. The pytest-xdist workers of a session share
+  the one copy, and the folder goes when the session ends. The session's end lines start with `lab: pinned mod build
+  <id>, native lab:<source hash>, DLL sha256 <hash>, made by process <pid> at <time>`. A failed build fails the first
+  lab test with the compiler's error and stops the session. A scenario is a list of steps per copy: console commands
+  and `@` commands of the test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
   `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
   After `@connect`, the next `@waitstrategy` or `@waittactical` waits until that host's join has come, and
   fails at once when the copy joins no host or another one (`CoopHarness.Switched`).
@@ -1423,7 +1435,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   runner copies its dump into the run's folder as `<tag>-XCom2.exe.<pid>.dmp`, prints the
   fault, and lists it in the run's information lines (`RunResult.crashes`).
 - Every lab run loads the lab's build of the native DLL into every game process (the heap check):
-  `tools/native` with its `lab` feature, which the runner builds with cargo, so lab runs need the Rust toolchain.
+  `tools/native` with its `lab` feature, which each pytest session builds once with cargo (its pin, above), so lab runs
+  need the Rust toolchain.
   The mod refuses to host or join without the DLL, so every copy runs it; `Native-<tag>.log` in the run's folder
   is its log. In a copy with Ultimate ASI Loader (`tools\setup_lab.ps1 -NativeLoader`) the game loads it at its
   start from `Binaries\Win64\scripts`, as a player's game does; otherwise the runner loads it into the game once it

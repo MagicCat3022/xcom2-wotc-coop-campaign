@@ -131,8 +131,8 @@ class Scenario:
     after a network connection: the hook logs it as "engine exit double free" and lets the exit go on, and
     RunResult.notes() counts it. False runs the game's allocator as it ships (test_soak40). Every copy runs the native
     DLL either way (the mod refuses to host or join without it); its log is Native-<tag>.log in the run's folder.
-    COOP_NATIVE=player runs the DLL players get instead of the lab's (build.native_build). It has no heap check and no
-    net probe, so heap_check and net_probe are off then, and a scenario with lost_handshake refuses to run.
+    COOP_NATIVE=player runs the DLL players get instead of the lab's (build.native_build, Pin.kind). It has no heap
+    check and no net probe, so heap_check and net_probe are off then, and a scenario with lost_handshake refuses to run.
     strangers: (copy tag, line, line) per stranger: a UDP socket of the runner's, not a game. Once that copy's first
     process logs the first line, the stranger sends a STUN binding request to the lease's host port, and the host's
     engine accepts its address as a connection that never logs in. Once the copy logs the second line after the
@@ -419,7 +419,7 @@ def _launch(copies, procs: dict, outdir: Path, key, native: Path, normal_graphic
             lost_handshake: tuple[str, ...] = (), net_probe: bool = False, heap_check: bool = True) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. native: the run's
-    copy of the native DLL (build.native_build). check(): runs during the wait for the copies' harness; it raises to
+    copy of the native DLL (Pin.dll). check(): runs during the wait for the copies' harness; it raises to
     stop the run. No wait goes past deadline (time.monotonic()), and no start comes after it. packet_sim,
     lost_handshake, net_probe, heap_check: the Scenario's."""
     for attempt in range(1, LAUNCH_TRIES + 1):
@@ -665,13 +665,14 @@ def wall_time(text: str, needle: str) -> datetime | None:
     return clock + timedelta(seconds=float(stamp.group(1)) - offset)
 
 
-def run(name: str, mod_package: Path, scenario: Scenario,
+def run(name: str, pin: build.Pin, scenario: Scenario,
         on_start: Callable[[Path], None] | None = None) -> RunResult:
-    """on_start gets the run's folder once it exists, before the run waits for its lease."""
+    """Runs the scenario with the pin's mod package and native DLL. on_start gets the run's folder once it exists,
+    before the run waits for its lease."""
     tags = sorted(scenario.steps)
     if tags != list(TAGS[: len(tags)]):
         raise ValueError(f"steps must be for copies A, B, ... in order, not {tags}")
-    if build.native_build() == "player":
+    if pin.kind == "player":
         # the player's DLL has no lab part: no heap check, no net probe, and nothing that loses a packet
         if scenario.lost_handshake:
             raise ValueError(f"{name}: lost_handshake needs the lab build of the native DLL, and COOP_NATIVE is player")
@@ -682,10 +683,10 @@ def run(name: str, mod_package: Path, scenario: Scenario,
     outdir = Path(tempfile.mkdtemp(prefix=f"{datetime.now():%Y%m%d-%H%M%S}-{name}-", dir=runs))
     if on_start:
         on_start(outdir)
-    # a copy per run: a game still holding a DLL keeps cargo from writing it
-    native = outdir / "WOTCCoopNative.asi"
-    shutil.copyfile(build.build_native(), native)
-    shutil.copyfile(build.NATIVE_INI, native.with_suffix(".ini"))
+    # the run's folder keeps the DLL its copies loaded
+    native = outdir / pin.dll.name
+    shutil.copyfile(pin.dll, native)
+    shutil.copyfile(pin.dll.with_suffix(".ini"), native.with_suffix(".ini"))
     with lease(len(tags), outdir.name, whole_lab=scenario.whole_lab) as held:
         # a shot newer than the lease is this run's: the lease holds the copies from here until the shots are moved out
         leased_at = time.time()
@@ -739,7 +740,7 @@ def run(name: str, mod_package: Path, scenario: Scenario,
             for tag, fixture in scenario.fixtures.items():
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
-                game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
+                game.prepare(c, pin.package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
                              scenario.extra_mods.get(tag, []), scenario.normal_graphics, scenario.end_screens, native,
                              tag not in scenario.no_chl_component)
             for watcher in strangers + freezes + keys:    # after prepare has removed the last run's logs
