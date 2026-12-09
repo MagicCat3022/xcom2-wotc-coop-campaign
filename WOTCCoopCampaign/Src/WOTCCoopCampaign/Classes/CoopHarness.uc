@@ -604,7 +604,11 @@ function CheckWait()
 	}
 	else if (WaitKind == 'Toast')
 	{
-		bMet = InStr(Locs(class'CoopToastPanel'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE;
+		// and the game's notices draw every banner posted (CoopContentTests.NoticesDrawn): a toast goes there as a new
+		// banner, whose list item draws a frame or more later; a shot 1.1 s after the toast was posted, past a GPU
+		// stall, showed it not yet drawn (run 20261209-163749-test_gallery[avenger]-z0824s8e, state "notice")
+		bMet = InStr(Locs(class'CoopToastPanel'.static.ToastShown(self)), Locs(WaitText)) != INDEX_NONE
+			&& class'CoopContentTests'.static.NoticesDrawn();
 	}
 	else if (WaitKind == 'Dialog')
 	{
@@ -1262,7 +1266,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 10) ~= "waittoast ")
 	{
-		// the toast on screen (CoopToastPanel) contains this text (any case)
+		// the toast on screen (CoopToastPanel) contains this text (any case), and the game's notices have drawn it
 		WaitText = Mid(Cmd, 10);
 		StartWait('Toast', 0);
 	}

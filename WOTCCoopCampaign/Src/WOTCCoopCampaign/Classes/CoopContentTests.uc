@@ -1948,6 +1948,30 @@ static function LogDrawnCounter()
 	}
 }
 
+// @waittoast: every banner of the game's notices is drawn as LogDrawnNotices reads it; true while the notices themselves
+// are not drawn (a toast then waits in the queue or shows in the box).
+static function bool NoticesDrawn()
+{
+	local XComPresentationLayerBase Pres;
+	local UIEventNotices Notices;
+	local int i;
+
+	Pres = class'CoopAvengerFeed'.static.LocalPres();
+	Notices = Pres != none ? Pres.m_kEventNotices : none;
+	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))
+	{
+		return true;
+	}
+	for (i = 0; i < Notices.Notices.Length; i++)
+	{
+		if (Notices.Notices[i].bIsBanner && (Notices.Notices[i].ListItem == none || !Drawn(Notices.Notices[i].ListItem)))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 // Each banner of the game's notices drawn ("shot: drawn EventNotice on UIEventNotices: Kim equipped ..."): the Avenger
 // feed (CoopAvengerFeed.ShowWaiting) shows there.
 static function LogDrawnNotices()

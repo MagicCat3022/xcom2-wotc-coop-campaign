@@ -79,14 +79,18 @@ class Shots:
     def __init__(self):
         self.labels: dict[str, list[str]] = {}
         self.want: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = []
+        self.below: list[tuple[str, str, str, str]] = []
 
     def __call__(self, tag: str, label: str, delay: float = 1, shows: tuple[str, ...] = (),
-                 hides: tuple[str, ...] = ()) -> str:
+                 hides: tuple[str, ...] = (), below: tuple[str, str] = ()) -> str:
         """The @shot step; `shows` are patterns of lines its process logs after the shot, `hides` patterns of lines
-        it does not log there."""
+        it does not log there; `below` (BOX, PART): the shot draws the co-op box BOX and the game's part PART, and BOX's
+        top is under PART's bottom."""
         self.labels.setdefault(tag, []).append(label)
         if shows or hides:
             self.want.append((tag, label, shows, hides))
+        if below:
+            self.below.append((tag, label) + tuple(below))
         # the caller's delay: a guide shot waits for what a player sees to be drawn
         return f"{delay}|@shot"
 
@@ -110,7 +114,7 @@ class Shots:
 
     def problems(self, result: RunResult) -> list[str]:
         """Each shot's `shows` patterns it does not draw and its `hides` patterns it draws, from the lines its process
-        logged after that @shot (CoopContentTests.LogDrawn) up to the next one, and each shot's overlaps of co-op boxes,
+        logged after that @shot (CoopContentTests.LogDrawn) up to the next one, its `below` boxes, and each shot's overlaps of co-op boxes,
         game parts and the selected unit (ui_layout checks 1-3). A restarted or rejoined copy's first process ("B1") logs before its second
         ("B")."""
         found = []
@@ -121,6 +125,15 @@ class Shots:
             text = blocks[tag][n] if n < len(blocks[tag]) else ""
             found += [f"{tag} {label}: draws nothing like {p!r}" for p in shows if not re.search(p, text)]
             found += [f"{tag} {label}: draws {p!r}" for p in hides if re.search(p, text)]
+        for tag, label, box_name, part_name in self.below:
+            n = self.labels[tag].index(label)
+            boxes = [box for shot in ui_layout.parse(blocks[tag][n] if n < len(blocks[tag]) else "") for box in shot.boxes]
+            box = next((b for b in boxes if b.origin == "coop" and b.name == box_name), None)
+            part = next((b for b in boxes if b.origin == "game" and b.name == part_name), None)
+            if box is None or part is None:
+                found.append(f"{tag} {label}: draws {box_name}={box} and {part_name}={part}, not both")
+            elif box.y < part.bottom:
+                found.append(f"{tag} {label}: {box} starts above the bottom of {part}")
         for tag, labels in self.labels.items():
             for label, text in zip(labels, blocks[tag]):
                 found += [f"{tag} {label}: {problem}" for problem in ui_layout.check_text(text, (1, 2, 3))]
@@ -315,9 +328,14 @@ def test_guide_campaign(play):
                "0.1|@waittoast Toast spot check",
                shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", WAIT + r"Bob is loading the mission \("),
                     hides=(BANNER,)),
-               shot("A", "launch-wait", 11, shows=(
+               # Central speaks during the hold, as the mission's first line can: the box docks under his portrait
+               # (CoopTurnCounter.BottomY), which covered the end of its text in run
+               # 20261209-170507-test_guide_campaign-szub0ehl
+               f"8.5|@narrative {TACTICAL_LINE}",
+               shot("A", "launch-wait", 2.5, shows=(
                    WAIT + r"Bob is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.",
-                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST)),
+                   drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST),
+                    below=("CoopWaitBox", "CommLink")),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them",
                shot("A", "launch-started", 0.5, shows=(TOAST + r"Bob is away You play for them", BANNER + "YOUR TURN",
                                                      COUNTER + r"YOUR TURN /\s+/ -"),
@@ -473,6 +491,8 @@ def test_guide_cutscene(play):
 
 # a line of Central's that the game plays over the Avenger with his portrait (UINarrativeCommLink, top right)
 CENTRAL_LINE = "X2NarrativeMoments.Strategy.Central_Support_No_Supply_Income"
+# Central's line on a sighted ADVENT trooper: his portrait at the top right of a mission, where the wait box docks
+TACTICAL_LINE = "X2NarrativeMoments.TACTICAL.AlienSitings.T_Central_AlienSightings_AdvTrooperM1"
 COMMLINK = r"shot: shown UINarrativeCommLink in the 2D movie"
 
 
