@@ -13,6 +13,8 @@
 //!   events   `coopnative events n=<count>`, then one line per event, oldest first; the events are gone after
 //!   menu     the script is on the main menu: the start marker reads clean (`coopnative ok`)
 //!   play     the script is on another map: the start marker reads running (`coopnative ok`)
+//!   netstat  the link's counts (link/logic.rs netstat): `coopnative netstat on=<parts> n=<channels> waiting=<n>
+//!            readfail=<n>`, then one line per XCom channel
 //! Anything else after `coopnative` answers `coopnative error ...`.
 use crate::state::State;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -23,6 +25,7 @@ pub enum Command {
     Events,
     Menu,
     Play,
+    NetStat,
     Unknown(String),
 }
 
@@ -38,6 +41,7 @@ pub fn parse(line: &str) -> Option<Command> {
         [one] if one.eq_ignore_ascii_case("events") => Command::Events,
         [one] if one.eq_ignore_ascii_case("menu") => Command::Menu,
         [one] if one.eq_ignore_ascii_case("play") => Command::Play,
+        [one] if one.eq_ignore_ascii_case("netstat") => Command::NetStat,
         _ => Command::Unknown(rest.join(" ")),
     })
 }
@@ -62,7 +66,10 @@ pub fn respond(command: Command, state: &mut State) -> String {
             state.set_running();
             "coopnative ok".to_string()
         }
-        Command::Unknown(what) => format!("coopnative error unknown command \"{what}\" (status, events, menu, play)"),
+        Command::NetStat => crate::link::netstat(),
+        Command::Unknown(what) => {
+            format!("coopnative error unknown command \"{what}\" (status, events, menu, play, netstat)")
+        }
     }
 }
 
@@ -189,6 +196,14 @@ mod tests {
     #[test]
     fn an_unknown_command_answers_with_an_error() {
         // break: an unknown command falls through to the game's Exec ("Command not recognized")
-        assert!(respond(Command::Unknown("netstat".into()), &mut state()).starts_with("coopnative error unknown command \"netstat\""));
+        assert!(respond(Command::Unknown("linkstat".into()), &mut state())
+            .starts_with("coopnative error unknown command \"linkstat\""));
+    }
+
+    #[test]
+    fn netstat_answers_the_links_counts_with_nothing_patched() {
+        // break: parse leaves "netstat" an unknown command, or the answer drops its head line when no channel ran
+        assert_eq!(parse("coopnative NetStat"), Some(Command::NetStat));
+        assert_eq!(respond(Command::NetStat, &mut state()), "coopnative netstat on=- n=0 waiting=0 readfail=0");
     }
 }

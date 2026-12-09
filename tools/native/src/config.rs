@@ -1,5 +1,6 @@
-//! WOTCCoopNative.ini beside the .asi: `Enabled=` and one switch per feature (`CrashRecord=`, `KeepLogs=`). A missing
-//! file or key keeps the default (on). The bridge stays with Enabled=0, so the mod can still read the status.
+//! WOTCCoopNative.ini beside the .asi: `Enabled=` and one switch per feature (`CrashRecord=`, `KeepLogs=`, the link's
+//! `DelayedNak=`, `ResendTimer=`, `NoAckBadPacket=`, `NetStat=`). A missing file or key keeps the default (on). The
+//! bridge stays with Enabled=0, so the mod can still read the status.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -9,11 +10,27 @@ pub struct Config {
     pub crash_record: bool,
     /// the last co-op game's logs, crash records and settings in CoopLogs at the next start (archive.rs)
     pub keep_logs: bool,
+    /// the link (link/mod.rs): a NAK resends its packet's bunches only when their ack has not come 100 ms later
+    pub delayed_nak: bool,
+    /// the link: a bunch the partner has not acked for 1 s goes out again after the channel's open
+    pub resend_timer: bool,
+    /// the link: a packet the game could not read gets no ack, so the partner sends its bunches again
+    pub no_ack_bad_packet: bool,
+    /// the link: the counts of "coopnative netstat"
+    pub net_stat: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: true, crash_record: true, keep_logs: true }
+        Config {
+            enabled: true,
+            crash_record: true,
+            keep_logs: true,
+            delayed_nak: true,
+            resend_timer: true,
+            no_ack_bad_packet: true,
+            net_stat: true,
+        }
     }
 }
 
@@ -24,6 +41,16 @@ impl Config {
 
     pub fn keep_logs(&self) -> bool {
         self.enabled && self.keep_logs
+    }
+
+    /// The link's parts that are on (each also needs Enabled=1).
+    pub fn link(&self) -> crate::link::Parts {
+        crate::link::Parts {
+            delayed_nak: self.enabled && self.delayed_nak,
+            resend_timer: self.enabled && self.resend_timer,
+            no_ack_bad_packet: self.enabled && self.no_ack_bad_packet,
+            net_stat: self.enabled && self.net_stat,
+        }
     }
 }
 
@@ -44,6 +71,10 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
             "enabled" => &mut config.enabled,
             "crashrecord" => &mut config.crash_record,
             "keeplogs" => &mut config.keep_logs,
+            "delayednak" => &mut config.delayed_nak,
+            "resendtimer" => &mut config.resend_timer,
+            "noackbadpacket" => &mut config.no_ack_bad_packet,
+            "netstat" => &mut config.net_stat,
             other => {
                 notes.push(format!("ini line {}: unknown key \"{other}\"", n + 1));
                 continue;
@@ -79,6 +110,17 @@ mod tests {
         assert!(config.crash_record() && !config.keep_logs());
         let (config, _) = parse("CrashRecord = False\n");
         assert!(config.enabled && !config.crash_record());
+    }
+
+    #[test]
+    fn each_link_part_has_its_own_switch_and_enabled_zero_turns_all_off() {
+        // break: a link key sets another part's switch, or link() reads the switches without Enabled
+        let (config, notes) = parse("DelayedNak=0\nNoAckBadPacket=off\n");
+        assert!(notes.is_empty(), "{notes:?}");
+        let parts = config.link();
+        assert!(!parts.delayed_nak && parts.resend_timer && !parts.no_ack_bad_packet && parts.net_stat);
+        let (config, _) = parse("Enabled=0\nResendTimer=1\nNetStat=1\n");
+        assert_eq!(config.link(), crate::link::Parts::default());
     }
 
     #[test]

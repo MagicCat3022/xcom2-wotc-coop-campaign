@@ -15,6 +15,8 @@
 //! - pins the exe by its PE header and checks the bytes at every site before it patches (pin.rs);
 //! - swaps UXComEngine's Exec pointer to the bridge (bridge.rs), whatever the ini and safe mode say;
 //! - with CrashRecord=1, puts its crash filter in place (crash.rs);
+//! - on a pinned exe outside safe mode, puts the link's parts the ini turns on in place (link/): a NAK that waits,
+//!   the resend timer, no ack for a packet it could not read, and the counts of "coopnative netstat";
 //! - in a lab build (feature "lab"), starts the heap check and the net probe when the lab asks (lab/).
 //! One line in <Logs>\WOTCCoopNative\WOTCCoopNative.log says what it did.
 //!
@@ -26,6 +28,7 @@ mod archive;
 mod bridge;
 mod config;
 mod crash;
+mod link;
 mod marker;
 mod nlog;
 mod paths;
@@ -143,6 +146,9 @@ fn start() {
             features.push("crash");
         }
     }
+    if let Some(build) = pin.build.filter(|_| !safe) {
+        features.extend(unsafe { link::install(base, &build.link, config.link()) });
+    }
     #[cfg(feature = "lab")]
     features.extend(lab::start(exe_name.is_some() && !safe));
 
@@ -189,7 +195,10 @@ pub extern "system" fn DllMain(_module: *mut c_void, reason: u32, reserved: *mut
         }
         // FreeLibrary while the game runs on: the game's Exec goes back in its slot
         PROCESS_DETACH => {
-            shield("the unload", || unsafe { bridge::uninstall() });
+            shield("the unload", || unsafe {
+                link::uninstall();
+                bridge::uninstall();
+            });
         }
         _ => {}
     }

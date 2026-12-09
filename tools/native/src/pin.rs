@@ -47,6 +47,55 @@ pub struct Slot {
     pub head: &'static [u8],
 }
 
+/// A function of the game this DLL calls itself: its RVA and first bytes.
+#[derive(Debug)]
+pub struct Func {
+    pub name: &'static str,
+    pub rva: usize,
+    pub head: &'static [u8],
+}
+
+/// A call (E8 rel32) of a game function that this DLL points at its own wrapper, through 12 bytes of padding (int3)
+/// near it that it fills with `mov rax, imm64; jmp rax`.
+#[derive(Debug)]
+pub struct Call {
+    pub rva: usize,
+    pub target: Func,
+    pub cave: usize,
+}
+
+/// A conditional jump (0F 8x rel32) this DLL points elsewhere: its six bytes in the row's exe, the RVA it goes to
+/// instead, and the first bytes there.
+#[derive(Debug)]
+pub struct Jump {
+    pub rva: usize,
+    pub bytes: [u8; 6],
+    pub to: usize,
+    pub to_head: &'static [u8],
+}
+
+/// The sites of the link part (link/mod.rs), in the engine's reliable channel. UFxsChannel is the XCom channel, which
+/// carries every remote command and history piece; its vtable is at 0x166ac78.
+#[derive(Debug)]
+pub struct LinkSites {
+    /// UFxsChannel's ReceivedNak(this, NakPacketId) slot (vtable +0x2b8; UNetConnection::ReceivedNak +0x942c10 calls it
+    /// for every packet id in a gap of the acks): the game's UChannel::ReceivedNak sends every unacked bunch of that
+    /// packet again under a new packet id.
+    pub received_nak: Slot,
+    /// UFxsChannel::Tick(this) (vtable +0x2c0): before the channel's open is acked it sends bunches older than 1 s
+    /// again; after that it only drains the channel's queue.
+    pub tick: Slot,
+    /// UNetConnection::SendRawBunch(this, Bunch, AllowMerge), which the resend timer calls as UFxsChannel::Tick does:
+    /// it gives the bunch the next packet id and the time and returns that id.
+    pub send_raw_bunch: Func,
+    /// UNetConnection::ReceivedPacket(this, Reader), called once per packet from ReceivedRawPacket.
+    pub received_packet: Call,
+    /// The jumps of ReceivedPacket from a failed read to its ack of the packet: an error after the ack flag or the
+    /// acked packet id (to the ack at +0x94349f), and in a bunch after its size or its data, or a channel type above 7
+    /// or without a class (to the ack at +0x943474). Each goes to the code after its ack instead.
+    pub bad_read: [Jump; 6],
+}
+
 /// One exe this DLL knows, and its patch sites.
 #[derive(Debug)]
 pub struct Build {
@@ -56,7 +105,13 @@ pub struct Build {
     /// UXComEngine::Exec(this, Cmd, Ar). Every engine Exec goes through it (AActor::ConsoleCommand +0x5c9ee0 calls
     /// [[GEngine+0x60]] at +0x5ca064); nothing calls the function directly.
     pub exec: Slot,
+    pub link: LinkSites,
 }
+
+// ReceivedPacket's code after its ack in a bunch (mov [rbp-48h], r12; mov rcx, [rbp-50h]: the bunch's destructor)
+const AFTER_BUNCH_ACK: &[u8] = &[0x4c, 0x89, 0x65, 0xb8, 0x48, 0x8b, 0x4d, 0xb0];
+// ReceivedPacket's code after its ack outside a bunch (lea r11, [rsp+1F0h]: the return)
+const AFTER_ACK: &[u8] = &[0x4c, 0x8d, 0x9c, 0x24, 0xf0, 0x01, 0x00, 0x00];
 
 /// Steam build 8270065 (2022-02-22): SHA-256 d830aad0bdc5aea35e3a62f51cbd7f0c22b4d297ac3c02cdea37a746fde110ae,
 /// 32,006,600 bytes.
@@ -69,6 +124,46 @@ pub const STEAM_8270065: Build = Build {
         target: 0xb9_2120,
         // mov rax, rsp; mov [rax+18h], r8; mov [rax+10h], rdx; mov [rax+8], rcx; push rbp
         head: &[0x48, 0x8b, 0xc4, 0x4c, 0x89, 0x40, 0x18, 0x48, 0x89, 0x50, 0x10, 0x48, 0x89, 0x48, 0x08, 0x55],
+    },
+    link: LinkSites {
+        received_nak: Slot {
+            name: "UChannel::ReceivedNak",
+            rva: 0x166_af30,
+            target: 0x94_2990,
+            // mov rax, rsp; push rdi; push r14; push r15; sub rsp, 0E0h
+            head: &[0x48, 0x8b, 0xc4, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0xe0, 0x00, 0x00, 0x00, 0x48],
+        },
+        tick: Slot {
+            name: "UFxsChannel::Tick",
+            rva: 0x166_af38,
+            target: 0x9b_7870,
+            // mov rax, rsp; push rdi; sub rsp, 120h; mov qword [rsp+20h], -2
+            head: &[0x48, 0x8b, 0xc4, 0x57, 0x48, 0x81, 0xec, 0x20, 0x01, 0x00, 0x00, 0x48, 0xc7, 0x44, 0x24, 0x20],
+        },
+        send_raw_bunch: Func {
+            name: "UNetConnection::SendRawBunch",
+            rva: 0x94_8d60,
+            // mov rax, rsp; push rdi; sub rsp, 0E0h; mov qword [rsp+20h], -2
+            head: &[0x48, 0x8b, 0xc4, 0x57, 0x48, 0x81, 0xec, 0xe0, 0x00, 0x00, 0x00, 0x48, 0xc7, 0x44, 0x24, 0x20],
+        },
+        received_packet: Call {
+            rva: 0x94_370a,
+            target: Func {
+                name: "UNetConnection::ReceivedPacket",
+                rva: 0x94_2d20,
+                // mov rax, rsp; push rbp; push r12; push r13; push r14; push r15; lea rbp, [rax-118h]
+                head: &[0x48, 0x8b, 0xc4, 0x55, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8d, 0xa8, 0xe8],
+            },
+            cave: 0x94_3684,
+        },
+        bad_read: [
+            Jump { rva: 0x94_2edb, bytes: [0x0f, 0x85, 0xaf, 0x05, 0x00, 0x00], to: 0x94_34a5, to_head: AFTER_ACK },
+            Jump { rva: 0x94_2f2a, bytes: [0x0f, 0x85, 0x60, 0x05, 0x00, 0x00], to: 0x94_34a5, to_head: AFTER_ACK },
+            Jump { rva: 0x94_3123, bytes: [0x0f, 0x85, 0x3c, 0x03, 0x00, 0x00], to: 0x94_347b, to_head: AFTER_BUNCH_ACK },
+            Jump { rva: 0x94_313e, bytes: [0x0f, 0x85, 0x21, 0x03, 0x00, 0x00], to: 0x94_347b, to_head: AFTER_BUNCH_ACK },
+            Jump { rva: 0x94_3236, bytes: [0x0f, 0x87, 0x29, 0x02, 0x00, 0x00], to: 0x94_347b, to_head: AFTER_BUNCH_ACK },
+            Jump { rva: 0x94_3247, bytes: [0x0f, 0x84, 0x18, 0x02, 0x00, 0x00], to: 0x94_347b, to_head: AFTER_BUNCH_ACK },
+        ],
     },
 };
 
@@ -105,6 +200,56 @@ pub fn check_slot(image: &dyn Image, slot: &Slot) -> Result<(), String> {
     Ok(())
 }
 
+/// Ok when the function starts with the expected bytes.
+pub fn check_func(image: &dyn Image, func: &Func) -> Result<(), String> {
+    starts(image, func.rva, func.head).map_err(|held| format!("{}: +{:#x} starts {held}, not {}", func.name, func.rva,
+        hex(func.head)))
+}
+
+/// Ok when the bytes at rva are want; else the bytes held there.
+fn starts(image: &dyn Image, rva: usize, want: &[u8]) -> Result<(), String> {
+    let mut held = vec![0u8; want.len()];
+    if !image.read(rva, &mut held) {
+        return Err("outside the image".to_string());
+    }
+    if held != want {
+        return Err(hex(&held));
+    }
+    Ok(())
+}
+
+/// Ok when the call leads to its function, the function starts as expected, and the cave is 12 bytes of padding.
+pub fn check_call(image: &dyn Image, call: &Call) -> Result<(), String> {
+    let mut code = [0u8; 5];
+    if !image.read(call.rva, &mut code) {
+        return Err(format!("the call at +{:#x} is outside the image", call.rva));
+    }
+    let to = (call.rva as i64 + 5 + i32::from_le_bytes([code[1], code[2], code[3], code[4]]) as i64) as usize;
+    if code[0] != 0xe8 || to != call.target.rva {
+        return Err(format!("+{:#x} holds {}, not a call of +{:#x}", call.rva, hex(&code), call.target.rva));
+    }
+    check_func(image, &call.target)?;
+    starts(image, call.cave, &[0xcc; 12])
+        .map_err(|held| format!("+{:#x} holds {held}, not 12 bytes of padding", call.cave))
+}
+
+/// Ok when the jump holds its bytes and its new target starts as expected.
+pub fn check_jump(image: &dyn Image, jump: &Jump) -> Result<(), String> {
+    starts(image, jump.rva, &jump.bytes)
+        .map_err(|held| format!("the jump at +{:#x} holds {held}, not {}", jump.rva, hex(&jump.bytes)))?;
+    starts(image, jump.to, jump.to_head)
+        .map_err(|held| format!("+{:#x} starts {held}, not {}", jump.to, hex(jump.to_head)))
+}
+
+/// Ok when every site of the link part holds the bytes the row was written for.
+pub fn check_link(image: &dyn Image, link: &LinkSites) -> Result<(), String> {
+    check_slot(image, &link.received_nak)?;
+    check_slot(image, &link.tick)?;
+    check_func(image, &link.send_raw_bunch)?;
+    check_call(image, &link.received_packet)?;
+    link.bad_read.iter().try_for_each(|jump| check_jump(image, jump))
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -134,8 +279,13 @@ pub fn decide(header: Option<Header>, image: &dyn Image) -> Pin {
         }
     };
     if let Some(build) = row {
-        return match check_slot(image, &build.exec) {
-            Ok(()) => Pin { build: Some(build), bridge: Some(&build.exec), notes },
+        return match check_slot(image, &build.exec).map(|()| check_link(image, &build.link)) {
+            Ok(Ok(())) => Pin { build: Some(build), bridge: Some(&build.exec), notes },
+            // the bridge stays, so script reads exe=unknown and tells the player
+            Ok(Err(why)) => {
+                notes.push(format!("unknown exe: the header is {}'s, but {why}", build.name));
+                Pin { build: None, bridge: Some(&build.exec), notes }
+            }
             Err(why) => {
                 notes.push(format!("unknown exe: the header is {}'s, but {why}", build.name));
                 Pin { build: None, bridge: None, notes }
@@ -174,7 +324,7 @@ mod tests {
 
     const BASE: usize = 0x7ff6_1000_0000;
 
-    /// A PE32+ header with these fields, and the Steam build's Exec slot and function bytes in place.
+    /// A PE32+ header with these fields, and the Steam build's sites with the bytes its row names in place.
     fn steam_image(header: Header) -> Fake {
         let slot = &STEAM_8270065.exec;
         let mut bytes = vec![0u8; slot.rva + 8];
@@ -185,8 +335,22 @@ mod tests {
         bytes[0x118..0x11a].copy_from_slice(&0x20bu16.to_le_bytes());
         bytes[0x118 + 0x38..0x118 + 0x3c].copy_from_slice(&header.size_of_image.to_le_bytes());
         bytes[0x118 + 0x40..0x118 + 0x44].copy_from_slice(&header.checksum.to_le_bytes());
-        bytes[slot.rva..slot.rva + 8].copy_from_slice(&((BASE + slot.target) as u64).to_le_bytes());
-        bytes[slot.target..slot.target + slot.head.len()].copy_from_slice(slot.head);
+        let mut put = |rva: usize, data: &[u8]| bytes[rva..rva + data.len()].copy_from_slice(data);
+        let link = &STEAM_8270065.link;
+        for slot in [slot, &link.received_nak, &link.tick] {
+            put(slot.rva, &((BASE + slot.target) as u64).to_le_bytes());
+            put(slot.target, slot.head);
+        }
+        put(link.send_raw_bunch.rva, link.send_raw_bunch.head);
+        let call = &link.received_packet;
+        put(call.rva, &[0xe8]);
+        put(call.rva + 1, &((call.target.rva as i64 - call.rva as i64 - 5) as i32).to_le_bytes());
+        put(call.target.rva, call.target.head);
+        put(call.cave, &[0xcc; 12]);
+        for jump in &link.bad_read {
+            put(jump.rva, &jump.bytes);
+            put(jump.to, jump.to_head);
+        }
         Fake { base: BASE, bytes }
     }
 
@@ -246,6 +410,95 @@ mod tests {
         let mut image = steam_image(other_header());
         image.bytes.truncate(STEAM_8270065.exec.rva + 4);
         assert!(check_slot(&image, &STEAM_8270065.exec).unwrap_err().contains("outside the image"));
+    }
+
+    #[test]
+    fn a_changed_byte_at_any_link_site_makes_the_exe_unknown_and_keeps_the_bridge() {
+        // break: leave one site out of check_link (the jumps, the call's padding, SendRawBunch's first bytes), or keep
+        // the row (and so patch the link) when a link site differs
+        let link = &STEAM_8270065.link;
+        let mut sites = vec![link.received_nak.target, link.tick.target, link.send_raw_bunch.rva,
+            link.received_packet.rva, link.received_packet.rva + 2, link.received_packet.target.rva,
+            link.received_packet.cave + 11];
+        for jump in &link.bad_read {
+            sites.extend([jump.rva + 1, jump.rva + 5, jump.to + 2]);
+        }
+        for rva in sites {
+            let mut image = steam_image(STEAM_8270065.header);
+            image.bytes[rva] ^= 0x5a;
+            let pin = decide(read_header(&image.bytes), &image);
+            assert!(pin.build.is_none(), "+{rva:#x}: the row stays");
+            assert_eq!(pin.bridge.map(|s| s.rva), Some(STEAM_8270065.exec.rva), "+{rva:#x}");
+            assert!(pin.notes[0].starts_with("unknown exe: the header is steam-8270065's, but"), "{:?}", pin.notes);
+        }
+        let mut image = steam_image(STEAM_8270065.header);
+        let nak = link.received_nak.rva;
+        image.bytes[nak..nak + 8].copy_from_slice(&((BASE + 0x1234) as u64).to_le_bytes());
+        let notes = decide(read_header(&image.bytes), &image).notes;
+        assert!(notes[0].contains("UChannel::ReceivedNak: slot +0x166af30 holds +0x1234"), "{notes:?}");
+    }
+
+    /// XCom2.exe from its file: the sections mapped at their RVAs, loaded at its preferred base (the slots hold
+    /// ImageBase + RVA there).
+    struct ExeFile {
+        base: usize,
+        bytes: Vec<u8>,
+        // virtual address, virtual size, file offset, size in the file
+        sections: Vec<(usize, usize, usize, usize)>,
+    }
+
+    impl ExeFile {
+        fn open(path: &std::path::Path) -> Option<ExeFile> {
+            let bytes = std::fs::read(path).ok()?;
+            let u16_at = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
+            let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+            let nt = u32_at(0x3c);
+            let optional = nt + 24;
+            let base = u64::from_le_bytes(bytes[optional + 24..optional + 32].try_into().unwrap()) as usize;
+            let table = optional + u16_at(nt + 20);
+            let sections = (0..u16_at(nt + 6)).map(|i| table + 40 * i)
+                .map(|s| (u32_at(s + 12), u32_at(s + 8), u32_at(s + 20), u32_at(s + 16))).collect();
+            Some(ExeFile { base, bytes, sections })
+        }
+    }
+
+    impl Image for ExeFile {
+        fn base(&self) -> usize {
+            self.base
+        }
+        fn read(&self, rva: usize, out: &mut [u8]) -> bool {
+            let end = rva + out.len();
+            let offset = match self.sections.iter().find(|&&(va, size, _, _)| va <= rva && end <= va + size) {
+                Some(&(va, _, raw, raw_size)) if rva - va + out.len() <= raw_size => raw + rva - va,
+                Some(_) => return false,
+                None if end <= self.sections.iter().map(|s| s.0).min().unwrap_or(0) => rva,
+                None => return false,
+            };
+            match self.bytes.get(offset..offset + out.len()) {
+                Some(src) => {
+                    out.copy_from_slice(src);
+                    true
+                }
+                None => false,
+            }
+        }
+    }
+
+    #[test]
+    fn the_steam_exe_holds_every_site_of_its_row() {
+        // the row's addresses and bytes against the game's own file (XCOM2_EXE, or the lab's clean copy of the Steam
+        // build); without the file the test has nothing to read and says so.
+        // break: a typo in any RVA or byte of STEAM_8270065
+        let path = std::env::var_os("XCOM2_EXE").map(std::path::PathBuf::from).unwrap_or_else(|| {
+            r"C:\xcom-coop\lab\clean-reference\XCom2-WarOfTheChosen\Binaries\Win64\XCom2.exe".into()
+        });
+        let Some(exe) = ExeFile::open(&path) else {
+            eprintln!("the_steam_exe_holds_every_site_of_its_row: no {}, nothing checked", path.display());
+            return;
+        };
+        let pin = decide(read_header(&exe.bytes), &exe);
+        assert_eq!(pin.build.map(|b| b.name), Some("steam-8270065"), "{:?}", pin.notes);
+        assert!(pin.notes.is_empty(), "{:?}", pin.notes);
     }
 
     #[test]

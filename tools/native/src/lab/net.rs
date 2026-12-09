@@ -26,12 +26,15 @@
 //!            type:history:order/pieces:held (TickInData puts that history together only once it holds all its
 //!            pieces, and nothing after it before that), and the pieces waiting to go out (OutGameData)
 //!   +send, +queued, +recv, +nak, +resent: counts since the line before (sends handed to the channel, the ones it
-//!            queued, bunches it read, NAKs of a packet that held its bunches, bunches it sent again)
+//!            queued, bunches it read, NAKs of a packet that held its bunches, bunches it sent again; with the link
+//!            part's wrapper in the NAK slot, the bunches that part sent again, after a NAK's wait or by its timer)
 //!   +data, +dropped: history pieces ReceiveData read, and the ones it removed again
 //! A "link" line once per channel names the packet simulation its connection applies (FPacketSimulationSettings, from
 //! the command line: loss, lag, lag variance, order, dup). A "state" line names each change of the connection's state.
 //! It also wraps the call of UNetConnection::ReceivedPacket in ReceivedRawPacket (+0x94370a, through 12 bytes of
-//! padding at +0x943684). Each packet whose read stopped before its end is a "packet cut" line. Two kinds:
+//! padding at +0x943684), or reads each packet through the link part (link/mod.rs) when that part wraps the call.
+//! The link part's wrappers in the ReceivedNak and Tick slots stay: this probe's wrappers call them.
+//! Each packet whose read stopped before its end is a "packet cut" line. Two kinds:
 //!   read 24 bits: the packet's 3-byte key (UIpConnection, 0x60a4) is not this side's: the packet is dropped unread
 //!            and unacked. Before the handshake set the key (0x6098 = 0) only a key of 0 passes.
 //!   later:   ReceivedPacket acks every packet, also one whose read stopped early: a bunch header or size past the
@@ -67,7 +70,7 @@
 //! +0x101330 (FBitReader::SerializeBits), +0xdf8e20 (ReceiveData), +0xe00f10 (SendData) and +0xe05fa0 (TickOutData).
 use std::collections::HashMap;
 use std::io::Write;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex, OnceLock};
 
 #[repr(C)]
@@ -110,6 +113,10 @@ static PATH: OnceLock<String> = OnceLock::new();
 // the network manager the wrapped data functions last ran for; every send handed to an XCom channel
 static NET_MANAGER: AtomicUsize = AtomicUsize::new(0);
 static SENDS: AtomicU64 = AtomicU64::new(0);
+// the link part's wrapper is in the ReceivedNak slot after this probe's; it counts the bunches sent again
+static LINK_NAK: AtomicBool = AtomicBool::new(false);
+// the link part wraps the call of ReceivedPacket and hands each packet to packet_before and packet_after
+static PACKET_VIA_LINK: AtomicBool = AtomicBool::new(false);
 
 // a call or jump (E8 or E9 rel32), the game's function it leads to, and 12 bytes of padding near it
 const RECEIVED_PACKET: (usize, usize, usize) = (0x94_370a, 0x94_2d20, 0x94_3684);
@@ -342,6 +349,9 @@ unsafe fn after_tick(ch: usize) {
     {
         let mut map = channels();
         let c = map.entry(ch).or_default();
+        if LINK_NAK.load(Relaxed) {
+            c.resent += crate::link::take_probe_resent(ch);
+        }
         if c.conn_state.is_none() {
             out.push(link_line(ch));
         }
@@ -452,7 +462,9 @@ unsafe extern "system" fn received_nak(ch: usize, packet: i32) {
             let mut map = channels();
             let c = map.entry(ch).or_default();
             c.naks += 1;
-            c.resent += resent;
+            if !LINK_NAK.load(Relaxed) {
+                c.resent += resent;
+            }
         });
     }
 }
@@ -463,6 +475,20 @@ unsafe extern "system" fn received_packet(conn: usize, reader: usize) {
     let real: unsafe extern "system" fn(usize, usize) = std::mem::transmute(REAL_RECEIVED_PACKET.load(Relaxed));
     let state = crate::shield("the net probe's packet", || conn_state(conn));
     real(conn, reader);
+    packet_after(conn, reader, state);
+}
+
+/// What the probe reads before the link part calls ReceivedPacket: the connection's state, None while the probe does
+/// not read packets through that part.
+pub unsafe fn packet_before(conn: usize) -> Option<i32> {
+    if !PACKET_VIA_LINK.load(Relaxed) {
+        return None;
+    }
+    crate::shield("the net probe's packet", || conn_state(conn))
+}
+
+/// The probe's lines for a packet ReceivedPacket read; state is the connection's state before it.
+pub unsafe fn packet_after(conn: usize, reader: usize, state: Option<i32>) {
     let Some(state) = state else { return };
     crate::shield("the net probe's packet", || {
         let (error, critical): (i32, i32) = (rd(reader + 0x38), rd(reader + 0x3c));
@@ -632,12 +658,13 @@ pub unsafe fn install(dir: &str, pid: u32) {
     ];
     for ((slot, func), _, _) in &slots {
         let held: usize = rd(base + slot);
-        if held != base + func {
+        if held != base + func && !crate::link::wraps(base + slot, held) {
             write(&format!("{} net probe off: vtable slot +{slot:#x} holds +{:#x}, not +{func:#x} (another build)\n",
                 clock(), held.wrapping_sub(base)));
             return;
         }
     }
+    LINK_NAK.store(crate::link::wraps(base + SLOT_RECEIVED_NAK.0, rd(base + SLOT_RECEIVED_NAK.0)), Relaxed);
     for ((slot, _), real, hook) in &slots {
         real.store(rd(base + slot), Relaxed);
         let mut old = 0u32;
@@ -649,7 +676,12 @@ pub unsafe fn install(dir: &str, pid: u32) {
         Ok(()) => "on".to_string(),
         Err(why) => format!("off: {why}"),
     };
-    let cut = on(redirect(base, RECEIVED_PACKET, received_packet as *const () as usize, &REAL_RECEIVED_PACKET));
+    let cut = if crate::link::owns_received_packet() {
+        PACKET_VIA_LINK.store(true, Relaxed);
+        "on (through the link part)".to_string()
+    } else {
+        on(redirect(base, RECEIVED_PACKET, received_packet as *const () as usize, &REAL_RECEIVED_PACKET))
+    };
     let tickout = on(redirect(base, TICK_OUT_DATA, tick_out as *const () as usize, &REAL_TICK_OUT));
     let removed = on(redirect(base, RECEIVE_DATA, receive_data as *const () as usize, &REAL_RECEIVE_DATA));
     let lose = match std::env::var("COOPHOOK_LOSE_HANDSHAKE").as_deref() {

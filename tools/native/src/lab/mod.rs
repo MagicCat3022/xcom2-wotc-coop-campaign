@@ -4,6 +4,8 @@
 mod heap;
 mod net;
 
+pub use net::{packet_after, packet_before};
+
 fn asked(name: &str) -> bool {
     std::env::var(name).as_deref() == Ok("1")
 }

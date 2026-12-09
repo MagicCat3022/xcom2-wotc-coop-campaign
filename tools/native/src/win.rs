@@ -42,6 +42,8 @@ extern "system" {
     fn GetLocalTime(t: *mut SystemTime);
     fn GetCommandLineW() -> *const u16;
     fn ExpandEnvironmentStringsW(src: *const u16, dst: *mut u16, n: u32) -> u32;
+    fn GetTickCount64() -> u64;
+    fn FlushInstructionCache(process: isize, addr: usize, size: usize) -> i32;
     pub fn GetCurrentProcessId() -> u32;
     pub fn GetCurrentThreadId() -> u32;
     pub fn GetCurrentProcess() -> isize;
@@ -61,6 +63,7 @@ const RRF_NOEXPAND: u32 = 0x1000_0000;
 const FROM_ADDRESS: u32 = 0x4;
 const UNCHANGED_REFCOUNT: u32 = 0x2;
 const PAGE_READWRITE: u32 = 0x04;
+const PAGE_EXECUTE_READWRITE: u32 = 0x40;
 
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -70,6 +73,11 @@ pub fn local_time() -> SystemTime {
     let mut t = SystemTime::default();
     unsafe { GetLocalTime(&mut t) };
     t
+}
+
+/// Milliseconds since Windows started.
+pub fn tick_ms() -> u64 {
+    unsafe { GetTickCount64() }
 }
 
 /// The main module's base address (XCom2.exe).
@@ -157,5 +165,17 @@ pub unsafe fn write_pointer(slot: usize, value: usize) -> bool {
     }
     std::ptr::write_volatile(slot as *mut usize, value);
     VirtualProtect(slot, 8, old, &mut old);
+    true
+}
+
+/// Writes bytes into code (a call's or a jump's target, a cave in padding) and flushes the instruction cache.
+pub unsafe fn write_code(at: usize, bytes: &[u8]) -> bool {
+    let mut old = 0u32;
+    if VirtualProtect(at, bytes.len(), PAGE_EXECUTE_READWRITE, &mut old) == 0 {
+        return false;
+    }
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), at as *mut u8, bytes.len());
+    VirtualProtect(at, bytes.len(), old, &mut old);
+    FlushInstructionCache(GetCurrentProcess(), at, bytes.len());
     true
 }
