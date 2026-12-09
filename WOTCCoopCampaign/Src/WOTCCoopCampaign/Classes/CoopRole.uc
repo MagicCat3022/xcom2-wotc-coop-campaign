@@ -428,21 +428,7 @@ static function RollCallDone()
 	}
 	foreach Gone(Slot)
 	{
-		default.ConnectedSlots.RemoveItem(Slot);
-		if (class'CoopDropWait'.static.GuestLeft(Slot))
-		{
-			`log("guest slot" @ Slot @ "disconnected; its soldiers wait for it in the mission",, 'CoopRole');
-		}
-		else
-		{
-			`log("guest slot" @ Slot @ "disconnected; the host controls its soldiers",, 'CoopRole');
-		}
-		class'CoopPresence'.static.PlayerLeft(Slot);
-		class'CoopTacticalNet'.static.OnGuestGone(Slot);
-		if (class'CoopSession'.static.InTactical() && CoopTacticalRuleset(`TACTICALRULES) != none)
-		{
-			CoopTacticalRuleset(`TACTICALRULES).OnGuestDisconnected(Slot);
-		}
+		GuestGone(Slot);
 		class'CoopSteamJoin'.static.HostGuestGone(Slot);
 	}
 	class'CoopSession'.static.GuestsGone(Gone);
@@ -455,6 +441,45 @@ static function RollCallDone()
 	// 20261130-223642-test_guestrestart_silentholder: the transfer waited until the guest's watchdog reconnected)
 	class'CoopHistoryPacer'.static.ForgetLeftPeers();
 	class'CoopJoin'.static.RollCallEnded();
+}
+
+// Host: guest Slot has no game on this host's connections any more (RollCallDone, ClosedGuestBack).
+static function GuestGone(int Slot)
+{
+	default.ConnectedSlots.RemoveItem(Slot);
+	if (class'CoopDropWait'.static.GuestLeft(Slot))
+	{
+		`log("guest slot" @ Slot @ "disconnected; its soldiers wait for it in the mission",, 'CoopRole');
+	}
+	else
+	{
+		`log("guest slot" @ Slot @ "disconnected; the host controls its soldiers",, 'CoopRole');
+	}
+	class'CoopPresence'.static.PlayerLeft(Slot);
+	class'CoopTacticalNet'.static.OnGuestGone(Slot);
+	if (class'CoopSession'.static.InTactical() && CoopTacticalRuleset(`TACTICALRULES) != none)
+	{
+		CoopTacticalRuleset(`TACTICALRULES).OnGuestDisconnected(Slot);
+	}
+}
+
+// CoopJoin.AnswerHello, host, in a mission: the game of Slot says hello again while the roll call for its own closed
+// connection runs. That game left the mission map with the connection and loads the mission again, so its slot leaves
+// now as at the roll call's end (its soldiers wait for it in a drop wait), and its hello then takes the slot back as a
+// returning player's hello does after the roll call. Counted as present, it got a launch wait as a new join: the host
+// said it was loading, not that it dropped, and never that it was back (run
+// 20261209-054705-test_heartbeat_guest_unheard-vpmnosh_: its hello came 6.06 s after its close, before the roll call's
+// end). The connection that closed has left the network manager's list, so there is no Steam entry to close
+// (CoopSteamJoin.HostGuestGone), and that hello came on the guest's new connection.
+static function ClosedGuestBack(int Slot)
+{
+	local array<int> Gone;
+
+	default.ClosedSlots.RemoveItem(Slot);
+	GuestGone(Slot);
+	Gone.AddItem(Slot);
+	class'CoopSession'.static.GuestsGone(Gone);
+	class'CoopHistoryPacer'.static.ForgetLeftPeers();
 }
 
 // (before the roll call, kept for reference: mapping by connection index)

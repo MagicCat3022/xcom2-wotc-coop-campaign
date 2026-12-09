@@ -210,8 +210,16 @@ static function AnswerHello(int Nonce, int Want, bool bRollCallDone)
 		{
 			// The same game process again after a connection closed: it lost its connection and reconnected
 			// before the roll call for the old one ended (soak-20261114: the host's 98 s movie after the first
-			// mission sent nothing, the guest timed out and came back). Same slot; it counts as present.
+			// mission sent nothing, the guest timed out and came back). Same slot; it counts as present. In a mission
+			// a game whose own connection closed left the mission map with it: its slot leaves first, as at the roll
+			// call's end (CoopRole.ClosedGuestBack).
 			Slot = default.HelloSlots[Idx];
+			if (class'CoopLink'.default.bMissionRunning && class'CoopRole'.default.ClosedSlots.Find(Slot) != INDEX_NONE)
+			{
+				`log("partner reconnected before the roll call for its closed connection ended: player" @ Slot
+					@ "left the mission with that connection",, 'CoopJoin');
+				class'CoopRole'.static.ClosedGuestBack(Slot);
+			}
 			`log("partner reconnected: player slot" @ Slot,, 'CoopJoin');
 		}
 		else

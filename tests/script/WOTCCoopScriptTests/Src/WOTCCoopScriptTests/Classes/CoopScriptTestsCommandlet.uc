@@ -280,6 +280,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_TakenEndsQueuedRequest')
 	Tests.Add(class'CoopTest_GrantToLeftPlayer')
 	Tests.Add(class'CoopTest_HolderReconnectsDuringRollCall')
+	Tests.Add(class'CoopTest_ReconnectInMissionDrops')
 	Tests.Add(class'CoopTest_MissionJoinerTakesNoControl')
 	Tests.Add(class'CoopTest_LeavingGuestTakenOver')
 	Tests.Add(class'CoopTest_HostMenuKeepsReconnect')
