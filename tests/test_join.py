@@ -60,22 +60,30 @@ def test_tutorial_host(play, tutorial):
     })
 
 
+# the host's line when the XCom turn whose begin splits the squad waits for player 1 (CoopTacticalRuleset.StartHoldLook)
+SPLIT_HOLD_WAITS = "start hold: the squad split's turn waits for player 1: "
+
+
 def test_firstmission_coop(play):
     # A campaign started as a co-op one: the main menu's new campaign screen with the "Co-op campaign" box ticked
     # (@coopbox clicks its row as a mouse does). The first mission (Gatecrasher) hosts by itself at its first unit
     # actions (CoopTacticalRuleset, CoopLink.HostFirstMission) and opens the hosting dialog (the one look at the
-    # address: the co-op panel is not drawn in a mission). B joins the running mission as a watcher; the next XCom turn
-    # begins only once B watches the mission (CoopTacticalRuleset.StartHoldKind: the host ends turn 1 with no wait for
-    # B), and at its begin the squad's soldiers (all unowned) go round the players, host first (CoopSquadSplit), and each
-    # machine shows who plays whom. B moves one of its soldiers. Then each player opens the co-op screen from the pause
+    # address: the co-op panel is not drawn in a mission). B joins the running mission as a watcher on a slow PC: the
+    # runner freezes its game for 40 s as it starts to load the mission, and the host ends turn 1 while B loads. The
+    # next XCom turn waits for B until it watches the mission (CoopTacticalRuleset.StartHoldKind, the user's decision
+    # Q167), and at its begin the squad's soldiers (all unowned) go round the players, host first (CoopSquadSplit), and
+    # each machine shows who plays whom. B moves one of its soldiers. Then each player opens the co-op screen from the
+    # pause
     # menu's Co-op item, A with a click, B with Enter on the selected item: the host's lobby lists both players with
     # their soldiers and opens the hosting dialog through its ADDRESS AND MISSION TURNS row; the guest's lists both and
     # has no actions. The screenshots show the box, the hosting dialog, the host's notice, B's move, the pause menu's
     # Co-op item and both lobbies (B's own notice is gone by its turn: its log says it showed);
     # open them, since the drawn log cannot tell where a row or a dialog stands.
     # Checks: 1. the box ticks and arms the request; 2. the first mission hosts and opens the dialog; 3. a guest joins
-    # the running mission; 4. the squad splits once, in the host's second turn, B's soldiers among it, and both
-    # machines get the notice; 5. the guest's soldier moves; 6. the pause menu has the Co-op item; the host's co-op
+    # the running mission; 4. the squad splits once, in the host's second turn, which waited for B loading: B's
+    # soldiers are among it (break: the turn begins while B loads, and B gets its soldiers a turn later, run
+    # 20261209-130037-test_firstmission_restart-dssjohtd), and both machines get the notice; 5. the guest's soldier
+    # moves; 6. the pause menu has the Co-op item; the host's co-op
     # screen has a row per player, its own "hosting", B's with B's soldiers, and opens the hosting dialog; 7. Enter on
     # the selected Co-op item opens the co-op screen, the key taken before the menu's own Enter
     # (CoopPauseHook.OnRawKey), and the guest's co-op screen has no actions. Per-player turns (PER_PLAYER): shared turns
@@ -85,14 +93,20 @@ def test_firstmission_coop(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
         + ["1|@shot", "1|@closescreen CoopHostScreen",
-           "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "1|@groups", "1|@owned 0", "1|@owned 1",
+           "1|@waitline is loading the mission (", "2|@endturn", "1|@waitmyturn", "1|@groups", "1|@owned 0", "1|@owned 1",
            "2|@shot",
            "1|@endturn", "1|@waitmyturn", "1|@pausemenu", "2|@shot", "1|@pausepick Co-op", "2|@shot",
            "1|@coopaction dialog", "2|@shot", "1|@closescreen UIPauseMenu", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "1|@owned 1", "1|@move owner:1 4", "2|@shot", "3|@endturn",
               "1|@pausemenu", "1|@pausekey Enter Co-op", "2|@shot", "1|@closescreen UIPauseMenu", "1|@histinfo"],
-    }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=2400))
+    }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",),
+        freezes=[("B", "B", "loading the host's mission as a watcher:", 40)], timeout=2400))
     print(f"screenshots: {result.shots}")
+    a = result.logs.get("A", "")
+    waits, watching = a.find(SPLIT_HOLD_WAITS + "connected, it loads the map"), a.find("player 1 watches the mission")
+    split, ended = a.find(" soldiers between 2 players"), a.find("start hold: ends after", max(waits, 0))
+    order = [] if 0 <= waits < watching < ended < split else [
+        f"A: the split's turn waited for B at {waits}, B watched at {watching}, the hold ended at {ended}, the split at {split}"]
     result.check({
         "A": ["newgame: the difficulty screen at Veteran, tutorial off", "new campaign: co-op box placed at",
               "coopbox: clicked, ticked=true", "new campaign: co-op box ticked",
@@ -100,7 +114,9 @@ def test_firstmission_coop(play):
               "host: the co-op box was ticked: hosting in the first mission", "host: this campaign is now a co-op campaign",
               "host: hosting for direct IP on port", "host dialog: address",
               "host: hosting dialog opened in the mission",
-              "player 1 joined the running mission", "mission history sent to guests", " soldiers between 2 players", "owned 0 xcom=", "owned 1 xcom=",
+              "player 1 joined the running mission", "mission history sent to guests", SPLIT_HOLD_WAITS,
+              "start hold: player 1 no longer holds the squad split's turn after", " soldiers between 2 players",
+              "owned 0 xcom=", "owned 1 xcom=",
               "regroup unit=", "pause menu: Co-op item added at", "shot: drawn CoopPauseItem on UIPauseMenu: Co-op",
               "pause menu: Co-op picked", "co-op screen: opened, host view",
               "shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You host this campaign.",
@@ -116,7 +132,7 @@ def test_firstmission_coop(play):
                     r"co-op screen actions: .*dialog(?!, logs)",
                     r"shot: drawn CoopLobbyPlayer1 on CoopLobbyScreen: \S+ \| (playing|watching)"],
               "B": [r"co-op screen row: HOST \S+: ", r"co-op screen row: P2 \S+ \(you\): connected - \S",
-                    r"shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You play in \S+'s campaign\."]})
+                    r"shot: drawn CoopLobbyTitle on CoopLobbyScreen: CO-OP / You play in \S+'s campaign\."]}, also=order)
     assert result.logs["A"].count(" soldiers between 2 players") == 1, "the squad split more than once"
 
 

@@ -255,14 +255,15 @@ def test_guide_campaign(play):
     # Geoscape without control: the scan asks, runs once the host hands control over, and the guest stops it.
     # Launch: the host opens the mission and lines up the squad in Squad Select (the line of slots); the guest asks for
     # control there, so the host launches only after its answer. The guest's game dies during the launch, after the
-    # shot of its loading screen (it may reach the host's mission for a moment first), so its soldiers wait the launch
-    # wait.
-    # Round 1: the launch wait's box shows under the host's YOUR TURN. A test toast shows above the banner while YOUR
-    # TURN and the box show (toast-spot), and again once the host's soldier panel and ability bar are up (toast-hud; it
-    # waits for its toast, as the host can show "Bob dropped" first when the guest reached the mission): the toast's
-    # spot in a mission, checked by eye (clear of the selected soldier's flag, the ability bar and the shot HUD) and by
-    # the overlap checks of ui_layout. The host presses Start without them and plays the guest's soldiers; then
-    # the guest starts again and joins the running mission as a watcher.
+    # shot of its loading screen, before it gets back to the host, so the host's first turn waits for it
+    # (CoopTacticalRuleset.StartHoldKind: not back since the map's build) and its soldiers wait the launch wait.
+    # Round 1: the launch wait's box shows over the held map. A test toast shows once the host's soldier panel and
+    # ability bar are up (toast-hud; it waits for its toast, as the host can show "Bob dropped" first when the guest
+    # reached the mission): the toast's spot in a mission, checked by eye (clear of the selected soldier's flag, the
+    # ability bar and the shot HUD) and by the overlap checks of ui_layout. The host presses Start without them: its
+    # YOUR TURN shows with the notice that it plays the guest's soldiers (launch-started: the notice's spot above the
+    # banner). The host plays the guest's soldiers; then the guest starts again and joins the running mission as a
+    # watcher.
     # Round 2: the host moves and pings while the guest watches; the guest holds its hand-over ack 6 s, so the host
     # shows "Handing the turn to". The host watches the guest's turn: the banner names the guest, the guest's selected
     # soldier carries a ring on the map (the log's "marks: Bob look"), then the guest selects the soldier it reloads with
@@ -303,24 +304,22 @@ def test_guide_campaign(play):
                "1|@sendfp", "1|@waitprompt", "1|@batonanswer yes", "3|@screens",
                "2|@tagsquad", "2|@squadlaunch", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
                "1|@waittactical", "1|@missionstart",
-               # round 1: the host's turn with the launch wait's box, then the guest's soldiers. The toast and the box
-               # show at CoopHUDScreen's next refresh (0.5 s) and slide in for 0.2 s; the shot's own wait for the red
-               # screens it closes takes a second more, all within the banner's 3 s (CoopTurnBannerPanel.BANNER_SECONDS)
-               "1|@waitbanner YOUR TURN", "0.1|@toast Toast spot check",
-               shot("A", "toast-spot", 0.7, shows=(TOAST + "Toast spot check", BANNER + "YOUR TURN",
-                                                 COUNTER + r"YOUR TURN /\s+/ -",
-                                                 WAIT + r"Bob is loading the mission \(")),
-               "1|@waitmyturn", "0.1|@toast Toast spot check", "0.1|@waittoast Toast spot check",
-               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", COUNTER + r"YOUR TURN /\s+/ -",
-                                                 WAIT + r"Bob is loading the mission \("),
+               # round 1: the host's first turn waits for the guest with the launch wait's box, then the host presses
+               # Start without them. The toast and the box show at CoopHUDScreen's next refresh (0.5 s) and slide in
+               # for 0.2 s; the shot's own wait for the red screens it closes takes a second more, all within the
+               # banner's 3 s (CoopTurnBannerPanel.BANNER_SECONDS)
+               "1|@waitline is loading the mission (", "0.1|@toast Toast spot check",
+               "0.1|@waittoast Toast spot check",
+               shot("A", "toast-hud", 0.5, shows=(TOAST + "Toast spot check", WAIT + r"Bob is loading the mission \("),
                     hides=(BANNER,)),
                shot("A", "launch-wait", 11, shows=(
                    WAIT + r"Bob is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST)),
                "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them",
-               shot("A", "launch-started", 0.5, shows=(TOAST + r"Bob is away You play for them",),
+               shot("A", "launch-started", 0.5, shows=(TOAST + r"Bob is away You play for them", BANNER + "YOUR TURN",
+                                                     COUNTER + r"YOUR TURN /\s+/ -"),
                     hides=(WAIT,)),
-               "2|@endturn", "1|@waitmyturn", "2|@endturn",
+               "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "2|@endturn",
                # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
                # the toast that the guest is back to go (a notice stays 10 s: the ping shot hides it). The ping goes on the
                # tile of the soldier the camera follows: CoopPing pings where the PC's mouse points, which run

@@ -744,19 +744,20 @@ action is on the pause menu's <span class="ui">Co-op</span> screen.</p>
 </figure>
 
 <h3>A guest misses the launch</h3>
-<p>When a guest has not loaded the mission at the start, the host's game waits for it, with no time limit. A WAITING box
-under the turn counter says so. On the host's screen the box has the button <span class="ui">Start without Bob</span>, with the name of the guest. When two or more guests are late, the button reads <span class="ui">Start without them</span>.
+<p>When a guest has not loaded the mission at the start, the host's game waits for it. A WAITING box says so. On the host's screen the box has the button <span class="ui">Start without Bob</span>, with the name of the guest. When two or more guests are late, the button reads <span class="ui">Start without them</span>.
 The first turn does not start until every guest's game shows the mission map, and then it starts on every screen at
 once. A guest whose game drops while it loads does not hold the start: the turn starts, and that guest's soldiers wait
-for the guest.</p>
+for the guest. A guest whose game closes before it gets back to the host after the launch looks the same as a slow
+one to the host's game: the first turn waits for it up to 2 minutes, or until a click on
+<span class="ui">Start without Bob</span>. Its soldiers wait for it with no time limit.</p>
 <figure>
-  <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission: the WAITING box Bob is loading the mission, 0:24 so far, their soldiers wait for them, with Start without Bob, under the turn counter YOUR TURN">
+  <img src="img/launch-wait.png" width="1280" height="720" alt="The host's mission before its first turn: the WAITING box Bob is loading the mission, 0:14 so far, their soldiers wait for them, with Start without Bob">
   <figcaption>The host's game waits for the guest.</figcaption>
 </figure>
 <p>After a click on <span class="ui">Start without Bob</span>, the host plays the guest's
 soldiers until the guest is back. A notice says so.</p>
 <figure>
-  <img src="img/launch-started.png" width="1280" height="720" alt="The host's mission with the notice at the bottom right: Bob is away, You play for them">
+  <img src="img/launch-started.png" width="1280" height="720" alt="The host's mission with the banner YOUR TURN and the notice at the bottom right: Bob is away, You play for them">
   <figcaption>The host clicked <span class="ui">Start without Bob</span>.</figcaption>
 </figure>
 <div class="do">
