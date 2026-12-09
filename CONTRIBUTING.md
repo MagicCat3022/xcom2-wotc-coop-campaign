@@ -1319,7 +1319,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s: in every passing lab run
   of 1-3 December 2026 they were met within 30 s.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
-  finished loading a map), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
+  finished loading a map), `@waitwatchers N` (host: N guests watch the mission, so the next XCom
+  turn's squad split counts them; a guest that is still away when the host ends its turn gets
+  its soldiers a turn later), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
   guest has told its host "map loaded") and `@sendfp` / `@waitfp [seconds]` (the waiting copy
   goes on once its campaign fingerprint equals the sender's). `@waitstrategy` can be met while
   the game's loading movie still plays; a guest that leaves the Avenger soon after it, before

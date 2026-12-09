@@ -338,6 +338,21 @@ static function int GuestsWithMission()
 	return Count;
 }
 
+// Host: the guests that watch the mission (CoopDropWait.IsReady).
+static function int GuestsWatching()
+{
+	local int Slot, Count;
+
+	for (Slot = class'XComGameState_CoopCampaign'.const.SLOT_HOST + 1; Slot < class'CoopDropWait'.const.MAX_PLAYERS; Slot++)
+	{
+		if (class'CoopDropWait'.static.IsReady(Slot))
+		{
+			Count++;
+		}
+	}
+	return Count;
+}
+
 function PollWait()
 {
 	local bool bMet;
@@ -373,6 +388,10 @@ function PollWait()
 	else if (WaitKind == 'Loaded')
 	{
 		bMet = class'CoopHarnessNet'.default.LoadedCount >= WaitArg;
+	}
+	else if (WaitKind == 'Watchers')
+	{
+		bMet = GuestsWatching() >= WaitArg;
 	}
 	else if (WaitKind == 'NoBaton')
 	{
@@ -813,6 +832,11 @@ function RunHarnessCommand(string Cmd)
 	{
 		// host: the N-th "CoopLoaded" from a guest (it finished loading a map; the host sends merges again)
 		StartWait('Loaded', int(Mid(Cmd, 11)));
+	}
+	else if (Left(Cmd, 13) ~= "waitwatchers ")
+	{
+		// host: N guests watch the mission (CoopDropWait.IsReady: they count at the next XCom turn's squad split)
+		StartWait('Watchers', int(Mid(Cmd, 13)));
 	}
 	else if (Cmd ~= "waitnobaton")
 	{
