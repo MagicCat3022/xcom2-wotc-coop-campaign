@@ -1115,8 +1115,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s: in every passing lab run
   of 1-3 December 2026 they were met within 30 s.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
-  finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
-  its campaign fingerprint equals the sender's).
+  finished loading a map), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
+  guest has told its host "map loaded") and `@sendfp` / `@waitfp [seconds]` (the waiting copy
+  goes on once its campaign fingerprint equals the sender's). `@waitstrategy` can be met while
+  the game's loading movie still plays; a guest that leaves the Avenger soon after it, before
+  its co-op HUD came, sends its host no "map loaded".
 - Saved campaigns (fixtures) spare a test the hours of play a long campaign takes. A fixture
   is a host's save in `<workspace>\fixtures\<name>`, with `fixture.json` beside it (missions,
   history size, frames, fingerprint, commit, date). `test_soak4` and `test_soak40` keep

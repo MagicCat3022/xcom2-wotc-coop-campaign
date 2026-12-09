@@ -412,14 +412,15 @@ def test_recenthosts(play):
     # to the main menu and joins C as the player 2 it remembers there, goes back again and opens JOIN CO-OP: it lists
     # C, then A, with the host's name, under the panel's title, with Cancel at the right (@shot). A click on A joins A,
     # and B asks A for player 1. Both campaigns have three players, so A would give B the player 2 it played at C if B
-    # asked for it.
+    # asked for it. On each host's Avenger B leaves only once it has told that host "map loaded" (@waitmaploaded): the
+    # host's @waitloaded counts it.
     c = SECOND_HOST_PORT
     result = play(Scenario({
         "A": HOST[:3] + ["0.01|@players 3", "1|@waitconn", "1|@waitloaded 1", "1|@waitguests 0", "1|@waitloaded 2",
                          "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["2|@mainmenu", f"5|@remember 127.0.0.1 {c} 2", f"1|@connect 127.0.0.1 {c}", "1|@waitstrategy",
-                      "2|@mainmenu", "6|@clickui CoopJoinButton", "3|@shot", "1|@clickrow CoopRecentHosts 1",
-                      "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
+        "B": GUEST + ["1|@waitmaploaded", "2|@mainmenu", f"5|@remember 127.0.0.1 {c} 2", f"1|@connect 127.0.0.1 {c}",
+                      "1|@waitstrategy", "1|@waitmaploaded", "2|@mainmenu", "6|@clickui CoopJoinButton", "3|@shot",
+                      "1|@clickrow CoopRecentHosts 1", "1|@waitstrategy", "1|@waitfp", "1|@histinfo"],
         "C": ["2|@newcampaign", "1|@waitstrategy", f"1|@hostcoop {c}", "0.01|@players 3", "1|@waitconn 900",
               "1|@waitloaded 1", "1|@histinfo"],
     }, apart=("C",), timeout=1500))

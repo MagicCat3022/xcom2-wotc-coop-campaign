@@ -311,6 +311,7 @@ function PollWait()
 	local bool bMet;
 	local int Turn;
 	local TDialogueBoxData Dialog;
+	local CoopHUDScreen CoopHUD;
 
 	if (WaitKind == 'Conn')
 	{
@@ -484,6 +485,14 @@ function PollWait()
 	else if (WaitKind == 'Activity')
 	{
 		bMet = InStr(Locs(class'CoopActivity'.static.TextOf(WaitArg)), Locs(WaitText)) != INDEX_NONE;
+	}
+	else if (WaitKind == 'MapLoaded')
+	{
+		foreach WorldInfo.DynamicActors(class'CoopHUDScreen', CoopHUD)
+		{
+			bMet = true;
+			break;
+		}
 	}
 	else if (WaitKind == 'Loading')
 	{
@@ -1037,6 +1046,14 @@ function RunHarnessCommand(string Cmd)
 		WaitText = Mid(Cmd, 13);
 		WaitText = Mid(WaitText, InStr(WaitText, " ") + 1);
 		StartWait('Activity', int(Mid(Cmd, 13)));
+	}
+	else if (Cmd ~= "waitmaploaded")
+	{
+		// this map's co-op HUD is up (CoopHUDScreen.Ensure), and a guest has told its host "map loaded" (the host's
+		// @waitloaded counts it). Ensure waits for the game's loading movie, then runs at the next screen's init or
+		// CoopLink's tick (once a second). @mainmenu starts the departure's loading movie before the pause menu's init,
+		// so a @mainmenu sooner than that leaves the map with no "map loaded" sent.
+		StartWait('MapLoaded', 0);
 	}
 	else if (Left(Cmd, 12) ~= "waitloading ")
 	{
