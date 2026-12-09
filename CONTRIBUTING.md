@@ -750,7 +750,7 @@ A kept picker takes the player's own keys as a fresh one does: Escape and the ri
 (`UITacticalHUD.OnUnrealCommand`), Enter confirms its shot. `test_shared_picker` sends them through the
 game's input (`@inputkey`, which is `XComInputBase.InputEvent`), never a call of the HUD. A red screen
 on top of the stack would take every key before the HUD sees it (`XComInputBase.InputEvent` gives it the
-key first and `UIRedScreen` consumes input); test copies start with `-noRedScreens`, as players' do.
+key first and `UIRedScreen` consumes input); test copies open no red screen (`RedScreenManager.bDisabled`).
 
 The look-only input also sends the player's presence: cursor, selected soldier and planned path
 (`CoopPresence.Plans`), so every player sees the others plan while the token is free or another
@@ -1298,9 +1298,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   tests whose checks time animations or streams: `test_mission`, the shared-turn tests (`test_shared_turn`,
   `test_shared_link_stream`, `test_shared_alien_stream`, `test_shared_holder_drop`,
   `test_shared_threeplayers`). Only the harness file a test run writes sets `bZipMode`.
-- Test copies start with `-noRedScreens`, as Steam starts the game: no script-warning screen (`UIRedScreen`)
-  covers the screens a step clicks or shoots. The game still logs each red screen's text (`Warning: Redscreen:`,
-  `Error: Redscreen:`), and the runner reads it.
+- Test copies set `[XComGame.RedScreenManager] bDisabled=True` (in `DefaultGame.ini` and `XComGame.ini`): no
+  script-warning screen (`UIRedScreen`) covers the screens a step clicks or shoots. The game still logs each red
+  screen's text (`Warning: Redscreen:`, `Error: Redscreen:`), and the runner reads it. Test copies do not start
+  with `-noRedScreens`, which players' Steam launch options pass: with it the engine ends a visualization action
+  at its time-out with no `detected a time out` line, and the hang tests (`test_shared_show_stall`) see no hang.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, a report of the heap check (below), an engine line that came before a hang
   every time (`coopkit.runner.HANG`: the time-out of `X2Action_PlayMatinee` or

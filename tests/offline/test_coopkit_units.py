@@ -117,6 +117,8 @@ def prepare_copy(copy: Copy, tmp_path: Path, monkeypatch) -> None:
     package = tmp_path / "package"
     package.joinpath("Config").mkdir(parents=True)
     copy.game.joinpath("Config", "XComEngine.ini").write_text(ENGINE_INI)
+    for name in ("DefaultGame.ini", "XComGame.ini"):
+        copy.game.joinpath("Config", name).write_text("[XComGame.RedScreenManager]\nbDisabled=false\n")
     game.prepare(copy, package, ["1|@histinfo"], cutscenes=False, extra_mods=["CoopDummyMod"])
 
 
@@ -129,6 +131,14 @@ def test_a_runs_first_start_begins_with_no_log(copy, tmp_path, monkeypatch):
     assert not copy.log.exists()
     copy.log.write_bytes(OLD_LOG)
     assert game.read_log(copy) == OLD_LOG.decode()
+
+
+def test_copy_opens_no_red_screen(copy, tmp_path, monkeypatch):
+    # a red screen on top takes the keys and clicks of the steps. break: set bDisabled only in XComGame.ini (the game
+    # makes it again from DefaultGame.ini when the mod list changes), or in neither
+    prepare_copy(copy, tmp_path, monkeypatch)
+    for name in ("DefaultGame.ini", "XComGame.ini"):
+        assert copy.game.joinpath("Config", name).read_bytes() == b"[XComGame.RedScreenManager]\r\nbDisabled=True\r\n"
 
 
 def test_chl_mod_and_extra_mods_are_the_only_active_mods(copy, tmp_path, monkeypatch):
