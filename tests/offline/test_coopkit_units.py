@@ -4,6 +4,7 @@ Every test names its break: the change to the code under test that turns it red.
 """
 import os
 import struct
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -175,3 +176,13 @@ def test_photobooth_data_cut_before_its_last_campaign_is_moved_aside(copy, capsy
     assert not data.exists()
     assert data.with_name("PhotoboothData.x2.cut").read_bytes() == before
     assert "names 2 campaigns and its header counts 3: moved to" in capsys.readouterr().out
+
+
+def test_kept_games_are_the_ones_that_opened_their_log_in_this_lease(copy):
+    # the runner copies these into the run folder; an earlier run's game kept at this lease's first start is not this
+    # run's. break: compare with the folder's modified time, or keep the earlier game
+    root = copy.game / "CoopLogs"
+    for name in ("20261208-235959", "20261209-010203", "20261209-010500", "notes"):
+        (root / name).mkdir(parents=True)
+    leased_at = datetime(2026, 12, 9, 1, 2, 3, 400000).timestamp()
+    assert [p.name for p in game.kept_games(copy, leased_at)] == ["20261209-010203", "20261209-010500"]
