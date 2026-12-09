@@ -282,6 +282,22 @@ static function bool MissionEnded()
 	return false;
 }
 
+// Host: the guests that acknowledged this mission's history since they took their slots (CoopDropWait.HasMission).
+// The host tells a guest to load the mission map as it notes the ack (CoopTacticalNet: "telling it to load the map").
+static function int GuestsWithMission()
+{
+	local int Slot, Count;
+
+	for (Slot = class'XComGameState_CoopCampaign'.const.SLOT_HOST + 1; Slot < class'CoopDropWait'.const.MAX_PLAYERS; Slot++)
+	{
+		if (class'CoopDropWait'.static.HasMission(Slot))
+		{
+			Count++;
+		}
+	}
+	return Count;
+}
+
 function PollWait()
 {
 	local bool bMet;
@@ -304,6 +320,10 @@ function PollWait()
 	else if (WaitKind == 'Joins')
 	{
 		bMet = class'CoopHarnessNet'.default.JoinCount >= WaitArg;
+	}
+	else if (WaitKind == 'MissionAck')
+	{
+		bMet = GuestsWithMission() >= WaitArg;
 	}
 	else if (WaitKind == 'Closed')
 	{
@@ -724,6 +744,12 @@ function RunHarnessCommand(string Cmd)
 	else if (Left(Cmd, 10) ~= "waitjoins ")
 	{
 		StartWait('Joins', int(Mid(Cmd, 10))); // N-th PlayerJoined (a rejoin is the 2nd)
+	}
+	else if (Left(Cmd, 15) ~= "waitmissionack ")
+	{
+		// host: N guests acknowledged this mission's history, so the host has told each to load the mission map: a
+		// step after it runs while they load
+		StartWait('MissionAck', int(Mid(Cmd, 15)));
 	}
 	else if (Left(Cmd, 11) ~= "waitclosed ")
 	{
