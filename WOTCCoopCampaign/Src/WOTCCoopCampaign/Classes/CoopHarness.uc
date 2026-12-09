@@ -21,6 +21,8 @@ const FAST_POLL_SECONDS = 0.1;
 // The red screens' wait of @shot looks a second after the step closed them, and once a second after that: the screens
 // they hid show again through Flash commands their movie runs at its next update (CoopContentTests @shot).
 const SHOT_POLL_SECONDS = 1.0;
+// @shot waits this long at most for the co-op HUD's next refresh (StartShot): twice its timer
+const SHOT_HUD_SECONDS = 1.0;
 // SwitchState: the join of the host a @connect named came (or no @connect waits), is under way, or is not under way
 const SWITCH_DONE = 0;
 const SWITCH_WAITS = 1;
@@ -253,7 +255,7 @@ function StartWait(name Kind, int Arg)
 	{
 		default.NextStep = CurrentStep;
 	}
-	PollSeconds = (Kind == 'Banner' || Kind == 'Watching') ? FAST_POLL_SECONDS : (Kind == 'Shot' ? SHOT_POLL_SECONDS : POLL_SECONDS);
+	PollSeconds = (Kind == 'Banner' || Kind == 'Watching' || Kind == 'ShotHud') ? FAST_POLL_SECONDS : (Kind == 'Shot' ? SHOT_POLL_SECONDS : POLL_SECONDS);
 	PressLeft = 1.0f;
 	SetTimer(PollSeconds, true, nameof(PollWait));
 	if (Kind != 'Shot')
@@ -627,6 +629,19 @@ function CheckWait()
 		if (!bMet && WaitLeft <= 0)
 		{
 			`log("chatsend: no input row opened in time; window hidden by a screen=" $ BoolStr(class'CoopChat'.default.bHidden),, 'CoopHarness');
+		}
+	}
+	else if (WaitKind == 'ShotHud')
+	{
+		bMet = HudRefreshes() != WaitArg;
+		if (!bMet && WaitLeft <= 0)
+		{
+			`log("shot: the co-op HUD has not refreshed in" @ SHOT_HUD_SECONDS @ "s; the shot shows it as it is",, 'CoopHarness');
+			bMet = true;
+		}
+		if (bMet && ShotNow())
+		{
+			return;
 		}
 	}
 	else if (WaitKind == 'Shot')
@@ -2084,6 +2099,51 @@ function bool ClickUI(name ButtonName, bool bLast)
 	return false;
 }
 
+// The co-op HUD's refreshes on this map (CoopHUDScreen.Refreshes), -1 while none refreshes: no co-op HUD, or the world is
+// paused (its timers wait then).
+function int HudRefreshes()
+{
+	local CoopHUDScreen HUD;
+
+	if (WorldInfo.Pauser != none)
+	{
+		return -1;
+	}
+	foreach DynamicActors(class'CoopHUDScreen', HUD)
+	{
+		return HUD.Refreshes;
+	}
+	return -1;
+}
+
+// @shot, once the co-op HUD has refreshed since the step began: the turn counter, the wait box, the toasts and the
+// panels take a new state at the HUD's next refresh (0.5 s timer), and shots 0.3 s after @waitshared and @tokenrequest
+// showed the counter of the state before (run 20261209-163042-test_gallery[shared]-l8bn4xzo: "SHARED TURN /   / -" for
+// "Players not ready", "Bob is acting" for "You're next after Bob"). Then the red screens' wait ('Shot').
+function StartShot()
+{
+	if (HudRefreshes() < 0)
+	{
+		ShotNow();
+		return;
+	}
+	StartWait('ShotHud', HudRefreshes());
+	WaitLeft = SHOT_HUD_SECONDS;
+}
+
+// The shot, or the wait for the red screens it closed first (CoopContentTests @shot): true while that wait runs.
+function bool ShotNow()
+{
+	if (!class'CoopContentTests'.static.CloseRedScreens())
+	{
+		class'CoopContentTests'.static.TakeShot();
+		return false;
+	}
+	StartWait('Shot', 0);
+	WaitLeft = 5.0f;
+	return true;
+}
+
 // A step that acts on what an earlier step opened: it acts at the wait's first look that finds its target, and gives
 // up after ACT_WAIT_SECONDS (CheckWait).
 function StartActWait(name Kind, string Target)
@@ -2123,22 +2183,26 @@ function bool PauseMenuReady(bool bLast)
 	return false;
 }
 
-// @growhistory, once the strategy game has finished loading (XGStrategy reaches 'Headquarters'): frames submitted before
-// then never reach the history (run 20261209-155730-test_gallery[modals]-zr4e75c_: 1.3 s after a save's load, 58009
-// frames stayed pending, and the guest's join took 3 s instead of the gallery's slow one). False until the game is
-// loaded; a failed growth ends the wait at once.
+// @growhistory, once the history takes frames (CoopContentTests.HistoryTakesFrames): in a save's first seconds on the
+// Avenger it takes none and keeps them pending (run 20261209-155730-test_gallery[modals]-zr4e75c_ grew 1.3 s after the
+// load: 58009 frames pending, the history kept 423 KB, and the guest's join took 3 s instead of the gallery's slow one).
+// A loaded co-op save hosts again at the Avenger's HUD, and an open connection refuses the growth, so the step waits for
+// nothing more (run 20261209-163342-test_gallery[modals]-jqqz86cn waited for XGStrategy's Headquarters state too: the
+// host hosted again 9.6 s after the load, before it). False until then; a failed growth ends the wait at once.
 function bool GrowWhenLoaded()
 {
-	local XGStrategy Strategy;
-
-	Strategy = XComHeadquartersGame(WorldInfo.Game) != none ? XComHeadquartersGame(WorldInfo.Game).GetGameCore() : none;
-	if (Strategy == none || !Strategy.IsInState('Headquarters'))
+	if (XComHeadquartersGame(WorldInfo.Game) == none
+		|| (!`XCOMNETMANAGER.HasConnections() && !class'CoopContentTests'.static.HistoryTakesFrames()))
 	{
 		if (WaitLeft <= 0)
 		{
-			`log("growhistory: the Avenger has not finished loading (strategy state" @ (Strategy != none ? string(Strategy.GetStateName()) : "none") $ ")",, 'CoopContent');
+			`log("growhistory: the history took no frame on this map",, 'CoopContent');
 		}
 		return false;
+	}
+	if (!`XCOMNETMANAGER.HasConnections())
+	{
+		`log("growhistory: the history takes frames," @ 180.0f - WaitLeft @ "s into the step",, 'CoopContent');
 	}
 	if (!class'CoopContentTests'.static.GrowHistory(WaitArg))
 	{

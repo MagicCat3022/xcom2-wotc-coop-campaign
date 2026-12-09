@@ -218,8 +218,9 @@ def test_mission(play):
     # pings one of its own soldiers, which the camera shows: a second later its label and marker show and no arrow
     # does. Then it pings the alien farthest off its screen: the arrow shows, and the first ping's marker is gone (a
     # player's next ping replaces their last). The guest's camera then moves to that alien, at most 3,000 units a
-    # second (DefaultCamera.ini), and 5 s after the ping the arrow is gone while the label still shows. 9 s after that
-    # ping nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
+    # second (DefaultCamera.ini), and once it is there (@lookat waits for it, 2 s in run
+    # 20261209-163739-test_mission-m_qru175) the arrow is gone while the label still shows. 7 s or more after that ping
+    # nothing of it is left: a ping lasts 6 s. Both machines play the ping's sound.
     # The guest's shot before the pings closes the red screens of the mission's first turn, so its shots after the
     # pings are taken at once. From the launch to the mission map, the guest's screen shows what the host's shows: the
     # game's drop-ship briefing with the host's mission, the game's loading movies, and the mission map's black screen
@@ -257,8 +258,8 @@ def test_mission(play):
            "1|@cyclesoldier owner:0",
            "1|@clicksoldier owner:0",
            "1|@clicksoldier owner:0", "1|@shot", "1|@pingat owner:1", "1|@shot", "1|@pingat offscreen:alien",
-           "1|@shot", "0.5|@lookat offscreen:alien", "3.5|@shot", "0.5|@presskey H",
-           f"1|@chatsend {CHAT}", "2.5|@shot",
+           "1|@shot", "0.5|@lookat offscreen:alien", "0.5|@shot", "0.5|@presskey H",
+           f"1|@chatsend {CHAT}", "4|@shot",
            "2|@endturn", "1|@waitmyturn", "1|@vischeck", "1|@waitfp 600", "1|@histinfo", "2|@endturn", "1|@waitturn 3"],
     }, timeout=1200, normal_speed=True))
     third_turn = split_parts(result.logs, 2)[1]

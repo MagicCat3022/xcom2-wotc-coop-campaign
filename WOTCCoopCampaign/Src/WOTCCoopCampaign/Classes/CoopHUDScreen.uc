@@ -25,6 +25,7 @@ var config bool bHideDebugRedScreens;   // the game's debug red screens off (tes
 
 var CoopPresenceView PresenceView;
 var int GeoTicks;                      // GeoTick calls on this map, for the test harness
+var int Refreshes;                     // Refresh calls on this map: the test harness's @shot waits for the next one
 var CoopPlayersPanel Players;
 var CoopToastPanel Toast;
 var CoopTurnBannerPanel TurnBanner;
@@ -120,6 +121,7 @@ simulated function Refresh()
 		class'CoopNewCampaign'.static.HostOnAvenger(Movie.Pres.ScreenStack);
 	}
 	Players.ShowRows();
+	Refreshes++;
 }
 
 // The screens the co-op panels show over: the Avenger (its HUD and room grid), the Geoscape and the main menu.

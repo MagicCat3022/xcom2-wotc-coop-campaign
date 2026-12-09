@@ -45,7 +45,6 @@ static function bool Run(string Cmd)
 	local array<string> Args;
 	local XComGameState_EvacZone Zone;
 	local X2Camera_LookAtLocationTimed LookAt;
-	local CoopHarness Harness;
 	local string Reach;
 	local int i;
 
@@ -275,26 +274,18 @@ static function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "shot")
 	{
-		// "@shot": a screenshot of this copy's screen (console "shot"; tests move it into the run folder), with the
-		// script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens) closed first. Logs what
-		// the shot shows (LogDrawn), so a test checks it from the log. The game moves the first red screen back on top
-		// of each screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides (bHideOnLoseFocus); a
-		// second red screen stays where it was pushed, and the first one's hidden 2D movie and red overlay stay until
-		// every red screen is closed. Closing them shows the screens again through Flash commands the movie runs at
-		// its next update, and fades the main menu in (UIShell.OnReceiveFocus), so the shot waits a second for them
-		// ('Shot' in CoopHarness.CheckWait): read in this frame, the clips are still the hidden ones the red screen
-		// covered. A red screen the game posts in that second (a mission's first turn posts several) is closed too,
-		// and the shot waits again; after 5 s it takes the shot as the screen is.
-		if (!CloseRedScreens())
-		{
-			TakeShot();
-		}
-		else
-		{
-			Harness = class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
-			Harness.StartWait('Shot', 0);
-			Harness.WaitLeft = 5.0f;
-		}
+		// "@shot": a screenshot of this copy's screen (console "shot"; tests move it into the run folder), once the co-op
+		// HUD has refreshed since the step began (CoopHarness.StartShot: its panels and the turn counter take a new state
+		// at that refresh), with the script-warning screens (UIRedScreen: the lab starts the game without -noRedScreens)
+		// closed first. Logs what the shot shows (LogDrawn), so a test checks it from the log. The game moves the first
+		// red screen back on top of each screen pushed after it (UIScreenStack.ForceStackOrder), and that screen hides
+		// (bHideOnLoseFocus); a second red screen stays where it was pushed, and the first one's hidden 2D movie and red
+		// overlay stay until every red screen is closed. Closing them shows the screens again through Flash commands the
+		// movie runs at its next update, and fades the main menu in (UIShell.OnReceiveFocus), so the shot waits a second
+		// for them ('Shot' in CoopHarness.CheckWait): read in this frame, the clips are still the hidden ones the red
+		// screen covered. A red screen the game posts in that second (a mission's first turn posts several) is closed
+		// too, and the shot waits again; after 5 s it takes the shot as the screen is.
+		class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartShot();
 	}
 	else if (Left(Cmd, 10) ~= "narrative ")
 	{
@@ -363,8 +354,8 @@ static function bool Run(string Cmd)
 	{
 		// "@growhistory KB": host on the Avenger with no connection open. Adds frames of new ADVENT troopers with
 		// their weapons, the kind of state objects every mission leaves in a campaign's history, until the
-		// history this machine would send is at least KB kilobytes. The step waits until the Avenger has finished
-		// loading (CoopHarness.GrowWhenLoaded)
+		// history this machine would send is at least KB kilobytes. The step waits until the history takes frames
+		// (CoopHarness.GrowWhenLoaded)
 		class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).StartWait('Grow', int(Mid(Cmd, 12)));
 	}
 	else
@@ -3363,6 +3354,28 @@ static function int AddTrooperFrames(X2CharacterTemplate Template, int Units)
 		`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	}
 	return Added;
+}
+
+// @growhistory: one frame with one trooper goes into the history now. In a save's first seconds on the Avenger the
+// history took none of the frames submitted and kept each one pending; this one is cleaned up then, so the next frame
+// starts clean.
+static function bool HistoryTakesFrames()
+{
+	local XComGameStateHistory History;
+	local XComGameState NewGameState;
+	local int Frames;
+
+	History = `XCOMHISTORY;
+	Frames = History.GetNumGameStates();
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: history growth");
+	class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate('AdvTrooperM1').CreateInstanceFromTemplate(NewGameState);
+	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
+	if (History.GetNumGameStates() > Frames)
+	{
+		return true;
+	}
+	History.CleanupPendingGameState(NewGameState);
+	return false;
 }
 
 // False, with the reason in the log, when the history cannot grow: a connection is open, or it took none of the frames.
