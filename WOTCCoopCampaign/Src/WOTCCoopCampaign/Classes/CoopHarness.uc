@@ -44,6 +44,8 @@ var config int NextStep;
 // used to restart the step's whole delay: a guest reconnecting after its host quit reloads the main menu every
 // ~64 s, so a 90 s step never came and the copy ran until the runner's timeout (relayleave, 2026-11-16).
 var config float StepDueAt;
+// @holdmark: 1 + the step that set the hold (0 = none), so that the step's run after a map load keeps that hold
+var config int HoldMarkStep;
 
 // Active wait started by @waitconn / @waithist; polled every PollSeconds.
 var name WaitKind;
@@ -464,7 +466,8 @@ function PollWait()
 	}
 	else if (WaitKind == 'MarkHeld')
 	{
-		bMet = class'CoopTacticalNet'.default.HeldMarkDueAt != 0;
+		// the hold took its mark (CoopTacticalNet sets TestMarkHoldSeconds to 0 as it holds one)
+		bMet = class'CoopTacticalNet'.default.TestMarkHoldSeconds == 0;
 	}
 	else if (WaitKind == 'InData')
 	{
@@ -1000,10 +1003,22 @@ function RunHarnessCommand(string Cmd)
 	{
 		// "@holdmark 15": this game's answer to the next history mark it receives waits 15 s, so the host releases the
 		// next batch of that history 15 s later and this game applies the history no sooner (CoopHistoryPacer,
-		// CoopTacticalNet.TestMarkHoldSeconds). The step waits until that mark has come.
-		class'CoopTacticalNet'.default.TestMarkHoldSeconds = int(Mid(Cmd, 9));
-		class'CoopTacticalNet'.default.HeldMarkDueAt = 0;
-		`log("holdmark" @ class'CoopTacticalNet'.default.TestMarkHoldSeconds,, 'CoopHarness');
+		// CoopTacticalNet.TestMarkHoldSeconds). The step waits until that mark has come. A map load during the wait runs
+		// the step again (StartWait), and that run keeps the hold, whose mark may have come already: in run
+		// 20261209-101345-test_mission_load_cut[join]-h38uzcsq the mark came 0.7 s before the host quit, the wait's
+		// next look came after this guest's reload of the main menu, and the run after it set a new hold whose mark
+		// never came.
+		if (default.HoldMarkStep == CurrentStep + 1)
+		{
+			`log("holdmark: this step's hold stays after the map load; its mark"
+				@ (class'CoopTacticalNet'.default.TestMarkHoldSeconds == 0 ? "came" : "has not come"),, 'CoopHarness');
+		}
+		else
+		{
+			default.HoldMarkStep = CurrentStep + 1;
+			class'CoopTacticalNet'.default.TestMarkHoldSeconds = int(Mid(Cmd, 9));
+			`log("holdmark" @ class'CoopTacticalNet'.default.TestMarkHoldSeconds,, 'CoopHarness');
+		}
 		StartWait('MarkHeld', 0);
 	}
 	else if (Left(Cmd, 10) ~= "holdbatch ")
