@@ -165,7 +165,9 @@ class Scenario:
     native DLL drops it, COOPHOOK_LOSE_HANDSHAKE). Each later packet of the host starts with the connection's key,
     which the guest has only from that answer, so it drops them all: the attempt gets no answer.
     net_probe: every copy's native DLL also logs the link (the net probe, <run>\\heap\\<tag>\\<pid>.net). A copy
-    with packet_sim or lost_handshake logs it anyway, and COOP_NET_PROBE=1 turns it on for every run."""
+    with packet_sim or lost_handshake logs it anyway, and COOP_NET_PROBE=1 turns it on for every run.
+    no_chl_component: tags of the copies that run without CHL's Alien Hunters component, which every other copy with
+    that DLC runs (coopkit.chl), as a player who did not install it."""
 
     steps: dict[str, list[str]]
     rejoin: dict[str, list[str]] = field(default_factory=dict)
@@ -191,6 +193,7 @@ class Scenario:
     packet_sim: dict[str, game.PacketSim] = field(default_factory=dict)
     lost_handshake: tuple[str, ...] = ()
     net_probe: bool = False
+    no_chl_component: tuple[str, ...] = ()
 
 
 @dataclass
@@ -737,7 +740,8 @@ def run(name: str, mod_package: Path, scenario: Scenario,
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
                 game.prepare(c, mod_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
-                             scenario.extra_mods.get(tag, []), scenario.normal_graphics, scenario.end_screens, native)
+                             scenario.extra_mods.get(tag, []), scenario.normal_graphics, scenario.end_screens, native,
+                             tag not in scenario.no_chl_component)
             for watcher in strangers + freezes + keys:    # after prepare has removed the last run's logs
                 watcher.start()
             # copy tag -> (steps of its next process or None for its first, how it starts: "rejoin" kills the

@@ -15,7 +15,8 @@
 #
 # A release from v0.3.0 on carries the native DLL (Native\ in the zip). Before it writes anything the installer checks
 # the release files against SHA256SUMS.txt, XCom2.exe against Native\native_pins.json, Smart App Control, a Workshop
-# copy of the mod, the Community Highlander, and the DLL names Ultimate ASI Loader (UAL) can run as. It installs:
+# copy of the mod, the Community Highlander, and the DLL names Ultimate ASI Loader (UAL) can run as. It warns, and still
+# installs, when Alien Hunters is installed without the Community Highlander's component for it. It installs:
 # - the mod in XComGame\Mods\WOTCCoopCampaign;
 # - WOTCCoopNative.asi and WOTCCoopNative.ini in Binaries\Win64\scripts, where UAL loads plugins from;
 # - UAL as Binaries\Win64\dinput8.dll, with its licence, only when no UAL is there under any name.
@@ -32,6 +33,9 @@ $Mod = "WOTCCoopCampaign"
 $Native = "WOTCCoopNative"
 $Chl = "X2WOTCCommunityHighlander"
 $ChlWorkshopId = "1134256495"
+# CHL's Alien Hunters component: CHL needs it in a game with that DLC (XComGame\DLC\DLC_2), co-op does not
+$Dlc2Chl = "DLC2CommunityHighlander"
+$Dlc2ChlWorkshopId = "2534737016"
 $UalLicense = "UltimateASILoader-LICENSE.txt"
 # The x64 DLL names UAL runs as (its readme, v10.1.2). XCom2.exe imports dinput8.dll, so a UAL the installer adds goes
 # there; a UAL another mod added may use any of these names.
@@ -140,6 +144,12 @@ function Find-WorkshopMod([string]$game, [string]$dlc) {
   if (-not (Test-Path -LiteralPath $content)) { return @() }
   return @(Get-ChildItem -LiteralPath $content -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "$dlc.XComMod") } |
       ForEach-Object { $_.FullName })
+}
+
+# Folders of the Workshop and of the game's Mods folder that hold <dlc>.XComMod.
+function Find-Mod([string]$game, [string]$dlc) {
+  return @(Find-WorkshopMod $game $dlc) + @(Get-ChildItem -LiteralPath (Join-Path $game "XComGame\Mods") -Directory -ErrorAction SilentlyContinue |
+      Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "$dlc.XComMod") } | ForEach-Object { $_.FullName })
 }
 
 # A UAL build of any age names the plugin entry point InitializeASI; the game's own DLLs do not.
@@ -268,14 +278,15 @@ function Remove-Installed([string]$game, $manifest, [bool]$otherLoader) {
           "Turn Smart App Control off in Windows Security > App & browser control > Smart App Control settings, then " +
           "run the installer again. Windows may not let you turn Smart App Control back on later. Nothing was installed.")
       }
-      $chlDirs = @(Find-WorkshopMod $GameDir $Chl) + @(Get-ChildItem -LiteralPath (Join-Path $GameDir "XComGame\Mods") -Directory -ErrorAction SilentlyContinue |
-          Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "$Chl.XComMod") } | ForEach-Object { $_.FullName })
+      $chlDirs = @(Find-Mod $GameDir $Chl)
       if ($chlDirs.Count -eq 0) {
         throw ("WOTC Co-op Campaign needs the Community Highlander ($Chl), and it is not installed. Subscribe to " +
           "`"[WOTC] Community Highlander`" on the Steam Workshop (item $ChlWorkshopId, " +
           "https://steamcommunity.com/sharedfiles/filedetails/?id=$ChlWorkshopId), wait until Steam has downloaded it, " +
           "then run the installer again. Nothing was installed.")
       }
+      $alienHunters = Test-Path -LiteralPath (Join-Path $GameDir "XComGame\DLC\DLC_2\DLC_2.XComDLC")
+      $dlc2Missing = $alienHunters -and @(Find-Mod $GameDir $Dlc2Chl).Count -eq 0
       # A UAL counts as this installer's when the manifest lists it and it is unchanged since.
       $ours = ""
       $foreign = @()
@@ -348,8 +359,16 @@ function Remove-Installed([string]$game, $manifest, [bool]$otherLoader) {
         Write-Warning ("Smart App Control is in evaluation mode. If Windows turns it on later, XCOM 2 does not start with " +
           "the mod's DLL: turn it off in Windows Security, or run this installer with -Uninstall.")
       }
-      $active = @(Get-Content -LiteralPath (Join-Path $ConfigDir "XComModOptions.ini") | Where-Object { Test-ModLine $_ $Chl })
-      if ($active.Count -eq 0) { Write-Host "Tick $Chl (Community Highlander) in the launcher's mod list too." }
+      $activeMods = @(Get-Content -LiteralPath (Join-Path $ConfigDir "XComModOptions.ini"))
+      if (@($activeMods | Where-Object { Test-ModLine $_ $Chl }).Count -eq 0) { Write-Host "Tick $Chl (Community Highlander) in the launcher's mod list too." }
+      if ($dlc2Missing) {
+        Write-Warning ("Alien Hunters is installed, and its Community Highlander ($Dlc2Chl) is not. The Community " +
+          "Highlander needs it with Alien Hunters; co-op works without it. Subscribe to `"[WOTC] Alien Hunters Community " +
+          "Highlander`" on the Steam Workshop (item $Dlc2ChlWorkshopId, " +
+          "https://steamcommunity.com/sharedfiles/filedetails/?id=$Dlc2ChlWorkshopId) and tick it in the launcher's mod list.")
+      } elseif ($alienHunters -and @($activeMods | Where-Object { Test-ModLine $_ $Dlc2Chl }).Count -eq 0) {
+        Write-Host "Tick $Dlc2Chl (Alien Hunters Community Highlander) in the launcher's mod list too."
+      }
       Write-Host ("The mod keeps the logs of your last 10 co-op games in " + (Join-Path (Split-Path $ConfigDir -Parent) "CoopLogs") +
         ". For a bug report, collect_logs.ps1 puts them in one zip: see Logs and bug reports in the README.")
     }

@@ -356,6 +356,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_ChlVersionCheck')
 	Tests.Add(class'CoopTest_ModCheckRefusesOtherChl')
 	Tests.Add(class'CoopTest_RequirementsRefuseHostJoin')
+	Tests.Add(class'CoopTest_Dlc2HighlanderWarns')
 	Tests.Add(class'CoopTest_LaunchBriefingMission')
 	Tests.Add(class'CoopTest_TripBriefingRule')
 	Tests.Add(class'CoopTest_LootHQWalksToLoot')

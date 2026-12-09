@@ -251,7 +251,9 @@ def test_joinrefused_dialog(play):
     # 3. the guest receives no history and never enters the Avenger;
     # 4. the guest drops the dead connection to the host;
     # 5. the dialog lists the guest's extra mod under "YOU HAVE, THE HOST LACKS" and not "THE HOST HAS, YOU LACK"
-    #    (@shot logs the dialog and every screen it finds drawn), and no loading screen shows over it.
+    #    (@shot logs the dialog and every screen it finds drawn), and no loading screen shows over it;
+    # 6. the copy runs the Alien Hunters Community Highlander (coopkit.chl), so CHL raises no dialog of its own over the
+    #    refusal (run 20261209-012359-test_joinrefused_dialog-nb8ny00f), and the mod's main menu check finds it.
     result = play(Scenario({
         "A": HOST[:3] + ["1|@waitrefused", "1|@waitguests 0", "1|GiveEngineer", "1|@histinfo"],
         "B": GUEST[:1] + ["1|@waitrefused", "3|@shot"],
@@ -260,16 +262,44 @@ def test_joinrefused_dialog(play):
     result.check({
         "A": ["checking mods before sending the campaign", "peer says lists match=false",
               "join refused, partner's mods differ", "refused: its slot is free again"],
-        "B": ["the host refused the join: mods differ:", "guest: dropped the dead connection to the host"],
+        "B": ["the host refused the join: mods differ:", "guest: dropped the dead connection to the host",
+              "Alien Hunters runs with its Community Highlander"],
     }, forbid={
         "A": ["mods match", "joined the running mission", "guests back", "history sent to guests"],
-        "B": ["shot: shown CoopLoadingScreen", "THE HOST HAS, YOU LACK", "event ReceiveHistory", "entering Avenger"],
+        "B": ["shot: shown CoopLoadingScreen", "THE HOST HAS, YOU LACK", "event ReceiveHistory", "entering Avenger",
+              "Required packages were not loaded"],
     }, match={"A": [REFUSED_WITH_MOD],
               "B": [REFUSED_WITH_MOD,
                     r"shot: drawn CoopModsTitle on CoopModsScreen: MODS DO NOT MATCH",
                     r"shot: drawn CoopModsYouHaveLabel on CoopModsScreen: YOU HAVE, THE HOST LACKS",
                     rf"shot: drawn CoopModsYouHave0 on CoopModsScreen: {EXTRA_MOD}",
                     r"mission loading: begin \(connecting to 127\.0\.0\.1:\d+\)"]})
+
+
+# the main menu's check of CHL's Alien Hunters component (CoopChl.Dlc2Missing) and its warning (CoopRequirements)
+NO_COMPONENT = "Alien Hunters runs without its Community Highlander"
+COMPONENT_WARNED = "main menu: warned that the Alien Hunters Community Highlander is missing; co-op still hosts and joins"
+COMPONENT_DIALOG = r"shot: drawn DialogTitle on UIDialogueBox: Alien Hunters Community Highlander missing"
+# two dialogs at most, each shot before it closes: the mod's warning, and CHL's own about the component, which CHL raises
+# 1 s after the main menu opens until the copy has run the component once (its bEverHadDLC2HL). Either may come first:
+# the dialog box keeps the shown one in front, and the mod's waits while CHL's has the focus.
+MENU_DIALOGS = ["3|@shot", "1|@dialogok", "2|@shot", "1|@dialogok"]
+
+
+def test_join_without_chl_component(play):
+    # Both copies run Alien Hunters without CHL's component for it (Scenario.no_chl_component), as players who did not
+    # install it. Co-op does not need it: each main menu finds it missing and shows the mod's warning once (@shot), and
+    # the guest still joins the host (the mod lists match, since neither runs it) and enters the Avenger.
+    result = play(Scenario({
+        "A": MENU_DIALOGS + HOST + ["3|@sendfp", "1|@histinfo"],
+        "B": MENU_DIALOGS + GUEST + ["1|@waitfp", "1|@histinfo"],
+    }, no_chl_component=("A", "B")))
+    print(f"screenshots: {result.shots}")
+    result.check({
+        "A": [NO_COMPONENT, COMPONENT_WARNED, "partner joined: player slot 1", "mods match: sending the campaign history"],
+        "B": [NO_COMPONENT, COMPONENT_WARNED, "the host gave us player slot 1", "entering Avenger as mirror", "in sync"],
+    }, forbid={tag: ["co-op unavailable", "co-op refused to"] for tag in ("A", "B")},
+        match={tag: [COMPONENT_DIALOG] for tag in ("A", "B")})
 
 
 # nothing listens at this port of the lab machine: a join there gets no answer

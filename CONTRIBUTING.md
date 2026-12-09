@@ -1018,11 +1018,30 @@ guest's dialog and the host's toast name both.
 `XComGame.ini` lists the four mods that replace the same game classes (`CHModDependency`, a popup from
 CHL at start) and runs the mod's DLC hooks last (`CHDLCRunOrder`).
 
-The lab copies run the same build as players: `coopkit.chl` downloads the pinned GitHub release asset,
-which is the Workshop item's upload, checks its SHA-256, unpacks it once into `<workspace>\chl\<tag>` and
-installs it into each copy's `Mods` folder; each run makes it an active mod. To move the pin: check out
-the new tag in the submodule, set `TAG` and `SHA256` in `coopkit/chl.py` and the `MIN_` constants in
-`CoopChl.uc` (`tests/offline/test_chl.py` checks that the three agree).
+CHL's Alien Hunters component, the mod `DLC2CommunityHighlander` (Workshop item 2534737016, "[WOTC] Alien
+Hunters Community Highlander"), replaces the DLC's `DLC_2` script package. CHL needs it in a game with that
+DLC: without it CHL logs `DLC_2 -- NOT LOADED - REQUIRED` and, until the player has run the component once,
+raises its own dialog on the main menu. Co-op does not need it, so it is a warning, not a requirement:
+`install.ps1` warns and installs, and `CoopChl.Dlc2Missing` makes CHL's own check once per game start
+(`DLC_2` among `Helpers.GetInstalledDLCNames`, class `DLC_2.CHDLC2Version` not loaded), which the main menu
+shows as a dialog when every requirement is met; hosting and joining go on. `CoopChl` logs what it found
+("Alien Hunters runs with its Community Highlander" and the like). The mod check compares the component like
+any mod.
+
+A dialog raised while a mod screen is up stays on top of it: `UIDialogueBox` is pushed once and kept in
+front (`UIScreenStack.ForceStackOrder` moves it to the top after every push, which takes the focus from the
+new screen and hides it), and draws in the movie's highest depth. When the player closes the last dialog,
+`Pop` gives the focus back to the screen below, and the screen shows again. So the mods-differ screen
+(`CoopModsScreen`) comes back after CHL's dialog, and the mod's own dialogs queue behind CHL's in the
+same box (`UIDialogueBox.AddDialog` keeps the shown one first). The main menu's dialog also waits until the
+menu has the focus again.
+
+The lab copies run the same builds as players: `coopkit.chl` downloads the pinned GitHub release assets,
+which are the Workshop items' uploads, checks their SHA-256, unpacks them once into `<workspace>\chl\<tag>`
+and installs CHL into each copy's `Mods` folder, and the Alien Hunters component into each copy with that
+DLC; each run makes them active mods. To move the pin: check out the new tag in the submodule, set `TAG` and
+both builds' SHA-256 in `coopkit/chl.py` and the `MIN_` constants in `CoopChl.uc`
+(`tests/offline/test_chl.py` checks that the tag and the constants agree).
 
 ## Native layer
 
@@ -1137,7 +1156,9 @@ DLL the zip ships), a session on two Steam accounts, and a playtest with a frien
 `WOTCCoopCampaign-`. The README's install command fetches `install.ps1` from `master`. Before it writes a file it
 checks the files against `SHA256SUMS.txt`, `XCom2.exe` against `native_pins.json`, Smart App Control, a Workshop copy
 of the mod, the Community Highlander and an existing UAL under any of its 19 DLL names, and stops on any problem with
-"Nothing was installed." It puts the DLL and its ini in `Binaries\Win64\scripts` and UAL in `Binaries\Win64\dinput8.dll`
+"Nothing was installed." With Alien Hunters (`XComGame\DLC\DLC_2\DLC_2.XComDLC`) and no `DLC2CommunityHighlander` in
+the Workshop or `Mods`, it installs and ends with a warning that names Workshop item 2534737016. It puts the DLL and
+its ini in `Binaries\Win64\scripts` and UAL in `Binaries\Win64\dinput8.dll`
 (only when no UAL is there), and lists each file it added in `<game>\WOTCCoopCampaign.install.json`; `-Uninstall`
 removes only those, and keeps UAL when another program replaced it or another plugin needs it. A release without
 `SHA256SUMS.txt` and `Native\` (before v0.3.0) installs the mod alone. `tests/offline/test_installer.py` runs it in

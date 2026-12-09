@@ -77,6 +77,8 @@ static function NewEngineState()
 	class'CoopNative'.default.TestEvents = "coopnative events n=0";
 	class'CoopNative'.default.TestAsked.Length = 0;
 	class'CoopNative'.default.StatusLine = "";
+	// nor does it ask a commandlet for its DLC: each test's machine has no Alien Hunters warning (CoopChl.Dlc2Missing)
+	class'CoopChl'.default.Dlc2Answer = 1;
 }
 
 // A ruleset that adds each frame the mod submits to the history, as the host's game on the Avenger does: a commandlet

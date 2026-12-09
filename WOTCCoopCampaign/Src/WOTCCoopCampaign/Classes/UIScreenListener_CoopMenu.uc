@@ -11,7 +11,8 @@
 //           the game writes; the main menu opens before any campaign, so the first save of a process is heard too.
 //           The main menu and both HUDs make CoopSteamJoin take Steam invites over from the game's handler.
 //           A machine that lacks what co-op needs (CoopRequirements) gets a dialog on its first main menu, and again
-//           at JOIN CO-OP, which then opens nothing.
+//           at JOIN CO-OP, which then opens nothing. A machine that has it all but runs Alien Hunters without CHL's
+//           component for it gets a warning on its first main menu instead, and co-op works (CoopChl.Dlc2Warning).
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopMenu extends UIScreenListener;
 

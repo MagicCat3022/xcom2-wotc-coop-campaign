@@ -30,3 +30,5 @@
 [0886.16] Log: Shortest reachability from root to World Flatbed_4x2_On.TheWorld:
 # 20261207-042911-test_relay_rejoin-w_qf65p4/Launch-A.log line 1919
 [0081.72] Warning: Redscreen: Multiplayer has encountered a problem with receiving partial history information. @ttalley Reason: 'Base size mismatch: 433005 != 432959    Base hash mismatch: [16617824485146#] != [7224823523146#]'
+# 20261209-012359-test_joinrefused_dialog-nb8ny00f/Launch-B.log line 125
+[0008.40] X2WOTCCommunityHighlander: Required packages were not loaded. Please consult https://github.com/X2CommunityCore/X2WOTCCommunityHighlander/wiki/Troubleshooting for further information
