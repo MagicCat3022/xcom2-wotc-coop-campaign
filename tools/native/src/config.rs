@@ -1,5 +1,5 @@
-//! WOTCCoopNative.ini beside the .asi: `Enabled=` and one switch per feature. A missing file or key keeps the
-//! default (on). The bridge stays with Enabled=0, so the mod can still read the status.
+//! WOTCCoopNative.ini beside the .asi: `Enabled=` and one switch per feature (`CrashRecord=`, `KeepLogs=`). A missing
+//! file or key keeps the default (on). The bridge stays with Enabled=0, so the mod can still read the status.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -7,17 +7,23 @@ pub struct Config {
     pub enabled: bool,
     /// a minidump and a log line when the game crashes (crash.rs)
     pub crash_record: bool,
+    /// the last co-op game's logs, crash records and settings in CoopLogs at the next start (archive.rs)
+    pub keep_logs: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: true, crash_record: true }
+        Config { enabled: true, crash_record: true, keep_logs: true }
     }
 }
 
 impl Config {
     pub fn crash_record(&self) -> bool {
         self.enabled && self.crash_record
+    }
+
+    pub fn keep_logs(&self) -> bool {
+        self.enabled && self.keep_logs
     }
 }
 
@@ -37,6 +43,7 @@ pub fn parse(text: &str) -> (Config, Vec<String>) {
         let target = match key.trim().to_ascii_lowercase().as_str() {
             "enabled" => &mut config.enabled,
             "crashrecord" => &mut config.crash_record,
+            "keeplogs" => &mut config.keep_logs,
             other => {
                 notes.push(format!("ini line {}: unknown key \"{other}\"", n + 1));
                 continue;
@@ -64,10 +71,12 @@ mod tests {
     }
 
     #[test]
-    fn enabled_zero_turns_the_crash_record_off() {
-        // break: crash_record() reads only its own switch
-        let (config, _) = parse("[WOTCCoopNative]\nEnabled=0\nCrashRecord=1\n");
-        assert!(!config.crash_record());
+    fn enabled_zero_turns_the_crash_record_and_the_log_archive_off() {
+        // break: crash_record() or keep_logs() reads only its own switch
+        let (config, _) = parse("[WOTCCoopNative]\nEnabled=0\nCrashRecord=1\nKeepLogs=1\n");
+        assert!(!config.crash_record() && !config.keep_logs());
+        let (config, _) = parse("KeepLogs=0\n");
+        assert!(config.crash_record() && !config.keep_logs());
         let (config, _) = parse("CrashRecord = False\n");
         assert!(config.enabled && !config.crash_record());
     }

@@ -126,3 +126,26 @@ def test_crash_record_then_safe_mode_after_two_crashes(tmp_path):
     assert [line.split(" rva=")[0] for line in marker[2:]] == [
         "event crash", "event unclean exits=1", "event crash", "event unclean exits=2"]
     assert marker[2].endswith(f"dump={dumps[0].name}")
+
+
+def test_the_start_after_a_coop_game_keeps_it_in_coop_logs(tmp_path):
+    # The start after a host's co-op game keeps that game's Launch.log, its crash dump and each guest's log decoded
+    # (the same text tools/extract_guest_log.py rebuilds) in XComGame\CoopLogs\<the time its log opened>.
+    # break: skip archive::keep in start() (lib.rs)
+    from tests.offline.test_extract_guest_log import EXCERPT
+    from tools.extract_guest_log import rebuild
+    game = Game(tmp_path)
+    host_log = (b"Log: Log file open, 12/06/26 23:50:30\r\n[0023.04] CoopLink: host: server opened on port 7778\r\n"
+                + EXCERPT.read_bytes())
+    game.files.mkdir(parents=True)
+    (game.files.parent / "Launch.log").write_bytes(host_log)
+    (game.files / "WOTCCoopNative.log").write_bytes(b"the last game's line\r\n")
+    (game.files / "crash-20261206-235959.dmp").write_bytes(b"MDMP")
+    assert game.run() == 0
+    kept = tmp_path / "XComGame" / "CoopLogs" / "20261206-235030"
+    assert (kept / "Launch.log").read_bytes() == host_log
+    assert (kept / "WOTCCoopNative.log").read_bytes() == b"the last game's line\r\n"
+    assert (kept / "crash-20261206-235959.dmp").read_bytes() == b"MDMP"
+    (guest,) = rebuild([host_log.decode("utf-8")])
+    assert (kept / "guest-1-20261206-235054.log").read_bytes() == guest.text.encode("utf-8")
+    assert f"co-op logs: kept the last game in {kept}: 2 file(s), 1 guest log(s), 1 crash record(s)" in game.log()
