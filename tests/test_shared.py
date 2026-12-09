@@ -1269,24 +1269,36 @@ def test_shared_hack(play):
                  + show_wait_problems(a))
 
 
+AWAY_HOLD = "shared turn: the aliens' frames wait until a guest that dropped is back"
+
+
 def drop_problems(a: str) -> list[str]:
     """Part 2, host A: Bob's game left in the aliens' turn (between "shared turn ends" and the next "shared turn
-    begins"), the stream held while his mission history was on its way when he connected before that turn ended, and the
-    next XCOM turn began."""
+    begins"), aliens' frames came due while he was away (AWAY_HOLD, which starts his second process) and he connected
+    again before that turn ended. Those frames stay due, and no aliens' frames went out from his join to his
+    acknowledgement of the mission history; they went out after it, before the next XCOM turn began. Break:
+    CoopSharedTurn.MaySync lets the frames go to a guest that has not acknowledged the mission history."""
     ends = a.find("shared turn ends")
     begins = a.find(TURN_BEGINS, ends)
     left = a.find("shared turn: player 1 left", ends)
-    problems = []
     if not 0 <= ends < left < begins:
-        problems.append(f"A: Bob left at {left}, not in the aliens' turn ({ends} to {begins})")
-        return problems
+        return [f"A: Bob left at {left}, not in the aliens' turn ({ends} to {begins})"]
     connected = a.find("player 1 joined the running mission", left)
-    if 0 <= connected < begins:
-        if "shared turn: the aliens' frames wait" not in a[connected:begins]:
-            problems.append("A: Bob joined in the aliens' turn and the stream logged no hold for his mission")
-    else:
-        problems.append(f"A: Bob joined at {connected}, after the aliens' turn ended at {begins}: the aliens' turn was too short")
-    return problems
+    if not 0 <= connected < begins:
+        return [f"A: Bob joined at {connected}, after the aliens' turn ended at {begins}: the aliens' turn was too short"]
+    if not 0 <= a.find(AWAY_HOLD, ends) < connected:
+        return ["A: no aliens' frames were due while Bob was away, before he joined"]
+    ack = a.find("cmd=CoopMissionHistoryAck", connected)
+    streamed = a.find(ALIEN_STREAMED, connected)
+    if not 0 <= ack < begins:
+        return [f"A: Bob acknowledged the mission history at {ack}, not in the aliens' turn (it ended at {begins})"]
+    if 0 <= streamed < ack:
+        return [f"A: the aliens' frames went out at {streamed}, after Bob joined ({connected}) and before he "
+                f"acknowledged the mission history ({ack})"]
+    if not 0 <= streamed < begins:
+        return [f"A: the aliens' frames due when Bob joined did not go out after his acknowledgement ({ack}) before "
+                f"the XCOM turn began ({begins})"]
+    return []
 
 
 def test_shared_alien_stream(play):
@@ -1305,10 +1317,11 @@ def test_shared_alien_stream(play):
     #    and his @actionwatch saw a pod's reveal and alien actions in that time. Both copies hold the same units at turn 2.
     # Part 2, a drop in the aliens' turn: Ann's game runs at a twentieth of its speed from before the aliens' turn, so it
     # outlasts Bob's restart. Ann drops three troopers that reveal themselves (as in test_shared_hack), both press
-    # ready, and Bob's game, which holds the aliens' first frames (@waitalien), is killed. Ann notes he left, Bob's
-    # second process connects and loads the mission as a watcher while the aliens' turn goes on (the stream holds until
-    # his mission history is acknowledged), Ann's game goes back to full speed, turn 3 begins and Bob takes the token and
-    # moves in it. Both copies hold the same units after his move.
+    # ready, and Bob's game, which holds the aliens' first frames (@waitalien), is killed. Ann notes he left, and once
+    # aliens' frames are due while he is away (AWAY_HOLD) Bob's second process connects and loads the mission as a
+    # watcher while the aliens' turn goes on (those frames go out only after his ack of the mission history,
+    # drop_problems), Ann's game goes back to full speed, turn 3 begins and Bob takes the token and moves in it. Both
+    # copies hold the same units after his move.
     drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
@@ -1331,7 +1344,7 @@ def test_shared_alien_stream(play):
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitfp 900", "1|@waitturn 3",
               "1|@waitshared 900", "1|@move mover:owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
               "1|@histinfo"],
-    }, start_after={"B": ("A", "shared turn: player 1 left")}, cutscenes=True, timeout=2400))
+    }, start_after={"B": ("A", AWAY_HOLD)}, cutscenes=True, timeout=2400))
     one, two = split_parts(result.logs, 2)
     a1, b1 = one.get("A", ""), one.get("B1", "")
     a2, b = two.get("A", ""), result.logs.get("B", "")

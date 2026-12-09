@@ -119,6 +119,22 @@ def after(text: str, line: str) -> str:
     return text[text.find(line):] if line in text else ""
 
 
+# The guest's own way to the main menu (the credits' Back, the pause menu's exit) keeps its connection to the host until
+# its main menu comes up, which closes every connection (UIShell.OnInit); a host that reaches its main menu first closes
+# it instead. Either close comes after the guest left the campaign: GuestLostHost logs this line and the guest stays.
+LEFT_NO_REJOIN = ("guest: lost the host with no co-op campaign and no join under way (this game left the campaign): "
+                  "no rejoin")
+
+
+def rejoin_problems(log: str) -> list[str]:
+    """The guest's reactions to a lost host once its end screens opened: a rejoin's wait or a reconnect (both log "lost
+    the host"), a connection attempt, a departure from the Avenger. The close after its own way out (LEFT_NO_REJOIN) is
+    none."""
+    end = after(log, "guest: the campaign is over").replace(LEFT_NO_REJOIN, "")
+    return [f"guest after its end screens opened: {line}" for line in ("lost the host", "guest: connecting to",
+                                                                        "guest: leaving the Avenger") if line in end]
+
+
 def play_finale(play, won: bool, transfer: str = "") -> None:
     # After the mission the host returns to the Avenger with the campaign over and opens the end-game stats; the
     # guest rejoins, enters the Avenger with that campaign and opens the same screen. Once both have the same
@@ -170,11 +186,9 @@ def play_finale(play, won: bool, transfer: str = "") -> None:
     outcome = "true" if won else "false"
     end = [f"victory {flags}", f"finale: end-game stats won={outcome}", "finale: credits gameOver=true",
            "finale: credits Back", f"finale: on the main menu after the credits won={outcome}"]
-    # the guest's end screens: once they are up, the host's departure leaves it there (no reconnect, no leave)
-    guest_end = after(result.logs["B"], "guest: the campaign is over")
-    also = [f"guest after its end screens opened: {line}" for line in ("lost the host", "guest: connecting to",
-                                                                        "guest: leaving the Avenger")
-            if line in guest_end]
+    # the guest's end screens: once they are up, the host's departure leaves it there (no reconnect, no leave), and so
+    # does the close after its own way to the main menu
+    also = rejoin_problems(result.logs["B"])
     also += guest_turn_problems(result, ROUNDS + bool(transfer))
     # from the credits' Back button to the main menu's load, each copy's screen shows the loading movie (@coverwatch)
     also += pause_cover_problems("A", result.logs["A"], CREDITS_DEPARTURE)
@@ -274,8 +288,8 @@ def test_doomloss(play):
     # the campaign lost on the Geoscape while the guest is on the Avenger with the host: the doom timer's loss
     # action on the host (@doomloss, campaign at its normal size). The host skips its 73 s loss movie
     # (test_mission.test_missionend keeps a movie the guest's connection outlasts); the lost campaign reaches the
-    # guest's Avenger as a merged frame; both play the end sequence, the guest without reconnecting after the host
-    # has left.
+    # guest's Avenger as a merged frame; both play the end sequence, the guest without reconnecting when its connection
+    # closes after its credits' Back (its own main menu closes it, or the host's, whichever comes up first).
     host = HOST + ["1|@syncfp", "1|@doomloss", "1|@victory", "1|@sendfp", "1|@histinfo", "2|@finale"]
     # the guest's @finale waits for the end-game stats its Avenger opens once it has the lost campaign. The wide
     # fingerprint covers the alien HQ's victory, so the runner compares the one after the loss (@sendfp / @waitfp)
@@ -284,10 +298,7 @@ def test_doomloss(play):
     shots = result.shots
     end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
            "finale: on the main menu after the credits won=false"]
-    guest_end = after(result.logs["B"], "guest: the campaign is over")
-    also = [f"guest after its end screens opened: {line}" for line in ("lost the host", "guest: connecting to",
-                                                                        "guest: leaving the Avenger")
-            if line in guest_end]
+    also = rejoin_problems(result.logs["B"])
     if len(shots) < 4:
         also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
     result.check({"A": ["doomloss before xcomVictory=false alienVictory=false",

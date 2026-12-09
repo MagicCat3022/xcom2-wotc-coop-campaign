@@ -13,7 +13,8 @@
 //             multiplayer lobby, so ours replaces it (Init: at the game's start, and on the main menu and the
 //             Avenger, in case the game's handler registered later): a co-op invite ends any old session, joins the
 //             invite's session, resolves the host's address and connects over Steam sockets; any other invite goes
-//             on to the game's handler.
+//             on to the game's handler. Away from the main menu, in a co-op campaign or with a connection, a co-op
+//             invite is refused before anything changes, with a dialog (RefuseInvite).
 //           Drops: over Steam sockets a killed game closes nothing. The host noticed a killed guest 48 s, 52 s and
 //             63 s after the kill with a small campaign (runs 20261130-092714-steamprobe_invite on the code before
 //             the poll, 20261130-091519-steamprobe_invite and 20261130-112332-steamprobe_button with it), and only at
@@ -51,7 +52,7 @@ var config array<int> SessionUp;           // host, by slot: 1 while the guest's
 var config int PolledAt;                   // host: clock seconds of the last poll
 
 var bool bOverlay;                         // open the invite window once the server is open
-var OnlineGameSearchResult PendingInvite;  // guest: the invite to join once the old session is gone
+var OnlineGameSearchResult PendingInvite;  // guest: the co-op invite this game joins (JoinCoopInvite), once its old session is gone
 
 static function OnlineSubsystem OSS()
 {
@@ -398,6 +399,53 @@ static function bool IsCoopInvite(const out OnlineGameSearchResult InviteResult)
 	return Settings != none && Settings.GetMaxSquadCost() == COOP_MARKER_SQUAD_COST && Settings.GetTurnTimeSeconds() == COOP_MARKER_TURN_TIME;
 }
 
+// A co-op invite from Inviter (its host's name, "" = none) accepted away from the main menu while this game plays a co-op
+// campaign, holds a connection (a guest's to its host, a host's server) or reconnects to its host. A join to another
+// host starts from the main menu (CoopLink.GuestConnect), so the invite is refused before it touches anything: this
+// game's Steam session, its reconnect and its connection stay, and a dialog tells the player (CoopLink.Tick). Before
+// 2026-12-08 the invite first stopped the reconnect, ended this game's Steam session and joined the invite's lobby, and
+// only then did the join make no attempt (GuestConnect) or, earlier, fail with "WinSock: binding to port 0 failed
+// (10022)" and leave the guest's reconnect aimed at the new host.
+static function bool RefuseInvite(string Inviter)
+{
+	local WorldInfo WI;
+	local string Held;
+
+	WI = class'WorldInfo'.static.GetWorldInfo();
+	if (XComShell(WI.Game) != none)
+	{
+		return false;
+	}
+	if (`XCOMNETMANAGER.HasClientConnection() || class'CoopLink'.default.bReconnecting)
+	{
+		Held = (`XCOMNETMANAGER.HasClientConnection() ? "its connection to " : "its reconnect to ") $ class'CoopLink'.static.JoinTarget();
+	}
+	else if (`XCOMNETMANAGER.HasServerConnection())
+	{
+		Held = "its server open";
+	}
+	else if (class'CoopRole'.static.CoopActive())
+	{
+		Held = "a co-op campaign";
+	}
+	else
+	{
+		return false;
+	}
+	`log("guest: invite from" @ (Inviter != "" ? Inviter : "an unnamed host") @ "refused: this game plays on" @ WI.GetMapName()
+		@ "with" @ Held $ "; a join to another host starts from the main menu, so the Steam session, the reconnect and"
+		@ "the connection stay as they are",, 'CoopSteam');
+	class'CoopLink'.default.InviteRefusedText = RefusedText(Inviter);
+	class'CoopLinkTimer'.static.Ensure();
+	return true;
+}
+
+// The refusal dialog's text (RefuseInvite)
+static function string RefusedText(string Inviter)
+{
+	return (Inviter != "" ? Inviter : "A Steam friend") @ "invited you. Exit to the main menu first to join their campaign.";
+}
+
 function OnGameInviteAccepted(const out OnlineGameSearchResult InviteResult, bool bWasSuccessful)
 {
 	`log("guest: invite accepted ok=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful)
@@ -409,6 +457,18 @@ function OnGameInviteAccepted(const out OnlineGameSearchResult InviteResult, boo
 		`ONLINEEVENTMGR.OnGameInviteAccepted(InviteResult, bWasSuccessful);    // not ours: the game's own handling
 		return;
 	}
+	PendingInvite = InviteResult;
+	JoinCoopInvite(InviteResult.GameSettings.OwningPlayerName);
+}
+
+// A co-op invite (PendingInvite) from Inviter, its host's name: refused away from the main menu in a co-op campaign or
+// with a connection (RefuseInvite); otherwise this game's old session ends and the invite's session joins.
+function JoinCoopInvite(string Inviter)
+{
+	if (RefuseInvite(Inviter))
+	{
+		return;
+	}
 	ShowSteamLogs();
 	// A guest still reconnecting to an old Steam id would fail an attempt every few seconds, and each failure reloads
 	// the main menu, which destroys the session this invite joins (UIShell.InitScreen).
@@ -417,7 +477,6 @@ function OnGameInviteAccepted(const out OnlineGameSearchResult InviteResult, boo
 	{
 		`log("guest: ending an old online session first",, 'CoopSteam');
 		default.bOwnSession = false;
-		PendingInvite = InviteResult;
 		OSS().GameInterface.AddDestroyOnlineGameCompleteDelegate(OnOldSessionGoneForJoin);
 		if (OSS().GameInterface.DestroyOnlineGame(SESSION_NAME))
 		{
@@ -426,7 +485,7 @@ function OnGameInviteAccepted(const out OnlineGameSearchResult InviteResult, boo
 		OSS().GameInterface.ClearDestroyOnlineGameCompleteDelegate(OnOldSessionGoneForJoin);
 		`log("guest: DestroyOnlineGame failed to start",, 'CoopSteam');
 	}
-	JoinInvite(InviteResult);
+	JoinInvite(PendingInvite);
 }
 
 function OnOldSessionGoneForJoin(name SessionName, bool bWasSuccessful)
@@ -471,7 +530,7 @@ function OnJoinOnlineGameComplete(name SessionName, bool bWasSuccessful)
 	// builds each mission)
 	if (!class'CoopLink'.static.GuestConnect(Host, int(Port), true))
 	{
-		Error = "CreateClient failed";
+		Error = "no connection attempt (the CoopLink line before says why)";
 	}
 	`log("guest: connecting over Steam sockets to" @ Resolved @ "as host=" $ Host @ "port=" $ Port @ "error=" $ Error,, 'CoopSteam');
 }

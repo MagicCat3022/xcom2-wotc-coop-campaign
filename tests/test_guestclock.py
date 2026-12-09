@@ -11,7 +11,7 @@ import re
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_endgame import ENDS_PAUSED, after
+from tests.test_endgame import ENDS_PAUSED, rejoin_problems
 from tests.test_strategy import GUEST, HOST, launch_paused
 
 # two soldiers per player in the squad: the soldiers the covert action and Squad Select take
@@ -90,8 +90,9 @@ def test_doomloss_guestclock(play):
     # the guest in control runs the doom timer's loss action on its Geoscape. The loss goes to the host, which runs
     # it and opens its end screens; the host skips its loss movie (test_mission.test_missionend keeps a movie the
     # guest's connection outlasts). The lost campaign reaches the guest's Geoscape as a merged frame, without a
-    # reconnect, and each copy plays the end sequence (stats, credits, main menu). B's first fingerprint is the
-    # campaign before the loss; the barrier after the loss (@sendfp / @waitfp) gives the one the runner compares.
+    # reconnect, and each copy plays the end sequence (stats, credits, main menu); the guest does not reconnect when its
+    # connection closes after its credits' Back either. B's first fingerprint is the campaign before the loss; the
+    # barrier after the loss (@sendfp / @waitfp) gives the one the runner compares.
     result = play(Scenario({
         "A": HOST + ["1|@syncfp", "1|@grant", "1|@waitcampaignover 300", "1|@victory",
                      "1|@waitgeoscreen UIEndGameStats 120", "1|@sendfp", "1|@histinfo", "2|@finale"],
@@ -101,12 +102,13 @@ def test_doomloss_guestclock(play):
     shots = result.shots
     end = ["finale: end-game stats won=false", "finale: credits gameOver=true", "finale: credits Back",
            "finale: on the main menu after the credits won=false"]
-    guest_end = after(result.logs["B"], "guest: the campaign is over")
-    also = [f"guest after its end screens opened: {line}" for line in ("guest: connecting to", "guest: leaving the Avenger")
-            if line in guest_end]
+    log = result.logs["B"]
+    also = rejoin_problems(log)
+    if "lost the host" in log.split("guest: the campaign is over")[0]:
+        also.append("guest before its end screens opened: lost the host")
     if len(shots) < 4:
         also.append(f"screenshots {shots}, expected the stats and the credits of both copies")
     result.check({"A": ["host: the campaign is lost on player 1's clock", "victory xcomVictory=false alienVictory=true"] + end,
                   "B": ["guest: this copy's clock lost the campaign", "guest: the campaign is over (xcomVictory=false)"] + end},
-                 forbid={"B": ["Accessed None 'PRES'", "Movie Started Event: CIN_Loss", "lost the host"]},
+                 forbid={"B": ["Accessed None 'PRES'", "Movie Started Event: CIN_Loss"]},
                  match=ENDS_PAUSED, also=also)

@@ -3,9 +3,9 @@
 //  PURPOSE: The network of a script test that checks what the mod sends (CoopScriptTest.TestNet): it keeps each
 //           remote command instead of sending it, and counts the history sends and merge states instead of sending
 //           them. A guest's test sets bClientConnection for a connection to the host. A connection attempt
-//           (CreateClient) succeeds and goes nowhere, and Disconnect closes the client connection for every close
-//           delegate. A server (CreateServer) opens nowhere and is counted (ServersOpened); it is open until Disconnect,
-//           like the engine's.
+//           (CreateClient) succeeds, goes nowhere and is counted (ClientsCreated), and Disconnect closes the client
+//           connection for every close delegate. A server (CreateServer) opens nowhere and is counted (ServersOpened);
+//           it is open until Disconnect, like the engine's.
 //---------------------------------------------------------------------------------------
 class CoopTestNet extends XComGameStateNetworkManager;
 
@@ -16,7 +16,7 @@ struct SentCommand
 };
 
 var array<SentCommand> Sent;
-var int HistorySends, PartialSends, MergesSent, ServersOpened;
+var int HistorySends, PartialSends, MergesSent, ServersOpened, ClientsCreated;
 var bool bClientConnection, bServerConnection;
 
 // The host's server (CoopLink.HostOpen) opens nowhere
@@ -35,6 +35,7 @@ function bool HasServerConnection()
 // The guest's connection attempt (CoopLink.TryConnect) goes nowhere
 function bool CreateClient(URL InURL, out String Error)
 {
+	ClientsCreated++;
 	return true;
 }
 

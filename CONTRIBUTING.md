@@ -277,7 +277,14 @@ Windows x64.
 - **Joining** (`CoopJoinScreen`, `CoopGuestMemory`): JOIN CO-OP lists the last five hosts
   the player reached, newest first, with the host's name, address and date; a click joins.
   A join that never reached the host's campaign is not listed. A guest asks each host for
-  the slot it had there, also after a restart of its game.
+  the slot it had there, also after a restart of its game. A join starts only from a game
+  that holds no connection to a host: in a campaign or a mission a guest's join to another
+  host makes no attempt, and on the main menu a join replaces a join or a wait for a host
+  that left (`CoopLink.GuestConnect`). A co-op Steam invite accepted away from the main menu
+  in a co-op campaign, with a connection or during a reconnect is refused before it changes
+  anything, with a dialog: "Cleo invited you. Exit to the main menu first to join their
+  campaign." (`CoopSteamJoin.RefuseInvite`). Exit to Main Menu ends a join that the host has
+  not answered (`UIScreenListener_CoopPauseMenu.OnExitAnswer`).
 - **Hosting dialog** (`CoopHostScreen`, `CoopMenu.OpenHostScreen`): after the co-op screen's Host co-op, a dialog
   shows what guests enter on the same network, on Tailscale and over the internet, and "Waiting
   for players" until somebody joins; the co-op screen's "Address and mission turns" and the co-op panel's
@@ -834,7 +841,9 @@ is on the alien team.
   a load on the Avenger and hosting again after a load from the main menu work. The invite
   click in Steam, the host's Steam lobby with a second account, and Steam between two PCs
   are untested. A Steam invite takes one friend (the game's Steam lobby holds two
-  players); a group of 3 or 4 hosts by address.
+  players); a group of 3 or 4 hosts by address. The refusal of a co-op Steam invite in a
+  co-op campaign (see Joining) is untested over Steam; whether Steam lets the player accept
+  the same invite again from the main menu is unknown.
 - Over Steam a guest whose game quits closes no connection: the host notices it when its
   beats stop, after about 30 s (`CoopHeartbeat`). This is untested over Steam.
 - A guest goes through the main menu during a mission launch (covered by the loading
@@ -1195,6 +1204,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
   `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
+  After `@connect`, the next `@waitstrategy` or `@waittactical` waits until that host's join has come, and
+  fails at once when the copy joins no host or another one (`CoopHarness.Switched`).
   The bot does nothing when its step list is empty (normal play). A step never runs the console's `set`
   command: after it, the game refuses to join a co-op game for the rest of its process ("Console commands
   were used which are disallowed in netplay").
@@ -1236,8 +1247,11 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s: in every passing lab run
   of 1-3 December 2026 they were met within 30 s.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
-  finished loading a map) and `@sendfp` / `@waitfp [seconds]` (the waiting copy goes on once
-  its campaign fingerprint equals the sender's).
+  finished loading a map), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
+  guest has told its host "map loaded") and `@sendfp` / `@waitfp [seconds]` (the waiting copy
+  goes on once its campaign fingerprint equals the sender's). `@waitstrategy` can be met while
+  the game's loading movie still plays; a guest that leaves the Avenger soon after it, before
+  its co-op HUD came, sends its host no "map loaded".
 - Saved campaigns (fixtures) spare a test the hours of play a long campaign takes. A fixture
   is a host's save in `<workspace>\fixtures\<name>`, with `fixture.json` beside it (missions,
   history size, frames, fingerprint, commit, date). `test_soak4` and `test_soak40` keep

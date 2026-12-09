@@ -402,25 +402,34 @@ def host_left_problems(text: str, at_join: bool) -> list[str]:
 def test_mission_load_cut(play, how):
     # The host leaves after the guest rejoined it for the mission. quit: 2-3 s after the guest rejoined, the host's
     # game closes (@quit), in the join's step 2 or during the guest's load of the mission map, as the race between the
-    # mission's history and the quit goes. join: the host's game closes as the guest rejoins it, in the join's step 2,
-    # before the host's load command. Either way the guest's screen says that the host left and why, and the guest
-    # goes to the main menu to wait for the host and stays off the mission: its own load of the mission 20 s after
-    # the mission's history (CoopMissionLoading.CheckLoadOverdue) does not come. return: the guest's trip to the
-    # mission map arrives, the host ends the mission (EndBattle) before the guest's load ends, and the guest goes back
-    # to the Avenger through the main menu. On the main menu the guest's loading screen does not say that the mission
-    # map did not load (CoopMissionLoading.CheckTrip): the trip ended on the mission map.
+    # mission's history and the quit goes (the host's load command went out 0.9 s after step 2 in the runs of
+    # 2026-12-08, so the quit came during the load). join: the host's game closes as the guest rejoins it, in the
+    # join's step 2, before the host's load command. The guest holds its answer to the first mark of the mission's
+    # history 15 s (@holdmark), so that command waits as long: @waitjoins looks once a second, and without the hold it
+    # passed 0.96 s after the join, after the load command (run 20261208-212442-test_mission_load_cut[join]-4__835sf).
+    # Either way the guest's screen says that the host left and why, and the guest goes to the main menu to wait for
+    # the host and stays off the mission: its own load of the mission 20 s after the mission's history
+    # (CoopMissionLoading.CheckLoadOverdue) does not come. return: the guest's trip to the mission map arrives, the host
+    # ends the mission (EndBattle) before the guest's load ends, and the guest goes back to the Avenger through the
+    # main menu. On the main menu the guest's loading screen does not say that the mission map did not load
+    # (CoopMissionLoading.CheckTrip): the trip ended on the mission map. The host's turn reaches the mission's end only
+    # once its visualizer has played the mission's start, 3 to 12 s after the first turn began, longer than the
+    # guest's rejoin and load in run 20261208-212609-test_mission_load_cut[return]-sczm__35. The guest's held answer
+    # puts its load after that, and the host ends the mission once it has told the guest to load the map
+    # (@waitmissionack).
     # Break: CoopLink.GuestLostHost reads a close in step 2 as the mission build's: the guest showed no "host left"
     # screen and loaded the mission alone 20 s later (run 20261207-025415-test_mission_load_cut[quit]-fghkbx_u).
     quits = how != "return"
+    hold = [] if how == "quit" else ["1|@holdmark 15"]
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
         + (["1|@waitjoins 2", "1|@histinfo", "1|@quit"] if how == "quit"
            else ["1|@waitjoins 2", "0|@histinfo", "0|@quit"] if how == "join"
-           else ["1|@waitjoins 2", "3|EndBattle true", "1|@waitpostmission", "1|@waitguests 1", "1|@sendfp",
+           else ["1|@waitmissionack 1", "1|EndBattle true", "1|@waitpostmission", "1|@waitguests 1", "1|@sendfp",
                  "1|@histinfo"]),
-        "B": GUEST + (["1|@waitloading back in the campaign", "25|@netinfo"] if quits
-                      else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
-                            "1|@histinfo"]),
+        "B": GUEST + hold + (["1|@waitloading back in the campaign", "25|@netinfo"] if quits
+                             else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
+                                   "1|@histinfo"]),
     }, apart=("B",) if quits else (), timeout=900 if quits else 1200))
     b = result.logs.get("B", "")
     if quits:
@@ -1095,7 +1104,9 @@ def test_missionend(play):
                      rf"shared movie \d+: {WELCOME} is over on every machine"]},
         also=order + movie_problems({"A": a, "B": b}, WELCOME, 100) + skip_problems(a, b, WELCOME)
         + span_problems("A", a, RETURNED, CAMPAIGN_ACKED, 45)
-        + span_problems("A", a, RETURNED, REOPENED, 5)
+        # The 1 s reopen timer runs while the host streams the Avenger in, and that load stalls the game 2-4 s
+        # (runs 0mg81w_c 3.64 s, sx2jj7ov 3.25 s, y2rsg0hs 5.20 s); a ReturnReopenDelay of 5 s gives 7.2-9.1 s.
+        + span_problems("A", a, RETURNED, REOPENED, 6.5)
         + span_problems("B", b, QUIET_LEAVE, "guest: leaving the mission map now", 1.5))
 
 

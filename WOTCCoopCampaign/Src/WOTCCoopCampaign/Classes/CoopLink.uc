@@ -86,6 +86,7 @@ var config string DropReason;               // guest: why this game left the con
 var config bool bJoinRetry;                 // guest: first join not answered yet, try again until JoinRetryUntil
 var config float JoinRetryUntil;           // wall clock (CoopMissionLoading.ClockSeconds): a failed attempt reloads the main menu, which resets Now()
 var config string NoAnswerText;            // guest: the dialog's text after a first join got no answer, shown once the main menu is up
+var config string InviteRefusedText;       // the dialog's text after a co-op Steam invite this game refused (CoopSteamJoin.RefuseInvite), shown once the map is settled
 var config float JoinedAt;                  // guest: when the host gave us a slot or sent the last history batch (0 = not waiting for a history)
 var config bool bHistorySinceJoin;
 var config float ReturnReopenDelay;         // host: seconds after OnPostMission before the server reopens on the Avenger
@@ -879,6 +880,20 @@ static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 	{
 		return false;
 	}
+	// The engine holds one client connection: CreateClient with one open fails ("WinSock: binding to port 0 failed
+	// (10022)"), and the join keeps trying the new host until the old connection closes. In a campaign or a mission this
+	// game plays with its connection: a join to another host starts from the main menu. On the main menu the connection
+	// is a join or a wait for a host that left, which this join replaces, as Cancel ends it.
+	if (`XCOMNETMANAGER.HasClientConnection())
+	{
+		if (XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+		{
+			`log("guest: no attempt at" @ Host $ ":" $ Port $ ": this game plays on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName()
+				@ "with its connection to" @ default.GuestHost $ ":" $ default.GuestPort $ "; a join to another host starts from the main menu",, 'CoopLink');
+			return false;
+		}
+		GuestStop("a join to" @ Host $ ":" $ Port @ "replaces the connection to" @ default.GuestHost $ ":" $ default.GuestPort);
+	}
 	if (Host != default.GuestHost || Port != default.GuestPort || bSteam != default.bGuestSteam)
 	{
 		class'CoopDebrief'.static.Forget();    // another host's campaign: no post-mission screens of the last one
@@ -1217,6 +1232,20 @@ static function GuestStopTrying()
 	default.bJoinRetry = false;
 }
 
+// A join this game started that the host has not answered: its retry, its attempt, or the attempt the next tick forces
+// (UIScreenListener_CoopPauseMenu.OnExitAnswer). False once the host gave the slot, and for the reconnect of a guest
+// whose host left.
+static function bool JoinUnderWay()
+{
+	return default.GuestHost != "" && !default.bReconnecting && (default.bJoinRetry || default.AttemptAt > 0 || default.bForcePending);
+}
+
+// The host this game joins or last joined, as the logs name it
+static function string JoinTarget()
+{
+	return default.bGuestSteam ? "the host over Steam" : default.GuestHost $ ":" $ default.GuestPort;
+}
+
 // ---------------------------------------------------------------- timers (CoopLinkTimer)
 
 // Every CoopLinkTimer.FAST_SECONDS: the short deadlines a player waits on. On the one-second Tick a deadline of N s took
@@ -1297,6 +1326,11 @@ static function Tick()
 	{
 		`log("join: no answer dialog:" @ default.NoAnswerText,, 'CoopLink');
 		default.NoAnswerText = "";
+	}
+	if (default.InviteRefusedText != "" && ShowDialog("Co-op: Steam invite", default.InviteRefusedText))
+	{
+		`log("join: invite refused dialog:" @ default.InviteRefusedText,, 'CoopLink');
+		default.InviteRefusedText = "";
 	}
 	class'CoopLeaving'.static.Tick();
 	if (default.LeaveAt > 0 || class'CoopDeparture'.static.Pending())
@@ -1484,7 +1518,7 @@ static function bool NeedsTimer()
 {
 	// once this game has hosted or joined: SweepNotices
 	return default.LeaveAt > 0 || default.GuestHost != "" || default.HostPort > 0 || default.bJoinSendPending || class'CoopTacticalNet'.default.bRelayPending || class'CoopRole'.default.RollToken > 0 || default.bReconnecting || default.bForcePending || default.bTearDownPending || default.bReopenAfterReturn || default.bCampaignWait || (default.bMissionRunning && !default.bMissionHistorySent && default.MissionSlots.Length > 0)
-		|| default.NoAnswerText != "" || class'CoopDropWait'.static.AnyAwaited();
+		|| default.NoAnswerText != "" || default.InviteRefusedText != "" || class'CoopDropWait'.static.AnyAwaited();
 }
 
 // A dialog with OK, once the map is up and settled; false until then. A failed join's attempt can reload the main menu,
