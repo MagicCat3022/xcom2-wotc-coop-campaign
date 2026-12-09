@@ -35,8 +35,9 @@ const FOOT_DROP = 48;
 const HEAD_RISE = 72;
 // @evac: a tile off the evac zone's own level ranks behind every tile on it (a map is far less than this many tiles wide)
 const OTHER_LEVEL_RANK = 10000;
-// @dropunit ... hidden: how many times a unit the game sighted as it landed is taken back and another one dropped
-const HIDDEN_REDROPS = 3;
+// @dropunit ... hidden: how many times a unit the game sighted as it landed is taken back and another one dropped. The
+// game's own check decides, and a redrop costs about 10 ms: run 20261209-040636-test_shared_picker-hithiufv used up 3.
+const HIDDEN_REDROPS = 20;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -93,10 +94,12 @@ static function bool Run(string Cmd)
 		// the dropped Muton as a target. It also lands the unit out of its detection radius of each concealed soldier
 		// (ConcealedNear), so the squad stays concealed until such an attack. "hidden": on a tile TILES to TILES + 2 tiles
 		// out that no unit stands on and no XCom unit sees, as the visibility manager counts sight, with no line of sight
-		// to or from an XCom unit in its sight radius (a unit dropped where it sees XCom reveals its group at once). A
-		// hidden unit the game sighted all the same is taken back and another one dropped on the next such tile, up to
-		// HIDDEN_REDROPS times; when the last one was seen too ("was seen as it landed") or no tile was found, the step
-		// logs the wait DropHidden as failed, which stops the run. "reach:SPEC": the unit also sees a tile
+		// between a tile the unit fills and a tile an XCom unit fills in their sight radius, and no line the visibility
+		// manager gives a stand-in unit on the tile (XComSight; a unit dropped where it sees XCom reveals its group at
+		// once). Each tile left out logs "dropunit: tile ... left out:" and why. A hidden unit the game sighted all the
+		// same is taken back and another one dropped on the next such tile, up to HIDDEN_REDROPS times; when the last one
+		// was seen too ("was seen as it landed") or no tile was found, the step logs the wait DropHidden as failed, which
+		// stops the run. "reach:SPEC": the unit also sees a tile
 		// that unit SPEC can move to (CoopSharedSteps.PathSeenFrom, the tile @clickmove SPEC seenby: takes)
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
@@ -707,7 +710,7 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	local XComGameState_Unit Unit;
 	local array<int> Players, Seeing, Shooting;
 	local array<TTile> Path;
-	local bool bPlaced;
+	local bool bPlaced, bFloor;
 	local GameRulesCache_VisibilityInfo Info;
 	local string Shots;
 	local float SightRadius;
@@ -808,21 +811,39 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		if (bSeen || bHidden)
 		{
 			// the spawn location the world gives still lies about Ring out
-			`XWORLD.GetFloorTileForPosition(Position, Tile);
-			if (Max(Abs(Tile.X - Anchor.TileLocation.X), Abs(Tile.Y - Anchor.TileLocation.Y)) < Ring - 1
-				|| (bNoShadow && ConcealedNear(Position, CharTemplate)))
+			bFloor = `XWORLD.GetFloorTileForPosition(Position, Tile);
+			if (bHidden && !bFloor)
 			{
+				// the unit lands on a tile the checks below never saw
+				LeftOut(Tile, "no floor tile at the spawn location");
+				continue;
+			}
+			if (Max(Abs(Tile.X - Anchor.TileLocation.X), Abs(Tile.Y - Anchor.TileLocation.Y)) < Ring - 1)
+			{
+				LeftOut(Tile, "the spawn location lies nearer than" @ (Ring - 1) @ "tiles out");
+				continue;
+			}
+			if (bNoShadow && ConcealedNear(Position, CharTemplate))
+			{
+				LeftOut(Tile, "a concealed soldier stands in its detection radius");
 				continue;
 			}
 		}
 		if (bHidden)
 		{
-			// a unit that lands where XCom sees it, or where it sees XCom, reveals its group at once (XComSeesSpot). A
+			// a unit that lands where XCom sees it, or where it sees XCom, reveals its group at once (XComSight). A
 			// tile another unit stands on is left out: the second hidden pod of run
 			// 20261208-183015-test_shared_alien_stream-igk37pnd landed on the first one's tile, which XCom saw, so both
 			// revealed themselves in XCOM's turn instead of walking into sight in the aliens' turn.
-			if (XComSeesSpot(Tile, (CharTemplate != none) ? CharTemplate.UnitHeight : 1) || UnitOn(Tile))
+			Why = XComSight(Tile, (CharTemplate != none) ? CharTemplate.UnitHeight : 1,
+				(CharTemplate != none) ? CharTemplate.CharacterBaseStats[eStat_SightRadius] : 0.0f);
+			if (Why == "" && UnitOn(Tile))
 			{
+				Why = "a unit stands on it";
+			}
+			if (Why != "")
+			{
+				LeftOut(Tile, Why);
 				continue;
 			}
 		}
@@ -853,6 +874,8 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 			}
 			if (Seeing.Length == 0 || Seeing.Length < Players.Length)
 			{
+				LeftOut(Tile, "a soldier with a standard shot of players" @ class'CoopSharedTurn'.static.SlotList(Seeing)
+					@ "only sees it, of players" @ class'CoopSharedTurn'.static.SlotList(Players));
 				continue;
 			}
 		}
@@ -863,6 +886,7 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 			class'CoopSharedSteps'.static.PathSeenFrom(Mover, XGUnit(Mover.GetVisualizer()), Tile, SightRadius, Path);
 			if (Path.Length < 2)
 			{
+				LeftOut(Tile, "no tile unit" @ Mover.ObjectID @ "can move to lies in its sight");
 				continue;
 			}
 		}
@@ -877,10 +901,17 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		}
 		bPlaced = NewUnit.ObjectID > 0;
 		Dropped = XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID));
+		if (bPlaced && bHidden && Dropped.TileLocation != Tile)
+		{
+			// the checks above judged another tile than the one the unit stands on
+			`log("dropunit: unit" @ NewUnit.ObjectID @ "landed on tile" @ TileStr(Dropped.TileLocation) @ "for the checked tile"
+				@ TileStr(Tile),, 'CoopContent');
+		}
 		if (bPlaced && bHidden && Redrops < HIDDEN_REDROPS && SeenOnLanding(Dropped, Why))
 		{
 			// the checks above missed the game's sight: run 20261209-021346-test_shared_picker-dfudzkh_ sighted the
-			// trooper as it landed (alert level 0), and the move meant to reveal it later revealed nothing
+			// trooper as it landed (alert level 0), and the move meant to reveal it later revealed nothing. The game's
+			// own check decides; a redrop costs about 10 ms
 			`log("dropunit: took back unit" @ NewUnit.ObjectID @ "seen as it landed on tile" @ TileStr(Dropped.TileLocation)
 				$ ":" @ Why,, 'CoopContent');
 			TakeBackUnit(NewUnit.ObjectID);
@@ -972,47 +1003,105 @@ static function bool UnitOn(TTile Tile)
 	return false;
 }
 
-// DropUnitNearSquad ("hidden"): an XCom unit sees a unit Height tiles tall standing on Tile, or such a unit sees one: the
-// visibility manager gives an XCom viewer one of its tiles (XComSeesTile; the world's traces alone missed XCom's sight
-// in runs 20261202-130019-test_shared_camera-5z5dbggn and 20261208-183015-test_shared_alien_stream-igk37pnd), or a
-// trace between one of its tiles and the XCom unit's is clear in the XCom unit's sight radius. A unit's sight takes each
-// tile it fills (XComGameState_Unit.GetVisibilityLocation), not its floor tile alone.
-static function bool XComSeesSpot(TTile Tile, int Height)
+// DropUnitNearSquad ("hidden"): why XCom would see a unit Height tiles tall standing on Tile, or such a unit with a sight
+// radius of SightMeters would see XCom; "" when neither. A unit's sight takes each tile it fills
+// (XComGameState_Unit.GetVisibilityLocation: its floor tile up to UnitHeight - 1), the viewer's as well as the target's:
+// from a viewer's floor tile low cover blocks the line that the game draws over it from eye height (run
+// 20261209-040636-test_shared_picker-hithiufv: four tiles the floor-tile traces passed were each seen by 4 to 6 soldiers
+// as the trooper landed). In order: the visibility manager gives an XCom viewer one of its tiles (XComViewerOfTile; the
+// world's traces alone missed XCom's sight in runs 20261202-130019-test_shared_camera-5z5dbggn and
+// 20261208-183015-test_shared_alien_stream-igk37pnd); a trace between one of its tiles and one of an XCom unit's is
+// clear in the larger sight radius of the two; the visibility manager's own query for a unit standing elsewhere
+// (GetVisibilityInfoFromRemoteLocation, which the move preview's enemy list uses) gives a stand-in unit of that height on
+// Tile a line to the XCom unit.
+static function string XComSight(TTile Tile, int Height, float SightMeters)
 {
-	local XComGameState_Unit Unit;
+	local XComGameState_Unit Unit, StandIn;
 	local GameRulesCache_VisibilityInfo Info;
-	local TTile Spot;
+	local TTile Spot, Eye;
 	local float Reach;
-	local int Z;
+	local int Z, EyeZ, Viewer;
 
+	Height = Max(Height, 1);
 	Spot = Tile;
-	for (Z = 0; Z < Max(Height, 1); Z++)
+	for (Z = 0; Z < Height; Z++)
 	{
 		Spot.Z = Tile.Z + Z;
-		if (XComSeesTile(Spot))
+		Viewer = XComViewerOfTile(Spot);
+		if (Viewer > 0)
 		{
-			return true;
-		}
-		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
-		{
-			if (Unit.GetTeam() != eTeam_XCom || !Unit.IsAlive() || Unit.bRemovedFromPlay)
-			{
-				continue;
-			}
-			Reach = Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
-			`XWORLD.CanSeeTileToTile(Unit.TileLocation, Spot, Info);
-			if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
-			{
-				return true;
-			}
-			`XWORLD.CanSeeTileToTile(Spot, Unit.TileLocation, Info);
-			if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
-			{
-				return true;
-			}
+			return "the visibility manager gives unit" @ Viewer @ "its tile" @ TileStr(Spot);
 		}
 	}
-	return false;
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.GetTeam() != eTeam_XCom || !Unit.IsAlive() || Unit.bRemovedFromPlay)
+		{
+			continue;
+		}
+		// XCom seeing the unit sights its group; the unit seeing XCom alerts it
+		Reach = Square(`METERSTOUNITS(FMax(Unit.GetVisibilityRadius(), SightMeters)));
+		Eye = Unit.TileLocation;
+		for (EyeZ = 0; EyeZ < Max(Unit.UnitHeight, 1); EyeZ++)
+		{
+			Eye.Z = Unit.TileLocation.Z + EyeZ;
+			for (Z = 0; Z < Height; Z++)
+			{
+				Spot.Z = Tile.Z + Z;
+				`XWORLD.CanSeeTileToTile(Eye, Spot, Info);
+				if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
+				{
+					return "unit" @ Unit.ObjectID @ "has a line from" @ TileStr(Eye) @ "to" @ TileStr(Spot) @ TilesOut(Info);
+				}
+				`XWORLD.CanSeeTileToTile(Spot, Eye, Info);
+				if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
+				{
+					return "a line from" @ TileStr(Spot) @ "reaches unit" @ Unit.ObjectID @ "at" @ TileStr(Eye) @ TilesOut(Info);
+				}
+			}
+		}
+		StandIn = StandInFor(Unit, Height);
+		if (StandIn != none
+			&& `TACTICALRULES.VisibilityMgr.GetVisibilityInfoFromRemoteLocation(StandIn.ObjectID, Tile, Unit.ObjectID, Info)
+			&& (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
+		{
+			return "unit" @ StandIn.ObjectID @ "(" $ StandIn.UnitHeight @ "tiles tall) standing on it would see unit" @ Unit.ObjectID
+				@ TilesOut(Info);
+		}
+	}
+	return "";
+}
+
+// XComSight: a living unit other than Viewer to stand on a tile for the visibility manager, one tile wide and Height
+// tiles tall when there is one, else the tallest one tile wide.
+static function XComGameState_Unit StandInFor(XComGameState_Unit Viewer, int Height)
+{
+	local XComGameState_Unit Unit, Best;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.ObjectID == Viewer.ObjectID || !Unit.IsAlive() || Unit.bRemovedFromPlay || Unit.UnitSize > 1)
+		{
+			continue;
+		}
+		if (Best == none || (Best.UnitHeight != Height && (Unit.UnitHeight == Height || Unit.UnitHeight > Best.UnitHeight)))
+		{
+			Best = Unit;
+		}
+	}
+	return Best;
+}
+
+// XComSight: the distance a visibility info gives, in tiles.
+static function string TilesOut(GameRulesCache_VisibilityInfo Info)
+{
+	return "about" @ int(Sqrt(Info.DefaultTargetDist) / `TILESTOUNITS(1) + 0.5f) @ "tiles out";
+}
+
+// DropUnitNearSquad: a tile the drop does not take, and why.
+static function LeftOut(TTile Tile, string Why)
+{
+	`log("dropunit: tile" @ TileStr(Tile) @ "left out:" @ Why,, 'CoopContent');
 }
 
 // DropUnitNearSquad ("hidden"): a dropped unit taken out of play on every machine (its model hides: XGUnit.SyncVisualizer).
@@ -1057,9 +1146,9 @@ static function bool ConcealedNear(vector Spot, X2CharacterTemplate CharTemplate
 	return false;
 }
 
-// DropUnitNearSquad ("hidden"): an XCom unit sees Tile as the visibility manager counts sight
+// XComSight: the XCom unit (its ObjectID; 0 for none) that sees Tile as the visibility manager counts sight
 // (X2TacticalVisibilityHelpers.CanSquadSeeLocation), the sight the game reveals a newly placed pod by.
-static function bool XComSeesTile(TTile Tile)
+static function int XComViewerOfTile(TTile Tile)
 {
 	local array<GameRulesCache_VisibilityInfo> Viewers;
 	local GameRulesCache_VisibilityInfo Info;
@@ -1071,10 +1160,10 @@ static function bool XComSeesTile(TTile Tile)
 		Viewer = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Info.SourceID));
 		if (Info.bVisibleBasic && Viewer != none && Viewer.GetTeam() == eTeam_XCom && Viewer.IsAlive() && !Viewer.bRemovedFromPlay)
 		{
-			return true;
+			return Viewer.ObjectID;
 		}
 	}
-	return false;
+	return 0;
 }
 
 // The players with a soldier whose standard shot the game offers at the target now; Shots lists each soldier's
