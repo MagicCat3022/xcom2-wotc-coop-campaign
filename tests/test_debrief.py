@@ -35,7 +35,7 @@ HOST_WAIT = "Waiting for Ann to finish reviewing the mission."
 LINEUP = drawn(r"CoopLineupName\d", "CoopAfterActionView", "")
 # the host stops at its after-action line-up; HOST_END clicks through the rest of its post-mission screens
 AFTER_ACTION_STOP = ["1|@markloaded", "1|@winmission", "1|@waitpostmission UIAfterAction"]
-HOST_END = ["5|@waitpostmission", "2|@dismiss", "1|@sendfp", "1|@histinfo"]
+HOST_END = ["1|@waitpostmission", "2|@dismiss", "1|@sendfp", "1|@histinfo"]
 # a guest's: the summary closed on the mission map, the line-up logged once it takes input
 TO_LINEUP = ["1|@waittactical", "1|@waitscreen CoopMissionSummaryView 300", "1|@endscreen",
              "1|@waitpostmission UIAfterAction"]

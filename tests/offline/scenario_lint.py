@@ -3,16 +3,19 @@ records them): each step names a harness command the harness runs (or an exec fu
 and step strings are ones the runner takes, every copy the runner compares logs a fingerprint, every fingerprint
 barrier has a sender, no copy waits for a fingerprint while it watches a mission, the final fingerprints the runner
 compares are of one moment of a mission, every line a run waits for, expects or forbids is one the mod can log or a
-known line of the engine (KNOWN_LINES), and every turn counter text a run waits for or expects is one the counter can
-show (counter_texts).
+known line of the engine (KNOWN_LINES), every turn counter text a run waits for or expects is one the counter can
+show (counter_texts), and every step pause of PAUSE_LIMIT seconds or more has a reason comment (pause_problems).
 
     uv run python -m tests.offline.scenario_lint       (prints the findings of every lab test)
 """
+import ast
+import io
 import json
 import re
 import subprocess
 import sys
 import tempfile
+import tokenize
 from functools import cache
 from pathlib import Path
 
@@ -45,6 +48,10 @@ TURN_WAITS = ("@waitmyturn", "@waitturn")
 # steps after which a copy in a mission holds the frames of the turns played on other machines: its turn begins (the
 # hand-over brings them), it loads the mission map (with the whole history), or the mission ends
 FRAMES_IN = TURN_WAITS + ("@waittactical", "@passturns") + MISSION_ENDS + END_WAITS
+# a step whose delay is this many seconds or more has a comment that says why, on the step's source line or a comment
+# line right above it: a pause stands for a wait on a state, unless the delay itself is what the test checks
+PAUSE_LIMIT = 5.0
+LAB_SOURCES = tuple(sorted((REPO / "tests").glob("test_*.py")))
 
 
 def log_keys(scenario: dict) -> set[str]:
@@ -298,6 +305,57 @@ def fingerprint_problems(n: int, sc: dict) -> list[str]:
     return found
 
 
+@cache
+def step_literals(path: Path) -> tuple[tuple[re.Pattern, int, bool], ...]:
+    """The step-shaped string literals of a Python source ("delay|command"; an f-string's fields match any text), each
+    with its line and whether it has a reason: a comment on that line or a comment line right above it."""
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    comments = {tok.start[0] for tok in tokenize.generate_tokens(io.StringIO(text).readline)
+                if tok.type == tokenize.COMMENT}
+    tree = ast.parse(text)
+    parts = {id(v) for node in ast.walk(tree) if isinstance(node, ast.JoinedStr) for v in node.values}
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            pieces = [v.value if isinstance(v, ast.Constant) else None for v in node.values]
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in parts:
+            pieces = [node.value]
+        else:
+            continue
+        shape = "".join("{}" if p is None else p for p in pieces)
+        if not re.match(r"(?:[\d.]+|\{\})\|", shape):
+            continue
+        pattern = re.compile("".join(".*" if p is None else re.escape(p) for p in pieces), re.S)
+        above = lines[node.lineno - 2].lstrip() if node.lineno > 1 else ""
+        found.append((pattern, node.lineno, node.lineno in comments or above.startswith("#")))
+    return tuple(found)
+
+
+def pause_problems(n: int, sc: dict, source: Path) -> list[str]:
+    """Every step that pauses PAUSE_LIMIT seconds or more comes from a literal with a reason comment (step_literals):
+    one of the test's own source if any makes it, else one of the lab test modules (shared step lists)."""
+    at = f"scenario {n}" if n else "scenario"
+    found = []
+    for field in ("steps", "rejoin", "restart"):
+        for tag, steps in sc[field].items():
+            for step in steps:
+                m = re.match(r"([\d.]+)\|", step)
+                if not m or float(m[1]) < PAUSE_LIMIT:
+                    continue
+                homes = [(source, line, reason) for pattern, line, reason in step_literals(source)
+                         if pattern.fullmatch(step)]
+                homes = homes or [(path, line, reason) for path in LAB_SOURCES for pattern, line, reason
+                                  in step_literals(path) if pattern.fullmatch(step)]
+                where = f"{at} {field}[{tag}]: {step!r} pauses {float(m[1]):g} s"
+                if not homes:
+                    found.append(f"{where}, and no step literal of the lab test sources makes it: write it as one "
+                                 "literal with a comment that says why it pauses")
+                found += [f"{where} with no comment on its line or the line above that says why ({path.name}:{line})"
+                          for path, line, reason in homes if not reason]
+    return list(dict.fromkeys(found))
+
+
 def turn_count_problems(n: int, sc: dict) -> list[str]:
     """A mission played to its end on counted turns: one copy ends a fixed number of its turns (@endturn) and then
     waits for the mission's end, which another copy brings after waiting for its own turns. The script counts on one
@@ -443,6 +501,7 @@ def lint(rec: dict, sdk=None) -> list[str]:
             found += handover_fp_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
         found += turn_count_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
         found += watching_fp_problems(n if len(rec["scenarios"]) > 1 else 0, sc)
+        found += pause_problems(n if len(rec["scenarios"]) > 1 else 0, sc, Path(rec["source"]))
     names = player_names(rec["scenarios"])
     for n, check in enumerate(rec["checks"]):
         found += check_problems(n if len(rec["checks"]) > 1 else 0, check, keys, names)

@@ -50,6 +50,8 @@ def test_host_menu_reload(play):
     shot = Shots()
     result = play(Scenario({
         "A": HOST + ["1|@save", "1|@pausemenu", "1|@pausepick Exit to Main Menu", "1|@dialogok",
+                     # the host stays on its main menu while the guest gets there and shoots its "the host left" screen;
+                     # no host step sees that
                      "25|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange",
                       shot("B", "host-at-menu", 6, shows=(LOADING + r"\S.* LEFT", MISSION + r"\S.* went to the main menu",
@@ -80,6 +82,7 @@ def test_host_quit(play, where):
         + ["1|@waitmapchange", "1|@waitdialog Co-op session ended",
            shot("B", f"host-quit-{where}", 1, shows=(DIALOG + "Co-op session ended",
                                                      DIALOG_TEXT + r"\S.* quit the game and ended the session\. Join again")),
+           # the guest makes no connection attempt in these 10 s, what @netinfo then shows
            "1|@dialogok", "10|@netinfo"],
     }, apart=("B",), normal_graphics=where == "avenger", timeout=1200 if where == "mission" else 600))
     attempts = attempts_after(result.logs["B"], "the host quit the game: no reconnect")
@@ -103,6 +106,7 @@ def test_guest_leaves_mission(play):
            shot("A", "guest-left-mission", 0.5, shows=(TOAST + r"\S.* left You play for them",)),
            "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@pausemenu", "1|@pausepick Exit to Main Menu",
+                      # the guest makes no connection attempt in these 20 s, what @netinfo then shows
                       "1|@dialogok", "20|@netinfo"],
     }, apart=("B",), timeout=1200))
     attempts = attempts_after(result.logs["B"], "told the others: this player leaves")
@@ -133,6 +137,7 @@ def test_return_stop_waiting(play):
                       "1|@loadclock 120",
                       shot("B", "return-stop-waiting", 3, shows=(RETURN_FLIGHT, STOP + "Stop waiting")),
                       "1|@clickui CoopLoadingStop", shot("B", "return-stopped", 3, hides=(RETURN_FLIGHT, SHOWN_LOADING)),
+                      # the guest makes no connection attempt in these 20 s after the click, what @netinfo then shows
                       "1|@loadclock off", "20|@netinfo"],
     }, apart=("B",), timeout=1200))
     attempts = attempts_after(result.logs["B"], "guest: stopped (the player stopped waiting for the host)")

@@ -289,6 +289,7 @@ def test_clips_mission(play):
     host = [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
         "1|@waitmyturn", "1|@waitloaded 2", film("A", "mission-host", 45), "3|@endturn",
         "1|@waitline ago. Their soldiers wait", "2.5|@clickui CoopTakeOverButton", "1|@waitmyturn",
+        # the film shows the soldier's walk before the turn ends
         "0.5|@move owner:1 4", "6|@endturn", "1|@histinfo"]
     guest = [NAME_STEP["B"]] + GUEST + [
         film("B", "launch-guest", 60, delay=0.5), "1|@waittactical", "1|@waitmyturn", "3|@pingat owner:0",

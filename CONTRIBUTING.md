@@ -1341,6 +1341,14 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   the game's loading movie still plays; a guest that leaves the Avenger soon after it, before
   its co-op HUD came, sends its host no "map loaded". `@waitguestlogs N` (host) waits for N whole
   guest logs (`CoopGuestLogLink.LogsIn`).
+- A step's delay (`N|@step`, N seconds before the step) is a pause, not a wait. A step that needs a state waits for
+  it with a harness wait and keeps a `1|` delay: `@waitscreen`, `@waitprompt`, `@waitgrantreq`, `@waittoast`,
+  `@waitmaptop`, `@signal` / `@waitsignal` (the host's signal reaches every guest, a guest's only the host),
+  `@waitsent` (this copy's campaign frames have gone out in batches the partner acknowledged, so the next frames go
+  in a batch of their own). A delay of 5 s or more stays only where the delay itself is what the test checks (a
+  lease limit, a time-out, two stalls in order, a kill some seconds into a turn) or where no step can see the state,
+  and the step's literal carries a comment that says why, on its line or the line above: the scenario lint
+  (`tests.offline.scenario_lint.pause_problems`) fails a step without one.
 - Saved campaigns (fixtures) spare a test the hours of play a long campaign takes. A fixture
   is a host's save in `<workspace>\fixtures\<name>`, with `fixture.json` beside it (missions,
   history size, frames, fingerprint, commit, date). `test_soak4` and `test_soak40` keep

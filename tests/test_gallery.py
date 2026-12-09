@@ -229,6 +229,7 @@ class Gallery:
     def shot(self, tag: str, state: str, delay: float = 1) -> str:
         assert GROUP_OF[state] == self.group, f"{state} belongs to the {GROUP_OF[state]} group"
         self.taken.setdefault(tag, []).append(state)
+        # the caller's delay: a shot waits for what it shows to be drawn
         return f"{delay}|@shot"
 
     def collect(self, result: RunResult) -> list[str]:

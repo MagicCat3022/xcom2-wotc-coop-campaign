@@ -158,6 +158,7 @@ def test_loadscreen(play):
     # minutes only and it lists same-minute saves in any order: the save comes over 60 s after the game started, so no
     # other save in the copy's SaveData shares its minute.
     result = play(Scenario({"A": ["2|@newcampaign", "1|@waitstrategy", "61|@save", "1|@quit"]},
+                           # the Load screen lists the saves some seconds after it opens; no step waits for its list
                            restart={"A": ["3|@loadscreen", "5|@loadscreenpick", "1|@waitstrategy", "1|@histinfo"]},
                            timeout=600))
     result.check({"A": ["loadscreen pick entry=0"]}, match={"A1": [r"save done slot=\d+ ok=true"]},
@@ -187,6 +188,7 @@ def test_coopsave_tag(play):
               "1|@quit"],
         "B": GUEST + ["1|@waitfp 900", "1|@histinfo"],
     }, restart={
+        # the Load screen lists the saves and their tags some seconds after it opens; no step waits for its list
         "A": ["1|@port {port}", "2|@loadscreen", "5|@shot", "1|@loadscreenpick {saved}", "1|@waitstrategy",
               "1|@histinfo", "1|@waitguests 1", "1|@sendfp", "1|@histinfo"],
     }, timeout=1500))
@@ -223,6 +225,7 @@ def test_menu_trips(play):
         # @waitguests clears the leaves it saw when it starts, so the host starts its wait for 0 guests before it
         # lets B go (@signal)
         "A": HOST + ["1|@signal", "0|@waitguests 0", "1|@waitguests 1", "1|@sendfp", "1|@histinfo",
+                     # B, sent to its main menu by the host's exit, gets there before the host loads and hosts again
                      "1|@save", "1|@mainmenu", "5|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp",
                      "1|@histinfo", "3|@quit"],
         # B joins again only after the host's roll call for its closed connection has ended, 5 to 7 s after the close
@@ -257,6 +260,7 @@ def test_dropguest(play):
         + ["1|@waitmyturn", "1|@waitloaded 2", "2|@endturn"] + TAKE_OVER + ["1|@waittoast play for them", "1|@shot",
            "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn",
            "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        # the runner kills B at its last step's "done": 8 s into its own first turn
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn",
@@ -304,6 +308,7 @@ def test_dropwait_rejoin(play):
                                      "0.5|@shot", "1|@waitline ago. Their soldiers wait", "1|@shot",
                                      "1|@waitline is loading the mission (", "1|@shot",
                                      "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        # the move plays out and reaches the host before the runner kills B at its last step's "done"
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@unitsnow", "1|@move owner:1 4", "6|@unitsnow"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@unitsnow",
@@ -370,6 +375,7 @@ def test_dropwait_takeover(play):
                                      "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@waitloaded 3",
                                      "2|@endturn", "1|@waitline Handing the turn to", "0.5|@shot", "1|@waitmyturn",
                                      "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        # the runner kills B at its last step's "done": 8 s into its own first turn
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={
         "B": ["1|@holdack 6", "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@groups",
@@ -408,7 +414,9 @@ def test_dropwait_toasts(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
             "1|@waitmyturn", "1|@waitloaded 2", "2|@endturn", "1|@waitline ago. Their soldiers wait",
+            # the host stays in the mission 12 s after Take over now, the time in which no reconnecting toast may show
             "2.5|@clickui CoopTakeOverButton", "12|@histinfo"],
+        # the runner kills B at its last step's "done": 8 s into its own first turn
         "B": [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "8|@groups"],
     }, rejoin={"B": [NAME_STEP["B"]]}, apart=("B",), timeout=1200))
     a = result.logs["A"]
@@ -477,6 +485,7 @@ def test_evac_rejoin(play):
     # holds no frame from before the history it received last (@vischeck).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
+        # the zone's frames play on the watching guest before the hand-over; no step on the host sees that
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@placeevac owner:0 4", "8|@endturn"] + TAKE_OVER
         + ["1|@waitmyturn", "2|@endturn",
            "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "1|@owned 1", "2|@endturn", "1|@sendfp",
@@ -484,6 +493,8 @@ def test_evac_rejoin(play):
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac", "3|@shot", "4|@groups"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmyturn", "1|@evacvis", "1|@lookevac",
+              # the soldier's walk into the zone ends before the second @evac, and the evacuation plays before the end
+              # of the turn; no step waits for either
               "3|@shot", "1|@evac owner:1", "10|@evac owner:1", "6|@endturn", "1|@waitmyturn", "1|@vischeck",
               "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
@@ -545,13 +556,18 @@ def test_deadbodies_rejoin(play):
     # the map showed at once and the dead fell on camera).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
+        # the soldier's walk into the zone ends before the second @evac; no step waits for the walk
         + ["1|@waitmyturn", "1|SkipAI", "1|@waitloaded 2", "1|@placeevac owner:0 3", "5|@evac owner:0",
+           # the walk into the zone ends before this @evac
            "10|@evac owner:0", "3|@kill alien", "1|@dropunit AdvTrooperM1 alien 6", "2|@kill newest:AdvTrooperM1",
+           # the three deaths play one after another and take over 6 s before the end of the turn (run
+           # 20261206-004928-test_deadbodies_rejoin-47n6kdea)
            "1|@kill owner:1", "6|@endturn"] + TAKE_OVER
         + ["1|@waitmyturn", "1|@deadpose", "2|@endturn", "1|@waitmyturn",
            "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittactical", "1|@waitmyturn", "3|@deadpose"],
     }, rejoin={
+        # B's visualizer plays the loaded deaths some seconds after it starts watching; @deadpose reads the poses then
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitwatching", "5|@deadpose", "1|@waitmyturn",
               "1|@deadpose", "2|@endturn", "1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1500))
@@ -594,6 +610,7 @@ def test_towercopies(play):
         + ["1|@waitmyturn", "1|@groups", "2|@endturn",
            "1|@waitmyturn", "1|@waitloaded 3", "2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo",
            "1|@towers"],
+        # the runner kills B at its last step's "done": 5 s into its own first turn
         "B": GUEST + ["1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@towers", "5|@groups"],
     }, rejoin={
         "B": ["1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@towers", "1|@waitmyturn", "1|@groups",
@@ -738,6 +755,7 @@ def test_missionjoin_return(play):
         "A": HOST + SQUAD + LAUNCH
         + ["1|@waitmyturn", "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them", "2|@endturn",
            "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@markloaded",
+           # the host's held HUD (@holdhud 25) comes up before its fingerprint goes; no step waits for the HUD
            "1|@holdhud 25", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss", "20|@sendfp",
            "1|@histinfo"],
         "B": GUEST + ["1|@waitmapchange"],
@@ -810,6 +828,7 @@ def test_guestrestart_displaced(play):
                 "1|@waitloadedsince 1", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
         "B": GUEST + ["1|@waittoast joined the campaign", "1|@quit"],
         "C": ["1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy",
+              # the host notices C's leave by its roll call 5-7 s after the close; C joins again after that
               "1|@waittoast left the campaign", "1|@mainmenu", "10|@connect 127.0.0.1 {port}", "1|@waitstrategy",
               "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@histinfo"],
     }, start_after={"C": ("B", "the host gave us player slot 1")}, apart=("B",), timeout=1200))
@@ -842,6 +861,7 @@ def test_guestrestart_silentholder(play):
              + ["2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@markloaded", "1|@missionstart",
                 "1|@waitmyturn", "1|@waitloadedsince 1", "1|@markloaded", "2|EndBattle true", "1|@waitpostmission",
                 "1|@waitloadedsince 1", "2|@dismiss", "1|@sendfp", "1|@histinfo"],
+        # the hung game keeps its connection 45 s, through the host's roll call and mission start, then quits
         "B": GUEST + ["1|@ignorerollcalls", "45|@quit"],
         "C": ["1|@remember 127.0.0.1 {port} 1", "1|@connect 127.0.0.1 {port}", "1|@waitstrategy", "1|@ownerof 2",
               "1|@waittactical", "1|@waitstrategy", "1|@waitfp 600", "1|@ownerof 2", "1|@histinfo"],
@@ -887,8 +907,9 @@ def test_midsave(play, where):
     # soldiers' part).
     ironman = where == "ironman"
     before = {"hostturn": ["2|@endturn", "1|@waitmyturn", "2|@save", "1|@quit"],
+              # the host saves while it watches the guest's first turn, after the guest's move, which no host step sees
               "guestturn": ["2|@endturn", "10|@save", "1|@quit"],
-              "ironman": ["2|@endturn", "1|@waitmyturn", "5|@quit"],
+              "ironman": ["2|@endturn", "1|@waitmyturn", "5|@quit"],   # Ironman's turn-start autosave is written first
               "stopwaiting": ["2|@endturn", "1|@waitmyturn", "2|@save", "1|@quit"]}[where]
     host = HOST[:2] + ["1|@ironman"] + HOST[2:] if ironman else HOST
     guest_first = ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4"] + ([] if where == "guestturn" else ["3|@endturn"])
@@ -973,6 +994,7 @@ def test_load_kept_contexts(play):
     # 20261207-005340-test_load_kept_contexts-vqhc4ev9).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@dropunit AdvTrooperM1 alien 4 seen",
+                                     # the shots' projectiles and their visualization end before the save
                                      "1|@shoot owner:0", "4|@shoot owner:0", "6|@save", "1|@touchmesh",
                                      "1|@keptcontexts", "1|@loadsaved", "1|@waittactical", "1|@keptcontexts",
                                      "1|@waitloaded 3", "1|@sendfp", "1|@histinfo"],

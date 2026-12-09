@@ -58,7 +58,9 @@ def test_guestlog(play):
     # after two more marks; its second game joins again and sends what the first one had not sent, from disk. Only the
     # log the host asked for shows a toast; the one B's second game sends by itself is only logged.
     result = play(Scenario({
+        # the rejoined B sends its unsent log within these 30 s, before the host's fingerprint ends the run
         "A": HOST + GET_LOGS + ["1|@waitguests 0", "1|@waitguests 1", "30|@sendfp", "1|@histinfo"],
+        # the runner kills B's first game 45 s after the host's request, at its last mark's "done"
         "B": GUEST + ["1|@mark guestlog before the request", "45|@mark guestlog after the request",
                       "3|@mark guestlog end"],
     }, rejoin={

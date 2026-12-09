@@ -1142,6 +1142,7 @@ def test_shared_show_stall(play):
            "1|@histinfo", NEXT_PART, "1|@waitsignal 120", "1|@sharedlimits lease 45", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 900", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
+        # a blind 45 s: Bob's request comes while the host waits for his show of Ann's move (the docstring's point 2)
         + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "45|@tokenrequest", "1|@waittoken 300",
            "1|@lookvis owner:1", "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
            "1|@histinfo", NEXT_PART,
@@ -1514,6 +1515,8 @@ def test_shared_threeplayers(play):
            "1|@sharedready", "1|@waitturn 2", "1|@waitshared 1500", "1|@histinfo"],
         "C": ["1|@playername Cat"] + guest(2)
         + ["1|@waitturn 1", "1|@waitcounter Ann is acting", "4|@move owner:2 2", "1|@waitshared",
+            # no step waits on another player's confirm (a guest's status line shows only its own place): Cat confirms
+            # 8 s after the token goes to Ann, after Bob's
            "1|@ustate StandardMove 1", "1|@ustate StandardMove 2", "1|@waitcounter Ann is acting", "8|@shoot owner:2",
            "1|@waitcounter next after Bob",
            "1|@waitshared", "1|@ustate FinalizeSKULLJACK 1", "1|@histinfo",

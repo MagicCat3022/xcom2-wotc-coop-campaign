@@ -687,6 +687,12 @@ static function RescheduleFlush()
 	}
 }
 
+// Nothing collected waits for a flush and the partner acknowledged the last merge sent (CoopMergeAck).
+static function bool BatchSettled()
+{
+	return default.BatchObjects.Length == 0 && !default.bMergeInFlight;
+}
+
 // Sends everything collected since the last flush as one merge state: the newest
 // version of every touched object (removed objects as removals), then one fingerprint.
 // Also called right before a grant, so the partner has it all before it takes the baton.

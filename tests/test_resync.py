@@ -36,11 +36,14 @@ def test_resync(play):
     # untested. A start alert stopped that clock until the lab copies ran the Community Highlander; since then it runs,
     # and its hour frame went out with the grant (run 20261209-050734-test_resync-18ra8wi0).
     result = play(Scenario({
+        # the host's batch and its grant each come after a @breaksync of the guest's, which no host step sees
         "A": BATON_RULES + HOST + ["1|@pause", "1|@sendfp", "20|GiveResource Supplies 10", "1|@waitresync 1",
+                                   # the grant comes after the guest's second @breaksync
                                    "1|@sendfp", "20|@grant", "1|@waitresync 2", "1|@waitfp 300", "1|@batonreq",
                                    "1|@waitbaton", "1|GiveResource Supplies 5", "2|@sendfp", "1|@histinfo"],
         "B": BATON_RULES + GUEST + ["1|@waitfp", "1|@breaksync", "1|@waitfp", "1|@breaksync", "1|@waitbaton",
                                     "1|@open research", "2|@screens", "1|@closescreen UIChooseResearch", "1|@geoscape",
+                                    # the scan runs 5 s of real time, which the host's watched clock follows
                                     "3|@scan", "5|@pause", "1|@hud", "1|GiveEngineer", "2|@sendfp", "1|@waitnobaton",
                                     "1|@waitfp", "1|@histinfo"],
     }, desync=("B",), timeout=600))
@@ -71,6 +74,8 @@ def test_resync_three(play):
 
     result = play(Scenario({
         "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, "0.01|@players 3", "1|@waitguests 2",
+              # the host's batch comes after B's @breaksync, and its next after C's pause menu and Geoscape steps,
+              # which no host step sees
               "1|@sendfp", "20|GiveResource Supplies 10", "1|@waitresync 2", "1|@sendfp", "30|GiveEngineer",
               "2|@sendfp", "1|@histinfo"],
         "B": guest(1) + ["0|@coverwatch 300", "1|@breaksync", "1|@waitfp", "1|@waitfp", "1|@histinfo"],

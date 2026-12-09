@@ -181,3 +181,31 @@ def test_counter_texts_of_the_mod_pass_the_lint(tmp_path):
     # the localized line with the player's name, waited for in another case. break: a counter text without the
     # names for %NAME, or a case-sensitive @waitcounter lookup
     assert lint_of(counter_test("next after ann", "You're next after Ann"), tmp_path) == []
+
+
+def test_lint_finds_a_pause_at_the_limit_without_a_reason(tmp_path):
+    # run 20261209-132603-test_guest_control-ofka8znp: "25|@batonreq" sat 12 s past the state it waited for, which no
+    # comment named. break: compare the delay with > instead of >=, or leave pause_problems out of lint()
+    def lab_test(play):
+        play(Scenario({"A": ["1|@newcampaign", "5|@screens", "1|@histinfo"]})).check()
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "'5|@screens' pauses 5 s" in found[0]
+
+
+def test_pause_under_the_limit_passes_the_lint(tmp_path):
+    # break: a PAUSE_LIMIT below 5 s
+    def lab_test(play):
+        play(Scenario({"A": ["1|@newcampaign", "4.9|@screens", "1|@histinfo"]})).check()
+
+    assert lint_of(lab_test, tmp_path) == []
+
+
+def test_long_pause_with_a_comment_above_passes_the_lint(tmp_path):
+    # break: step_literals reads no comment line above the step
+    def lab_test(play):
+        play(Scenario({"A": ["1|@newcampaign",
+                             # the delay itself is what this step checks
+                             "30|@screens", "1|@histinfo"]})).check()
+
+    assert lint_of(lab_test, tmp_path) == []

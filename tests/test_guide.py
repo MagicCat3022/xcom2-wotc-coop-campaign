@@ -87,6 +87,7 @@ class Shots:
         self.labels.setdefault(tag, []).append(label)
         if shows or hides:
             self.want.append((tag, label, shows, hides))
+        # the caller's delay: a guide shot waits for what a player sees to be drawn
         return f"{delay}|@shot"
 
     def save(self, result: RunResult) -> list[str]:
@@ -203,6 +204,7 @@ def test_guide_hosting(play):
            shot("A", "mods-refused", 0.5, shows=(TOAST + "Bob's mods differ", ROWS + r"Ann \(you\) /"),
                 hides=(ROWS + "Bob", TAG + r"Co-op \(2\)")),
            "1|@waitguests 0", "1|@histinfo"],
+        # the main menu's shell map and bar come up about 30 s after the start
         "B": [NAME_STEP["B"], "1|@remember 127.0.0.1 {port} 1 Ann", "30|@menurebuild",
               shot("B", "main-menu", 8, shows=(drawn("CoopJoinButton", "UIFinalShell", "JOIN CO-OP"),)),
               "1|@clickui CoopJoinButton",
@@ -285,6 +287,7 @@ def test_guide_campaign(play):
                f"1|@growhistory {HISTORY_KB}", "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn", "1|@waitloaded 1"] + SQUAD + [REPLACED]
             # the guest's research, twice: kept, then handed over; the host takes control back
             + ["1|@waitprompt", shot("A", "baton-prompt", 2, shows=(DIALOG + r"Hand over command\?",)),
+               # the guest shoots its wait and the answer in these 6 s; no host step sees its shots
                "6|@batonanswer no", "1|@waitprompt", "6|@batonanswer yes", "6|@batonreq", "1|@waitbaton",
                # chat (the key H) and soldier owners
                "5|@input KEY_H",
@@ -326,6 +329,7 @@ def test_guide_campaign(play):
                # tile of the soldier the camera follows: CoopPing pings where the PC's mouse points, which run
                # 20261207-220454-test_guide_campaign-2srhduic put off screen (test_mission runs CoopPing itself)
                "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back",
+               # the returned guest's camera and HUD come up before the move its ping shot follows
                "11|@move owner:0 4", "1|@pingat owner:0",
                shot("A", "ping", 1, shows=(drawn("CoopPing", "UIWorldMessageMgr", "Ann colour=FDCE2B"),
                                            "shot: ping spot on screen=true: Ann"), hides=(TOAST,)),
@@ -336,6 +340,7 @@ def test_guide_campaign(play):
                shot("A", "watch", 3.5, shows=(COUNTER + r"BOB'S TURN / You watch / -",), hides=(BANNER,)),
                "1|@waitnotice Reload", shot("A", "watch-feed", 0.3, shows=(FEED + r"Reload Bob\W+\w+",)),
                "1|@waitmyturn", "1|@markloaded", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1",
+               # the guest gets back to the Avenger and shoots its return before the resync starts
                "2|@dismiss", "20|@syncfp", "3|GiveResource Supplies 10", "1|@waittoast Resending the campaign",
                shot("A", "resync-host", 0.3, shows=(TOAST + r"Resending the campaign to .+",),
                     hides=(drawn("AvengerCap", "UIAvengerHUD", ""),)),
@@ -348,6 +353,7 @@ def test_guide_campaign(play):
                   drawn(r"CoopLoadingStep\d", "CoopLoadingScreen", r"Loading the campaign\.\.\. \[ \]"),
                   r"shot: box coop CoopLoadingSteps#1 row .*html=<font color='#9ACBCB'>.*Loading the campaign",
                   STOP + "Cancel")),
+              # @waitstrategy passes under the loading movie; research opens once the Avenger and its HUD are up
               "1|@waitstrategy", "7|@open research", "3|@waittoast kept command",
               shot("B", "baton-kept", 0.5, shows=(TOAST + ".*[Kk]ept command",)),
               "3|@open research", "1|@waitbaton",
@@ -374,6 +380,7 @@ def test_guide_campaign(play):
                shot("B", "soldier-click", 2, shows=(TOAST + "Ann Moves this soldier on their turn",)),   # the notice draws about 1 s after its toast
                "2|@move owner:1 4", "1|@presskey H",
                f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
+               # the reload's animation plays in the guide's view before the turn ends
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
                "1|@waitdrawn CoopBriefingEnd 300",
                shot("B", "return-loading", 2, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(LOADING,)),
@@ -421,9 +428,11 @@ def test_guide_drops(play):
             WAIT + r"Bob is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.", take_over)),
         "0.5|@clickui CoopTakeOverButton", "1|@waittoast play for them",
         shot("A", "drop-takeover", 0.5, shows=(TOAST + r"Bob is away You play for them",)),
+        # the "is back" toast fades before the turn's shot, which must not show it
         "1|@waitmyturn", "2|@endturn", "1|@waitbanner YOUR TURN", "0|@waittoast is back", "11|@conceal",
         shot("A", "turn-host", 1, hides=(TOAST,)),
         "1|@waitmyturn", "1|@waitloaded 3", "2|@save", "1|@quit"]
+    # the runner kills B at its last step's "done": 6 s into its own first turn
     guest = [NAME_STEP["B"]] + GUEST + ["1|@waittactical", "1|@waitmyturn", "1|@move owner:1 4", "6|@groups"]
     rejoin = [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitmapchange",
               "1|@waitline left the campaign",
@@ -515,6 +524,7 @@ def test_guide_avenger_hud(play):
     host = ([NAME_STEP["A"], "2|@newcampaign", "1|@waitstrategy"] + CLOSE_ALERTS
             + ["2|@hud", "1|@hostcoop {port}", PER_PLAYER, "1|@waitconn", "1|@waitloaded 1",
                "3|@hud", f"1|@narrative {CENTRAL_LINE}",
+               # the guest takes its own central-layout shot before the Armory takes the host off the HUD
                shot("A", "layout-central-host", 2.5, shows=(COMMLINK, TAG)), "12|@armory 0",
                shot("A", "layout-armory-host", 3, hides=(TAG,)), "1|@hud", "1|@signal",
                "3|@coopbar open",
@@ -527,6 +537,7 @@ def test_guide_avenger_hud(play):
                "1|@waitundrawn UINarrativeCommLink 60", "3|@coopbar open",
                shot("A", "control-take", 3, shows=(
                    TAG + r".*Command: Bob", drawn("CoopPanelAction", "CoopHUDScreen", "TAKE COMMAND"), CHAT)),
+               # the guest's research stays open while its shot of the request is taken
                "6|@batonreq", "3|@coopbar open",
                shot("A", "control-deferred", 2, shows=(TAG + r".+ hands over command after closing their screen",),
                     hides=(drawn("CoopPanelAction", "CoopHUDScreen", "(?:TAKE|ASK FOR) COMMAND"),)),
@@ -534,6 +545,7 @@ def test_guide_avenger_hud(play):
                "1|@research AlienBiotech", "2|@sendfp", "1|@histinfo",
                "1|@waitsignal 120", film("A", "control-host", 12), "1|@waitprompt", "2|@batonanswer yes",
                "1|@waitnobaton", "1|@sendfp", "1|@histinfo", "3|@batonreq", "1|@waitbaton"] + SQUAD6 + [REPLACED]
+            # the Geoscape's camera moves in before the mission is picked, as the guide's player sees it
             + ["1|@geoscape", "10|@screens"] + OPEN_MISSION
             + ["1|@sendfp", "1|@waitnobaton",
                shot("A", "squad-lend", 2, shows=(r"shot: shown UIProgressDialogue in the \w+ movie",)),
@@ -541,10 +553,12 @@ def test_guide_avenger_hud(play):
     guest = [NAME_STEP["B"]] + GUEST + [
         "3|@hud", f"1|@narrative {CENTRAL_LINE}",
         shot("B", "layout-central-guest", 2.5, shows=(COMMLINK, TAG)), "1|@waitsignal 120",
+        # the guest's HUD settles after the host's signal before the bar opens for its shot
         "8|@coopbar open",
         shot("B", "players-shown", 5, shows=(ROWS + r"Ann /", ROWS + r"Bob \(you\) ", TAG + r"Co-op \(2\)")),
         "1|@input KEY_C", shot("B", "players-hidden", 1, shows=(TAG,), hides=(ROWS,)),
         "1|@input KEY_C", shot("B", "players-back", 1, shows=(ROWS,)),
+        # the host's shots of the players panel finish before the guest asks
         "8|@ask", "1|@waitbaton",
         shot("B", "control-arrives", 1.5, shows=(
             you_have_command, TAG + r".*Command: you", ROWS + r"Bob \(you\)")),
@@ -563,6 +577,7 @@ def test_guide_avenger_hud(play):
             drawn(row, "CoopHUDScreen", r"\w+\. .+ \[Loadout\]"), drawn(row, "CoopHUDScreen", r"\w+\. .+ \| \S"),
             FOLLOW + ".+")),
         "1|@clickrow CoopSquadList button", "1|@waitbaton", "1|@ftab utility", "1|@fequip",
+        # the host's take-back shots come while the guest's loadout stays open
         "8|@closescreen UIArmory_Loadout", "1|@waitnobaton", "1|@waitfp 300", "1|@histinfo"]
     result = play(Scenario({"A": host, "B": guest}, timeout=900, **PLAYER_VIEW))
     ticks = re.findall(r"CoopHarness: geo ticks: (\d+) paused=(\w+)", result.logs.get("B", ""))

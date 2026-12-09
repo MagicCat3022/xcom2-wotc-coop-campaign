@@ -8,8 +8,8 @@ then do not stop them before their checks.
     uv run python -O -m tests.offline.dryrun OUT.json
 
 OUT.json: one record per test id (test_mission.py::test_mission, test_endgame.py::test_finaltransfer[host]) with
-the scenarios it played, the arguments of each check, the log keys it read that its runs do not have, and the
-exception that ended it, if any.
+the scenarios it played, the arguments of each check, the log keys it read that its runs do not have, the
+exception that ended it, if any, and the file of the test function.
 """
 import contextlib
 import dataclasses
@@ -66,7 +66,8 @@ class _Logs(dict):
 def record_test(func, args: dict, workdir: Path) -> dict:
     from coopkit import runner
 
-    rec = {"scenarios": [], "checks": [], "missing_logs": [], "error": None, "played": False}
+    rec = {"scenarios": [], "checks": [], "missing_logs": [], "error": None, "played": False,
+           "source": inspect.getsourcefile(func)}
 
     def line_problems(logs, expect=None, forbid=None, match=None):
         rec["checks"].append({"expect": expect or {}, "forbid": forbid or {}, "match": match or {}})
