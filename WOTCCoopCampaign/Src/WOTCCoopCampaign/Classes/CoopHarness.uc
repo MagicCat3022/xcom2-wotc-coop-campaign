@@ -18,6 +18,10 @@ const SHORT_WAIT_SECONDS = 60;
 // 5.6 s, one in the watch's last frame (20261207-050438-test_deadbodies_rejoin-0fxmuvh9). Every other wait looks
 // once a second.
 const FAST_POLL_SECONDS = 0.1;
+// SwitchState: the join of the host a @connect named came (or no @connect waits), is under way, or is not under way
+const SWITCH_DONE = 0;
+const SWITCH_WAITS = 1;
+const SWITCH_NONE = 2;
 
 struct HarnessStep
 {
@@ -61,6 +65,10 @@ var bool bSaveWritten;
 var config string SavedFile;
 var config array<string> SavedFiles;    // "@loadsaved N": the files this process saved, in order (never saved)
 var config int HoldHudSeconds;    // @holdhud: the Avenger's next HUD comes this many seconds late (never saved)
+// @connect: the host it named ("a.b.c.d:port"; "" = none) and the joins of this process until then
+// (CoopHarnessNet.JoinCount), until a @waitstrategy or @waittactical has seen that host's join (never saved)
+var config string ConnectTo;
+var config int ConnectJoins;
 
 // @waitturn: the game had ended this copy's turn before the wait saw it; the @endturn after it ends nothing
 var bool bTurnOver;
@@ -796,8 +804,9 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "waitstrategy")
 	{
-		// met once the Avenger is loaded; on any other map this step runs again on the next map
-		if (XComHeadquartersGame(WorldInfo.Game) == none)
+		// met once the Avenger is loaded, and after a @connect once that host's join came (Switched); on any other map,
+		// or on the Avenger of the campaign this copy played before the @connect, this step runs again on the next map
+		if (XComHeadquartersGame(WorldInfo.Game) == none || !Switched(Cmd))
 		{
 			NextStep--;
 			default.NextStep = NextStep;
@@ -807,8 +816,9 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "waittactical")
 	{
-		// met once a mission map is loaded; on any other map this step runs again on the next map
-		if (!class'CoopSession'.static.InTactical())
+		// met once a mission map is loaded, and after a @connect once that host's join came (Switched); on any other map
+		// this step runs again on the next map
+		if (!class'CoopSession'.static.InTactical() || !Switched(Cmd))
 		{
 			NextStep--;
 			default.NextStep = NextStep;
@@ -2627,15 +2637,63 @@ function BlockForMovie()
 }
 
 // "a.b.c.d port". IpNetDriverSteamworks does not parse a dotted host (it keeps only the
-// first number), so the address is passed as one decimal integer.
+// first number), so the address is passed as one decimal integer. The next @waitstrategy or @waittactical waits for this
+// host's join (Switched).
 function Connect(string Args)
 {
 	local array<string> Parts;
 
 	Parts = SplitString(Args, " ", true);
 	`log("connect host=" $ Parts[0] @ "port=" $ Parts[1],, 'CoopHarness');
+	default.ConnectTo = Parts[0] $ ":" $ int(Parts[1]);
+	default.ConnectJoins = class'CoopHarnessNet'.default.JoinCount;
 	class'CoopLink'.static.GuestConnect(Parts[0], int(Parts[1]));    // remembers the host for reconnecting
 	SetTimer(0.25f, false, nameof(ForceConnect));
+}
+
+// After a @connect: SWITCH_DONE once CoopLink joins the host that step named and this process logged a PlayerJoined
+// since the step (or with no @connect waiting), SWITCH_WAITS while that join is under way, SWITCH_NONE when CoopLink
+// joins no host or another one (it made no attempt, or the join stopped).
+static function int SwitchState()
+{
+	if (default.ConnectTo == "")
+	{
+		return SWITCH_DONE;
+	}
+	if ((class'CoopLink'.default.GuestHost $ ":" $ class'CoopLink'.default.GuestPort) != default.ConnectTo)
+	{
+		return SWITCH_NONE;
+	}
+	return class'CoopHarnessNet'.default.JoinCount > default.ConnectJoins ? SWITCH_DONE : SWITCH_WAITS;
+}
+
+// @waitstrategy, @waittactical (Step): false until the join of the host this copy's last @connect named has come. On the
+// Avenger of the campaign the copy played before, it is not on the new host's campaign yet: B's @waitstrategy passed on
+// host A's Avenger right after a @connect to host C that failed (run 20261208-205905-test_recenthosts-guzrntwd, B at
+// 38.11). With no join to that host under way, the step fails at once.
+function bool Switched(string Step)
+{
+	local int Progress;
+
+	Progress = SwitchState();
+	if (Progress == SWITCH_DONE)
+	{
+		if (default.ConnectTo != "")
+		{
+			`log(Step $ ": joined" @ default.ConnectTo @ "since its @connect",, 'CoopHarness');
+			default.ConnectTo = "";
+		}
+		return true;
+	}
+	if (Progress == SWITCH_NONE)
+	{
+		`log(Step $ ": no join to" @ default.ConnectTo @ "is under way (CoopLink's host: \"" $ class'CoopLink'.default.GuestHost
+			$ "\" port" @ class'CoopLink'.default.GuestPort $ "): the step fails",, 'CoopHarness');
+		TestEvent("wait", JStr("wait", "Join") $ "," $ JStr("result", "nojoin"));
+		return false;
+	}
+	`log(Step $ ": no join from" @ default.ConnectTo @ "since its @connect yet: this step runs again on the next map",, 'CoopHarness');
+	return false;
 }
 
 function ForceConnect()

@@ -870,6 +870,22 @@ static function HostSendMissionOnce()
 
 static function bool GuestConnect(string Host, int Port, optional bool bSteam)
 {
+	// The engine holds one client connection: a CreateClient with one open failed ("WinSock: binding to port 0 failed
+	// (10022)"), and the join kept trying the new host until the old connection closed. When the player then left the
+	// campaign it played, that join took this game into the new host's campaign from the main menu, with no join screen
+	// (run 20261208-205905-test_recenthosts-guzrntwd, B at 37.02, 42.37 and 46.19). In a campaign or a mission this game
+	// plays with its connection: a join to another host starts from the main menu. On the main menu the connection is a
+	// join or a wait for a host that left, which this join replaces, as Cancel ends it.
+	if (`XCOMNETMANAGER.HasClientConnection())
+	{
+		if (XComShell(class'WorldInfo'.static.GetWorldInfo().Game) == none)
+		{
+			`log("guest: no attempt at" @ Host $ ":" $ Port $ ": this game plays on" @ class'WorldInfo'.static.GetWorldInfo().GetMapName()
+				@ "with its connection to" @ default.GuestHost $ ":" $ default.GuestPort $ "; a join to another host starts from the main menu",, 'CoopLink');
+			return false;
+		}
+		GuestStop("a join to" @ Host $ ":" $ Port @ "replaces the connection to" @ default.GuestHost $ ":" $ default.GuestPort);
+	}
 	if (Host != default.GuestHost || Port != default.GuestPort || bSteam != default.bGuestSteam)
 	{
 		class'CoopDebrief'.static.Forget();    // another host's campaign: no post-mission screens of the last one
@@ -1206,6 +1222,20 @@ static function GuestStopTrying()
 	}
 	default.bReconnecting = false;
 	default.bJoinRetry = false;
+}
+
+// A join this game started that the host has not answered: its retry, its attempt, or the attempt the next tick forces
+// (UIScreenListener_CoopPauseMenu.OnExitAnswer). False once the host gave the slot, and for the reconnect of a guest
+// whose host left.
+static function bool JoinUnderWay()
+{
+	return default.GuestHost != "" && !default.bReconnecting && (default.bJoinRetry || default.AttemptAt > 0 || default.bForcePending);
+}
+
+// The host this game joins or last joined, as the logs name it
+static function string JoinTarget()
+{
+	return default.bGuestSteam ? "the host over Steam" : default.GuestHost $ ":" $ default.GuestPort;
 }
 
 // ---------------------------------------------------------------- timers (CoopLinkTimer)

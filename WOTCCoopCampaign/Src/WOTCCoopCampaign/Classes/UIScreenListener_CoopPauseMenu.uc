@@ -10,6 +10,8 @@
 //           screen. The exit closes the connection 0.15 s after the answer (UIPauseMenu.ExitGameDialogueCallback),
 //           time for the word to leave; the quit ends the game in the same call, so the listener holds it for
 //           QUIT_DELAY.
+//           The exit also ends a join that this game started away from the main menu and the host has not answered,
+//           in a co-op campaign or not (OnExitAnswer): that join shows no join screen, so it has no Cancel.
 //           Restart Mission (the menu's question) closes the host's server first, as a mission launch does
 //           (CoopLink.HostCloseForRestart): a mission built with a connection open has no aliens. A restart while this
 //           machine watches another player's turn leaves the replay first (CoopTacticalRuleset.LeaveReplayForRestart).
@@ -52,7 +54,7 @@ event OnLoseFocus(UIScreen Screen)
 	local int Last;
 
 	Menu = UIPauseMenu(Screen.Movie.Pres.ScreenStack.GetScreen(class'UIPauseMenu'));
-	if (Menu == none || !class'CoopRole'.static.CoopActive())
+	if (Menu == none || !(class'CoopRole'.static.CoopActive() || class'CoopLink'.static.JoinUnderWay()))
 	{
 		return;
 	}
@@ -65,6 +67,10 @@ event OnLoseFocus(UIScreen Screen)
 	if (Box.m_arrData[Last].strTitle == Menu.m_kExitGameDialogue_title)
 	{
 		Box.m_arrData[Last].fnPreCloseCallback = OnExitAnswer;
+	}
+	else if (!class'CoopRole'.static.CoopActive())
+	{
+		return;    // a game outside co-op with a join under way: only its exit ends the join (OnExitAnswer)
 	}
 	else if (Box.m_arrData[Last].strTitle == Menu.m_kQuitGameDialogue_title)
 	{
@@ -84,11 +90,24 @@ event OnLoseFocus(UIScreen Screen)
 	}
 }
 
+// The player accepted Exit to Main Menu. A join this game started away from the main menu (a Steam invite accepted in a
+// campaign, CoopSteamJoin) has no join screen and so no Cancel. After the exit, its retry took the main menu into the
+// host's campaign once the host answered (the test bot's exit in run 20261208-205905-test_recenthosts-guzrntwd: "the
+// host did not answer yet; trying again" at 45.16, 3 s after the main menu came up). The exit ends that join.
 function OnExitAnswer(name Action)
 {
-	if (Action == 'eUIAction_Accept')
+	if (Action != 'eUIAction_Accept')
+	{
+		return;
+	}
+	if (class'CoopRole'.static.CoopActive())
 	{
 		class'CoopLeaving'.static.Announce(class'CoopLeaving'.const.KIND_MENU);
+	}
+	if (class'CoopLink'.static.JoinUnderWay())
+	{
+		class'CoopLink'.static.GuestStop("the player left" @ class'WorldInfo'.static.GetWorldInfo().GetMapName()
+			@ "for the main menu before" @ class'CoopLink'.static.JoinTarget() @ "answered the join");
 	}
 }
 

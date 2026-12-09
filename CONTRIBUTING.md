@@ -274,7 +274,11 @@ Windows x64.
 - **Joining** (`CoopJoinScreen`, `CoopGuestMemory`): JOIN CO-OP lists the last five hosts
   the player reached, newest first, with the host's name, address and date; a click joins.
   A join that never reached the host's campaign is not listed. A guest asks each host for
-  the slot it had there, also after a restart of its game.
+  the slot it had there, also after a restart of its game. A join starts only from a game
+  that holds no connection to a host: in a campaign or a mission a guest's join to another
+  host (a Steam invite accepted there) makes no attempt, and on the main menu a join replaces
+  a join or a wait for a host that left (`CoopLink.GuestConnect`). Exit to Main Menu ends a
+  join that the host has not answered (`UIScreenListener_CoopPauseMenu.OnExitAnswer`).
 - **Hosting dialog** (`CoopHostScreen`, `CoopMenu.OpenHostScreen`): after the co-op screen's Host co-op, a dialog
   shows what guests enter on the same network, on Tailscale and over the internet, and "Waiting
   for players" until somebody joins; the co-op screen's "Address and mission turns" and the co-op panel's
@@ -831,7 +835,9 @@ is on the alien team.
   a load on the Avenger and hosting again after a load from the main menu work. The invite
   click in Steam, the host's Steam lobby with a second account, and Steam between two PCs
   are untested. A Steam invite takes one friend (the game's Steam lobby holds two
-  players); a group of 3 or 4 hosts by address.
+  players); a group of 3 or 4 hosts by address. A co-op Steam invite that a guest accepts
+  in another host's campaign makes no attempt and shows no message; the guest leaves with
+  Exit to Main Menu and joins from there. That case is untested over Steam.
 - Over Steam a guest whose game quits closes no connection: the host notices it when its
   beats stop, after about 30 s (`CoopHeartbeat`). This is untested over Steam.
 - A guest goes through the main menu during a mission launch (covered by the loading
@@ -1063,6 +1069,8 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   `coopkit`. A scenario is a list of steps per copy: console commands and `@` commands of the
   test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
   `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
+  After `@connect`, the next `@waitstrategy` or `@waittactical` waits until that host's join has come, and
+  fails at once when the copy joins no host or another one (`CoopHarness.Switched`).
   The bot does nothing when its step list is empty (normal play). A step never runs the console's `set`
   command: after it, the game refuses to join a co-op game for the rest of its process ("Console commands
   were used which are disallowed in netplay").

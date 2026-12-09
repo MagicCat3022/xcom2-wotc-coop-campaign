@@ -471,7 +471,7 @@ function OnJoinOnlineGameComplete(name SessionName, bool bWasSuccessful)
 	// builds each mission)
 	if (!class'CoopLink'.static.GuestConnect(Host, int(Port), true))
 	{
-		Error = "CreateClient failed";
+		Error = "no connection attempt (the CoopLink line before says why)";
 	}
 	`log("guest: connecting over Steam sockets to" @ Resolved @ "as host=" $ Host @ "port=" $ Port @ "error=" $ Error,, 'CoopSteam');
 }
