@@ -1,0 +1,18 @@
+# copied from lab run 20261208-170037-test_doomloss-ebsg44el/Launch-B.log (the guest, build b8e481e2): lines of its join, end screens, credits Back and main menu, the close of the connection as its main menu came up, and the rejoin that followed
+[0017.65] CoopLink: guest: no slot remembered for 127.0.0.1:7778 (0 hosts remembered): asks for any slot
+[0017.65] CoopLoading: mission loading: begin (connecting to 127.0.0.1:7778)
+[0017.65] CoopLink: guest: connecting to 127.0.0.1:7778 slot wanted=0 
+[0022.53] CoopLink: guest: playing as player 1
+[0035.35] CoopCampaign: guest: the campaign is over (xcomVictory=false): opening the end-game stats as the host's Avenger does
+[0050.62] CoopEndgame: finale: credits Back
+[0050.64] CoopDeparture: leaving the Avenger: the world pauses under the game's loading movie 1080_LoadingScreen_Advent_4, started for the pause, before the main menu (the credits' Back button)
+[0051.62] CoopDeparture: leaving the Avenger: paused 1.0 s before the main menu (the credits' Back button)
+[0051.64] Log: Failed; returning to Entry
+[0051.67] Log: LoadMap: XPACK_Shell_Intro?closed?Name=Player?Team=255
+[0053.01] NetComeGo: Close IpNetDriverSteamworks_0 IpNetConnectionSteamworks_0 127.0.0.1:7778 12/08/26 17:01:36
+[0053.01] CoopCampaign: connection closed: the host left; this copy of the campaign is no longer shared
+[0053.01] CoopLink: guest: lost the host during the join, before the campaign came, as player 1: waits for the host and rejoins, as a guest whose host left
+[0053.01] CoopLoading: mission loading: begin (the host left): Meowster's Kitten :3 left the campaign; You rejoin when Meowster's Kitten :3 is back in the campaign.
+[0053.01] CoopLink: guest: lost the host (a mission is built without connection, or it left); reconnecting with no time limit, until it connects or the player presses Stop waiting, as player 1
+[0054.82] CoopEndgame: finale: on the main menu after the credits won=false frames=0
+[0055.81] CoopLink: guest: connecting to 127.0.0.1:7778 slot wanted=1 

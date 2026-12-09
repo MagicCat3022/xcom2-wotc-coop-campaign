@@ -1,0 +1,18 @@
+# copied from lab run 20261208-220636-test_doomloss-8557q2fi/Launch-B.log (the guest, build 44c4e6f6): lines of its join, end screens, credits Back and main menu, the host's close, which came before its own main menu closed the connection, and the game's reload of the main menu
+[0023.89] CoopLink: guest: no slot remembered for 127.0.0.1:7878 (0 hosts remembered): asks for any slot
+[0023.89] CoopLoading: mission loading: begin (connecting to 127.0.0.1:7878)
+[0023.89] CoopLink: guest: connecting to 127.0.0.1:7878 slot wanted=0 
+[0032.04] CoopLink: guest: playing as player 1
+[0055.47] CoopCampaign: guest: the campaign is over (xcomVictory=false): opening the end-game stats as the host's Avenger does
+[0071.07] CoopEndgame: finale: credits Back
+[0071.09] CoopDeparture: leaving the Avenger: the world pauses under the game's loading movie 1080_LoadingScreen_Advent_1, started for the pause, before the main menu (the credits' Back button)
+[0072.07] CoopDeparture: leaving the Avenger: paused 1.0 s before the main menu (the credits' Back button)
+[0072.10] Log: Failed; returning to Entry
+[0072.14] Log: LoadMap: XPACK_Shell_Intro?closed?Name=Player?Team=255
+[0073.81] NetComeGo: Close IpNetDriverSteamworks_0 IpNetConnectionSteamworks_0 127.0.0.1:7878 12/08/26 22:07:59
+[0073.81] CoopCampaign: connection closed: the host left; this copy of the campaign is no longer shared
+[0073.81] CoopLink: guest: lost the host with no co-op campaign and no join under way (this game left the campaign): no rejoin
+[0073.83] Log: Failed; returning to Entry
+[0074.17] Log: LoadMap: XPACK_Shell_Intro?closed?Name=Player?Team=255
+[0076.02] CoopLink: closed the game's "opponent left" notice (co-op reconnects by itself)
+[0076.02] CoopEndgame: finale: on the main menu after the credits won=false frames=1

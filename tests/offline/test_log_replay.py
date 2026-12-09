@@ -11,7 +11,7 @@ import pytest
 from coopkit import runner
 from coopkit.lab import Copy
 from tests.test_clips import Films
-from tests.test_endgame import CREDITS_DEPARTURE, ENDS_PAUSED, counts_down, kismet_counters
+from tests.test_endgame import CREDITS_DEPARTURE, ENDS_PAUSED, counts_down, kismet_counters, rejoin_problems
 from tests.test_follow import control_problems, follow_problems, shot_problems
 from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
@@ -380,6 +380,21 @@ def test_credits_back_under_the_loading_movie_passes():
     log = excerpt("credits-covered-A.log")
     assert runner.line_problems({"A": log}, match={"A": ENDS_PAUSED["A"]}) == []
     assert pause_cover_problems("A", log, CREDITS_DEPARTURE) == []
+
+
+def test_guest_rejoin_after_its_end_screens_is_reported():
+    # run 20261208-170037-test_doomloss-ebsg44el (build b8e481e2): the guest's own main menu closed its connection after
+    # the credits' Back, and the guest put up the "host left" screen and connected again. break: leave "lost the host"
+    # out of the reactions, or accept every "lost the host" line
+    assert rejoin_problems(excerpt("endscreens-rejoin-B.log")) == [
+        "guest after its end screens opened: lost the host", "guest after its end screens opened: guest: connecting to"]
+
+
+def test_guest_that_left_after_its_end_screens_passes():
+    # run 20261208-220636-test_doomloss-8557q2fi (build 44c4e6f6): the host's main menu closed the connection after
+    # the guest's credits' Back, and the guest logged that it left the campaign and stayed. break: the check of build
+    # b05aaa1, which counts every "lost the host" line
+    assert rejoin_problems(excerpt("endscreens-left-B.log")) == []
 
 
 def test_guest_reload_over_the_paused_avenger_is_reported():
