@@ -359,7 +359,8 @@ function StartWait(float Seconds)
 	StartRefused = class'CoopSquadEdit'.default.RefusedCount;
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = 'SquadEdit';
-	SetTimer(0.5f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
 // Host: the counts first, then the held queue applies, so the wait sees what it applied
@@ -377,7 +378,8 @@ function StartQueueWait(int Wanted)
 	WaitLeft = DEFAULT_WAIT_SECONDS * 4;
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = 'SquadEdit';
-	SetTimer(0.5f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));
 }
 
 function StartAppliedWait(int Wanted, float Seconds)
@@ -395,7 +397,14 @@ static function float SecondsAfterCount(string Args)
 	return Space >= 0 ? float(Mid(Args, Space + 1)) : float(DEFAULT_WAIT_SECONDS);
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local string Result;
 
@@ -426,12 +435,12 @@ function PollWait()
 	{
 		Result = "refused";
 	}
-	WaitLeft -= 0.5f;
 	if (Result == "" && WaitLeft > 0)
 	{
 		return;
 	}
 	ClearTimer(nameof(PollWait));
+	ClearTimer(nameof(CheckWait));
 	QueueWanted = 0;
 	AppliedWanted = 0;
 	`log("waitsquadedit" @ (Result != "" ? Result : "TIMEOUT"),, 'CoopSquad');

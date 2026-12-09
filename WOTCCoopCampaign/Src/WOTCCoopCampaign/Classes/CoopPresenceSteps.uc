@@ -500,7 +500,7 @@ function bool AimStep()
 			`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=none: the dialog \"" $ Dialog.strTitle $ "\" holds the throw",, 'CoopPresence');
 			return true;
 		}
-		if (WaitLeft <= 0.5f)
+		if (WaitLeft <= 0)
 		{
 			`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=none: no throw in the history",, 'CoopPresence');
 		}
@@ -573,10 +573,18 @@ function StartWait(name Kind, float Seconds)
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
 	`log("wait" $ Locs(Kind) @ WaitText @ int(Seconds),, 'CoopPresence');
-	SetTimer(0.5f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local bool bMet;
 
@@ -592,10 +600,10 @@ function PollWait()
 	{
 		bMet = NoticeShown(WaitText);
 	}
-	WaitLeft -= 0.5f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		`log("wait" @ Mode @ WaitText @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
 		Harness.WaitKind = '';

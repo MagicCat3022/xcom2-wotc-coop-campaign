@@ -26,7 +26,7 @@ const DEFAULT_WAIT_SECONDS = 180;
 // a click on the Scan button or the scan key: how long its step clicks the time-sensitive mission alert away
 const SCAN_CLICK_SECONDS = 5;
 // a scan click's step: how often it reads the clock. An alert can stop the scan half a second after it starts (run
-// 20261206-102533-test_georegions_geoactions-6k9_yz9y: a new guerrilla op), between two of the once-a-second polls.
+// 20261206-102533-test_georegions_geoactions-6k9_yz9y: a new guerrilla op), between two of the wait's looks.
 const SCAN_SAMPLE_SECONDS = 0.1;
 
 var CoopHarness Harness;
@@ -618,7 +618,8 @@ function StartWait(name Kind, int Seconds)
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
 	`log("wait" $ Locs(Kind) @ (Kind == 'Arrive' ? "site=" $ WaitSite : (Kind == 'Alert' ? string(WaitAlert) : "")) @ "seconds=" $ Seconds,, 'CoopGeoAction');
-	SetTimer(1.0f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 	if (Kind == 'ScanClick')
 	{
 		SetTimer(SCAN_SAMPLE_SECONDS, true, nameof(LogState));
@@ -650,7 +651,14 @@ function LogState()
 	}
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local XComGameState_HeadquartersXCom XComHQ;
 	local UIAlert Alert;
@@ -713,7 +721,7 @@ function PollWait()
 		break;
 	case 'ScanClick':
 		// a click, not a check: the step ends once its seconds are up
-		bDone = WaitLeft <= 1.0f;
+		bDone = WaitLeft <= 0;
 		if (bDone)
 		{
 			`log("scanclick done scanning=" $ class'CoopHarness'.static.BoolStr(Geo != none && Geo.IsScanning()),, 'CoopGeoAction');
@@ -721,10 +729,10 @@ function PollWait()
 		bMet = bDone;
 		break;
 	}
-	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		ClearTimer(nameof(LogState));
 		`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));

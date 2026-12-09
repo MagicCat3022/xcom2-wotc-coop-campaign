@@ -205,7 +205,7 @@ static function bool FloorAt(PlayerController Controller, float RelX, float RelY
 	return true;
 }
 
-// The 'UnitAt' wait (CoopHarness.PollWait): the selected unit's foot shows within UNIT_AT_PX of UI "X Y". Logs where it
+// The 'UnitAt' wait (CoopHarness.CheckWait): the selected unit's foot shows within UNIT_AT_PX of UI "X Y". Logs where it
 // shows once met, and at the wait's last poll.
 static function bool UnitAt(string Where, bool bLast)
 {

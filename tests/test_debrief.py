@@ -114,7 +114,7 @@ def test_debrief(play):
            "1|@endscreen", "1|@waitpostmission UIAfterAction",
            shot("B", "debrief", 2, shows=(drawn(r"CoopLineupName\d", "CoopAfterActionView", "ANN"),
                                           drawn(r"CoopLineupName\d", "CoopAfterActionView", "BOB")), hides=(TAG,)),
-           # the guest keeps its line-up until the host has seen it reviewing (its @waitactivity polls once a second)
+           # the guest keeps its line-up until the host has seen it reviewing (its @waitactivity)
            "1|@waitsignal 120", "1|@endscreen", "1|@waitscreen CoopLootRecoveredView 60",
            shot("B", "debrief-loot", 2, shows=(r"shot: screens .*CoopLootRecoveredView",)), "1|@endscreen",
            "1|@waitscreen CoopRewardsRecapView 60",

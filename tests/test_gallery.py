@@ -286,8 +286,9 @@ class Gallery:
 
 
 # ---- the steps the groups share. A step is "delay|command": the delay comes before the command. A step that follows
-# an event wait or a plain command has the short delay SOON; the harness polls a wait once a second, and the turn
-# banner's (@waitbanner) and a watch's (@waitwatching) ten times a second (CoopHarness.FAST_POLL_SECONDS).
+# an event wait or a plain command has the short delay SOON; the harness looks at a wait on the tick after its step,
+# then every 0.25 s, and at the turn banner's (@waitbanner) and a watch's (@waitwatching) ten times a second
+# (CoopHarness.POLL_SECONDS, FAST_POLL_SECONDS).
 SOON = 0.3
 
 

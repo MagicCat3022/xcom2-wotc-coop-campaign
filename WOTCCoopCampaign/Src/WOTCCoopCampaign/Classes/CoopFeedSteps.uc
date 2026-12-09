@@ -72,10 +72,18 @@ function StartWait(name Kind, int Count)
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
 	`log("wait" $ Locs(Kind) @ Count,, 'CoopFeedSteps');
-	SetTimer(1.0f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local bool bMet;
 
@@ -85,10 +93,10 @@ function PollWait()
 		bMet = class'CoopAvengerFeed'.default.Received >= WaitCount;
 		break;
 	}
-	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
 		Harness.WaitKind = '';

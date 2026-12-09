@@ -325,10 +325,18 @@ function StartWait(name Kind, string Classes, float Seconds)
 	WaitClasses = SplitString(Classes, ",", true);
 	WaitLeft = Seconds;
 	SeenScreens.Length = 0;
-	SetTimer(1.0f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local bool bMet;
 
@@ -344,10 +352,10 @@ function PollWait()
 	{
 		bMet = class'UIScreenListener_CoopCampaignEnd'.static.CampaignOver();
 	}
-	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		`log("wait" @ WaitKind @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(WaitKind)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
 		WaitKind = '';

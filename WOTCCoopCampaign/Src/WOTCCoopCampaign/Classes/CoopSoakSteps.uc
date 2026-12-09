@@ -3,9 +3,11 @@
 //  PURPOSE: Harness commands for the campaign soak (tests/test_soak.py) and the queued-popup test
 //           (tests/test_strategy.py): Geoscape time, a mission to launch, alerts clicked as a player would, and
 //           waits for the guest that hold across its reconnects. A wait holds the harness's step list (it sets
-//           CoopHarness.WaitKind, as CoopHarness.StartWait does) and goes on with it once met, with the harness's
+//           CoopHarness.WaitKind, as CoopHarness.StartWait does), looks at its state on the tick after its step and
+//           every CoopHarness.POLL_SECONDS after that, and goes on with the step list once met, with the harness's
 //           own "wait" event. A map change ends a wait here, as it does a harness wait. Result lines use the
-//           'CoopSoak' tag.
+//           'CoopSoak' tag. A screen that Flash has not loaded yet (bIsInited) is left to the next look, as
+//           CoopGuestClockSteps.PollHoldClock does: its screen listeners see it only at its OnInit.
 //---------------------------------------------------------------------------------------
 class CoopSoakSteps extends Actor config(CoopHarness);
 
@@ -19,7 +21,7 @@ var float WaitLeft;
 var TDateTime GeoStart;      // @geotime: Geoscape clock when the wait started
 var float ResendLeft;        // @syncfp: seconds until the fingerprint goes out again
 var int AlertsClicked;       // @alerts: alerts clicked since the wait started
-var int CinematicSeconds;    // @alerts: seconds a soldier class movie has been on top
+var float CinematicSeconds;  // @alerts: seconds a soldier class movie has been on top
 
 const SYNC_RESEND_SECONDS = 5;
 
@@ -119,10 +121,20 @@ function StartWait(name Kind, int Arg, float Seconds)
 		GeoStart = `GAME.GetGeoscape().m_kDateTime;
 		`log("geotime start=" $ class'CoopHarness'.static.DateStr(GeoStart) @ "hours=" $ Arg,, 'CoopSoak');
 	}
-	SetTimer(1.0f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	ResendLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+// Ends the wait once it is met or its seconds are up; the last look comes as WaitLeft reaches 0.
+function CheckWait()
 {
 	local bool bMet;
 
@@ -137,7 +149,6 @@ function PollWait()
 	else if (WaitKind == 'SyncFp')
 	{
 		bMet = class'CoopHarnessNet'.default.PartnerFp != "" && class'CoopHarnessNet'.default.PartnerFp == class'CoopSession'.static.Fingerprint();
-		ResendLeft -= 1.0f;
 		if (!bMet && ResendLeft <= 0 && ReadyGuests() > 0)
 		{
 			class'CoopHarnessNet'.static.SendFingerprint();
@@ -163,10 +174,10 @@ function PollWait()
 	{
 		class'CoopHarnessNet'.default.PartnerFp = "";
 	}
-	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		if (WaitKind == 'GeoTime')
 		{
 			`GAME.GetGeoscape().Pause();
@@ -214,7 +225,7 @@ function bool PollGeoTime()
 		return true;
 	}
 	Top = `SCREENSTACK.GetCurrentScreen();
-	if (Top == none)
+	if (Top == none || !Top.bIsInited)
 	{
 		return false;
 	}
@@ -260,6 +271,10 @@ function bool PollAlerts()
 	local XComGameState_HeadquartersXCom XComHQ;
 
 	Top = `SCREENSTACK.GetCurrentScreen();
+	if (Top != none && !Top.bIsInited && WaitLeft > 0)
+	{
+		return false;
+	}
 	Alert = UIAlert(Top);
 	if (Alert != none)
 	{
@@ -283,7 +298,7 @@ function bool PollAlerts()
 	}
 	if (UISoldierIntroCinematic(Top) != none)
 	{
-		CinematicSeconds++;
+		CinematicSeconds += class'CoopHarness'.const.POLL_SECONDS;
 		if (CinematicSeconds >= 3)
 		{
 			// the movie's own end (its finished remote event calls this)
@@ -298,7 +313,7 @@ function bool PollAlerts()
 		XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
 		return AlertsClicked > 0 && XComHQ.QueuedDynamicPopups.Length == 0;
 	}
-	return WaitArg == 0 && WaitLeft <= 1.0f && AlertsClicked == 0;
+	return WaitArg == 0 && WaitLeft <= 0 && AlertsClicked == 0;
 }
 
 // "popups queued=N units=<each queued popup's unit, 0 for none> movies=<soldier class movies seen>", lists comma-separated

@@ -41,9 +41,10 @@ PLAYER_MENU_ARGS = ["-review"]
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
 LAB_SIZE = (960, 540)
 NORMAL_SIZE = tuple(int(n) for n in os.environ.get("COOP_NORMAL_SIZE", "1280x720").split("x"))
-# the pause before a step that names the default "1|": COOP_STEP_PAUSE (seconds) replaces it, so a shorter pause is a
-# lab setting, not an edit of every scenario; a step with any other delay keeps it
-STEP_PAUSE = float(os.environ.get("COOP_STEP_PAUSE", "1"))
+# the pause before a step that names the default "1|": COOP_STEP_PAUSE (seconds) replaces it, so another pause is a
+# lab setting, not an edit of every scenario; a step with any other delay keeps it. A step that needs a state the steps
+# before it bring about (a screen, a loaded map, an open chat row) waits for that state rather than on the pause.
+STEP_PAUSE = float(os.environ.get("COOP_STEP_PAUSE", "0.3"))
 MUTEX_NAME = "UnrealEngine3_8"
 # handle64 with a name filter prints "XCom2.exe  pid: 123  type: <Unknown type>  2F4: \Sessions\1\...\UnrealEngine3_8"
 MUTEX = re.compile(r"\s([0-9A-F]+):\s+\\\S*\\UnrealEngine3_\d+", re.I)

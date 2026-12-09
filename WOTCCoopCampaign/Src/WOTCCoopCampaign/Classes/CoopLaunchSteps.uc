@@ -312,7 +312,8 @@ function StartWait(string Args, name Kind)
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
 	`log("wait" $ Locs(Kind) @ Parts[0] @ "seconds=" $ int(WaitLeft),, 'CoopLaunch');
-	SetTimer(1.0f, true, nameof(PollWait));
+	SetTimer(class'CoopHarness'.const.POLL_SECONDS, true, nameof(PollWait));
+	SetTimer(0.001f, false, nameof(CheckWait));    // on the next tick, after the step that started the wait
 }
 
 function StartTagWait(string Text)
@@ -337,7 +338,14 @@ function bool TagShows()
 	return false;
 }
 
+// A poll: the time since the last look comes off the wait, then a look.
 function PollWait()
+{
+	WaitLeft -= class'CoopHarness'.const.POLL_SECONDS;
+	CheckWait();
+}
+
+function CheckWait()
 {
 	local UIScreen Screen, Top, Found;
 	local name ClassName;
@@ -397,10 +405,10 @@ function PollWait()
 			ClearTop();
 		}
 	}
-	WaitLeft -= 1.0f;
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
+		ClearTimer(nameof(CheckWait));
 		if (bMet && Found != none)
 		{
 			`log("wait" $ Locs(Mode) @ "found=" $ Found.Class.Name,, 'CoopLaunch');
