@@ -938,6 +938,18 @@ is on the alien team.
   the game's actions add a camera without that release (`X2Action_GetOverThere`,
   `X2Action_MoveVisibleTeleport`, `X2Action_ReanimateCorpse`, `X2Action_Reflex`): one of them
   finished this way can still leave its camera.
+- With red screens off, as Steam starts the game (`-noRedScreens`), the engine ends a visualization action
+  at its time-out (`X2Action.TimeoutSeconds`, 10 s for most actions) by itself and logs nothing; with red
+  screens on it logs `detected a time out, which will likely result in a hang` and lets the action run on,
+  which `FinishTimedOutActions` and the shared-turn recall act on. On a player's machine a stuck action
+  so pauses play for its time-out and the turn goes on, but the engine's end leaves the action's cameras
+  on the camera stack: a camera with no end of its own (the hidden-movement indicator's) outranks every
+  later look-at camera, and each later look waits out its own time-out. The mod listens to each action's end
+  (`CoopTacticalRuleset.OnActionCompleted`, the game's `X2Action_Completed` event). For an action past its
+  time-out that the mod did not finish, it logs `visualization action ended at its time-out: <class>
+  <name> on frame <n> after <s> s state=<phase>` with the look's camera or the matinees it waits on,
+  then the camera stack, and takes the action's cameras off (`HandleNewUnitSelection`). The line in a
+  player's `Launch.log` (kept in `CoopLogs`; a guest's line also in the host's log) names each pause.
 - Popups (research done, new missions) show only on the machine on the Geoscape, which is
   the host's (found in the strategy prototype, not rechecked since).
 - With 3 or 4 players, the changes of a guest that has control reach the other guests when
@@ -1339,16 +1351,19 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   tests whose checks time animations or streams: `test_mission`, the shared-turn tests (`test_shared_turn`,
   `test_shared_link_stream`, `test_shared_alien_stream`, `test_shared_holder_drop`,
   `test_shared_threeplayers`). Only the harness file a test run writes sets `bZipMode`.
-- Test copies start with `-noRedScreens`, as Steam starts the game: no script-warning screen (`UIRedScreen`)
-  covers the screens a step clicks or shoots. The game still logs each red screen's text (`Warning: Redscreen:`,
-  `Error: Redscreen:`), and the runner reads it.
+- Test copies keep the red screens: the bot closes each script-warning screen (`UIRedScreen`) before a step
+  clicks or shoots, and the runner reads each red screen's text in the log (`Warning: Redscreen:`,
+  `Error: Redscreen:`). A run with `Scenario(player_menu=True)` (the guide's shots, the README's clips,
+  `test_player_menu`) starts as Steam starts the game, with `-review -noRedScreens`: the players' main menu,
+  and a stuck visualization action ends at its time-out as on a player's machine ([Known issues](#known-issues)).
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
-  `DESYNC` line, a report of the heap check (below), an engine line that came before a hang
+  `DESYNC` line, a report of the heap check (below), a line that came before a hang
   every time (`coopkit.runner.HANG`: the time-out of `X2Action_PlayMatinee` or
-  `X2Action_PlayNarrative`), or a copy whose game exited before its last step. The runner then
-  stops the copies, keeps every log and frees the copies; the test fails with the copy's tag,
-  the wait, the line or the report, and that copy's log. A hang line stops the run 8 to 10
-  minutes before the wait behind it would time out.
+  `X2Action_PlayNarrative`, from the engine with red screens on, or from the mod's
+  `visualization action ended at its time-out:` with red screens off), or a copy whose game exited
+  before its last step. The runner then stops the copies, keeps every log and frees the copies; the
+  test fails with the copy's tag, the wait, the line or the report, and that copy's log. A hang line
+  stops the run 8 to 10 minutes before the wait behind it would time out.
 - `Scenario(desync=("B",))` lets copy B's `DESYNC` lines pass, for a test that breaks a
   guest's campaign on purpose (`@breaksync`) and expects the resync to heal it
   (`@waitresync N`, `test_resync`). `Scenario(allow_hang=True)` lets a run go on past a hang

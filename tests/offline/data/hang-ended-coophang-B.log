@@ -1,0 +1,5 @@
+# copied from lab run 20261209-135704-test_shared_show_stall-uxy924_s/Launch-B.log (red screens off: -noRedScreens): lines 668, 690, 691, 693; the run went on (its failure was the red-screen checks of the test)
+[0065.06] CoopShared: hang action runs on frame 598
+[0075.05] CoopTactical: visualization action ended at its time-out: CoopHangAction CoopHangAction_0 on frame 598 after 10 s state=PerformingReplay; its cameras come off the stack
+[0075.05] CoopTactical: cameras (a visualization action ended at its time-out): the stack follows as ScriptLog lines
+[0075.05] CoopShared: hang action took its camera off the stack

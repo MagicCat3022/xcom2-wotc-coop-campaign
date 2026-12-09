@@ -41,7 +41,11 @@ EVENT = re.compile(r"CoopTest: (\{.*\})")
 # 20261128-210000-test_avengerdefense, 20261128-222337-test_missiontimer_coop[avengerdefense]. The same time-out of
 # another action is no hang: the turn went on after X2Action_Fire_MindScorch (test_effects_guest, both copies of three
 # runs, 20261129-111336 among them, which passed) and X2Action_MarkerInterruptEnd (20261129-134154-test_soak40_solo).
-HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a time out")
+# With red screens off (Scenario.player_menu: game.PLAYER_MENU_ARGS, as Steam starts players' games) the engine logs no
+# time-out and ends the action itself, and the mod logs that end (CoopTacticalRuleset.OnActionCompleted): the second
+# form, for the same actions.
+HANG = re.compile(r"Action X2Action_(?:PlayMatinee|PlayNarrative) \S+ detected a time out"
+                  r"|visualization action ended at its time-out: X2Action_(?:PlayMatinee|PlayNarrative) ")
 # A guest leaving a host that stopped hearing it while the host's sends still arrived (CoopHeartbeat.CheckDeaf): the
 # link lost the guest's sends one way, and what the guest sent after the loss began never reached the host. In run
 # 20261207-225505-test_shared_grenade-prpciwxd it cost Bob's grenade, and the run waited 10 minutes more for a signal
@@ -145,8 +149,9 @@ class Scenario:
     normal_graphics: every copy runs the game's Medium graphics preset (game.MEDIUM_BUCKET) in a game.NORMAL_SIZE
     window, for screenshots a person reads (tests/test_guide.py); by default it runs game.LOW_GRAPHICS in a
     game.LAB_SIZE window. Run at most two such copies at once: they take more memory than the lab's copies.
-    player_menu: every copy starts with the main menu players see (game.PLAYER_MENU_ARGS), for the guide's screenshots;
-    by default a copy shows the game's developer main menu.
+    player_menu: every copy starts as Steam starts players' games (game.PLAYER_MENU_ARGS): the main menu players see,
+    for the guide's screenshots, and no red screens; by default a copy shows the game's developer main menu and red
+    screens.
     whole_lab: the run leases both pairs (coopkit.lab.lease), so no other run plays meanwhile. A run that may open
     Steam's overlay needs it: every game of the Steam account pauses while the overlay is open (run
     20261130-092714-steamprobe_invite paused the other pair's two copies for 51 s). Its timeout counts from the lease,

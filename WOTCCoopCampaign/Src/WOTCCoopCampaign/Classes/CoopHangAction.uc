@@ -1,11 +1,12 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopHangAction.uc
-//  PURPOSE: Test only (@hangvis, CoopTestContext): a visualization action that never ends by itself. It runs past its
-//           time-out as a hung action does ("detected a time out, which will likely result in a hang") and holds the
-//           visualizer until something finishes it (CoopTacticalRuleset.FinishTimedOutActions). With a CameraUnit it
-//           first puts a camera on that unit on the camera stack, as X2Action_NoiseIndicator (the hidden-movement
-//           indicator) does: an X2Camera_LookAtActor of the class's priority, eCameraPriority_GameActions, with no end
-//           of its own, which only HandleNewUnitSelection takes off once the action hangs.
+//  PURPOSE: Test only (@hangvis, CoopTestContext): a visualization action that never ends by itself. With red screens
+//           on it runs past its time-out as a hung action does ("detected a time out, which will likely result in a
+//           hang") and holds the visualizer until something finishes it (CoopTacticalRuleset.FinishTimedOutActions);
+//           with red screens off (-noRedScreens) the engine ends it at its time-out (CoopTacticalRuleset.OnActionCompleted).
+//           With a CameraUnit it first puts a camera on that unit on the camera stack, as X2Action_NoiseIndicator (the
+//           hidden-movement indicator) does: an X2Camera_LookAtActor of the class's priority, eCameraPriority_GameActions,
+//           with no end of its own, which only HandleNewUnitSelection takes off once the action hangs.
 //---------------------------------------------------------------------------------------
 class CoopHangAction extends X2Action;
 
