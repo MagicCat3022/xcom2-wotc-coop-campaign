@@ -29,6 +29,10 @@ NARRATIVE_LINE = ("[0131.36] Error: Redscreen: Action X2Action_PlayNarrative "
                   "Plot_WLD_ChosenDef_Stream_02.TheWorld:PersistentLevel.X2Action_PlayNarrative_4 detected a time out, "
                   "which will likely result in a hang! Use X2DebugVisualizers to inspect the visualization tree and "
                   "locate the timed-out action.")
+# the mod's line with red screens off (data/hang-ended-matinee-A.log): the engine ended the matinee at its time-out
+ENDED_MATINEE_LINE = ("[0064.09] CoopTactical: visualization action ended at its time-out: X2Action_PlayMatinee "
+                      "X2Action_PlayMatinee_0 on frame 471 after 19 s state=TurnPhase_UnitActions matinees=1 "
+                      "SeqAct_Interp_0:playing=true; its cameras come off the stack")
 
 
 def heap_text(name: str) -> str:
@@ -45,19 +49,24 @@ def heap_folder(tmp_path: Path, tag: str, name: str) -> Path:
     return folder
 
 
-@pytest.mark.parametrize("name, line", [("hang-matinee-A.log", MATINEE_LINE), ("hang-narrative-A.log", NARRATIVE_LINE)],
-                         ids=["matinee", "narrative"])
+@pytest.mark.parametrize("name, line", [("hang-matinee-A.log", MATINEE_LINE), ("hang-narrative-A.log", NARRATIVE_LINE),
+                                        ("hang-ended-matinee-A.log", ENDED_MATINEE_LINE)],
+                         ids=["matinee", "narrative", "matinee-red-screens-off"])
 def test_hang_line_stops_the_run_with_its_copy_and_line(tmp_path, name, line):
     # runs 20261129-150611-test_parkmatinee_solo and 20261128-204813-test_chosenassault: the host's turn never came,
-    # and its wait ran out 9.5 minutes after this line. break: drop the hang check, or drop this action from HANG
+    # and its wait ran out 9.5 minutes after this line. Run 20261209-141153-test_parkmatinee-59dbg2b1, red screens off
+    # as on a player's machine: the engine ended the same matinee after 19 s, and the mod logged it. break: drop the
+    # hang check, or drop this action or this form from HANG
     copies = [copy_with_log(tmp_path, "A", name)]
     assert runner._failure(copies, {"A": Proc()}) == ("A", f"hang: {line}")
 
 
-def test_time_out_of_an_action_the_turn_survives_does_not_stop_the_run(tmp_path):
-    # run 20261129-111336-test_effects_guest passed with this time-out of X2Action_Fire_MindScorch in its host's log.
-    # break: stop at every "detected a time out" line
-    copies = [copy_with_log(tmp_path, "A", "mindscorch-A.log")]
+@pytest.mark.parametrize("name", ["mindscorch-A.log", "hang-ended-coophang-B.log"], ids=["red-screens", "red-screens-off"])
+def test_time_out_of_an_action_the_turn_survives_does_not_stop_the_run(tmp_path, name):
+    # run 20261129-111336-test_effects_guest passed with this time-out of X2Action_Fire_MindScorch in its host's log;
+    # in run 20261209-135704-test_shared_show_stall-uxy924_s, red screens off, the turn went on after the engine ended
+    # the test's CoopHangAction. break: stop at every "detected a time out" or "ended at its time-out" line
+    copies = [copy_with_log(tmp_path, "A", name)]
     assert runner._failure(copies, {"A": Proc()}) is None
 
 

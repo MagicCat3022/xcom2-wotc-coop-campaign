@@ -1,0 +1,7 @@
+# copied from lab run 20261209-141153-test_parkmatinee-59dbg2b1/Launch-A.log (red screens off: -noRedScreens; the CoopAction_PlayMatinee override taken out): lines 464, 476, 646, 660, 902, 903; its next harness line (912) is the met @waitmyturn wait, at [0064.34]
+[0037.55] CoopTest: {"event":"step","tag":"A","step":15,"cmd":"@missionstart"}
+[0039.59] CoopTest: {"event":"step","tag":"A","step":16,"cmd":"@waitmyturn"}
+[0045.14] CoopContent: actionwatch matinee plays statuecam Plot_SLM_Guerilla_MdObj_Overpass.TheWorld:md_Propaganda_Park_01_157.Main_Sequence.SeqAct_Interp_0
+[0045.24] CoopTest: {"event":"cutscene","tag":"A","name":"X2Action_PlayMatinee:statuecam (14.0 s long)","after":"0.0","how":"matinee not skippable: jumped to its end"}
+[0064.09] CoopTactical: visualization action ended at its time-out: X2Action_PlayMatinee X2Action_PlayMatinee_0 on frame 471 after 19 s state=TurnPhase_UnitActions matinees=1 SeqAct_Interp_0:playing=true; its cameras come off the stack
+[0064.09] CoopTactical: cameras (a visualization action ended at its time-out): the stack follows as ScriptLog lines

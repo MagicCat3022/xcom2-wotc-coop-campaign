@@ -32,14 +32,16 @@ from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
 # UINarrativeMgr.FinishConversation0 hits a None AudioComponent, the conversation never ends, and the next
 # X2Action_PlayNarrative stalls the visualizer (the host's turn never comes). The desktop helper mutes each copy.
 ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
-# with Scenario.player_menu: the main menu players see. Steam starts the game with "-review -noRedScreens" (its launch
-# options for app 268500, Steam\appcache\appinfo.vdf); -review makes the main menu UIFinalShell, not the developer menu
-# (UIShell with its debug buttons: XComShellPresentationLayer.EnterMainMenu, XComEngine.bReviewFlagged). The lab keeps
-# the red screens: the harness closes them, and the runner reads their lines (runner.HANG). With red screens off
-# (-noRedScreens, or [XComGame.RedScreenManager] bDisabled=True) the engine ends a visualization action at its
-# time-out (X2Action.TimeoutSeconds) and logs no "detected a time out" line, so the hang tests see no hang (runs
-# 20261209-115904-test_shared_show_stall-41l_m1_2 and 20261209-123700-test_shared_show_stall-sbnvk3ss).
-PLAYER_MENU_ARGS = ["-review"]
+# with Scenario.player_menu: started as Steam starts players' games, "-review -noRedScreens" (its launch options for app
+# 268500, Steam\appcache\appinfo.vdf). -review makes the main menu UIFinalShell, not the developer menu (UIShell with its
+# debug buttons: XComShellPresentationLayer.EnterMainMenu, XComEngine.bReviewFlagged). With red screens off the engine
+# ends a visualization action at its time-out (X2Action.TimeoutSeconds) and logs no "detected a time out" line; the
+# mod logs that end (CoopTacticalRuleset.OnActionCompleted, "visualization action ended at its time-out:"), and
+# runner.HANG reads it (runs 20261209-115904-test_shared_show_stall-41l_m1_2 and
+# 20261209-123700-test_shared_show_stall-sbnvk3ss). The other runs keep the red screens: the harness closes them, the
+# runner reads their lines, and the mod's hang recovery (CoopTacticalRuleset.FinishTimedOutActions) runs only on an
+# action left running past its time-out.
+PLAYER_MENU_ARGS = ["-review", "-noRedScreens"]
 # the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
 LAB_SIZE = (960, 540)

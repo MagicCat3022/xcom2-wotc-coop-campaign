@@ -208,12 +208,13 @@ def test_start_closes_the_new_games_mutex_within_a_poll_of_its_creation(world, c
     assert len(closed) == 1 and closed[0] <= 0.61
 
 
-def test_a_player_menu_start_passes_review_as_steam_does(world, copy):
-    # the guide's copies show the players' main menu (UIFinalShell). break: drop PLAYER_MENU_ARGS from the command
-    # line, or pass them on every start
+def test_a_player_menu_start_passes_steams_launch_options(world, copy):
+    # Steam starts players' games with "-review -noRedScreens": the players' main menu (UIFinalShell) and no red
+    # screens, so a stuck action ends at its time-out as on a player's machine. break: drop either option from
+    # PLAYER_MENU_ARGS, drop PLAYER_MENU_ARGS from the command line, or pass them on every start
     start(copy, player_menu=True)
     start(copy)
-    assert ["-review" in g.args for _, g in world.games] == [True, False]
+    assert [("-review" in g.args, "-noRedScreens" in g.args) for _, g in world.games] == [(True, True), (False, False)]
 
 
 def test_start_does_not_wait_for_a_mod_build_that_holds_the_sdk_lock(world, copy, tmp_path):
