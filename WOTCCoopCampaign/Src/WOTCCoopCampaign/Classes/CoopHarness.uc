@@ -1007,7 +1007,9 @@ function RunHarnessCommand(string Cmd)
 		// the step again (StartWait), and that run keeps the hold, whose mark may have come already: in run
 		// 20261209-101345-test_mission_load_cut[join]-h38uzcsq the mark came 0.7 s before the host quit, the wait's
 		// next look came after this guest's reload of the main menu, and the run after it set a new hold whose mark
-		// never came.
+		// never came. "@holdmark 15 nowait": the same hold, and the steps go on without waiting for its mark (a host
+		// that leaves as the guest rejoins may quit before it sends one: run
+		// 20261209-104620-test_mission_load_cut[join]-iy3vn11y).
 		if (default.HoldMarkStep == CurrentStep + 1)
 		{
 			`log("holdmark: this step's hold stays after the map load; its mark"
@@ -1016,10 +1018,13 @@ function RunHarnessCommand(string Cmd)
 		else
 		{
 			default.HoldMarkStep = CurrentStep + 1;
-			class'CoopTacticalNet'.default.TestMarkHoldSeconds = int(Mid(Cmd, 9));
+			class'CoopTacticalNet'.default.TestMarkHoldSeconds = int(Mid(Cmd, 9));    // "15 nowait" reads as 15
 			`log("holdmark" @ class'CoopTacticalNet'.default.TestMarkHoldSeconds,, 'CoopHarness');
 		}
-		StartWait('MarkHeld', 0);
+		if (!(Right(Cmd, 7) ~= " nowait"))
+		{
+			StartWait('MarkHeld', 0);
+		}
 	}
 	else if (Left(Cmd, 10) ~= "holdbatch ")
 	{

@@ -407,6 +407,8 @@ def test_mission_load_cut(play, how):
     # join's step 2, before the host's load command. The guest holds its answer to the first mark of the mission's
     # history 15 s (@holdmark), so that command waits as long: @waitjoins looks once a second, and without the hold it
     # passed 0.96 s after the join, after the load command (run 20261208-212442-test_mission_load_cut[join]-4__835sf).
+    # The guest does not wait for that mark: the host may quit before it sends one (run
+    # 20261209-104620-test_mission_load_cut[join]-iy3vn11y: @waitjoins passed 0.3 s after the join).
     # Either way the guest's screen says that the host left and why, and the guest goes to the main menu to wait for
     # the host and stays off the mission: its own load of the mission 20 s after the mission's history
     # (CoopMissionLoading.CheckLoadOverdue) does not come. return: the guest's trip to the mission map arrives, the host
@@ -420,7 +422,7 @@ def test_mission_load_cut(play, how):
     # Break: CoopLink.GuestLostHost reads a close in step 2 as the mission build's: the guest showed no "host left"
     # screen and loaded the mission alone 20 s later (run 20261207-025415-test_mission_load_cut[quit]-fghkbx_u).
     quits = how != "return"
-    hold = [] if how == "quit" else ["1|@holdmark 15"]
+    hold = {"quit": [], "join": ["1|@holdmark 15 nowait"], "return": ["1|@holdmark 15"]}[how]
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
         + (["1|@waitjoins 2", "1|@histinfo", "1|@quit"] if how == "quit"
