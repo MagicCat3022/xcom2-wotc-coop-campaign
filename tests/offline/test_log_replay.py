@@ -77,6 +77,12 @@ def test_sitrep_lookup_warning_right_after_the_sitrep_alert_is_ignored():
     assert screen_lookup_warnings({"B": excerpt("georegions-sitrep-B.log")}) == []
 
 
+def test_sitrep_lookup_warning_after_hud_lines_of_the_same_moment_is_ignored():
+    # the co-op chat and player panel log their hiding under the mission screen between the sitrep alert and the
+    # warning, at the same stamp. break: look only at the line right before the warning
+    assert screen_lookup_warnings({"B": excerpt("georegions-sitrep-hud-B.log")}) == []
+
+
 def test_sitrep_lookup_warning_without_the_alert_right_before_it_is_reported():
     # the same warning, with the sitrep alert line at the top of the log instead of right before it with the same
     # stamp. break: ignore the OnMissionSelected warning whenever the log holds the alert anywhere

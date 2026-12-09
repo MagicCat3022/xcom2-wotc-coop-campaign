@@ -40,9 +40,8 @@ FP_SECTION = re.compile(r"\.([a-z]+):([0-9A-Fa-f]+)")
 # each part's checks read only that part of the logs (split_parts)
 NEXT_PART = "1|@mark next part"
 PART_LINE = "CoopContent: mark next part"
-# a screen lookup that found none, with the log line just before it when that line has a time (blank lines skipped)
-SCREEN_LOOKUP = re.compile(r"(?:^\[([\d.]+)\] ([^\r\n]*)\s+)?^\[([\d.]+)\] ScriptWarning: Accessed None 'Screens'"
-                           r"\s+\S+ \S+\s+Function (\S+)", re.M)
+# a screen lookup that found none: its time and the function that looked
+SCREEN_LOOKUP = re.compile(r"^\[([\d.]+)\] ScriptWarning: Accessed None 'Screens'\s+\S+ \S+\s+Function (\S+)", re.M)
 # the Avenger flies on the running clock of the player who started the flight
 FLYING = r"waitarrive top=\S+ baton=true timescale=[1-9]\d* destination=\d+ avenger=flying"
 AVENGER_AUTOSAVE = "Avenger autosave: a guest's changes merged since the last autosave"
@@ -667,18 +666,36 @@ def test_chosen_contact(play):
     }, match={"A": [r"contactchosen region=\S+ chosen=\S+ met=true"]}, also=also)
 
 
+def sitrep_alert_before(text: str, end: int, time: str) -> bool:
+    """The Sitrep Intro alert's line is among the lines stamped `time` that run up to `end` (blank lines and a warning's
+    indented lines skipped): the co-op chat and player panel can log their hiding under the mission screen between
+    the alert and the warning, at the same time."""
+    while end > 0:
+        start = text.rfind("\n", 0, end - 1) + 1
+        line = text[start:end].strip()
+        end = start
+        if not line.startswith("["):
+            continue
+        if not line.startswith(f"[{time}] "):
+            return False
+        if "Sitrep Intro alert seen" in line:
+            return True
+    return False
+
+
 def screen_lookup_warnings(logs):
     # "Accessed None 'Screens'": a lookup of a screen by its exact class found none (UIScreenStack.GetScreen). The
     # game's own UIStrategyScreenListener logs a few while the Avenger loads, before its HUD exists, and
     # XComHQPresentationLayer.OnMissionSelected logs one when the first mission with a sitrep opens: the Sitrep
     # Intro alert opens over the mission screen that OnMissionSelected then takes from the top of the stack. That
-    # alert's "Sitrep Intro alert seen" line comes right before the warning, at the same time.
+    # alert's "Sitrep Intro alert seen" line comes shortly before the warning, at the same time.
     found = []
     for key, text in logs.items():
         others = []
-        for before_time, before, time, function in SCREEN_LOOKUP.findall(text):
+        for match in SCREEN_LOOKUP.finditer(text):
+            time, function = match.groups()
             sitrep = (function.startswith("XComGame.XComHQPresentationLayer:OnMissionSelected:")
-                      and before_time == time and "Sitrep Intro alert seen" in before)
+                      and sitrep_alert_before(text, match.start(), time))
             if not sitrep and not function.startswith("XComGame.UIStrategyScreenListener:"):
                 others.append(function)
         if others:
