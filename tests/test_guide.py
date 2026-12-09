@@ -330,9 +330,11 @@ def test_guide_campaign(play):
                     hides=(BANNER,)),
                # Central speaks during the hold, as the mission's first line can: the box docks under his portrait
                # (CoopTurnCounter.BottomY), which covered the end of its text in run
-               # 20261209-170507-test_guide_campaign-szub0ehl
-               f"8.5|@narrative {TACTICAL_LINE}",
-               shot("A", "launch-wait", 2.5, shows=(
+               # 20261209-170507-test_guide_campaign-szub0ehl. The line loads before it shows: 3 s after it was asked
+               # for, the portrait was up in run 20261209-175309-test_guide_campaign-ab1h8cau and not yet in
+               # 20261209-180630-test_guide_campaign-l5_n2tvd
+               f"8.5|@narrative {TACTICAL_LINE}", "1|@waitdrawn UINarrativeCommLink 60",
+               shot("A", "launch-wait", 1.5, shows=(
                    WAIT + r"Bob is loading the mission \(\d+:\d\d so far\)\. Their soldiers wait for them\.",
                    drawn("CoopStartWithoutButton", "CoopHUDScreen", "Start without Bob")), hides=(BANNER, TOAST),
                     below=("CoopWaitBox", "CommLink")),
