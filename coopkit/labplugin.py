@@ -1,19 +1,29 @@
-"""The pytest side of the lab: the `play` fixture, the rerun guard, and the end lines.
+"""The pytest side of the lab: the session's build pin, the `play` fixture, the rerun guard, and the end lines.
 
-A lab test that already passed on the same mod build with the same scenario, the same test, coopkit and native DLL code
-and the same build of that DLL (COOP_NATIVE) is skipped, naming the run that passed (`--rerun`, or COOP_RERUN=1, runs
+A session pins one build (coopkit.build.pin): the first lab test of the session builds the mod and the native DLL of
+the checkout and copies both into <workspace>\\pins\\<session>, and every run of the session loads that copy. With
+pytest-xdist the workers share the controller's pin: the first worker to need it makes it, under a lock, and the others
+read it. A failed build fails that test with the compiler's error and stops the session. The pin's folder goes when the
+session ends.
+
+A lab test that already passed on the same mod build with the same scenario, the same test and coopkit code and the
+same native DLL (COOP_NATIVE and its source) is skipped, naming the run that passed (`--rerun`, or COOP_RERUN=1, runs
 it anyway). Every finished run is one line in <workspace>\\ledger.jsonl: the test, the build id the run's logs name, a
-hash of the scenario, of the DLL build and of every file under coopkit/, tests/ and tools/native/, the outcome and the
-run folder. A run whose logs name no build id matches nothing.
+hash of the scenario, of the pinned DLL and of every file under coopkit/, tests/ and tools/native/ when the pin was
+made, the outcome and the run folder. A run whose logs name no build id matches nothing.
 
-Each session that ran lab tests ends with one line per test, so an agent can wait on `^LAB ` alone:
+Each session that ran lab tests ends with a line that names its pin, then one line per test, so an agent can wait on
+`^LAB ` alone:
 
+    lab: pinned mod build <id>, native <lab|player>:<source hash>, DLL sha256 <hash>, made by process <pid> at <time>
     LAB PASSED|FAILED|SKIPPED <node id> <run folder, or - when the test made no run>
 """
 import hashlib
 import json
 import os
 import re
+import shutil
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -21,16 +31,19 @@ import pytest
 
 from coopkit import build, tiers
 from coopkit.awake import keep_awake
-from coopkit.lab import LabFailure, lock, workspace
+from coopkit.lab import FileLock, LabFailure, lock, workspace
 from coopkit.runner import run
 
 LEDGER = "ledger.jsonl"
 FAILURE = "failure.txt"   # in a failed test's run folder: the exception and pytest's failure text
 BUILD_LINE = re.compile(r"CoopModCheck: build ([0-9a-f]{8})")
 REPO = Path(__file__).resolve().parent.parent
+PIN_DAYS = 2        # a pin folder older than this is a killed session's: the next pin deletes it
+PIN_SECONDS = 3600  # the longest a worker waits for another worker's build of the pin
 
 RUN_FOLDER = pytest.StashKey[Path]()
 RUN_KEY = pytest.StashKey[str]()
+SESSION = pytest.StashKey[str]()
 
 
 def tree_hash(roots: list[Path]) -> str:
@@ -67,14 +80,8 @@ def ledger_add(entry: dict) -> None:
             f.write(json.dumps(entry) + "\n")
 
 
-@pytest.fixture(scope="session")
-def mod_package():
-    return build.build_mod()
-
-
-@pytest.fixture(scope="session")
-def lab_build_id() -> str:
-    return build.build_id()
+def pin_folder(config) -> Path:
+    return workspace() / "pins" / config.stash[SESSION]
 
 
 @pytest.fixture(scope="session")
@@ -85,34 +92,56 @@ def lab_sources() -> list[Path]:
 
 
 @pytest.fixture(scope="session")
-def lab_code_hash(lab_sources) -> str:
-    return tree_hash(lab_sources)
+def lab_pin(request, lab_sources) -> build.Pin:
+    """The session's build: made by the first test that asks for it in any worker of the session, read by the rest."""
+    folder = pin_folder(request.config)
+    failed = folder.with_suffix(".failed")
+    holder = FileLock(folder.with_suffix(".lock"))
+    holder.acquire(timeout=PIN_SECONDS)
+    try:
+        if not failed.exists() and not (folder / build.PIN_FILE).exists():
+            for old in folder.parent.iterdir():
+                if old.stem != folder.name and old.stat().st_mtime < time.time() - PIN_DAYS * 86400:
+                    shutil.rmtree(old) if old.is_dir() else old.unlink()
+            if folder.exists():     # a build that failed halfway left a part
+                shutil.rmtree(folder)
+            try:
+                build.pin(folder, tree_hash(lab_sources))
+            except RuntimeError as e:
+                failed.write_text(str(e), encoding="utf-8")
+    finally:
+        holder.release()
+    if failed.exists():
+        request.session.shouldstop = "the session's build failed"
+        raise RuntimeError(f"the session's build failed:\n{failed.read_text(encoding='utf-8')}")
+    return build.Pin.load(folder)
 
 
 @pytest.fixture
-def play(mod_package, lab_build_id, lab_code_hash, request):
-    """play(Scenario) runs it on leased copies of the game and returns the RunResult. A test that already passed on
-    this build with this scenario and this code is skipped instead."""
+def play(lab_pin, request):
+    """play(Scenario) runs it on leased copies of the game with the session's build and returns the RunResult. A test
+    that already passed on this build with this scenario and this code is skipped instead."""
     item = request.node
+    build_id = lab_pin.build_id
 
     def _play(scenario):
-        key = hashlib.sha256((lab_code_hash + repr(scenario) + build.native_build()).encode()).hexdigest()
+        key = hashlib.sha256((lab_pin.code + repr(scenario) + lab_pin.native).encode()).hexdigest()
         item.stash[RUN_KEY] = key
         if not (request.config.getoption("rerun") or os.environ.get("COOP_RERUN") == "1"):
-            same = [e for e in ledger_entries() if (e["node"], e["build"], e["key"]) == (item.nodeid, lab_build_id, key)]
+            same = [e for e in ledger_entries() if (e["node"], e["build"], e["key"]) == (item.nodeid, build_id, key)]
             passed = next((e for e in reversed(same) if e["outcome"] == "passed"), None)
             if passed:
                 item.stash[RUN_FOLDER] = Path(passed["folder"])
-                pytest.skip(f"already passed on build {lab_build_id} at {passed['at']}: {passed['folder']} "
+                pytest.skip(f"already passed on build {build_id} at {passed['at']}: {passed['folder']} "
                             f"(--rerun or COOP_RERUN=1 runs it again)")
             if same:
-                print(f"lab: {item.nodeid} failed on build {lab_build_id} with these steps: {same[-1]['folder']}; "
+                print(f"lab: {item.nodeid} failed on build {build_id} with these steps: {same[-1]['folder']}; "
                       f"running it again", flush=True)
         def started(folder: Path) -> None:
             item.stash[RUN_FOLDER] = folder
 
         with keep_awake():
-            return run(item.name, mod_package, scenario, on_start=started)
+            return run(item.name, lab_pin, scenario, on_start=started)
 
     return _play
 
@@ -172,15 +201,41 @@ class EndLines:
 
     @pytest.hookimpl(trylast=True)
     def pytest_terminal_summary(self, terminalreporter):
+        config = terminalreporter.config
+        made = pin_folder(config) / build.PIN_FILE if os.environ.get("COOP_WORKSPACE") else None
+        if made and made.exists():
+            info = json.loads(made.read_text(encoding="utf-8"))
+            terminalreporter.write_line(f"lab: pinned mod build {info['build']}, native {info['native']}, "
+                                        f"DLL sha256 {info['dll']}, made by process {info['pid']} at {info['at']}")
         for node, (word, folder) in self.tests.items():
             terminalreporter.write_line(f"LAB {word} {node} {folder or '-'}")
 
 
 def pytest_configure(config):
     config.pluginmanager.register(EndLines(), "coopkit-lab-end-lines")
+    # the session's name, the controller's in every worker: its pin's folder
+    config.stash[SESSION] = (config.workerinput["coop_session"] if hasattr(config, "workerinput")
+                             else f"{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}")
     if config.getoption("tier"):
         # the tier picks the marks itself; pyproject's addopts -m would drop the guide, gallery and long tests
         config.option.markexpr = ""
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node):
+    """pytest-xdist, in the controller: each worker gets the controller's session name."""
+    node.workerinput["coop_session"] = node.config.stash[SESSION]
+
+
+def pytest_unconfigure(config):
+    """In the controller, or in a session without workers: the pin goes with the session."""
+    if hasattr(config, "workerinput") or not os.environ.get("COOP_WORKSPACE"):
+        return
+    folder = pin_folder(config)
+    if folder.exists():
+        shutil.rmtree(folder)
+    for path in (folder.with_suffix(".lock"), folder.with_suffix(".failed")):
+        path.unlink(missing_ok=True)
 
 
 def pytest_collection_modifyitems(config, items):
