@@ -38,10 +38,11 @@ ARGS = ["-allowconsole", "-nohomedir", "-windowed", "-nostartupmovies"]
 # ends a visualization action at its time-out (X2Action.TimeoutSeconds) and logs no "detected a time out" line; the
 # mod logs that end (CoopTacticalRuleset.OnActionCompleted, "visualization action ended at its time-out:"), and
 # runner.HANG reads it (runs 20261209-115904-test_shared_show_stall-41l_m1_2 and
-# 20261209-123700-test_shared_show_stall-sbnvk3ss). The other runs keep the red screens: the harness closes them, the
-# runner reads their lines, and the mod's hang recovery (CoopTacticalRuleset.FinishTimedOutActions) runs only on an
-# action left running past its time-out.
-PLAYER_MENU_ARGS = ["-review", "-noRedScreens"]
+# 20261209-123700-test_shared_show_stall-sbnvk3ss). The other runs keep the red screens (unless Scenario.red_screens is
+# False: NO_RED_SCREENS alone): the harness closes them, the runner reads their lines, and the mod's hang recovery
+# (CoopTacticalRuleset.FinishTimedOutActions) runs only on an action left running past its time-out.
+NO_RED_SCREENS = "-noRedScreens"
+PLAYER_MENU_ARGS = ["-review", NO_RED_SCREENS]
 # the window's size: small for the lab; larger with Scenario.normal_graphics, for screenshots a person reads
 # (COOP_NORMAL_SIZE, such as "1920x1080", sets that larger size)
 LAB_SIZE = (960, 540)
@@ -473,7 +474,7 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
 
 def start(copy: Copy, native: tuple[Path, Path], heap_check: bool = True, normal_graphics: bool = False,
           player_menu: bool = False, packet_sim: PacketSim | None = None, lose_handshake: bool = False,
-          net_probe: bool = False) -> subprocess.Popen:
+          net_probe: bool = False, red_screens: bool = True) -> subprocess.Popen:
     """native: (the run's build of the mod's native DLL, a folder for the logs of its lab parts). The mod refuses to
     host or join without the DLL, so every game runs it: in a copy with Ultimate ASI Loader (ual_loads) the game loads
     it at its start, else start loads it into the game once it runs. heap_check: the DLL's heap check (COOPHOOK_HEAP).
@@ -481,7 +482,8 @@ def start(copy: Copy, native: tuple[Path, Path], heap_check: bool = True, normal
     engine's packet simulation of its packets as they leave (PacketSim, read by each net driver it makes), else
     COOP_PACKET_SIM's (env_packet_sim). lose_handshake: the DLL drops the packet with the game's first answer to a
     guest's hello (COOPHOOK_LOSE_HANDSHAKE). net_probe: the DLL also logs the link (COOPHOOK_NET, the net probe), as it
-    does with a packet simulation, lose_handshake or COOP_NET_PROBE=1 in the runner's environment."""
+    does with a packet simulation, lose_handshake or COOP_NET_PROBE=1 in the runner's environment. red_screens: False
+    adds NO_RED_SCREENS (player_menu adds it whatever red_screens says)."""
     width, height = NORMAL_SIZE if normal_graphics else LAB_SIZE
     packet_sim = packet_sim or env_packet_sim()
     probe = net_probe or bool(packet_sim) or lose_handshake or os.environ.get("COOP_NET_PROBE") == "1"
@@ -500,7 +502,8 @@ def start(copy: Copy, native: tuple[Path, Path], heap_check: bool = True, normal
     # build, which a game start does not wait for)
     with lock("launch"), lock("mutex"):
         _wait_for_mutex()
-        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS, *(PLAYER_MENU_ARGS if player_menu else []),
+        proc = subprocess.Popen([str(copy.bin / "XCom2.exe"), *ARGS,
+                                 *(PLAYER_MENU_ARGS if player_menu else [] if red_screens else [NO_RED_SCREENS]),
                                  *(packet_sim.args() if packet_sim else []),
                                  f"ResX={width}", f"ResY={height}", f"-coopTag={copy.tag}"], cwd=copy.bin, env=env)
         desktop.tame(proc.pid, copy.slot)

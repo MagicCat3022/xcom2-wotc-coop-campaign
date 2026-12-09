@@ -943,8 +943,8 @@ is on the alien team.
   screens on it logs `detected a time out, which will likely result in a hang` and lets the action run on,
   which `FinishTimedOutActions` and the shared-turn recall act on. On a player's machine a stuck action
   so pauses play for its time-out and the turn goes on, but the engine's end leaves the action's cameras
-  on the camera stack: a camera with no end of its own (the hidden-movement indicator's) outranks every
-  later look-at camera, and each later look waits out its own time-out. The mod listens to each action's end
+  on the camera stack: a camera with no end of its own (the hidden-movement indicator's) outranks the
+  camera of the next look, which waits out its own time-out (10.5 s). The mod listens to each action's end
   (`CoopTacticalRuleset.OnActionCompleted`, the game's `X2Action_Completed` event). For an action past its
   time-out that the mod did not finish, it logs `visualization action ended at its time-out: <class>
   <name> on frame <n> after <s> s state=<phase>` with the look's camera or the matinees it waits on,
@@ -1356,6 +1356,9 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   `Error: Redscreen:`). A run with `Scenario(player_menu=True)` (the guide's shots, the README's clips,
   `test_player_menu`) starts as Steam starts the game, with `-review -noRedScreens`: the players' main menu,
   and a stuck visualization action ends at its time-out as on a player's machine ([Known issues](#known-issues)).
+  `Scenario(red_screens=False)` turns the red screens off alone: `test_shared_show_stall_red_screens_off`
+  (release tier) checks that the mod takes a stuck action's camera off the stack there, so the next look shows
+  at once.
 - A run stops at the first failure no later step can undo: a harness wait that timed out, a
   `DESYNC` line, a report of the heap check (below), a line that came before a hang
   every time (`coopkit.runner.HANG`: the time-out of `X2Action_PlayMatinee` or

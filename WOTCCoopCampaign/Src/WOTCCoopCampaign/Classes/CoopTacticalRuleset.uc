@@ -198,9 +198,10 @@ function ListenForActionEnds()
 // with no parameters, where red screens on log "detected a time out" and let the action run on. LogTimedOutActions then
 // never sees the action running, and its cameras stay on the camera stack: the end stops the action's state code before
 // the line that removes them. A camera with no end of its own (the hidden-movement indicator's X2Camera_LookAtActor)
-// then outranks every later look, which waits out its own time-out each time (runs
+// then outranks the camera of the next look, which waits out its own time-out (runs
 // 20261209-115904-test_shared_show_stall-41l_m1_2 and 20261209-123700-test_shared_show_stall-sbnvk3ss: the hung
-// action's camera stayed, and the next look took 10.5 s). Logs the action and the camera stack, then takes the action's
+// action's camera stayed, and the next look took 10.5 s; the moves after it showed in 1.5 s, and those runs had no
+// second look). Logs the action and the camera stack, then takes the action's
 // cameras off as FinishTimedOutActions does. An action in immediate mode (ForceImmediateTimeout) reads as timed out from
 // its start and is left alone.
 function EventListenerReturn OnActionCompleted(Object EventData, Object EventSource, XComGameState GameState, Name EventID, Object CallbackData)

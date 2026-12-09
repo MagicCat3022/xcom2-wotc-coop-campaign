@@ -152,6 +152,8 @@ class Scenario:
     player_menu: every copy starts as Steam starts players' games (game.PLAYER_MENU_ARGS): the main menu players see,
     for the guide's screenshots, and no red screens; by default a copy shows the game's developer main menu and red
     screens.
+    red_screens: False starts every copy with red screens off (game.NO_RED_SCREENS), as players' games run, with the
+    developer main menu: a stuck visualization action ends at its time-out. player_menu turns them off too.
     whole_lab: the run leases both pairs (coopkit.lab.lease), so no other run plays meanwhile. A run that may open
     Steam's overlay needs it: every game of the Steam account pauses while the overlay is open (run
     20261130-092714-steamprobe_invite paused the other pair's two copies for 51 s). Its timeout counts from the lease,
@@ -195,6 +197,7 @@ class Scenario:
     strangers: list[tuple[str, str, str]] = field(default_factory=list)
     normal_graphics: bool = False
     player_menu: bool = False
+    red_screens: bool = True
     whole_lab: bool = False
     freezes: list[tuple[str, str, str, float]] = field(default_factory=list)
     keys: list[tuple[str, str, float, str]] = field(default_factory=list)
@@ -426,17 +429,18 @@ def _sleep_until_done(copies, seconds: float) -> None:
 
 def _launch(copies, procs: dict, outdir: Path, key, native: Path, normal_graphics: bool, player_menu: bool,
             check=lambda: None, deadline: float = math.inf, packet_sim: dict[str, game.PacketSim] | None = None,
-            lost_handshake: tuple[str, ...] = (), net_probe: bool = False, heap_check: bool = True) -> None:
+            lost_handshake: tuple[str, ...] = (), net_probe: bool = False, heap_check: bool = True,
+            red_screens: bool = True) -> None:
     """Start these copies. A copy sometimes hangs at engine start (log stops before any mod code): then all of
     them start again, so their steps keep their relative timing. key(copy): the name of its log. native: the run's
     copy of the native DLL (Pin.dll). check(): runs during the wait for the copies' harness; it raises to
     stop the run. No wait goes past deadline (time.monotonic()), and no start comes after it. packet_sim,
-    lost_handshake, net_probe, heap_check: the Scenario's."""
+    lost_handshake, net_probe, heap_check, red_screens: the Scenario's."""
     for attempt in range(1, LAUNCH_TRIES + 1):
         for c in copies:
             procs[c.tag] = game.start(c, (native, outdir / "heap" / c.tag), heap_check, normal_graphics,
                                       player_menu, (packet_sim or {}).get(c.tag), c.tag in lost_handshake,
-                                      net_probe)
+                                      net_probe, red_screens)
         ready = _wait_for(copies, "ready", min(time.monotonic() + READY_SECONDS, deadline), check)
         if len(ready) == len(copies) or attempt == LAUNCH_TRIES:
             return
@@ -764,7 +768,7 @@ def run(name: str, pin: build.Pin, scenario: Scenario,
             _launch([c for tag, c in copies.items() if second.get(tag, (None, ""))[1] != "first"], procs, outdir,
                     lambda c: c.tag, native, scenario.normal_graphics, scenario.player_menu,
                     lambda: peaks.raise_over(name), cap, scenario.packet_sim, scenario.lost_handshake,
-                    scenario.net_probe, scenario.heap_check)
+                    scenario.net_probe, scenario.heap_check, scenario.red_screens)
             deadline = min(cap, time.monotonic() + scenario.timeout)
             while second and time.monotonic() < deadline:
                 stop_on_failure()
@@ -792,7 +796,7 @@ def run(name: str, pin: build.Pin, scenario: Scenario,
                     if how == "first":
                         _launch([c], procs, outdir, lambda c: c.tag, native, scenario.normal_graphics,
                                 scenario.player_menu, lambda: peaks.raise_over(name), deadline, scenario.packet_sim,
-                                scenario.lost_handshake, scenario.net_probe, scenario.heap_check)
+                                scenario.lost_handshake, scenario.net_probe, scenario.heap_check, scenario.red_screens)
                         continue
                     game.stop(procs[tag])
                     note_crash(f"{tag}1", procs[tag])    # a restart's first process crashed at its exit
@@ -805,7 +809,7 @@ def run(name: str, pin: build.Pin, scenario: Scenario,
                     game.write_steps(c, fmt(tag, steps), scenario.cutscenes, scenario.end_screens, scenario.normal_speed)
                     _launch([c], procs, outdir, lambda c: f"{c.tag}2", native, scenario.normal_graphics,
                             scenario.player_menu, lambda: peaks.raise_over(name), deadline, scenario.packet_sim,
-                            scenario.lost_handshake, scenario.net_probe, scenario.heap_check)
+                            scenario.lost_handshake, scenario.net_probe, scenario.heap_check, scenario.red_screens)
                 if second:
                     _sleep_until_done([copies[tag] for tag, (_, how) in second.items()
                                        if how == "rejoin" and tag not in killed], 2)

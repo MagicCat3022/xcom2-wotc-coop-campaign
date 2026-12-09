@@ -1110,6 +1110,19 @@ def test_shared_grenade(play):
        + same_units(result.logs, "AB", "*", "any"))
 
 
+# test_shared_show_stall's part 1 (the show stall), which test_shared_show_stall_red_screens_off runs alone
+STALL_A = ([NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+           + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@hangvis 1 camera", "1|@sendfp",
+              "1|@waitshared 150", "1|@move owner:0 2", "1|@waitshared 150", "1|@waitfp 600", "1|@waitshared",
+              "1|@ustate StandardMove 1", "1|@histinfo"])
+STALL_B = ([NAME_STEP["B"]] + GUEST
+           # a blind 45 s: Bob asks while the host waits for his show of Ann's move (test_shared_show_stall's point 2)
+           + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "45|@tokenrequest", "1|@waittoken 300",
+              "1|@lookvis owner:1", "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
+              "1|@histinfo"])
+LOOK_SHOWN = re.compile(r"lookvis: frame \d+ shown after ([\d.]+) s")
+
+
 def test_shared_show_stall(play):
     # Two parts in one mission, one after the other (split_parts): the show stall, then the holder hang (the former
     # test_shared_holder_hang). Each part's checks read only its part of the logs; Bob's signal after the first part's
@@ -1136,19 +1149,13 @@ def test_shared_show_stall(play):
     # 4. After the recall Bob asks for the token again and moves, and both copies hold the same units. The host shows
     #    no stall in this part (show_wait_problems).
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@hangvis 1 camera", "1|@sendfp", "1|@waitshared 150",
-           "1|@move owner:0 2", "1|@waitshared 150", "1|@waitfp 600", "1|@waitshared", "1|@ustate StandardMove 1",
-           "1|@histinfo", NEXT_PART, "1|@waitsignal 120", "1|@sharedlimits lease 45", "1|@waitshared", "1|@sendfp",
-           "1|@waitfp 900", "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
-        "B": [NAME_STEP["B"]] + GUEST
-        # a blind 45 s: Bob's request comes while the host waits for his show of Ann's move (the docstring's point 2)
-        + ["1|@waittactical", "1|@waitturn 1", "1|@waitfp 600", "45|@tokenrequest", "1|@waittoken 300",
-           "1|@lookvis owner:1", "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp",
-           "1|@histinfo", NEXT_PART,
-           "1|@signal", "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken 300", "1|@hangvis 1", "1|@waitshared 300",
-           "1|@tokenrequest", "1|@waittoken 300", "1|@move owner:1 2", "1|@waitshared", "1|@ustate StandardMove 1",
-           "1|@sendfp", "1|@histinfo"],
+        "A": STALL_A
+        + [NEXT_PART, "1|@waitsignal 120", "1|@sharedlimits lease 45", "1|@waitshared", "1|@sendfp", "1|@waitfp 900",
+           "1|@waitshared", "1|@ustate StandardMove 1", "1|@histinfo"],
+        "B": STALL_B
+        + [NEXT_PART, "1|@signal", "1|@waitfp 600", "1|@tokenrequest", "1|@waittoken 300", "1|@hangvis 1",
+           "1|@waitshared 300", "1|@tokenrequest", "1|@waittoken 300", "1|@move owner:1 2", "1|@waitshared",
+           "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
     }, timeout=2400))
     stall, holder = split_parts(result.logs, 2)
     waits = [int(s) for s, why in re.findall(r"shared turn: stopped waiting after (\d+) s for players \[1\] to show "
@@ -1177,6 +1184,21 @@ def test_shared_show_stall(play):
                     else [f"holder hang part: B: the recall finished no CoopHangAction: {finished}"])
                  + [f"holder hang part: {p}" for p in same_units(holder, "AB", "StandardMove", "1")
                     + show_wait_problems(holder.get("A", ""))])
+
+
+def test_shared_show_stall_red_screens_off(play):
+    # test_shared_show_stall's part 1 with red screens off, as players' games run (Scenario.red_screens): the engine
+    # ends Bob's hung action (@hangvis 1 camera) at its time-out, 10 s (X2Action.TimeoutSeconds), and the mod logs it
+    # and takes its camera off the stack (CoopTacticalRuleset.OnActionCompleted). Bob's look at one of his soldiers
+    # (@lookvis) then shows at once: 0.49 s in run 20261209-135704-test_shared_show_stall-uxy924_s. With the camera
+    # left on the stack the look waited out its own time-out: 10.50 s in runs
+    # 20261209-115904-test_shared_show_stall-41l_m1_2 and 20261209-123700-test_shared_show_stall-sbnvk3ss.
+    result = play(Scenario({"A": STALL_A, "B": STALL_B}, red_screens=False, timeout=900))
+    looks = [float(s) for s in LOOK_SHOWN.findall(result.logs.get("B", ""))]
+    result.check({"B": ["hang action holds a camera on unit"]},
+                 forbid={"B": ["Accessed None 'PRES'"]},
+                 match={"B": [r"visualization action ended at its time-out: CoopHangAction .* after 10 s"]},
+                 also=[] if len(looks) == 1 and looks[0] < 2 else [f"B: look shown after {looks} s, expected one under 2 s"])
 
 
 def domination_problems(a: str, b: str) -> list[str]:

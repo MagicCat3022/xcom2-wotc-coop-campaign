@@ -30,7 +30,9 @@ SMOKE = (
 )
 
 # the default suite's long-content runs: late-game missions, endings, the saved-campaign joins, and the runs of a
-# slow campaign mechanism. Rule 1 still pulls one into a feature branch whose change reaches a class it drives.
+# slow campaign mechanism; and test_shared_show_stall_red_screens_off, the players' path of the hang that
+# test_shared_show_stall covers with red screens on. Rule 1 still pulls one into a feature branch whose change reaches
+# a class it drives.
 RELEASE_ONLY = (
     "test_stronghold", "test_chosenassault", "test_avengerdefense", "test_avengerdefense_guestends",
     "test_avengerdefense_hqassault[coop]", "test_finalmission_lost", "test_finaltransfer",
@@ -40,7 +42,7 @@ RELEASE_ONLY = (
     "test_tutorial_host", "test_lategame_busyjoin", "test_end_closes_the_game",
     "test_retaliation_projects", "test_georegions_geoactions", "test_monthend_guestclock",
     "test_ambush_guestclock", "test_avengerattack_guestclock",
-    "test_story_objectives", "test_missionend",
+    "test_story_objectives", "test_missionend", "test_shared_show_stall_red_screens_off",
 )
 
 # the docs-only tier: guide shots and README clips that caught no player bug (test value audit, 2026-12-07). The
