@@ -27,6 +27,7 @@ const CHANGE_INFO = "BehaviorTree - DoNoiseAlert";
 static function int RepairHistory(string Why)
 {
 	local XComGameStateHistory History;
+	local XComGameState Frame;
 	local XComGameStateContext_ChangeContainer Context;
 	local string Frames;
 	local int i, Found;
@@ -34,7 +35,13 @@ static function int RepairHistory(string Why)
 	History = `XCOMHISTORY;
 	for (i = 0; i < History.GetNumGameStates(); i++)
 	{
-		Context = XComGameStateContext_ChangeContainer(History.GetGameStateFromHistory(i, eReturnType_Reference).GetContext());
+		// a frame the history no longer holds reads as none (Accessed None on hosts in runs 20261209-042404 to -052643)
+		Frame = History.GetGameStateFromHistory(i, eReturnType_Reference);
+		if (Frame == none)
+		{
+			continue;
+		}
+		Context = XComGameStateContext_ChangeContainer(Frame.GetContext());
 		if (Context == none || Context.ChangeInfo != CHANGE_INFO)
 		{
 			continue;
