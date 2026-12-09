@@ -585,7 +585,9 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagg
     #    left its sight on some maps (run 20261201-205708-test_shared_turn-ing1yk2o). A Reaper keeps its own
     #    concealment after the squad's breaks, and no overwatch shot targets a concealed unit: Bob's first soldier, a
     #    Reaper, drew no shot (run 20261201-230221-test_shared_turn-eylrza08).
-    # 3. Ann moves her last soldier next to the trooper, Bob moves his last.
+    # 3. Ann moves her last soldier that can still move next to the trooper, Bob moves his last. Her shot in 1. can be
+    #    her last soldier's, and it ends that soldier's turn (run 20261209-051445-test_shared_turn-vpk_xjk1: the move
+    #    found no path, and Bob took the token Ann's move should have taken).
     # 4. Ann drops a third trooper 6 tiles out, "seen" again, so a soldier of each player has it as a target whatever
     #    the first two did (a dead trooper is no target, and Ann's soldiers had no shot at the survivor in run
     #    20261202-134835-test_shared_turn-fs1z8uic: lookshot found no shooter). Both look at the last soldier of Bob's
@@ -612,7 +614,7 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagg
            "1|@dropunit AdvTrooperM1 alien 6 seen", "1|@useability newest:AdvTrooperM1 Overwatch newest:AdvTrooperM1",
            "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@ustate OverwatchShot alien",
-           "1|@moveto newest:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@sendfp",
+           "1|@moveto mover:owner:0 newest:AdvTrooperM1", "1|@waitshared", "1|@sendfp",
            "1|@waitfp 600", "1|@waitshared", "1|@dropunit AdvTrooperM1 alien 6 seen", "1|@waitshared",
            "1|@lookshot shooter:owner:1", "1|@lookshot shooter:owner:0",
            "1|@lookshot shooter:owner:1 confirm", "1|@waitshared", "1|@sendfp",
