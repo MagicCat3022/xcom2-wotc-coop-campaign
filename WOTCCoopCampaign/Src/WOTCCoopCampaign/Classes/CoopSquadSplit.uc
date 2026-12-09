@@ -3,7 +3,9 @@
 //  PURPOSE: Host, in a mission: the soldiers of a campaign that became a co-op one inside its first mission belong to
 //           nobody (the host played them alone). When a guest watches the mission and every soldier in play is still
 //           unowned, the squad splits at the next XCom turn: the soldiers go round the players in order, the host
-//           first (soldier 1 to the host, 2 to the first guest, ...), as one frame of owners. The same turn's regroup
+//           first (soldier 1 to the host, 2 to the first guest, ...), as one frame of owners. That turn's begin waits for
+//           every guest on its way to the mission, a guest that joined it and loads it included
+//           (CoopTacticalRuleset.StartHoldKind, TurnPhase_CoopStartHold), so the split counts it. The same turn's regroup
 //           (CoopTactical.RegroupOwnedUnits) then moves each guest's soldiers into the guest's own group, so no soldier
 //           acts twice in a round. Everyone gets a notice that names who plays whom (CoopDropWait.NoteSquadSplit). The
 //           owners are unit values that never clean up: the soldiers keep them on the Avenger.
@@ -37,10 +39,26 @@ static function int PlayerOfSoldier(int Index, array<int> Players)
 	return Players[Index % Players.Length];
 }
 
+// The soldiers in play and their owners, in the same order.
+static function Squad(out array<XComGameState_Unit> Soldiers, out array<int> Owners)
+{
+	local XComGameStateHistory History;
+	local XComGameState_Unit Unit;
+
+	History = `XCOMHISTORY;
+	foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.GetTeam() == eTeam_XCom && Unit.IsSoldier() && Unit.IsAlive() && !Unit.bRemovedFromPlay)
+		{
+			Soldiers.AddItem(Unit);
+			Owners.AddItem(class'CoopOwnership'.static.OwnerOf(Unit));
+		}
+	}
+}
+
 // Host, each XCom turn's begin before the regroup: split the squad when ShouldSplit says so. Returns the soldiers given.
 static function int Apply()
 {
-	local XComGameStateHistory History;
 	local XComGameState NewGameState;
 	local XComGameState_Unit Unit;
 	local array<XComGameState_Unit> Soldiers;
@@ -60,15 +78,7 @@ static function int Apply()
 	{
 		return 0;
 	}
-	History = `XCOMHISTORY;
-	foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
-	{
-		if (Unit.GetTeam() == eTeam_XCom && Unit.IsSoldier() && Unit.IsAlive() && !Unit.bRemovedFromPlay)
-		{
-			Soldiers.AddItem(Unit);
-			Owners.AddItem(class'CoopOwnership'.static.OwnerOf(Unit));
-		}
-	}
+	Squad(Soldiers, Owners);
 	if (!ShouldSplit(Owners, Players.Length))
 	{
 		return 0;

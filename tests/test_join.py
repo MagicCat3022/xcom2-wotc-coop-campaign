@@ -64,8 +64,9 @@ def test_firstmission_coop(play):
     # A campaign started as a co-op one: the main menu's new campaign screen with the "Co-op campaign" box ticked
     # (@coopbox clicks its row as a mouse does). The first mission (Gatecrasher) hosts by itself at its first unit
     # actions (CoopTacticalRuleset, CoopLink.HostFirstMission) and opens the hosting dialog (the one look at the
-    # address: the co-op panel is not drawn in a mission). B joins the running mission as a watcher; at the next XCom
-    # turn begin the squad's soldiers (all unowned) go round the players, host first (CoopSquadSplit), and each
+    # address: the co-op panel is not drawn in a mission). B joins the running mission as a watcher; the next XCom turn
+    # begins only once B watches the mission (CoopTacticalRuleset.StartHoldKind: the host ends turn 1 with no wait for
+    # B), and at its begin the squad's soldiers (all unowned) go round the players, host first (CoopSquadSplit), and each
     # machine shows who plays whom. B moves one of its soldiers. Then each player opens the co-op screen from the pause
     # menu's Co-op item, A with a click, B with Enter on the selected item: the host's lobby lists both players with
     # their soldiers and opens the hosting dialog through its ADDRESS AND MISSION TURNS row; the guest's lists both and
@@ -73,17 +74,18 @@ def test_firstmission_coop(play):
     # Co-op item and both lobbies (B's own notice is gone by its turn: its log says it showed);
     # open them, since the drawn log cannot tell where a row or a dialog stands.
     # Checks: 1. the box ticks and arms the request; 2. the first mission hosts and opens the dialog; 3. a guest joins
-    # the running mission; 4. the squad splits once, in the host's second turn, and both machines get the notice;
-    # 5. the guest's soldier moves; 6. the pause menu has the Co-op item; the host's co-op screen has a row per player,
-    # its own "hosting", B's with B's soldiers, and opens the hosting dialog; 7. Enter on the selected Co-op item opens
-    # the co-op screen, the key taken before the menu's own Enter (CoopPauseHook.OnRawKey), and the guest's co-op screen
-    # has no actions. Per-player turns (PER_PLAYER): shared turns are the default.
+    # the running mission; 4. the squad splits once, in the host's second turn, B's soldiers among it, and both
+    # machines get the notice; 5. the guest's soldier moves; 6. the pause menu has the Co-op item; the host's co-op
+    # screen has a row per player, its own "hosting", B's with B's soldiers, and opens the hosting dialog; 7. Enter on
+    # the selected Co-op item opens the co-op screen, the key taken before the menu's own Enter
+    # (CoopPauseHook.OnRawKey), and the guest's co-op screen has no actions. Per-player turns (PER_PLAYER): shared turns
+    # are the default.
     steps = list(NEW_GAME["off"][0][:-1])    # without SimCombat: the mission is played
     steps[1:1] = [PER_PLAYER, "3|@coopbox", "1|@shot"]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
         + ["1|@shot", "1|@closescreen CoopHostScreen",
-           "1|@waitloaded 1", "1|@waitwatchers 1", "2|@endturn", "1|@waitmyturn", "1|@groups", "1|@owned 0", "1|@owned 1",
+           "1|@waitloaded 1", "2|@endturn", "1|@waitmyturn", "1|@groups", "1|@owned 0", "1|@owned 1",
            "2|@shot",
            "1|@endturn", "1|@waitmyturn", "1|@pausemenu", "2|@shot", "1|@pausepick Co-op", "2|@shot",
            "1|@coopaction dialog", "2|@shot", "1|@closescreen UIPauseMenu", "1|@histinfo"],
@@ -109,7 +111,7 @@ def test_firstmission_coop(play):
               "co-op screen: opened, guest view", "co-op screen actions: none"],
     }, forbid={"A": ["coopbox: no visible co-op row", "co-op box skipped", "Accessed None 'PRES'"],
                "B": ["Accessed None 'PRES'", "co-op screen: action"]},
-       match={"A": [r"co-op screen row: HOST \S+ \(you\): hosting - \S",
+       match={"A": [r"owned 1 xcom=[1-9]", r"co-op screen row: HOST \S+ \(you\): hosting - \S",
                     r"co-op screen row: P2 \S+: (playing|watching) - \S",
                     r"co-op screen actions: .*dialog(?!, logs)",
                     r"shot: drawn CoopLobbyPlayer1 on CoopLobbyScreen: \S+ \| (playing|watching)"],
@@ -121,7 +123,8 @@ def test_firstmission_coop(play):
 def test_firstmission_coop_shared(play):
     # test_firstmission_coop with shared turns, the default (no @turnmode step): the mission becomes a co-op one at its
     # first unit actions, after the ruleset began play, and its shared turn still runs the token. A takes the token and
-    # ends the first turn (B has no soldier yet); in the second turn the squad splits and B moves one of its soldiers.
+    # ends the first turn (B has no soldier yet) with no wait for B to watch the mission: the second turn begins once B
+    # watches it, and at its begin the squad splits and B moves one of its soldiers.
     # Checks: 1. the first shared turn ends with every player ready; 2. the squad splits once; 3. B gets the token and
     # its soldier moves; 4. the shared-turn timers start once the mission becomes a co-op one (v0.2.8 candidate: they
     # ran only in a mission that started as one, and no token went out); 5. with no turn mode set, the mission that
@@ -130,7 +133,7 @@ def test_firstmission_coop_shared(play):
     steps[1:1] = ["3|@coopbox"]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
-        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitwatchers 1", "1|@waitshared", "1|@sharedready",
+        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitshared", "1|@sharedready",
            "1|@waitturn 2", "1|@waitshared", "1|@owned 0", "1|@owned 1", "1|@sharedstate",
            "1|@tokenrequest", "1|@waittoken", "1|@sharedready", "1|@histinfo"],
         "B": [NAME_STEP["B"], "1|@connect 127.0.0.1 {port}", "1|@waittactical", "1|@waitturn 2", "1|@waitshared",
@@ -164,25 +167,27 @@ RESTART_NOT_ASKED = r"CoopHarness: screens (?:(?!UIDialogueBox)[^\r\n])*UIPauseM
 
 
 def test_firstmission_restart(play):
-    # test_firstmission_coop_shared up to B holding the token, then the host's Restart Mission while it watches B's
-    # actions (live game 2026-12-05). The restart cuts the history back to the start state, but the replay's history
-    # index stayed: the rebuilt mission synced its visualizers to a frame past the end (no XCOM unit for kismet, every
-    # initiative passed over), and it ran solo, its co-op object dropped with the frames after the start state. Then
-    # the host leaves for the main menu and starts another co-op campaign; B, still reconnecting, joins its first
-    # mission. In the live game a reopen left pending by the restarted mission opened a second server there, and the
-    # engine crashed when the guest connected.
+    # test_firstmission_coop_shared up to B holding the token (the host ends the first turn with no wait for B to
+    # watch the mission; the second turn, whose begin splits the squad, waits for B), then the host's Restart Mission
+    # while it watches B's actions (live game 2026-12-05). The restart cuts the history back to the start state, but the
+    # replay's history index stayed: the rebuilt mission synced its visualizers to a frame past the end (no XCOM unit
+    # for kismet, every initiative passed over), and it ran solo, its co-op object dropped with the frames after the
+    # start state. Then the host leaves for the main menu and starts another co-op campaign; B, still reconnecting,
+    # joins its first mission. In the live game a reopen left pending by the restarted mission opened a second server
+    # there, and the engine crashed when the guest connected.
     # Checks: 1. the restart leaves the replay first; 2. the rebuilt mission is a co-op one again and reopens the
     # server for B, which comes back; 3. kismet counts the squad; 4. the next campaign forgets the first one's state and
     # opens one server; B joins it, and no toast of the first campaign's players shows; 5. B's soldiers wait for it
     # from the reopen until it is back (v0.2.8 candidate: the rebuilt mission's load reset dropped that wait right after
     # the reopen began it, and B's return counted as a new join of the running mission); 6. B's own Restart Mission is
     # greyed out, and a click on it leaves the pause menu on top with no restart question over it (before v0.2.10 it
-    # restarted B's mission alone).
+    # restarted B's mission alone); 7. the squad splits with B's soldiers among it in the second turn, so B gets the
+    # token (run 20261209-130037-test_firstmission_restart-dssjohtd: B watched as that turn began and had no soldier).
     steps = list(NEW_GAME["off"][0][:-1])
     steps[1:1] = ["1|@turnmode shared", "3|@coopbox"]
     result = play(Scenario({
         "A": [NAME_STEP["A"], "1|@port {port}"] + steps
-        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitwatchers 1", "1|@waitshared", "1|@sharedready",
+        + ["1|@closescreen CoopHostScreen", "1|@waitloaded 1", "1|@waitshared", "1|@sharedready",
            "1|@waitturn 2", "1|@waitshared", "1|@waitwatching", "2|@pausemenu", "1|@restartdialog", "1|@dialogok",
            "1|@waittactical", "1|@missionstart", "1|@waitloaded 2", "1|@waitshared", "1|@histinfo",
            "1|@mainmenu", "5|@screens"] + steps
@@ -194,6 +199,7 @@ def test_firstmission_restart(play):
     }, start_after={"B": ("A", "host: hosting for direct IP on port")}, apart=("B",), timeout=3600))
     result.check({
         "A": ["replay: watching player 1 after the token grant", "set back to the newest frame; watching=true",
+              " soldiers between 2 players",
               "host: Restart Mission: the server closes while the mission is built again",
               "new campaign: Restart Mission drops the co-op object of the first mission",
               "host: the first mission was restarted: a co-op campaign again, its server reopens for the guests at launch",

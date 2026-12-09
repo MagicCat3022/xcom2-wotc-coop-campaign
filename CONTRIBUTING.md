@@ -299,7 +299,7 @@ Windows x64.
   address from `ipconfig`. Another `172.16.0.0/12` or `169.254.0.0/16` address can
   belong to such an adapter, so its line also points to `ipconfig`. **Invite a Steam friend** moves the server to Steam while nobody is
   connected: one server runs at a time.
-- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopNewCampaign.HostOnAvenger` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1; at the next XCom turn begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). A Restart Mission of that first mission drops the co-op object (it is newer than the mission's start state), so the rebuilt mission becomes a co-op one again at its first unit actions and reopens the server it closed for the build (`CoopNewCampaign.HostAgainAfterRestart`). Every new campaign drops the co-op state of the game played before it: a pending reopen, waits, the players' names and states, waiting notices (`CoopLink.ForgetCampaign`, from `InstallNewCampaign`). Tests `test_firstmission_coop`, `test_firstmission_restart`, script tests `CoopTest_SquadSplit*`, `CoopTest_NewCampaign*`.
+- **Co-op campaign box** (`CoopNewCampaign`, `CoopNewCampaignRow`, `UIScreenListener_CoopNewCampaign`): a ticked box on the new campaign screen makes the first mission host once, at its first unit actions (`CoopTacticalRuleset` → `CoopLink.HostFirstMission`; `CoopNewCampaign.HostOnAvenger` hosts on the first Avenger only when the request was not taken in a mission). The hosting dialog opens in the mission (`CoopLink.OpenHostDialog`). A guest who joins the running mission watches round 1. The next XCom turn waits for every guest on its way to the mission, a guest that joined it and still loads it included (`CoopTacticalRuleset.StartHoldKind`, Shared turns 9), and at its begin `CoopSquadSplit` gives the unowned soldiers to the players in turn, host first, and announces it (`CoopDropWait.NoteSquadSplit`). A Restart Mission of that first mission drops the co-op object (it is newer than the mission's start state), so the rebuilt mission becomes a co-op one again at its first unit actions and reopens the server it closed for the build (`CoopNewCampaign.HostAgainAfterRestart`). Every new campaign drops the co-op state of the game played before it: a pending reopen, waits, the players' names and states, waiting notices (`CoopLink.ForgetCampaign`, from `InstallNewCampaign`). Tests `test_firstmission_coop`, `test_firstmission_restart`, script tests `CoopTest_SquadSplit*`, `CoopTest_SplitTurnHoldsForJoiningGuest`, `CoopTest_NewCampaign*`.
 - **Disconnects** (`CoopDropWait`): a guest that had loaded the mission and drops keeps its
   soldiers. Its group's turn waits for it, with no time limit, and every player sees who is
   missing and how long ago it dropped. The guest reconnects by itself, loads the running
@@ -319,8 +319,9 @@ Windows x64.
   flow stops at that guest: in `PerPlayer` its group's turn waits (`TurnPhase_CoopAwait`, or
   the turn it dropped in, which the host keeps watching); in a shared turn the guest counts as
   ready (`CoopSharedTurn.Waited`): its soldiers hold position, and the others may end the turn
-  (logged as "player N is away: counted as ready"). The aliens'
-  turn and the other players' turns run on. A transfer to the next map and a restart keep
+  (logged as "player N is away: counted as ready"). The aliens' turn and the other players'
+  turns run on. In both modes the first turn of a map waits for every guest on its way to the
+  map (Shared turns, 9). A transfer to the next map and a restart keep
   every wait (`CoopDropWait.Reset` with `bKeepAway`, then `ResumeAway`): a guest away at the
   map change is still awaited on the new map, with its time away counted from its wait's
   start, and the guests connected at the build get the launch wait. The mission's end and a
@@ -783,22 +784,27 @@ A host's send that the pacer dropped with a closing connection (`TransferDropped
 goes out again as a whole history to every connected player, since a guest that dropped it holds a
 history with a gap (`host: the shared turn's send was dropped with a closing connection`).
 
-**9. Start, end, evac, timers and new units.** The first turn of a map the host built (a launch, a
-transfer to the mission's next map) waits for every guest on its way to that map (the user's decision,
-Q116; `CoopTacticalRuleset.TurnPhase_CoopStartHold`): the host's rules stop before the turn's phase
-begins, its input is off, and its WAITING box names the guest that loads, with Start without them.
-A guest is on its way while its wait runs and it does not watch the mission yet, and it is connected
-(it loads the map), or it has not come back since the map's build while `CoopLink` still waits for
-the build's guests (`MissionSlots`, `WaitForGuestsSeconds`; `CoopDropWait.OnItsWay`). A guest whose
-connection closes while it loads is away (Q124): the turn begins, and its soldiers hold as in a drop
-(8). The hold has no timer of its own, and the host's log says why each guest holds the start and
-why it stops holding it (`start hold:`). The turn begins in the frame the last guest watches, so its
-banner shows on every machine together (`CoopTurnBanner` logs the first banner of a map with the time
-of the system clock). A guest that watches before the first turn begins gets no banner of a turn in
-progress (`SendRunningTurn`). A loaded game (a save, Restart Mission) resumes its turn without the
-hold: the base begins that turn in its load path, and a turn saved after its begin must not begin
-again. A guest asks for the token once it watches the mission (`CoopWatching`). An action that ends
-the mission on a guest ends it as a guest's turn ends it in `PerPlayer` (`CoopGuestEndedMission`);
+**9. Start, end, evac, timers and new units.** In both turn modes the first turn of a map the host
+built (a launch, a transfer to the mission's next map) waits for every guest on its way to that map
+(the user's decisions Q116 and Q167; `CoopTacticalRuleset.StartHoldKind`, `TurnPhase_CoopStartHold`):
+the host's rules stop before the turn's phase begins, its input is off, and its WAITING box names
+the guest that loads, with Start without them. A later XCom turn whose begin splits a squad nobody
+owns (`CoopSquadSplit`: a campaign that became a co-op one inside a mission) waits the same way, so a
+guest that joined the running mission and still loads it gets its soldiers at that turn, not one
+turn later (Q167). A guest is on its way while its wait runs and it does not watch the mission yet,
+and it is connected (it loads the map), or it has not come back since the map's build while
+`CoopLink` still waits for the build's guests (`MissionSlots`, `WaitForGuestsSeconds`;
+`CoopDropWait.OnItsWay`). A guest whose connection closes while it loads is away (Q124): the turn
+begins, and its soldiers wait for it as in a drop (8). The hold has no timer of its own, and the
+host's log says why each guest holds the turn and why it stops holding it (`start hold:`). The turn
+begins in the frame the last guest watches, so its banner shows on every machine together
+(`CoopTurnBanner` logs the first banner of a map with the time of the system clock). A guest that
+watches before the first turn begins gets no banner of a turn in progress (`SendRunningTurn`). A
+loaded game (a save, Restart Mission) resumes its turn without the hold: the base begins that turn
+in its load path, and a turn saved after its begin must not begin again; with a squad nobody owns,
+the next XCom turn holds for the split. A guest asks for the token once it watches the mission
+(`CoopWatching`). An action that ends the mission on a guest ends it as a guest's turn ends it in
+`PerPlayer` (`CoopGuestEndedMission`);
 evac is an action; a transfer to the next map runs through `GuestTransfer`. Kismet counts mission
 timers at the XCOM turn's start, on the host, and its state travels with every grant and release.
 Units created
@@ -1333,9 +1339,9 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   seconds. `@waitprompt`, `@waitnobaton`, `@waitlinegone`, `@waitdialog`, `@waittoken` and `@chatsend` wait for 60 s:
   in every passing lab run of 1-3 December 2026 they were met within 30 s.
 - Copies meet at conditions, not fixed times: `@waitloaded N` (host: the N-th time a guest
-  finished loading a map), `@waitwatchers N` (host: N guests watch the mission, so the next XCom
-  turn's squad split counts them; a guest that is still away when the host ends its turn gets
-  its soldiers a turn later), `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
+  finished loading a map), `@waitwatchers N` (host: N guests watch the mission; the turn whose
+  begin splits a squad nobody owns waits for the guests on their way by itself),
+  `@waitmaploaded` (this copy's co-op HUD is up on its map, so a
   guest has told its host "map loaded") and `@sendfp` / `@waitfp [seconds]` (the waiting copy
   goes on once its campaign fingerprint equals the sender's). `@waitstrategy` can be met while
   the game's loading movie still plays; a guest that leaves the Avenger soon after it, before

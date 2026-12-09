@@ -652,13 +652,15 @@ def test_guestdies_launch(play, dies):
     # map's first frame), and the host sees it leave: its toast says that the guest dropped. wait: the runner kills the
     # guest on the main menu, where it waits for the host to reopen after the launch's close. The guest never loaded the
     # mission, so its soldiers have the launch wait, with no time limit, and the line "<name> is loading the mission
-    # (m:ss so far). Their soldiers wait for them." load: the guest stays in that wait after it left; the host's group
-    # ends its turn, the guest's group turn waits for the guest (@shot), and the host presses Start without them. wait:
-    # the host's YOUR TURN shows over the wait's box with its Start without them button (@shot); the host presses the
-    # button (@shot of the toast). Then the host plays the guest's group in round 1 by itself, with no Take over. wait:
-    # the host conceals its squad at its round-2 YOUR TURN, which shows under the SQUAD CONCEALED label (@shot). The
-    # restarted guest starts once the host plays the guest's group (load: its @groups step there, 2 s before it ends
-    # that turn; a guest takes longer to start and join) or once the host has stopped waiting (wait). It joins the
+    # (m:ss so far). Their soldiers wait for them." load: the guest stays in that wait after it left; the host's first
+    # turn begins once it sees the guest's connection closed, the host's group ends its turn, the guest's group turn
+    # waits for the guest (@shot), and the host presses Start without them. wait: the host's first turn waits for the
+    # guest, not back since the build (CoopTacticalRuleset.TurnPhase_CoopStartHold), with the wait's box and its Start
+    # without them button (@shot); the host presses the button, and the turn begins (@shot of the toast and YOUR TURN).
+    # Then the host plays the guest's group in round 1 by itself, with no Take over. wait: the host conceals its squad
+    # at its round-2 YOUR TURN, which shows under the SQUAD CONCEALED label (@shot). The restarted guest starts once
+    # the host plays the guest's group (load: its @groups step there, 2 s before it ends that turn; a guest takes
+    # longer to start and join) or once the host has stopped waiting (wait). It joins the
     # running mission as a watcher and gets its group in round 2: the host waits for its join and its mission map before
     # it ends its round-2 turn. Once the guest watches the mission, the host's toast says that it is back, with no wait's
     # line on screen.
@@ -666,8 +668,9 @@ def test_guestdies_launch(play, dies):
     rounds = (["1|@waitmyturn", "1|@waitclosed 2", "4|@endturn", "1|@waitline is loading the mission (", "1|@shot",
                "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them",
                "1|@waitmyturn", "1|@groups", "2|@endturn"] if load
-              else ["1|@waitbanner YOUR TURN", "0.5|@shot", "1|@waitmyturn",
-                    "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them", "0.5|@shot", "2|@endturn",
+              else ["1|@waitline is loading the mission (", "0.5|@shot",
+                    "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them", "0.5|@shot", "1|@waitmyturn",
+                    "2|@endturn",
                     "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitbanner YOUR TURN", "0.1|@conceal", "1|@shot"])
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + rounds
@@ -736,7 +739,8 @@ def test_missionjoin_return(play):
     # rejoined).
     result = play(Scenario({
         "A": HOST + SQUAD + LAUNCH
-        + ["1|@waitmyturn", "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them", "2|@endturn",
+        + ["1|@waitline is loading the mission (", "1|@clickui CoopStartWithoutButton", "1|@waittoast play for them",
+           "1|@waitmyturn", "2|@endturn",
            "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@markloaded",
            "1|@holdhud 25", "1|@winmission", "1|@waitpostmission", "1|@waitloadedsince 1", "2|@dismiss", "20|@sendfp",
            "1|@histinfo"],

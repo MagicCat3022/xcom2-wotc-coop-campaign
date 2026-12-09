@@ -98,9 +98,9 @@ menu, and clicks **HOST CO-OP**. The hosting window shows the address your frien
 
 **To start a campaign as a co-op one**, tick **Co-op campaign** among the options at the bottom of the new
 campaign screen. The game hosts by itself in the first mission, or the tutorial, and opens the hosting
-window there. A friend who joins the running mission watches the first turn; from the next turn the
-soldiers are shared out between you, the host first, and a notice says who plays whom. For a
-campaign you already have, host from the pause menu's **Co-op** item.
+window there. A friend who joins the running mission watches the first turn. The next turn starts once
+their game shows the mission, and from it the soldiers are shared out between you, the host first, and a
+notice says who plays whom. For a campaign you already have, host from the pause menu's **Co-op** item.
 
 **Each friend** clicks **JOIN CO-OP** on the main menu and enters the host's address. Hosts you
 joined before are listed, so next time it is one click:
@@ -266,6 +266,9 @@ menu, **Co-op**, then **HOST CO-OP** or **ADDRESS AND MISSION TURNS**) and sets 
 before launching a mission. Its arrows switch between shared turns and turns for each player, and
 the game remembers the choice. Friends change nothing: the turn bar shows the mode when the first turn starts. A
 mission keeps the mode it was launched with, also when a save of it is loaded.
+
+The first turn of a mission waits for every friend's game to show the mission map, as a shared turn's
+does, with the same **WAITING** box and **Start without Bob** button.
 
 Then everyone takes their own turn: the host first, then each friend, then the aliens. The game's
 own turn bar names the player whose turn it starts, for a few seconds. The turn counter reads
