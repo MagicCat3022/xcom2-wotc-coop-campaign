@@ -31,10 +31,14 @@ def test_resync(play):
     # the host grants it the baton: the grant waits on the mismatch, the guest asks after 15 s, and takes the baton once
     # it has loaded the host's campaign (@waitbaton times out when it does not). The resynced guest then opens a screen,
     # runs the Geoscape (the host's clock follows), sends a batch and hands the baton back.
+    # The host stops its Geoscape's clock first (@pause): a batch of the host's between the guest's second break and the
+    # grant shows the guest the difference at once ("fingerprint differs after a batch"), and the grant's wait goes
+    # untested. A start alert stopped that clock until the lab copies ran the Community Highlander; since then it runs,
+    # and its hour frame went out with the grant (run 20261209-050734-test_resync-18ra8wi0).
     result = play(Scenario({
-        "A": BATON_RULES + HOST + ["1|@sendfp", "20|GiveResource Supplies 10", "1|@waitresync 1", "1|@sendfp",
-                                   "20|@grant", "1|@waitresync 2", "1|@waitfp 300", "1|@batonreq", "1|@waitbaton",
-                                   "1|GiveResource Supplies 5", "2|@sendfp", "1|@histinfo"],
+        "A": BATON_RULES + HOST + ["1|@pause", "1|@sendfp", "20|GiveResource Supplies 10", "1|@waitresync 1",
+                                   "1|@sendfp", "20|@grant", "1|@waitresync 2", "1|@waitfp 300", "1|@batonreq",
+                                   "1|@waitbaton", "1|GiveResource Supplies 5", "2|@sendfp", "1|@histinfo"],
         "B": BATON_RULES + GUEST + ["1|@waitfp", "1|@breaksync", "1|@waitfp", "1|@breaksync", "1|@waitbaton",
                                     "1|@open research", "2|@screens", "1|@closescreen UIChooseResearch", "1|@geoscape",
                                     "3|@scan", "5|@pause", "1|@hud", "1|GiveEngineer", "2|@sendfp", "1|@waitnobaton",
