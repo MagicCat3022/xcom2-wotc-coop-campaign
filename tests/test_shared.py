@@ -871,7 +871,7 @@ def test_shared_picker(play):
     # @inputkey closes every red screen right before its key, and the run fails when one still stood on the stack.
     # A guest's rules cache has its units' abilities only after a frame of the host's arrived since its own last action
     # (run 20261208-080551-test_shared_picker-2frfyk8l: @lookshot "no unit matching" right after Bob's own move), so a
-    # guest's targeting follows a move of Ann's.
+    # guest's targeting follows a move or a drop of Ann's.
     # 1. Bob opens a targeting and takes it back with Escape, opens another and takes it back with a right click (no
     #    partner action before them): his targeting camera leaves each time, and his next move completes.
     # 2. Ann opens a targeting; Bob moves a soldier 2 tiles, which takes the token: the host's input stays with the
@@ -882,7 +882,10 @@ def test_shared_picker(play):
     #    her own, and Bob's Enter confirms the shot of his kept targeting (no new one is opened): it asks for the token
     #    and goes out, his shot completes, and no targeting camera stays.
     # 4. Bob's shot is no plain move, so Ann's targeting closes when his frames arrive, before the replay shows them;
-    #    none stays on her camera stack.
+    #    none stays on her camera stack. Ann then drops a second Muton that a soldier of each player can shoot: two of
+    #    Bob's three soldiers have spent their action points (the two moves, the shot), and the third may see no target
+    #    (run 20261208-222420-test_shared_picker-sgm8r37w: "lookshot failed: no unit matching shooter:owner:1", and no
+    #    targeting of Bob's for the reveal to close). The drop comes before Bob's targeting, whose close it would be.
     # 5. Bob opens a targeting; Ann moves a soldier to the nearest tile that sees the trooper: the trooper's reveal
     #    comes in the move (the case of test_shared_camera, 4), and Bob's targeting closes. Both copies show each
     #    action to its end.
@@ -899,8 +902,9 @@ def test_shared_picker(play):
            "1|@pickerstate", "1|@cameras", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@signal",
            # 3: Ann's plain move under Bob's targeting, then her own targeting; his Enter shoots
            "1|@waitsignal 600", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@lookshot shooter:owner:0", "1|@signal",
-           # 4: his shot closes hers
-           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
+           # 4: his shot closes hers; a target for Bob's soldier with action points left
+           "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@dropunit Muton alien 12 seen",
+           "1|@waitshared", "1|@signal",
            # 5: the reveal
            "1|@waitsignal 600", "1|@clickmove newest:owner:0 seenby:newest:AdvTrooperM1", "1|@waitshared", "1|@signal",
            "1|@ustate * any", "1|@sendfp", "1|@histinfo"],
@@ -919,7 +923,8 @@ def test_shared_picker(play):
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Enter",
            "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@signal",
            # 5
-           "1|@waitsignal 600", "1|@waitshared", "1|@lookshot shooter:owner:1", "1|@signal",
+           "1|@waitsignal 600", "1|@waitshared", "1|@waitunit shooter:owner:1 120", "1|@lookshot shooter:owner:1",
+           "1|@signal",
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate",
            "1|@ustate * any", "1|@waitfp 600", "1|@histinfo"],
     }, timeout=1800))
