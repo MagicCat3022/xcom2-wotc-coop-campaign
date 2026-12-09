@@ -1285,7 +1285,9 @@ uv run pytest tests/offline -n 0    # the offline checks: no game, a few seconds
   jumps to its end. A story movie blocks the game until it ends (the first mission's 98 s movie, the 73 s
   loss movie); in a test it plays without that wait (`CoopCutsceneNarrativeMgr`), and the story goes on as
   after the movie. The bot also stops the movies the game lets no player skip, such as the final
-  mission's end movie, which plays while the Avenger loads.
+  mission's end movie, which plays while the Avenger loads. A new campaign's first movie,
+  `CIN_XP_PreIntro`, holds the game until its end (`XComEngine.WaitForMovie`), so the bot does not let it
+  start: it runs the rest of `UIShellDifficulty.StartIntroMovie` in its place.
   Each skip logs `cutscene skipped <name> after <s> s`. `Scenario(cutscenes=True)` keeps the cutscenes, for
   a test of what a cutscene does to the run: `test_missionend` (the host's 98 s movie waits for the guest to
   reconnect, then plays on both machines at one moment; the guest skips it and waits) and `test_soak40` (a real campaign). In
