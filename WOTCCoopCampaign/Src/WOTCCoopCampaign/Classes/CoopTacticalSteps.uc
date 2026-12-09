@@ -124,6 +124,20 @@ static function bool Run(string Cmd)
 			Damage(Args[0], int(Args[1]));
 		}
 	}
+	else if (Left(Cmd, 6) ~= "sethp ")
+	{
+		// "@sethp SPEC N": that unit's health and maximum health become N, as the SetHP cheat does for the unit nearest the
+		// cursor; a unit a test needs alive through the aliens' turns survives their shots
+		Args = SplitString(Mid(Cmd, 6), " ", true);
+		if (Args.Length < 2)
+		{
+			`log("sethp: needs SPEC N",, 'CoopTacSteps');
+		}
+		else
+		{
+			SetHealth(Args[0], int(Args[1]));
+		}
+	}
 	else if (Left(Cmd, 5) ~= "kill ")
 	{
 		// "@kill SPEC [BY]": that unit dies, with no bleeding out; BY (a unit spec) gets the kill on its record
@@ -167,6 +181,26 @@ static function Damage(string Spec, int Amount)
 	`TACTICALRULES.SubmitGameState(NewGameState);
 	`log("damage unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP))
 		@ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead()),, 'CoopTacSteps');
+}
+
+static function SetHealth(string Spec, int Health)
+{
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+
+	Unit = class'CoopContentTests'.static.FindUnit(Spec);
+	if (Unit == none)
+	{
+		`log("sethp: no unit" @ Spec,, 'CoopTacSteps');
+		return;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: set health");
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+	Unit.SetBaseMaxStat(eStat_HP, Health);
+	Unit.SetCurrentStat(eStat_HP, Health);
+	`TACTICALRULES.SubmitGameState(NewGameState);
+	`log("sethp unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP))
+		$ "/" $ int(Unit.GetMaxStat(eStat_HP)),, 'CoopTacSteps');
 }
 
 // The unit takes damage for its health and shields from BySpec's unit (none: from nobody), with no bleeding out: the

@@ -163,13 +163,16 @@ def _control(text: str, unit: str) -> list[dict[str, str]]:
 
 def _mindcontrol_problems(a: str, b: str) -> list[str]:
     """The Sectoid's mind control of the guest's soldier, from the @mcstate lines (A: before the control, after it, at
-    its turns 2 and 3, after the Sectoid's death; B: at its turns 1 to 3), the pod of the @effects line and the
-    soldier's @mcwatch lines."""
+    its turn 2, after the Sectoid's death; B: at its turns 1 and 2), the pod of the @effects line and the soldier's
+    @mcwatch lines."""
     hit = re.search(r"CoopTacSteps: hit PsiMindControl slot=1 index=0 unit=(\d+)", a)
     if not hit or f"target={hit.group(1)} (eTeam_XCom owner=1) submitted=true" not in a:
         return ["A: the mind control of the guest's soldier was not submitted"]
     unit = hit.group(1)
     found = []
+    if not re.search(rf"CoopTacSteps: sethp unit={unit} owner=1 hp=99/", a):
+        found.append(f"A: the health of soldier {unit} was not raised to 99")
+    found += [f"A: soldier {unit} died: {line}" for line in re.findall(rf"CoopContent: (unit died id={unit} .*)", a)]
     if not re.search(rf"CoopContent: mind control: unit {unit} \S+ joins its controller's group", a):
         found.append(f"A: no CoopMindControlGroups line for soldier {unit}")
     pod = re.search(r"CoopTacSteps: effects newest:Sectoid unit=\d+ .* group=(\d+) groupTeam=eTeam_Alien \S+ members=(\S+)", a)
@@ -178,16 +181,15 @@ def _mindcontrol_problems(a: str, b: str) -> list[str]:
         return found
     pod_id = pod.group(1)
     seen_a, seen_b = _control(a, unit), _control(b, unit)
-    if len(seen_a) != 5 or len(seen_b) != 3:
-        return found + [f"soldier {unit}: {len(seen_a)} control lines on A, {len(seen_b)} on B, not 5 and 3"]
+    if len(seen_a) != 4 or len(seen_b) != 2:
+        return found + [f"soldier {unit}: {len(seen_a)} control lines on A, {len(seen_b)} on B, not 4 and 2"]
     own = seen_a[0].get("group")
     controlled = {"team": "eTeam_Alien", "mc": "true", "group": pod_id, "groupTeam": "eTeam_Alien"}
     back = {"team": "eTeam_XCom", "mc": "false", "group": own, "groupTeam": "eTeam_XCom"}
     expected = [("A", "before the control", seen_a[0], {"team": "eTeam_XCom", "mc": "false", "groupTeam": "eTeam_XCom"}),
                 ("A", "after the control", seen_a[1], controlled), ("A", "at turn 2", seen_a[2], controlled),
-                ("A", "at turn 3", seen_a[3], controlled), ("A", "after the Sectoid died", seen_a[4], back),
-                ("B", "at turn 1", seen_b[0], controlled), ("B", "at turn 2", seen_b[1], controlled),
-                ("B", "at turn 3", seen_b[2], {**back, "ap": "2"})]
+                ("A", "after the Sectoid died", seen_a[3], back),
+                ("B", "at turn 1", seen_b[0], controlled), ("B", "at turn 2", seen_b[1], {**back, "ap": "2"})]
     for key, when, got, want in expected:
         wrong = {k: got.get(k) for k, v in want.items() if got.get(k) != v}
         if wrong:
@@ -203,28 +205,30 @@ def test_mindcontrol_guest(play):
     # A Sectoid mind-controls a guest's soldier in the host's first turn (PsiMindControl, with the contest result that
     # takes the soldier). The soldier leaves the guest's group for the Sectoid's pod, as in single player
     # (X2EventListener_CoopCampaign.JoinControllerGroup, the CoopMindControlGroups listener: CHL moves the unit only in
-    # single player), and both copies have it there at their turns. The aliens play their turns (no SkipAI): the
-    # Sectoid's pod is revealed (its drop scampers), and the host's @mcwatch sees the soldier use an ability in an
-    # aliens' turn as a member of the pod, never in an XCom turn. In the host's turn 3 the host kills the Sectoid, which
-    # ends the control (bRemoveWhenSourceDies): the soldier is an XCom unit again, in the guest's group it came from,
-    # before the XCom turn's regroup could put it there (CoopTactical.RegroupOwnedUnits), and it has two action points
-    # at the guest's turn 3.
+    # single player), and both copies have it there. The aliens play their turn (no SkipAI): the Sectoid's pod is
+    # revealed (its drop scampers), and the host's @mcwatch sees the soldier use an ability in the aliens' turn as a
+    # member of the pod, never in an XCom turn. The Sectoid and the soldier have 99 health (@sethp), so neither dies in
+    # the aliens' turn: a soldier that panics there shoots the nearest enemy, which may be either of them. In the host's
+    # turn 2 the host kills the Sectoid, which ends the control (bRemoveWhenSourceDies): the soldier is an XCom unit
+    # again, in the guest's group it came from, before an XCom turn's regroup could put it there
+    # (CoopTactical.RegroupOwnedUnits), and it has two action points at the guest's turn 2. The guest only ends its
+    # turns, so it waits with @waitturn, which also counts a turn the game passes over.
     look = ["1|@mcstate"]
     result = play(Scenario({
         "A": HOST + SQUAD6 + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@mcwatch"] + look
-             + ["1|@dropunit Sectoid alien 4 scamper seen", "2|@hit newest:Sectoid PsiMindControl 1 0 contest:1",
-                "1|@effects newest:Sectoid"] + look
-             + (["2|@endturn", "1|@waitmyturn"] + look) * 2
+             + ["1|@dropunit Sectoid alien 4 scamper seen", "1|@sethp newest:Sectoid 99",
+                "2|@hit newest:Sectoid PsiMindControl 1 0 contest:1", "1|@sethp mcalien 99", "1|@effects newest:Sectoid"]
+             + look + ["2|@endturn", "1|@waitmyturn"] + look
              + ["1|@kill newest:Sectoid"] + look + ["2|@endturn", "3|@sendfp", "1|@histinfo"],
-        "B": GUEST + ["1|@waittactical"] + (["1|@waitmyturn"] + look + ["2|@endturn"]) * 2 + ["1|@waitmyturn"] + look
+        "B": GUEST + ["1|@waittactical", "1|@waitturn 1"] + look + ["2|@endturn", "1|@waitturn 2"] + look
              + ["1|@waitfp 600", "1|@histinfo"],
-    }, timeout=1800))
+    }, timeout=1500))
     result.check({"A": ["mcwatch armed"]},
                  forbid={"A": ["alien=0 lost=", "WARNING kismet state not applied"],
                          "B": ["Accessed None 'PRES'", "WARNING kismet state not applied"]},
                  match={"A": [r"mind control: unit \d+ \S+ joins its controller's group",
                               r"mcwatch: unit=\d+ used \S+ owner=1 team=eTeam_Alien group=\d+ groupTeam=eTeam_Alien turn=eTeam_Alien",
-                              r"kill unit=\d+ owner=-1 dead=true"]},
+                              r"sethp unit=\d+ owner=1 hp=99/", r"kill unit=\d+ owner=-1 dead=true"]},
                  also=_mindcontrol_problems(result.logs.get("A", ""), result.logs.get("B", "")))
 
 
