@@ -28,6 +28,8 @@
 //           and holds its soldiers in the drop wait as for any drop.
 //           The status line shows a partner whose game stopped answering for LATE_BEAT_SECONDS (Late), and on a guest
 //           the host's load (Line). A partner's story movie plays on this machine too (CoopSharedMovie).
+//           Each tick with partners hands what holds the link back (Stall) to CoopNative.TickNetStat, which logs the
+//           native DLL's counts of the link; a leave because a partner went quiet logs them first (LogNetStat).
 //           A plain Object (delegates on the network manager must not point at Actors); the state lives in class
 //           defaults.
 //---------------------------------------------------------------------------------------
@@ -341,6 +343,7 @@ static function CheckDeaf(string HeardList, int HostGap)
 	}
 	`log("heartbeat: the host has not heard this game for" @ Age @ "s while its beats arrive (last heard beat" @ Last
 		$ ", this game's" @ default.BeatNumber $ "): leaving the connection",, 'CoopHeartbeat');
+	class'CoopNative'.static.LogNetStat("the host has not heard this game for" @ Age @ "s while its beats arrive");
 	Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	class'CoopLink'.static.DropHost(class'CoopMissionLoading'.const.LEFT_HERE,
 		class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ DEAF_REASON);
@@ -591,6 +594,7 @@ static function Tick()
 	{
 		return;
 	}
+	class'CoopNative'.static.TickNetStat(Stall());
 	Gap = class'CoopDropWait'.static.Since(default.SentAt);
 	if (Gap >= default.BeatSeconds || Gap < 0)
 	{
@@ -651,6 +655,7 @@ static function GuestGone(int Slot)
 	local int i;
 
 	`log("heartbeat: no word from player" @ Slot @ "for" @ Silence(default.Slots.Find(Slot)) $ ": closing its connection",, 'CoopHeartbeat');
+	class'CoopNative'.static.LogNetStat("no word from player" @ Slot @ "for" @ Silence(default.Slots.Find(Slot)));
 	Forget(Slot);
 	for (i = `XCOMNETMANAGER.Connections.Length - 1; i >= 0; i--)
 	{
@@ -666,6 +671,7 @@ static function GuestGone(int Slot)
 static function HostGone(int i)
 {
 	`log("heartbeat: no word from the host for" @ Silence(i) $ ": leaving the connection",, 'CoopHeartbeat');
+	class'CoopNative'.static.LogNetStat("no word from the host for" @ Silence(i));
 	Forget(class'XComGameState_CoopCampaign'.const.SLOT_HOST);
 	class'CoopLink'.static.DropHost(class'CoopMissionLoading'.const.LEFT_SILENT,
 		class'CoopRoster'.static.DisplayName(class'XComGameState_CoopCampaign'.const.SLOT_HOST) @ "stopped responding");
@@ -723,4 +729,27 @@ static function bool Late(int Slot)
 		return false;
 	}
 	return class'CoopDropWait'.static.Since(default.HeardAt[i]) >= LATE_BEAT_SECONDS;
+}
+
+// What holds the link back as the heartbeat sees it, for the netstat line in the log (CoopNative.TickNetStat): a late
+// partner (Late), or on a guest a beat the host has not reported as heard for LATE_BEAT_SECONDS; "" for nothing.
+static function string Stall()
+{
+	local int i;
+
+	for (i = 0; i < default.Slots.Length; i++)
+	{
+		if (Late(default.Slots[i]))
+		{
+			return (default.Slots[i] == class'XComGameState_CoopCampaign'.const.SLOT_HOST ? "the host" : "player"
+				@ default.Slots[i]) @ "sent no beat for" @ class'CoopDropWait'.static.Since(default.HeardAt[i]) @ "s";
+		}
+	}
+	if (OnGuest() && default.Unheard.Length > 0
+		&& class'CoopDropWait'.static.Since(default.UnheardAt[0]) >= LATE_BEAT_SECONDS)
+	{
+		return "the host has not heard beat" @ default.Unheard[0] @ "of this game for"
+			@ class'CoopDropWait'.static.Since(default.UnheardAt[0]) @ "s";
+	}
+	return "";
 }

@@ -76,6 +76,7 @@ static function NewEngineState()
 	class'CoopNative'.default.TestStatus = "coopnative 1 version=0.0.0 exe=steam-8270065 safe=0 features=";
 	class'CoopNative'.default.TestEvents = "coopnative events n=0";
 	class'CoopNative'.default.TestAsked.Length = 0;
+	class'CoopNative'.default.TestNetStat = "";
 	class'CoopNative'.default.StatusLine = "";
 	// nor does it ask a commandlet for its DLC: each test's machine has no Alien Hunters warning (CoopChl.Dlc2Missing)
 	class'CoopChl'.default.Dlc2Answer = 1;
