@@ -31,9 +31,10 @@ def test_smoke_takes_every_run_of_a_listed_test():
 
 
 def test_integration_is_the_default_suite_less_the_release_only_runs():
-    # break: leave a mark out of tiers.MARKS, or match a parametrized name by its base only when a single id is listed
+    # break: leave a mark out of tiers.MARKS, keep a NO_TIER run, or match a parametrized name by its base only when a
+    # single id is listed
     chosen = tiers.select("integration", [
-        candidate("test_join"), candidate("test_soak4"), candidate("test_soak40", "long"),
+        candidate("test_join"), candidate("test_soak4"), candidate("test_soak40", "long"), candidate("test_lategame_soak"),
         candidate("test_guide_campaign", "guide"), candidate("test_avengerdefense_hqassault[coop]"),
         candidate("test_avengerdefense_hqassault[solo]", "reference"), candidate("test_transfer_during_save[solo]"),
         candidate("test_transfer_during_save[coop]"), candidate("test_finaltransfer[host]")])

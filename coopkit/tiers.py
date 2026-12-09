@@ -49,13 +49,16 @@ RELEASE_ONLY = (
 DOCS = ("test_clips_shared_turn", "test_clips_mission", "test_guide_cutscene", "test_guide_avenger_hud",
         "test_guide_drops", "test_guide_follow")
 # in no tier: run one by its node id. test_soak40 carries the long-session checks on demand; the others repeat checks
-# of test_soak40 or of a release run (test value audit, 2026-12-07: no catch since 12-04)
+# of test_soak40 or of a release run (test value audit, 2026-12-07: no catch since 12-04), or are quarantined
 NO_TIER = (
     "test_soak40",              # 95 min a run: run it by its node id before a minor release (user Q165, 2026-12-09)
     "test_soak40_solo",         # the single-player reference of test_soak40
     "test_lategame_soak",       # test_soak40 measures memory at each of its 40 missions, not one peak
     "test_fixture_join[soak4]", "test_fixture_join[soak16]", "test_fixture_join[soak40]",  # [grown12mb-m4] stays
     "test_lategame_size[64]",   # test_fixture_join[grown12mb-m4] joins a 12 MB history
+    # quarantined: on some maps its setup finds no hidden tile to drop the trooper on ("DropHidden no tile", run
+    # 20261209-124007-test_shared_picker-2famcaxz); past the two-fix cap (user, 2026-12-09)
+    "test_shared_picker",
 )
 # makes the gallery's mission fixtures: run it when a fixture needs a refresh (a new FixtureParts format), not per run
 FIXTURE_MAKER = "test_gallery_fixtures"
@@ -79,7 +82,7 @@ def select(tier: str, tests: list[Candidate], gallery_fixtures: bool = False) ->
     if tier == "smoke":
         chosen = [t for t in tests if listed(t, SMOKE)]
     elif tier == "integration":
-        chosen = [t for t in tests if not t.marks.intersection(MARKS) and not listed(t, RELEASE_ONLY)]
+        chosen = [t for t in tests if not t.marks.intersection(MARKS) and not listed(t, RELEASE_ONLY + NO_TIER)]
     elif tier == "release":
         chosen = [t for t in tests if not listed(t, DOCS + NO_TIER)]
     elif tier == "docs-only":
