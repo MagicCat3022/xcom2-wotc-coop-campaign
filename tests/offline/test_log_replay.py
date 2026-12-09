@@ -21,7 +21,7 @@ from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (AWAY_HOLD, MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
                                alien_stream_problems, banner_problems, beat_gap_problems, drop_problems, feed_problems,
                                first_turn_banner_problems, grenade_problems, kept_drawn_problems, lost_contact_problems,
-                               pathmove_problems, stream_problems)
+                               pathmove_problems, picker_problems, stream_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -1007,6 +1007,24 @@ def test_guest_that_saw_no_reveal_is_told_how_many_the_host_made_and_which_hidde
         "aliens' turn: 0; hidden units seen as they landed: ['3094'])"]
     walked = landed + alien_turn("[0122.00] CoopContent: actionwatch instance X2Action_RevealAIBegin (X2Action_RevealAIBegin_2)\n")
     assert [p for p in alien_lead_problems(walked, guest) if "aliens' turn: 1; hidden units seen as they landed: ['3094'])" in p]
+
+
+def test_picker_kept_through_a_move_that_revealed_nothing_names_the_move_s_frames():
+    # run 20261209-021346-test_shared_picker-dfudzkh_: the trooper was seen as it landed, so Ann's last move revealed
+    # nothing; Bob's picker stayed open through its plain frames, a script warning between the two lines.
+    # break: name the first frames the picker was kept through instead of the last
+    guest = ("[0160.00] CoopShared: picker kept: frames 520 to 523 (by a partial history) are plain moves; the open "
+             "targeting of soldier 438 stays open while they show\n"
+             "[0160.00] CoopShared: picker frames 520 to 523: 520: XComGameStateContext_Ability StandardMove\n"
+             "[0184.17] CoopShared: picker kept: frames 538 to 541 (by a partial history) are plain moves; the open "
+             "targeting of soldier 438 stays open while they show\n"
+             "[0184.17] ScriptWarning: Accessed None\n"
+             "[0184.17] CoopShared: picker frames 538 to 541: 538: XComGameStateContext_Ability StandardMove  ( [Michelle, "
+             "XGUnit_2, 421]  ->  ); 539: XComGameStateContext_ChangeContainer CC UpdateAlertData [3104 eAC_SeesSpottedUnit 421]\n")
+    assert [p for p in picker_problems("", guest) if p.startswith("B: closes")] == [
+        "B: closes of the picker for frames that are not a plain move: [], wanted one naming a frame; the last frames it "
+        "stayed open through: 538 to 541: 538: XComGameStateContext_Ability StandardMove  ( [Michelle, XGUnit_2, 421]  ->  "
+        "); 539: XComGameStateContext_ChangeContainer CC UpdateAlertData [3104 eAC_SeesSpottedUnit 421]"]
 
 
 # the host's part 2 of test_shared_alien_stream, after run 20261208-222759-test_shared_alien_stream-8tu6_shg

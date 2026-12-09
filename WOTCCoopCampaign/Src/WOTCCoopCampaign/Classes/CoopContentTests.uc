@@ -35,6 +35,8 @@ const FOOT_DROP = 48;
 const HEAD_RISE = 72;
 // @evac: a tile off the evac zone's own level ranks behind every tile on it (a map is far less than this many tiles wide)
 const OTHER_LEVEL_RANK = 10000;
+// @dropunit ... hidden: how many times a unit the game sighted as it landed is taken back and another one dropped
+const HIDDEN_REDROPS = 3;
 
 // Returns false for commands this class does not know.
 static function bool Run(string Cmd)
@@ -91,8 +93,10 @@ static function bool Run(string Cmd)
 		// the dropped Muton as a target. It also lands the unit out of its detection radius of each concealed soldier
 		// (ConcealedNear), so the squad stays concealed until such an attack. "hidden": on a tile TILES to TILES + 2 tiles
 		// out that no unit stands on and no XCom unit sees, as the visibility manager counts sight, with no line of sight
-		// to or from an XCom unit in its sight radius (a unit dropped where it sees XCom reveals its group at once); a
-		// hidden unit the game sighted all the same logs "was seen as it landed". "reach:SPEC": the unit also sees a tile
+		// to or from an XCom unit in its sight radius (a unit dropped where it sees XCom reveals its group at once). A
+		// hidden unit the game sighted all the same is taken back and another one dropped on the next such tile, up to
+		// HIDDEN_REDROPS times; when the last one was seen too ("was seen as it landed") or no tile was found, the step
+		// logs the wait DropHidden as failed, which stops the run. "reach:SPEC": the unit also sees a tile
 		// that unit SPEC can move to (CoopSharedSteps.PathSeenFrom, the tile @clickmove SPEC seenby: takes)
 		Args = SplitString(Mid(Cmd, 9), " ", true);
 		if (Args.Length < 2)
@@ -427,7 +431,7 @@ static function bool UnitMatches(XComGameState_Unit Unit, string Spec)
 
 static function XComGameState_Unit FindUnit(string Spec)
 {
-	local XComGameState_Unit Unit, Newest, Farthest;
+	local XComGameState_Unit Unit, Newest, Farthest, Shooter, Spare;
 	local string Inner;
 	local vector Eye, Spot;
 	local rotator EyeRotation;
@@ -496,6 +500,24 @@ static function XComGameState_Unit FindUnit(string Spec)
 			}
 		}
 		return Newest;
+	}
+	// "spare:SPEC": the matching unit with the lowest ObjectID that can move now to another tile, other than the one
+	// "shooter:SPEC" finds, so the move leaves that player a shot: a soldier that moved twice has no action point left
+	// for one (run 20261209-031130-test_shared_picker-hrrs3vjm: Ann's two 3-tile moves were of unit 409, her only
+	// soldier with the Muton as a target, and her next @lookshot shooter:owner:0 found none)
+	if (Left(Spec, 6) ~= "spare:")
+	{
+		Inner = Mid(Spec, 6);
+		Shooter = FindUnit("shooter:" $ Inner);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (UnitMatches(Unit, Inner) && (Shooter == none || Unit.ObjectID != Shooter.ObjectID)
+				&& (Spare == none || Unit.ObjectID < Spare.ObjectID) && CanUse(Unit, 'StandardMove') && CanLeaveTile(Unit))
+			{
+				Spare = Unit;
+			}
+		}
+		return Spare;
 	}
 	// "with:ABILITY:SPEC": the first matching unit that has that ability (a soldier whose utility slot took the item)
 	if (Left(Spec, 5) ~= "with:" && InStr(Mid(Spec, 5), ":") != INDEX_NONE)
@@ -685,12 +707,14 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	local XComGameState_Unit Unit;
 	local array<int> Players, Seeing, Shooting;
 	local array<TTile> Path;
-	local bool bInSight, bPlaced;
+	local bool bPlaced;
 	local GameRulesCache_VisibilityInfo Info;
 	local string Shots;
 	local float SightRadius;
 	local X2CharacterTemplate CharTemplate;
-	local XComGameState_AIGroup Group;
+	local int Redrops;
+	local string Why;
+	local CoopHarness Harness;
 
 	History = `XCOMHISTORY;
 	Team = eTeam_Alien;
@@ -793,33 +817,11 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		}
 		if (bHidden)
 		{
-			// a unit that lands where XCom sees it, or where it sees XCom, reveals its group at once. The tile traces
-			// below missed XCom's sight twice: the game sighted the pod as it landed ("First Sighting Of Enemy Group",
-			// runs 20261202-130019-test_shared_camera-5z5dbggn and 20261208-183015-test_shared_alien_stream-igk37pnd),
-			// so the tiles the visibility manager gives an XCom viewer are left out too (XComSeesTile). A tile another
-			// unit stands on is left out: the second hidden pod of run igk37pnd landed on the first one's tile, which
-			// XCom saw, so both revealed themselves in XCOM's turn instead of walking into sight in the aliens' turn.
-			bInSight = XComSeesTile(Tile);
-			foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
-			{
-				if (bInSight || !Unit.IsAlive() || Unit.bRemovedFromPlay)
-				{
-					continue;
-				}
-				bInSight = Unit.TileLocation == Tile;
-				if (bInSight || Unit.GetTeam() != eTeam_XCom)
-				{
-					continue;
-				}
-				`XWORLD.CanSeeTileToTile(Unit.TileLocation, Tile, Info);
-				bInSight = (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
-				if (!bInSight)
-				{
-					`XWORLD.CanSeeTileToTile(Tile, Unit.TileLocation, Info);
-					bInSight = (Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
-				}
-			}
-			if (bInSight)
+			// a unit that lands where XCom sees it, or where it sees XCom, reveals its group at once (XComSeesSpot). A
+			// tile another unit stands on is left out: the second hidden pod of run
+			// 20261208-183015-test_shared_alien_stream-igk37pnd landed on the first one's tile, which XCom saw, so both
+			// revealed themselves in XCOM's turn instead of walking into sight in the aliens' turn.
+			if (XComSeesSpot(Tile, (CharTemplate != none) ? CharTemplate.UnitHeight : 1) || UnitOn(Tile))
 			{
 				continue;
 			}
@@ -874,6 +876,18 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 			PlaceUnit(NewUnit.ObjectID, Tile);
 		}
 		bPlaced = NewUnit.ObjectID > 0;
+		Dropped = XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID));
+		if (bPlaced && bHidden && Redrops < HIDDEN_REDROPS && SeenOnLanding(Dropped, Why))
+		{
+			// the checks above missed the game's sight: run 20261209-021346-test_shared_picker-dfudzkh_ sighted the
+			// trooper as it landed (alert level 0), and the move meant to reveal it later revealed nothing
+			`log("dropunit: took back unit" @ NewUnit.ObjectID @ "seen as it landed on tile" @ TileStr(Dropped.TileLocation)
+				$ ":" @ Why,, 'CoopContent');
+			TakeBackUnit(NewUnit.ObjectID);
+			NewUnit.ObjectID = 0;
+			bPlaced = false;
+			Redrops++;
+		}
 		if (bPlaced && bSeen)
 		{
 			// the sight above is the world's; the game's own targeting decides whether a soldier can shoot the unit
@@ -891,14 +905,130 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		@ "group=" $ ((Dropped != none && Dropped.GetGroupMembership() != none) ? string(Dropped.GetGroupMembership().ObjectID) : "none")
 		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper) @ "seen=" $ class'CoopHarness'.static.BoolStr(bSeen)
 		@ "hidden=" $ class'CoopHarness'.static.BoolStr(bHidden) @ "noshadow=" $ class'CoopHarness'.static.BoolStr(bNoShadow)
-		@ "tile=" $ ((Dropped != none) ? TileStr(Dropped.TileLocation) : "none"),, 'CoopContent');
-	Group = (Dropped != none) ? Dropped.GetGroupMembership() : none;
-	if (bHidden && Group != none && (Group.EverSightedByEnemy || Dropped.GetCurrentStat(eStat_AlertLevel) >= `ALERT_LEVEL_RED))
+		@ "tile=" $ ((Dropped != none) ? TileStr(Dropped.TileLocation) : "none") @ "redrops=" $ Redrops,, 'CoopContent');
+	if (!bHidden)
+	{
+		return;
+	}
+	Why = "";
+	if (Dropped == none)
+	{
+		Why = "no tile";
+	}
+	else if (SeenOnLanding(Dropped, Why))
 	{
 		// the game revealed the group as it landed: its reveal plays now, not when the pod walks into sight
-		`log("dropunit: the hidden unit" @ Dropped.ObjectID @ "was seen as it landed: sighted by unit" @ Group.SightedByUnitID
-			@ "alert level" @ int(Dropped.GetCurrentStat(eStat_AlertLevel)),, 'CoopContent');
+		`log("dropunit: the hidden unit" @ Dropped.ObjectID @ "was seen as it landed:" @ Why,, 'CoopContent');
+		Why = "seen on landing";
 	}
+	else
+	{
+		Why = "";
+	}
+	if (Why != "")
+	{
+		Harness = class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo());
+		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", "DropHidden") $ "," $ class'CoopHarness'.static.JStr("result", Why));
+	}
+}
+
+// DropUnitNearSquad ("hidden"): the game sighted Dropped: its group was marked sighted (a first sighting as it landed),
+// it is alerted red, or an XCom unit sees it now. Why: what the game holds of it.
+static function bool SeenOnLanding(XComGameState_Unit Dropped, out string Why)
+{
+	local XComGameState_AIGroup Group;
+	local XComGameState_Unit Viewer;
+	local array<StateObjectReference> Viewers;
+	local StateObjectReference Ref;
+	local string Seers;
+
+	Group = Dropped.GetGroupMembership();
+	class'X2TacticalVisibilityHelpers'.static.GetEnemyViewersOfTarget(Dropped.ObjectID, Viewers);
+	foreach Viewers(Ref)
+	{
+		Viewer = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Ref.ObjectID));
+		if (Viewer != none && Viewer.GetTeam() == eTeam_XCom)
+		{
+			Seers $= ((Seers != "") ? "," : "") $ Ref.ObjectID;
+		}
+	}
+	Why = "sighted by unit" @ ((Group != none) ? Group.SightedByUnitID : 0) @ "alert level" @ int(Dropped.GetCurrentStat(eStat_AlertLevel))
+		@ "seen now by units" @ ((Seers != "") ? Seers : "none");
+	return (Group != none && Group.EverSightedByEnemy) || Dropped.GetCurrentStat(eStat_AlertLevel) >= `ALERT_LEVEL_RED || Seers != "";
+}
+
+// DropUnitNearSquad ("hidden"): a living unit stands on Tile.
+static function bool UnitOn(TTile Tile)
+{
+	local XComGameState_Unit Unit;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.IsAlive() && !Unit.bRemovedFromPlay && Unit.TileLocation == Tile)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// DropUnitNearSquad ("hidden"): an XCom unit sees a unit Height tiles tall standing on Tile, or such a unit sees one: the
+// visibility manager gives an XCom viewer one of its tiles (XComSeesTile; the world's traces alone missed XCom's sight
+// in runs 20261202-130019-test_shared_camera-5z5dbggn and 20261208-183015-test_shared_alien_stream-igk37pnd), or a
+// trace between one of its tiles and the XCom unit's is clear in the XCom unit's sight radius. A unit's sight takes each
+// tile it fills (XComGameState_Unit.GetVisibilityLocation), not its floor tile alone.
+static function bool XComSeesSpot(TTile Tile, int Height)
+{
+	local XComGameState_Unit Unit;
+	local GameRulesCache_VisibilityInfo Info;
+	local TTile Spot;
+	local float Reach;
+	local int Z;
+
+	Spot = Tile;
+	for (Z = 0; Z < Max(Height, 1); Z++)
+	{
+		Spot.Z = Tile.Z + Z;
+		if (XComSeesTile(Spot))
+		{
+			return true;
+		}
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (Unit.GetTeam() != eTeam_XCom || !Unit.IsAlive() || Unit.bRemovedFromPlay)
+			{
+				continue;
+			}
+			Reach = Square(`METERSTOUNITS(Unit.GetVisibilityRadius()));
+			`XWORLD.CanSeeTileToTile(Unit.TileLocation, Spot, Info);
+			if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
+			{
+				return true;
+			}
+			`XWORLD.CanSeeTileToTile(Spot, Unit.TileLocation, Info);
+			if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// DropUnitNearSquad ("hidden"): a dropped unit taken out of play on every machine (its model hides: XGUnit.SyncVisualizer).
+static function TakeBackUnit(int UnitID)
+{
+	local CoopTestContext Context;
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+
+	Context = CoopTestContext(class'CoopTestContext'.static.CreateXComGameStateContext());
+	Context.ChangeInfo = "Coop test: take back a dropped unit";
+	Context.bSyncUnits = true;
+	NewGameState = `XCOMHISTORY.CreateNewGameState(true, Context);
+	Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', UnitID));
+	Unit.RemoveUnitFromPlay();
+	`TACTICALRULES.SubmitGameState(NewGameState);
 }
 
 // DropUnitNearSquad ("noshadow"): a concealed soldier stands within the dropped unit's detection radius of Spot (2D, a
