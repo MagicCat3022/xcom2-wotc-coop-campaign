@@ -813,6 +813,17 @@ PICKER_STATE = re.compile(r"CoopShared: pickerstate: open=(\w+) input=(\w+) sele
 INPUT_KEY = re.compile(r"CoopShared: inputkey (\w+): press and release")
 INPUT_GATES = re.compile(r"CoopShared: inputkey gates: .*? stack: ([^\r\n]*)")
 PICKER_CLOSED = re.compile(r"CoopShared: input: targeting closed for soldier \d+: .*?\(the frames that arrived by (.+?) are not a plain move \((.+?)\)\)")
+PICKER_KEPT = re.compile(r"CoopShared: picker kept: frames (\d+) to (\d+) ")
+PICKER_FRAMES = re.compile(r"CoopShared: picker frames (\d+) to (\d+): ([^\r\n]*)")
+
+
+def last_kept_frames(text: str) -> str:
+    """The last frames a machine kept its open picker through as plain moves, with what they hold ("picker frames")."""
+    kept = PICKER_KEPT.findall(text)
+    if not kept:
+        return "none"
+    named = {(first, last): what for first, last, what in PICKER_FRAMES.findall(text)}
+    return f"{kept[-1][0]} to {kept[-1][1]}: {named.get(kept[-1], '?')}"
 
 
 def picker_problems(a: str, b: str) -> list[str]:
@@ -839,7 +850,10 @@ def picker_problems(a: str, b: str) -> list[str]:
     for key, text, want in (("A", a, "StandardShot"), ("B", b, "")):
         closes = [why for _, why in PICKER_CLOSED.findall(text)]
         if len(closes) != 1 or want not in closes[0]:
-            found.append(f"{key}: closes of the picker for frames that are not a plain move: {closes}, wanted one naming {want or 'a frame'}")
+            # B's close is for the reveal in Ann's last move; with no reveal her move's frames are plain, and the picker
+            # stays (run 20261209-021346-test_shared_picker-dfudzkh_: the trooper was seen as it landed)
+            found.append(f"{key}: closes of the picker for frames that are not a plain move: {closes}, wanted one naming "
+                         f"{want or 'a frame'}; the last frames it stayed open through: {last_kept_frames(text)}")
     enter = b.find("inputkey Enter: press and release")
     if enter < 0 or "commit allowed: player 1 holds the token: StandardShot" not in b[enter:b.find("CoopHarness: step", enter + 1)]:
         found.append("B: the Enter on the kept picker confirmed no shot (no \"commit allowed ... StandardShot\" before the next step)")
@@ -861,7 +875,9 @@ def test_shared_picker(play):
     # soldier sees, for the reveal at the end; both drops come first, as a drop's frames close a targeting too (the
     # unit's addition is no plain move) and a hidden tile that a soldier can still reach is found at the start (run
     # 20261208-080111-test_shared_picker-g2j6fe1v found none after six moves: "dropunit ... tile=none"). The soldier
-    # that reveals (newest:owner:0) takes no plain move.
+    # that reveals (newest:owner:0) takes no plain move. A trooper the game sighted as it landed has no reveal left for
+    # the end (run 20261209-021346-test_shared_picker-dfudzkh_), so @dropunit ... hidden drops another one, and the run
+    # stops at the drop (the wait DropHidden) when none stays hidden.
     # No shot comes before the plain moves: it breaks the squad's concealment, and the next move can then make the
     # alerted Muton take its alert ability (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted
     # move", OnAlertDataTriggerAlertAbility on Ann's machine), which is no plain frame. Each plain
