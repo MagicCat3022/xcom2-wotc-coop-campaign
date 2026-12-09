@@ -144,7 +144,8 @@ def build_native(into: Path) -> str:
     -Lab) and <repo>\\.build\\native for the player build (tools\\build_native.ps1, with the same cargo command)."""
     lab = native_build() == "lab"
     out = REPO / ".build" / ("native-lab" if lab else "native")
-    with FileLock(REPO / ".build" / "build.lock"):
+    # a lock of the target folder's own, so the DLL's build never waits for a mod build of the checkout
+    with FileLock(out.with_suffix(".lock")):
         source = source_hash(NATIVE_SOURCES)
         done = subprocess.run(
             ["cargo", "build", "--release", "--quiet", *(["--features", "lab"] if lab else []),
