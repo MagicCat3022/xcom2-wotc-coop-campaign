@@ -878,6 +878,11 @@ def test_shared_picker(play):
     # that reveals (newest:owner:0) takes no plain move. A trooper the game sighted as it landed has no reveal left for
     # the end (run 20261209-021346-test_shared_picker-dfudzkh_), so @dropunit ... hidden drops another one, and the run
     # stops at the drop (the wait DropHidden) when none stays hidden.
+    # A player's plain moves are of spare:owner:N, the soldier with the lowest ObjectID that can move other than the one
+    # @lookshot shooter:owner:N takes, so each player keeps a shot through its moves: a soldier that moved twice has no
+    # action point for one (runs 20261209-031130-test_shared_picker-hrrs3vjm and 20261209-033000-...-7tkwr92b: Ann's
+    # two moves were of her only soldier with the Muton as a target, and her targeting of 3 found no shooter), and the
+    # lowest ObjectID leaves newest:owner:0 to the reveal. A @lookshot that finds no shooter stops the run there.
     # No shot comes before the plain moves: it breaks the squad's concealment, and the next move can then make the
     # alerted Muton take its alert ability (run 20261208-071848-test_shared_picker-_ru30vfc: "frame 464: an interrupted
     # move", OnAlertDataTriggerAlertAbility on Ann's machine), which is no plain frame. Each plain
@@ -922,9 +927,9 @@ def test_shared_picker(play):
            # 2: Ann's targeting through Bob's move, her Escape and move
            "1|@lookshot shooter:owner:0", "1|@signal",
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Escape",
-           "1|@pickerstate", "1|@cameras", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@signal",
+           "1|@pickerstate", "1|@cameras", "1|@clickmove spare:owner:0 3 quiet", "1|@waitshared", "1|@signal",
            # 3: Ann's plain move under Bob's targeting, then her own targeting; his Enter shoots
-           "1|@waitsignal 600", "1|@clickmove owner:0 3 quiet", "1|@waitshared", "1|@lookshot shooter:owner:0", "1|@signal",
+           "1|@waitsignal 600", "1|@clickmove spare:owner:0 3 quiet", "1|@waitshared", "1|@lookshot shooter:owner:0", "1|@signal",
            # 4: his shot closes hers; Bob's soldiers get their action points again
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@refillap owner:1",
            "1|@waitshared", "1|@signal",
@@ -938,9 +943,9 @@ def test_shared_picker(play):
            "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", "1|@inputkey Escape",
            "1|@pickerstate", "1|@cameras",
            "1|@lookshot shooter:owner:1", "1|@pickerstate", "1|@cameras", "1|@inputkey RightClick",
-           "1|@pickerstate", "1|@cameras", "1|@clickmove mover:owner:1 2 quiet", "1|@waitshared", "1|@signal",
+           "1|@pickerstate", "1|@cameras", "1|@clickmove spare:owner:1 2 quiet", "1|@waitshared", "1|@signal",
            # 2
-           "1|@waitsignal 600", "1|@clickmove mover:owner:1 2 quiet", "1|@waitshared", "1|@signal",
+           "1|@waitsignal 600", "1|@clickmove spare:owner:1 2 quiet", "1|@waitshared", "1|@signal",
            # 3
            "1|@waitsignal 600", "1|@lookshot shooter:owner:1", "1|@signal",
            "1|@waitsignal 600", "1|@waitshared", "1|@pickerstate", "1|@cameras", "1|@inputkey Enter",
@@ -955,8 +960,10 @@ def test_shared_picker(play):
     result.check({
         "A": ["shared turn: the open targeting of soldier", "stays through the grant to player 1", "picker kept: frames"],
         "B": ["picker kept: frames", "token returned (acted), grant"],
-    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE, "clickmove quiet: no quiet tile"],
-               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE, "clickmove quiet: no quiet tile"]},
+    }, forbid={"A": ["visualization action timed out:", "shared turn: stopped waiting after", NO_ACTIVE, "clickmove quiet: no quiet tile",
+                     "clickmove failed:"],
+               "B": ["visualization action timed out:", "Accessed None 'PRES'", NO_ACTIVE, "clickmove quiet: no quiet tile",
+                     "clickmove failed:"]},
        also=picker_problems(a, b) + same_units(result.logs, "AB", "*", "any") + show_wait_problems(a))
 
 

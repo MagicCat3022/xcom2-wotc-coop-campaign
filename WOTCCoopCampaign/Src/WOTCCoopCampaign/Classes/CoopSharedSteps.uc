@@ -27,6 +27,7 @@ const QUIET_TRIES = 40;
 var CoopHarness Harness;
 var name Mode;          // the wait under way: 'SharedFree', 'Token', 'Unit', 'Alien', 'LookShot', 'PathMove' or 'LookVis'
 var string WaitSpec;    // @waitunit: the unit spec it waits for
+var string WaitFailed; // why the wait under way failed at its start (@lookshot found no shooter): its end then stops the run
 var float WaitLeft;
 var int LookPhase;      // @lookshot: 1 = targeting opened, 2 = confirm sent
 var float LookAt;       // @lookshot: WaitLeft when the next phase is due
@@ -668,6 +669,7 @@ function StartWait(name Kind, float Seconds)
 {
 	Mode = Kind;
 	WaitLeft = Seconds;
+	WaitFailed = "";
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
 	`log("wait" $ Locs(Kind) @ int(Seconds),, 'CoopShared');
@@ -748,8 +750,11 @@ function PollWait()
 	if (bMet || WaitLeft <= 0)
 	{
 		ClearTimer(nameof(PollWait));
-		`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT") @ class'CoopSharedTurn'.static.Describe() @ "rules=" $ WhereRules(),, 'CoopHarness');
-		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));
+		`log("wait" @ Mode @ (bMet ? ((WaitFailed != "") ? "FAILED:" @ WaitFailed : "met") : "TIMEOUT") @ class'CoopSharedTurn'.static.Describe()
+			@ "rules=" $ WhereRules(),, 'CoopHarness');
+		// a result other than "met" stops the run at this step (coopkit.runner)
+		Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result",
+			bMet ? ((WaitFailed != "") ? WaitFailed : "met") : "timeout"));
 		Harness.WaitKind = '';
 		Harness.ScheduleNext();
 	}
@@ -799,8 +804,11 @@ function StartLook(string Spec, bool bConfirm)
 	Unit = class'CoopContentTests'.static.FindUnit(Spec);
 	if (Unit == none || PC == none)
 	{
+		// the run stops here, not at the end with a check that finds no targeting (runs 20261209-031130-...-hrrs3vjm
+		// and 20261209-033000-...-7tkwr92b of test_shared_picker failed at their last check)
 		`log("lookshot failed: no unit matching" @ Spec,, 'CoopShared');
 		StartWait('LookShot', 0.5f);
+		WaitFailed = "no unit matching" @ Spec;
 		return;
 	}
 	// A player closes the shot HUD (Escape) before selecting another soldier. The HUD selects an ability again only
@@ -829,6 +837,7 @@ function StartLook(string Spec, bool bConfirm)
 		`log("lookshot failed: unit" @ Unit.ObjectID @ "has no standard shot with a target (selected="
 			$ class'CoopHarness'.static.BoolStr(bSelected) $ ")",, 'CoopShared');
 		StartWait('LookShot', 0.5f);
+		WaitFailed = "unit" @ Unit.ObjectID @ "has no standard shot with a target";
 		return;
 	}
 	TargetRef = Action.AvailableTargets[0].PrimaryTarget;

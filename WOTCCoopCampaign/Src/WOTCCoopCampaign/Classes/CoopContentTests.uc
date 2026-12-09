@@ -431,7 +431,7 @@ static function bool UnitMatches(XComGameState_Unit Unit, string Spec)
 
 static function XComGameState_Unit FindUnit(string Spec)
 {
-	local XComGameState_Unit Unit, Newest, Farthest;
+	local XComGameState_Unit Unit, Newest, Farthest, Shooter, Spare;
 	local string Inner;
 	local vector Eye, Spot;
 	local rotator EyeRotation;
@@ -500,6 +500,24 @@ static function XComGameState_Unit FindUnit(string Spec)
 			}
 		}
 		return Newest;
+	}
+	// "spare:SPEC": the matching unit with the lowest ObjectID that can move now to another tile, other than the one
+	// "shooter:SPEC" finds, so the move leaves that player a shot: a soldier that moved twice has no action point left
+	// for one (run 20261209-031130-test_shared_picker-hrrs3vjm: Ann's two 3-tile moves were of unit 409, her only
+	// soldier with the Muton as a target, and her next @lookshot shooter:owner:0 found none)
+	if (Left(Spec, 6) ~= "spare:")
+	{
+		Inner = Mid(Spec, 6);
+		Shooter = FindUnit("shooter:" $ Inner);
+		foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+		{
+			if (UnitMatches(Unit, Inner) && (Shooter == none || Unit.ObjectID != Shooter.ObjectID)
+				&& (Spare == none || Unit.ObjectID < Spare.ObjectID) && CanUse(Unit, 'StandardMove') && CanLeaveTile(Unit))
+			{
+				Spare = Unit;
+			}
+		}
+		return Spare;
 	}
 	// "with:ABILITY:SPEC": the first matching unit that has that ability (a soldier whose utility slot took the item)
 	if (Left(Spec, 5) ~= "with:" && InStr(Mid(Spec, 5), ":") != INDEX_NONE)
