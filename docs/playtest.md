@@ -7,7 +7,10 @@ on to the next step.
 ## Before the session (10 min)
 
 1. Both players install the same release candidate: unzip `WOTCCoopCampaign-<version>.zip` and double-click
-   `install.cmd`. The installer says what it installed, or why it stopped.
+   `install.cmd`. The installer says what it installed, or why it stopped. A player with the Alien Hunters DLC
+   may get a warning that its Community Highlander is missing: subscribe to
+   [[WOTC] Alien Hunters Community Highlander](https://steamcommunity.com/sharedfiles/filedetails/?id=2534737016)
+   and tick it in the launcher, or note the warning and go on. The main menu repeats it once per game start.
 2. Both open PowerShell in the unzipped folder and run:
 
    ```powershell
@@ -15,7 +18,9 @@ on to the next step.
    ```
 
    Compare the output over chat. Both players need the same **Mod build id** and the same **Steam build**
-   (8270065), a **Highlander** line that is not MISSING, and no **WARNING** line.
+   (8270065), a **Highlander** line that is not MISSING, and no **WARNING** line. **ActiveMods** lists
+   `DLC2CommunityHighlander` for both players or for neither: otherwise the host refuses the join with "MODS DO
+   NOT MATCH".
 3. Both turn on the Steam overlay (Steam, **Settings**, **In Game**).
 4. Both keep a clock with seconds in view, such as a phone, and a text file or paper for the marks.
 

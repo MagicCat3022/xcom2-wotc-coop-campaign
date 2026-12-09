@@ -253,6 +253,44 @@ def test_highlander_from_workshop_counts(s):
     assert result.returncode == 0, result.output
 
 
+def add_alien_hunters(s: Setup):
+    dlc = s.game / "XComGame" / "DLC" / "DLC_2"
+    dlc.mkdir(parents=True)
+    (dlc / "DLC_2.XComDLC").write_text("[DLC]\n")
+
+
+def test_alien_hunters_without_its_highlander_installs_with_a_warning(s):
+    """CHL needs its Alien Hunters component, co-op does not. Break: drop the warning, or stop the install."""
+    add_alien_hunters(s)
+
+    result = s.run()
+
+    assert result.returncode == 0, result.output
+    # Write-Warning wraps at the console's width
+    text = " ".join(result.output.split())
+    assert "Subscribe to \"[WOTC] Alien Hunters Community Highlander\" on the Steam Workshop (item 2534737016" in text
+    assert (s.bin / "scripts" / "WOTCCoopNative.asi").exists()
+    assert "ActiveMods=WOTCCoopCampaign" in (s.config / "XComModOptions.ini").read_text()
+
+
+@pytest.mark.parametrize("where", ["none", "workshop", "mods"])
+def test_no_warning_without_alien_hunters_or_with_its_highlander(s, where):
+    """The component off in the launcher gets the same hint as CHL. Break: warn without the DLC, look for the component
+    in the Workshop or the Mods folder alone, or drop the hint."""
+    if where != "none":
+        add_alien_hunters(s)
+        folder = (s.workshop / "2534737016" if where == "workshop"
+                  else s.game / "XComGame" / "Mods" / "DLC2CommunityHighlander")
+        folder.mkdir(parents=True)
+        (folder / "DLC2CommunityHighlander.XComMod").write_text("[mod]\n")
+
+    result = s.run()
+
+    assert result.returncode == 0, result.output
+    assert "2534737016" not in result.output
+    assert ("Tick DLC2CommunityHighlander" in result.output) == (where != "none")
+
+
 def test_damaged_release_is_refused(s):
     """A file that differs from SHA256SUMS.txt. Break: skip Test-Package's hash compare."""
     (s.release / "Native" / "WOTCCoopNative.asi").write_bytes(b"MZ cut sho")

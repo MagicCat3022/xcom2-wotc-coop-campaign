@@ -30,6 +30,11 @@ Every player needs, before installing:
 - The Community Highlander. Subscribe to
   [X2WOTCCommunityHighlander](https://steamcommunity.com/sharedfiles/filedetails/?id=1134256495) on the
   Steam Workshop and wait until Steam has downloaded it.
+- With the Alien Hunters DLC, also subscribe to
+  [[WOTC] Alien Hunters Community Highlander](https://steamcommunity.com/sharedfiles/filedetails/?id=2534737016).
+  The Community Highlander needs it with Alien Hunters. Co-op works without it, and the installer and
+  the main menu warn you. Leave it out without the DLC. The host's game compares it like any mod, so
+  the players in one game all run it, or none does.
 - Windows Smart App Control turned off. While it is on, Windows blocks the native part and XCOM 2
   does not start. Turn it off in Windows Security > App & browser control > Smart App Control
   settings. On most Windows builds you cannot turn it back on without reinstalling Windows.
@@ -65,10 +70,16 @@ nothing when:
 - The Community Highlander is not installed.
 - `Binaries\Win64\dinput8.dll` is another program's file, not Ultimate ASI Loader.
 
+When Alien Hunters is installed without its Community Highlander, the installer warns you and still
+installs the mod.
+
 In the game, co-op refuses to host or join, and says why, when the Community Highlander is missing
 or older than 1.32.0, when the native part is missing, or when it does not know the game's
 `XCom2.exe`. After the game crashes twice in a row, the native part starts in safe mode and co-op
-stays off until the next start.
+stays off until the next start. When Alien Hunters runs without its Community Highlander, the main
+menu warns you once per game start, and co-op still hosts and joins. The Community Highlander shows
+its own message about it on the main menu too, until you have run the Alien Hunters Community
+Highlander once.
 
 Run the installer again to update. An update replaces `WOTCCoopNative.ini` with the release's and
 keeps a changed one as `WOTCCoopNative.ini.bak`. [Installer options](#installer-options) has the
