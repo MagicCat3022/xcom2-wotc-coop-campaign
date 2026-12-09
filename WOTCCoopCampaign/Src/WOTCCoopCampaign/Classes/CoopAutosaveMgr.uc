@@ -152,8 +152,8 @@ function DoQuicksave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> Quicksav
 // The base refuses to quicksave while IsMultiPlayerGame(), which is true whenever the co-op connection is open
 // (CoopLink). The co-op host saves the shared campaign, so it quicksaves as in single player: the base code
 // without that check. Not while this machine is watching another player's turn (its history then trails
-// the frames still being played back), in the middle of handing a turn over, or while a map's first turn waits for
-// its players (the rules stand outside the turn's phase; CoopTacticalRuleset.TurnPhase_CoopStartHold).
+// the frames still being played back), in the middle of handing a turn over, or while an XCom turn waits for the
+// players on their way (the rules stand outside the turn's phase; CoopTacticalRuleset.TurnPhase_CoopStartHold).
 function HostQuicksave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> QuicksaveCompleteCallback)
 {
 	local array<OnlineSaveGame> arrGames;

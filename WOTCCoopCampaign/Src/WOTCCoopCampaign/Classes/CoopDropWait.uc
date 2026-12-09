@@ -25,10 +25,11 @@
 //           still awaited, in the wait it had and with its time away counted from that wait's start, and the guests
 //           connected at the build get the launch wait. The mission's end drops every wait, and so does a loaded save,
 //           which then awaits every soldier owner (AwaitSoldierOwners).
-//           With shared turns the first turn of a map the host built waits for every guest on its way to that map
-//           (OnItsWay, CoopTacticalRuleset.TurnPhase_CoopStartHold): a guest in a wait that is connected and does not
-//           watch the mission yet, or that has not come back since the map's build while CoopLink still waits for the
-//           build's guests. A guest whose connection closes in its wait is away: the turn goes on, its soldiers hold.
+//           In both turn modes the first turn of a map the host built waits for every guest on its way to that map, and
+//           so does an XCom turn whose begin splits a squad nobody owns (OnItsWay, CoopTacticalRuleset.StartHoldKind,
+//           TurnPhase_CoopStartHold): a guest in a wait that is connected and does not watch the mission yet, or that has
+//           not come back since the map's build while CoopLink still waits for the build's guests. A guest whose
+//           connection closes in its wait is away: the turn goes on, its soldiers hold.
 //           The host sends the waits to the guests ("CoopAwayState", with each guest's time away) and tells everyone
 //           what happened to a guest or its turn ("CoopDropNote"): its return once it watches the mission after a drop
 //           wait or after the host played its soldiers ("<name> is back"), and how a wait ended. CoopStatusLine shows
@@ -248,7 +249,7 @@ static function bool IsReady(int Slot)
 	return Slot >= class'CoopRoster'.default.LoadingFlags.Length || class'CoopRoster'.default.LoadingFlags[Slot] == 0;
 }
 
-// Host, shared turns: why the guest in Slot holds the first turn of this map (CoopTacticalRuleset.TurnPhase_CoopStartHold),
+// Host: why the guest in Slot holds the XCom turn that waits for it (CoopTacticalRuleset.TurnPhase_CoopStartHold),
 // "" when it does not. A guest in a wait that does not watch the mission yet holds it while it is connected (it loads
 // the map), or while it has not come back since the map's build (Rejoined) and CoopLink still waits for the guests of
 // that build (MissionSlots, until WaitUntil). Once its connection closes it is away (Q124): its soldiers hold and the turn
