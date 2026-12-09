@@ -676,19 +676,30 @@ static function bool AlienStreamDue(int FrameCount, bool bSubmitting)
 		&& default.SyncAckSlots.Length == 0 && class'CoopRole'.default.ConnectedSlots.Length > 0 && !bSubmitting && MaySync();
 }
 
-// Host, the aliens' turn: frames are due but only MaySync keeps them. The reason is logged once, when the hold begins or
-// its reason changes. The wait for an acknowledgement, for a chain to end and for a guest is normal and logs nothing.
+// Host, the aliens' turn: frames are due but only MaySync keeps them, or no guest is connected while the host waits for
+// one that dropped (CoopDropWait). The reason is logged once, when the hold begins or its reason changes. The wait for
+// an acknowledgement and for a chain to end logs nothing, and neither does a host with no guest and none awaited.
 static function LogAlienHold(int FrameCount, bool bSubmitting)
 {
 	local string Reason;
 	local int Slot;
 
-	if (FrameCount <= Max(default.SentFrames, default.SyncedFrames) || default.SyncAckSlots.Length > 0
-		|| class'CoopRole'.default.ConnectedSlots.Length == 0 || bSubmitting)
+	if (FrameCount <= Max(default.SentFrames, default.SyncedFrames) || default.SyncAckSlots.Length > 0 || bSubmitting)
 	{
 		return;
 	}
-	if (class'CoopTacticalNet'.default.MissionAckSlots.Length > 0)
+	if (class'CoopRole'.default.ConnectedSlots.Length == 0)
+	{
+		if (class'CoopDropWait'.static.AnyAwaited())
+		{
+			Reason = "away";
+			if (default.AlienHold != Reason)
+			{
+				`log("shared turn: the aliens' frames wait until a guest that dropped is back: no guest is connected",, 'CoopShared');
+			}
+		}
+	}
+	else if (class'CoopTacticalNet'.default.MissionAckSlots.Length > 0)
 	{
 		Reason = "mission" $ SlotList(class'CoopTacticalNet'.default.MissionAckSlots);
 		if (default.AlienHold != Reason)

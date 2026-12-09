@@ -17,8 +17,8 @@ from tests.test_lategame import transfers
 from tests.test_mission import cover_problems, panel_problems, trip_problems, vis_problems
 from tests.test_restart import takeover_toast_problems, tower_problems, towers, wait_toast_problems
 from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
-from tests.test_shared import (MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
-                               alien_stream_problems, banner_problems, beat_gap_problems, feed_problems,
+from tests.test_shared import (AWAY_HOLD, MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
+                               alien_stream_problems, banner_problems, beat_gap_problems, drop_problems, feed_problems,
                                first_turn_banner_problems, grenade_problems, kept_drawn_problems, lost_contact_problems,
                                pathmove_problems, stream_problems)
 from tests.test_soak import completed_sends, mission_turns
@@ -1006,6 +1006,32 @@ def test_guest_that_saw_no_reveal_is_told_how_many_the_host_made_and_which_hidde
         "aliens' turn: 0; hidden units seen as they landed: ['3094'])"]
     walked = landed + alien_turn("[0122.00] CoopContent: actionwatch instance X2Action_RevealAIBegin (X2Action_RevealAIBegin_2)\n")
     assert [p for p in alien_lead_problems(walked, guest) if "aliens' turn: 1; hidden units seen as they landed: ['3094'])" in p]
+
+
+# the host's part 2 of test_shared_alien_stream, after run 20261208-222759-test_shared_alien_stream-8tu6_shg
+REJOIN_IN_ALIEN_TURN = (
+    "[0336.17] CoopShared: shared turn ends\n"
+    "[0347.22] CoopShared: shared turn: player 1 left\n"
+    "[0360.00] CoopShared: shared turn: the aliens' frames wait until a guest that dropped is back: no guest is connected\n"
+    "[0378.21] CoopLink: host: player 1 joined the running mission: sending the mission history\n"
+    "[0380.46] CoopHarness: event RemoteCommand cmd=CoopMissionHistoryAck bytes=4\n"
+    "[0386.27] CoopShared: shared turn: streamed the aliens' frames up to 790 to 1 guests\n"
+    "[0470.11] CoopShared: shared turn begins: initiative 2340 with 6 units\n")
+
+
+def test_aliens_frames_streamed_after_the_rejoined_guests_mission_ack_have_no_drop_problem():
+    # break: drop_problems takes the first stream after the join for one before the ack
+    assert drop_problems(REJOIN_IN_ALIEN_TURN) == []
+    ack = "[0380.46] CoopHarness: event RemoteCommand cmd=CoopMissionHistoryAck bytes=4\n"
+    early = REJOIN_IN_ALIEN_TURN.replace(ack, "").replace("[0470.11]", ack + "[0470.11]")
+    assert [p for p in drop_problems(early) if "before he acknowledged the mission history" in p]
+
+
+def test_rejoin_in_aliens_turn_with_no_frames_due_while_the_guest_was_away_is_reported():
+    # run 20261208-222759-test_shared_alien_stream-8tu6_shg: no aliens' frames came between Bob's drop and his join, so
+    # nothing waited for his mission. break: drop_problems no longer looks for AWAY_HOLD before the join
+    idle = "".join(line + "\n" for line in REJOIN_IN_ALIEN_TURN.splitlines() if AWAY_HOLD not in line)
+    assert drop_problems(idle) == ["A: no aliens' frames were due while Bob was away, before he joined"]
 
 
 def test_alert_over_the_scan_before_the_second_request_is_found():
