@@ -33,6 +33,7 @@ var UIX2PanelHeader Head;
 var UIText Text;
 var UIButton TakeOverButton, StartButton;
 var string Shown;
+var string ShownText;         // the lines the box shows now ("" while it is out)
 var int PanelW;
 var bool bLeft;               // docked at the left edge: a mission's selected unit stands in the box's spot at the right edge
 
@@ -85,6 +86,23 @@ simulated function Refresh()
 	bMission = class'CoopSession'.static.InTactical();
 	Margin = bMission ? MISSION_MARGIN : class'CoopBatonPanel'.const.EdgeGap;
 	ShowLines(S, (bMission ? class'CoopTurnCounter'.static.BottomY(self) : class'CoopBatonPanel'.static.BottomY(self)) + GAP, Margin);
+}
+
+// For the test harness (@waitline): Line shows in this map's wait box, or no box shows the status line here (no co-op
+// HUD yet, or under the loading overlay, which says it in its own words).
+static function bool ShowsLine(Actor AnyActor, string Line)
+{
+	local CoopHUDScreen HUD;
+
+	foreach AnyActor.DynamicActors(class'CoopHUDScreen', HUD)
+	{
+		if (HUD.WaitPanel == none || (class'CoopMissionLoading'.default.bActive && !class'CoopSession'.static.InTactical()))
+		{
+			return true;
+		}
+		return InStr(Locs(HUD.WaitPanel.ShownText), Locs(Line)) != INDEX_NONE;
+	}
+	return true;
 }
 
 // The width of a text whose longest line has Chars characters; a longer line wraps.
@@ -144,6 +162,7 @@ simulated function ShowLines(string S, int Y, int Margin)
 		return;
 	}
 	Shown = Key;
+	ShownText = S;
 	if (S == "")
 	{
 		class'CoopMotion'.static.SlideOut(Clip);

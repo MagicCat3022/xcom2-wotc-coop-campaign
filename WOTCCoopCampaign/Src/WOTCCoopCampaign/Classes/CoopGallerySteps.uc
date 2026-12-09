@@ -21,7 +21,8 @@
 //                                  screen stack
 //             @listselect last|N   row N of the top screen's list is selected
 //             @clickrow LIST N     row N of the list named LIST is clicked: its button's callback, else its click
-//                                  delegate, else the list's own click callback
+//                                  delegate, else the list's own click callback; the step waits for the list and its
+//                                  row (CoopHarness.ACT_WAIT_SECONDS)
 //             @clickrow LIST button  the first row of LIST that has a button, the list shown as the script knows it (the
 //                                  squad view's rows come in the order of the host's screen, so a test cannot name the
 //                                  row of its own soldier)
@@ -105,7 +106,9 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "clickrow" && Parts.Length > 2)
 	{
-		ClickRow(name(Parts[1]), Parts[2]);
+		// a list a step before opened (@coopbar open, @hud) fills a moment later: the click waits for its row
+		class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController())
+			.StartActWait('ClickRow', Parts[1] @ Parts[2]);
 	}
 	else if (Parts[0] ~= "galleryunitat" && Parts.Length > 2)
 	{
@@ -339,8 +342,9 @@ static function bool ScriptShown(UIPanel Panel)
 }
 
 // "@clickrow LIST N": the click a player makes on row N of the drawn list LIST. Every UIMechaListItem button has the
-// Flash name ButtonMC, so @clickui cannot tell two of them apart.
-static function ClickRow(name ListName, string Which)
+// Flash name ButtonMC, so @clickui cannot tell two of them apart. False while the list or its row is not there yet;
+// bLast: the harness wait's last look, which logs why.
+static function bool ClickRow(name ListName, string Which, bool bLast)
 {
 	local UIList List;
 	local UIMechaListItem Item;
@@ -379,11 +383,18 @@ static function ClickRow(name ListName, string Which)
 		}
 		else
 		{
-			`log("gallery: clickrow" @ ListName @ Row @ "failed: the row has no click",, 'CoopGallery');
-			return;
+			if (bLast)
+			{
+				`log("gallery: clickrow" @ ListName @ Row @ "failed: the row has no click",, 'CoopGallery');
+			}
+			return false;
 		}
 		`log("gallery: clickrow" @ ListName @ Row,, 'CoopGallery');
-		return;
+		return true;
 	}
-	`log("gallery: clickrow" @ ListName @ Which @ "failed: no such list drawn",, 'CoopGallery');
+	if (bLast)
+	{
+		`log("gallery: clickrow" @ ListName @ Which @ "failed: no such list drawn",, 'CoopGallery');
+	}
+	return false;
 }

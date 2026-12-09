@@ -329,8 +329,8 @@ simulated function UpdateLabel(int Slot)
 	}
 }
 
-// For the test harness (@waitpresence): the marks of another player show State ("look", "move" or "aim"; "on": any
-// marks; "off": no player's).
+// For the test harness (@waitpresence): the marks of another player show State ("look", "move" or "aim"; "unit": look
+// with no cursor ring, the name on the soldier's own ring; "on": any marks; "off": no player's).
 static function bool MarksShow(Actor AnyActor, string State)
 {
 	local CoopPresenceView View;
@@ -348,7 +348,8 @@ static function bool MarksShow(Actor AnyActor, string State)
 			{
 				return false;
 			}
-			if (State ~= "on" || View.Sets[i].State ~= State)
+			if (State ~= "on" || View.Sets[i].State ~= State
+				|| (State ~= "unit" && View.Sets[i].State ~= "look" && View.Sets[i].LabelRing == View.Sets[i].UnitRing))
 			{
 				return true;
 			}

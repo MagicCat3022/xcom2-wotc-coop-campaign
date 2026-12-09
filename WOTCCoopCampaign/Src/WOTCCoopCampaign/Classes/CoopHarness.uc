@@ -59,7 +59,12 @@ var int WaitArg;
 var float WaitLeft;
 var float PollSeconds;
 var float PressLeft;   // @endturn, @passturns: seconds until the wait presses End Turn again
-var string WaitText;   // @waitline, @waittoast
+var string WaitText;   // @waitline, @waittoast; the target of the acting waits (@clickui, @pausekey, @lookat ...)
+// The steps that act on a state an earlier step just started wait for that state, at most this long, and log why they
+// gave up: a camera's arrival, the pause menu holding the focus, a button or row to click. With the 0.3 s step pause
+// they acted before it (gate runs of 20261209: a shot during the camera's move, a key while a red screen held the focus)
+const ACT_WAIT_SECONDS = 10;
+var X2Camera_LookAtLocation LookCam;    // @lookat, @lookmarks, @lookevac: the look the step waits for (WaitCamera)
 
 // @netwatch: queue logging
 var float NetWatchLeft;
@@ -563,7 +568,10 @@ function CheckWait()
 	}
 	else if (WaitKind == 'Line')
 	{
-		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) != INDEX_NONE;
+		// the status line has the text and its box shows it: the box takes a new text at its next refresh (0.5 s), and a
+		// shot 0.3 s after the status line changed showed the old one (run 20261209-154301-test_gallery[shared]-8jq00ycj)
+		bMet = InStr(Locs(class'CoopStatusLine'.static.Text()), Locs(WaitText)) != INDEX_NONE
+			&& class'CoopWaitPanel'.static.ShowsLine(self, WaitText);
 	}
 	else if (WaitKind == 'LineGone')
 	{
@@ -638,6 +646,48 @@ function CheckWait()
 	else if (WaitKind == 'MovieOver')
 	{
 		bMet = class'CoopSharedMovie'.default.OverCount >= WaitArg;
+	}
+	else if (WaitKind == 'Camera')
+	{
+		// the look has arrived (X2Camera_LookAtLocation.HasArrived): a @shot during its move had the marks off screen
+		// (run 20261209-153957-test_gallery[presence]-8_q1egbi: shot 0.22 s after @lookmarks, the aimed-at ring not drawn)
+		bMet = LookCam != none && LookCam.HasArrived;
+		if (!bMet && WaitLeft <= 0)
+		{
+			`log("camera: the look at" @ WaitText @ "has not arrived after" @ ACT_WAIT_SECONDS @ "s (a camera of a higher priority holds the view)",, 'CoopHarness');
+		}
+		if (bMet)
+		{
+			`log("camera: the look at" @ WaitText @ "has arrived",, 'CoopHarness');
+		}
+	}
+	else if (WaitKind == 'PauseMenu')
+	{
+		bMet = PauseMenuReady(WaitLeft <= 0);
+	}
+	else if (WaitKind == 'PauseKey')
+	{
+		bMet = PauseMenuReady(WaitLeft <= 0) && PauseKey(WaitText, WaitLeft <= 0);
+	}
+	else if (WaitKind == 'PausePick')
+	{
+		bMet = PausePick(WaitText, WaitLeft <= 0);
+	}
+	else if (WaitKind == 'Click')
+	{
+		bMet = ClickUI(name(WaitText), WaitLeft <= 0);
+	}
+	else if (WaitKind == 'ClickRow')
+	{
+		bMet = class'CoopGallerySteps'.static.ClickRow(name(Left(WaitText, InStr(WaitText, " "))), Mid(WaitText, InStr(WaitText, " ") + 1), WaitLeft <= 0);
+	}
+	else if (WaitKind == 'Grow')
+	{
+		bMet = GrowWhenLoaded();
+	}
+	else if (WaitKind == 'PressKey')
+	{
+		bMet = PressKeyWhenReady(name(WaitText), WaitLeft <= 0);
 	}
 	if (bMet || WaitLeft <= 0)
 	{
@@ -1062,11 +1112,11 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 10) ~= "pausepick ")
 	{
-		PausePick(Mid(Cmd, 10));
+		StartActWait('PausePick', Mid(Cmd, 10));
 	}
 	else if (Left(Cmd, 9) ~= "pausekey ")
 	{
-		PauseKey(Mid(Cmd, 9));
+		StartActWait('PauseKey', Mid(Cmd, 9));
 	}
 	else if (Cmd ~= "debugtools")
 	{
@@ -1347,7 +1397,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 8) ~= "clickui ")
 	{
-		ClickUI(name(Mid(Cmd, 8)));
+		StartActWait('Click', Mid(Cmd, 8));
 	}
 	else if (Left(Cmd, 12) ~= "inputaccept ")
 	{
@@ -1459,7 +1509,11 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "pausemenu")
 	{
+		// a red screen over the menu takes its focus, and the menu's keys with it (run
+		// 20261209-155627-test_firstmission_coop-hbtjzygn): they are closed first, and the step waits until the menu has it
+		class'CoopContentTests'.static.CloseRedScreens();
 		`PRESBASE.UIPauseMenu();    // the Avenger's or the mission's
+		StartActWait('PauseMenu', "");
 	}
 	else if (Cmd ~= "mainmenu")
 	{
@@ -2008,8 +2062,9 @@ function CloseScreenNamed(name ClassName)
 	`log("closescreen" @ ClassName @ "not open",, 'CoopHarness');
 }
 
-// "@clickui CoopJoinButton": press a button the mod added, as a mouse click would (its OnClicked delegate).
-function ClickUI(name ButtonName)
+// "@clickui CoopJoinButton": press a button the mod added, as a mouse click would (its OnClicked delegate). The step
+// waits for the button to show (StartActWait); bLast: the wait's last look, which logs that it never did.
+function bool ClickUI(name ButtonName, bool bLast)
 {
 	local UIButton Button;
 
@@ -2019,10 +2074,101 @@ function ClickUI(name ButtonName)
 		{
 			`log("clickui" @ ButtonName,, 'CoopHarness');
 			Button.OnClickedDelegate(Button);
-			return;
+			return true;
 		}
 	}
-	`log("clickui" @ ButtonName @ "not found",, 'CoopHarness');
+	if (bLast)
+	{
+		`log("clickui" @ ButtonName @ "not found",, 'CoopHarness');
+	}
+	return false;
+}
+
+// A step that acts on what an earlier step opened: it acts at the wait's first look that finds its target, and gives
+// up after ACT_WAIT_SECONDS (CheckWait).
+function StartActWait(name Kind, string Target)
+{
+	WaitText = Target;
+	StartWait(Kind, 0);
+	WaitLeft = ACT_WAIT_SECONDS;
+}
+
+// @lookat, @lookmarks, @lookevac: the camera Cam was added to the stack; the step waits until it has arrived.
+function WaitCamera(X2Camera_LookAtLocation Cam, string What)
+{
+	LookCam = Cam;
+	StartActWait('Camera', What);
+}
+
+// The pause menu is open and the screen with the focus, the one its keys reach (CoopPauseHook.OnRawKey). Red screens
+// go first: UIScreenStack.ForceStackOrder keeps them on top. bLast: the wait's last look, which logs what holds the
+// focus.
+function bool PauseMenuReady(bool bLast)
+{
+	local UIPauseMenu Menu;
+	local UIScreen Top;
+
+	class'CoopContentTests'.static.CloseRedScreens();
+	Menu = UIPauseMenu(`SCREENSTACK.GetFirstInstanceOf(class'UIPauseMenu'));
+	Top = Menu != none ? Menu.Movie.Stack.GetCurrentScreen() : none;
+	if (Menu != none && Menu.bIsInited && Top == Menu)
+	{
+		return true;
+	}
+	if (bLast)
+	{
+		`log("pausemenu: the pause menu does not hold the focus after" @ ACT_WAIT_SECONDS @ "s: open=" $ BoolStr(Menu != none)
+			@ "inited=" $ BoolStr(Menu != none && Menu.bIsInited) @ "top=" $ (Top != none ? string(Top.Class.Name) : "none"),, 'CoopHarness');
+	}
+	return false;
+}
+
+// @growhistory, once the strategy game has finished loading (XGStrategy reaches 'Headquarters'): frames submitted before
+// then never reach the history (run 20261209-155730-test_gallery[modals]-zr4e75c_: 1.3 s after a save's load, 58009
+// frames stayed pending, and the guest's join took 3 s instead of the gallery's slow one). False until the game is
+// loaded; a failed growth ends the wait at once.
+function bool GrowWhenLoaded()
+{
+	local XGStrategy Strategy;
+
+	Strategy = XComHeadquartersGame(WorldInfo.Game) != none ? XComHeadquartersGame(WorldInfo.Game).GetGameCore() : none;
+	if (Strategy == none || !Strategy.IsInState('Headquarters'))
+	{
+		if (WaitLeft <= 0)
+		{
+			`log("growhistory: the Avenger has not finished loading (strategy state" @ (Strategy != none ? string(Strategy.GetStateName()) : "none") $ ")",, 'CoopContent');
+		}
+		return false;
+	}
+	if (!class'CoopContentTests'.static.GrowHistory(WaitArg))
+	{
+		WaitLeft = 0;
+		return false;
+	}
+	return true;
+}
+
+// @presskey, once the screens take the key: the presentation layer is ready, and for the chat key (CoopChat) no game
+// screen owns the chat window's area, where CoopChat.Open drops the press (a guest's H under the mission's load screens).
+// bLast: the wait's last look, which logs why it never pressed.
+function bool PressKeyWhenReady(name Key, bool bLast)
+{
+	local XComPresentationLayerBase Pres;
+	local bool bReady, bChat;
+
+	Pres = `PRESBASE;
+	bChat = GetALocalPlayerController().PlayerInput.GetBind(Key) ~= "CoopChat";
+	bReady = Pres != none && Pres.IsPresentationLayerReady() && !(bChat && class'CoopChat'.default.bHidden);
+	if (bReady)
+	{
+		class'CoopContentTests'.static.PressKey(Key);
+	}
+	else if (bLast)
+	{
+		`log("presskey" @ Key @ "not pressed after" @ ACT_WAIT_SECONDS @ "s: presentation ready=" $ BoolStr(Pres != none && Pres.IsPresentationLayerReady())
+			@ "chat window hidden by a screen=" $ BoolStr(bChat && class'CoopChat'.default.bHidden),, 'CoopHarness');
+	}
+	return bReady;
 }
 
 // "@dialog": a dialog box with an OK button. UIScreenStack keeps it above every screen pushed after it
@@ -2041,8 +2187,8 @@ function RaiseDialog()
 
 // "@pausepick Load Game": a click on the open pause menu's item with this label, disabled or not (a disabled item still
 // reports clicks): the list's OnItemClicked, as a click calls it (UIPauseMenu.OnChildClicked; for the mod's "Co-op"
-// item, CoopPauseHook).
-function PausePick(string Label)
+// item, CoopPauseHook). The step waits for the item (StartActWait); bLast: the wait's last look.
+function bool PausePick(string Label, bool bLast)
 {
 	local UIPauseMenu Menu;
 	local UIListItemString Item;
@@ -2056,17 +2202,22 @@ function PausePick(string Label)
 		{
 			`log("pausepick" @ Label @ "disabled=" $ BoolStr(Item.bDisabled),, 'CoopHarness');
 			Menu.List.OnItemClicked(Menu.List, i);
-			return;
+			return true;
 		}
 	}
-	`log("pausepick" @ Label @ "not found",, 'CoopHarness');
+	if (bLast)
+	{
+		`log("pausepick" @ Label @ "not found",, 'CoopHarness');
+	}
+	return false;
 }
 
 // "@pausekey Enter Co-op": the open pause menu's item with this label selected, as the arrow keys select it
 // (UIPauseMenu.SetSelected), then the key (Enter, SpaceBar or XboxTypeS_A) pressed and released as the engine sends a
 // key: to the input's raw handler first (XComInputBase.RawInputListener), and to the UI as its command
-// (XComInputBase.InputEvent) when the handler did not take it.
-function PauseKey(string Args)
+// (XComInputBase.InputEvent) when the handler did not take it. The step waits until the menu holds the focus
+// (PauseMenuReady) and has the item; bLast: the wait's last look.
+function bool PauseKey(string Args, bool bLast)
 {
 	local UIPauseMenu Menu;
 	local UIListItemString Item;
@@ -2101,10 +2252,14 @@ function PauseKey(string Args)
 				Input.InputEvent(Command, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
 			}
 			`log("pausekey" @ Key @ Label @ "selected" @ i $ ": raw handler took press=" $ BoolStr(bPress) @ "release=" $ BoolStr(bRelease),, 'CoopHarness');
-			return;
+			return true;
 		}
 	}
-	`log("pausekey" @ Key @ Label @ "not found",, 'CoopHarness');
+	if (bLast)
+	{
+		`log("pausekey" @ Key @ Label @ "not found",, 'CoopHarness');
+	}
+	return false;
 }
 
 // "@inputaccept 127.0.0.1:7778": accept the open text input dialog with this text (typing it in Flash is not

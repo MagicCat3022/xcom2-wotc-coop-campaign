@@ -65,7 +65,7 @@ static function bool Run(string Cmd)
 	else if (Parts[0] ~= "lookmarks")
 	{
 		// "@lookmarks": the camera looks at the middle of another player's marks for 6 s (for a @shot): the lab's
-		// watcher has no player to move its camera to where the marks are
+		// watcher has no player to move its camera to where the marks are. The step waits until it has arrived
 		LookAtMarks();
 	}
 	else if (Parts[0] ~= "cancelaim")
@@ -84,8 +84,8 @@ static function bool Run(string Cmd)
 	}
 	else if (Parts[0] ~= "waitpresence" && Parts.Length > 1)
 	{
-		// "@waitpresence look|move|aim|off|on [S]": until the marks of another player show that state ("on": any marks;
-		// "off": no player's)
+		// "@waitpresence look|move|aim|unit|off|on [S]": until the marks of another player show that state ("unit": look
+		// with the name on the soldier's own ring, no cursor ring; "on": any marks; "off": no player's)
 		Steps = EnsureSpawned();
 		Steps.WaitText = Locs(Parts[1]);
 		Steps.StartWait('Marks', Parts.Length > 2 ? float(Parts[2]) : float(DEFAULT_WAIT_SECONDS));
@@ -218,6 +218,7 @@ static function LookAtMarks()
 	LookAt.LookAtLocation = Sum / float(Count);
 	`CAMERASTACK.AddCamera(LookAt);
 	`log("lookmarks at" @ LookAt.LookAtLocation,, 'CoopPresence');
+	class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).WaitCamera(LookAt, "the marks");
 }
 
 // The grenade ability (ThrowGrenade, LaunchGrenade) the HUD of the selected unit offers first, or -1.

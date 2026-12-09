@@ -190,8 +190,9 @@ static function bool Run(string Cmd)
 	}
 	else if (Left(Cmd, 9) ~= "presskey ")
 	{
-		// "@presskey H": run the command this machine's input binds to the key H, as a press of that key does
-		PressKey(name(Mid(Cmd, 9)));
+		// "@presskey H": run the command this machine's input binds to the key H, as a press of that key does, once the
+		// screens take it (CoopHarness.PressKeyWhenReady)
+		class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).StartActWait('PressKey', Mid(Cmd, 9));
 	}
 	else if (Cmd ~= "pawns")
 	{
@@ -244,7 +245,8 @@ static function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "lookevac")
 	{
-		// "@lookevac": the camera looks at the XCom evac zone for 6 s, as it does when a zone is called (for a @shot)
+		// "@lookevac": the camera looks at the XCom evac zone for 6 s, as it does when a zone is called (for a @shot);
+		// the step waits until it has arrived
 		Zone = class'XComGameState_EvacZone'.static.GetEvacZone(eTeam_XCom);
 		if (Zone == none)
 		{
@@ -257,10 +259,12 @@ static function bool Run(string Cmd)
 		LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Zone.CenterLocation);
 		`CAMERASTACK.AddCamera(LookAt);
 		`log("lookevac at=" $ TileStr(Zone.CenterLocation),, 'CoopContent');
+		class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).WaitCamera(LookAt, "the evac zone");
 	}
 	else if (Left(Cmd, 7) ~= "lookat ")
 	{
-		// "@lookat SPEC": the camera looks at the tile of the first unit matching SPEC for 6 s (for a @shot)
+		// "@lookat SPEC": the camera looks at the tile of the first unit matching SPEC for 6 s (for a @shot); the step
+		// waits until it has arrived
 		LookAtUnit(Mid(Cmd, 7));
 	}
 	else if (Left(Cmd, 7) ~= "pingat ")
@@ -359,8 +363,9 @@ static function bool Run(string Cmd)
 	{
 		// "@growhistory KB": host on the Avenger with no connection open. Adds frames of new ADVENT troopers with
 		// their weapons, the kind of state objects every mission leaves in a campaign's history, until the
-		// history this machine would send is at least KB kilobytes
-		GrowHistory(int(Mid(Cmd, 12)));
+		// history this machine would send is at least KB kilobytes. The step waits until the Avenger has finished
+		// loading (CoopHarness.GrowWhenLoaded)
+		class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).StartWait('Grow', int(Mid(Cmd, 12)));
 	}
 	else
 	{
@@ -2301,6 +2306,7 @@ static function LookAtUnit(string Spec)
 	LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
 	`CAMERASTACK.AddCamera(LookAt);
 	`log("lookat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+	class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).WaitCamera(LookAt, Spec);
 }
 
 // "shot: box ..." lines, one per drawn co-op control and per part of the game's own screen that a layout depends on:
@@ -3359,27 +3365,35 @@ static function int AddTrooperFrames(X2CharacterTemplate Template, int Units)
 	return Added;
 }
 
-static function GrowHistory(int TargetKB)
+// False, with the reason in the log, when the history cannot grow: a connection is open, or it took none of the frames.
+static function bool GrowHistory(int TargetKB)
 {
 	local X2CharacterTemplate Template;
-	local int StartBytes, Bytes, Units, Batch, Round;
+	local int StartBytes, StartFrames, Bytes, Units, Batch, Round;
 
 	if (`XCOMNETMANAGER.HasConnections())
 	{
 		`log("growhistory: refused, a connection is open (the size measurement sends the history)",, 'CoopContent');
-		return;
+		return false;
 	}
 	Template = class'X2CharacterTemplateManager'.static.GetCharacterTemplateManager().FindCharacterTemplate('AdvTrooperM1');
 	StartBytes = SerializedHistoryBytes();
+	StartFrames = `XCOMHISTORY.GetNumGameStates();
 	Bytes = StartBytes;
 	Batch = 100;
 	for (Round = 0; Round < 30 && Bytes < TargetKB * 1024; Round++)
 	{
 		Units += AddTrooperFrames(Template, Batch);
+		if (`XCOMHISTORY.GetNumGameStates() == StartFrames)
+		{
+			`log("growhistory failed: the history took none of the frames of" @ Units @ "units",, 'CoopContent');
+			return false;
+		}
 		Bytes = SerializedHistoryBytes();
 		// the units still missing at the bytes per unit so far, plus 5%, at most 20000 (about 10 MB) per round
 		Batch = Clamp(int(float(TargetKB * 1024 - Bytes) * 1.05f * float(Units) / float(Max(1, Bytes - StartBytes))) + 1, 1, 20000);
 	}
 	`log("growhistory: history" @ Bytes / 1024 @ "KB, was" @ StartBytes / 1024 @ "KB;" @ Units @ "units added; frames="
 		$ `XCOMHISTORY.GetNumGameStates(),, 'CoopContent');
+	return true;
 }
