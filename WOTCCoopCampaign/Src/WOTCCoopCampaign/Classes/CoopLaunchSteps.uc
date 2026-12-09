@@ -93,7 +93,7 @@ static function bool Run(string Cmd)
 	else if (Left(Cmd, 12) ~= "waitundrawn ")
 	{
 		// "@waitundrawn CLASS[,CLASS] [SECONDS]": no screen of the classes is drawn any more (a comm link's voice line
-		// has ended)
+		// has ended, and no other plays or waits)
 		EnsureSpawned(class'WorldInfo'.static.GetWorldInfo()).StartWait(Mid(Cmd, 12), 'Undrawn');
 	}
 	else if (Left(Cmd, 8) ~= "waittag ")
@@ -396,6 +396,14 @@ function CheckWait()
 		ClearTop();
 		Found = DrawnScreen();
 		bMet = (Mode == 'Drawn') == (Found != none);
+		// the comm link is gone for good only once no voice line plays or waits: between two lines it hides, and the
+		// Avenger plays Central's supply line again (run 20261209-174916-test_gallery[avenger]-vtbu2ql8: the portrait
+		// was back 1.9 s after the wait, in the shot of the panel the step waited for)
+		if (bMet && Mode == 'Undrawn' && WaitClasses.Find('UINarrativeCommLink') != INDEX_NONE && `PRESBASE != none
+			&& `PRESBASE.m_kNarrativeUIMgr != none && `PRESBASE.m_kNarrativeUIMgr.AnyActiveConversations())
+		{
+			bMet = false;
+		}
 	}
 	else
 	{
