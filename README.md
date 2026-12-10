@@ -421,6 +421,8 @@ folder. An update of the mod sets it back to 1.
   quits is noticed within seconds. A story movie or a map load is no freeze: the other players wait
   for it.
 - A friend who joins in the middle of a mission can miss their first turn.
+- A friend whose game closes while the host builds a mission holds the first turn for up to 2
+  minutes, or until the host clicks **Start without**: the host cannot tell during the build.
 - If two players' games ever drift apart, every friend reloads the host's campaign. An open
   screen on their side closes.
 - With three or four players, other players see a friend's Avenger changes when command passes
