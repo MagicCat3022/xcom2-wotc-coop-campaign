@@ -231,9 +231,11 @@ static function int SplitXComGroup(XComGameState NewGameState)
 // the barracks) or a rescued soldier, sits in the group the game gave it, usually the host's. There it
 // would also hand the whole host group to that guest (ControllerOfInitiative takes the first guest-owned
 // member). Moves each such soldier into its owner's group: the XCom group with priority = lowest XCom
-// group priority + slot, as SplitXComGroup makes it, or a new one. Mind-controlled soldiers are on the
-// alien team and skipped; the game puts them back itself (m_arrDisplaced), and so it does with a soldier in
-// an interrupt step's group (HeldByEffect). Returns the number moved.
+// group priority + slot, as SplitXComGroup makes it, or a new one. A soldier the host owns in a guest's group
+// (the host took it back, CoopMissionAssign) moves into the host's main group, the host-priority XCom group with
+// the most members. Mind-controlled soldiers are on the alien team and skipped; the game puts them back itself
+// (m_arrDisplaced), and so it does with a soldier in an interrupt step's group (HeldByEffect). Returns the number
+// moved.
 static function int RegroupOwnedUnits(XComGameState NewGameState)
 {
 	local XComGameStateHistory History;
@@ -259,8 +261,19 @@ static function int RegroupOwnedUnits(XComGameState NewGameState)
 	foreach History.IterateByClassType(class'XComGameState_AIGroup', Group)
 	{
 		Slot = Group.InitiativePriority - BasePrio;
-		if (Group.TeamName == eTeam_XCom && Slot > class'XComGameState_CoopCampaign'.const.SLOT_HOST
-			&& Slot < class'XComGameState_CoopCampaign'.const.MAX_PLAYERS && SlotGroups[Slot] == none && !HoldsUnitForEffect(Group))
+		if (Group.TeamName != eTeam_XCom || Slot < class'XComGameState_CoopCampaign'.const.SLOT_HOST
+			|| Slot >= class'XComGameState_CoopCampaign'.const.MAX_PLAYERS || HoldsUnitForEffect(Group))
+		{
+			continue;
+		}
+		if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST)
+		{
+			if (SlotGroups[Slot] == none || Group.m_arrMembers.Length > SlotGroups[Slot].m_arrMembers.Length)
+			{
+				SlotGroups[Slot] = Group;
+			}
+		}
+		else if (SlotGroups[Slot] == none)
 		{
 			SlotGroups[Slot] = Group;
 		}
@@ -269,9 +282,15 @@ static function int RegroupOwnedUnits(XComGameState NewGameState)
 	{
 		Slot = class'CoopOwnership'.static.OwnerOf(Unit);
 		Current = Unit.GetGroupMembership(NewGameState);
-		if (Unit.GetTeam() != eTeam_XCom || Slot <= class'XComGameState_CoopCampaign'.const.SLOT_HOST
+		if (Unit.GetTeam() != eTeam_XCom || Slot < class'XComGameState_CoopCampaign'.const.SLOT_HOST
 			|| Slot >= class'XComGameState_CoopCampaign'.const.MAX_PLAYERS || Current == none
 			|| !Unit.IsAlive() || Unit.bRemovedFromPlay || HeldByEffect(Unit))
+		{
+			continue;
+		}
+		// the host's soldier outside the host's groups only; MergeHostSideGroups joins the host's groups
+		if (Slot == class'XComGameState_CoopCampaign'.const.SLOT_HOST
+			&& (SlotGroups[Slot] == none || Current.InitiativePriority == BasePrio))
 		{
 			continue;
 		}

@@ -404,6 +404,8 @@ defaultproperties
 	Tests.Add(class'CoopTest_NewCampaignRequestEndsAtMenu')
 	Tests.Add(class'CoopTest_SquadSplitOnlyUnowned')
 	Tests.Add(class'CoopTest_SquadSplitHostFirst')
+	Tests.Add(class'CoopTest_MissionAssignLatestPick')
+	Tests.Add(class'CoopTest_MissionAssignDropsAbsentGuest')
 	Tests.Add(class'CoopTest_DepartureLeavesOnItsTimer')
 	Tests.Add(class'CoopTest_WorldCleanupDropsKept')
 	Tests.Add(class'CoopTest_GuestLogChunks')
