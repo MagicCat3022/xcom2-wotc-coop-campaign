@@ -1234,7 +1234,7 @@ uv run pytest                       # the default suite, two scenarios at once (
 uv run pytest -n 0                  # the default suite, one scenario at a time
 uv run pytest --tier smoke           # the smoke tier: 11 runs, for a feature branch
 uv run pytest --tier integration     # the integration tier: the merged head after a batch of merges
-uv run pytest --tier release --rerun # the release tier: every lab test (guide, gallery, long, reference) less the docs-only runs and tiers.NO_TIER, once per release
+uv run pytest --tier release --rerun # the release tier, once per release
 uv run pytest --tier docs-only       # the docs-only tier: the guide shots and README clips of tiers.DOCS, when the guide or the clips change
 uv run pytest -k facility           # one scenario
 uv run pytest --rerun tests/test_mission.py  # run tests that already passed on this build with these steps too (COOP_RERUN=1 does the same)
@@ -1255,12 +1255,11 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   - `integration`: the default suite without the long-content runs in `tiers.RELEASE_ONLY` (the late-game missions,
     the endings, the saved-campaign joins, `test_soak4`, the guest-clock runs) and without `tiers.NO_TIER`. The
     integrator runs it on the merged head after a batch of merges.
-  - `release`: every lab test, including the guide, gallery, long and reference marks, less the docs-only tier and the runs
-    of `tiers.NO_TIER`: `test_soak40`, `test_soak40_solo`, `test_lategame_soak`, `test_fixture_join[soak4]`, `[soak16]`
-    and `[soak40]`, `test_lategame_size[64]` and `test_shared_picker`. `test_soak40` takes 95 minutes: run it by its node
-    id before a minor release. `test_shared_picker` is quarantined: on some maps its setup finds no hidden tile for its
-    trooper. The others repeat checks of other runs (`test_soak40`, `test_fixture_join[grown12mb-m4]`,
-    `test_lategame_busyjoin`); run one by its node id when its subject changes.
+  - `release`: every lab test, including the guide, gallery, long and reference marks, except the docs-only runs,
+    the runs covered in integration (`tiers.INTEGRATION_COVERED`), and the runs of `tiers.NO_TIER`: `test_soak40`,
+    `test_soak40_solo`, `test_lategame_soak`, `test_fixture_join[soak4]`, `[soak16]`, `[soak40]`, and
+    `test_lategame_size[64]`. `test_soak40` takes 95 minutes: run it by its node ID before a
+    minor release. The others repeat checks of other runs; run one by its node ID when its subject changes.
   - `docs-only`: `test_clips_shared_turn`, `test_clips_mission`, `test_guide_cutscene`, `test_guide_avenger_hud`,
     `test_guide_drops` and `test_guide_follow`, for a change to the player's guide or the README's clips. The release
     tier keeps `test_guide_campaign` and `test_guide_hosting`, and `test_shared_turn` for the clip's checks. (The tier

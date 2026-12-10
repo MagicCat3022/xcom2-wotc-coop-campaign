@@ -15,11 +15,11 @@ def names(chosen: list[Candidate]) -> list[str]:
 
 
 def test_every_listed_test_is_defined_in_a_lab_test_file():
-    # a rename or a drop must reach the tier lists. break: leave a dropped test's name in SMOKE, RELEASE_ONLY, DOCS
-    # or NO_TIER
+    # A listed test must still exist in the lab suite.
     defined = {m[1] for path in Path(__file__).resolve().parents[1].glob("test_*.py")
                for m in re.finditer(r"^def (test_\w+)\(", path.read_text(encoding="utf-8"), re.M)}
-    listed = {name.split("[")[0] for name in tiers.SMOKE + tiers.RELEASE_ONLY + tiers.DOCS + tiers.NO_TIER}
+    listed = {name.split("[")[0] for name in
+              tiers.SMOKE + tiers.RELEASE_ONLY + tiers.INTEGRATION_COVERED + tiers.DOCS + tiers.NO_TIER}
     assert sorted(listed - defined) == []
 
 
@@ -52,6 +52,12 @@ def test_release_takes_every_mark_less_the_docs_and_untiered_runs():
              candidate("test_lategame_size[64]", "long")]
     assert names(tiers.select("release", tests)) == ["test_shared_turn", "test_guide_campaign", "test_stronghold",
                                                     "test_fixture_join[grown12mb-m4]"]
+
+
+def test_integration_runs_the_ufo_attack_while_release_runs_the_chosen_attack():
+    tests = [candidate("test_avengerattack_guestclock[ufo]"), candidate("test_avengerattack_guestclock[chosen]")]
+    assert names(tiers.select("integration", tests)) == ["test_avengerattack_guestclock[ufo]"]
+    assert names(tiers.select("release", tests)) == ["test_avengerattack_guestclock[chosen]"]
 
 
 def test_docs_only_takes_only_the_docs_runs():
