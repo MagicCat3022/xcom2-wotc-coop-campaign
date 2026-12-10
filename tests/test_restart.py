@@ -225,9 +225,14 @@ def test_menu_trips(play):
         # @waitguests clears the leaves it saw when it starts, so the host starts its wait for 0 guests before it
         # lets B go (@signal)
         "A": HOST + ["1|@signal", "0|@waitguests 0", "1|@waitguests 1", "1|@sendfp", "1|@histinfo",
-                     # B, sent to its main menu by the host's exit, gets there before the host loads and hosts again
-                     "1|@save", "1|@mainmenu", "5|@loadsaved", "1|@waitstrategy", "1|@waitguests 1", "1|@sendfp",
-                     "1|@histinfo", "3|@quit"],
+                     # B, sent to its main menu by the host's exit, gets there before the host loads and hosts again.
+                     # After the load the host waits for B's third join first: until the roll call for B's closed
+                     # connection ends, after the load, the host still counts B on the Avenger, and a @waitguests 1
+                     # 2.5 s after the load passed on that slot before B came back (runs
+                     # 20261209-201728-test_menu_trips-az6tf8x9, 20261209-225207-test_menu_trips-21kty2xy, Launch-A.log
+                     # 884-890: met at 70.68, B's slot dropped at 70.98, the host hosted again at 71.76)
+                     "1|@save", "1|@mainmenu", "5|@loadsaved", "1|@waitstrategy", "1|@waitjoins 3", "1|@waitguests 1",
+                     "1|@sendfp", "1|@histinfo", "3|@quit"],
         # B joins again only after the host's roll call for its closed connection has ended, 5 to 7 s after the close
         # (RollCallSeconds on a clock of whole seconds, read once a second): a hello of the same game before that end
         # keeps its slot as a reconnect (CoopJoin.AnswerHello), and the host never counts B gone (runs
