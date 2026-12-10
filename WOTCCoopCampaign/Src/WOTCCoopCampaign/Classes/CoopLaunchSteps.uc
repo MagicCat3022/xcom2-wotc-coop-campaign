@@ -15,6 +15,10 @@
 class CoopLaunchSteps extends Actor;
 
 const DEFAULT_WAIT_SECONDS = 240;
+// @waitundrawn UINarrativeCommLink ends once the comm link has stayed gone this long: the Avenger plays Central's
+// supply line again about 2 s after the portrait goes, before the line is queued (runs 20261209-174916-
+// test_gallery[avenger]-vtbu2ql8: back 1.9 s after the wait; 20261209-181813-test_gallery[avenger]-_3b5twgt: 1.8 s)
+const COMM_QUIET_SECONDS = 4.0;
 
 var CoopHarness Harness;
 var name Mode;  // the wait under way: 'Screen', 'Lineup', 'Top', 'Drawn', 'Undrawn', 'Tag' or 'EndScreens'
@@ -22,6 +26,7 @@ var string WaitText;   // @waittag
 var array<name> WaitClasses;
 var float WaitLeft;
 var string LastState;
+var float QuietSince;  // when the comm link went for the 'Undrawn' wait (RealTimeSeconds), or -1 while it shows
 
 static function CoopLaunchSteps EnsureSpawned(Actor Spawner)
 {
@@ -308,6 +313,7 @@ function StartWait(string Args, name Kind)
 	}
 	WaitLeft = Parts.Length > 1 ? float(Parts[1]) : float(DEFAULT_WAIT_SECONDS);
 	LastState = "";
+	QuietSince = -1;
 	Mode = Kind;
 	Harness = class'CoopHarness'.static.EnsureSpawned(self);
 	Harness.WaitKind = Kind;
@@ -396,13 +402,27 @@ function CheckWait()
 		ClearTop();
 		Found = DrawnScreen();
 		bMet = (Mode == 'Drawn') == (Found != none);
-		// the comm link is gone for good only once no voice line plays or waits: between two lines it hides, and the
-		// Avenger plays Central's supply line again (run 20261209-174916-test_gallery[avenger]-vtbu2ql8: the portrait
-		// was back 1.9 s after the wait, in the shot of the panel the step waited for)
+		// the comm link is gone only while no voice line plays or waits (between two lines it hides), and only once it
+		// has stayed gone COMM_QUIET_SECONDS
 		if (bMet && Mode == 'Undrawn' && WaitClasses.Find('UINarrativeCommLink') != INDEX_NONE && `PRESBASE != none
 			&& `PRESBASE.m_kNarrativeUIMgr != none && `PRESBASE.m_kNarrativeUIMgr.AnyActiveConversations())
 		{
 			bMet = false;
+		}
+		if (Mode == 'Undrawn' && WaitClasses.Find('UINarrativeCommLink') != INDEX_NONE)
+		{
+			if (!bMet)
+			{
+				QuietSince = -1;
+			}
+			else
+			{
+				if (QuietSince < 0)
+				{
+					QuietSince = WorldInfo.RealTimeSeconds;
+				}
+				bMet = WorldInfo.RealTimeSeconds - QuietSince >= COMM_QUIET_SECONDS;
+			}
 		}
 	}
 	else
