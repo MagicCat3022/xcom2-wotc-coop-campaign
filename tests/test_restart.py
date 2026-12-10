@@ -13,7 +13,7 @@ import pytest
 
 from coopkit.runner import Scenario
 from tests.test_heartbeat import GUEST_SEES_LOAD
-from tests.test_mission import (ANIMATION_DOWN, ANIMATION_UP, GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD,
+from tests.test_mission import (ANIMATION_DOWN, ANIMATION_UP, GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, line_times,
                                 second_window_problems, vis_problems)
 from tests.test_guide import CLOSE_ALERTS
 from tests.test_strategy import GUEST, HOST, HOST_FROM_PAUSE, PER_PLAYER
@@ -439,7 +439,8 @@ def test_dropwait_restart(play):
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH + [
             "1|@waitmyturn", "1|@waitloaded 2", "1|@waitline ago. Their soldiers wait",
-            "1|@pausemenu", "1|@restartdialog", "1|@dialogok", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
+            # Ann restarts 5 s after the drop, so a time away counted from the restart is 5 s short of the drop's
+            "5|@pausemenu", "1|@restartdialog", "1|@dialogok", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
             "1|@waitline ago. Their soldiers wait", "0.5|@shot",
             "1|@pausemenu", "1|@pausepick Co-op", "1|@shot", "1|@closescreen CoopLobbyScreen",
             "1|@closescreen UIPauseMenu", "2|@endturn", "3|@shot", "1|@clickui CoopTakeOverButton",
@@ -454,10 +455,16 @@ def test_dropwait_restart(play):
         "shot: drawn CoopLobbyAction", "waits for it with no time limit, until it watches the mission",
         "split XCom group at mission start for the guests away at the map change", "Take over now pressed")
         if restart == -1 or a.find(line, restart) == -1]
-    # the time away on the rebuilt mission counts from the drop, before the restart
+    # the time away on the rebuilt mission counts from the drop, before the restart: on the log's own clock, a count
+    # from the drop's line. A fixed floor of 10 s failed once the rebuild took 7.5 s (run
+    # 20261210-055204-test_dropwait_restart-thjxb8yh: dropped 9 s before, said 0:09)
     away = re.search(r"player 1 dropped (\d+):(\d\d) ago and is still away on the new map", a)
-    if away and int(away[1]) * 60 + int(away[2]) < 10:
-        also.append(f"A: time away on the rebuilt mission {away[1]}:{away[2]}, expected the time since the drop")
+    dropped = line_times(a, "player 1 left the mission")
+    if away and dropped:
+        since_drop = line_times(a, away[0])[0] - dropped[0]
+        if int(away[1]) * 60 + int(away[2]) < since_drop - 2:
+            also.append(f"A: time away on the rebuilt mission {away[1]}:{away[2]}, expected the time since the drop"
+                        f" ({since_drop:.0f} s)")
     result.check({
         "A": ["player 1 left the mission: its soldiers wait for it with no time limit, until it watches the mission"
               " again or the host presses Take over now",
