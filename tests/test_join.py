@@ -334,9 +334,10 @@ def test_join_without_chl_component(play):
 # nothing listens at this port of the lab machine: a join there gets no answer
 NO_ANSWER_PORT = 7990
 NO_ANSWER = f"127.0.0.1:{NO_ANSWER_PORT}"
-# the main menu's JOIN CO-OP item, then Enter an address on the recent hosts screen (the address box itself when this
-# copy joined no host before)
+# the main menu's JOIN CO-OP item, then Enter an address on the recent hosts screen of a copy that joined a host before
 OPEN_ADDRESS_BOX = ["1|@clickui CoopJoinButton", "2|@clickui CoopJoinAddress"]
+# a copy that joined no host before: JOIN CO-OP opens the address box itself (CoopMenu.OpenJoinDialog)
+OPEN_FIRST_ADDRESS_BOX = ["1|@clickui CoopJoinButton"]
 
 
 def test_join_noanswer(play):
@@ -350,14 +351,14 @@ def test_join_noanswer(play):
     result = play(Scenario({
         "A": HOST + ["3|@sendfp", "1|@histinfo"],
         # the main menu's shell map and bar come up about 30 s after the start; the Join box needs the bar
-        "B": ["30|@menurebuild", "8|@shot"] + OPEN_ADDRESS_BOX
+        "B": ["30|@menurebuild", "8|@shot"] + OPEN_FIRST_ADDRESS_BOX
         + ["2|@inputaccept host.example.com", "2|@shot", "1|@dialogcancel", "2|@shot", "1|@inputclick 1",
-           "2|@dialogcancel", "2|@inputclick 0"] + OPEN_ADDRESS_BOX
+           "2|@dialogcancel", "2|@inputclick 0"] + OPEN_FIRST_ADDRESS_BOX
         # the joining screen shows its hint after 20 s, what the second shot checks
         + [f"1|@inputaccept {NO_ANSWER}", "24|@shot", "1|@clickui CoopLoadingStop", "2|@shot",
-           "1|@joinretryseconds 15"] + OPEN_ADDRESS_BOX
+           "1|@joinretryseconds 15"] + OPEN_FIRST_ADDRESS_BOX
         + [f"2|@inputaccept {NO_ANSWER}", "1|@waitdialog no answer from the host", "1|@shot", "1|@dialogcancel",
-           "1|@joinretryseconds 300"] + OPEN_ADDRESS_BOX
+           "1|@joinretryseconds 300"] + OPEN_FIRST_ADDRESS_BOX
         + ["2|@inputaccept 127.0.0.1:{port}", "1|@waitstrategy", "3|@input KEY_H", "2|@shot",
            "1|@chatclose", "1|@waitfp", "1|@histinfo"],
     }, timeout=900))
