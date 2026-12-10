@@ -1438,15 +1438,17 @@ function int StartHoldLook()
 // begins the turn here, which shows its banner and sends it to every guest (CoopTurnBanner.OnLocalInitiativeBegun).
 // It looks every frame, also while the mission's start still plays on the visualizer, which the turn waits for in any
 // case (TurnPhase_UnitActions): a guest seen away then does not hold the turn past it (8.4 s of a visualizer wait with
-// no look in run 20261208-032453-test_shared_start_guest_drops-zb40bo0f).
+// no look in run 20261208-032453-test_shared_start_guest_drops-zb40bo0f). A mission end ends the hold, as it ends the
+// turn in TurnPhase_UnitActions: an EndBattle while a guest loaded waited 7.3 s for the guest to watch (run
+// 20261210-032210-test_mission_load_cut[return]-3rhctegu).
 simulated state TurnPhase_CoopStartHold
 {
 Begin:
-	while (WaitingForVisualizer() && StartHoldLook() > 0)
+	while (WaitingForVisualizer() && !HasTacticalGameEnded() && StartHoldLook() > 0)
 	{
 		sleep(0.0);
 	}
-	if (StartHoldLook() > 0)
+	if (!HasTacticalGameEnded() && StartHoldLook() > 0)
 	{
 		XComTacticalController(GetALocalPlayerController()).SetInputState('Multiplayer_Inactive');
 		if (StartHold == HOLD_SQUAD_SPLIT)
@@ -1458,14 +1460,22 @@ Begin:
 			`log("start hold: input" @ XComTacticalController(GetALocalPlayerController()).GetInputState() @ "until the first turn begins",, 'CoopShared');
 		}
 		// every frame: the turn begins in the frame the last guest is seen watching or away
-		while (StartHoldLook() > 0)
+		while (!HasTacticalGameEnded() && StartHoldLook() > 0)
 		{
 			sleep(0.0);
 		}
 	}
-	`log("start hold: ends after" @ class'CoopLink'.static.Now() - StartHoldAt @ "s: every guest on its way watches the mission or is away;"
-		@ "the turn begins once the visualizer is idle",, 'CoopShared');
-	GotoState('TurnPhase_UnitActions');
+	if (HasTacticalGameEnded())
+	{
+		`log("start hold: ends after" @ class'CoopLink'.static.Now() - StartHoldAt @ "s: the mission ended",, 'CoopShared');
+		GotoState('EndTacticalGame');
+	}
+	else
+	{
+		`log("start hold: ends after" @ class'CoopLink'.static.Now() - StartHoldAt @ "s: every guest on its way watches the mission or is away;"
+			@ "the turn begins once the visualizer is idle",, 'CoopShared');
+		GotoState('TurnPhase_UnitActions');
+	}
 }
 
 // Host: the mission is over; close the connection so the summary, after action and return run as
