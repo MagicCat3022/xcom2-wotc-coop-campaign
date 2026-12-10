@@ -706,6 +706,10 @@ function CheckWait()
 	{
 		bMet = GrowWhenLoaded();
 	}
+	else if (WaitKind == 'Geoscape')
+	{
+		bMet = GeoscapeWhenArrived(WaitLeft <= 0);
+	}
 	else if (WaitKind == 'PressKey')
 	{
 		bMet = PressKeyWhenReady(name(WaitText), WaitLeft <= 0);
@@ -1371,15 +1375,10 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "geoscape")
 	{
-		// HQ projects complete only while the Geoscape screen exists (XComHQ checks StrategyMap2D)
-		if (`SCREENSTACK.GetFirstInstanceOf(class'UIStrategyMap') == none)
-		{
-			`HQPRES.UIEnterStrategyMap();
-		}
-		else
-		{
-			`log("geoscape: already open",, 'CoopHarness');
-		}
+		// HQ projects complete only while the Geoscape screen exists (XComHQ checks StrategyMap2D); the step opens it
+		// once the Avenger has arrived (GeoscapeWhenArrived)
+		StartWait('Geoscape', 0);
+		WaitLeft = 60.0f;
 	}
 	else if (Cmd ~= "dismiss")
 	{
@@ -2198,6 +2197,35 @@ function bool PauseMenuReady(bool bLast)
 			@ "inited=" $ BoolStr(Menu != none && Menu.bIsInited) @ "top=" $ (Top != none ? string(Top.Class.Name) : "none"),, 'CoopHarness');
 	}
 	return false;
+}
+
+// @geoscape, once XGStrategy is in its Headquarters state: its BeginState puts the Avenger's facility menu over every
+// screen. Opened before it, the Geoscape went under that menu: a guest's @geoscape 3.7 s after its Avenger's load, 1.2 s
+// before the Headquarters state (run 20261210-033600-test_squad_lend_clock-bng_uoyf, Launch-B.log:308-409: "On the
+// Geoscape", then "Looking around the Avenger"), and its @scankey found the facility grid on top. That state came 5.2
+// and 10.4 s after the load in the runs before. bLast: the wait's last look, which logs the state it found.
+function bool GeoscapeWhenArrived(bool bLast)
+{
+	local XGStrategy Strategy;
+
+	Strategy = XComHeadquartersGame(WorldInfo.Game) != none ? XComHeadquartersGame(WorldInfo.Game).GetGameCore() : none;
+	if (Strategy == none || !Strategy.IsInState('Headquarters'))
+	{
+		if (bLast)
+		{
+			`log("geoscape: the Avenger has not arrived after 60 s: XGStrategy in" @ (Strategy != none ? string(Strategy.GetStateName()) : "none"),, 'CoopHarness');
+		}
+		return false;
+	}
+	if (`SCREENSTACK.GetFirstInstanceOf(class'UIStrategyMap') == none)
+	{
+		`HQPRES.UIEnterStrategyMap();
+	}
+	else
+	{
+		`log("geoscape: already open",, 'CoopHarness');
+	}
+	return true;
 }
 
 // @growhistory, once the history takes frames (CoopContentTests.HistoryTakesFrames): in a save's first seconds on the
