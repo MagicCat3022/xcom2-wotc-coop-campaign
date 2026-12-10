@@ -1152,7 +1152,7 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Left(Cmd, 11) ~= "coopaction ")
 	{
-		// "@coopaction host": a click on the open co-op screen's action row (host, steam, dialog, takeover,
+		// "@coopaction host": a click on the open co-op screen's action row (host, steam, dialog, assign, takeover,
 		// startwithout; CoopLobbyScreen)
 		if (class'CoopLobbyScreen'.static.Click(self, name(Mid(Cmd, 11))))
 		{
