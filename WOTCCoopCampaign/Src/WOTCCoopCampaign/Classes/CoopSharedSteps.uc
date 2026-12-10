@@ -791,8 +791,8 @@ static function bool SharedFree()
 		&& !class'XComGameStateVisualizationMgr'.static.VisualizerBusy();
 }
 
-// @lookshot, at once: the unit selected, its standard shot's hit chance on the first target the game offers (the call
-// the shot HUD makes), and the HUD's targeting opened for that shot.
+// @lookshot, at once: the unit selected, its standard shot's hit chance on the first living unit among the targets the
+// game offers (the call the shot HUD makes), and the HUD's targeting opened for that shot on that unit.
 function StartLook(string Spec, bool bConfirm)
 {
 	local XComGameState_Unit Unit;
@@ -803,8 +803,9 @@ function StartLook(string Spec, bool bConfirm)
 	local ShotBreakdown Breakdown;
 	local UITacticalHUD HUD;
 	local StateObjectReference TargetRef;
+	local XComGameState_Unit Target;
 	local bool bSelected, bFound;
-	local int Index;
+	local int Index, i;
 
 	bLookConfirm = bConfirm;
 	LookPhase = 0;
@@ -848,7 +849,19 @@ function StartLook(string Spec, bool bConfirm)
 		WaitFailed = "unit" @ Unit.ObjectID @ "has no standard shot with a target";
 		return;
 	}
+	// The game offers destructibles first (XComGameState_Ability.SortAvailableTargets), at a hidden hit chance of 100
+	// that the HUD's reticle shows as none: a gas canister in reach took the look of run
+	// 20261210-072205-test_shared_link_stream-x40sf_rf (target 2970, aim -99). The shooter: spec asks for a living target.
 	TargetRef = Action.AvailableTargets[0].PrimaryTarget;
+	for (i = 0; i < Action.AvailableTargets.Length; i++)
+	{
+		Target = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Action.AvailableTargets[i].PrimaryTarget.ObjectID));
+		if (Target != none && Target.IsAlive())
+		{
+			TargetRef = Action.AvailableTargets[i].PrimaryTarget;
+			break;
+		}
+	}
 	class'XComGameState_Ability'.static.LookupShotBreakdown(Unit.GetReference(), TargetRef, Action.AbilityObjectRef, Breakdown);
 	LookUnit = Unit.ObjectID;
 	LookTarget = TargetRef.ObjectID;
@@ -866,6 +879,12 @@ function StartLook(string Spec, bool bConfirm)
 		if (Index >= 0)
 		{
 			HUD.m_kAbilityHUD.DirectSelectAbility(Index);
+			// the HUD's targeting starts on its own first target; step it to the unit looked at
+			for (i = 0; HUD.m_kAbilityHUD.TargetingMethod != none && i < Action.AvailableTargets.Length
+				&& HUD.m_kAbilityHUD.TargetingMethod.GetTargetedObjectID() != TargetRef.ObjectID; i++)
+			{
+				HUD.m_kAbilityHUD.TargetingMethod.DirectSetTarget(i);
+			}
 		}
 	}
 	`log("lookshot targeting index=" $ Index @ "raised=" $ class'CoopHarness'.static.BoolStr(HUD != none && HUD.IsMenuRaised())

@@ -20,9 +20,9 @@ from tests.test_restart import takeover_toast_problems, tower_problems, towers, 
 from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (AWAY_HOLD, MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
                                alien_stream_problems, banner_problems, beat_gap_problems, drop_problems, feed_problems,
-                               first_turn_banner_problems, grenade_problems, kept_drawn_problems, lost_contact_problems,
-                               move_reveal_problems, pathmove_problems, picker_problems, stream_problems,
-                               transfer_rate_problems)
+                               first_turn_banner_problems, grenade_problems, kept_drawn_problems, look_problems,
+                               lost_contact_problems, move_reveal_problems, pathmove_problems, picker_problems,
+                               stream_problems, transfer_rate_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -974,6 +974,15 @@ def test_move_without_a_reveal_before_its_wait_ends_is_reported():
     reveal = next(line for line in lines if "X2Action_RevealAIBegin" in line)
     lines.remove(reveal)
     assert move_reveal_problems("".join(lines + [reveal]))
+
+
+def test_hidden_aim_of_a_look_is_reported_for_its_own_soldier():
+    # lookshot-canister-A.log and -B.log, run 20261210-072205-test_shared_link_stream-x40sf_rf: Ann's soldier 421 looked
+    # at a gas canister (hit 100, the reticle's hidden aim -99). break: SHOWN skips "aim=-99", and the check pairs 421's
+    # look with 440's shown aim ("unit 421 hit 100, but the HUD showed unit 440 aim 38")
+    found = look_problems(excerpt("lookshot-canister-A.log"), excerpt("lookshot-canister-B.log"))
+    assert "A: unit 421 hit 100, but the HUD showed unit 421 aim -99 raised=true" in found
+    assert not [p for p in found if "looks," in p or "unit 440 aim" in p]
 
 
 def test_aliens_turn_that_streamed_and_was_shown_at_once_has_no_alien_stream_problem():

@@ -39,7 +39,7 @@ TURN_BEGINS = "shared turn begins: initiative"
 ALL_READY = "shared turn: every player is ready: the host ends the XCOM turn"
 # @lookshot: the hit chance the game computes for a soldier's standard shot, and the one the HUD's reticle shows
 LOOK = re.compile(r"lookshot unit=(\d+) owner=(-?\d+) controller=(-?\d+) local=(\d+) selected=(\w+) target=(\d+) hit=(-?\d+)")
-SHOWN = re.compile(r"lookshot shown unit=(\d+) aim=(\w+) raised=(\w+)")
+SHOWN = re.compile(r"lookshot shown unit=(\d+) aim=(-?\w+) raised=(\w+)")
 # the look-only input without a selected soldier: XComTacticalInput's ActiveUnit_Moving logs it on each tick
 NO_ACTIVE = "Accessed None 'ControllingUnitVisualizer'"
 # a watching machine's targeting closed by its own confirm or cancel: the move input it asked for, which the replay

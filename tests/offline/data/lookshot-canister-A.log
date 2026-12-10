@@ -1,0 +1,7 @@
+# copied from lab run 20261210-072205-test_shared_link_stream-x40sf_rf/Launch-A.log: the lines matching /CoopShared: lookshot (unit=|shown )/
+[0161.35] CoopShared: lookshot unit=440 owner=1 controller=1 local=0 selected=true target=3040 hit=38 crit=0 frame=724
+[0162.85] CoopShared: lookshot shown unit=440 aim=38 raised=true targeted=3040
+[0163.15] CoopShared: lookshot unit=421 owner=0 controller=0 local=0 selected=true target=2970 hit=100 crit=0 frame=724
+[0164.64] CoopShared: lookshot shown unit=421 aim=-99 raised=true targeted=2970
+[0164.95] CoopShared: lookshot unit=440 owner=1 controller=1 local=0 selected=true target=3040 hit=38 crit=0 frame=724
+[0166.44] CoopShared: lookshot shown unit=440 aim=38 raised=true targeted=3040
