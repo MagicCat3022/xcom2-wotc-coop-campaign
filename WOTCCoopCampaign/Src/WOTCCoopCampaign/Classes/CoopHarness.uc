@@ -85,6 +85,8 @@ var config int HoldHudSeconds;    // @holdhud: the Avenger's next HUD comes this
 // (CoopHarnessNet.JoinCount), until a @waitstrategy or @waittactical has seen that host's join (never saved)
 var config string ConnectTo;
 var config int ConnectJoins;
+// @newcampaign: its debug campaign's start has not ended yet (CheatStartRuns; never saved)
+var config bool bCheatStartPending;
 
 // @waitturn: the game had ended this copy's turn before the wait saw it; the @endturn after it ends nothing
 var bool bTurnOver;
@@ -1687,6 +1689,7 @@ function StartDebugCampaign()
 		}
 	}
 	`log("campaign created frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopHarness');
+	default.bCheatStartPending = true;
 	GetALocalPlayerController().ConsoleCommand("open Avenger_Root?game=XComGame.XComHeadQuartersGame");
 }
 
@@ -3070,18 +3073,35 @@ function bool Switched(string Step)
 	return false;
 }
 
-// @waitstrategy: the debug campaign's start (@newcampaign) has not finished on this Avenger. XGStrategy makes its
-// frames (DEBUG Init HQ, Items, Techs, Soldiers, Facilities, Remove Starting Mission) in StartingDebugCheatGame once the
-// Avenger has streamed in, and goes to Headquarters after it: 1.4 s after the map load the host had hosted already, and
-// its Avenger feed sent a line for each research and facility of the start (run
-// 20261209-224843-test_avengerfeed-h8jq1xmk, Launch-A.log:238-272, 0.06 s after @hostcoop).
+// @waitstrategy: the debug campaign's start (@newcampaign) has not made its frames on this Avenger. XGStrategy makes
+// them in StartingDebugCheatGame once the Avenger has streamed in (DebugStuff: DEBUG Init HQ, Items, Techs, Soldiers,
+// Facilities, Remove Starting Mission, one after the other in one call): 1.4 s after the map load the host had hosted
+// already, and its Avenger feed sent a line for each research and facility of the start (run
+// 20261209-224843-test_avengerfeed-h8jq1xmk, Launch-A.log:238-272, 0.06 s after @hostcoop). The wait looks for the
+// first of those frames, not at XGStrategy's state: 0.02 s after the map load the step found it in neither Initing nor
+// StartingDebugCheatGame (run 20261209-234707-test_avengerfeed-p1eoin6c, Launch-A.log:203, the frames came 1.05 s
+// later), and its Headquarters state comes 5.4 s after the load (run 20261210-000526-test_avengerfeed-3umf5j5e).
 function bool CheatStartRuns()
 {
-	local XGStrategy Strategy;
+	local XComGameStateHistory History;
+	local XComGameStateContext_ChangeContainer Change;
+	local int i;
 
-	Strategy = XComHeadquartersGame(WorldInfo.Game).GetGameCore();
-	return Strategy != none && (Strategy.IsInState('StartingDebugCheatGame')
-		|| (Strategy.IsInState('Initing') && Strategy.m_bDebugStart && `XCOMHISTORY.GetNumGameStates() == 1));
+	if (!default.bCheatStartPending)
+	{
+		return false;
+	}
+	History = `XCOMHISTORY;
+	for (i = History.GetNumGameStates() - 1; i > 0; --i)
+	{
+		Change = XComGameStateContext_ChangeContainer(History.GetGameStateFromHistory(i).GetContext());
+		if (Change != none && Change.ChangeInfo == "DEBUG Init HQ")
+		{
+			default.bCheatStartPending = false;
+			return false;
+		}
+	}
+	return true;
 }
 
 function ForceConnect()
