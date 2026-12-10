@@ -1229,14 +1229,19 @@ def test_story_objectives(play):
 PARK = ["1|@forcemission SabotageTransmitter", "1|@spawnmission MissionSource_GuerillaOp Reward_Supplies",
         "1|@forceplot Plot_SLM_Guerilla_MdObj_Overpass", "1|@forceparcel md_Propaganda_Park_01",
         "2|@launch MissionSource_GuerillaOp", "1|@waittactical", "1|@actionwatch 300", "1|@missionstart"]
-PARK_MATINEE = "actionwatch matinee plays statuecam"
+# the statuecam matinee's action on this copy, as @actionwatch saw it, and as CoopAction_PlayMatinee stopped it. The
+# watch looks 5 times a second, and the stopped action can end between two looks: the stop line alone, 0.11 s after the
+# intro's skip (run 20261210-050643-test_parkmatinee_solo-9kxxi7bn, Launch-A.log:706; also run
+# 20261209-194530-test_parkmatinee_solo-1ffhfwto). The watch's line came 0.05 s before the stop in run
+# 20261210-003244-test_parkmatinee_solo-fbo4flnf.
+PARK_MATINEE = ("actionwatch matinee plays statuecam", "matinee statuecam has no camera")
 MATINEE_STOPPED = "has no camera: stopped without playing"
 MATINEE_TIMEOUT = "detected a time out, which will likely result in a hang!"
 
 
 def assert_park_matinee(result, key: str) -> None:
     """The forced layout put the park parcel on the map: its matinee started on this copy."""
-    assert PARK_MATINEE in result.logs[key], f"{result.outdir}: {key} started no statuecam matinee"
+    assert any(line in result.logs[key] for line in PARK_MATINEE), f"{result.outdir}: {key} started no statuecam matinee"
 
 
 def test_parkmatinee_solo(play):
