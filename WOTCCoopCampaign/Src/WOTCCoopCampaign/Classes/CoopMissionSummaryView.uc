@@ -9,18 +9,24 @@
 //           there is no photo (the poster button and Y are off), and the close ends no mission wait
 //           (TACTICALRULES.bWaitingForMissionSummary is the host's). The guest's leave for the return trip waits
 //           for the close (CoopLink.FastTick: the world keeps running under the screen). Shown where the game shows its
-//           summary (ShownFor).
+//           summary (ShownFor), once the mission map's UI is up (PushWhenReady).
 //---------------------------------------------------------------------------------------
 class CoopMissionSummaryView extends UIMissionSummary;
 
 var bool bWon, bAborted;
+var bool bWaiting;    // spawned before the mission map's UI was up: pushed once it is (PushWhenReady)
 
-// Guest, "CoopMissionReturning" (CoopTacticalNet), the report just read: the summary over the mission map.
+// Guest, "CoopMissionReturning" (CoopTacticalNet), the report just read: the summary over the mission map. The report can
+// come while this machine still loads the map (the host ends its mission as the guest's trip arrives): the summary
+// then waits for the map's UI, as the game's red screens do (XComPresentationLayerBase.UIRedScreen). A screen pushed
+// in the load's first frames is lost: UIMovie.LoadScreen drops it while the 2D movie's Flash is not inited, and it sits
+// in the stack with no clip, so its close never comes (run 20261210-075826-test_mission_load_cut[return]-sm4et_dn,
+// B 57.18).
 static function Open()
 {
 	local XComPresentationLayer Pres;
 	local XComGameState_MissionSite MissionState;
-	local XComWorldData WorldData;
+	local CoopMissionSummaryView View;
 	local name Source;
 
 	Pres = `PRES;
@@ -36,11 +42,41 @@ static function Open()
 		`log("summary: none: the game shows no summary after a mission of" @ Source,, 'CoopSummary');
 		return;
 	}
-	if (Pres.ScreenStack.IsInStack(class'CoopMissionSummaryView'))
+	if (IsUp())
 	{
 		return;
 	}
-	// what XComPresentationLayer.UIMissionSummaryScreen does around the game's summary, the screen itself aside
+	View = Pres.Spawn(class'CoopMissionSummaryView', Pres);
+	if (Pres.IsPresentationLayerReady())
+	{
+		View.PushOver(Pres);
+		return;
+	}
+	View.bWaiting = true;
+	View.SetTimer(0.1, true, nameof(PushWhenReady));
+	`log("summary: waits for the mission map's UI; 2D movie inited="
+		$ class'CoopHarness'.static.BoolStr(Pres.Get2DMovie() != none && Pres.Get2DMovie().bIsInited),, 'CoopSummary');
+}
+
+function PushWhenReady()
+{
+	local XComPresentationLayer Pres;
+
+	Pres = XComPresentationLayer(Owner);
+	if (!Pres.IsPresentationLayerReady())
+	{
+		return;
+	}
+	ClearTimer(nameof(PushWhenReady));
+	bWaiting = false;
+	PushOver(Pres);
+}
+
+// what XComPresentationLayer.UIMissionSummaryScreen does around the game's summary, the screen itself aside
+function PushOver(XComPresentationLayer Pres)
+{
+	local XComWorldData WorldData;
+
 	if (Pres.m_kTacticalHUD != none)
 	{
 		Pres.m_kTacticalHUD.Hide();
@@ -52,7 +88,7 @@ static function Open()
 		WorldData.Volume.BorderComponent.SetCustomHidden(true);
 		WorldData.Volume.BorderComponentDashing.SetCustomHidden(true);
 	}
-	Pres.ScreenStack.Push(Pres.Spawn(class'CoopMissionSummaryView', Pres));
+	Pres.ScreenStack.Push(self);
 }
 
 // The game skips its summary after the final mission and the first mission of the expansion's story
@@ -62,13 +98,30 @@ static function bool ShownFor(name Source)
 	return Source != 'MissionSource_Final' && Source != 'MissionSource_LostAndAbandoned';
 }
 
-// The summary is on this machine's screen stack: the leave for the return trip waits (CoopLink.FastTick)
+// The summary is on this machine's screen stack, or waits for the mission map's UI: the leave for the return trip
+// waits (CoopLink.FastTick)
 static function bool IsUp()
 {
 	local XComPresentationLayerBase Pres;
+	local CoopMissionSummaryView View;
 
 	Pres = `PRESBASE;
-	return Pres != none && Pres.ScreenStack != none && Pres.ScreenStack.IsInStack(class'CoopMissionSummaryView');
+	if (Pres == none || Pres.ScreenStack == none)
+	{
+		return false;
+	}
+	if (Pres.ScreenStack.IsInStack(class'CoopMissionSummaryView'))
+	{
+		return true;
+	}
+	foreach Pres.DynamicActors(class'CoopMissionSummaryView', View)
+	{
+		if (View.bWaiting)
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 simulated function InitScreen(XComPlayerController InitController, UIMovie InitMovie, optional name InitName)

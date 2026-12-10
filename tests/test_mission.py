@@ -426,9 +426,14 @@ def test_mission_load_cut(play, how):
     # once its visualizer has played the mission's start, 3 to 12 s after the first turn began, longer than the
     # guest's rejoin and load in run 20261208-212609-test_mission_load_cut[return]-sczm__35. The guest's held answer
     # puts its load after that, and the host ends the mission once it has told the guest to load the map
-    # (@waitmissionack).
-    # Break: CoopLink.GuestLostHost reads a close in step 2 as the mission build's: the guest showed no "host left"
+    # (@waitmissionack). The guest's game freezes 8 s as its load of the mission map starts, so the host's report and
+    # close come in the map's first frames, before its UI is up (the report came 0.01 s after EndBattle and 0.4 s after
+    # the load command in run 20261210-075826-test_mission_load_cut[return]-sm4et_dn). The guest's mission summary
+    # waits for the map's UI, shows once it is up, and the guest's leave waits for its close.
+    # Breaks: CoopLink.GuestLostHost reads a close in step 2 as the mission build's: the guest showed no "host left"
     # screen and loaded the mission alone 20 s later (run 20261207-025415-test_mission_load_cut[quit]-fghkbx_u).
+    # CoopMissionSummaryView.Open pushes the summary in the map's first frames: UIMovie.LoadScreen drops it, it never
+    # shows, and the guest's leave waits for its close for good (run sm4et_dn: @waitstrategy timed out).
     quits = how != "return"
     hold = {"quit": [], "join": ["1|@holdmark 15 nowait"], "return": ["1|@holdmark 15"]}[how]
     result = play(Scenario({
@@ -441,7 +446,8 @@ def test_mission_load_cut(play, how):
         "B": GUEST + hold + (["1|@waitloading back in the campaign", "25|@netinfo"] if quits
                              else ["1|@waitloading returning to the avenger", "1|@waitstrategy", "1|@waitfp 600",
                                    "1|@histinfo"]),
-    }, apart=("B",) if quits else (), timeout=900 if quits else 1200))
+    }, apart=("B",) if quits else (), timeout=900 if quits else 1200,
+        freezes=[] if quits else [("B", "B", "loading the host's mission as a watcher:", 8)]))
     b = result.logs.get("B", "")
     if quits:
         also = host_left_problems(b, how == "join")
@@ -451,7 +457,9 @@ def test_mission_load_cut(play, how):
         also = [] if cut >= 0 and LOAD_ENDED not in b[arrived:cut] else [
             f"B: no {RETURNS!r} between {ARRIVED!r} and {LOAD_ENDED!r}: the host did not leave during the guest's load"]
     result.check({
-        "B": [HOST_LEFT, CLOSED] if quits else ["mission loading: begin (back to the Avenger)"],
+        "B": [HOST_LEFT, CLOSED] if quits else ["mission loading: begin (back to the Avenger)",
+                                                "summary: waits for the mission map's UI", "summary: shows",
+                                                "summary: closed by the player"],
     }, forbid={"B": [MAP_FAILED, OVERDUE]}, also=also)
 
 
