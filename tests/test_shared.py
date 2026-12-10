@@ -1271,7 +1271,10 @@ def test_shared_hack(play):
     #    (30 in play; the length of the aliens' turn varies, and Bob's replay took 21.5 s in one run): at a quarter,
     #    an aliens' turn of 3 s on the host took Bob 19 s (run 20261202-024203-test_shared_alien_turn-sx731i6z). His
     #    replay reports its progress, and the host waits until he has shown the turn; the host's cap is 1200 s here
-    #    (@sharedlimits). His longest replay is over 10 s, and the host gave up no show wait.
+    #    (@sharedlimits). His longest replay is over 10 s, and the host gave up no show wait. The run keeps the game's
+    #    normal speed (Scenario.normal_speed): Zip Mode shortens the animations the slowdown stretches, and Bob's replay
+    #    then trailed the host's turn by 22.1 s and 5.2 s (runs 20261209-214240-test_shared_hack-1eycqhv9,
+    #    20261210-021330-test_shared_hack-gdhyfd27), against 17.4 to 161.3 s in the 12 runs before Zip Mode.
     # 4. Bob then takes the token and moves, and both copies hold the same units after his move.
     equip = [f"1|@equip {n} SKULLJACK" for n in range(6)]
     chance = "1|@hitchance with:SKULLJACKAbility:owner:1 SKULLJACKAbility newest:AdvTrooperM1"
@@ -1297,7 +1300,7 @@ def test_shared_hack(play):
            "1|@waitfp 600", "1|@waitshared", "1|@slomo 0.05", "1|@sharedready",
            "1|@waitturn 2", "1|@waitfp 900", "1|@waitshared 900", "1|@slomo 1", "1|@move mover:owner:1 2",
            "1|@waitshared", "1|@ustate StandardMove 1", "1|@sendfp", "1|@histinfo"],
-    }, timeout=3000))
+    }, timeout=3000, normal_speed=True))
     a = result.logs.get("A", "")
     hack, alien = split_parts(result.logs, 2)
     ha, hb = hack.get("A", ""), hack.get("B", "")

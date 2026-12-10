@@ -265,6 +265,12 @@ def scenario_problems(n: int, sc: dict, sdk) -> list[str]:
             if delays > sc["timeout"]:
                 found.append(f"{at} {field}[{tag}]: its delays add up to {delays:.0f} s, past the run's timeout "
                              f"of {sc['timeout']:.0f} s")
+            # a slowed copy (@slomo below 1) stretches the game's animations so that they outlast a wait; Zip Mode
+            # shortens them again (run 20261210-021330-test_shared_hack-gdhyfd27: 5.2 s of replay, 17.4 s or more before)
+            if not sc["normal_speed"] and any(float(s.split("@slomo ", 1)[1].split()[0]) < 1
+                                              for s in steps if "|@slomo " in s):
+                found.append(f"{at} {field}[{tag}]: slows its game with @slomo while Zip Mode shortens the animations "
+                             "it stretches: give the scenario normal_speed=True")
     for tag, (other, line) in sc["start_after"].items():
         if other not in sc["steps"]:
             found.append(f"{at}: copy {tag} starts after copy {other}, which has no steps")

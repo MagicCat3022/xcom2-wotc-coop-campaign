@@ -209,3 +209,20 @@ def test_long_pause_with_a_comment_above_passes_the_lint(tmp_path):
                              "30|@screens", "1|@histinfo"]})).check()
 
     assert lint_of(lab_test, tmp_path) == []
+
+
+def test_lint_finds_a_slowed_copy_in_zip_mode(tmp_path):
+    # run 20261210-021330-test_shared_hack-gdhyfd27: Zip Mode shortened the animations Bob's @slomo 0.05 stretched, and
+    # his replay outlasted the host's turn by 5.2 s, not 10. break: drop the @slomo rule, or apply it to @slomo 1
+    def lab_test(play):
+        play(Scenario({"A": ["1|@newcampaign", "1|@slomo 0.05", "1|@slomo 1", "1|@histinfo"]})).check()
+
+    def normal(play):
+        play(Scenario({"A": ["1|@newcampaign", "1|@slomo 0.05", "1|@histinfo"]}, normal_speed=True)).check()
+
+    def restored(play):
+        play(Scenario({"A": ["1|@newcampaign", "1|@slomo 1", "1|@histinfo"]})).check()
+
+    found = lint_of(lab_test, tmp_path)
+    assert len(found) == 1 and "@slomo" in found[0] and "normal_speed" in found[0]
+    assert lint_of(normal, tmp_path) == [] and lint_of(restored, tmp_path) == []
