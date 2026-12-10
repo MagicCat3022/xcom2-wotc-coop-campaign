@@ -725,9 +725,13 @@ function TakeTurnBack(string Why)
 
 // Host (CoopDropWait): the wait for a guest ended. If the host watches that guest's turn, the guest plays it again from the
 // hand-over (it is back) or the host does (it took over). TurnPhase_CoopAwait sees the end by itself.
+// Shared turns hand no turn over: a guest that left holding the token lost it at once (CoopSharedTurn.OnGuestGone), so
+// the host watches this guest only for a token it granted after the guest came back. A switch sent then made the guest
+// take a turn of its own when it gave the token back (run 20261210-022934-test_shared_start_guest_drops-_ue4t28v).
 function OnDropWaitEnded(int Slot)
 {
-	if (!IsInState('PerformingReplay') || WatchingSlot != Slot || !class'CoopRole'.static.IsHost())
+	if (!IsInState('PerformingReplay') || WatchingSlot != Slot || !class'CoopRole'.static.IsHost()
+		|| class'CoopTactical'.static.SharedTurns())
 	{
 		return;
 	}
