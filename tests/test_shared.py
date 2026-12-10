@@ -1045,22 +1045,27 @@ AIM_FAR = re.compile(r"aimgrenade far tile (\S+) for unit (\d+) range ([\d.]+) t
 AIM_THROWN = re.compile(r"aimgrenade thrown unit=(\d+) ability=\w+ tile=([^\s:]+)(?:: ([^\r\n]*))?")
 # @viewwatch (CoopViewWatch): the view's centre, its yaw, and whether a timed look at an actor is on the camera stack
 VIEW = re.compile(r"CoopView: view: floor=\S+ yaw=-?\d+ first=-?\d+ first-tiles=([\d.]+) lookat-timed=(\w+)")
+# @viewaway scrolls the view VIEW_AWAY_TILES from the first unit, or as far as the map's bounds allow when that is less.
+# Its step ends the run when the bounds allow under 4 tiles (CoopViewWatch.MIN_AWAY_TILES) or the view ends more than
+# a tile short of the distance. VIEW_MIN_TILES is the least a met step leaves: those 4 tiles less the one.
 VIEW_AWAY_TILES = 10
+VIEW_MIN_TILES = 3
 
 
 def view_problems(key: str, text: str, start: str, end: str) -> list[str]:
     """The view of copy KEY stays put from the first START after its @viewwatch began to the next END: no "view:" line
     comes in between (a move of half a tile at the view's centre, a turn of a degree, or a timed look at an actor on the
     camera stack, as the mission's start camera adds), the watch still runs at END, and the view's centre before START
-    lies VIEW_AWAY_TILES tiles or more from the unit the start camera looks at (@viewaway)."""
+    lies VIEW_MIN_TILES tiles or more from the unit the start camera looks at (@viewaway): a jump to that unit moves
+    the view by more than the half tile the watch logs."""
     began = text.find("CoopView: view watch begins")
     begin = text.find(start, began) if began >= 0 else -1
     stop = text.find(end, begin) if begin >= 0 else -1
     if stop < 0:
         return [f"{key}: no {start!r} then {end!r} after the view watch began (at {began})"]
     before = list(VIEW.finditer(text, began, begin))
-    if not before or float(before[-1].group(1)) < VIEW_AWAY_TILES - 1:
-        return [f"{key}: the view before {start!r} was not {VIEW_AWAY_TILES} tiles from the first unit: "
+    if not before or float(before[-1].group(1)) < VIEW_MIN_TILES:
+        return [f"{key}: the view before {start!r} was not {VIEW_MIN_TILES} tiles from the first unit: "
                 f"{before[-1].group(0) if before else 'no view line'}"]
     moved = [m.group(0) for m in VIEW.finditer(text, begin, stop)]
     found = [f"{key}: the view moved between {start!r} and {end!r} (from {before[-1].group(0)}): {moved}"] if moved else []
@@ -1119,11 +1124,17 @@ def test_shared_grenade(play):
     # keeps the selected soldier while a machine watches, so a grenade's targeting then capped the cursor at its range
     # from that first soldier, not from the thrower. A hand-over starts the replay without that camera
     # (CoopReplayMgr.StartReplay).
-    # 0. Ann scrolls her view 10 tiles from the first soldier (@viewaway, the run stops there when the view stays
-    #    nearer) and watches it (@viewwatch). Bob asks for the token and keeps it without an action until it goes back
-    #    by itself (TokenIdleSeconds); he scrolls his view away too once he holds it. Ann's view does not move from the
-    #    grant to the token's return, and Bob's does not move from the return to his next step (view_problems): no
-    #    timed look at an actor comes on either camera stack.
+    # 0. Ann scrolls her view 10 tiles from the first soldier (@viewaway) and watches it (@viewwatch). Bob asks for the
+    #    token and keeps it without an action until it goes back by itself (TokenIdleSeconds); once he holds it he
+    #    scrolls his view away too. A scroll reaches only the free camera: the mission's start camera (a timed look at
+    #    the first soldier for 3 s, which a guest's mission entry runs) takes none, and when it ends the free camera
+    #    centres on the selected soldier (run 20261210-174325-test_shared_grenade-ea_x5jy_: Bob's scroll came 2.7 s
+    #    after his mission entry began, and his view stayed 3.14 tiles from the first soldier). So @viewaway scrolls
+    #    once no timed look at an actor is on the camera stack and the view stands still. It scrolls as far as the
+    #    map's bounds allow when that is under 10 tiles, and ends the run at its step when the view gets no nearer than
+    #    a tile short of that distance. Ann's view does not move from the grant to the token's return, and Bob's does
+    #    not move from the return to the token being free again (view_problems): no timed look at an actor comes on
+    #    either camera stack.
     # 1. Bob selects a soldier of his with a grenade and moves it 5 tiles (the token comes and goes: a replay starts).
     # 2. Ann clicks that soldier and aims its grenade at a floor tile 1.5 to 3 tiles short of its range, the farthest
     #    such tile from the first soldier that the grenade's arc reaches and whose blast reaches no soldier of the squad
@@ -1160,7 +1171,7 @@ def test_shared_grenade(play):
     }, forbid={"A": [NO_ACTIVE, "visualization action timed out:"],
                "B": ["Accessed None 'PRES'", NO_ACTIVE, "visualization action timed out:"]},
        also=view_problems("A", a, "CoopHandoff: shared turn: grant", "shared turn: player 1 returned the token")
-       + view_problems("B", b, "CoopShared: token returned (idle), grant", "cmd=@trysel")
+       + view_problems("B", b, "CoopShared: token returned (idle), grant", "CoopHarness: wait SharedFree met")
        + grenade_problems(a, b) + same_units(result.logs, "AB", "*", "any"))
 
 
