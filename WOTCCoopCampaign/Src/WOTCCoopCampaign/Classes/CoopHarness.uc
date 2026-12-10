@@ -708,6 +708,10 @@ function CheckWait()
 	{
 		bMet = PressKeyWhenReady(name(WaitText), WaitLeft <= 0);
 	}
+	else if (WaitKind == 'CheatStart')
+	{
+		bMet = !CheatStartRuns();
+	}
 	if (bMet || WaitLeft <= 0)
 	{
 		`log("wait" @ WaitKind @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
@@ -985,13 +989,19 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "waitstrategy")
 	{
 		// met once the Avenger is loaded, and after a @connect once that host's join came (Switched); on any other map,
-		// or on the Avenger of the campaign this copy played before the @connect, this step runs again on the next map
+		// or on the Avenger of the campaign this copy played before the @connect, this step runs again on the next map.
+		// After @newcampaign, also once the debug campaign's start has made its frames (CheatStartRuns).
 		if (XComHeadquartersGame(WorldInfo.Game) == none || !Switched(Cmd))
 		{
 			NextStep--;
 			default.NextStep = NextStep;
 			StartWait('MapChange', 0);
 			WaitLeft = 900.0f;
+		}
+		else if (CheatStartRuns())
+		{
+			StartWait('CheatStart', 0);
+			WaitLeft = 60.0f;
 		}
 	}
 	else if (Cmd ~= "waittactical")
@@ -3058,6 +3068,20 @@ function bool Switched(string Step)
 	}
 	`log(Step $ ": no join from" @ default.ConnectTo @ "since its @connect yet: this step runs again on the next map",, 'CoopHarness');
 	return false;
+}
+
+// @waitstrategy: the debug campaign's start (@newcampaign) has not finished on this Avenger. XGStrategy makes its
+// frames (DEBUG Init HQ, Items, Techs, Soldiers, Facilities, Remove Starting Mission) in StartingDebugCheatGame once the
+// Avenger has streamed in, and goes to Headquarters after it: 1.4 s after the map load the host had hosted already, and
+// its Avenger feed sent a line for each research and facility of the start (run
+// 20261209-224843-test_avengerfeed-h8jq1xmk, Launch-A.log:238-272, 0.06 s after @hostcoop).
+function bool CheatStartRuns()
+{
+	local XGStrategy Strategy;
+
+	Strategy = XComHeadquartersGame(WorldInfo.Game).GetGameCore();
+	return Strategy != none && (Strategy.IsInState('StartingDebugCheatGame')
+		|| (Strategy.IsInState('Initing') && Strategy.m_bDebugStart && `XCOMHISTORY.GetNumGameStates() == 1));
 }
 
 function ForceConnect()

@@ -1325,7 +1325,10 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   and `@` commands of the test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
   `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
   After `@connect`, the next `@waitstrategy` or `@waittactical` waits until that host's join has come, and
-  fails at once when the copy joins no host or another one (`CoopHarness.Switched`).
+  fails at once when the copy joins no host or another one (`CoopHarness.Switched`). After `@newcampaign`,
+  `@waitstrategy` also waits until the debug campaign's start has made its frames (`CoopHarness.CheatStartRuns`):
+  the base game makes them seconds after the Avenger's load, and a `@hostcoop` before them sent them out as the
+  host's own work.
   The bot does nothing when its step list is empty (normal play). A step never runs the console's `set`
   command: after it, the game refuses to join a co-op game for the rest of its process ("Console commands
   were used which are disallowed in netplay").
