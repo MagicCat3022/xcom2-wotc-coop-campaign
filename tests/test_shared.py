@@ -1805,8 +1805,12 @@ LINKS = {
     "lag150": {tag: PacketSim(loss=1, lag=150, lag_variance=75) for tag in "AB"},
     "order": {tag: PacketSim(loss=1, order=1) for tag in "AB"},
 }
-# the net probe's lines of data the engine lost for good, or of a connection it marked closed without closing it
-NET_LOSS = re.compile(r"^.* (?:data removed|tickout drop|marked closed|bunch read error): .*$", re.M)
+# the net probe's lines of data the engine lost for good, or of a connection it marked closed without closing it. A
+# tickout drop to 0 channels is the host's merge with no guest connected (CoopSession.IsConnected holds while the server
+# is open): a guest that joins later gets the campaign history with it. It came 0.03 s before Bob's connection, 1.1 s
+# after @hostcoop, when his join lost packets (runs 20261210-023705-test_shared_link[B10]-2yr21n8l and
+# 20261210-023833-test_shared_link[AB5]-vm5v7cg1, heap\A\*.net line 2).
+NET_LOSS = re.compile(r"^.* (?:data removed|tickout drop(?!: .* 0 channels)|marked closed|bunch read error): .*$", re.M)
 # the round trip the engine measured on an open connection (st=2 on a guest, 3 on the host), in ms; 9999000 means no
 # packet was acked in the last measuring period
 NET_RTT = re.compile(r" st=[23] .* rtt=(\d+) ")
