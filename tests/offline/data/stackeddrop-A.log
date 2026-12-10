@@ -1,0 +1,4 @@
+# copied from lab run 20261210-083747-test_shared_turn-dgfzl0lf/Launch-A.log: the lines matching /CoopContent: dropunit AdvTrooperM1 team=/
+[0058.19] CoopContent: dropunit AdvTrooperM1 team=eTeam_Alien unit=2970 group=2989 scamper=false seen=true hidden=false noshadow=false tile=20,7,1 redrops=0
+[0079.64] CoopContent: dropunit AdvTrooperM1 team=eTeam_Alien unit=2996 group=3015 scamper=false seen=true hidden=false noshadow=false tile=22,7,1 redrops=0
+[0107.24] CoopContent: dropunit AdvTrooperM1 team=eTeam_Alien unit=3021 group=3040 scamper=false seen=true hidden=false noshadow=false tile=22,7,1 redrops=0

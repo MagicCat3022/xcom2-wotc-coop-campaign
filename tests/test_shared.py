@@ -487,6 +487,20 @@ BANNER_SOUND = re.compile(r"^\[(\d+\.\d+)\] CoopBanner: turn banner sound: ", re
 ENEMY_TURN_BANNER = "CoopBanner: turn banner: (hidden: enemy turn)"
 
 
+TROOPER_DROP = re.compile(r"CoopContent: dropunit AdvTrooperM1 team=\S+ unit=(\d+) .* tile=(\S+)")
+
+
+def stacked_drop_problems(text: str) -> list[str]:
+    """On the host, the third trooper (dropped 6 tiles out, "seen") stands on a tile of its own, not on the second's, who
+    is alive then (the overwatch trooper). Break: seen drops take an occupied tile; the third trooper stood on the
+    second's in 12 of 12 runs up to run 20261210-083747-test_shared_turn-dgfzl0lf (tiles 22,7,1 and 22,7,1)."""
+    drops = TROOPER_DROP.findall(text)
+    if len(drops) < 3:
+        return [f"A: {len(drops)} trooper drops, not 3"]
+    (second, tile2), (third, tile3) = drops[1], drops[2]
+    return [f"A: trooper {third} dropped on trooper {second}'s tile {tile3}"] if tile2 == tile3 else []
+
+
 def first_turn_banner_problems(key: str, text: str) -> list[str]:
     """In the mission's first turn, up to the enemies' turn, the copy shows one SHARED TURN banner with one sound. Break:
     a guest shows the host's banner while it still loads the mission, and again when the host answers its watching (run
@@ -675,6 +689,7 @@ def run_shared_turn(play, film=None, after=lambda result: [], squad=SQUAD6, lagg
        + hud_confirm_problems("B", b, r"commit refused: StandardShot of unit \d+ is player 0's soldier, this is player 1")
        + same_units(result.logs, "AB", "OverwatchShot", "alien") + same_units(result.logs, "AB", "*", "any")
        + panel_problems("A", a) + panel_problems("B", b) + show_wait_problems(a) + stream_problems(a, not lagged)
+       + stacked_drop_problems(a)
        + (guest_stream_problems(b) if lagged else []) + alien_stream_problems(a, first_show_limit) + after(result))
 
 

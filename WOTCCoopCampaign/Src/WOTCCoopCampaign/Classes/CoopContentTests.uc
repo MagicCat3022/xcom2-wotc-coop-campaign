@@ -847,6 +847,15 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		}
 		if (bSeen)
 		{
+			// a tile another unit stands on is left out here too: two units on one tile cannot happen in play, and the
+			// third trooper of test_shared_turn landed on the second's tile in each of 12 runs. With the pair on one tile
+			// in run 20261210-083747-test_shared_turn-dgfzl0lf, the host's rules gave Bob's unit 438 a shot and Bob's
+			// did not, so @lookshot shooter:owner:1 picked another soldier on each machine (cause not proven)
+			if (UnitOn(Tile))
+			{
+				LeftOut(Tile, "a unit stands on it");
+				continue;
+			}
 			// each player with a soldier here has one with a standard shot that sees the tile from its own tile, as the
 			// game's sight counts it (bNoShadow: one without a Reaper's Shadow)
 			Players.Length = 0;

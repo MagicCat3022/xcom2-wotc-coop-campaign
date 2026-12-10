@@ -22,7 +22,7 @@ from tests.test_shared import (AWAY_HOLD, MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, a
                                alien_stream_problems, banner_problems, beat_gap_problems, drop_problems, feed_problems,
                                first_turn_banner_problems, grenade_problems, kept_drawn_problems, look_problems,
                                lost_contact_problems, move_reveal_problems, pathmove_problems, picker_problems,
-                               stream_problems, transfer_rate_problems)
+                               stacked_drop_problems, stream_problems, transfer_rate_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -983,6 +983,16 @@ def test_hidden_aim_of_a_look_is_reported_for_its_own_soldier():
     found = look_problems(excerpt("lookshot-canister-A.log"), excerpt("lookshot-canister-B.log"))
     assert "A: unit 421 hit 100, but the HUD showed unit 421 aim -99 raised=true" in found
     assert not [p for p in found if "looks," in p or "unit 440 aim" in p]
+
+
+def test_third_trooper_on_the_second_troopers_tile_is_reported():
+    # stackeddrop-A.log, run 20261210-083747-test_shared_turn-dgfzl0lf: troopers 2996 and 3021 both on tile 22,7,1.
+    # break: stacked_drop_problems compares other drops, or none
+    text = excerpt("stackeddrop-A.log")
+    assert stacked_drop_problems(text) == ["A: trooper 3021 dropped on trooper 2996's tile 22,7,1"]
+    assert stacked_drop_problems(text.replace("unit=3021 group=3040 scamper=false seen=true hidden=false noshadow=false "
+                                              "tile=22,7,1", "unit=3021 group=3040 scamper=false seen=true hidden=false "
+                                              "noshadow=false tile=22,8,1")) == []
 
 
 def test_aliens_turn_that_streamed_and_was_shown_at_once_has_no_alien_stream_problem():
