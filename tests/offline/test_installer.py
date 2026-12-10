@@ -130,6 +130,8 @@ def test_installs_mod_dll_and_loader_and_turns_mod_on(s):
         "XComGame/Mods/WOTCCoopCampaign/WOTCCoopCampaign.XComMod", "XComGame/Mods/WOTCCoopCampaign/Script/WOTCCoopCampaign.u",
         *NATIVE, *UAL_FILES}
     assert f"co-op games in {s.config.parent / 'CoopLogs'}." in result.stdout.replace("\n", "")
+    assert "In Steam, choose Play > Open Original Mod Launcher" in result.stdout
+    assert "Open New Mod Launcher can omit this local install." in result.stdout
 
 
 def test_second_install_keeps_one_active_entry_and_its_loader(s):

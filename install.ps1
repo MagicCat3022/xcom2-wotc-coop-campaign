@@ -372,7 +372,9 @@ function Remove-Installed([string]$game, $manifest, [bool]$otherLoader) {
       Write-Host ("The mod keeps the logs of your last 10 co-op games in " + (Join-Path (Split-Path $ConfigDir -Parent) "CoopLogs") +
         ". For a bug report, collect_logs.ps1 puts them in one zip: see Logs and bug reports in the README.")
     }
-    Write-Host "Start XCOM 2 and check that WOTC Co-op Campaign is ticked in the launcher's mod list. Every player needs the same version and the same mods."
+    Write-Host "In Steam, choose Play > Open Original Mod Launcher, or use Alternative Mod Launcher."
+    Write-Host "Open New Mod Launcher can omit this local install."
+    Write-Host "Select War of the Chosen, enable WOTC Co-op Campaign, and look for JOIN CO-OP on the main menu."
   } catch {
     # One plain message for the player instead of PowerShell's error record
     Write-Host $_.Exception.Message -ForegroundColor Red

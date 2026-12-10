@@ -55,8 +55,11 @@ co-op needs: `WOTCCoopNative.asi` and its settings file `WOTCCoopNative.ini` in 
 `Binaries\Win64\scripts` folder, and [Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)
 as `Binaries\Win64\dinput8.dll`, which loads the native part when the game starts. When another mod
 already brought Ultimate ASI Loader, under any of its file names, the installer uses that copy.
-Start XCOM 2 and check that **WOTC Co-op Campaign** and the Community Highlander are ticked in the
-launcher.
+
+In Steam, choose **Play → Open Original Mod Launcher**. Select **War of the Chosen** and enable
+**WOTC Co-op Campaign** and the Community Highlander. You can also use
+[Alternative Mod Launcher](https://github.com/X2CommunityCore/xcom2-launcher). **Open New Mod Launcher**
+can omit this local install and start the game without co-op. Check for **JOIN CO-OP** on the main menu.
 
 The installer checks everything before it writes a file. It stops with a message and installs
 nothing when:
