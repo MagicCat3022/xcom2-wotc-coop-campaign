@@ -652,14 +652,19 @@ def test_retaliation_projects(play):
     #    objectives from the host's merges.
     # 2. Projects: research and facility construction started by the host finish while the guest holds the baton and
     #    runs the Geoscape; the guest clicks popups away (HQ projects do not complete while a UIAlert is open or the
-    #    Geoscape screen is closed). The guest's Geoscape loop is about 6-7 weeks of game time.
+    #    Geoscape screen is closed). The guest's Geoscape loop is about 4-6 weeks of game time.
     # The expiry goes first: in the projects' weeks a Retaliation of the game's own can expire and complete the
     # objective that the expiry needs in progress. The expiry changes no room, research or HQ project, and it leaves
     # the baton with the host, as the projects part starts. The expiry's steps make no use of the guest rules
     # (@hostrules 0), which the projects part needs from the start.
     obj = "@objstate N_XPFirstChosenLocated N_XPChosenLocated"
-    # each round's scan runs 10 s of real time; the 12 rounds' weeks of game time finish the projects
-    geo_loop = ["1|@dismiss", "1|@geoscape", "2|@scan", "10|@time", "1|@screens"] * 12
+    # a round's scan runs 12 s of real time, and alerts stop it at times, so a round covers from a few hours to 4 days
+    # of game time: 12 rounds of 10 s scans left about 7 days to spare in run
+    # 20261209-101517-test_retaliation_projects-2oq7d5y6 and fell 6 hours short of the construction's end once the steps
+    # between them got shorter (run 20261210-033102-test_retaliation_projects-ggdlhqtu); 14 rounds of 12 s finished it
+    # in the last round (run 20261210-044205-test_retaliation_projects-n0apfmf_). @geotime 600 ran the clock 5 days
+    # past the end, with no completion (run 20261210-043558-test_retaliation_projects-ecb2a352)
+    geo_loop = ["1|@dismiss", "1|@geoscape", "2|@scan", "12|@time", "1|@screens"] * 20
     result = play(Scenario({
         "A": BATON_RULES + HOST + ["1|@spawnmission MissionSource_Retaliation Reward_None expires", "1|" + obj,
                                    "1|@geotime 30", "1|" + obj, "1|@sendfp", "1|@histinfo", NEXT_PART,
