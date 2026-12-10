@@ -21,7 +21,8 @@ from tests.test_resync import ENTER_DEPARTURE, ENTER_PAUSED
 from tests.test_shared import (AWAY_HOLD, MAX_FIRST_SHOW, STREAM_LEAD_SECONDS, alien_guest_problems, alien_lead_problems,
                                alien_stream_problems, banner_problems, beat_gap_problems, drop_problems, feed_problems,
                                first_turn_banner_problems, grenade_problems, kept_drawn_problems, lost_contact_problems,
-                               pathmove_problems, picker_problems, stream_problems, transfer_rate_problems)
+                               move_reveal_problems, pathmove_problems, picker_problems, stream_problems,
+                               transfer_rate_problems)
 from tests.test_soak import completed_sends, mission_turns
 from tests.test_strategy import (SCAN_ATTEMPTS, alert_stopped_scan, box_problems, fp_parts, pause_cover_problems,
                                  play_scan, rows_problems, screen_lookup_warnings, split_parts, take_answer_problems)
@@ -958,6 +959,21 @@ def test_aliens_turn_the_host_streamed_has_no_alien_stream_problem_in_a_live_log
     # aliens' turn lasted 32 s, went out in 8 sends and the guest had shown it 3 s after the XCOM turn began.
     # break: ALIEN_STREAMED no longer the line the host logs, or MAX_FIRST_SHOW below 3
     assert alien_stream_problems(excerpt("alienturn-stream-A.log")) == []
+
+
+def test_reveal_that_begins_after_the_next_step_line_is_in_the_move():
+    # movereveal-A.log, run 20261210-020324-test_shared_camera-cf2hziz7: the reveal's matinee began 0.38 s after Ann's
+    # move, 0.08 s after the next step's line (step pause 0.3 s), and the move's @waitshared ended 9 s later.
+    # break: move_reveal_problems bounds the reveal by the next step line
+    assert move_reveal_problems(excerpt("movereveal-A.log")) == []
+
+
+def test_move_without_a_reveal_before_its_wait_ends_is_reported():
+    # movereveal-A.log with the reveal after the move's @waitshared ended. break: no bound after the move
+    lines = excerpt("movereveal-A.log").splitlines(keepends=True)
+    reveal = next(line for line in lines if "X2Action_RevealAIBegin" in line)
+    lines.remove(reveal)
+    assert move_reveal_problems("".join(lines + [reveal]))
 
 
 def test_aliens_turn_that_streamed_and_was_shown_at_once_has_no_alien_stream_problem():

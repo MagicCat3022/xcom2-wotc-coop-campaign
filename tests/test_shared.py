@@ -242,13 +242,15 @@ def holder_reveal_problems(text: str) -> list[str]:
 
 
 def move_reveal_problems(text: str) -> list[str]:
-    """On Ann's machine an alien reveal comes after her move and before her next step: the reveal comes in her move."""
+    """On Ann's machine an alien reveal comes after her move and before the @waitshared after it ends: the reveal comes in
+    her move. The step line after the move is no bound: it comes after the step pause (0.3 s), and the reveal's matinee
+    began 0.20 to 0.38 s after the move in five runs (0.38 s in run 20261210-020324-test_shared_camera-cf2hziz7)."""
     move = re.search(r"CoopShared: clickmove unit=\d+ returned=true ", text)
     if not move:
         return ["A: no move of Ann's soldier"]
-    step = text.find("CoopHarness: step", move.end())
+    shown = text.find("CoopHarness: wait SharedFree met", move.end())
     reveal = text.find("actionwatch instance X2Action_RevealAIBegin (", move.end())
-    return [] if 0 <= reveal < step else [f"A: no reveal in Ann's move (reveal at {reveal}, next step at {step})"]
+    return [] if 0 <= reveal < shown else [f"A: no reveal in Ann's move (reveal at {reveal}, move shown at {shown})"]
 
 
 def shot_reveal_problems(text: str) -> list[str]:

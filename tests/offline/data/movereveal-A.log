@@ -1,0 +1,8 @@
+# copied from lab run 20261210-020324-test_shared_camera-cf2hziz7/Launch-A.log, lines 1519-1736: the lines matching /CoopShared: clickmove |CoopHarness: (step|wait SharedFree met)|actionwatch instance X2Action_RevealAIBegin/
+[0086.73] CoopHarness: wait SharedFree met shared state: active=true holder=-1 phase=0 queue=[] ready=[] lease=false requested=false pending=false lookonly=false giveback=false frames=518 rules=TurnPhase_UnitActions: TurnPhase_UnitActions: Available Actions
+[0087.04] CoopHarness: step 27 cmd=@clickmove newest:owner:0 seenby:newest:AdvTrooperM1
+[0087.04] CoopShared: clickmove unit=421 returned=true kept=false moving=true to=21,21,1 concealed=false seenby=3082 shooterat=35,17,1 reserve=0 basic=true gameplay=true defaulttodefault=false
+[0087.34] CoopHarness: step 28 cmd=@waitshared
+[0087.42] CoopContent: actionwatch instance X2Action_RevealAIBegin (X2Action_RevealAIBegin_1)
+[0096.59] CoopHarness: wait SharedFree met shared state: active=true holder=-1 phase=0 queue=[] ready=[] lease=false requested=false pending=false lookonly=false giveback=false frames=552 rules=TurnPhase_UnitActions: TurnPhase_UnitActions: Available Actions
+[0096.89] CoopHarness: step 29 cmd=@ustate * any
