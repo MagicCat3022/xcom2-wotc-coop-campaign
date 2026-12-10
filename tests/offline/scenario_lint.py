@@ -87,8 +87,9 @@ def localized(section: str) -> dict[str, str]:
 
 
 def body_tokens(cls: str, function: str, kind: str) -> list[str]:
-    """The texts of the tokens of one kind ("word", "str") in a function of the mod; a string literal unquoted."""
-    c = ucsource.code(ucsource.MOD_CLASSES / f"{cls}.uc")
+    """The texts of the tokens of one kind ("word", "str") in a function of the mod or its lab harness; a string
+    literal unquoted."""
+    c = ucsource.code(ucsource.class_file(cls))
     span = c.body(function)
     return [ucsource.unquote(t.text) if kind == "str" else t.text for t in c.toks[span.start:span.end] if t.kind == kind]
 

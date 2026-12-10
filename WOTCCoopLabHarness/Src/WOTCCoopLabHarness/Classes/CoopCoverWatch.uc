@@ -111,11 +111,11 @@ function string Shows()
 	}
 	foreach AllActors(class'CoopLoadingScreen', Overlay)
 	{
-		if (Overlay.Briefing != none && class'CoopContentTests'.static.Drawn(Overlay.Briefing))
+		if (Overlay.Briefing != none && class'CoopDrawn'.static.Drawn(Overlay.Briefing))
 		{
 			return "drop-ship briefing";
 		}
-		if (class'CoopContentTests'.static.Drawn(Overlay))
+		if (class'CoopDrawn'.static.Drawn(Overlay))
 		{
 			return "loading screen";
 		}
@@ -125,7 +125,7 @@ function string Shows()
 	{
 		foreach AllActors(class'UILoadScreenAnimation', LoadAnimation)
 		{
-			bAnimation = bAnimation || class'CoopContentTests'.static.Drawn(LoadAnimation);
+			bAnimation = bAnimation || class'CoopDrawn'.static.Drawn(LoadAnimation);
 		}
 		// the game's load blacks the camera out at once (fade 0 to 1 in no time) and takes the fade off as it ends
 		if (PC != none && PC.PlayerCamera != none && PC.PlayerCamera.bEnableFading && PC.PlayerCamera.FadeAmount >= 1)

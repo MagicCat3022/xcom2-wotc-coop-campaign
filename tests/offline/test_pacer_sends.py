@@ -20,10 +20,10 @@ ALLOWED = {
 }
 
 
-def unpaced_sends(classes=ucsource.MOD_CLASSES) -> list[str]:
+def unpaced_sends(folders=ucsource.CLASS_FOLDERS) -> list[str]:
     senders = SENDS + tuple(name.split(".")[1] for name in HANDS_OVER)
     found = []
-    for path in ucsource.source_files(classes):
+    for path in ucsource.source_files(folders):
         c = ucsource.code(path)
         takeovers = [i for i in c.calls("TakeOver") if c.qualifier(i) == "CoopHistoryPacer"]
         sends = sorted((i, sender) for sender in senders for i in c.calls(sender))

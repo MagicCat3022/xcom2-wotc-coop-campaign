@@ -112,8 +112,8 @@ function DoAutosave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> AutoSaveC
 	local XComGameState_CampaignSettings Settings;
 
 	Settings = XComGameState_CampaignSettings(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_CampaignSettings', true));
-	`log("autosave requested ironman=" $ class'CoopHarness'.static.BoolStr(Settings != none && Settings.bIronmanEnabled)
-		@ "tactical=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.static.InTactical()) @ "client=" $ class'CoopHarness'.static.BoolStr(IsCoopClient()),, 'CoopCampaign');
+	`log("autosave requested ironman=" $ class'CoopFormat'.static.BoolStr(Settings != none && Settings.bIronmanEnabled)
+		@ "tactical=" $ class'CoopFormat'.static.BoolStr(class'CoopSession'.static.InTactical()) @ "client=" $ class'CoopFormat'.static.BoolStr(IsCoopClient()),, 'CoopCampaign');
 	if (!`ONLINEEVENTMGR.SaveInProgress())
 	{
 		SaveStarting();    // a save while one runs is refused (AllowSaving)
@@ -125,7 +125,7 @@ function DoAutosave(delegate<XComOnlineEventMgr.WriteSaveGameComplete> AutoSaveC
 // save was written.
 function OnSaveGameComplete(bool bWasSuccessful)
 {
-	`log("save finished ok=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful),, 'CoopCampaign');
+	`log("save finished ok=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful),, 'CoopCampaign');
 	SaveWritten(bWasSuccessful);
 	super.OnSaveGameComplete(bWasSuccessful);
 }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="12.0" DefaultTargets="Default" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Guid>9a4c6e2b-1d7f-4b3a-8e5c-7f2d1b6a9c04</Guid>
+    <Name>WOTC Co-op Campaign lab harness</Name>
+    <Description>The lab test bot of WOTCCoopCampaign (CoopHarness and its steps), installed only in lab copies by coopkit. Never shipped.</Description>
+    <SteamPublishID>0</SteamPublishID>
+    <AssemblyName>WOTCCoopLabHarness</AssemblyName>
+    <RootNamespace>WOTCCoopLabHarness</RootNamespace>
+  </PropertyGroup>
+</Project>

@@ -179,7 +179,7 @@ def test_start_leaves_the_dll_to_ultimate_asi_loader_in_the_copy(world, copy, tm
     package.joinpath("Config").mkdir(parents=True)
     copy.game.joinpath("Config").mkdir()
     copy.game.joinpath("Config", "XComEngine.ini").write_text("[SystemSettings]\n")
-    game.prepare(copy, package, ["1|@histinfo"], cutscenes=False, native=run / "WOTCCoopNative.asi")
+    game.prepare(copy, package, package, ["1|@histinfo"], cutscenes=False, native=run / "WOTCCoopNative.asi")
     assert (scripts / "WOTCCoopNative.asi").read_bytes() == b"MZ lab build"
     assert (scripts / "WOTCCoopNative.ini").read_text() == "[WOTCCoopNative]\nEnabled=1\n"
     assert reference.read_bytes() == b"MZ old"

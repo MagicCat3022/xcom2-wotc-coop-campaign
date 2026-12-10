@@ -158,7 +158,7 @@ static function BarClick(string Which)
 	}
 	Bar.Movie.FlashRaiseMouseEvent(string(Button.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_DOWN, "");
 	Bar.Movie.FlashRaiseMouseEvent(string(Button.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, "");
-	`log("followbar" @ Which @ "clicked following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
+	`log("followbar" @ Which @ "clicked following=" $ class'CoopFormat'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
 }
 
 static function LogChatInput()
@@ -174,10 +174,10 @@ static function LogChatInput()
 		return;
 	}
 	// the row takes the mouse through its movie and the keys through the raw input: the stack's gate stays shut
-	`log("follow: chat input open=" $ class'CoopHarness'.static.BoolStr(class'CoopChat'.static.IsOpen(Chat))
-		@ "mouse=" $ class'CoopHarness'.static.BoolStr(Chat.bIsFocused || Chat.bProcessMouseEventsIfNotFocused)
-		@ "gate=" $ class'CoopHarness'.static.BoolStr(Stack.IsInputBlocked)
-		@ "following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
+	`log("follow: chat input open=" $ class'CoopFormat'.static.BoolStr(class'CoopChat'.static.IsOpen(Chat))
+		@ "mouse=" $ class'CoopFormat'.static.BoolStr(Chat.bIsFocused || Chat.bProcessMouseEventsIfNotFocused)
+		@ "gate=" $ class'CoopFormat'.static.BoolStr(Stack.IsInputBlocked)
+		@ "following=" $ class'CoopFormat'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
 }
 
 // A left click on the room's outline, as UIMovie passes it on: the room's overlay opens the room on the release
@@ -193,11 +193,11 @@ static function RoomClick(name TemplateName)
 		Facility = Overlay.GetFacility();
 		if (Facility != none && Facility.GetMyTemplateName() == TemplateName)
 		{
-			`log("roomclick" @ TemplateName @ "grid focused=" $ class'CoopHarness'.static.BoolStr(Overlay.Screen.bIsFocused)
-				@ "mouse=" $ class'CoopHarness'.static.BoolStr(Overlay.Screen.bProcessMouseEventsIfNotFocused)
-				@ "locked=" $ class'CoopHarness'.static.BoolStr(Overlay.bLocked)
-				@ "mouseactive=" $ class'CoopHarness'.static.BoolStr(Overlay.Movie.MouseActive)
-				@ "alttab=" $ class'CoopHarness'.static.BoolStr(XComPlayerController(Overlay.Movie.Pres.Owner).InAltTab()),,
+			`log("roomclick" @ TemplateName @ "grid focused=" $ class'CoopFormat'.static.BoolStr(Overlay.Screen.bIsFocused)
+				@ "mouse=" $ class'CoopFormat'.static.BoolStr(Overlay.Screen.bProcessMouseEventsIfNotFocused)
+				@ "locked=" $ class'CoopFormat'.static.BoolStr(Overlay.bLocked)
+				@ "mouseactive=" $ class'CoopFormat'.static.BoolStr(Overlay.Movie.MouseActive)
+				@ "alttab=" $ class'CoopFormat'.static.BoolStr(XComPlayerController(Overlay.Movie.Pres.Owner).InAltTab()),,
 				'CoopFollow');
 			Overlay.Movie.FlashRaiseMouseEvent(string(Overlay.BGPanel.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_DOWN, "");
 			Overlay.Movie.FlashRaiseMouseEvent(string(Overlay.BGPanel.MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, "");
@@ -254,7 +254,7 @@ function CheckWait()
 	{
 		Chain = class'CoopFollow'.default.Shown;
 		`log("follow: wait for" @ TopClass @ "ran out: shown=" $ class'CoopFollow'.static.ChainString(Chain)
-			@ "latest=" $ LatestString() @ "following=" $ class'CoopHarness'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
+			@ "latest=" $ LatestString() @ "following=" $ class'CoopFormat'.static.BoolStr(class'CoopFollow'.static.IsFollowing()),, 'CoopFollow');
 	}
 	`log("wait" @ Mode @ (bMet ? "met" : "TIMEOUT"),, 'CoopHarness');
 	Harness.TestEvent("wait", class'CoopHarness'.static.JStr("wait", string(Mode)) $ "," $ class'CoopHarness'.static.JStr("result", bMet ? "met" : "timeout"));

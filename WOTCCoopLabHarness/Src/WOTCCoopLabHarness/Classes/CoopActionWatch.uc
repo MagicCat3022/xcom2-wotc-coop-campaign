@@ -89,7 +89,7 @@ function LogMatinee(X2Action_PlayMatinee Action)
 				`log("actionwatch matinee event" @ PathName(Evt)
 					@ "name=" $ (SeqEvent_RemoteEvent(Evt) != none ? string(SeqEvent_RemoteEvent(Evt).EventName) : "-")
 					@ "triggers=" $ Evt.TriggerCount @ "at=" $ Evt.ActivationTime
-					@ "enabled=" $ class'CoopHarness'.static.BoolStr(Evt.bEnabled)
+					@ "enabled=" $ class'CoopFormat'.static.BoolStr(Evt.bEnabled)
 					@ "originator=" $ PathName(Evt.Originator) @ "instigator=" $ PathName(Evt.Instigator),, 'CoopContent');
 			}
 		}

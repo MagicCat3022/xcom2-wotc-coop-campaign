@@ -179,8 +179,8 @@ static function ForcePlot(string MapName)
 	}
 	if (Index == INDEX_NONE || Newest == none)
 	{
-		`log("forceplot: plot found=" $ class'CoopHarness'.static.BoolStr(Index != INDEX_NONE) @ "mission site found="
-			$ class'CoopHarness'.static.BoolStr(Newest != none),, 'CoopEndgame');
+		`log("forceplot: plot found=" $ class'CoopFormat'.static.BoolStr(Index != INDEX_NONE) @ "mission site found="
+			$ class'CoopFormat'.static.BoolStr(Newest != none),, 'CoopEndgame');
 		return;
 	}
 	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("CoopTest: force plot");
@@ -272,8 +272,8 @@ static function LogVictory(string Prefix)
 
 	XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom', true));
 	AlienHQ = XComGameState_HeadquartersAlien(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersAlien', true));
-	`log(Prefix @ "xcomVictory=" $ class'CoopHarness'.static.BoolStr(XComHQ != none && XComHQ.bXComFullGameVictory)
-		@ "alienVictory=" $ class'CoopHarness'.static.BoolStr(AlienHQ != none && AlienHQ.bAlienFullGameVictory)
+	`log(Prefix @ "xcomVictory=" $ class'CoopFormat'.static.BoolStr(XComHQ != none && XComHQ.bXComFullGameVictory)
+		@ "alienVictory=" $ class'CoopFormat'.static.BoolStr(AlienHQ != none && AlienHQ.bAlienFullGameVictory)
 		@ "map=" $ class'WorldInfo'.static.GetWorldInfo().GetMapName()
 		@ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopEndgame');
 }
@@ -316,7 +316,7 @@ static function LogKismetVars()
 	}
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_UITimer', Timer)
 	{
-		Line @= "| uitimer" @ Timer.ObjectID $ "=" $ Timer.TimerValue @ "show=" $ class'CoopHarness'.static.BoolStr(Timer.ShouldShow)
+		Line @= "| uitimer" @ Timer.ObjectID $ "=" $ Timer.TimerValue @ "show=" $ class'CoopFormat'.static.BoolStr(Timer.ShouldShow)
 			@ "state=" $ Timer.UiState;
 	}
 	`log(Line,, 'CoopEndgame');
@@ -386,8 +386,8 @@ static function KismetTransfer()
 	}
 	Op = SequenceOp(Found[0]);
 	`log("transfer: kismet action" @ PathName(Op) @ "frames=" $ `XCOMHISTORY.GetNumGameStates()
-		@ "checkpoint serializing=" $ class'CoopHarness'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsSerializing)
-		@ "writing=" $ class'CoopHarness'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsWritingToDisk),, 'CoopEndgame');
+		@ "checkpoint serializing=" $ class'CoopFormat'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsSerializing)
+		@ "writing=" $ class'CoopFormat'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsWritingToDisk),, 'CoopEndgame');
 	Op.InputLinks[0].bHasImpulse = true;
 	Context = new class'XComGameStateContext_Kismet';
 	Context.SetSequenceOp(Op);
@@ -402,7 +402,7 @@ function StartFinale()
 	class'CoopHarness'.default.NextStep = Harness.NextStep;
 	Harness.WaitKind = 'Finale';
 	WaitLeft = 900;
-	`log("finale stage=" $ default.FinaleStage @ "shell=" $ class'CoopHarness'.static.BoolStr(XComShell(WorldInfo.Game) != none)
+	`log("finale stage=" $ default.FinaleStage @ "shell=" $ class'CoopFormat'.static.BoolStr(XComShell(WorldInfo.Game) != none)
 		@ "map=" $ WorldInfo.GetMapName(),, 'CoopEndgame');
 	if (XComHeadquartersGame(WorldInfo.Game) != none)
 	{
@@ -438,7 +438,7 @@ function CheckFinale()
 		ClearTimer(nameof(CheckFinale));
 		if (bMet)
 		{
-			`log("finale: on the main menu after the credits won=" $ class'CoopHarness'.static.BoolStr(default.bFinaleWon)
+			`log("finale: on the main menu after the credits won=" $ class'CoopFormat'.static.BoolStr(default.bFinaleWon)
 				@ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopEndgame');
 		}
 		Harness.NextStep++;
@@ -486,7 +486,7 @@ function ClickThrough()
 		{
 			default.FinaleStage = STAGE_STATS;
 			default.bFinaleWon = Stats.bGameWon;
-			`log("finale: end-game stats won=" $ class'CoopHarness'.static.BoolStr(Stats.bGameWon) @ "(shot)",, 'CoopEndgame');
+			`log("finale: end-game stats won=" $ class'CoopFormat'.static.BoolStr(Stats.bGameWon) @ "(shot)",, 'CoopEndgame');
 			// the engine's screenshot (XComGame\ScreenShots\PCConsole); the first page stays up until the next look
 			GetALocalPlayerController().ConsoleCommand("shot");
 			return;
@@ -501,7 +501,7 @@ function ClickThrough()
 		{
 			default.FinaleStage = STAGE_CREDITS;
 			CreditsLeft = CREDITS_SECONDS;
-			`log("finale: credits gameOver=" $ class'CoopHarness'.static.BoolStr(Credits.m_bGameOver) @ "(shot)",, 'CoopEndgame');
+			`log("finale: credits gameOver=" $ class'CoopFormat'.static.BoolStr(Credits.m_bGameOver) @ "(shot)",, 'CoopEndgame');
 			GetALocalPlayerController().ConsoleCommand("shot");
 		}
 		if (CreditsLeft <= 0 && default.FinaleStage < STAGE_LEFT)

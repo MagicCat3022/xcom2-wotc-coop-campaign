@@ -47,7 +47,7 @@ function CheckCampaignEnd()
 		return;
 	}
 	XComHQ = XComGameState_HeadquartersXCom(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_HeadquartersXCom'));
-	`log("guest: the campaign is over (xcomVictory=" $ class'CoopHarness'.static.BoolStr(XComHQ.bXComFullGameVictory)
+	`log("guest: the campaign is over (xcomVictory=" $ class'CoopFormat'.static.BoolStr(XComHQ.bXComFullGameVictory)
 		$ "): opening the end-game stats as the host's Avenger does",, 'CoopCampaign');
 	// The host also enters the Geoscape and submits the XComVictory frame; both reached this copy with the
 	// campaign, and a mirror submits no frames of its own.

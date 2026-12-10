@@ -55,23 +55,23 @@ def copy(tmp_path) -> Copy:
 
 
 def test_steps_are_written_where_and_as_the_harness_reads_them(copy):
-    # CoopHarness reads its config from the mod's XComCoopHarness.ini. break: invert bSkipCutscenes, bSkipEndScreens
+    # CoopHarness reads its config from its package's XComCoopHarness.ini. break: invert bSkipCutscenes, bSkipEndScreens
     # or bZipMode, or change the .Steps line
-    copy.mod.joinpath("Config").mkdir(parents=True)
+    copy.harness.joinpath("Config").mkdir(parents=True)
     game.write_steps(copy, ["2|@connect 127.0.0.1 7778", "0.5|@waitstrategy"], cutscenes=False, end_screens=True,
                      normal_speed=True)
-    assert copy.mod.joinpath("Config", "XComCoopHarness.ini").read_bytes() == (
-        b'[WOTCCoopCampaign.CoopHarness]\r\nInstanceTag="B"\r\nbSkipCutscenes=true\r\nbSkipEndScreens=false\r\n'
+    assert copy.harness.joinpath("Config", "XComCoopHarness.ini").read_bytes() == (
+        b'[WOTCCoopLabHarness.CoopHarness]\r\nInstanceTag="B"\r\nbSkipCutscenes=true\r\nbSkipEndScreens=false\r\n'
         b'bZipMode=false\r\n'
         b'.Steps=(Delay=2,Cmd="@connect 127.0.0.1 7778")\r\n.Steps=(Delay=0.5,Cmd="@waitstrategy")\r\n')
 
 
 def test_the_default_pause_is_replaced_and_other_delays_stay(copy, monkeypatch):
     # COOP_STEP_PAUSE shortens only the pause that scenarios spell "1|". break: scale every delay, or ignore STEP_PAUSE
-    copy.mod.joinpath("Config").mkdir(parents=True)
+    copy.harness.joinpath("Config").mkdir(parents=True)
     monkeypatch.setattr(game, "STEP_PAUSE", 0.3)
     game.write_steps(copy, ["1|@hud", "2|@endturn", "1.0|@histinfo", "0.5|@waitstrategy"], cutscenes=False)
-    steps = [line for line in copy.mod.joinpath("Config", "XComCoopHarness.ini").read_text().splitlines()
+    steps = [line for line in copy.harness.joinpath("Config", "XComCoopHarness.ini").read_text().splitlines()
              if line.startswith(".Steps=")]
     assert steps == ['.Steps=(Delay=0.3,Cmd="@hud")', '.Steps=(Delay=2,Cmd="@endturn")',
                      '.Steps=(Delay=0.3,Cmd="@histinfo")', '.Steps=(Delay=0.5,Cmd="@waitstrategy")']
@@ -79,8 +79,8 @@ def test_the_default_pause_is_replaced_and_other_delays_stay(copy, monkeypatch):
 
 def test_writing_steps_removes_the_games_own_harness_config(copy):
     # break: keep the game's own XComCoopHarness.ini (the game would read it instead of the mod's)
-    copy.mod.joinpath("Config").mkdir(parents=True)
-    copy.game.joinpath("Config", "XComCoopHarness.ini").write_text("[WOTCCoopCampaign.CoopHarness]\n")
+    copy.harness.joinpath("Config").mkdir(parents=True)
+    copy.game.joinpath("Config", "XComCoopHarness.ini").write_text("[WOTCCoopLabHarness.CoopHarness]\n")
     game.write_steps(copy, ["1|@histinfo"], cutscenes=True)
     assert not copy.game.joinpath("Config", "XComCoopHarness.ini").exists()
 
@@ -93,7 +93,7 @@ NEW_LOG = b"Log: Log file open, 12/09/26 03:09:07\r\nInit: WinSock: version 1.1 
 def test_a_restart_keeps_the_last_games_log_and_reads_only_the_new_one(copy):
     # the native DLL keeps the last game at the next start from this file (archive.rs), and the runner must not take
     # its "done" for the new game's. break: remove the log at a restart (write_steps), or read the kept log
-    copy.mod.joinpath("Config").mkdir(parents=True)
+    copy.harness.joinpath("Config").mkdir(parents=True)
     copy.log.write_bytes(OLD_LOG)
     game.keep_last_log(copy)
     game.write_steps(copy, ["1|@histinfo"], cutscenes=True)
@@ -107,7 +107,8 @@ def test_a_restart_keeps_the_last_games_log_and_reads_only_the_new_one(copy):
 
 
 def prepare_copy(copy: Copy, tmp_path: Path, monkeypatch) -> None:
-    """game.prepare on the copy, with the Community Highlander's builds in the lab's cache and an empty mod package."""
+    """game.prepare on the copy, with the Community Highlander's builds in the lab's cache, an empty mod package and a
+    lab harness package that holds one script."""
     monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path / "lab"))
     for build in (chl.MAIN, chl.DLC2):
         build.cached().mkdir(parents=True)
@@ -116,8 +117,12 @@ def prepare_copy(copy: Copy, tmp_path: Path, monkeypatch) -> None:
     copy.game.joinpath("DLC", "DLC_2", "DLC_2.XComDLC").write_text("[DLC]\n")
     package = tmp_path / "package"
     package.joinpath("Config").mkdir(parents=True)
+    harness = tmp_path / "harness"
+    harness.joinpath("Config").mkdir(parents=True)
+    harness.joinpath("Script").mkdir()
+    harness.joinpath("Script", "WOTCCoopLabHarness.u").write_bytes(b"harness")
     copy.game.joinpath("Config", "XComEngine.ini").write_text(ENGINE_INI)
-    game.prepare(copy, package, ["1|@histinfo"], cutscenes=False, extra_mods=["CoopDummyMod"])
+    game.prepare(copy, package, harness, ["1|@histinfo"], cutscenes=False, extra_mods=["CoopDummyMod"])
 
 
 def test_a_runs_first_start_begins_with_no_log(copy, tmp_path, monkeypatch):
@@ -131,14 +136,17 @@ def test_a_runs_first_start_begins_with_no_log(copy, tmp_path, monkeypatch):
     assert game.read_log(copy) == OLD_LOG.decode()
 
 
-def test_chl_mod_and_extra_mods_are_the_only_active_mods(copy, tmp_path, monkeypatch):
+def test_chl_mod_harness_and_extra_mods_are_the_only_active_mods(copy, tmp_path, monkeypatch):
     # the game rebuilds XComModOptions.ini from DefaultModOptions.ini. break: keep the old XComModOptions.ini, or
-    # leave out the Community Highlander, its Alien Hunters component (the copy has that DLC) or the extra mods
+    # leave out the Community Highlander, its Alien Hunters component (the copy has that DLC), the lab harness (its
+    # package or its ActiveMods line) or the extra mods
     copy.game.joinpath("Config", "XComModOptions.ini").write_text("[Engine.XComModOptions]\nActiveMods=OtherMod\n")
     prepare_copy(copy, tmp_path, monkeypatch)
     assert copy.game.joinpath("Config", "DefaultModOptions.ini").read_bytes() == (
         b"[Engine.XComModOptions]\r\nActiveMods=X2WOTCCommunityHighlander\r\nActiveMods=DLC2CommunityHighlander\r\n"
-        b"ActiveMods=WOTCCoopCampaign\r\nActiveMods=CoopDummyMod\r\n")
+        b"ActiveMods=WOTCCoopCampaign\r\nActiveMods=WOTCCoopLabHarness\r\nActiveMods=CoopDummyMod\r\n")
+    harness = copy.game.joinpath("Mods", "WOTCCoopLabHarness", "Script", "WOTCCoopLabHarness.u")
+    assert harness.read_bytes() == b"harness"
     assert not copy.game.joinpath("Config", "XComModOptions.ini").exists()
     for build in (chl.MAIN, chl.DLC2):
         assert copy.game.joinpath("Mods", build.name, chl.STAMP).read_text() == build.sha256
@@ -146,7 +154,7 @@ def test_chl_mod_and_extra_mods_are_the_only_active_mods(copy, tmp_path, monkeyp
 
 def test_step_with_a_double_quote_is_refused(copy):
     # the ini string would end at the quote. break: drop the check
-    copy.mod.joinpath("Config").mkdir(parents=True)
+    copy.harness.joinpath("Config").mkdir(parents=True)
     with pytest.raises(ValueError):
         game.write_steps(copy, ['1|@say "hi"'], cutscenes=False)
 

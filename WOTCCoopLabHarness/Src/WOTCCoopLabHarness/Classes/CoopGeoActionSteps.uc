@@ -379,10 +379,10 @@ static function ClickRegionButton(int Index, bool bContact)
 	// the pin shows its buttons as the region's state stands (the map refreshes them on its next update)
 	Item.UpdateFlyoverText();
 	Button = bContact ? Item.ContactButton : Item.OutpostButton;
-	`log(Step @ "region=" $ Region.ObjectID @ "level=" $ int(Region.ResistanceLevel) @ "visible=" $ class'CoopHarness'.static.BoolStr(Button.bIsVisible)
+	`log(Step @ "region=" $ Region.ObjectID @ "level=" $ int(Region.ResistanceLevel) @ "visible=" $ class'CoopFormat'.static.BoolStr(Button.bIsVisible)
 		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 	bClicked = Button.Click();
-	`log(Step @ "done clicked=" $ class'CoopHarness'.static.BoolStr(bClicked)
+	`log(Step @ "done clicked=" $ class'CoopFormat'.static.BoolStr(bClicked)
 		@ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen()) @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 }
 
@@ -404,7 +404,7 @@ static function RegionClick(int Index)
 		`log("regionclick: no label for region=" $ Region.ObjectID,, 'CoopGeoAction');
 		return;
 	}
-	`log("regionclick region=" $ Region.ObjectID @ "item=" $ Item.Class.Name @ "scannable=" $ class'CoopHarness'.static.BoolStr(Region.CanBeScanned())
+	`log("regionclick region=" $ Region.ObjectID @ "item=" $ Item.Class.Name @ "scannable=" $ class'CoopFormat'.static.BoolStr(Region.CanBeScanned())
 		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 	Item.BGPanel.OnMouseEvent(class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, Args);
 	`log("regionclick done top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen())
@@ -454,10 +454,10 @@ static function LaunchButton()
 		`log("launchbutton: no Launch button on" @ Screen.Class.Name,, 'CoopGeoAction');
 		return;
 	}
-	`log("launchbutton" @ Screen.Class.Name @ "button=" $ Button.MCName @ "disabled=" $ class'CoopHarness'.static.BoolStr(Button.IsDisabled)
+	`log("launchbutton" @ Screen.Class.Name @ "button=" $ Button.MCName @ "disabled=" $ class'CoopFormat'.static.BoolStr(Button.IsDisabled)
 		@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 	bClicked = Button.Click();
-	`log("launchbutton done clicked=" $ class'CoopHarness'.static.BoolStr(bClicked)
+	`log("launchbutton done clicked=" $ class'CoopFormat'.static.BoolStr(bClicked)
 		@ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen()) @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 }
 
@@ -497,7 +497,7 @@ static function bool TopIsMap(string Step)
 	if (Map == none || Top != Map || Map.m_eUIState == eSMS_Flight)
 	{
 		`log(Step $ ": the Geoscape takes no click (top=" $ class'CoopLaunchSteps'.static.ScreenName(Top)
-			@ "flightmode=" $ class'CoopHarness'.static.BoolStr(Map != none && Map.m_eUIState == eSMS_Flight) $ ")",, 'CoopGeoAction');
+			@ "flightmode=" $ class'CoopFormat'.static.BoolStr(Map != none && Map.m_eUIState == eSMS_Flight) $ ")",, 'CoopGeoAction');
 		return false;
 	}
 	return true;
@@ -642,7 +642,7 @@ function LogState()
 	Map = `HQPRES.StrategyMap2D;
 	Seen = "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen()) @ class'CoopLaunchSteps'.static.FlightState()
 		@ "location=" $ XComHQ.CurrentLocation.ObjectID
-		@ "flightmode=" $ class'CoopHarness'.static.BoolStr(Map != none && Map.m_eUIState == eSMS_Flight)
+		@ "flightmode=" $ class'CoopFormat'.static.BoolStr(Map != none && Map.m_eUIState == eSMS_Flight)
 		@ "hostscale=" $ int(class'CoopGeoWatch'.default.HostScale);
 	if (Seen != LastState)
 	{
@@ -713,9 +713,9 @@ function CheckWait()
 		Alert = UIAlert(Top);
 		if (Alert != none && Alert.eAlertName == WaitAlert && Alert.Button1 != none)
 		{
-			`log("alertyes" @ WaitAlert @ "disabled=" $ class'CoopHarness'.static.BoolStr(Alert.Button1.IsDisabled) @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
+			`log("alertyes" @ WaitAlert @ "disabled=" $ class'CoopFormat'.static.BoolStr(Alert.Button1.IsDisabled) @ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 			bMet = Alert.Button1.Click();
-			`log("alertyes done clicked=" $ class'CoopHarness'.static.BoolStr(bMet) @ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen())
+			`log("alertyes done clicked=" $ class'CoopFormat'.static.BoolStr(bMet) @ "top=" $ class'CoopLaunchSteps'.static.ScreenName(`SCREENSTACK.GetCurrentScreen())
 				@ class'CoopLaunchSteps'.static.FlightState(),, 'CoopGeoAction');
 		}
 		break;
@@ -724,7 +724,7 @@ function CheckWait()
 		bDone = WaitLeft <= 0;
 		if (bDone)
 		{
-			`log("scanclick done scanning=" $ class'CoopHarness'.static.BoolStr(Geo != none && Geo.IsScanning()),, 'CoopGeoAction');
+			`log("scanclick done scanning=" $ class'CoopFormat'.static.BoolStr(Geo != none && Geo.IsScanning()),, 'CoopGeoAction');
 		}
 		bMet = bDone;
 		break;

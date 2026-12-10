@@ -180,7 +180,7 @@ static function Damage(string Spec, int Amount)
 	DamageEffect.ApplyEffect(ApplyData, Unit, NewGameState);
 	`TACTICALRULES.SubmitGameState(NewGameState);
 	`log("damage unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP))
-		@ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead()),, 'CoopTacSteps');
+		@ "dead=" $ class'CoopFormat'.static.BoolStr(Unit.IsDead()),, 'CoopTacSteps');
 }
 
 static function SetHealth(string Spec, int Health)
@@ -239,7 +239,7 @@ static function Kill(string Spec, string BySpec)
 		Killer = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Killer.ObjectID));
 	}
 	`log("kill unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-		@ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead()) @ "by=" $ (Killer == none ? 0 : Killer.ObjectID)
+		@ "dead=" $ class'CoopFormat'.static.BoolStr(Unit.IsDead()) @ "by=" $ (Killer == none ? 0 : Killer.ObjectID)
 		@ "kills=" $ (Killer == none ? 0 : Killer.GetNumKills()),, 'CoopTacSteps');
 }
 
@@ -272,7 +272,7 @@ static function LogUnitsNow()
 			&& Unit.GetMyTemplate() != none && !Unit.GetMyTemplate().bIsCosmetic)
 		{
 			`log("unitnow unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-				@ "tile=" $ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP))
+				@ "tile=" $ class'CoopFormat'.static.TileStr(Unit.TileLocation) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP))
 				@ "ap=" $ Unit.ActionPoints.Length,, 'CoopTacSteps');
 		}
 	}
@@ -338,12 +338,12 @@ static function LogDeadPose()
 			}
 		}
 		`log("deadpose unit=" $ Unit.ObjectID @ "template=" $ Unit.GetMyTemplateName()
-			@ "team=" $ class'CoopContentTests'.static.TeamStr(Unit.GetTeam()) @ "dead=" $ class'CoopHarness'.static.BoolStr(Unit.IsDead())
-			@ "removed=" $ class'CoopHarness'.static.BoolStr(Unit.bRemovedFromPlay)
+			@ "team=" $ class'CoopContentTests'.static.TeamStr(Unit.GetTeam()) @ "dead=" $ class'CoopFormat'.static.BoolStr(Unit.IsDead())
+			@ "removed=" $ class'CoopFormat'.static.BoolStr(Unit.bRemovedFromPlay)
 			@ "pawn=" $ ((Pawn != none) ? string(Pawn.GetStateName()) : "none")
-			@ "played=" $ class'CoopHarness'.static.BoolStr(Pawn != none && Pawn.bPlayedDeath)
-			@ "loaddeath=" $ class'CoopHarness'.static.BoolStr(Pawn != none && Pawn.bProcessingDeathOnLoad)
-			@ "alivevis=" $ class'CoopHarness'.static.BoolStr(Visualizer != none && Visualizer.GetIsAliveInVisualizer())
+			@ "played=" $ class'CoopFormat'.static.BoolStr(Pawn != none && Pawn.bPlayedDeath)
+			@ "loaddeath=" $ class'CoopFormat'.static.BoolStr(Pawn != none && Pawn.bProcessingDeathOnLoad)
+			@ "alivevis=" $ class'CoopFormat'.static.BoolStr(Visualizer != none && Visualizer.GetIsAliveInVisualizer())
 			@ "shows=" $ Shows,, 'CoopTacSteps');
 	}
 	`log("deadpose summary down=" $ Down @ "lying=" $ Lying @ "standing=" $ Standing @ "carried=" $ Carried
@@ -368,8 +368,8 @@ static function string GroupStr(XComGameState_AIGroup Group)
 	}
 	BattleData = XComGameState_BattleData(`XCOMHISTORY.GetSingleGameStateObjectForClass(class'XComGameState_BattleData'));
 	return Group.ObjectID @ "groupTeam=" $ class'CoopContentTests'.static.TeamStr(Group.TeamName) @ "prio=" $ Group.InitiativePriority
-		@ "members=" $ Members @ "inOrder=" $ class'CoopHarness'.static.BoolStr(BattleData.PlayerTurnOrder.Find('ObjectID', Group.ObjectID) != INDEX_NONE)
-		@ "runBy=" $ class'CoopTactical'.static.ControllerOfInitiative(Group) @ "removed=" $ class'CoopHarness'.static.BoolStr(Group.bRemoved);
+		@ "members=" $ Members @ "inOrder=" $ class'CoopFormat'.static.BoolStr(BattleData.PlayerTurnOrder.Find('ObjectID', Group.ObjectID) != INDEX_NONE)
+		@ "runBy=" $ class'CoopTactical'.static.ControllerOfInitiative(Group) @ "removed=" $ class'CoopFormat'.static.BoolStr(Group.bRemoved);
 }
 
 static function Hit(string SourceSpec, name AbilityName, int Slot, int Index, int Contest)
@@ -435,7 +435,7 @@ static function string HitChanceLine(XComGameState_Ability Ability, XComGameStat
 		CalcName = string(HitCalc.Class.Name);
 	}
 	return "hitchance" @ Ability.GetMyTemplateName() @ "source=" $ Ability.OwnerStateObject.ObjectID @ "target=" $ Target.ObjectID
-		@ Target.GetMyTemplateName() @ "calc=" $ CalcName @ "coopmp=" $ class'CoopHarness'.static.BoolStr(class'CoopRules'.static.CoopMP())
+		@ Target.GetMyTemplateName() @ "calc=" $ CalcName @ "coopmp=" $ class'CoopFormat'.static.BoolStr(class'CoopRules'.static.CoopMP())
 		@ "hit=" $ Hit @ "lancebase=" $ class'X2AbilityToHitCalc_StasisLance'.default.BASE_CHANCE @ "mods=" $ ((Mods != "") ? Mods : "none");
 }
 

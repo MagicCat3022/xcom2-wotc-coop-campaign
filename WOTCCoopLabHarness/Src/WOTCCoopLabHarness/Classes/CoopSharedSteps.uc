@@ -74,7 +74,7 @@ static function bool Run(string Cmd)
 	else if (Parts[0] ~= "sharedready")
 	{
 		// "@sharedready": this player presses End Turn in a shared turn (ready)
-		`log("ready step: End Turn returned" @ class'CoopHarness'.static.BoolStr(XComTacticalController(
+		`log("ready step: End Turn returned" @ class'CoopFormat'.static.BoolStr(XComTacticalController(
 			class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopShared');
 	}
 	else if (Parts[0] ~= "waitshared")
@@ -142,7 +142,7 @@ static function bool Run(string Cmd)
 		TC = CoopTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
 		if (TC != none)
 		{
-			`log("pickerstate: open=" $ class'CoopHarness'.static.BoolStr(TC.PickerOpen()) @ "input=" $ TC.GetInputState()
+			`log("pickerstate: open=" $ class'CoopFormat'.static.BoolStr(TC.PickerOpen()) @ "input=" $ TC.GetInputState()
 				@ "selected=" $ TC.ControllingUnit.ObjectID,, 'CoopShared');
 		}
 	}
@@ -222,7 +222,7 @@ static function InputKey(int Key, string KeyName)
 		return;
 	}
 	`log("inputkey" @ KeyName $ ": press and release in input state" @ TacticalInput.GetStateName()
-		@ "red screens closed=" $ class'CoopHarness'.static.BoolStr(class'CoopContentTests'.static.CloseRedScreens()),, 'CoopShared');
+		@ "red screens closed=" $ class'CoopFormat'.static.BoolStr(class'CoopContentTests'.static.CloseRedScreens()),, 'CoopShared');
 	LogInputGates(TacticalInput, Key);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS);
 	TacticalInput.InputEvent(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
@@ -247,11 +247,11 @@ static function LogInputGates(XComTacticalInput TacticalInput, int Key)
 		Text $= (Text == "" ? "" : ", ") $ (Screen == none ? "none" : string(Screen.Class.Name) $ "(" $ (Screen.AcceptsInput() ? "A" : "-")
 			$ (Screen.EvaluatesInput() ? "E" : "-") $ (Screen.ConsumesInput() ? "C" : "-") $ (Screen.bIsInited ? "I" : "-") $ ")");
 	}
-	`log("inputkey gates: mouse=" $ class'CoopHarness'.static.BoolStr(Pres.Get2DMovie().IsMouseActive())
-		@ "inRange=" $ class'CoopHarness'.static.BoolStr(TacticalInput.IsEventWithinInputTypeRange(Key))
-		@ "stackBlocked=" $ class'CoopHarness'.static.BoolStr(Pres.ScreenStack.IsInputBlocked)
-		@ "pauseMenu=" $ class'CoopHarness'.static.BoolStr(Pres.IsPauseMenuRaised())
-		@ "menuRaised=" $ class'CoopHarness'.static.BoolStr(Pres.GetTacticalHUD().IsMenuRaised())
+	`log("inputkey gates: mouse=" $ class'CoopFormat'.static.BoolStr(Pres.Get2DMovie().IsMouseActive())
+		@ "inRange=" $ class'CoopFormat'.static.BoolStr(TacticalInput.IsEventWithinInputTypeRange(Key))
+		@ "stackBlocked=" $ class'CoopFormat'.static.BoolStr(Pres.ScreenStack.IsInputBlocked)
+		@ "pauseMenu=" $ class'CoopFormat'.static.BoolStr(Pres.IsPauseMenuRaised())
+		@ "menuRaised=" $ class'CoopFormat'.static.BoolStr(Pres.GetTacticalHUD().IsMenuRaised())
 		@ "stack: " $ Text,, 'CoopShared');
 }
 
@@ -306,7 +306,7 @@ static function HangFrame(int Slot, bool bCamera)
 	}
 	Context.HangCameraUnit = (Unit != none) ? Unit.ObjectID : 0;
 	`log("hangvis: frame" @ `XCOMHISTORY.GetNumGameStates() @ "hangs on player" @ Slot $ "'s machine, submitted="
-		$ class'CoopHarness'.static.BoolStr(SubmitTestFrame(Context)) @ "camera unit=" $ Context.HangCameraUnit,, 'CoopShared');
+		$ class'CoopFormat'.static.BoolStr(SubmitTestFrame(Context)) @ "camera unit=" $ Context.HangCameraUnit,, 'CoopShared');
 }
 
 // Submits a frame of the context that changes nothing (it writes the battle data unchanged).
@@ -338,7 +338,7 @@ static function PadFrame(int KB)
 		Pad.Data.AddItem(Value);
 	}
 	`log("padframe: frame" @ `XCOMHISTORY.GetNumGameStates() @ "holds" @ KB @ "KB, submitted="
-		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
+		$ class'CoopFormat'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
 }
 
 // Every unit matching Spec gets its turn's standard action points again (XComGameState_Unit.GiveStandardActionPoints),
@@ -368,7 +368,7 @@ static function RefillActionPoints(string Spec)
 		return;
 	}
 	`log("refillap" @ Spec $ ": units [" $ IDs $ "] (unit:action points), submitted="
-		$ class'CoopHarness'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
+		$ class'CoopFormat'.static.BoolStr(`TACTICALRULES.SubmitGameState(NewGameState)),, 'CoopShared');
 }
 
 function StartLookVis(string Spec, float Seconds)
@@ -389,7 +389,7 @@ function StartLookVis(string Spec, float Seconds)
 		bSubmitted = SubmitTestFrame(Context);
 	}
 	`log("lookvis: frame" @ LookFrame @ "looks at unit" @ ((Unit != none) ? Unit.ObjectID : 0) @ "on this machine, submitted="
-		$ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopShared');
+		$ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopShared');
 	StartWait('LookVis', Seconds);
 }
 
@@ -408,8 +408,8 @@ static function KeptAlert(string Spec, string By)
 	class'XComGameState_Unit'.static.UnitAGainsKnowledgeOfUnitB(Target, Source, `XCOMHISTORY.GetGameStateFromHistory(-1), eAC_TakingFire, false);
 	Trees = `BEHAVIORTREEMGR;
 	`log("keptalert: unit" @ Target.ObjectID @ "alerted by unit" @ Source.ObjectID @ "queued=" $ Trees.ActiveBTQueue.Length
-		@ "concealmentwait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment)
-		@ "squadconcealed=" $ class'CoopHarness'.static.BoolStr(Trees.XComPlayerIsConcealed()),, 'CoopShared');
+		@ "concealmentwait=" $ class'CoopFormat'.static.BoolStr(Trees.bWaitingOnSquadConcealment)
+		@ "squadconcealed=" $ class'CoopFormat'.static.BoolStr(Trees.XComPlayerIsConcealed()),, 'CoopShared');
 }
 
 static function CoopTacticalRuleset Rules()
@@ -468,16 +468,16 @@ static function ClickMove(string Spec, string Where, optional bool bQuiet)
 	{
 		// the game's sight from the end of the path to the shooter, and the shooter's reserved actions (overwatch)
 		`TACTICALRULES.VisibilityMgr.GetVisibilityInfoFromRemoteLocation(Unit.ObjectID, Path[Path.Length - 1], Target.ObjectID, Info);
-		Seen = " seenby=" $ Target.ObjectID @ "shooterat=" $ class'CoopContentTests'.static.TileStr(Target.TileLocation)
-			@ "reserve=" $ Target.ReserveActionPoints.Length @ "basic=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleBasic)
-			@ "gameplay=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleGameplay)
-			@ "defaulttodefault=" $ class'CoopHarness'.static.BoolStr(Info.bVisibleDefaultToDefault);
+		Seen = " seenby=" $ Target.ObjectID @ "shooterat=" $ class'CoopFormat'.static.TileStr(Target.TileLocation)
+			@ "reserve=" $ Target.ReserveActionPoints.Length @ "basic=" $ class'CoopFormat'.static.BoolStr(Info.bVisibleBasic)
+			@ "gameplay=" $ class'CoopFormat'.static.BoolStr(Info.bVisibleGameplay)
+			@ "defaulttodefault=" $ class'CoopFormat'.static.BoolStr(Info.bVisibleDefaultToDefault);
 	}
 	bResult = TC.SharedMove(Vis, Path, true);
-	`log("clickmove unit=" $ Unit.ObjectID @ "returned=" $ class'CoopHarness'.static.BoolStr(bResult)
-		@ "kept=" $ class'CoopHarness'.static.BoolStr(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == Unit.ObjectID)
-		@ "moving=" $ class'CoopHarness'.static.BoolStr(Vis.m_bIsMoving) @ "to=" $ Path[Path.Length - 1].X $ "," $ Path[Path.Length - 1].Y
-		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopHarness'.static.BoolStr(Unit.IsConcealed()) $ Seen,, 'CoopShared');
+	`log("clickmove unit=" $ Unit.ObjectID @ "returned=" $ class'CoopFormat'.static.BoolStr(bResult)
+		@ "kept=" $ class'CoopFormat'.static.BoolStr(class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == Unit.ObjectID)
+		@ "moving=" $ class'CoopFormat'.static.BoolStr(Vis.m_bIsMoving) @ "to=" $ Path[Path.Length - 1].X $ "," $ Path[Path.Length - 1].Y
+		$ "," $ Path[Path.Length - 1].Z @ "concealed=" $ class'CoopFormat'.static.BoolStr(Unit.IsConcealed()) $ Seen,, 'CoopShared');
 }
 
 // Path: a path of the unit to the reachable tile nearest it that Shooter sees from its own tile (PathSeenFrom).
@@ -566,11 +566,11 @@ static function QuietPath(XComGameState_Unit Unit, XGUnit Vis, int Tiles, out ar
 		Why = "no path";
 		if (Path.Length > 1 && !LoudOn(Unit, Path, Why))
 		{
-			`log("clickmove quiet: tile" @ class'CoopContentTests'.static.TileStr(All[Best]) @ "after" @ Try
+			`log("clickmove quiet: tile" @ class'CoopFormat'.static.TileStr(All[Best]) @ "after" @ Try
 				@ "loud tiles" $ (FirstWhy != "" ? " (first: " $ FirstWhy $ ")" : ""),, 'CoopShared');
 			return;
 		}
-		FirstWhy = (FirstWhy == "") ? class'CoopContentTests'.static.TileStr(All[Best]) $ ":" @ Why : FirstWhy;
+		FirstWhy = (FirstWhy == "") ? class'CoopFormat'.static.TileStr(All[Best]) $ ":" @ Why : FirstWhy;
 		All.Remove(Best, 1);
 	}
 	Path.Length = 0;
@@ -602,7 +602,7 @@ static function bool LoudOn(XComGameState_Unit Unit, array<TTile> Path, out stri
 				&& `TACTICALRULES.VisibilityMgr.GetVisibilityInfoFromRemoteLocation(Unit.ObjectID, Path[i], Enemy.ObjectID, Info)
 				&& (Info.bVisibleBasic || Info.bVisibleGameplay))
 			{
-				Why = "on" @ class'CoopContentTests'.static.TileStr(Path[i]) @ "sees unit" @ Enemy.ObjectID @ "of group"
+				Why = "on" @ class'CoopFormat'.static.TileStr(Path[i]) @ "sees unit" @ Enemy.ObjectID @ "of group"
 					@ Group.ObjectID $ ", never sighted";
 				return true;
 			}
@@ -611,7 +611,7 @@ static function bool LoudOn(XComGameState_Unit Unit, array<TTile> Path, out stri
 				Detection = Unit.GetConcealmentDetectionDistance(Enemy) + `TILESTOUNITS(1);
 				if (SeesTile(Enemy.TileLocation, Path[i], Detection) || SeesTile(Path[i], Enemy.TileLocation, Detection))
 				{
-					Why = "on" @ class'CoopContentTests'.static.TileStr(Path[i]) @ "within the detection distance of unit"
+					Why = "on" @ class'CoopFormat'.static.TileStr(Path[i]) @ "within the detection distance of unit"
 						@ Enemy.ObjectID;
 					return true;
 				}
@@ -649,7 +649,7 @@ static function bool NarrativeSeenFrom(XComGameState_Unit Unit, TTile End, out s
 			&& (Info.bVisibleBasic || Info.bVisibleGameplay);
 		if (bSeen || SeesTile(End, Narrative.TileLocation, Range))
 		{
-			Why = "from" @ class'CoopContentTests'.static.TileStr(End) @ "sees world narrative" @ Narrative.ObjectID;
+			Why = "from" @ class'CoopFormat'.static.TileStr(End) @ "sees world narrative" @ Narrative.ObjectID;
 			return true;
 		}
 	}
@@ -844,7 +844,7 @@ function StartLook(string Spec, bool bConfirm)
 	if (!bFound)
 	{
 		`log("lookshot failed: unit" @ Unit.ObjectID @ "has no standard shot with a target (selected="
-			$ class'CoopHarness'.static.BoolStr(bSelected) $ ")",, 'CoopShared');
+			$ class'CoopFormat'.static.BoolStr(bSelected) $ ")",, 'CoopShared');
 		StartWait('LookShot', 0.5f);
 		WaitFailed = "unit" @ Unit.ObjectID @ "has no standard shot with a target";
 		return;
@@ -869,7 +869,7 @@ function StartLook(string Spec, bool bConfirm)
 	LookFrames = class'CoopSharedTurn'.static.Frames();
 	`log("lookshot unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 		@ "controller=" $ class'CoopSharedTurn'.static.ControllerOfUnit(Unit) @ "local=" $ class'CoopRole'.static.LocalSlot()
-		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected) @ "target=" $ TargetRef.ObjectID
+		@ "selected=" $ class'CoopFormat'.static.BoolStr(bSelected) @ "target=" $ TargetRef.ObjectID
 		@ "hit=" $ Breakdown.FinalHitChance @ "crit=" $ Breakdown.ResultTable[eHit_Crit] @ "frame=" $ (LookFrames - 1),, 'CoopShared');
 	Index = -1;
 	if (HUD != none && HUD.m_kAbilityHUD != none)
@@ -887,7 +887,7 @@ function StartLook(string Spec, bool bConfirm)
 			}
 		}
 	}
-	`log("lookshot targeting index=" $ Index @ "raised=" $ class'CoopHarness'.static.BoolStr(HUD != none && HUD.IsMenuRaised())
+	`log("lookshot targeting index=" $ Index @ "raised=" $ class'CoopFormat'.static.BoolStr(HUD != none && HUD.IsMenuRaised())
 		@ "input=" $ PC.GetInputState(),, 'CoopShared');
 	LookPhase = 1;
 	StartWait('LookShot', 30.0f);
@@ -918,8 +918,8 @@ function StartPathMove(int Tiles)
 	}
 	PathUnit = Unit.ObjectID;
 	TC.HoldCursor(`XWORLD.GetPositionFromTileCoordinates(Path[Path.Length - 1]), PATH_HOLD_SECONDS);
-	`log("pathmove unit=" $ Unit.ObjectID @ "from" @ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "to"
-		@ class'CoopContentTests'.static.TileStr(Path[Path.Length - 1]) @ CursorState(TC),, 'CoopShared');
+	`log("pathmove unit=" $ Unit.ObjectID @ "from" @ class'CoopFormat'.static.TileStr(Unit.TileLocation) @ "to"
+		@ class'CoopFormat'.static.TileStr(Path[Path.Length - 1]) @ CursorState(TC),, 'CoopShared');
 	PathPhase = 1;
 	StartWait('PathMove', 30.0f);
 	PathAt = WaitLeft - LOOK_STEP_SECONDS;
@@ -955,8 +955,8 @@ function bool PathStep()
 	}
 	TC.HoldCursor(vect(0, 0, 0), 0);
 	bKept = class'CoopSharedTurn'.default.bPending && class'CoopSharedTurn'.default.PendingSource == PathUnit;
-	`log("pathmove result unit=" $ PathUnit @ "confirmed=" $ class'CoopHarness'.static.BoolStr(bKept || class'CoopSharedTurn'.static.Frames() > PathFrames)
-		@ "kept=" $ class'CoopHarness'.static.BoolStr(bKept) @ "frames before=" $ PathFrames @ "after=" $ class'CoopSharedTurn'.static.Frames(),, 'CoopShared');
+	`log("pathmove result unit=" $ PathUnit @ "confirmed=" $ class'CoopFormat'.static.BoolStr(bKept || class'CoopSharedTurn'.static.Frames() > PathFrames)
+		@ "kept=" $ class'CoopFormat'.static.BoolStr(bKept) @ "frames before=" $ PathFrames @ "after=" $ class'CoopSharedTurn'.static.Frames(),, 'CoopShared');
 	return true;
 }
 
@@ -998,7 +998,7 @@ function bool LookStep()
 	if (LookPhase == 1)
 	{
 		`log("lookshot shown unit=" $ LookUnit @ "aim=" $ ((HUD != none) ? string(int(HUD.m_kTargetReticle.m_fAimPercentage * 100.0f + 0.5f)) : "none")
-			@ "raised=" $ class'CoopHarness'.static.BoolStr(bRaised)
+			@ "raised=" $ class'CoopFormat'.static.BoolStr(bRaised)
 			@ "targeted=" $ ((bRaised && HUD.m_kAbilityHUD.TargetingMethod != none) ? string(HUD.m_kAbilityHUD.TargetingMethod.GetTargetedObjectID()) : "none"),, 'CoopShared');
 		if (!bLookConfirm)
 		{
@@ -1008,7 +1008,7 @@ function bool LookStep()
 		if (bRaised)
 		{
 			bResult = HUD.m_kAbilityHUD.ConfirmAbility(HUD.m_kAbilityHUD.GetSelectedAction());
-			`log("lookshot confirm via=hud returned=" $ class'CoopHarness'.static.BoolStr(bResult),, 'CoopShared');
+			`log("lookshot confirm via=hud returned=" $ class'CoopFormat'.static.BoolStr(bResult),, 'CoopShared');
 		}
 		else if (`TACTICALRULES.GetGameRulesCache_Unit(class'CoopContentTests'.static.FindUnit("unit:" $ LookUnit).GetReference(), Cache))
 		{
@@ -1029,7 +1029,7 @@ function bool LookStep()
 				}
 			}
 			bResult = bFound && class'XComGameStateContext_Ability'.static.ActivateAbility(Action, TargetIndex);
-			`log("lookshot confirm via=ability returned=" $ class'CoopHarness'.static.BoolStr(bResult),, 'CoopShared');
+			`log("lookshot confirm via=ability returned=" $ class'CoopFormat'.static.BoolStr(bResult),, 'CoopShared');
 		}
 		LookPhase = 2;
 		LookAt = WaitLeft - LOOK_STEP_SECONDS;

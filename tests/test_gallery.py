@@ -206,7 +206,8 @@ FORBIDDEN = {"turn-other": [r"shot: box coop CoopPresenceName text "], "loading-
 SECTION = {"modals": "avenger", "avenger": "avenger", "chat": "avenger", "armory": "avenger",
            "presence": "turns", "debrief": "turns", "shared": "shared"}
 
-MOD_WARNING = re.compile(r"Accessed None[^\n]*\n[^\n]*\n\s*Function WOTCCoopCampaign\.\w+:\w+:\d+")
+MOD_WARNING = re.compile(r"Accessed None[^\n]*\n[^\n]*\n\s*"
+                         r"Function (?:WOTCCoopCampaign|WOTCCoopLabHarness)\.\w+:\w+:\d+")
 RED_SCREEN = re.compile(r"shot: screens .*UIRedScreen\(shown\)")
 
 

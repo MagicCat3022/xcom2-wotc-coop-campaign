@@ -1,7 +1,7 @@
 """Script tests: UnrealScript tests of the mod's logic, run by the SDK without a game copy, a map or the lab.
 
 The tests live in a project of their own, tests/script/WOTCCoopScriptTests, which never ships: the SDK compiles it
-with the mod's source (coopkit.build.build_script_tests). Two modes run them:
+with the mod's and the lab harness's source (coopkit.build.build_script_tests). Two modes run them:
 - Commandlet (default): the SDK's XComGame.com runs the commandlet WOTCCoopScriptTests.CoopScriptTestsCommandlet in an
   editor engine: no map, no template managers, so each test builds the state objects it needs in a history of its
   own (CoopScriptTestsCommandlet's header says what works).
@@ -37,7 +37,7 @@ from pathlib import Path
 from coopkit import fixtures
 from coopkit.build import REPO, SCRIPT_TESTS, build_script_tests
 from coopkit.game import release_mutex
-from coopkit.lab import MOD, FileLock, lock
+from coopkit.lab import HARNESS, MOD, FileLock, lock
 
 COMMANDLET = f"{SCRIPT_TESTS}.CoopScriptTestsCommandlet"
 CLASSES = REPO / "tests" / "script" / SCRIPT_TESTS / "Src" / SCRIPT_TESTS / "Classes"
@@ -137,7 +137,7 @@ def _fixtures(sdk: Path, folder: Path) -> list[str]:
 def _loaded(script: Path) -> str:
     head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=REPO, capture_output=True, text=True).stdout
     hashes = " ".join(f"{p}={hashlib.sha256((script / p).read_bytes()).hexdigest()[:12]}"
-                      for p in (f"{MOD}.u", f"{SCRIPT_TESTS}.u"))
+                      for p in (f"{MOD}.u", f"{HARNESS}.u", f"{SCRIPT_TESTS}.u"))
     return f"{REPO} at {head.strip()} with its working tree; {hashes}"
 
 
@@ -205,7 +205,8 @@ def run(names: list[str] | tuple[str, ...] = (), templates: bool = False) -> Res
         if templates:
             # the editor loads non-native packages at its start; listed in EditPackages or ModEditPackages instead,
             # they stop it ("Scripts are outdated")
-            ini += f"\n[Engine.ScriptPackages]\n+NonNativePackages={MOD}\n+NonNativePackages={SCRIPT_TESTS}\n"
+            ini += (f"\n[Engine.ScriptPackages]\n+NonNativePackages={MOD}\n+NonNativePackages={HARNESS}\n"
+                    f"+NonNativePackages={SCRIPT_TESTS}\n")
             # the editor installs the mods of its mod folders (the SDK's when the list is empty), and the SDK's
             # WOTCCoopCampaign.u is the last build of any checkout
             mods = work / "mods"

@@ -57,7 +57,7 @@ static function string Joined(array<string> Items)
 
 	foreach Items(Item)
 	{
-		Out $= (Out == "" ? "" : " | ") $ class'CoopContentTests'.static.PlainText(Item);
+		Out $= (Out == "" ? "" : " | ") $ class'CoopFormat'.static.PlainText(Item);
 	}
 	return Out;
 }

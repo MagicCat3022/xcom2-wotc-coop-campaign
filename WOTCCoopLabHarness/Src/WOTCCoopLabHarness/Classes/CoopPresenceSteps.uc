@@ -138,8 +138,8 @@ function HoverMove(string Spec, int Tiles, float Seconds)
 		return;
 	}
 	Controller().HoldCursor(`XWORLD.GetPositionFromTileCoordinates(Path[Path.Length - 1]), Seconds);
-	`log("hovermove unit=" $ Unit.ObjectID @ "from" @ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "to"
-		@ class'CoopContentTests'.static.TileStr(Path[Path.Length - 1]),, 'CoopPresence');
+	`log("hovermove unit=" $ Unit.ObjectID @ "from" @ class'CoopFormat'.static.TileStr(Unit.TileLocation) @ "to"
+		@ class'CoopFormat'.static.TileStr(Path[Path.Length - 1]),, 'CoopPresence');
 }
 
 // The soldier of Spec is selected and the cursor stands on the tile of the unit of OverSpec.
@@ -155,7 +155,7 @@ function HoverUnit(string Spec, string OverSpec, float Seconds)
 	}
 	class'CoopContentTests'.static.TrySelect(Spec);
 	Controller().HoldCursor(`XWORLD.GetPositionFromTileCoordinates(Over.TileLocation), Seconds);
-	`log("hoverunit" @ Spec @ "over unit" @ Over.ObjectID @ "at" @ class'CoopContentTests'.static.TileStr(Over.TileLocation),, 'CoopPresence');
+	`log("hoverunit" @ Spec @ "over unit" @ Over.ObjectID @ "at" @ class'CoopFormat'.static.TileStr(Over.TileLocation),, 'CoopPresence');
 }
 
 function CoopTacticalController Controller()
@@ -172,7 +172,7 @@ function CancelAim()
 	{
 		HUD.CancelTargetingAction();
 	}
-	`log("cancelaim: raised=" $ class'CoopHarness'.static.BoolStr(HUD != none && HUD.IsMenuRaised()),, 'CoopPresence');
+	`log("cancelaim: raised=" $ class'CoopFormat'.static.BoolStr(HUD != none && HUD.IsMenuRaised()),, 'CoopPresence');
 }
 
 // The camera looks at the middle of the soldier and of what the first player with marks marks: the target they aim at,
@@ -297,9 +297,9 @@ function StartAim(string Spec, string Where, bool bConfirm)
 	}
 	bOpened = HUD.m_kAbilityHUD.AbilityClicked(Index);
 	HoldAim(PC);
-	`log("aimgrenade unit=" $ AimUnit @ "ability=" $ AimTemplate @ "range=" $ RangeTiles @ "tile=" $ class'CoopContentTests'.static.TileStr(AimTile)
-		@ "from" @ class'CoopContentTests'.static.TileStr(Unit.TileLocation) @ "first=" $ First @ "selected=" $ (bAimKept ? "kept" : "clicked")
-		@ "opened=" $ class'CoopHarness'.static.BoolStr(bOpened) @ "raised=" $ class'CoopHarness'.static.BoolStr(HUD.IsMenuRaised()),, 'CoopPresence');
+	`log("aimgrenade unit=" $ AimUnit @ "ability=" $ AimTemplate @ "range=" $ RangeTiles @ "tile=" $ class'CoopFormat'.static.TileStr(AimTile)
+		@ "from" @ class'CoopFormat'.static.TileStr(Unit.TileLocation) @ "first=" $ First @ "selected=" $ (bAimKept ? "kept" : "clicked")
+		@ "opened=" $ class'CoopFormat'.static.BoolStr(bOpened) @ "raised=" $ class'CoopFormat'.static.BoolStr(HUD.IsMenuRaised()),, 'CoopPresence');
 	AimPhase = 1;
 }
 
@@ -319,7 +319,7 @@ function HoldAim(CoopTacticalController PC)
 
 function LogFarTile()
 {
-	`log("aimgrenade far tile" @ class'CoopContentTests'.static.TileStr(AimTile) @ "for unit" @ AimUnit @ "range" @ AimRange
+	`log("aimgrenade far tile" @ class'CoopFormat'.static.TileStr(AimTile) @ "for unit" @ AimUnit @ "range" @ AimRange
 		@ "tiles from first unit" @ AimFarFirst $ ":" @ `UNITSTOTILES(AimFarScore[AimFarTry]),, 'CoopPresence');
 }
 
@@ -490,7 +490,7 @@ function bool AimStep()
 				&& Context.InputContext.TargetLocations.Length > 0)
 			{
 				Target = Context.InputContext.TargetLocations[0];
-				`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=" $ class'CoopContentTests'.static.TileStr(`XWORLD.GetTileCoordinatesFromPosition(Target))
+				`log("aimgrenade thrown unit=" $ AimUnit @ "ability=" $ AimTemplate @ "tile=" $ class'CoopFormat'.static.TileStr(`XWORLD.GetTileCoordinatesFromPosition(Target))
 					@ "frame=" $ i,, 'CoopPresence');
 				return true;
 			}
@@ -530,8 +530,8 @@ function bool AimStep()
 	}
 	if (Locations.Length > 0 && CursorTile == AimTile && TargetTile != AimTile && AimFarTry + 1 < Min(AimFar.Length, AIM_FAR_TRIES))
 	{
-		`log("aimgrenade arc short: aimed=" $ class'CoopContentTests'.static.TileStr(AimTile) @ "target="
-			$ class'CoopContentTests'.static.TileStr(TargetTile) $ "; the next far tile",, 'CoopPresence');
+		`log("aimgrenade arc short: aimed=" $ class'CoopFormat'.static.TileStr(AimTile) @ "target="
+			$ class'CoopFormat'.static.TileStr(TargetTile) $ "; the next far tile",, 'CoopPresence');
 		AimFarTry++;
 		AimTile = AimFar[AimFarTry];
 		LogFarTile();
@@ -542,13 +542,13 @@ function bool AimStep()
 	{
 		Chained = Cursor.ChainedPawn.Location;
 	}
-	`log("aimgrenade aim unit=" $ AimUnit @ "ability=" $ AimTemplate @ "aimed=" $ class'CoopContentTests'.static.TileStr(AimTile)
-		@ "target=" $ ((Locations.Length > 0) ? class'CoopContentTests'.static.TileStr(TargetTile) : "none")
-		@ "cursor=" $ class'CoopContentTests'.static.TileStr(CursorTile) @ "at" @ Feet
+	`log("aimgrenade aim unit=" $ AimUnit @ "ability=" $ AimTemplate @ "aimed=" $ class'CoopFormat'.static.TileStr(AimTile)
+		@ "target=" $ ((Locations.Length > 0) ? class'CoopFormat'.static.TileStr(TargetTile) : "none")
+		@ "cursor=" $ class'CoopFormat'.static.TileStr(CursorTile) @ "at" @ Feet
 		@ "chained=" $ class'CoopReplayMgr'.static.UnitIdOf(Cursor.ChainedPawn) @ "maxchain=" $ `UNITSTOTILES(Cursor.m_fMaxChainedDistance)
 		@ "off=" $ ((Locations.Length > 0) ? string(`UNITSTOTILES(VSize2D(Target - Aimed))) : "none")
 		@ "thrower-cursor=" $ `UNITSTOTILES(VSize2D(Feet - From)) @ "chained-cursor=" $ ((Cursor.ChainedPawn != none) ? string(`UNITSTOTILES(VSize2D(Feet - Chained))) : "none")
-		@ "raised=" $ class'CoopHarness'.static.BoolStr(bRaised) @ "input=" $ PC.PlayerInput.GetStateName()
+		@ "raised=" $ class'CoopFormat'.static.BoolStr(bRaised) @ "input=" $ PC.PlayerInput.GetStateName()
 		@ "selected=" $ (bAimKept ? "kept" : "clicked") @ "frame=" $ (class'CoopSharedTurn'.static.Frames() - 1),, 'CoopPresence');
 	if (!bAimConfirm || !bRaised)
 	{
@@ -562,7 +562,7 @@ function bool AimStep()
 	AimFrames = class'CoopSharedTurn'.static.Frames();
 	bResult = HUD.m_kAbilityHUD.ConfirmAbility(HUD.m_kAbilityHUD.GetSelectedAction());
 	PC.HoldCursor(vect(0, 0, 0), 0);
-	`log("aimgrenade confirm returned=" $ class'CoopHarness'.static.BoolStr(bResult),, 'CoopPresence');
+	`log("aimgrenade confirm returned=" $ class'CoopFormat'.static.BoolStr(bResult),, 'CoopPresence');
 	AimPhase = 2;
 	return false;
 }

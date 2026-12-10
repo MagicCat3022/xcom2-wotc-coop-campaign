@@ -1,5 +1,5 @@
-"""Build the mod package once per source state (tools/build_mod.ps1 serializes builds on the SDK), and pin a lab session
-to one build of the mod and of its native DLL (pin)."""
+"""Build the mod package and the lab harness package once per source state (tools/build_mod.ps1 serializes builds on
+the SDK), and pin a lab session to one build of the mod, of its lab harness and of its native DLL (pin)."""
 import hashlib
 import json
 import os
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from coopkit.lab import MOD, FileLock, lock, workspace
+from coopkit.lab import HARNESS, MOD, FileLock, lock, workspace
 
 REPO = Path(__file__).resolve().parent.parent
 SCRIPT_TESTS = "WOTCCoopScriptTests"
@@ -118,13 +118,25 @@ def build_mod(into: Path | None = None) -> Path:
                   ["-OutDir", str(out / "Mods")], into)
 
 
+def build_harness(into: Path) -> str:
+    """Builds the lab harness package against the mod's source when either changed (<repo>\\.build\\LabMods\\
+    WOTCCoopLabHarness) and copies it into `into` (<into>\\WOTCCoopLabHarness). Returns the build id of the harness's
+    source. A change of the harness alone builds only this package: the mod's build and its build id stay."""
+    out = REPO / ".build"
+    harness = build_id(REPO / HARNESS)
+    _build(out / "LabMods" / HARNESS, out / "harness.sha256", out / "harness.log",
+           (HARNESS, MOD, *BUILD_SCRIPTS, *CHL_SOURCES), ["-OutDir", str(out / "LabMods"), "-Harness"], into)
+    return harness
+
+
 def build_script_tests() -> Path:
-    """Returns <repo>\\.build\\ScriptMods\\WOTCCoopScriptTests, the script tests compiled with the mod's source. Its
-    Script folder holds every script package the test commandlet loads, copied from the SDK in the same build."""
+    """Returns <repo>\\.build\\ScriptMods\\WOTCCoopScriptTests, the script tests compiled with the mod's and the lab
+    harness's source. Its Script folder holds every script package the test commandlet loads, copied from the SDK in
+    the same build."""
     out = REPO / ".build"
     return _build(out / "ScriptMods" / SCRIPT_TESTS, out / "scripttests.sha256", out / "scripttests.log",
-                  (MOD, *BUILD_SCRIPTS, *CHL_SOURCES, "tests/script"), ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"],
-                  None)
+                  (MOD, HARNESS, *BUILD_SCRIPTS, *CHL_SOURCES, "tests/script"),
+                  ["-OutDir", str(out / "ScriptMods"), "-ScriptTests"], None)
 
 
 def native_build() -> str:
@@ -164,16 +176,22 @@ def build_native(into: Path) -> str:
 
 @dataclass(frozen=True)
 class Pin:
-    """One build of the mod package and of the native DLL, copied into a folder of its own: the build every run of a
-    lab session loads, whatever a merge, a checkout or a build in the checkout changes meanwhile."""
+    """One build of the mod package, of the lab harness package and of the native DLL, copied into a folder of its
+    own: the build every run of a lab session loads, whatever a merge, a checkout or a build in the checkout changes
+    meanwhile."""
     folder: Path
     build_id: str   # the mod's build id, as the package logs it (CoopBuildInfo.BUILD_ID)
     native: str     # native_build() and the SHA-256 of the DLL's source, "lab:<sha256>"
     code: str       # the hash of the session's lab code (coopkit.labplugin.tree_hash), or ""
+    harness: str    # the build id of the lab harness's source (build_id of WOTCCoopLabHarness)
 
     @property
     def package(self) -> Path:
         return self.folder / MOD
+
+    @property
+    def harness_package(self) -> Path:
+        return self.folder / HARNESS
 
     @property
     def dll(self) -> Path:
@@ -188,23 +206,29 @@ class Pin:
     @staticmethod
     def load(folder: Path) -> "Pin":
         info = json.loads((folder / PIN_FILE).read_text(encoding="utf-8"))
-        return Pin(folder, info["build"], info["native"], info["code"])
+        return Pin(folder, info["build"], info["native"], info["code"], info["harness"])
 
 
 def pin(folder: Path, code: str = "") -> Pin:
-    """Builds the mod and the native DLL of this checkout when their source changed and copies both into `folder`
-    (a new folder), with pin.json, which Pin.load reads: the build id the copied package carries, native_build() and
-    the native source's hash, and `code`; also the DLL's SHA-256, the process and the time, which the session's end
-    lines name."""
+    """Builds the mod, its lab harness and the native DLL of this checkout when their source changed and copies them
+    into `folder` (a new folder), with pin.json, which Pin.load reads: the build id the copied package carries, the
+    harness's source id, native_build() and the native source's hash, and `code`; also the DLL's SHA-256, the process
+    and the time, which the session's end lines name."""
+    mod_source = source_hash((MOD,))
     package = build_mod(folder)
+    harness = build_harness(folder)
+    # the harness is compiled against the mod's source: both builds must be of the same source
+    if source_hash((MOD,)) != mod_source:
+        raise RuntimeError(f"{REPO / MOD} changed between the mod's build and the lab harness's build")
     native = f"{native_build()}:{build_native(folder)}"
     info = package / "Src" / MOD / "Classes" / "CoopBuildInfo.uc"
-    build_id = BUILD_INFO.search(info.read_text(encoding="utf-8")).group(1)
+    mod_id = BUILD_INFO.search(info.read_text(encoding="utf-8")).group(1)
     dll = hashlib.sha256((folder / NATIVE_DLL).read_bytes()).hexdigest()
-    (folder / PIN_FILE).write_text(json.dumps({"build": build_id, "native": native, "code": code, "dll": dll,
-                                               "pid": os.getpid(), "at": f"{datetime.now():%Y-%m-%d %H:%M:%S}"}),
+    (folder / PIN_FILE).write_text(json.dumps({"build": mod_id, "harness": harness, "native": native, "code": code,
+                                               "dll": dll, "pid": os.getpid(),
+                                               "at": f"{datetime.now():%Y-%m-%d %H:%M:%S}"}),
                                    encoding="utf-8")
-    return Pin(folder, build_id, native, code)
+    return Pin(folder, mod_id, native, code, harness)
 
 
 @contextmanager

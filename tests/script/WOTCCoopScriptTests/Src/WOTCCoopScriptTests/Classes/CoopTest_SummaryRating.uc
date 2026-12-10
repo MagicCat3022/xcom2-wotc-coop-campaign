@@ -26,5 +26,5 @@ function Run()
 
 function ExpectRating(string What, bool bWon, CoopMissionReport.CoopMissionNumbers N, string Rating)
 {
-	ExpectStr(What, class'CoopContentTests'.static.PlainText(class'CoopMissionSummaryView'.static.RatingLine(bWon, N)), Rating);
+	ExpectStr(What, class'CoopFormat'.static.PlainText(class'CoopMissionSummaryView'.static.RatingLine(bWon, N)), Rating);
 }

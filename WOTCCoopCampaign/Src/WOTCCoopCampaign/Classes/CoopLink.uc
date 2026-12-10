@@ -500,8 +500,8 @@ static function HostFirstMission()
 	if (class'CoopRole'.static.IsGuest() || `XCOMNETMANAGER.HasServerConnection() || class'CoopSteamJoin'.default.bStarting)
 	{
 		`log("host: the first mission does not host: this game is a guest, or its server is open or starting"
-			@ "(guest=" $ class'CoopHarness'.static.BoolStr(class'CoopRole'.static.IsGuest())
-			@ "server=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection()) $ ")",, 'CoopLink');
+			@ "(guest=" $ class'CoopFormat'.static.BoolStr(class'CoopRole'.static.IsGuest())
+			@ "server=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection()) $ ")",, 'CoopLink');
 		return;
 	}
 	class'CoopMenu'.static.StartCoop();
@@ -628,8 +628,8 @@ static function HostCloseForMission(XComGameState_MissionSite MissionState, opti
 	{
 		if (class'CoopRole'.static.CoopActive() && !class'CoopRole'.static.IsGuest())
 		{
-			`log("host: the mission is built with no server to close (server=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection())
-				@ "close for build=" $ class'CoopHarness'.static.BoolStr(default.bCloseForMissionBuild) $ "): no guest is brought in at its first turn",, 'CoopLink');
+			`log("host: the mission is built with no server to close (server=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection())
+				@ "close for build=" $ class'CoopFormat'.static.BoolStr(default.bCloseForMissionBuild) $ "): no guest is brought in at its first turn",, 'CoopLink');
 		}
 		return;
 	}
@@ -652,7 +652,7 @@ static function HostCloseForMission(XComGameState_MissionSite MissionState, opti
 	`XCOMNETMANAGER.ResetConnectionData();
 	default.bReopenPending = true;
 	`log("host: connection closed while the mission is built (single player); guests at launch:" @ SlotList(default.MissionSlots)
-		@ "single=" $ class'CoopHarness'.static.BoolStr(class'Engine'.static.GetEngine().IsSinglePlayerGame()),, 'CoopLink');
+		@ "single=" $ class'CoopFormat'.static.BoolStr(class'Engine'.static.GetEngine().IsSinglePlayerGame()),, 'CoopLink');
 }
 
 // CoopTacticalRuleset, host: the first unit actions of a co-op mission on this map. bLoaded: the ruleset came through
@@ -707,7 +707,7 @@ static function HostMissionReady()
 		return;
 	}
 	`log("host: mission ready with no server reopen pending and no guest connected: guests come in as they join"
-		@ "(server=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection()) $ ")",, 'CoopLink');
+		@ "(server=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection()) $ ")",, 'CoopLink');
 }
 
 // CoopTacticalRuleset, host: the mission is over (EndTacticalGame).

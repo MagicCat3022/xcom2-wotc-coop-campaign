@@ -142,8 +142,8 @@ static function OpenMission(name Source)
 	}
 	XComHQ = `XCOMHQ;
 	`log("openmission id=" $ Pick.ObjectID @ "source=" $ Source @ "region=" $ RegionName(Pick.Region)
-		@ "avengerRegion=" $ RegionName(XComHQ.Region) @ "requiresAvenger=" $ class'CoopHarness'.static.BoolStr(Pick.RequiresAvenger())
-		@ "skyrangerTravel=" $ class'CoopHarness'.static.BoolStr(Pick.GetMissionSource().bRequiresSkyrangerTravel) @ FlightState(),, 'CoopLaunch');
+		@ "avengerRegion=" $ RegionName(XComHQ.Region) @ "requiresAvenger=" $ class'CoopFormat'.static.BoolStr(Pick.RequiresAvenger())
+		@ "skyrangerTravel=" $ class'CoopFormat'.static.BoolStr(Pick.GetMissionSource().bRequiresSkyrangerTravel) @ FlightState(),, 'CoopLaunch');
 	ClearTop();
 	// the map item ignores a click unless the Geoscape is the top screen and nothing flies
 	Map = `HQPRES.StrategyMap2D;
@@ -240,7 +240,7 @@ static function SquadLaunch()
 		return;
 	}
 	Button = SquadSelect.LaunchButton;
-	`log("squadlaunch canLaunch=" $ class'CoopHarness'.static.BoolStr(SquadSelect.CanLaunchMission())
+	`log("squadlaunch canLaunch=" $ class'CoopFormat'.static.BoolStr(SquadSelect.CanLaunchMission())
 		@ "squad=" $ `XCOMHQ.Squad.Length @ "mission=" $ `XCOMHQ.MissionRef.ObjectID @ FlightState(),, 'CoopLaunch');
 	if (Button == none || Button.IsDisabled || Button.OnClickedDelegate == none)
 	{
@@ -335,8 +335,8 @@ function bool TagShows()
 
 	foreach AllActors(class'UIButton', Button)
 	{
-		if (Button.MCName == 'CoopTag' && class'CoopContentTests'.static.Drawn(Button)
-			&& InStr(class'CoopContentTests'.static.PlainText(Button.Text), WaitText) != INDEX_NONE)
+		if (Button.MCName == 'CoopTag' && class'CoopDrawn'.static.Drawn(Button)
+			&& InStr(class'CoopFormat'.static.PlainText(Button.Text), WaitText) != INDEX_NONE)
 		{
 			return true;
 		}
@@ -460,7 +460,7 @@ function UIScreen DrawnScreen()
 	{
 		foreach WaitClasses(ClassName)
 		{
-			if (Screen.IsA(ClassName) && class'CoopContentTests'.static.Drawn(Screen))
+			if (Screen.IsA(ClassName) && class'CoopDrawn'.static.Drawn(Screen))
 			{
 				return Screen;
 			}
@@ -472,7 +472,7 @@ function UIScreen DrawnScreen()
 		{
 			foreach WaitClasses(ClassName)
 			{
-				if (Screen.IsA(ClassName) && class'CoopContentTests'.static.Drawn(Screen))
+				if (Screen.IsA(ClassName) && class'CoopDrawn'.static.Drawn(Screen))
 				{
 					return Screen;
 				}
@@ -493,12 +493,12 @@ static function string FlightState()
 
 	if (XComHeadquartersGame(class'WorldInfo'.static.GetWorldInfo().Game) == none)
 	{
-		return "baton=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.default.bHasBaton) @ "off the Avenger";
+		return "baton=" $ class'CoopFormat'.static.BoolStr(class'CoopSession'.default.bHasBaton) @ "off the Avenger";
 	}
 	XComHQ = `XCOMHQ;
 	Geo = `GAME.GetGeoscape();
 	Skyranger = XComGameState_Skyranger(`XCOMHISTORY.GetGameStateForObjectID(XComHQ.SkyrangerRef.ObjectID));
-	Text = "baton=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.default.bHasBaton)
+	Text = "baton=" $ class'CoopFormat'.static.BoolStr(class'CoopSession'.default.bHasBaton)
 		@ "timescale=" $ (Geo != none ? string(int(Geo.m_fTimeScale)) : "?")
 		@ "destination=" $ XComHQ.SelectedDestination.ObjectID
 		@ "avenger=" $ (XComHQ.IsCurrentlyInFlight() ? "flying" : "landed");

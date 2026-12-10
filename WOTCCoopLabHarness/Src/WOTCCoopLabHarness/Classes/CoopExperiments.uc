@@ -131,7 +131,7 @@ function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "endturn")
 	{
-		`log("endturn result=" $ class'CoopHarness'.static.BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopExp');
+		`log("endturn result=" $ class'CoopFormat'.static.BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopExp');
 	}
 	else if (Left(Cmd, 11) ~= "watchturns ")
 	{
@@ -152,13 +152,13 @@ function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "movies")
 	{
-		`log("movies any=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsAnyMoviePlaying())
-			@ "loading=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsLoadingMoviePlaying())
-			@ "waiting=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsWaitingForMovie())
-			@ "LogoSpin=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("CIN_XP_UI_LogoSpin.bk2"))
-			@ "LogoSpinNoExt=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("CIN_XP_UI_LogoSpin"))
-			@ "Black=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("1080_Black"))
-			@ "Reaper=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("1080_XP_LoadingScreen_Reaper")),, 'CoopExp');
+		`log("movies any=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsAnyMoviePlaying())
+			@ "loading=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsLoadingMoviePlaying())
+			@ "waiting=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsWaitingForMovie())
+			@ "LogoSpin=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("CIN_XP_UI_LogoSpin.bk2"))
+			@ "LogoSpinNoExt=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("CIN_XP_UI_LogoSpin"))
+			@ "Black=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("1080_Black"))
+			@ "Reaper=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsMoviePlaying("1080_XP_LoadingScreen_Reaper")),, 'CoopExp');
 	}
 	else if (Cmd ~= "stopmovie")
 	{
@@ -206,7 +206,7 @@ function bool Run(string Cmd)
 	else if (Left(Cmd, 5) ~= "gate ")
 	{
 		class'CoopTacticalController'.default.bGateSelection = int(Mid(Cmd, 5)) != 0;
-		`log("gate" @ class'CoopHarness'.static.BoolStr(class'CoopTacticalController'.default.bGateSelection)
+		`log("gate" @ class'CoopFormat'.static.BoolStr(class'CoopTacticalController'.default.bGateSelection)
 			@ "controller=" $ GetALocalPlayerController().Class.Name,, 'CoopExp');
 	}
 	else if (Left(Cmd, 11) ~= "assignslot ")
@@ -237,7 +237,7 @@ function bool Run(string Cmd)
 	else if (Left(Cmd, 10) ~= "hostrules ")
 	{
 		class'CoopGuestRights'.default.bHostDecidesCampaign = int(Mid(Cmd, 10)) != 0;
-		`log("hostrules" @ class'CoopHarness'.static.BoolStr(class'CoopGuestRights'.default.bHostDecidesCampaign),, 'CoopExp');
+		`log("hostrules" @ class'CoopFormat'.static.BoolStr(class'CoopGuestRights'.default.bHostDecidesCampaign),, 'CoopExp');
 	}
 	else if (Left(Cmd, 7) ~= "armory ")
 	{
@@ -277,7 +277,7 @@ function bool Run(string Cmd)
 		{
 			HostScreen.ShowCopied();
 		}
-		`log("hostcopied dialog=" $ class'CoopHarness'.static.BoolStr(HostScreen != none),, 'CoopExp');
+		`log("hostcopied dialog=" $ class'CoopFormat'.static.BoolStr(HostScreen != none),, 'CoopExp');
 	}
 	else if (Left(Cmd, 13) ~= "localaddress ")
 	{
@@ -322,7 +322,7 @@ function bool Run(string Cmd)
 	else if (Left(Cmd, 9) ~= "joingate ")
 	{
 		class'CoopJoin'.default.bGateJoinOnMods = int(Mid(Cmd, 9)) != 0;
-		`log("joingate" @ class'CoopHarness'.static.BoolStr(class'CoopJoin'.default.bGateJoinOnMods),, 'CoopExp');
+		`log("joingate" @ class'CoopFormat'.static.BoolStr(class'CoopJoin'.default.bGateJoinOnMods),, 'CoopExp');
 	}
 	else if (Cmd ~= "trysel")
 	{
@@ -387,7 +387,7 @@ function SteamKickOff(string ServerIdHex)
 	// returns false even when Steam takes it (run 20261129-234139: the lobby's members got OnSteamLobbyGameCreated)
 	bSet = bParsed && LobbyGame.SetLobbyServer(LobbyGame.CurrentLobbyId, ServerId, "");
 	`log("steamkickoff gameserver=" $ OnlineSubsystemSteamworks(OSS).UniqueNetIdToInt64(ServerId)
-		@ "parsed=" $ class'CoopHarness'.static.BoolStr(bParsed) @ "set=" $ class'CoopHarness'.static.BoolStr(bSet),, 'CoopExp');
+		@ "parsed=" $ class'CoopFormat'.static.BoolStr(bParsed) @ "set=" $ class'CoopFormat'.static.BoolStr(bSet),, 'CoopExp');
 }
 
 //---------------------------------------------------------------------------------------
@@ -652,7 +652,7 @@ function LogMissions()
 
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
 	{
-		`log("mission id=" $ Mission.ObjectID @ "source=" $ Mission.Source @ "available=" $ class'CoopHarness'.static.BoolStr(Mission.Available)
+		`log("mission id=" $ Mission.ObjectID @ "source=" $ Mission.Source @ "available=" $ class'CoopFormat'.static.BoolStr(Mission.Available)
 			@ "type=" $ Mission.GeneratedMission.Mission.sType,, 'CoopExp');
 	}
 }
@@ -720,8 +720,8 @@ function SpawnMissionOf(name Source, name Reward, optional bool bExpires)
 		{
 			After++;
 			`log("spawnmission source=" $ Source @ "id=" $ Mission.ObjectID @ "type=" $ Mission.GeneratedMission.Mission.sType
-				@ "skyranger=" $ class'CoopHarness'.static.BoolStr(Mission.GetMissionSource().bRequiresSkyrangerTravel)
-				@ "expires=" $ class'CoopHarness'.static.BoolStr(Mission.Expiring),, 'CoopExp');
+				@ "skyranger=" $ class'CoopFormat'.static.BoolStr(Mission.GetMissionSource().bRequiresSkyrangerTravel)
+				@ "expires=" $ class'CoopFormat'.static.BoolStr(Mission.Expiring),, 'CoopExp');
 		}
 	}
 	`log("spawnmission" @ Source @ "reward=" $ Reward @ "before=" $ Before @ "after=" $ After,, 'CoopExp');
@@ -805,7 +805,7 @@ function FinishLaunch()
 	local XComGameState_MissionSite Pick;
 
 	Pick = XComGameState_MissionSite(`XCOMHISTORY.GetGameStateForObjectID(PendingLaunchID));
-	`log("launch now id=" $ PendingLaunchID @ "paused=" $ class'CoopHarness'.static.BoolStr(WorldInfo.Pauser != none),, 'CoopExp');
+	`log("launch now id=" $ PendingLaunchID @ "paused=" $ class'CoopFormat'.static.BoolStr(WorldInfo.Pauser != none),, 'CoopExp');
 	if (Pick == none)
 	{
 		return;
@@ -862,7 +862,7 @@ function ChosenCheat(string ChosenArg, bool bAssault)
 	{
 		if (Mission.Source == Source)
 		{
-			`log("chosen cheat: mission id=" $ Mission.ObjectID @ "source=" $ Source @ "available=" $ class'CoopHarness'.static.BoolStr(Mission.Available)
+			`log("chosen cheat: mission id=" $ Mission.ObjectID @ "source=" $ Source @ "available=" $ class'CoopFormat'.static.BoolStr(Mission.Available)
 				@ "type=" $ Mission.GeneratedMission.Mission.sType,, 'CoopExp');
 		}
 	}
@@ -888,7 +888,7 @@ function SpawnAvengerDefense()
 	}
 	Mission = XComGameState_MissionSiteAvengerDefense(`XCOMHISTORY.GetGameStateForObjectID(Mission.ObjectID));
 	`log("avengerdefense ufo=" $ UFOState.ObjectID @ "mission=" $ Mission.ObjectID @ "source=" $ Mission.Source
-		@ "type=" $ Mission.GeneratedMission.Mission.sType @ "available=" $ class'CoopHarness'.static.BoolStr(Mission.Available),, 'CoopExp');
+		@ "type=" $ Mission.GeneratedMission.Mission.sType @ "available=" $ class'CoopFormat'.static.BoolStr(Mission.Available),, 'CoopExp');
 }
 
 // "@ironman": turn Ironman on for this campaign (as the new-campaign screen's toggle does), one ordinary frame.
@@ -902,7 +902,7 @@ function SetIronman()
 	Settings = XComGameState_CampaignSettings(NewGameState.ModifyStateObject(class'XComGameState_CampaignSettings', Settings.ObjectID));
 	Settings.SetIronmanEnabled(true);
 	`GAMERULES.SubmitGameState(NewGameState);
-	`log("ironman on=" $ class'CoopHarness'.static.BoolStr(Settings.bIronmanEnabled),, 'CoopExp');
+	`log("ironman on=" $ class'CoopFormat'.static.BoolStr(Settings.bIronmanEnabled),, 'CoopExp');
 }
 
 // "@difficulty N": the campaign's difficulty set to N (0 Easy to 3 Impossible) by the frame the pause menu's Change
@@ -978,7 +978,7 @@ function CamTest()
 {
 	CamTestStart = ViewLocation();
 	CamTestTicks = 20;
-	`log("camtest start input=" $ InputStateName() @ "watching=" $ class'CoopHarness'.static.BoolStr(`REPLAY != none && `REPLAY.bInReplay)
+	`log("camtest start input=" $ InputStateName() @ "watching=" $ class'CoopFormat'.static.BoolStr(`REPLAY != none && `REPLAY.bInReplay)
 		@ "at=" $ CamTestStart,, 'CoopExp');
 	SetTimer(0.1f, true, nameof(CamTestTick));
 }
@@ -997,7 +997,7 @@ function CamTestTick()
 		return;
 	}
 	ClearTimer(nameof(CamTestTick));
-	`log("camtest done input=" $ InputStateName() @ "watching=" $ class'CoopHarness'.static.BoolStr(`REPLAY != none && `REPLAY.bInReplay)
+	`log("camtest done input=" $ InputStateName() @ "watching=" $ class'CoopFormat'.static.BoolStr(`REPLAY != none && `REPLAY.bInReplay)
 		@ "moved=" $ int(VSize(ViewLocation() - CamTestStart)),, 'CoopExp');
 }
 
@@ -1026,11 +1026,11 @@ function LogRulesLoc()
 	}
 	`log("rulesloc class=" $ ((Rules != none) ? string(Rules.Class.Name) : "none") @ "state=" $ ((Rules != none) ? string(Rules.GetStateName()) : "-")
 		@ "where=" $ Where
-		@ "visBusy=" $ class'CoopHarness'.static.BoolStr(class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
-		@ "visTree=" $ class'CoopHarness'.static.BoolStr(`XCOMVISUALIZATIONMGR != none && `XCOMVISUALIZATIONMGR.VisualizationTree != none)
-		@ "movie=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsAnyMoviePlaying())
-		@ "loadingMovie=" $ class'CoopHarness'.static.BoolStr(class'XComEngine'.static.IsLoadingMoviePlaying())
-		@ "travelProcessed=" $ class'CoopHarness'.static.BoolStr(PC != none && PC.bProcessedTravelDestinationLoaded)
+		@ "visBusy=" $ class'CoopFormat'.static.BoolStr(class'XComGameStateVisualizationMgr'.static.VisualizerBusy())
+		@ "visTree=" $ class'CoopFormat'.static.BoolStr(`XCOMVISUALIZATIONMGR != none && `XCOMVISUALIZATIONMGR.VisualizationTree != none)
+		@ "movie=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsAnyMoviePlaying())
+		@ "loadingMovie=" $ class'CoopFormat'.static.BoolStr(class'XComEngine'.static.IsLoadingMoviePlaying())
+		@ "travelProcessed=" $ class'CoopFormat'.static.BoolStr(PC != none && PC.bProcessedTravelDestinationLoaded)
 		@ "screen=" $ ((`SCREENSTACK != none && `SCREENSTACK.GetCurrentScreen() != none) ? string(`SCREENSTACK.GetCurrentScreen().Class.Name) : "none"),, 'CoopExp');
 }
 
@@ -1050,8 +1050,8 @@ function PollMissionStart()
 	else if (MissionStartLeft <= 0)
 	{
 		ClearTimer(nameof(PollMissionStart));
-		`log("missionstart: TIMEOUT (loaded=" $ class'CoopHarness'.static.BoolStr(PC != none && PC.bSeamlessTravelDestinationLoaded)
-			@ "processed=" $ class'CoopHarness'.static.BoolStr(PC != none && PC.bProcessedTravelDestinationLoaded) $ ")",, 'CoopExp');
+		`log("missionstart: TIMEOUT (loaded=" $ class'CoopFormat'.static.BoolStr(PC != none && PC.bSeamlessTravelDestinationLoaded)
+			@ "processed=" $ class'CoopFormat'.static.BoolStr(PC != none && PC.bProcessedTravelDestinationLoaded) $ ")",, 'CoopExp');
 	}
 }
 
@@ -1177,7 +1177,7 @@ static function LogAfterAction(UIAfterAction Screen)
 			Status = Item.m_strActive;
 		}
 		`log("afteraction soldier: unit=" $ Unit.ObjectID $ "; name=" $ Unit.GetName(eNameType_RankFull) $ "; status=" $ Status
-			$ "; days=" $ Days $ "; promote=" $ class'CoopHarness'.static.BoolStr(Unit.ShowPromoteIcon()) $ "; kills="
+			$ "; days=" $ Days $ "; promote=" $ class'CoopFormat'.static.BoolStr(Unit.ShowPromoteIcon()) $ "; kills="
 			$ Unit.GetNumKills() $ "; missions=" $ Unit.GetNumMissions() $ "; player=" $ (Tab != none ? Tab.Slot : -1)
 			$ "; screen=" $ Screen.Class.Name,, 'CoopExp');
 	}
@@ -1224,7 +1224,7 @@ function LogGroups()
 				}
 			}
 			Line = "group team=" $ Group.TeamName @ "prio=" $ Group.InitiativePriority @ "members=" $ Members
-				@ "runBy=" $ class'CoopTactical'.static.ControllerOfInitiative(Group) @ "remote=" $ class'CoopHarness'.static.BoolStr(class'CoopTactical'.static.IsInitiativeRemote(Group));
+				@ "runBy=" $ class'CoopTactical'.static.ControllerOfInitiative(Group) @ "remote=" $ class'CoopFormat'.static.BoolStr(class'CoopTactical'.static.IsInitiativeRemote(Group));
 		}
 		else
 		{
@@ -1257,8 +1257,8 @@ function CheckPauseAndClose()
 
 	Screen = `SCREENSTACK.GetScreen(class'UIPauseMenu');
 	// save= : the menu offers "Save" (the host saves the shared campaign, also inside a mission)
-	`log("tacpause paused=" $ class'CoopHarness'.static.BoolStr(WorldInfo.Pauser != none)
-		@ "save=" $ class'CoopHarness'.static.BoolStr(UIPauseMenu(Screen) != none && UIPauseMenu(Screen).m_optSave >= 0),, 'CoopExp');
+	`log("tacpause paused=" $ class'CoopFormat'.static.BoolStr(WorldInfo.Pauser != none)
+		@ "save=" $ class'CoopFormat'.static.BoolStr(UIPauseMenu(Screen) != none && UIPauseMenu(Screen).m_optSave >= 0),, 'CoopExp');
 	if (Screen != none)
 	{
 		Screen.CloseScreen();
@@ -1268,7 +1268,7 @@ function CheckPauseAndClose()
 
 function CheckUnpaused()
 {
-	`log("tacpause closed paused=" $ class'CoopHarness'.static.BoolStr(WorldInfo.Pauser != none),, 'CoopExp');
+	`log("tacpause closed paused=" $ class'CoopFormat'.static.BoolStr(WorldInfo.Pauser != none),, 'CoopExp');
 }
 
 // Which classes the co-op rule overrides put in place (CoopRules), and whether they apply now.
@@ -1298,7 +1298,7 @@ function LogMPRules()
 			Suppress = Suppress @ string(Effect.Class.Name);
 		}
 	}
-	`log("mprules coopMP=" $ class'CoopHarness'.static.BoolStr(class'CoopRules'.static.CoopMP())
+	`log("mprules coopMP=" $ class'CoopFormat'.static.BoolStr(class'CoopRules'.static.CoopMP())
 		@ "newAim=" $ string(NewCalc.Class.Name)
 		@ "StandardShot=" $ ShotCalc
 		@ "SuppressionEffects=" $ Suppress
@@ -1313,12 +1313,12 @@ function LogNetMode()
 	local WorldInfo WI;
 
 	WI = class'WorldInfo'.static.GetWorldInfo();
-	`log("netmode NetMode=" $ WI.NetMode @ "single=" $ class'CoopHarness'.static.BoolStr(class'Engine'.static.GetEngine().IsSinglePlayerGame())
-		@ "multi=" $ class'CoopHarness'.static.BoolStr(class'Engine'.static.GetEngine().IsMultiPlayerGame())
-		@ "griMulti=" $ class'CoopHarness'.static.BoolStr(WI.GRI != none && WI.GRI.IsMultiPlayerGame())
-		@ "server=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection())
-		@ "client=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasClientConnection())
-		@ "conns=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasConnections())
+	`log("netmode NetMode=" $ WI.NetMode @ "single=" $ class'CoopFormat'.static.BoolStr(class'Engine'.static.GetEngine().IsSinglePlayerGame())
+		@ "multi=" $ class'CoopFormat'.static.BoolStr(class'Engine'.static.GetEngine().IsMultiPlayerGame())
+		@ "griMulti=" $ class'CoopFormat'.static.BoolStr(WI.GRI != none && WI.GRI.IsMultiPlayerGame())
+		@ "server=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection())
+		@ "client=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasClientConnection())
+		@ "conns=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasConnections())
 		@ "game=" $ WI.Game,, 'CoopExp');
 }
 
@@ -1357,8 +1357,8 @@ function LogActors()
 		}
 		Group = Unit.GetGroupMembership();
 		`log("actor unit=" $ Unit.ObjectID @ "owner=" $ OwnerOf(Unit) @ "group=" $ ((Group != none) ? Group.ObjectID : 0)
-			@ "groupActive=" $ class'CoopHarness'.static.BoolStr(Group != none && Group.ObjectID == Rules.CachedUnitActionInitiativeRef.ObjectID)
-			@ "hasActions=" $ class'CoopHarness'.static.BoolStr(Rules.UnitHasActionsAvailable(Unit)),, 'CoopExp');
+			@ "groupActive=" $ class'CoopFormat'.static.BoolStr(Group != none && Group.ObjectID == Rules.CachedUnitActionInitiativeRef.ObjectID)
+			@ "hasActions=" $ class'CoopFormat'.static.BoolStr(Rules.UnitHasActionsAvailable(Unit)),, 'CoopExp');
 	}
 }
 
@@ -1374,7 +1374,7 @@ function TrySelectAll()
 		if (Unit.GetTeam() == eTeam_XCom && Unit.IsSoldier())
 		{
 			`log("trysel unit=" $ Unit.ObjectID @ "owner=" $ OwnerOf(Unit) @ "local=" $ class'CoopRole'.static.LocalSlot()
-				@ "selected=" $ class'CoopHarness'.static.BoolStr(TC.Visualizer_SelectUnit(Unit)),, 'CoopExp');
+				@ "selected=" $ class'CoopFormat'.static.BoolStr(TC.Visualizer_SelectUnit(Unit)),, 'CoopExp');
 		}
 	}
 }

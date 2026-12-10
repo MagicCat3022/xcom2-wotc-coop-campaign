@@ -62,7 +62,7 @@ var string TransferType;              // guest: the type of the transfer its tur
 var array<byte> TransferParams;        // guest: that transfer's "CoopTransfer" parameters (slot, type, refs), sent with the turn's frames
 var int AwaitSlot;                     // host, TurnPhase_CoopAwait: the guest whose group's turn waits for it
 var bool bVisibilityStale;             // a history re-read came after the visibility frames were built (OnHistoryRead)
-var int StaleSinceMs;                  // when that re-read came (CoopFingerprintSteps.NowMs)
+var int StaleSinceMs;                  // when that re-read came (CoopFormat.NowMs)
 var bool bLeaseResume;                 // shared turns: the next resume continues the initiative without beginning it
 var int LeaseSlot, LeaseEpoch;         // host, TurnPhase_CoopLeaseOut: the guest the token goes to, and its grant
 var int SubmitDepth;                   // submissions running inside one another (the gate looks only at the outermost)
@@ -140,7 +140,7 @@ function int ShownFrame()
 function LeaveReplayForRestart()
 {
 	`log("Restart Mission: history index" @ CachedHistory.GetCurrentHistoryIndex() @ "of" @ (CachedHistory.GetNumGameStates() - 1)
-		@ "set back to the newest frame; watching=" $ class'CoopHarness'.static.BoolStr(ShownFrame() >= 0),, 'CoopHandoff');
+		@ "set back to the newest frame; watching=" $ class'CoopFormat'.static.BoolStr(ShownFrame() >= 0),, 'CoopHandoff');
 	CachedHistory.SetCurrentHistoryIndex(-1);
 }
 
@@ -246,7 +246,7 @@ function LogTimedOutActions()
 		TimedOutLogged.AddItem(Action);
 		bFound = true;
 		`log("visualization action timed out:" @ Action.Name @ "on frame" @ Action.CurrentHistoryIndex @ "state=" $ GetStateName()
-			@ "newunit=" $ class'CoopHarness'.static.BoolStr(Action.bNewUnitSelected) $ HoldDetails(Action),, 'CoopTactical');
+			@ "newunit=" $ class'CoopFormat'.static.BoolStr(Action.bNewUnitSelected) $ HoldDetails(Action),, 'CoopTactical');
 	}
 	if (bFound)
 	{
@@ -267,7 +267,7 @@ static function string HoldDetails(X2Action Action)
 	if (LookAt != none)
 	{
 		Extra = " camera=" $ ((LookAt.GetCamera() != none) ? (LookAt.GetCamera().Name @ "priority=" $ int(LookAt.GetCamera().Priority)
-			@ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(LookAt.GetCamera()))) : "none");
+			@ "instack=" $ class'CoopFormat'.static.BoolStr(`CAMERASTACK.IsCameraInStack(LookAt.GetCamera()))) : "none");
 	}
 	Matinee = X2Action_PlayMatinee(Action);
 	if (Matinee != none)
@@ -275,7 +275,7 @@ static function string HoldDetails(X2Action Action)
 		Extra = " matinees=" $ Matinee.Matinees.Length;
 		foreach Matinee.Matinees(Interp)
 		{
-			Extra @= Interp.Name $ ":playing=" $ class'CoopHarness'.static.BoolStr(Interp.bIsPlaying);
+			Extra @= Interp.Name $ ":playing=" $ class'CoopFormat'.static.BoolStr(Interp.bIsPlaying);
 		}
 	}
 	return Extra;
@@ -296,7 +296,7 @@ function LogCameras(string Why)
 		{
 			Count++;
 			`log("targeting camera of unit" @ Unit.ObjectID $ ":" @ Unit.TargetingCamera.Name @ "priority=" $ int(Unit.TargetingCamera.Priority)
-				@ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(Unit.TargetingCamera)),, 'CoopTactical');
+				@ "instack=" $ class'CoopFormat'.static.BoolStr(`CAMERASTACK.IsCameraInStack(Unit.TargetingCamera)),, 'CoopTactical');
 		}
 	}
 	`log("targeting cameras:" @ Count,, 'CoopTactical');
@@ -306,7 +306,7 @@ function LogCameras(string Why)
 	}
 	if (AIPlayer != none && AIPlayer.AssociatedCamera != none)
 	{
-		`log("AI player camera:" @ AIPlayer.AssociatedCamera.Name @ "instack=" $ class'CoopHarness'.static.BoolStr(`CAMERASTACK.IsCameraInStack(AIPlayer.AssociatedCamera)),, 'CoopTactical');
+		`log("AI player camera:" @ AIPlayer.AssociatedCamera.Name @ "instack=" $ class'CoopFormat'.static.BoolStr(`CAMERASTACK.IsCameraInStack(AIPlayer.AssociatedCamera)),, 'CoopTactical');
 	}
 }
 
@@ -597,7 +597,7 @@ function string WhereWaiting()
 	{
 		Trees = `BEHAVIORTREEMGR;
 		return Where @ "(waits for behaviour trees: running unit" @ Trees.ActiveObjectID @ "queued" @ Trees.ActiveBTQueue.Length
-			@ "concealment wait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment) $ ")";
+			@ "concealment wait=" $ class'CoopFormat'.static.BoolStr(Trees.bWaitingOnSquadConcealment) $ ")";
 	}
 	return (Wait == 'NoDecisionAsked' || Wait == 'LatentSubmission' || Wait == 'Visualizer') ? Where @ "(waits for" @ Wait $ ")" : Where;
 }
@@ -612,7 +612,7 @@ function DropQueuedBehaviorTrees()
 	if (Trees.ActiveBTQueue.Length > 0)
 	{
 		`log("watching: dropped" @ Trees.ActiveBTQueue.Length @ "queued behaviour trees (running unit" @ Trees.ActiveObjectID
-			$ ", concealment wait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment) $ ")",, 'CoopHandoff');
+			$ ", concealment wait=" $ class'CoopFormat'.static.BoolStr(Trees.bWaitingOnSquadConcealment) $ ")",, 'CoopHandoff');
 		Trees.ClearQueue();
 		Trees.bWaitingOnSquadConcealment = false;
 	}
@@ -665,7 +665,7 @@ function QueuePendingScampers()
 			bQueued = true;
 		}
 		`log("pending scamper of group" @ Group.ObjectID @ "(alerted by unit" @ Group.RevealInstigatorUnitObjectID $ "): queued units ["
-			$ Queued $ " ], left out [" $ Skipped $ " ], concealment wait=" $ class'CoopHarness'.static.BoolStr(Trees.bWaitingOnSquadConcealment),, 'CoopHandoff');
+			$ Queued $ " ], left out [" $ Skipped $ " ], concealment wait=" $ class'CoopFormat'.static.BoolStr(Trees.bWaitingOnSquadConcealment),, 'CoopHandoff');
 	}
 	if (bQueued)
 	{
@@ -977,7 +977,7 @@ function OnHistoryRead(string Why)
 	class'CoopSharedTurn'.static.FramesArrived(self, Why);
 	BindMapActors(Why);
 	bVisibilityStale = true;
-	StaleSinceMs = class'CoopFingerprintSteps'.static.NowMs();
+	StaleSinceMs = class'CoopFormat'.static.NowMs();
 	RebuildVisibilityWhenIdle();
 }
 
@@ -1008,7 +1008,7 @@ function RebuildVisibility()
 {
 	local int Started, Frames;
 
-	Started = class'CoopFingerprintSteps'.static.NowMs();
+	Started = class'CoopFormat'.static.NowMs();
 	Frames = CachedHistory.GetNumGameStates();
 	if (ShownFrame() >= 0)
 	{
@@ -1019,7 +1019,7 @@ function RebuildVisibility()
 	VisibilityMgr.ActorVisibilityMgr.OnVisualizationIdle();
 	bVisibilityStale = false;
 	`log("visibility rebuilt at frame" @ CachedHistory.GetCurrentHistoryIndex() @ "of" @ (Frames - 1) @ "in"
-		@ (class'CoopFingerprintSteps'.static.NowMs() - Started) @ "ms," @ (Started - StaleSinceMs) @ "ms after the history read; frames added:"
+		@ (class'CoopFormat'.static.NowMs() - Started) @ "ms," @ (Started - StaleSinceMs) @ "ms after the history read; frames added:"
 		@ (CachedHistory.GetNumGameStates() - Frames),, 'CoopHandoff');
 }
 

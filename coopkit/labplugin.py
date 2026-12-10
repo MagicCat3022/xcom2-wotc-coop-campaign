@@ -1,21 +1,22 @@
 """The pytest side of the lab: the session's build pin, the `play` fixture, the rerun guard, and the end lines.
 
-A session pins one build (coopkit.build.pin): the first lab test of the session builds the mod and the native DLL of
-the checkout and copies both into <workspace>\\pins\\<session>, and every run of the session loads that copy. With
-pytest-xdist the workers share the controller's pin: the first worker to need it makes it, under a lock, and the others
-read it. A failed build fails that test with the compiler's error and stops the session. The pin's folder goes when the
-session ends.
+A session pins one build (coopkit.build.pin): the first lab test of the session builds the mod, its lab harness and
+the native DLL of the checkout and copies them into <workspace>\\pins\\<session>, and every run of the session loads
+that copy. With pytest-xdist the workers share the controller's pin: the first worker to need it makes it, under a
+lock, and the others read it. A failed build fails that test with the compiler's error and stops the session. The
+pin's folder goes when the session ends.
 
-A lab test that already passed on the same mod build with the same scenario, the same test and coopkit code and the
-same native DLL (COOP_NATIVE and its source) is skipped, naming the run that passed (`--rerun`, or COOP_RERUN=1, runs
-it anyway). Every finished run is one line in <workspace>\\ledger.jsonl: the test, the build id the run's logs name, a
-hash of the scenario, of the pinned DLL and of every file under coopkit/, tests/ and tools/native/ when the pin was
-made, the outcome and the run folder. A run whose logs name no build id matches nothing.
+A lab test that already passed on the same mod build with the same lab harness, the same scenario, the same test and
+coopkit code and the same native DLL (COOP_NATIVE and its source) is skipped, naming the run that passed (`--rerun`,
+or COOP_RERUN=1, runs it anyway). Every finished run is one line in <workspace>\\ledger.jsonl: the test, the build id
+the run's logs name, a hash of the scenario, of the lab harness's source id, of the pinned DLL and of every file under
+coopkit/, tests/ and tools/native/ when the pin was made, the outcome and the run folder. A run whose logs name no
+build id matches nothing. A change of the harness alone keeps the mod's build id and makes a new key.
 
 Each session that ran lab tests ends with a line that names its pin, then one line per test, so an agent can wait on
 `^LAB ` alone:
 
-    lab: pinned mod build <id>, native <lab|player>:<source hash>, DLL sha256 <hash>, made by process <pid> at <time>
+    lab: pinned mod build <id>, lab harness <id>, native <lab|player>:<source hash>, DLL sha256 <hash>, made by process <pid> at <time>
     LAB PASSED|FAILED|SKIPPED <node id> <run folder, or - when the test made no run>
 """
 import hashlib
@@ -125,7 +126,7 @@ def play(lab_pin, request):
     build_id = lab_pin.build_id
 
     def _play(scenario):
-        key = hashlib.sha256((lab_pin.code + repr(scenario) + lab_pin.native).encode()).hexdigest()
+        key = hashlib.sha256((lab_pin.code + repr(scenario) + lab_pin.native + lab_pin.harness).encode()).hexdigest()
         item.stash[RUN_KEY] = key
         if not (request.config.getoption("rerun") or os.environ.get("COOP_RERUN") == "1"):
             same = [e for e in ledger_entries() if (e["node"], e["build"], e["key"]) == (item.nodeid, build_id, key)]
@@ -205,8 +206,9 @@ class EndLines:
         made = pin_folder(config) / build.PIN_FILE if os.environ.get("COOP_WORKSPACE") else None
         if made and made.exists():
             info = json.loads(made.read_text(encoding="utf-8"))
-            terminalreporter.write_line(f"lab: pinned mod build {info['build']}, native {info['native']}, "
-                                        f"DLL sha256 {info['dll']}, made by process {info['pid']} at {info['at']}")
+            terminalreporter.write_line(f"lab: pinned mod build {info['build']}, lab harness {info['harness']}, "
+                                        f"native {info['native']}, DLL sha256 {info['dll']}, "
+                                        f"made by process {info['pid']} at {info['at']}")
         for node, (word, folder) in self.tests.items():
             terminalreporter.write_line(f"LAB {word} {node} {folder or '-'}")
 

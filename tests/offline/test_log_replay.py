@@ -238,6 +238,14 @@ def test_mod_script_warning_during_play_is_a_problem():
         "A: script warning in the mod: Accessed None in CoopActionWatch:LogMatinee"] * 3
 
 
+def test_lab_harness_script_warning_is_a_problem():
+    # the same probe's warnings as its own package logs them: the lab harness (WOTCCoopLabHarness). break: read only
+    # "Function WOTCCoopCampaign." warnings
+    text = excerpt("matinee-warning-A.log").replace("Function WOTCCoopCampaign.", "Function WOTCCoopLabHarness.")
+    assert runner.script_warning_problems("A", text) == [
+        "A: script warning in the mod: Accessed None in CoopActionWatch:LogMatinee"] * 3
+
+
 def test_mod_script_warning_a_test_allows_is_no_problem():
     # break: ignore Scenario.allow_warnings
     assert runner.script_warning_problems("A", excerpt("matinee-warning-A.log"), ("CoopActionWatch:LogMatinee",)) == []

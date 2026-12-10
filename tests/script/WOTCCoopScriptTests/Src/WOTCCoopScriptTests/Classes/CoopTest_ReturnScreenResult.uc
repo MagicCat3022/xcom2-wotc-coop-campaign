@@ -25,6 +25,6 @@ function ExpectResult(string What, bool bWon, string Words)
 	class'CoopMissionReport'.static.Receive(class'CoopMissionReport'.static.BuildFrom(
 		class'CoopMissionReport'.static.ResultOf(BattleData), BattleData.ObjectID, Numbers, "Operation Test", '', Stats));
 	Expect(Words != "", What $ ": the game's words for the result are loaded");
-	ExpectStr(What $ ": the return flight's result", class'CoopContentTests'.static.PlainText(
+	ExpectStr(What $ ": the return flight's result", class'CoopFormat'.static.PlainText(
 		class'CoopBriefingEnd'.static.ResultLine(class'CoopMissionReport'.default.Result)), Words);
 }

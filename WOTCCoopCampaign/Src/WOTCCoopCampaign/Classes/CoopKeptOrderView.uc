@@ -179,7 +179,7 @@ static function LogUnseen(int Slot, string Part, CoopPresenceRing Ring)
 	Why = class'UIUtilities'.static.IsOnScreen(Ring.Location, Screen, 0, 0) ? "on screen" : "off screen";
 	Why $= Ring.FastTrace(Ring.Location, Eye) ? ", the camera's sight clear" : ", the camera's sight blocked by the map";
 	`log("shot: kept order mark not drawn:" @ class'CoopRoster'.static.ShortName(Slot) @ Part @ "at tile"
-		@ class'CoopContentTests'.static.TileStr(`XWORLD.GetTileCoordinatesFromPosition(Ring.Location)) $ ":" @ Why,, 'CoopContent');
+		@ class'CoopFormat'.static.TileStr(`XWORLD.GetTileCoordinatesFromPosition(Ring.Location)) $ ":" @ Why,, 'CoopContent');
 }
 
 event Destroyed()

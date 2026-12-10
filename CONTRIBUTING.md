@@ -992,13 +992,21 @@ $env:SYSINTERNALS_HANDLE = "<handle64>" # Sysinternals handle64.exe (download it
 tools\setup_lab.ps1 -Instances 4        # once: clean-reference copy plus test-install, -b, -c, -d
 tools\preflight.ps1                     # checks the tools, the SDK and the test copies
 tools\build_mod.ps1                     # package in .build\Mods\WOTCCoopCampaign
+tools\build_mod.ps1 -Harness -OutDir .build\LabMods  # the lab harness in .build\LabMods\WOTCCoopLabHarness
 ```
+
+The lab's test bot is a package of its own, `WOTCCoopLabHarness` (`WOTCCoopLabHarness/Src`): `CoopHarness`, the
+classes of its `@` steps (`CoopContentTests`, `CoopExperiments`, the `*Steps` classes) and its probes. It compiles
+against the mod's source, and only lab copies install it, beside the mod (`coopkit.game.prepare`). The release
+(`make_release.ps1`) and ModBuddy build the mod alone, so a player's game has no bot. The mod never calls the harness;
+the text forms and screen rects that both use live in the mod (`CoopFormat`, `CoopDrawn`).
 
 The build compiles inside the SDK, so `build_mod.ps1` holds `<workspace>\locks\sdk.lock`
 and builds run one at a time. Script test runs hold the same lock; game starts do not (see the
 mutex note under [Tests](#tests-several-game-copies-on-one-pc)). The tests build through `coopkit.build`, which keeps
-the six newest builds of the mod and of the script tests in `<workspace>\builds`, by the hash of their source: a checkout
-whose source another checkout of the PC built (a new worktree, a branch switch) copies that build instead of compiling.
+the six newest builds of the mod, of the lab harness and of the script tests in `<workspace>\builds`, by the hash of
+their source: a checkout whose source another checkout of the PC built (a new worktree, a branch switch) copies that
+build instead of compiling.
 
 Each build writes a build id into the package. `tools/build_id.ps1` prints it: 8 hex digits of a
 SHA-256 over the files in `WOTCCoopCampaign`, by path and content. The `.x2proj` stays out, because the
@@ -1008,8 +1016,10 @@ id. Two builds of the same source get the same id; a change to any other file th
 the one the package ships, for `build_mod.ps1` and ModBuddy alike. The repo's copy keeps `unstamped`, so
 a build changes no tracked file. The game logs the id at start (`CoopModCheck: build <id>`). The mod
 check refuses a partner whose id differs: the guest's dialog and the host's toast show both ids. Lab
-runs build through `build_mod.ps1` too; `coopkit` builds again when the mod's source or a build script
-changes.
+runs build through `build_mod.ps1` too; `coopkit` builds the mod again when its source or a build script
+changes, and the harness again when its source, the mod's source or a build script changes. The harness lies
+outside `WOTCCoopCampaign`, so a harness change keeps the mod's build id; `coopkit` names the harness by an id of
+its own, the same digest over the files in `WOTCCoopLabHarness`.
 
 Build scripts: [X2ModBuildCommon](https://github.com/X2CommunityCore/X2ModBuildCommon)
 (MIT, in `.scripts/`). They need Windows PowerShell 5.1; `build_mod.ps1` starts them there.
@@ -1290,7 +1300,7 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   of the SDK's sources in `test_avenger_travel.py` and `test_listener_fields.py` (about 1 s with the files in the
   system's file cache, 20 to 30 s while the lab's games have pushed them out) and the lease waits of
   `test_lab_queue_locks.py` (about 30 s together). They lint every lab test's scenarios against
-  the mod's sources: each `@` step has a harness branch (and no earlier branch takes it), each line a
+  the sources of the mod and of its lab harness: each `@` step has a harness branch (and no earlier branch takes it), each line a
   test waits for, expects or forbids is one the mod logs or a known engine line
   (`tests/offline/data/known_lines.log`), each turn counter text a test waits for (`@waitcounter`) or
   expects is one the counter can show with the test's player names (the labels, the localized counter
@@ -1305,7 +1315,7 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   copy laid out in a temporary folder.
   `uv run python -m tests.offline.scenario_lint` prints the lint findings of every lab test.
 - The script tests (`tests/offline/test_script.py`, `coopkit/scriptunit.py`) run the mod's UnrealScript
-  without a game, from `tests/script/WOTCCoopScriptTests`, a test project compiled with the mod's source
+  without a game, from `tests/script/WOTCCoopScriptTests`, a test project compiled with the mod's and the lab harness's source
   that never ships. Each test builds campaign state in a history of its own and calls the mod's code: the
   fingerprint, the holder's sweep, the squad slot rules, relay acks, the history pacer. Most run in the
   project's commandlet, which the SDK's `XComGame.com` runs in about 9 s. A commandlet has no template
@@ -1316,26 +1326,28 @@ uv run pytest tests/offline -n 4    # the offline checks, no game: about 30 s on
   the soldiers' included, must equal the one the game logged. The first run after a source change
   builds the project (about 20 s, under the SDK lock); a run loads only this checkout's build.
   `uv run python -m coopkit.scriptunit [--templates] [name ...]` runs them by hand.
-- The tests (`tests/`) build the mod once per source state and run scenarios through
-  `coopkit`. A pytest session builds the mod and the native DLL once, at its first lab test, and copies both into
-  `<workspace>\pins\<session>`; every run of the session loads that copy, so a merge, a checkout or a build in the
-  checkout while the session runs changes nothing its later runs load. The pytest-xdist workers of a session share
+- The tests (`tests/`) build the mod and its lab harness once per source state and run scenarios through
+  `coopkit`. A pytest session builds the mod, the lab harness and the native DLL once, at its first lab test, and copies
+  them into `<workspace>\pins\<session>`; every run of the session loads that copy, so a merge, a checkout or a build in
+  the checkout while the session runs changes nothing its later runs load. The pytest-xdist workers of a session share
   the one copy, and the folder goes when the session ends. The session's end lines start with `lab: pinned mod build
-  <id>, native lab:<source hash>, DLL sha256 <hash>, made by process <pid> at <time>`. A failed build fails the first
-  lab test with the compiler's error and stops the session. A scenario is a list of steps per copy: console commands
-  and `@` commands of the test bot in the mod (`CoopHarness`, `CoopExperiments`, `CoopContentTests`), such as
-  `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`.
+  <id>, lab harness <id>, native lab:<source hash>, DLL sha256 <hash>, made by process <pid> at <time>`. A test that
+  passed on the same mod build stays skipped only while the lab harness's id is also the same. A failed build fails the
+  first lab test with the compiler's error and stops the session. A scenario is a list of steps per copy: console
+  commands and `@` commands of the test bot in the lab harness (`CoopHarness`, `CoopExperiments`, `CoopContentTests`),
+  such as `@connect`, `@waitstrategy`, `@launch`, `@waitmyturn`, `@endturn`, `@useability`, `@save`. `coopkit` writes
+  each copy's steps into `Mods\WOTCCoopLabHarness\Config\XComCoopHarness.ini`.
   After `@connect`, the next `@waitstrategy` or `@waittactical` waits until that host's join has come, and
   fails at once when the copy joins no host or another one (`CoopHarness.Switched`). After `@newcampaign`,
   `@waitstrategy` also waits until the debug campaign's start has made its frames (`CoopHarness.CheatStartRuns`):
   the base game makes them seconds after the Avenger's load, and a `@hostcoop` before them sent them out as the
   host's own work.
-  The bot does nothing when its step list is empty (normal play). A step never runs the console's `set`
+  A player's game has no bot: only lab copies install the harness. A step never runs the console's `set`
   command: after it, the game refuses to join a co-op game for the rest of its process ("Console commands
   were used which are disallowed in netplay").
 - The bot logs one `CoopTest: {json}` line per event (ready, step, wait, hist, cutscene, done). A run
   checks every copy's log: it finished, no wait timed out, no desync, crash or broken version
-  chain, no script warning ("Accessed None", ...) in a function of the mod, every expected line, and
+  chain, no script warning ("Accessed None", ...) in a function of the mod or of its lab harness, every expected line, and
   equal campaign fingerprints at the end. Logs of every run
   go to `<workspace>\runs\<time>-<test>-<id>`, also when a run fails at start. Before the
   runner frees the copies, it moves the saves each copy made in the run into `<tag>-SaveData`

@@ -209,8 +209,8 @@ static function CovertAmbush()
 
 	RiskTemplate = X2CovertActionRiskTemplate(class'X2StrategyElementTemplateManager'.static.GetStrategyElementTemplateManager().FindStrategyElementTemplate('CovertActionRisk_Ambush'));
 	`log("covert id=" $ Pick.ObjectID @ Pick.GetMyTemplateName() @ "slots=" $ Filled @ "owners=" $ IntList(Owners) @ "units=" $ IntList(Units)
-		@ "started=" $ class'CoopHarness'.static.BoolStr(Pick.bStarted)
-		@ "ambushAvailable=" $ class'CoopHarness'.static.BoolStr(RiskTemplate != none && RiskTemplate.IsRiskAvailableFn(Pick.GetFaction()))
+		@ "started=" $ class'CoopFormat'.static.BoolStr(Pick.bStarted)
+		@ "ambushAvailable=" $ class'CoopFormat'.static.BoolStr(RiskTemplate != none && RiskTemplate.IsRiskAvailableFn(Pick.GetFaction()))
 		@ "end=" $ class'CoopHarness'.static.DateStr(Action.EndDateTime),, 'CoopClock');
 }
 
@@ -259,8 +259,8 @@ static function LogCovertActions()
 	{
 		if (Action.bStarted)
 		{
-			`log("covertstate id=" $ Action.ObjectID @ Action.GetMyTemplateName() @ "completed=" $ class'CoopHarness'.static.BoolStr(Action.bCompleted)
-				@ "ambushed=" $ class'CoopHarness'.static.BoolStr(Action.bAmbushed) @ "ambushPopup=" $ class'CoopHarness'.static.BoolStr(Action.bNeedsAmbushPopup),, 'CoopClock');
+			`log("covertstate id=" $ Action.ObjectID @ Action.GetMyTemplateName() @ "completed=" $ class'CoopFormat'.static.BoolStr(Action.bCompleted)
+				@ "ambushed=" $ class'CoopFormat'.static.BoolStr(Action.bAmbushed) @ "ambushPopup=" $ class'CoopFormat'.static.BoolStr(Action.bNeedsAmbushPopup),, 'CoopClock');
 		}
 	}
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_MissionSite', Mission)
@@ -270,7 +270,7 @@ static function LogCovertActions()
 			Ambushes++;
 		}
 	}
-	`log("covertstate waitingForAmbush=" $ class'CoopHarness'.static.BoolStr(XComHQ.bWaitingForChosenAmbush) @ "ambushMissions=" $ Ambushes,, 'CoopClock');
+	`log("covertstate waitingForAmbush=" $ class'CoopFormat'.static.BoolStr(XComHQ.bWaitingForChosenAmbush) @ "ambushMissions=" $ Ambushes,, 'CoopClock');
 }
 
 static function MissionLaunch()
@@ -313,7 +313,7 @@ static function LaunchSquad()
 		`log("launchsquad: no Squad Select",, 'CoopClock');
 		return;
 	}
-	`log("launchsquad squad=" $ `XCOMHQ.Squad.Length @ "canLaunch=" $ class'CoopHarness'.static.BoolStr(Screen.CanLaunchMission()),, 'CoopClock');
+	`log("launchsquad squad=" $ `XCOMHQ.Squad.Length @ "canLaunch=" $ class'CoopFormat'.static.BoolStr(Screen.CanLaunchMission()),, 'CoopClock');
 	Screen.OnLaunchMission(none);
 }
 
@@ -371,7 +371,7 @@ function NoteScreen(UIScreen Screen, string Prefix)
 	{
 		SeenScreens.AddItem(Screen.Class.Name);
 		`log(Prefix @ Screen.Class.Name $ ((UIAlert(Screen) != none) ? " alert=" $ UIAlert(Screen).eAlertName : "")
-			@ "baton=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.default.bHasBaton),, 'CoopClock');
+			@ "baton=" $ class'CoopFormat'.static.BoolStr(class'CoopSession'.default.bHasBaton),, 'CoopClock');
 	}
 }
 

@@ -55,23 +55,14 @@ static function LogCost(int Passes)
 	local CoopFingerprint Fp;
 	local int i, Start;
 
-	Start = NowMs();
+	Start = class'CoopFormat'.static.NowMs();
 	for (i = 0; i < Passes; i++)
 	{
 		Fp = new class'CoopFingerprint';
 		Fp.Parts();
 	}
-	`log("fpcost passes=" $ Passes @ "objects=" $ Fp.ObjectIDs.Length @ "totalms=" $ (NowMs() - Start)
+	`log("fpcost passes=" $ Passes @ "objects=" $ Fp.ObjectIDs.Length @ "totalms=" $ (class'CoopFormat'.static.NowMs() - Start)
 		@ "frames=" $ `XCOMHISTORY.GetNumGameStates(),, 'CoopFingerprint');
-}
-
-// milliseconds since midnight, by the system clock
-static function int NowMs()
-{
-	local int Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec;
-
-	`XENGINE.GetSystemTime(Year, Month, DayOfWeek, Day, Hour, Min, Sec, MSec);
-	return ((Hour * 60 + Min) * 60 + Sec) * 1000 + MSec;
 }
 
 // The class of write the base game makes outside frames (CoopSession.SweepInPlace): the first objective not started

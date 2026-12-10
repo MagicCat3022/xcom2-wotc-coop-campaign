@@ -477,7 +477,7 @@ function CheckWait()
 		bMet = !IsMyXComTurn() || `TACTICALRULES.CachedUnitActionInitiativeRef.ObjectID != EndTurnInitiative;
 		if (!bMet && PressDue())
 		{
-			`log("endturn retry result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
+			`log("endturn retry result=" $ class'CoopFormat'.static.BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
 		}
 	}
 	else if (WaitKind == 'PassTurns')
@@ -487,7 +487,7 @@ function CheckWait()
 		bMet = !class'CoopSession'.static.InTactical() || MissionEnded() || `SCREENSTACK.IsInStack(class'CoopMissionSummaryView');
 		if (!bMet && PressDue() && IsMyXComTurn())
 		{
-			`log("passturns: endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
+			`log("passturns: endturn result=" $ class'CoopFormat'.static.BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopHarness');
 		}
 	}
 	else if (WaitKind == 'GrantReq')
@@ -634,7 +634,7 @@ function CheckWait()
 		bMet = class'CoopChat'.static.HarnessSend(WaitText);
 		if (!bMet && WaitLeft <= 0)
 		{
-			`log("chatsend: no input row opened in time; window hidden by a screen=" $ BoolStr(class'CoopChat'.default.bHidden),, 'CoopHarness');
+			`log("chatsend: no input row opened in time; window hidden by a screen=" $ class'CoopFormat'.static.BoolStr(class'CoopChat'.default.bHidden),, 'CoopHarness');
 		}
 	}
 	else if (WaitKind == 'ShotHud')
@@ -754,15 +754,6 @@ function ProbeCounter(string Names)
 	}
 }
 
-static function string BoolStr(bool b)
-{
-	if (b)
-	{
-		return "true";
-	}
-	return "false";
-}
-
 function RunHarnessCommand(string Cmd)
 {
 	if (Cmd ~= "endturn" && bTurnOver)
@@ -775,7 +766,7 @@ function RunHarnessCommand(string Cmd)
 	{
 		// end the turn, then wait until it is really over (see 'EndTurn' in CheckWait)
 		EndTurnInitiative = `TACTICALRULES.CachedUnitActionInitiativeRef.ObjectID;
-		`log("endturn result=" $ BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopExp');
+		`log("endturn result=" $ class'CoopFormat'.static.BoolStr(XComTacticalController(GetALocalPlayerController()).PerformEndTurn(ePlayerEndTurnType_PlayerInput)),, 'CoopExp');
 		StartWait('EndTurn', 0);
 		WaitLeft = 60.0f;
 		return;
@@ -786,8 +777,8 @@ function RunHarnessCommand(string Cmd)
 	}
 	else if (Cmd ~= "netinfo")
 	{
-		`log("net server=" $ BoolStr(`XCOMNETMANAGER.HasServerConnection()) @ "client=" $ BoolStr(`XCOMNETMANAGER.HasClientConnection())
-			@ "connections=" $ BoolStr(`XCOMNETMANAGER.HasConnections()) @ "list:" @ class'CoopHarnessNet'.static.ConnectionNames(),, 'CoopHarness');
+		`log("net server=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection()) @ "client=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasClientConnection())
+			@ "connections=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasConnections()) @ "list:" @ class'CoopHarnessNet'.static.ConnectionNames(),, 'CoopHarness');
 	}
 	else if (Cmd ~= "keptcontexts")
 	{
@@ -1409,7 +1400,7 @@ function RunHarnessCommand(string Cmd)
 	else if (Cmd ~= "quicksave")
 	{
 		// the tactical F5 key (XComTacticalInput.Key_F5)
-		`log("quicksave: checkpoint serializing=" $ BoolStr(`ONLINEEVENTMGR.CheckpointIsSerializing),, 'CoopHarness');
+		`log("quicksave: checkpoint serializing=" $ class'CoopFormat'.static.BoolStr(`ONLINEEVENTMGR.CheckpointIsSerializing),, 'CoopHarness');
 		`AUTOSAVEMGR.DoQuicksave();
 	}
 	else if (Left(Cmd, 9) ~= "walkback ")
@@ -1723,7 +1714,7 @@ function CoopBox()
 		if (Row.bIsVisible)
 		{
 			Row.Click();
-			`log("coopbox: clicked, ticked=" $ BoolStr(class'CoopNewCampaign'.default.bTicked),, 'CoopHarness');
+			`log("coopbox: clicked, ticked=" $ class'CoopFormat'.static.BoolStr(class'CoopNewCampaign'.default.bTicked),, 'CoopHarness');
 			return;
 		}
 	}
@@ -1840,8 +1831,8 @@ function LogRooms()
 		Level = AvengerBase.m_arrLvlStreaming[i];
 		Loaded = Level != none ? string(Level.PackageName) : "";
 		// streaming state of the room map: loaded level present, visible, meant to be visible
-		Stream = Level == none ? "nostream" : ("ld=" $ BoolStr(Level.LoadedLevel != none) $ ",vis=" $ BoolStr(Level.bIsVisible)
-			$ ",want=" $ BoolStr(Level.bShouldBeVisible) $ ",pending=" $ BoolStr(Level.bHasLoadRequestPending));
+		Stream = Level == none ? "nostream" : ("ld=" $ class'CoopFormat'.static.BoolStr(Level.LoadedLevel != none) $ ",vis=" $ class'CoopFormat'.static.BoolStr(Level.bIsVisible)
+			$ ",want=" $ class'CoopFormat'.static.BoolStr(Level.bShouldBeVisible) $ ",pending=" $ class'CoopFormat'.static.BoolStr(Level.bHasLoadRequestPending));
 		`log("room" @ i @ "facility=" $ Facility $ (Room.UnderConstruction ? ",building" : "") @ "map=" $ Wanted @ Stream
 			@ (Loaded ~= Wanted ? "" : "STALE loaded=" $ Loaded),, 'CoopHarness');
 	}
@@ -1867,7 +1858,7 @@ function LogGeoTicks()
 
 	foreach AllActors(class'CoopHUDScreen', HUD)
 	{
-		`log("geo ticks:" @ HUD.GeoTicks @ "paused=" $ BoolStr(WorldInfo.Pauser != none),, 'CoopHarness');
+		`log("geo ticks:" @ HUD.GeoTicks @ "paused=" $ class'CoopFormat'.static.BoolStr(WorldInfo.Pauser != none),, 'CoopHarness');
 		return;
 	}
 	`log("geo ticks: no co-op HUD",, 'CoopHarness');
@@ -2004,7 +1995,7 @@ function SaveDone(bool bWasSuccessful)
 		default.SavedFile = File;
 		default.SavedFiles.AddItem(File);
 	}
-	`log("save done slot=" $ SaveSlot @ "ok=" $ BoolStr(bWasSuccessful) @ "file=" $ File,, 'CoopHarness');
+	`log("save done slot=" $ SaveSlot @ "ok=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful) @ "file=" $ File,, 'CoopHarness');
 }
 
 function ConcealSquad()
@@ -2020,7 +2011,7 @@ function ConcealSquad()
 			break;
 		}
 	}
-	`log("conceal: squad concealed before=" $ BoolStr(PlayerState.bSquadIsConcealed),, 'CoopHarness');
+	`log("conceal: squad concealed before=" $ class'CoopFormat'.static.BoolStr(PlayerState.bSquadIsConcealed),, 'CoopHarness');
 	PlayerState.SetSquadConcealment(true);
 	// The HUD shows its SQUAD CONCEALED label when its concealment mode changes, as at the first turn of a concealed
 	// mission; while the squad stays concealed it shows only the icon. Hide the display and realize it again.
@@ -2193,8 +2184,8 @@ function bool PauseMenuReady(bool bLast)
 	}
 	if (bLast)
 	{
-		`log("pausemenu: the pause menu does not hold the focus after" @ ACT_WAIT_SECONDS @ "s: open=" $ BoolStr(Menu != none)
-			@ "inited=" $ BoolStr(Menu != none && Menu.bIsInited) @ "top=" $ (Top != none ? string(Top.Class.Name) : "none"),, 'CoopHarness');
+		`log("pausemenu: the pause menu does not hold the focus after" @ ACT_WAIT_SECONDS @ "s: open=" $ class'CoopFormat'.static.BoolStr(Menu != none)
+			@ "inited=" $ class'CoopFormat'.static.BoolStr(Menu != none && Menu.bIsInited) @ "top=" $ (Top != none ? string(Top.Class.Name) : "none"),, 'CoopHarness');
 	}
 	return false;
 }
@@ -2274,8 +2265,8 @@ function bool PressKeyWhenReady(name Key, bool bLast)
 	}
 	else if (bLast)
 	{
-		`log("presskey" @ Key @ "not pressed after" @ ACT_WAIT_SECONDS @ "s: presentation ready=" $ BoolStr(Pres != none && Pres.IsPresentationLayerReady())
-			@ "chat window hidden by a screen=" $ BoolStr(bChat && class'CoopChat'.default.bHidden),, 'CoopHarness');
+		`log("presskey" @ Key @ "not pressed after" @ ACT_WAIT_SECONDS @ "s: presentation ready=" $ class'CoopFormat'.static.BoolStr(Pres != none && Pres.IsPresentationLayerReady())
+			@ "chat window hidden by a screen=" $ class'CoopFormat'.static.BoolStr(bChat && class'CoopChat'.default.bHidden),, 'CoopHarness');
 	}
 	return bReady;
 }
@@ -2309,7 +2300,7 @@ function bool PausePick(string Label, bool bLast)
 		Item = UIListItemString(Menu.List.GetItem(i));
 		if (Item != none && Item.Text ~= Label)
 		{
-			`log("pausepick" @ Label @ "disabled=" $ BoolStr(Item.bDisabled),, 'CoopHarness');
+			`log("pausepick" @ Label @ "disabled=" $ class'CoopFormat'.static.BoolStr(Item.bDisabled),, 'CoopHarness');
 			Menu.List.OnItemClicked(Menu.List, i);
 			return true;
 		}
@@ -2360,7 +2351,7 @@ function bool PauseKey(string Args, bool bLast)
 			{
 				Input.InputEvent(Command, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE);
 			}
-			`log("pausekey" @ Key @ Label @ "selected" @ i $ ": raw handler took press=" $ BoolStr(bPress) @ "release=" $ BoolStr(bRelease),, 'CoopHarness');
+			`log("pausekey" @ Key @ Label @ "selected" @ i $ ": raw handler took press=" $ class'CoopFormat'.static.BoolStr(bPress) @ "release=" $ class'CoopFormat'.static.BoolStr(bRelease),, 'CoopHarness');
 			return true;
 		}
 	}
@@ -2416,7 +2407,7 @@ function InputClick(int Index)
 	Title = Dialog.m_kData.strTitle;
 	Args.AddItem(string(Dialog.NavHelp.MCPath) $ ".buttonNavHelp_" $ Index);
 	Dialog.NavHelp.OnMouseEvent(class'UIUtilities_Input'.const.FXS_L_MOUSE_UP, Args);
-	`log("inputclick" @ Index @ "open=" $ BoolStr(`SCREENSTACK.GetFirstInstanceOf(class'UIInputDialogue') != none)
+	`log("inputclick" @ Index @ "open=" $ class'CoopFormat'.static.BoolStr(`SCREENSTACK.GetFirstInstanceOf(class'UIInputDialogue') != none)
 		@ "title=" $ Title,, 'CoopHarness');
 }
 
@@ -2442,8 +2433,8 @@ function LoadNewest(bool bTacticalOnly)
 		}
 		Header = Saves[i].SaveGames[0].SaveGameHeader;
 		`log("save id=" $ `ONLINEEVENTMGR.SaveNameToID(Saves[i].Filename) @ "file=" $ Saves[i].Filename
-			@ "tactical=" $ BoolStr(Header.bIsTacticalSave) @ "ironman=" $ BoolStr(Header.bIsIronman)
-			@ "auto=" $ BoolStr(Header.bIsAutosave) @ "turn=" $ Header.Turn @ "time=" $ Repl(Header.Time, Chr(10), " "),, 'CoopHarness');
+			@ "tactical=" $ class'CoopFormat'.static.BoolStr(Header.bIsTacticalSave) @ "ironman=" $ class'CoopFormat'.static.BoolStr(Header.bIsIronman)
+			@ "auto=" $ class'CoopFormat'.static.BoolStr(Header.bIsAutosave) @ "turn=" $ Header.Turn @ "time=" $ Repl(Header.Time, Chr(10), " "),, 'CoopHarness');
 		if (Best < 0 && (!bTacticalOnly || Header.bIsTacticalSave))
 		{
 			Best = i;
@@ -2589,7 +2580,7 @@ function LoadScreenPick(string File)
 
 function LoadDone(bool bWasSuccessful)
 {
-	`log("load read ok=" $ BoolStr(bWasSuccessful),, 'CoopHarness');
+	`log("load read ok=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful),, 'CoopHarness');
 }
 
 // "@indata": the network manager's received pieces not yet applied (InGameData), one entry per data item
@@ -2624,7 +2615,7 @@ function InData()
 		S @= "order" @ Orders[i] @ "type" @ Types[i] $ ":" @ Counts[i] @ "of" @ Totals[i] @ "pieces, offsets" @ Lows[i] $ "-" $ Highs[i] $ ";";
 	}
 	`log("indata pieces=" $ NetMgr.InGameData.Length @ "items=" $ Orders.Length @ "out=" $ NetMgr.OutGameData.Length
-		@ "marks=" $ class'CoopHarnessNet'.default.MarkCount @ "history=" $ BoolStr(class'CoopLink'.default.bHistorySinceJoin) $ ":" $ S,, 'CoopHarness');
+		@ "marks=" $ class'CoopHarnessNet'.default.MarkCount @ "history=" $ class'CoopFormat'.static.BoolStr(class'CoopLink'.default.bHistorySinceJoin) $ ":" $ S,, 'CoopHarness');
 }
 
 // Follows the previous-version links (PreviousHistoryFrameIndex) of the HQ and every crew
@@ -2830,8 +2821,8 @@ function LogScreens()
 	{
 		Line $= (i > 0 ? " < " : "") $ Stack.Screens[i].Class.Name $ (class'CoopEditGate'.static.IsEditScreen(Stack.Screens[i]) ? "[edit]" : "");
 	}
-	`log("screens" @ Line @ "baton=" $ BoolStr(class'CoopSession'.default.bHasBaton) @ "editing=" $ BoolStr(class'CoopEditGate'.static.IsEditing())
-		@ "grantRequested=" $ BoolStr(class'CoopSession'.default.bGrantRequested),, 'CoopHarness');
+	`log("screens" @ Line @ "baton=" $ class'CoopFormat'.static.BoolStr(class'CoopSession'.default.bHasBaton) @ "editing=" $ class'CoopFormat'.static.BoolStr(class'CoopEditGate'.static.IsEditing())
+		@ "grantRequested=" $ class'CoopFormat'.static.BoolStr(class'CoopSession'.default.bGrantRequested),, 'CoopHarness');
 }
 
 // Camera state and the actual view point, so the two players' cameras can be compared by numbers.
@@ -2997,9 +2988,9 @@ function HoldHud(int Seconds)
 	if (XComHeadquartersGame(WorldInfo.Game) == none || (HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited)
 		|| WorldInfo.Pauser != none || PC.PlayerReplicationInfo == none)
 	{
-		`log("holdhud: not held: Avenger=" $ BoolStr(XComHeadquartersGame(WorldInfo.Game) != none) @ "HUD up="
-			$ BoolStr(HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited)
-			@ "paused=" $ BoolStr(WorldInfo.Pauser != none),, 'CoopHarness');
+		`log("holdhud: not held: Avenger=" $ class'CoopFormat'.static.BoolStr(XComHeadquartersGame(WorldInfo.Game) != none) @ "HUD up="
+			$ class'CoopFormat'.static.BoolStr(HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited)
+			@ "paused=" $ class'CoopFormat'.static.BoolStr(WorldInfo.Pauser != none),, 'CoopHarness');
 		return;
 	}
 	WorldInfo.Pauser = PC.PlayerReplicationInfo;
@@ -3014,7 +3005,7 @@ function ReleaseHud()
 	WorldInfo.Pauser = none;
 	HQPres = XComHQPresentationLayer(XComPlayerController(GetALocalPlayerController()).Pres);
 	`log("holdhud: the world runs again; HUD up="
-		$ BoolStr(HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited),, 'CoopHarness');
+		$ class'CoopFormat'.static.BoolStr(HQPres != none && HQPres.m_kAvengerHUD != none && HQPres.m_kAvengerHUD.bIsInited),, 'CoopHarness');
 }
 
 // @blockonaccept: the game blocks while it plays the movie, as UIPlayMovie blocks it for a narrative movie (the host's
@@ -3134,7 +3125,7 @@ function bool CheatStartRuns()
 
 function ForceConnect()
 {
-	`log("force connection attempt result=" $ BoolStr(`XCOMNETMANAGER.ForceConnectionAttempt()),, 'CoopHarness');
+	`log("force connection attempt result=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.ForceConnectionAttempt()),, 'CoopHarness');
 }
 
 function DumpHistory(int Count)

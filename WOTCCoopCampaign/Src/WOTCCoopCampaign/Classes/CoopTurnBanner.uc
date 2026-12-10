@@ -257,7 +257,7 @@ static function Show(int Slot)
 	// the system clock, which the machines of one PC share, compares the machines
 	if (Slot >= 0 && default.ShownMap != World.GetMapName())
 	{
-		`log("turn banner: the first turn of this map shows at" @ class'CoopFingerprintSteps'.static.NowMs()
+		`log("turn banner: the first turn of this map shows at" @ class'CoopFormat'.static.NowMs()
 			@ "ms past midnight (system clock)",, 'CoopBanner');
 	}
 	default.ShownSlot = Slot;

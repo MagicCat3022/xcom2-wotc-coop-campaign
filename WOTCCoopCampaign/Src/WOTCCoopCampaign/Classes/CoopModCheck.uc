@@ -187,7 +187,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 		default.bPeerMatch = class'XComGameStateNetworkManager'.static.GetCommandParam_Bool(RawParams);
 		default.PeerDiff = class'XComGameStateNetworkManager'.static.GetCommandParam_String(RawParams);
 		Nonce = class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams);
-		`log("peer says lists match=" $ class'CoopHarness'.static.BoolStr(default.bPeerMatch),, 'CoopModCheck');
+		`log("peer says lists match=" $ class'CoopFormat'.static.BoolStr(default.bPeerMatch),, 'CoopModCheck');
 		class'CoopJoin'.static.OnModsResult(default.bPeerMatch, default.PeerDiff, Nonce);
 	}
 }
@@ -225,9 +225,9 @@ function Compare()
 	default.bHaveResult = true;
 	default.bMatch = Incoming.Length == IncomingExpected && Missing.Length == 0 && Extra.Length == 0;
 	default.LastDiff = Diff;
-	`log("compare received=" $ Incoming.Length $ "/" $ IncomingExpected @ "match=" $ class'CoopHarness'.static.BoolStr(default.bMatch)
+	`log("compare received=" $ Incoming.Length $ "/" $ IncomingExpected @ "match=" $ class'CoopFormat'.static.BoolStr(default.bMatch)
 		@ "modsHash peer=" $ IncomingModsHash @ "mine=" $ class'Helpers'.static.NetGetInstalledModsHash()
-		@ "iniHash equal=" $ class'CoopHarness'.static.BoolStr(IncomingIniHash == class'Helpers'.static.NetGetMPINIHash())
+		@ "iniHash equal=" $ class'CoopFormat'.static.BoolStr(IncomingIniHash == class'Helpers'.static.NetGetMPINIHash())
 		@ "diff=" $ Diff,, 'CoopModCheck');
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Bool(default.bMatch, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_String(Diff, Params);

@@ -137,7 +137,7 @@ static function bool HostSteam(bool bAuto)
 function OnOldSessionGoneForHost(name SessionName, bool bWasSuccessful)
 {
 	OSS().GameInterface.ClearDestroyOnlineGameCompleteDelegate(OnOldSessionGoneForHost);
-	`log("host: old session" @ SessionName @ "ended=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful),, 'CoopSteam');
+	`log("host: old session" @ SessionName @ "ended=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful),, 'CoopSteam');
 	CreateSession();
 }
 
@@ -177,7 +177,7 @@ function bool CreateSession()
 function OnCreateOnlineGameComplete(name SessionName, bool bWasSuccessful)
 {
 	OSS().GameInterface.ClearCreateOnlineGameCompleteDelegate(OnCreateOnlineGameComplete);
-	`log("host: session" @ SessionName @ "created=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful),, 'CoopSteam');
+	`log("host: session" @ SessionName @ "created=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful),, 'CoopSteam');
 	if (!bWasSuccessful)
 	{
 		default.bStarting = false;
@@ -214,7 +214,7 @@ static function ShowInvite()
 	local bool bShown;
 
 	bShown = OSS().PlayerInterfaceEx != none && OSS().PlayerInterfaceEx.ShowInviteUI(0, "XCOM 2 co-op campaign");
-	`log("host: invite overlay opened=" $ class'CoopHarness'.static.BoolStr(bShown),, 'CoopSteam');
+	`log("host: invite overlay opened=" $ class'CoopFormat'.static.BoolStr(bShown),, 'CoopSteam');
 	if (!bShown)
 	{
 		class'CoopRoster'.static.Toast("Steam invite failed: turn on the Steam overlay and try again");
@@ -230,7 +230,7 @@ static function EndSession()
 		return;
 	}
 	default.bOwnSession = false;
-	`log("host: ending the co-op session ended=" $ class'CoopHarness'.static.BoolStr(OSS().GameInterface.DestroyOnlineGame(SESSION_NAME)),, 'CoopSteam');
+	`log("host: ending the co-op session ended=" $ class'CoopFormat'.static.BoolStr(OSS().GameInterface.DestroyOnlineGame(SESSION_NAME)),, 'CoopSteam');
 }
 
 // The session as the online subsystem holds it: this player's Steam id, the lobby an invite points at, the Steam
@@ -261,8 +261,8 @@ static function LogState(string Why)
 	OSS().GameInterface.GetResolvedConnectString(SESSION_NAME, Resolved);
 	`log("state" @ Why $ ": interface=" $ OSS().GameInterface.Class.Name @ "user=" $ UserId
 		@ "session=" $ (Settings != none ? string(int(Settings.GameState)) : "none") @ "lobby=" $ LobbyId @ "server=" $ ServerId
-		@ "resolved=" $ Resolved @ "listening=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection())
-		@ "client=" $ class'CoopHarness'.static.BoolStr(`XCOMNETMANAGER.HasClientConnection()),, 'CoopSteam');
+		@ "resolved=" $ Resolved @ "listening=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasServerConnection())
+		@ "client=" $ class'CoopFormat'.static.BoolStr(`XCOMNETMANAGER.HasClientConnection()),, 'CoopSteam');
 }
 
 // Host: "CoopSteamId"(slot, Steam id, login name) from a guest that joined over Steam sockets.
@@ -292,8 +292,8 @@ static function HostOnSteamId(array<byte> RawParams)
 	default.GuestLoginNames[Slot] = LoginName;
 	default.SessionUp[Slot] = 1;
 	`log("host: player" @ Slot @ "is Steam user" @ IdText @ "(" $ LoginName $ "): P2P session server="
-		$ class'CoopHarness'.static.BoolStr(LobbyGame.GetP2PSessionState(Id)) @ "client="
-		$ class'CoopHarness'.static.BoolStr(LobbyGame.GetP2PSessionState(Id, true)),, 'CoopSteam');
+		$ class'CoopFormat'.static.BoolStr(LobbyGame.GetP2PSessionState(Id)) @ "client="
+		$ class'CoopFormat'.static.BoolStr(LobbyGame.GetP2PSessionState(Id, true)),, 'CoopSteam');
 }
 
 // CoopLink.Tick, host with a server over Steam sockets: a guest whose P2P session closed starts a roll call.
@@ -448,10 +448,10 @@ static function string RefusedText(string Inviter)
 
 function OnGameInviteAccepted(const out OnlineGameSearchResult InviteResult, bool bWasSuccessful)
 {
-	`log("guest: invite accepted ok=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful)
+	`log("guest: invite accepted ok=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful)
 		@ "settings=" $ (InviteResult.GameSettings != none ? string(InviteResult.GameSettings.Class.Name) : "none")
 		@ "host=" $ (InviteResult.GameSettings != none ? InviteResult.GameSettings.OwningPlayerName : "")
-		@ "coop=" $ class'CoopHarness'.static.BoolStr(IsCoopInvite(InviteResult)),, 'CoopSteam');
+		@ "coop=" $ class'CoopFormat'.static.BoolStr(IsCoopInvite(InviteResult)),, 'CoopSteam');
 	if (!bWasSuccessful || !IsCoopInvite(InviteResult))
 	{
 		`ONLINEEVENTMGR.OnGameInviteAccepted(InviteResult, bWasSuccessful);    // not ours: the game's own handling
@@ -491,7 +491,7 @@ function JoinCoopInvite(string Inviter)
 function OnOldSessionGoneForJoin(name SessionName, bool bWasSuccessful)
 {
 	OSS().GameInterface.ClearDestroyOnlineGameCompleteDelegate(OnOldSessionGoneForJoin);
-	`log("guest: old session" @ SessionName @ "ended=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful),, 'CoopSteam');
+	`log("guest: old session" @ SessionName @ "ended=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful),, 'CoopSteam');
 	JoinInvite(PendingInvite);
 }
 
@@ -514,7 +514,7 @@ function OnJoinOnlineGameComplete(name SessionName, bool bWasSuccessful)
 	LogState("after joining");
 	if (!bWasSuccessful || !OSS().GameInterface.GetResolvedConnectString(SessionName, Resolved))
 	{
-		`log("guest: join" @ SessionName @ "ok=" $ class'CoopHarness'.static.BoolStr(bWasSuccessful) @ "but no host address",, 'CoopSteam');
+		`log("guest: join" @ SessionName @ "ok=" $ class'CoopFormat'.static.BoolStr(bWasSuccessful) @ "but no host address",, 'CoopSteam');
 		return;
 	}
 	// "host:port?options" as XComShellPresentationLayer parses it

@@ -172,7 +172,7 @@ static function LookUnitAt(int X, int Y)
 	Corner = Controller.Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(0, 0, false);
 	Far = Controller.Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(1, 1, false);
 	Foot = Unit.GetPawn().Location;
-	Foot.Z -= class'CoopContentTests'.const.FOOT_DROP;
+	Foot.Z -= class'CoopDrawn'.const.FOOT_DROP;
 	if (!FloorAt(Controller, 0.5, 0.5, Foot.Z, Middle)
 		|| !FloorAt(Controller, (X - Corner.X) / (Far.X - Corner.X), (Y - Corner.Y) / (Far.Y - Corner.Y), Foot.Z, Under))
 	{
@@ -221,7 +221,7 @@ static function bool UnitAt(string Where, bool bLast)
 	Parts = SplitString(Where, " ", true);
 	Controller = XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController());
 	Unit = Controller != none ? Controller.GetActiveUnit() : none;
-	if (Unit == none || Unit.GetPawn() == none || !class'CoopContentTests'.static.UnitFootAt(XComPresentationLayer(Controller.Pres), Unit, At))
+	if (Unit == none || Unit.GetPawn() == none || !class'CoopDrawn'.static.UnitFootAt(XComPresentationLayer(Controller.Pres), Unit, At))
 	{
 		if (bLast)
 		{
@@ -352,7 +352,7 @@ static function bool ClickRow(name ListName, string Which, bool bLast)
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIList', List)
 	{
-		if (List.MCName != ListName || !(Which ~= "button" ? ScriptShown(List) : class'CoopContentTests'.static.Drawn(List)))
+		if (List.MCName != ListName || !(Which ~= "button" ? ScriptShown(List) : class'CoopDrawn'.static.Drawn(List)))
 		{
 			continue;
 		}

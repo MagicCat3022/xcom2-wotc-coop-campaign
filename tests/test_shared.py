@@ -1408,7 +1408,7 @@ def test_shared_alien_stream(play):
     # copies hold the same units after his move.
     drops = ["1|@dropunit AdvTrooperM1 alien 10 scamper seen", "1|@waitshared"] * 3
     result = play(Scenario({
-        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
+        "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + ["1|@forceplot Plot_TWN_Guerilla_LgObj_Ravine"] + LAUNCH
         + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@actionwatch 900",
            "1|@dropunit ChosenWarlock alien 8 scamper seen", "1|@waitshared", "1|@shoot owner:0", "1|@waitshared",
            "1|@dropunit AdvTrooperM1 alien 10 scamper hidden", "1|@waitshared",

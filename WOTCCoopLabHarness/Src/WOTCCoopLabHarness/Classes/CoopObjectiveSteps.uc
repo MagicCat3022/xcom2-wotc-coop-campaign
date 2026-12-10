@@ -151,7 +151,7 @@ static function ContactChosenRegion()
 	`XCOMGAME.GameRuleset.SubmitGameState(NewGameState);
 	Found = XComGameState_AdventChosen(History.GetGameStateForObjectID(Found.ObjectID));
 	`log("contactchosen region=" $ Region.GetMyTemplateName() @ "chosen=" $ Found.GetMyTemplateName()
-		@ "met=" $ class'CoopHarness'.static.BoolStr(Found.bMetXCom),, 'CoopObjective');
+		@ "met=" $ class'CoopFormat'.static.BoolStr(Found.bMetXCom),, 'CoopObjective');
 }
 
 static function LogChosen()
@@ -160,7 +160,7 @@ static function LogChosen()
 
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_AdventChosen', Chosen)
 	{
-		`log("chosenstate" @ Chosen.GetMyTemplateName() @ "met=" $ class'CoopHarness'.static.BoolStr(Chosen.bMetXCom),, 'CoopObjective');
+		`log("chosenstate" @ Chosen.GetMyTemplateName() @ "met=" $ class'CoopFormat'.static.BoolStr(Chosen.bMetXCom),, 'CoopObjective');
 	}
 }
 
@@ -189,7 +189,7 @@ static function LogListeners()
 		{
 			Missing++;
 		}
-		`log("objlisteners" @ Objective.GetMyTemplateName() @ Template.CompletionEvent @ "registered=" $ class'CoopHarness'.static.BoolStr(bRegistered),, 'CoopObjective');
+		`log("objlisteners" @ Objective.GetMyTemplateName() @ Template.CompletionEvent @ "registered=" $ class'CoopFormat'.static.BoolStr(bRegistered),, 'CoopObjective');
 	}
 	`log("objlisteners in_progress=" $ Checked @ "missing=" $ Missing,, 'CoopObjective');
 }

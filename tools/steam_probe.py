@@ -84,7 +84,7 @@ def start(copy, *args, **kwargs):
     server, serverhex = GAME_SERVER.findall(log)[-1]
     port = PORT.findall(log)[-1]
     print(f"probe: A user={user} lobby={lobby} gameserver={server} ({serverhex}) port={port}", flush=True)
-    harness = copy.mod / "Config" / "XComCoopHarness.ini"
+    harness = copy.harness / "Config" / "XComCoopHarness.ini"
     text = harness.read_text(encoding="ascii").replace("{serverhex}", serverhex).replace("{server}", server)
     game.replace_file(harness, text)
     args = game.ARGS[:]

@@ -774,7 +774,7 @@ static function bool HarnessSend(string Text)
 		Typed = Chat.AS_GetInputText();
 	}
 	`log("chatsend field=" $ (Typed == "" ? "(none read back)" : Field) @ "typed=" $ Typed @ RawKey(Chat, 'Enter')
-		@ "open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
+		@ "open=" $ class'CoopFormat'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
 	return true;
 }
 
@@ -818,7 +818,7 @@ static function bool HarnessClose()
 	{
 		return false;
 	}
-	`log("chatclose" @ RawKey(Chat, 'Escape') @ "open=" $ class'CoopHarness'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
+	`log("chatclose" @ RawKey(Chat, 'Escape') @ "open=" $ class'CoopFormat'.static.BoolStr(Chat.m_bIsActive),, 'CoopChat');
 	return true;
 }
 
@@ -832,7 +832,7 @@ static function string RawKey(UIMultiplayerChatManager Chat, Name Key)
 	Input = XComInputBase(Chat.PC.PlayerInput);
 	bPress = Input.RawInputListener(Key, class'UIUtilities_Input'.const.FXS_ACTION_PRESS, false, false, false);
 	bRelease = Input.RawInputListener(Key, class'UIUtilities_Input'.const.FXS_ACTION_RELEASE, false, false, false);
-	return "press=" $ class'CoopHarness'.static.BoolStr(bPress) @ "release=" $ class'CoopHarness'.static.BoolStr(bRelease);
+	return "press=" $ class'CoopFormat'.static.BoolStr(bPress) @ "release=" $ class'CoopFormat'.static.BoolStr(bRelease);
 }
 
 static function Say(string Text)

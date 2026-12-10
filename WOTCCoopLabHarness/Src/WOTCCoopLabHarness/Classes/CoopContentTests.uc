@@ -28,13 +28,6 @@ const COMM_RIGHT = 144;
 const COMM_Y = 102;
 const COMM_W = 136;
 const COMM_H = 162;
-// A unit's flag (UIUnitFlag): the Flash size of its clip counts its hidden parts, so the flag is taken as 210 by 45 from
-// its clip's corner.
-const FLAG_W = 210;
-const FLAG_H = 45;
-// A unit's foot and head: its pawn's location this much lower and higher.
-const FOOT_DROP = 48;
-const HEAD_RISE = 72;
 // @evac: a tile off the evac zone's own level ranks behind every tile on it (a map is far less than this many tiles wide)
 const OTHER_LEVEL_RANK = 10000;
 // @dropunit ... hidden: how many times a unit the game sighted as it landed is taken back and another one dropped. The
@@ -259,7 +252,7 @@ static function bool Run(string Cmd)
 		LookAt.UseTether = false;
 		LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Zone.CenterLocation);
 		`CAMERASTACK.AddCamera(LookAt);
-		`log("lookevac at=" $ TileStr(Zone.CenterLocation),, 'CoopContent');
+		`log("lookevac at=" $ class'CoopFormat'.static.TileStr(Zone.CenterLocation),, 'CoopContent');
 		class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).WaitCamera(LookAt, "the evac zone");
 	}
 	else if (Left(Cmd, 7) ~= "lookat ")
@@ -596,7 +589,7 @@ static function TrySelect(string Spec)
 		return;
 	}
 	`log("trysel" @ Spec @ "unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-		@ "selected=" $ class'CoopHarness'.static.BoolStr(TC.Visualizer_SelectUnit(Unit)),, 'CoopContent');
+		@ "selected=" $ class'CoopFormat'.static.BoolStr(TC.Visualizer_SelectUnit(Unit)),, 'CoopContent');
 }
 
 // "@clicksoldier SPEC": a click on that unit (XComTacticalInput.ClickSoldier). "@cyclesoldier SPEC": Tab's cycling
@@ -624,7 +617,7 @@ static function MouseOnUnit(string Spec, bool bClick)
 	TC.HarnessMouseUnit = 0;
 	Active = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(TC.ControllingUnit.ObjectID));
 	`log((bClick ? "clicksoldier" : "cyclesoldier") @ Spec @ "unit=" $ Unit.ObjectID @ "input=" $ TC.PlayerInput.GetStateName()
-		@ "selected=" $ class'CoopHarness'.static.BoolStr(bSelected) @ "active=" $ TC.ControllingUnit.ObjectID
+		@ "selected=" $ class'CoopFormat'.static.BoolStr(bSelected) @ "active=" $ TC.ControllingUnit.ObjectID
 		@ "player=" $ (Active != none ? class'CoopSharedTurn'.static.ControllerOfUnit(Active) : -1),, 'CoopContent');
 }
 
@@ -638,7 +631,7 @@ static function PlayNarrative(string MomentPath)
 		`log("narrative" @ MomentPath @ "failed: moment=" $ (Moment != none),, 'CoopContent');
 		return;
 	}
-	`log("narrative" @ MomentPath @ "queued=" $ class'CoopHarness'.static.BoolStr(`PRESBASE.UINarrative(Moment)),, 'CoopContent');
+	`log("narrative" @ MomentPath @ "queued=" $ class'CoopFormat'.static.BoolStr(`PRESBASE.UINarrative(Moment)),, 'CoopContent');
 }
 
 static function UseAbility(string SourceSpec, name AbilityName, string TargetSpec, optional int Contest = -1)
@@ -689,7 +682,7 @@ static function UseAbility(string SourceSpec, name AbilityName, string TargetSpe
 	}
 	bSubmitted = Rules.SubmitGameStateContext(Context);
 	`log("useability" @ AbilityName @ "source=" $ Source.ObjectID @ "(" $ TeamStr(Source.GetTeam()) $ ") target=" $ Target.ObjectID
-		@ "(" $ TeamStr(Target.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Target) $ ") submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+		@ "(" $ TeamStr(Target.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Target) $ ") submitted=" $ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
 static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, bool bScamper, bool bSeen, bool bHidden, string Reach,
@@ -702,7 +695,7 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	local XComGameState_Unit Anchor, Dropped, Mover;
 	local StateObjectReference Ref, NewUnit;
 	local ETeam Team;
-	local TTile Tile;
+	local TTile Tile, FloorTile;
 	local vector Position;
 	local int PlayerIndex, TeamIndex, Try, Step, Ring, Index;
 	local XComGameState_Unit Unit;
@@ -808,9 +801,17 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		Position = `XWORLD.GetValidSpawnLocation(Position);
 		if (bSeen || bHidden)
 		{
-			// the spawn location the world gives still lies about Ring out
-			bFloor = `XWORLD.GetFloorTileForPosition(Position, Tile);
+			bFloor = `XWORLD.GetFloorTileForPosition(Position, FloorTile);
 			if (bHidden && !bFloor)
+			{
+				// The anchor's height can fall above a ravine or below an overpass.
+				Tile.Z = MaxInt;
+				`XWORLD.ClampTile(Tile);
+				Position = `XWORLD.GetPositionFromTileCoordinates(Tile);
+				bFloor = `XWORLD.GetFloorTileForPosition(Position, FloorTile, true);
+			}
+			Tile = FloorTile;
+			if (bHidden && (!bFloor || !`XWORLD.GetFloorPositionForTile(Tile, Position)))
 			{
 				// the unit lands on a tile the checks below never saw
 				LeftOut(Tile, "no floor tile at the spawn location");
@@ -911,15 +912,15 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 		if (bPlaced && bHidden && Dropped.TileLocation != Tile)
 		{
 			// the checks above judged another tile than the one the unit stands on
-			`log("dropunit: unit" @ NewUnit.ObjectID @ "landed on tile" @ TileStr(Dropped.TileLocation) @ "for the checked tile"
-				@ TileStr(Tile),, 'CoopContent');
+			`log("dropunit: unit" @ NewUnit.ObjectID @ "landed on tile" @ class'CoopFormat'.static.TileStr(Dropped.TileLocation) @ "for the checked tile"
+				@ class'CoopFormat'.static.TileStr(Tile),, 'CoopContent');
 		}
 		if (bPlaced && bHidden && Redrops < HIDDEN_REDROPS && SeenOnLanding(Dropped, Why))
 		{
 			// the checks above missed the game's sight: run 20261209-021346-test_shared_picker-dfudzkh_ sighted the
 			// trooper as it landed (alert level 0), and the move meant to reveal it later revealed nothing. The game's
 			// own check decides; a redrop costs about 10 ms
-			`log("dropunit: took back unit" @ NewUnit.ObjectID @ "seen as it landed on tile" @ TileStr(Dropped.TileLocation)
+			`log("dropunit: took back unit" @ NewUnit.ObjectID @ "seen as it landed on tile" @ class'CoopFormat'.static.TileStr(Dropped.TileLocation)
 				$ ":" @ Why,, 'CoopContent');
 			TakeBackUnit(NewUnit.ObjectID);
 			NewUnit.ObjectID = 0;
@@ -933,7 +934,7 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 			bPlaced = Shooting.Length >= Players.Length;
 			if (!bPlaced)
 			{
-				`log("dropunit: unit" @ NewUnit.ObjectID @ "on tile" @ TileStr(XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID)).TileLocation)
+				`log("dropunit: unit" @ NewUnit.ObjectID @ "on tile" @ class'CoopFormat'.static.TileStr(XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID)).TileLocation)
 					@ "is a target of players" @ class'CoopSharedTurn'.static.SlotList(Shooting) @ "only (unit:code/target" $ Shots $ ")",, 'CoopContent');
 			}
 		}
@@ -941,9 +942,9 @@ static function DropUnitNearSquad(name Template, string TeamSpec, int Tiles, boo
 	Dropped = XComGameState_Unit(History.GetGameStateForObjectID(NewUnit.ObjectID));
 	`log("dropunit" @ Template @ "team=" $ ((Dropped != none) ? TeamStr(Dropped.GetTeam()) : "none") @ "unit=" $ NewUnit.ObjectID
 		@ "group=" $ ((Dropped != none && Dropped.GetGroupMembership() != none) ? string(Dropped.GetGroupMembership().ObjectID) : "none")
-		@ "scamper=" $ class'CoopHarness'.static.BoolStr(bScamper) @ "seen=" $ class'CoopHarness'.static.BoolStr(bSeen)
-		@ "hidden=" $ class'CoopHarness'.static.BoolStr(bHidden) @ "noshadow=" $ class'CoopHarness'.static.BoolStr(bNoShadow)
-		@ "tile=" $ ((Dropped != none) ? TileStr(Dropped.TileLocation) : "none") @ "redrops=" $ Redrops,, 'CoopContent');
+		@ "scamper=" $ class'CoopFormat'.static.BoolStr(bScamper) @ "seen=" $ class'CoopFormat'.static.BoolStr(bSeen)
+		@ "hidden=" $ class'CoopFormat'.static.BoolStr(bHidden) @ "noshadow=" $ class'CoopFormat'.static.BoolStr(bNoShadow)
+		@ "tile=" $ ((Dropped != none) ? class'CoopFormat'.static.TileStr(Dropped.TileLocation) : "none") @ "redrops=" $ Redrops,, 'CoopContent');
 	if (!bHidden)
 	{
 		return;
@@ -1037,7 +1038,7 @@ static function string XComSight(TTile Tile, int Height, float SightMeters)
 		Viewer = XComViewerOfTile(Spot);
 		if (Viewer > 0)
 		{
-			return "the visibility manager gives unit" @ Viewer @ "its tile" @ TileStr(Spot);
+			return "the visibility manager gives unit" @ Viewer @ "its tile" @ class'CoopFormat'.static.TileStr(Spot);
 		}
 	}
 	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
@@ -1058,12 +1059,12 @@ static function string XComSight(TTile Tile, int Height, float SightMeters)
 				`XWORLD.CanSeeTileToTile(Eye, Spot, Info);
 				if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
 				{
-					return "unit" @ Unit.ObjectID @ "has a line from" @ TileStr(Eye) @ "to" @ TileStr(Spot) @ TilesOut(Info);
+					return "unit" @ Unit.ObjectID @ "has a line from" @ class'CoopFormat'.static.TileStr(Eye) @ "to" @ class'CoopFormat'.static.TileStr(Spot) @ TilesOut(Info);
 				}
 				`XWORLD.CanSeeTileToTile(Spot, Eye, Info);
 				if ((Info.bClearLOS || Info.bVisibleBasic) && Info.DefaultTargetDist <= Reach)
 				{
-					return "a line from" @ TileStr(Spot) @ "reaches unit" @ Unit.ObjectID @ "at" @ TileStr(Eye) @ TilesOut(Info);
+					return "a line from" @ class'CoopFormat'.static.TileStr(Spot) @ "reaches unit" @ Unit.ObjectID @ "at" @ class'CoopFormat'.static.TileStr(Eye) @ TilesOut(Info);
 				}
 			}
 		}
@@ -1108,7 +1109,7 @@ static function string TilesOut(GameRulesCache_VisibilityInfo Info)
 // DropUnitNearSquad: a tile the drop does not take, and why.
 static function LeftOut(TTile Tile, string Why)
 {
-	`log("dropunit: tile" @ TileStr(Tile) @ "left out:" @ Why,, 'CoopContent');
+	`log("dropunit: tile" @ class'CoopFormat'.static.TileStr(Tile) @ "left out:" @ Why,, 'CoopContent');
 }
 
 // DropUnitNearSquad ("hidden"): a dropped unit taken out of play on every machine (its model hides: XGUnit.SyncVisualizer).
@@ -1206,7 +1207,7 @@ static function array<int> ShootingPlayers(int TargetID, out string Shots, optio
 				bTarget = bTarget || Action.AvailableTargets[i].PrimaryTarget.ObjectID == TargetID;
 			}
 			bTarget = bTarget && Action.AvailableCode == 'AA_Success';
-			Shots $= " " $ Unit.ObjectID $ ":" $ Action.AvailableCode $ "/" $ class'CoopHarness'.static.BoolStr(bTarget);
+			Shots $= " " $ Unit.ObjectID $ ":" $ Action.AvailableCode $ "/" $ class'CoopFormat'.static.BoolStr(bTarget);
 			if (bTarget && Players.Find(class'CoopOwnership'.static.OwnerOf(Unit)) == INDEX_NONE)
 			{
 				Players.AddItem(class'CoopOwnership'.static.OwnerOf(Unit));
@@ -1253,13 +1254,13 @@ static function LogUnitControl()
 		}
 		Group = Unit.GetGroupMembership();
 		`log("control unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam()) @ "owner=" $ UnitOwner
-			@ "mc=" $ class'CoopHarness'.static.BoolStr(Unit.IsMindControlled())
+			@ "mc=" $ class'CoopFormat'.static.BoolStr(Unit.IsMindControlled())
 			@ "group=" $ ((Group != none) ? string(Group.ObjectID) : "none")
 			@ "groupTeam=" $ ((Group != none) ? string(Group.TeamName) : "none")
 			@ "runBy=" $ ((Group != none) ? string(class'CoopTactical'.static.ControllerOfInitiative(Group)) : "none")
-			@ "ap=" $ Unit.ActionPoints.Length @ "removed=" $ class'CoopHarness'.static.BoolStr(Unit.bRemovedFromPlay)
-			@ "stunned=" $ class'CoopHarness'.static.BoolStr(Unit.IsStunned()) @ "stunAP=" $ Unit.StunnedActionPoints
-			@ "dazed=" $ class'CoopHarness'.static.BoolStr(Unit.IsDazed())
+			@ "ap=" $ Unit.ActionPoints.Length @ "removed=" $ class'CoopFormat'.static.BoolStr(Unit.bRemovedFromPlay)
+			@ "stunned=" $ class'CoopFormat'.static.BoolStr(Unit.IsStunned()) @ "stunAP=" $ Unit.StunnedActionPoints
+			@ "dazed=" $ class'CoopFormat'.static.BoolStr(Unit.IsDazed())
 			$ MindControlTicks(Unit),, 'CoopContent');
 	}
 }
@@ -1302,10 +1303,10 @@ static function string MindControlTicks(XComGameState_Unit Unit)
 	}
 	EffectObj = Effect;
 	TickPlayer = XComGameState_Player(`XCOMHISTORY.GetGameStateForObjectID(Effect.ApplyEffectParameters.PlayerStateObjectRef.ObjectID));
-	return " mcleft=" $ Effect.iTurnsRemaining @ "infinite=" $ class'CoopHarness'.static.BoolStr(Effect.GetX2Effect().bInfiniteDuration)
+	return " mcleft=" $ Effect.iTurnsRemaining @ "infinite=" $ class'CoopFormat'.static.BoolStr(Effect.GetX2Effect().bInfiniteDuration)
 		@ "tickTeam=" $ ((TickPlayer != none) ? TeamStr(TickPlayer.GetTeam()) : "none")
 		@ "tickTurns=" $ ((TickPlayer != none) ? TickPlayer.PlayerTurnCount : -1)
-		@ "listening=" $ class'CoopHarness'.static.BoolStr(`XEVENTMGR.IsRegistered(EffectObj, 'PlayerTurnBegun', ELD_OnStateSubmitted, Effect.OnPlayerTurnTicked))
+		@ "listening=" $ class'CoopFormat'.static.BoolStr(`XEVENTMGR.IsRegistered(EffectObj, 'PlayerTurnBegun', ELD_OnStateSubmitted, Effect.OnPlayerTurnTicked))
 		@ "listeners=" $ CountListeners('PlayerTurnBegun', Effect.ObjectID);
 }
 
@@ -1369,10 +1370,10 @@ static function LogFlankShot(int Slot)
 				}
 			}
 			`log("shotinfo shooter=" $ Shooter.ObjectID @ "target=" $ Target.ObjectID @ "calc=" $ HitCalc.Class.Name
-				@ "coopmp=" $ class'CoopHarness'.static.BoolStr(class'CoopRules'.static.CoopMP())
-				@ "mpgame=" $ class'CoopHarness'.static.BoolStr(`XENGINE.IsMultiplayerGame())
+				@ "coopmp=" $ class'CoopFormat'.static.BoolStr(class'CoopRules'.static.CoopMP())
+				@ "mpgame=" $ class'CoopFormat'.static.BoolStr(`XENGINE.IsMultiplayerGame())
 				@ "hit=" $ Breakdown.FinalHitChance @ "crit=" $ Breakdown.ResultTable[eHit_Crit]
-				@ "flankmod=" $ class'CoopHarness'.static.BoolStr(bHasFlankMod)
+				@ "flankmod=" $ class'CoopFormat'.static.BoolStr(bHasFlankMod)
 				@ "flankcrit=" $ FlankCrit @ "stat=" $ int(Shooter.GetCurrentStat(eStat_FlankingCritChance))
 				@ "mpconst=" $ class'X2AbilityToHitCalc_StandardAim'.default.MP_FLANKING_CRIT_BONUS,, 'CoopContent');
 			return;
@@ -1495,8 +1496,8 @@ static function SubmitMove(XComGameState_Unit Unit, XGUnit Vis, array<TTile> Pat
 	}
 	bSubmitted = TC.GameStateMoveUnitSingle(Vis, Path, true);
 	`log("move unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-		@ "from=" $ TileStr(Unit.TileLocation) @ "to=" $ TileStr(Path[Path.Length - 1]) @ "steps=" $ Path.Length
-		@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+		@ "from=" $ class'CoopFormat'.static.TileStr(Unit.TileLocation) @ "to=" $ class'CoopFormat'.static.TileStr(Path[Path.Length - 1]) @ "steps=" $ Path.Length
+		@ "submitted=" $ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
 static function MoveUnit(string Spec, int Tiles)
@@ -1608,7 +1609,7 @@ static function Shoot(string Spec)
 				`log("shoot unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 					@ "target=" $ Action.AvailableTargets[Index].PrimaryTarget.ObjectID
 					@ "(" $ ((Target != none) ? TeamStr(Target.GetTeam()) @ "hp=" $ Target.GetCurrentStat(eStat_HP) : "?") $ ")"
-					@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+					@ "submitted=" $ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopContent');
 				return;
 			}
 		}
@@ -1688,7 +1689,7 @@ static function InteractWithObjective(name AbilityName, string Spec)
 	Context.ResultContext.HitResult = eHit_Success;
 	bSubmitted = `TACTICALRULES.SubmitGameStateContext(Context);
 	`log("interact" @ AbilityName @ "unit=" $ Ability.OwnerStateObject.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(XComGameState_Unit(History.GetGameStateForObjectID(Ability.OwnerStateObject.ObjectID)))
-		@ "object=" $ Target.ObjectID @ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+		@ "object=" $ Target.ObjectID @ "submitted=" $ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
 static function GoToObjective(string Spec)
@@ -1757,7 +1758,7 @@ static function GoToObjective(string Spec)
 				}
 				bSubmitted = class'XComGameStateContext_Ability'.static.ActivateAbility(Action, i);
 				`log("goobj use" @ Ability.GetMyTemplateName() @ "unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-					@ "object=" $ Action.AvailableTargets[i].PrimaryTarget.ObjectID @ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+					@ "object=" $ Action.AvailableTargets[i].PrimaryTarget.ObjectID @ "submitted=" $ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopContent');
 				return;
 			}
 		}
@@ -1808,8 +1809,8 @@ static function GoToObjective(string Spec)
 			}
 		}
 	}
-	`log("goobj walk unit=" $ Mover.ObjectID @ "object=" $ Goal.ObjectID @ "at=" $ TileStr(Goal.TileLocation) @ "gap=" $ MoverGap
-		@ "best=" $ (bFound ? TileStr(Best) : "none") @ "offered:" $ Seen,, 'CoopContent');
+	`log("goobj walk unit=" $ Mover.ObjectID @ "object=" $ Goal.ObjectID @ "at=" $ class'CoopFormat'.static.TileStr(Goal.TileLocation) @ "gap=" $ MoverGap
+		@ "best=" $ (bFound ? class'CoopFormat'.static.TileStr(Best) : "none") @ "offered:" $ Seen,, 'CoopContent');
 	if (bFound)
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
@@ -1858,45 +1859,45 @@ static function LogDrawn()
 			break;
 		}
 	}
-	`log("shot: screens" $ Line @ "| cinematic=" $ class'CoopHarness'.static.BoolStr(Pres.ScreenStack.bCinematicMode),, 'CoopContent');
+	`log("shot: screens" $ Line @ "| cinematic=" $ class'CoopFormat'.static.BoolStr(Pres.ScreenStack.bCinematicMode),, 'CoopContent');
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIText', T)
 	{
-		Text = PlainText(T.HtmlText);
-		if (Left(string(T.MCName), 4) == "Coop" && Text != "" && Drawn(T))
+		Text = class'CoopFormat'.static.PlainText(T.HtmlText);
+		if (Left(string(T.MCName), 4) == "Coop" && Text != "" && class'CoopDrawn'.static.Drawn(T))
 		{
-			LogText(T.MCName, T.Screen, Text);
+			class'CoopDrawn'.static.LogText(T.MCName, T.Screen, Text);
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIButton', B)
 	{
-		if (Left(string(B.MCName), 4) == "Coop" && B.Text != "" && Drawn(B))
+		if (Left(string(B.MCName), 4) == "Coop" && B.Text != "" && class'CoopDrawn'.static.Drawn(B))
 		{
-			LogText(B.MCName, B.Screen, PlainText(B.Text));
+			class'CoopDrawn'.static.LogText(B.MCName, B.Screen, class'CoopFormat'.static.PlainText(B.Text));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIScreen', Screen)
 	{
-		if (UIDialogueBox(Screen) != none && UIDialogueBox(Screen).GetTopDialogBoxData(Dialog) && Drawn(Screen))
+		if (UIDialogueBox(Screen) != none && UIDialogueBox(Screen).GetTopDialogBoxData(Dialog) && class'CoopDrawn'.static.Drawn(Screen))
 		{
-			LogText('DialogTitle', Screen, Dialog.strTitle);
-			LogText('DialogText', Screen, Repl(Dialog.strText, "\n", " / "));
+			class'CoopDrawn'.static.LogText('DialogTitle', Screen, Dialog.strTitle);
+			class'CoopDrawn'.static.LogText('DialogText', Screen, Repl(Dialog.strText, "\n", " / "));
 		}
 	}
 	Mgr = Pres.GetWorldMessenger();
-	if (Mgr != none && Drawn(Mgr))
+	if (Mgr != none && class'CoopDrawn'.static.Drawn(Mgr))
 	{
 		foreach Mgr.m_arrActiveMessages(i)
 		{
 			if (Left(Mgr.m_arrMsgs[i].m_sId, 8) == "CoopPing" && Mgr.m_arrMsgs[i].m_bVisible)
 			{
-				LogText('CoopPing', Mgr, PlainText(Mgr.m_arrMsgs[i].m_txtMsg) @ "colour="
+				class'CoopDrawn'.static.LogText('CoopPing', Mgr, class'CoopFormat'.static.PlainText(Mgr.m_arrMsgs[i].m_txtMsg) @ "colour="
 					$ Caps(class'UIUtilities_Colors'.static.ConvertWidgetColorToHTML(EWidgetColor(Mgr.m_arrMsgs[i].m_eColor))));
 			}
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().DynamicActors(class'CoopPingMark', Mark)
 	{
-		`log("shot: ping spot on screen=" $ class'CoopHarness'.static.BoolStr(class'UIUtilities'.static.IsOnScreen(Mark.Location,
+		`log("shot: ping spot on screen=" $ class'CoopFormat'.static.BoolStr(class'UIUtilities'.static.IsOnScreen(Mark.Location,
 			ScreenCoords)) $ ":" @ Mark.Text,, 'CoopContent');
 		if (Mark.Marker.StaticMesh != none && Mark.WorldInfo.TimeSeconds - Mark.Marker.LastRenderTime < 0.3f)
 		{
@@ -1904,18 +1905,18 @@ static function LogDrawn()
 		}
 	}
 	Arrows = class'CoopPingMark'.static.HUDArrows();
-	if (Arrows != none && Drawn(Arrows))
+	if (Arrows != none && class'CoopDrawn'.static.Drawn(Arrows))
 	{
 		foreach Arrows.arr3DArrows(Arrow)
 		{
 			Mark = CoopPingMark(Arrow.kActor);
 			if (Mark != none)
 			{
-				LogText('CoopPingArrow', Arrows.Screen, Mark.Text);
+				class'CoopDrawn'.static.LogText('CoopPingArrow', Arrows.Screen, Mark.Text);
 			}
 			else if (Arrow.kActor == none && IsZero(Arrow.loc))
 			{
-				LogText('CoopPingArrow', Arrows.Screen, "(no target)");
+				class'CoopDrawn'.static.LogText('CoopPingArrow', Arrows.Screen, "(no target)");
 			}
 		}
 	}
@@ -1945,14 +1946,14 @@ static function LogDrawnCounter()
 	{
 		if (Banner.BannerShown != "" && Pres != none && Pres.m_kTurnOverlay != none)
 		{
-			LogText('CoopTurnBannerText', Pres.m_kTurnOverlay, Banner.BannerShown);
+			class'CoopDrawn'.static.LogText('CoopTurnBannerText', Pres.m_kTurnOverlay, Banner.BannerShown);
 		}
 	}
 
 	Counter = class'CoopTurnCounter'.static.Widget();
-	if (Counter != none && Drawn(Counter))
+	if (Counter != none && class'CoopDrawn'.static.Drawn(Counter))
 	{
-		LogText('CoopTurnCounter', Counter.Screen, class'CoopTurnCounter'.static.Describe(Counter.m_sLabel, Counter.m_sSubLabel,
+		class'CoopDrawn'.static.LogText('CoopTurnCounter', Counter.Screen, class'CoopTurnCounter'.static.Describe(Counter.m_sLabel, Counter.m_sSubLabel,
 			Counter.m_sCounter));
 	}
 }
@@ -1967,13 +1968,13 @@ static function bool NoticesDrawn()
 
 	Pres = class'CoopAvengerFeed'.static.LocalPres();
 	Notices = Pres != none ? Pres.m_kEventNotices : none;
-	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))
+	if (Notices == none || !Notices.bIsInited || !class'CoopDrawn'.static.Drawn(Notices))
 	{
 		return true;
 	}
 	for (i = 0; i < Notices.Notices.Length; i++)
 	{
-		if (Notices.Notices[i].bIsBanner && (Notices.Notices[i].ListItem == none || !Drawn(Notices.Notices[i].ListItem)))
+		if (Notices.Notices[i].bIsBanner && (Notices.Notices[i].ListItem == none || !class'CoopDrawn'.static.Drawn(Notices.Notices[i].ListItem)))
 		{
 			return false;
 		}
@@ -1991,15 +1992,15 @@ static function LogDrawnNotices()
 
 	Pres = class'CoopAvengerFeed'.static.LocalPres();
 	Notices = Pres != none ? Pres.m_kEventNotices : none;
-	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))
+	if (Notices == none || !Notices.bIsInited || !class'CoopDrawn'.static.Drawn(Notices))
 	{
 		return;
 	}
 	for (i = 0; i < Notices.Notices.Length; i++)
 	{
-		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none && Drawn(Notices.Notices[i].ListItem))
+		if (Notices.Notices[i].bIsBanner && Notices.Notices[i].ListItem != none && class'CoopDrawn'.static.Drawn(Notices.Notices[i].ListItem))
 		{
-			LogText('EventNotice', Notices, Notices.Notices[i].DisplayString @ Notices.Notices[i].Label);
+			class'CoopDrawn'.static.LogText('EventNotice', Notices, Notices.Notices[i].DisplayString @ Notices.Notices[i].Label);
 		}
 	}
 }
@@ -2024,19 +2025,19 @@ static function LogDrawnTacticalHUD()
 		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(Controller.GetActiveUnit().ObjectID));
 		Weapon = Unit != none ? Unit.GetPrimaryWeapon() : none;
 	}
-	if (Drawn(HUD.m_kObjectivesControl))
+	if (class'CoopDrawn'.static.Drawn(HUD.m_kObjectivesControl))
 	{
 		LogHUDPart("Objectives", HUD, HUD.m_kObjectivesControl.Items.Length @ "lines");
 	}
-	if (Drawn(HUD.m_kStatsContainer))
+	if (class'CoopDrawn'.static.Drawn(HUD.m_kStatsContainer))
 	{
 		LogHUDPart("SoldierInfo", HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
 	}
-	if (Drawn(HUD.m_kInventory))
+	if (class'CoopDrawn'.static.Drawn(HUD.m_kInventory))
 	{
 		LogHUDPart("Weapon", HUD, Weapon != none ? Weapon.GetMyTemplate().GetItemFriendlyName(Weapon.ObjectID) : "(no weapon)");
 	}
-	if (Drawn(HUD.m_kPerks))
+	if (class'CoopDrawn'.static.Drawn(HUD.m_kPerks))
 	{
 		LogHUDPart("Perks", HUD, Unit != none ? Unit.GetFullName() : "(no soldier)");
 	}
@@ -2072,65 +2073,65 @@ static function LogDrawnControls()
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIX2PanelHeader', Header)
 	{
-		if (Left(string(Header.MCName), 4) == "Coop" && Drawn(Header))
+		if (Left(string(Header.MCName), 4) == "Coop" && class'CoopDrawn'.static.Drawn(Header))
 		{
-			LogText(Header.MCName, Header.Screen, Header.title $ (Header.label != "" ? " / " $ Header.label : ""));
+			class'CoopDrawn'.static.LogText(Header.MCName, Header.Screen, Header.title $ (Header.label != "" ? " / " $ Header.label : ""));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopListRow', Row)
 	{
 		// a row the code gave no name is named for its class and number (UIPanel.InitPanel): the co-op panel's action
 		// rows, which LogDrawnPlayers logs
-		if (Left(string(Row.MCName), 4) == "Coop" && Row.MCName != Row.Name && Drawn(Row))
+		if (Left(string(Row.MCName), 4) == "Coop" && Row.MCName != Row.Name && class'CoopDrawn'.static.Drawn(Row))
 		{
-			LogText(Row.MCName, Row.Screen, PlainText(Row.Describe()));
+			class'CoopDrawn'.static.LogText(Row.MCName, Row.Screen, class'CoopFormat'.static.PlainText(Row.Describe()));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIProgressBar', Meter)
 	{
-		if (Left(string(Meter.MCName), 4) == "Coop" && Drawn(Meter))
+		if (Left(string(Meter.MCName), 4) == "Coop" && class'CoopDrawn'.static.Drawn(Meter))
 		{
-			LogText(Meter.MCName, Meter.Screen, int(Meter.Percent * 100.0) $ "%");
+			class'CoopDrawn'.static.LogText(Meter.MCName, Meter.Screen, int(Meter.Percent * 100.0) $ "%");
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIInputDialogue', Input)
 	{
-		if (Drawn(Input))
+		if (class'CoopDrawn'.static.Drawn(Input))
 		{
-			LogText('InputTitle', Input, Input.m_kData.strTitle);
-			LogText('InputText', Input, Input.m_kData.strInputBoxText);
+			class'CoopDrawn'.static.LogText('InputTitle', Input, Input.m_kData.strTitle);
+			class'CoopDrawn'.static.LogText('InputText', Input, Input.m_kData.strInputBoxText);
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIListItemString', Item)
 	{
-		if (Item.bDisabled && Drawn(Item))
+		if (Item.bDisabled && class'CoopDrawn'.static.Drawn(Item))
 		{
-			LogText('DisabledItem', Item.Screen, PlainText(Item.Text));
+			class'CoopDrawn'.static.LogText('DisabledItem', Item.Screen, class'CoopFormat'.static.PlainText(Item.Text));
 		}
-		else if (Left(string(Item.MCName), 4) == "Coop" && Drawn(Item))
+		else if (Left(string(Item.MCName), 4) == "Coop" && class'CoopDrawn'.static.Drawn(Item))
 		{
-			LogText(Item.MCName, Item.Screen, PlainText(Item.Text));
+			class'CoopDrawn'.static.LogText(Item.MCName, Item.Screen, class'CoopFormat'.static.PlainText(Item.Text));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopFollowBar', Bar)
 	{
-		if (Drawn(Bar))
+		if (class'CoopDrawn'.static.Drawn(Bar))
 		{
-			LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
+			class'CoopDrawn'.static.LogText('CoopFollowBarFit', Bar.Screen, Bar.FitText());
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopSlotOwner', Strip)
 	{
-		if (Drawn(Strip.NameText))
+		if (class'CoopDrawn'.static.Drawn(Strip.NameText))
 		{
-			LogText(Strip.MCName, Strip.Screen, PlainText(Strip.Describe()));
+			class'CoopDrawn'.static.LogText(Strip.MCName, Strip.Screen, class'CoopFormat'.static.PlainText(Strip.Describe()));
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopHUDScreen', HUD)
 	{
-		if (Drawn(HUD.Toast.Text))
+		if (class'CoopDrawn'.static.Drawn(HUD.Toast.Text))
 		{
-			LogText('CoopToastBox', HUD, HUD.Toast.BoxText());
+			class'CoopDrawn'.static.LogText('CoopToastBox', HUD, HUD.Toast.BoxText());
 		}
 	}
 	class'CoopGuestSquadSelect'.static.LogDrawn();
@@ -2145,7 +2146,7 @@ static function LogDrawnPlayers()
 	local int i;
 
 	Panel = class'CoopPlayersPanel'.static.Find(class'WorldInfo'.static.GetWorldInfo());
-	if (Panel == none || !Panel.bOpen || !Drawn(Panel.List))
+	if (Panel == none || !Panel.bOpen || !class'CoopDrawn'.static.Drawn(Panel.List))
 	{
 		return;
 	}
@@ -2153,16 +2154,16 @@ static function LogDrawnPlayers()
 	{
 		if (Panel.Model[i].Action == '')
 		{
-			LogText('CoopPlayerRow', Panel.Screen, PlainText(Panel.Model[i].Desc) $ " / " $ PlainText(Panel.Model[i].Value));
+			class'CoopDrawn'.static.LogText('CoopPlayerRow', Panel.Screen, class'CoopFormat'.static.PlainText(Panel.Model[i].Desc) $ " / " $ class'CoopFormat'.static.PlainText(Panel.Model[i].Value));
 		}
 		else
 		{
-			LogText('CoopPanelAction', Panel.Screen, PlainText(Panel.Model[i].Desc));
+			class'CoopDrawn'.static.LogText('CoopPanelAction', Panel.Screen, class'CoopFormat'.static.PlainText(Panel.Model[i].Desc));
 		}
 	}
 	if (Panel.Selected >= 0 && Panel.Selected < Panel.Model.Length)
 	{
-		LogText('CoopPanelSelected', Panel.Screen, string(Panel.Model[Panel.Selected].Action));
+		class'CoopDrawn'.static.LogText('CoopPanelSelected', Panel.Screen, string(Panel.Model[Panel.Selected].Action));
 	}
 }
 
@@ -2180,16 +2181,16 @@ static function LogDrawnSelection()
 	{
 		Selected = List.GetSelectedItem();
 		Text = ItemLabel(Selected);
-		if (Text != "" && Drawn(Selected))
+		if (Text != "" && class'CoopDrawn'.static.Drawn(Selected))
 		{
-			LogText('SelectedItem', List.Screen, Text);
+			class'CoopDrawn'.static.LogText('SelectedItem', List.Screen, Text);
 		}
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIArmory', Armory)
 	{
-		if (Armory.Header != none && Armory.GetUnit() != none && Drawn(Armory.Header))
+		if (Armory.Header != none && Armory.GetUnit() != none && class'CoopDrawn'.static.Drawn(Armory.Header))
 		{
-			LogText('SoldierHeader', Armory, Armory.GetUnit().GetName(eNameType_FullNick));
+			class'CoopDrawn'.static.LogText('SoldierHeader', Armory, Armory.GetUnit().GetName(eNameType_FullNick));
 		}
 	}
 }
@@ -2212,25 +2213,25 @@ static function LogDrawnRoom()
 		return;
 	}
 	Header = HQPres.m_kAvengerHUD != none ? HQPres.m_kAvengerHUD.FacilityHeader : none;
-	if (Header != none && Drawn(Header))
+	if (Header != none && class'CoopDrawn'.static.Drawn(Header))
 	{
-		LogText('FacilityHeader', HQPres.m_kAvengerHUD, PlainText(Header.LocationField) @ "/" @ PlainText(Header.RoomField));
+		class'CoopDrawn'.static.LogText('FacilityHeader', HQPres.m_kAvengerHUD, class'CoopFormat'.static.PlainText(Header.LocationField) @ "/" @ class'CoopFormat'.static.PlainText(Header.RoomField));
 	}
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIFacility', Room)
 	{
-		if (Room.m_kStaffSlotContainer != none && Drawn(Room.m_kStaffSlotContainer))
+		if (Room.m_kStaffSlotContainer != none && class'CoopDrawn'.static.Drawn(Room.m_kStaffSlotContainer))
 		{
-			LogText('StaffSlots', Room, PlainText(Room.m_kStaffSlotContainer.Title) @ "/" @ Room.m_kStaffSlotContainer.StaffSlots.Length @ "slots");
+			class'CoopDrawn'.static.LogText('StaffSlots', Room, class'CoopFormat'.static.PlainText(Room.m_kStaffSlotContainer.Title) @ "/" @ Room.m_kStaffSlotContainer.StaffSlots.Length @ "slots");
 		}
-		if (Room.UpgradeButton != none && Drawn(Room.UpgradeButton))
+		if (Room.UpgradeButton != none && class'CoopDrawn'.static.Drawn(Room.UpgradeButton))
 		{
-			LogText('UpgradeButton', Room, PlainText(Room.UpgradeButton.Text));
+			class'CoopDrawn'.static.LogText('UpgradeButton', Room, class'CoopFormat'.static.PlainText(Room.UpgradeButton.Text));
 		}
 	}
 	Base = (`GAME != none && `GAME.GetGeoscape() != none) ? `GAME.GetGeoscape().m_kBase : none;
 	if (Base != none && Base.AvengerCap_Level != none && Base.AvengerCap_Level.bIsVisible && HQPres.m_kAvengerHUD != none)
 	{
-		LogText('AvengerCap', HQPres.m_kAvengerHUD, "visible");
+		class'CoopDrawn'.static.LogText('AvengerCap', HQPres.m_kAvengerHUD, "visible");
 	}
 }
 
@@ -2252,18 +2253,13 @@ static function string ItemLabel(UIPanel Item)
 	}
 	if (UIListItemString(Item) != none)
 	{
-		return PlainText(UIListItemString(Item).Text);
+		return class'CoopFormat'.static.PlainText(UIListItemString(Item).Text);
 	}
 	if (UIArmory_LoadoutItem(Item) != none)
 	{
 		return UIArmory_LoadoutItem(Item).title;
 	}
 	return "";
-}
-
-static function LogText(name Panel, UIScreen Screen, string Text)
-{
-	`log("shot: drawn" @ Panel @ "on" @ Screen.Class.Name $ ":" @ Text,, 'CoopContent');
 }
 
 // The movie's screens as " Class(shown) Class(hidden) ...", with a line for each shown one.
@@ -2274,8 +2270,8 @@ static function string ScreensOf(UIMovie Movie, string Kind)
 
 	foreach Movie.Screens(Screen)
 	{
-		Line @= Screen.Class.Name $ (Drawn(Screen) ? "(shown)" : "(hidden)");
-		if (Drawn(Screen))
+		Line @= Screen.Class.Name $ (class'CoopDrawn'.static.Drawn(Screen) ? "(shown)" : "(hidden)");
+		if (class'CoopDrawn'.static.Drawn(Screen))
 		{
 			`log("shot: shown" @ Screen.Class.Name @ "in the" @ Kind @ "movie",, 'CoopContent');
 		}
@@ -2310,7 +2306,7 @@ static function PingAt(string Spec)
 		`log("pingat" @ Spec @ "failed: no unit",, 'CoopContent');
 		return;
 	}
-	`log("pingat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+	`log("pingat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ class'CoopFormat'.static.TileStr(Unit.TileLocation),, 'CoopContent');
 	class'CoopPing'.static.SendPing(`XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation));
 }
 
@@ -2331,7 +2327,7 @@ static function LookAtUnit(string Spec)
 	LookAt.UseTether = false;
 	LookAt.LookAtLocation = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
 	`CAMERASTACK.AddCamera(LookAt);
-	`log("lookat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+	`log("lookat" @ Spec @ "unit=" $ Unit.ObjectID @ "tile=" $ class'CoopFormat'.static.TileStr(Unit.TileLocation),, 'CoopContent');
 	class'CoopHarness'.static.EnsureSpawned(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).WaitCamera(LookAt, Spec);
 }
 
@@ -2368,7 +2364,7 @@ static function LogBoxes()
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIPanel', Panel)
 	{
 		// a row of a co-op list is logged with its list (LogBox), not by itself
-		if (UIScreen(Panel) == none && UIMechaListItem(Panel) == none && Left(string(Panel.MCName), 4) ~= "Coop" && Drawn(Panel))
+		if (UIScreen(Panel) == none && UIMechaListItem(Panel) == none && Left(string(Panel.MCName), 4) ~= "Coop" && class'CoopDrawn'.static.Drawn(Panel))
 		{
 			LogBox(Panel);
 		}
@@ -2395,7 +2391,7 @@ static function LogChatBoxes()
 	local string Html;
 
 	Backing = class'CoopChat'.static.FindBacking();
-	if (Backing != none && Backing.Shade != none && Drawn(Backing.Shade) && class'CoopChat'.static.TextRect(X0, Y0, W, H, Html))
+	if (Backing != none && Backing.Shade != none && class'CoopDrawn'.static.Drawn(Backing.Shade) && class'CoopChat'.static.TextRect(X0, Y0, W, H, Html))
 	{
 		LogRect("coop", "CoopChatText", "text", X0, Y0, W, H, "", Html);
 	}
@@ -2434,7 +2430,7 @@ static function LogBox(UIPanel Panel)
 	{
 		return;
 	}
-	if (!ClipRect(Panel.Movie, string(Panel.MCPath), X0, Y0, W, H))
+	if (!class'CoopDrawn'.static.ClipRect(Panel.Movie, string(Panel.MCPath), X0, Y0, W, H))
 	{
 		return;
 	}
@@ -2483,7 +2479,7 @@ static function LogBox(UIPanel Panel)
 	for (i = 0; List != none && i < List.GetItemCount(); i++)
 	{
 		Item = UIMechaListItem(List.GetItem(i));
-		if (List.GetItem(i) == none || !Drawn(List.GetItem(i)) || !ClipRect(Panel.Movie, string(List.GetItem(i).MCPath), X0, Y0, W, H))
+		if (List.GetItem(i) == none || !class'CoopDrawn'.static.Drawn(List.GetItem(i)) || !class'CoopDrawn'.static.ClipRect(Panel.Movie, string(List.GetItem(i).MCPath), X0, Y0, W, H))
 		{
 			continue;
 		}
@@ -2519,47 +2515,6 @@ static function LogRect(string Origin, string BoxName, string Kind, int X0, int 
 	`log(Line,, 'CoopContent');
 }
 
-// The Flash clip at Path: its top left corner and size in stage units, from the _x, _y, _width and _height of the clips
-// along the path, each clip scaling the ones below it. False when a clip on the path is hidden or clear.
-static function bool ClipRect(UIMovie Movie, string Path, out int X0, out int Y0, out int W, out int H)
-{
-	local array<string> Names;
-	local string Prefix;
-	local float X, Y, ScaleX, ScaleY;
-	local int i;
-
-	Names = SplitString(Path, ".", true);
-	ScaleX = 1.0;
-	ScaleY = 1.0;
-	for (i = 0; i < Names.Length; i++)
-	{
-		if (i == 0)
-		{
-			Prefix = Names[0];
-		}
-		else
-		{
-			Prefix = Prefix $ "." $ Names[i];
-		}
-		if (!Movie.GetVariableBool(Prefix $ "._visible") || Movie.GetVariableNumber(Prefix $ "._alpha") <= 0)
-		{
-			return false;
-		}
-		X += Movie.GetVariableNumber(Prefix $ "._x") * ScaleX;
-		Y += Movie.GetVariableNumber(Prefix $ "._y") * ScaleY;
-		if (i < Names.Length - 1)
-		{
-			ScaleX *= Movie.GetVariableNumber(Prefix $ "._xscale") / 100.0;
-			ScaleY *= Movie.GetVariableNumber(Prefix $ "._yscale") / 100.0;
-		}
-	}
-	X0 = int(X);
-	Y0 = int(Y);
-	W = int(Movie.GetVariableNumber(Prefix $ "._width") * ScaleX);
-	H = int(Movie.GetVariableNumber(Prefix $ "._height") * ScaleY);
-	return Names.Length > 0;
-}
-
 // A part of the game's screen, by its panel: the box line when the panel is drawn. A clip anchored to the right or the
 // bottom has its origin at the edge, and the Flash width and height of a clip count its hidden children; so a part may
 // give its own x, y, width or height (not -1) in stage units, measured on the screen at 1920x1080.
@@ -2567,7 +2522,7 @@ static function LogPart(string PartName, UIPanel Panel, optional int FixX = -1, 
 {
 	local int X0, Y0, W, H;
 
-	if (Panel != none && Panel.bIsInited && Drawn(Panel) && ClipRect(Panel.Movie, string(Panel.MCPath), X0, Y0, W, H))
+	if (Panel != none && Panel.bIsInited && class'CoopDrawn'.static.Drawn(Panel) && class'CoopDrawn'.static.ClipRect(Panel.Movie, string(Panel.MCPath), X0, Y0, W, H))
 	{
 		LogRect("game", PartName, "box", FixX >= 0 ? FixX : X0, FixY >= 0 ? FixY : Y0, FixW >= 0 ? FixW : W, FixH >= 0 ? FixH : H, "", "");
 	}
@@ -2585,11 +2540,11 @@ static function LogAvengerBoxes(XComHQPresentationLayer Pres)
 	LogPart("Shortcuts", Pres.m_kAvengerHUD.Shortcuts, -1, -1, 740, 60);
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'UIArmory_MainMenu', Armory)
 	{
-		if (Drawn(Armory))
+		if (class'CoopDrawn'.static.Drawn(Armory))
 		{
 			LogPart("ArmoryList", Armory.List, 190, 245, 400, 340);
 			LogPart("SoldierHeader", Armory.Header, 1200, 140, 555, 355);
-			if (ClipRect(Armory.Movie, string(Armory.MCPath) $ ".descriptionText", X0, Y0, W, H))
+			if (class'CoopDrawn'.static.ClipRect(Armory.Movie, string(Armory.MCPath) $ ".descriptionText", X0, Y0, W, H))
 			{
 				LogRect("game", "DescriptionBox", "box", 190, DESC_Y, 400, DESC_H, "", "");
 			}
@@ -2626,66 +2581,14 @@ static function LogMissionBoxes(XComPresentationLayer Pres)
 	{
 		return;
 	}
-	if (UnitFlagRect(Pres, Unit, X0, Y0, W, H))
+	if (class'CoopDrawn'.static.UnitFlagRect(Pres, Unit, X0, Y0, W, H))
 	{
 		LogRect("game", "SelectedUnitFlag", "box", X0, Y0, W, H, "", "");
 	}
-	if (UnitBodyRect(Pres, Unit, X0, Y0, W, H))
+	if (class'CoopDrawn'.static.UnitBodyRect(Pres, Unit, X0, Y0, W, H))
 	{
 		LogRect("game", "SelectedUnitBox", "box", X0, Y0, W, H, "", "");
 	}
-}
-
-// A unit's flag on the screen, in UI units: FLAG_W by FLAG_H from its clip's corner. False while the flag does not show.
-static function bool UnitFlagRect(XComPresentationLayer Pres, XGUnit Unit, out int X0, out int Y0, out int W, out int H)
-{
-	local UIUnitFlag Flag;
-
-	Flag = Pres.m_kUnitFlagManager != none ? Pres.m_kUnitFlagManager.GetFlagForObjectID(Unit.ObjectID) : none;
-	if (Flag == none || !Flag.bIsInited || !Drawn(Flag) || !ClipRect(Flag.Movie, string(Flag.MCPath), X0, Y0, W, H))
-	{
-		return false;
-	}
-	W = FLAG_W;
-	H = FLAG_H;
-	return true;
-}
-
-// A unit's foot on the screen, in UI units. False while it is off the screen.
-static function bool UnitFootAt(XComPresentationLayer Pres, XGUnit Unit, out Vector2D At)
-{
-	local Vector Foot;
-	local Vector2D Raw;
-
-	Foot = Unit.GetPawn().Location;
-	Foot.Z -= FOOT_DROP;
-	if (!class'UIUtilities'.static.IsOnScreen(Foot, Raw, 0, 0))
-	{
-		return false;
-	}
-	At = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
-	return true;
-}
-
-// A unit's body on the screen, in UI units: 80 wide around its foot, from its head to its foot. False while its foot or
-// its head is off the screen.
-static function bool UnitBodyRect(XComPresentationLayer Pres, XGUnit Unit, out int X0, out int Y0, out int W, out int H)
-{
-	local Vector Head;
-	local Vector2D FootAt, HeadAt, Raw;
-
-	Head = Unit.GetPawn().Location;
-	Head.Z += HEAD_RISE;
-	if (!UnitFootAt(Pres, Unit, FootAt) || !class'UIUtilities'.static.IsOnScreen(Head, Raw, 0, 0))
-	{
-		return false;
-	}
-	HeadAt = Pres.Get2DMovie().ConvertNormalizedScreenCoordsToUICoords(Raw.X, Raw.Y, false);
-	X0 = int(FootAt.X) - 40;
-	Y0 = int(HeadAt.Y);
-	W = 80;
-	H = int(FootAt.Y) - Y0;
-	return true;
 }
 
 // The parts both layers have: the comm link (a voice line's portrait) and each banner of the game's event notices.
@@ -2700,7 +2603,7 @@ static function LogCommonBoxes(XComPresentationLayerBase Pres)
 		LogPart("CommLink", Link, Pres.Get2DMovie().UI_RES_X - COMM_RIGHT, COMM_Y, COMM_W, COMM_H);
 	}
 	Notices = Pres.m_kEventNotices;
-	if (Notices == none || !Notices.bIsInited || !Drawn(Notices))
+	if (Notices == none || !Notices.bIsInited || !class'CoopDrawn'.static.Drawn(Notices))
 	{
 		return;
 	}
@@ -2719,47 +2622,6 @@ static function TakeShot()
 	class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController().ConsoleCommand("shot");
 	`log("shot taken",, 'CoopContent');
 	LogDrawn();
-}
-
-// The panel's Flash clip and every clip it sits in are shown, in a movie that is shown. The clips decide, not the
-// panels' script flags: the main menu's UIShell is shown in script from the menu's load while its clip stays hidden
-// for the menu's first seconds, and a screen's own UIPanel.Remove marks it removed in script while its clip stays
-// on screen (UIMovie.RemoveScreen takes it out).
-static function bool Drawn(UIPanel Panel)
-{
-	local UIPanel Up;
-
-	for (Up = Panel; Up != none; Up = Up.ParentPanel)
-	{
-		if (Up.Movie == none || !Up.Movie.GetVariableBool(string(Up.MCPath) $ "._visible")
-			|| Up.Movie.GetVariableNumber(string(Up.MCPath) $ "._alpha") <= 0)
-		{
-			return false;
-		}
-	}
-	return Panel.Screen != none && Panel.Screen.Movie != none && Panel.Screen.Movie.bIsVisible;
-}
-
-// A UIText's HTML as the player reads it: line breaks as " / ", tags dropped.
-static function string PlainText(string Html)
-{
-	local string Out;
-	local int Open, Close;
-
-	Html = Repl(Html, "<br/>", " / ");
-	Open = InStr(Html, "<");
-	while (Open != INDEX_NONE)
-	{
-		Close = InStr(Mid(Html, Open), ">");
-		if (Close == INDEX_NONE)
-		{
-			break;
-		}
-		Out $= Left(Html, Open);
-		Html = Mid(Html, Open + Close + 1);
-		Open = InStr(Html, "<");
-	}
-	return Repl(Repl(Repl(Out $ Html, "&gt;", ">"), "&lt;", "<"), "&amp;", "&");
 }
 
 static function LogEvacState()
@@ -2782,7 +2644,7 @@ static function LogEvacState()
 		if (Obj != none)
 		{
 			Obj = XComGameState_InteractiveObject(History.GetGameStateForObjectID(Obj.ObjectID));
-			Hacked @= Obj.ObjectID $ "=" $ class'CoopHarness'.static.BoolStr(Obj.bHasBeenHacked) $ "/used=" $ Obj.InteractionCount $ "/max=" $ Obj.MaxInteractionCount;
+			Hacked @= Obj.ObjectID $ "=" $ class'CoopFormat'.static.BoolStr(Obj.bHasBeenHacked) $ "/used=" $ Obj.InteractionCount $ "/max=" $ Obj.MaxInteractionCount;
 		}
 	}
 	Hacked $= " used objects:";
@@ -2856,8 +2718,8 @@ static function PlaceEvac(string Spec, int Tiles)
 	Context = class'XComGameStateContext_Ability'.static.BuildContextFromAbility(Ability, Unit.ObjectID, NoTargets, Locations);
 	Context.bSkipValidation = true;
 	bSubmitted = Rules.SubmitGameStateContext(Context);
-	`log("placeevac unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "at=" $ TileStr(Floor)
-		@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+	`log("placeevac unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit) @ "at=" $ class'CoopFormat'.static.TileStr(Floor)
+		@ "submitted=" $ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopContent');
 }
 
 static function LogEvacVisuals()
@@ -2883,8 +2745,8 @@ static function LogEvacVisuals()
 			}
 		}
 		Shown += bBlueprint ? 1 : 0;
-		Detail $= " " $ Zone.ObjectID $ ":" $ TeamStr(Zone.Team) $ ":" $ TileStr(Zone.CenterLocation)
-			$ ":visualizer=" $ ((Vis != none) ? string(Vis.Class.Name) : "none") $ ":blueprint=" $ class'CoopHarness'.static.BoolStr(bBlueprint);
+		Detail $= " " $ Zone.ObjectID $ ":" $ TeamStr(Zone.Team) $ ":" $ class'CoopFormat'.static.TileStr(Zone.CenterLocation)
+			$ ":visualizer=" $ ((Vis != none) ? string(Vis.Class.Name) : "none") $ ":blueprint=" $ class'CoopFormat'.static.BoolStr(bBlueprint);
 	}
 	`log("evacvis zones=" $ Zones @ "shown=" $ Shown $ Detail,, 'CoopContent');
 }
@@ -2945,7 +2807,7 @@ static function Evacuate(string Spec)
 			{
 				bSubmitted = class'XComGameStateContext_Ability'.static.ActivateAbility(Action, 0);
 				`log("evac use unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-					@ "submitted=" $ class'CoopHarness'.static.BoolStr(bSubmitted),, 'CoopContent');
+					@ "submitted=" $ class'CoopFormat'.static.BoolStr(bSubmitted),, 'CoopContent');
 				return;
 			}
 		}
@@ -2983,7 +2845,7 @@ static function Evacuate(string Spec)
 	}
 	// Seen: each unit of SPEC in the zone and its Evac's code (nocache, noevac: none); Outside: each one not in the zone, its
 	// tile and what the zone's checks say of that tile
-	`log("evac walk unit=" $ Mover.ObjectID @ "zone=" $ TileStr(Zone.CenterLocation) @ "to=" $ (bFound ? TileStr(Best) : "none")
+	`log("evac walk unit=" $ Mover.ObjectID @ "zone=" $ class'CoopFormat'.static.TileStr(Zone.CenterLocation) @ "to=" $ (bFound ? class'CoopFormat'.static.TileStr(Best) : "none")
 		@ "in the zone, unit:code" $ Seen $ "; outside it, unit@tile" $ Outside,, 'CoopContent');
 	if (bFound)
 	{
@@ -3004,7 +2866,7 @@ static function string EvacTileStr(XComGameState_EvacZone Zone, TTile T)
 	class'XComGameState_EvacZone'.static.GetEvacMinMax(Zone.CenterLocation, Low, High);
 	bInside = T.X >= Low.X && T.X <= High.X && T.Y >= Low.Y && T.Y <= High.Y && T.Z >= Low.Z && T.Z <= High.Z;
 	bValid = class'X2TargetingMethod_EvacZone'.static.ValidateEvacTile(T, IsOnFloor, Zone.bMissionPlaced);
-	return TileStr(T) @ "bounds=" $ class'CoopHarness'.static.BoolStr(bInside) @ "valid=" $ class'CoopHarness'.static.BoolStr(bValid)
+	return class'CoopFormat'.static.TileStr(T) @ "bounds=" $ class'CoopFormat'.static.BoolStr(bInside) @ "valid=" $ class'CoopFormat'.static.BoolStr(bValid)
 		@ "onfloor=" $ IsOnFloor;
 }
 
@@ -3022,8 +2884,8 @@ static function LogObjectives()
 	for (i = 0; i < BattleData.MapData.ActiveMission.MissionObjectives.Length; i++)
 	{
 		`log("objectives mission=" $ BattleData.MapData.ActiveMission.sType @ "name=" $ BattleData.MapData.ActiveMission.MissionObjectives[i].ObjectiveName
-			@ "strategy=" $ class'CoopHarness'.static.BoolStr(BattleData.MapData.ActiveMission.MissionObjectives[i].bIsStrategyObjective)
-			@ "completed=" $ class'CoopHarness'.static.BoolStr(BattleData.MapData.ActiveMission.MissionObjectives[i].bCompleted),, 'CoopContent');
+			@ "strategy=" $ class'CoopFormat'.static.BoolStr(BattleData.MapData.ActiveMission.MissionObjectives[i].bIsStrategyObjective)
+			@ "completed=" $ class'CoopFormat'.static.BoolStr(BattleData.MapData.ActiveMission.MissionObjectives[i].bCompleted),, 'CoopContent');
 	}
 }
 
@@ -3104,7 +2966,7 @@ static function LogUnitListeners(string Spec)
 		}
 	}
 	`log("listeners unit=" $ Unit.ObjectID @ "template=" $ Unit.GetMyTemplateName() @ "triggers=" $ Total @ "missing=" $ Missing
-		@ "reserveAP=" $ Unit.ReserveActionPoints.Length @ "tile=" $ TileStr(Unit.TileLocation),, 'CoopContent');
+		@ "reserveAP=" $ Unit.ReserveActionPoints.Length @ "tile=" $ class'CoopFormat'.static.TileStr(Unit.TileLocation),, 'CoopContent');
 }
 
 static function PressKey(name Key)
@@ -3151,7 +3013,7 @@ static function LogPingBinding()
 	}
 	// GetBind searches from the last binding, so the Alt binding must come after the plain left click
 	`log("pingbind input=" $ PlayerIn.Class.Name @ "bindings=" $ PlayerIn.Bindings.Length @ "coopPing:" $ (Found == "" ? " none" : Found)
-		@ "plainLeftClick@" $ PlainAt @ "altWins=" $ class'CoopHarness'.static.BoolStr(PingAt > PlainAt),, 'CoopContent');
+		@ "plainLeftClick@" $ PlainAt @ "altWins=" $ class'CoopFormat'.static.BoolStr(PingAt > PlainAt),, 'CoopContent');
 }
 
 // "@pawns": a unit whose model stands more than one tile from its game-state tile was moved in the game state but
@@ -3181,20 +3043,15 @@ static function LogPawns()
 		if (Gap > 1)
 		{
 			Off++;
-			Detail $= " " $ Unit.ObjectID $ ":owner" $ class'CoopOwnership'.static.OwnerOf(Unit) $ ":state=" $ TileStr(Unit.TileLocation) $ ":pawn=" $ TileStr(PawnTile);
+			Detail $= " " $ Unit.ObjectID $ ":owner" $ class'CoopOwnership'.static.OwnerOf(Unit) $ ":state=" $ class'CoopFormat'.static.TileStr(Unit.TileLocation) $ ":pawn=" $ class'CoopFormat'.static.TileStr(PawnTile);
 		}
 	}
 	`log("pawns checked=" $ Checked @ "off=" $ Off $ Detail,, 'CoopContent');
-	`log("pawns visualization: canEvaluate=" $ class'CoopHarness'.static.BoolStr(`XCOMVISUALIZATIONMGR.CanEvaluateNewGameStates())
-		@ "inReplay=" $ class'CoopHarness'.static.BoolStr(`XCOMVISUALIZATIONMGR.InReplay())
-		@ "latent=" $ class'CoopHarness'.static.BoolStr(`XCOMGAME.GameRuleset.BuildingLatentGameState)
+	`log("pawns visualization: canEvaluate=" $ class'CoopFormat'.static.BoolStr(`XCOMVISUALIZATIONMGR.CanEvaluateNewGameStates())
+		@ "inReplay=" $ class'CoopFormat'.static.BoolStr(`XCOMVISUALIZATIONMGR.InReplay())
+		@ "latent=" $ class'CoopFormat'.static.BoolStr(`XCOMGAME.GameRuleset.BuildingLatentGameState)
 		@ "visState=" $ `XCOMVISUALIZATIONMGR.GetStateName() @ "rules=" $ `XCOMGAME.GameRuleset.GetStateName()
 		@ "input=" $ XComTacticalController(class'WorldInfo'.static.GetWorldInfo().GetALocalPlayerController()).GetStateName(),, 'CoopContent');
-}
-
-static function string TileStr(TTile T)
-{
-	return T.X $ "," $ T.Y $ "," $ T.Z;
 }
 
 // WHO: a player slot ("1"), "alien" (a unit on the alien team then) or "any"
@@ -3256,9 +3113,9 @@ static function LogUnitStatesAfter(string AbilityName, string Slot)
 			continue;
 		}
 		`log("ustate" @ AbilityName @ Slot @ "unit=" $ Unit.ObjectID @ "team=" $ TeamStr(Unit.GetTeam()) @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
-			@ "tile=" $ TileStr(Unit.TileLocation) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP)) $ "/" $ int(Unit.GetMaxStat(eStat_HP))
-			@ "alive=" $ class'CoopHarness'.static.BoolStr(Unit.IsAlive()) @ "ap=" $ Unit.ActionPoints.Length
-			@ "removed=" $ class'CoopHarness'.static.BoolStr(Unit.bRemovedFromPlay),, 'CoopContent');
+			@ "tile=" $ class'CoopFormat'.static.TileStr(Unit.TileLocation) @ "hp=" $ int(Unit.GetCurrentStat(eStat_HP)) $ "/" $ int(Unit.GetMaxStat(eStat_HP))
+			@ "alive=" $ class'CoopFormat'.static.BoolStr(Unit.IsAlive()) @ "ap=" $ Unit.ActionPoints.Length
+			@ "removed=" $ class'CoopFormat'.static.BoolStr(Unit.bRemovedFromPlay),, 'CoopContent');
 	}
 }
 
@@ -3292,7 +3149,7 @@ static function WinMission()
 	}
 	`TACTICALRULES.SubmitGameState(NewGameState);
 	`log("winmission mission=" $ BattleData.MapData.ActiveMission.sType @ "objectives=" $ Total @ "strategy=" $ Strategy
-		@ "allDone=" $ class'CoopHarness'.static.BoolStr(BattleData.AllStrategyObjectivesCompleted()),, 'CoopContent');
+		@ "allDone=" $ class'CoopFormat'.static.BoolStr(BattleData.AllStrategyObjectivesCompleted()),, 'CoopContent');
 	`TACTICALRULES.EndBattle(Battle.GetHumanPlayer());
 }
 

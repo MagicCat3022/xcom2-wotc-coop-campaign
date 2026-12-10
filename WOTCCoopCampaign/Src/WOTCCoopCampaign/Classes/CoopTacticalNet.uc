@@ -796,7 +796,7 @@ static function ForgetRelay()
 	if (default.RelayAckSlots.Length > 0 || default.bRelayPending || default.PendingSwitchSlot >= 0)
 	{
 		`log("host: relay dropped with the connection: acks missing" @ class'CoopLink'.static.SlotList(default.RelayAckSlots)
-			@ "pending=" $ class'CoopHarness'.static.BoolStr(default.bRelayPending) @ "held switch to player" @ default.PendingSwitchSlot,, 'CoopHandoff');
+			@ "pending=" $ class'CoopFormat'.static.BoolStr(default.bRelayPending) @ "held switch to player" @ default.PendingSwitchSlot,, 'CoopHandoff');
 	}
 	default.RelayAckSlots.Length = 0;
 	default.bRelayPending = false;

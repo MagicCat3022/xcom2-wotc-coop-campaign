@@ -6,7 +6,7 @@ map load stops the game at "World ... not cleaned up by garbage collection" (UnG
 (test_gallery[avenger]) and _7jsndef (test_guide_campaign) stopped there on UIScreenListener_CoopChat:HudScreen until
 407d9c0. Such a field is fine only when CoopWorldCleanup clears it at the map's unload: CoopWorldCleanup calls the
 listener's ForgetWorld on its default object, and that function sets the field to none (an array's Length to 0).
-The class tree comes from the SDK's original sources and the mod's.
+The class tree comes from the SDK's original sources, the mod's and its lab harness's.
 """
 import pytest
 
@@ -18,9 +18,9 @@ pytestmark = pytest.mark.skipif(SDK is None, reason="needs the SDK's original so
 CLEANUP = "CoopWorldCleanup"
 
 
-def cleaned_listeners(classes=ucsource.MOD_CLASSES) -> set[str]:
+def cleaned_listeners(folders=ucsource.CLASS_FOLDERS) -> set[str]:
     """The classes whose ForgetWorld CoopWorldCleanup calls (on their default object)."""
-    c = ucsource.code(classes / f"{CLEANUP}.uc")
+    c = ucsource.code(ucsource.class_file(CLEANUP, folders))
     return {c.qualifier(i) for i in c.calls("ForgetWorld")} - {None}
 
 
@@ -35,11 +35,11 @@ def clears(c: ucsource.Code, field: str) -> bool:
                for k in range(len(texts) - 2))
 
 
-def held_actors(classes=ucsource.MOD_CLASSES) -> list[str]:
-    parents = ucsource.class_parents(ucsource.sdk_class_folders(SDK) + (classes,))
-    cleaned = cleaned_listeners(classes)
+def held_actors(folders=ucsource.CLASS_FOLDERS) -> list[str]:
+    parents = ucsource.class_parents(ucsource.sdk_class_folders(SDK) + folders)
+    cleaned = cleaned_listeners(folders)
     found = []
-    for path in ucsource.source_files(classes):
+    for path in ucsource.source_files(folders):
         if not ucsource.derives(path.stem, "UIScreenListener", parents):
             continue
         c = ucsource.code(path)

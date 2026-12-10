@@ -29,7 +29,7 @@ Begin:
 			Sleep(0.1f);
 		}
 		class'CoopStatusLine'.default.bTransferSave = false;
-		`log("transfer to" @ MissionType @ "waited" @ ExecutingTime @ "s; save written=" $ class'CoopHarness'.static.BoolStr(!SaveSerializing()),, 'CoopTactical');
+		`log("transfer to" @ MissionType @ "waited" @ ExecutingTime @ "s; save written=" $ class'CoopFormat'.static.BoolStr(!SaveSerializing()),, 'CoopTactical');
 	}
 	TransferToNewMission();
 

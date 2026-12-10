@@ -1949,7 +1949,7 @@ static function SendProgress(int Query, int Frame)
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(Frame, Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(bHung ? 1 : 0, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopShowProgress", Params);
-	`log("show progress: frame" @ Frame @ "of" @ (Frames() - 1) @ "hung=" $ class'CoopHarness'.static.BoolStr(bHung) @ "(query" @ Query $ ")",, 'CoopShared');
+	`log("show progress: frame" @ Frame @ "of" @ (Frames() - 1) @ "hung=" $ class'CoopFormat'.static.BoolStr(bHung) @ "(query" @ Query $ ")",, 'CoopShared');
 }
 
 static function SendShown(int ShowEpochValue)
@@ -2048,11 +2048,11 @@ static function bool LostContact(int Slot)
 // One line with the token's state on this machine, for the test logs (@sharedstate).
 static function string Describe()
 {
-	return "shared state: active=" $ class'CoopHarness'.static.BoolStr(default.bTurnActive) @ "holder=" $ default.Holder
+	return "shared state: active=" $ class'CoopFormat'.static.BoolStr(default.bTurnActive) @ "holder=" $ default.Holder
 		@ "phase=" $ default.Phase @ "queue=" $ SlotList(default.Queue) @ "ready=" $ SlotList(default.ReadySlots)
-		@ "lease=" $ class'CoopHarness'.static.BoolStr(default.bLease) @ "requested=" $ class'CoopHarness'.static.BoolStr(default.bRequested)
-		@ "pending=" $ class'CoopHarness'.static.BoolStr(default.bPending) @ "lookonly=" $ class'CoopHarness'.static.BoolStr(default.bLookOnly)
-		@ "giveback=" $ class'CoopHarness'.static.BoolStr(default.bGiveBack) @ "frames=" $ Frames();
+		@ "lease=" $ class'CoopFormat'.static.BoolStr(default.bLease) @ "requested=" $ class'CoopFormat'.static.BoolStr(default.bRequested)
+		@ "pending=" $ class'CoopFormat'.static.BoolStr(default.bPending) @ "lookonly=" $ class'CoopFormat'.static.BoolStr(default.bLookOnly)
+		@ "giveback=" $ class'CoopFormat'.static.BoolStr(default.bGiveBack) @ "frames=" $ Frames();
 }
 
 // Host: a command of the shared turn from guest Slot (RawParams: what follows the slot). A slot whose connection is

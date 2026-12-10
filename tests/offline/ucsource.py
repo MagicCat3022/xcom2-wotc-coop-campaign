@@ -16,6 +16,10 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 MOD_CLASSES = REPO / "WOTCCoopCampaign" / "Src" / "WOTCCoopCampaign" / "Classes"
+# the lab's test bot (CoopHarness and its steps), a package of its own that only lab copies install
+LAB_CLASSES = REPO / "WOTCCoopLabHarness" / "Src" / "WOTCCoopLabHarness" / "Classes"
+# every folder of script a lab run loads: a step's handler, a line's format or a class may be in either
+CLASS_FOLDERS = (MOD_CLASSES, LAB_CLASSES)
 SDK_DEFAULT = Path(r"C:\Program Files (x86)\Steam\steamapps\common\XCOM 2 War of the Chosen SDK")
 
 TOKEN = re.compile(r"""
@@ -171,14 +175,19 @@ class _Parser:
         self.formats.append(Format(_normal([f"{tag}: ", *message]), where))
 
 
-def source_files(classes: Path = MOD_CLASSES) -> list[Path]:
-    return sorted(classes.glob("*.uc"))
+def source_files(folders: tuple[Path, ...] = CLASS_FOLDERS) -> list[Path]:
+    return sorted(path for folder in folders for path in folder.glob("*.uc"))
+
+
+def class_file(name: str, folders: tuple[Path, ...] = CLASS_FOLDERS) -> Path:
+    """The `.uc` file of a class of these folders (the first folder's path when none has it)."""
+    return next((f / f"{name}.uc" for f in folders if (f / f"{name}.uc").exists()), folders[0] / f"{name}.uc")
 
 
 @cache
-def log_formats(classes: Path = MOD_CLASSES) -> tuple[Format, ...]:
+def log_formats(folders: tuple[Path, ...] = CLASS_FOLDERS) -> tuple[Format, ...]:
     found: list[Format] = []
-    for path in source_files(classes):
+    for path in source_files(folders):
         parser = _Parser(tokens(path))
         parser.group(0, None)
         found += parser.formats
@@ -389,10 +398,10 @@ def _dispatcher_entries(toks: list[Token], body: int) -> list:
 
 
 @cache
-def _dispatchers(classes: Path) -> dict[str, list]:
+def _dispatchers(folders: tuple[Path, ...]) -> dict[str, list]:
     """Class name -> the entries of its Run(Cmd) (CoopHarness: RunHarnessCommand(Cmd))."""
     found = {}
-    for path in source_files(classes):
+    for path in source_files(folders):
         if not DISPATCHER.search(path.read_text(encoding="utf-8", errors="replace")):
             continue
         toks = tokens(path)
@@ -406,10 +415,10 @@ def _dispatchers(classes: Path) -> dict[str, list]:
 
 
 @cache
-def harness_handlers(classes: Path = MOD_CLASSES) -> tuple[Handler, ...]:
+def harness_handlers(folders: tuple[Path, ...] = CLASS_FOLDERS) -> tuple[Handler, ...]:
     """Every branch that can run a harness command, in the order the harness tries them: CoopHarness's own, then
     each class it hands the command to, where the hand-off stands."""
-    dispatchers = _dispatchers(classes)
+    dispatchers = _dispatchers(folders)
 
     def expand(cls: str) -> list[Handler]:
         out = []
@@ -420,9 +429,9 @@ def harness_handlers(classes: Path = MOD_CLASSES) -> tuple[Handler, ...]:
     return tuple(expand("CoopHarness"))
 
 
-def unreached_dispatchers(classes: Path = MOD_CLASSES) -> list[str]:
+def unreached_dispatchers(folders: tuple[Path, ...] = CLASS_FOLDERS) -> list[str]:
     """Classes with a Run(Cmd) the harness never hands a command to: their steps are unknown commands."""
-    dispatchers = _dispatchers(classes)
+    dispatchers = _dispatchers(folders)
     reached, todo = set(), ["CoopHarness"]
     while todo:
         cls = todo.pop()
@@ -437,11 +446,11 @@ def harness_handler(cmd: str) -> Handler | None:
     return next((h for h in harness_handlers() if h.accepts(cmd)), None)
 
 
-def left_length_mismatches(classes: Path = MOD_CLASSES) -> list[str]:
+def left_length_mismatches(folders: tuple[Path, ...] = CLASS_FOLDERS) -> list[str]:
     """Left(X, N) ~= "text" with N other than the text's length: the comparison never holds (N shorter: never for a
     longer command; N longer: only for the bare text)."""
     found = []
-    for path in source_files(classes):
+    for path in source_files(folders):
         toks = tokens(path)
         for i in range(len(toks) - 7):
             seq = toks[i:i + 8]
@@ -453,9 +462,9 @@ def left_length_mismatches(classes: Path = MOD_CLASSES) -> list[str]:
     return found
 
 
-def overlapping_handlers(classes: Path = MOD_CLASSES) -> list[str]:
+def overlapping_handlers(folders: tuple[Path, ...] = CLASS_FOLDERS) -> list[str]:
     """Commands two branches accept, where the first has no other condition: the second never runs for them."""
-    handlers = harness_handlers(classes)
+    handlers = harness_handlers(folders)
     found = []
     for h in handlers:
         for name in h.names():
@@ -478,7 +487,8 @@ EXEC = re.compile(r"\bexec\s+function\s+(?:\w+\s+)?(\w+)\s*\(", re.I)
 
 @cache
 def exec_functions(sdk: Path | None) -> frozenset[str]:
-    """Names (lower case) of the exec functions in the mod and, when given, the SDK's original sources."""
+    """Names (lower case) of the exec functions in the mod and its lab harness and, when given, the SDK's original
+    sources."""
     files = source_files() + (sorted(sdk.rglob("*.uc")) if sdk else [])
     names = set()
     for path in files:

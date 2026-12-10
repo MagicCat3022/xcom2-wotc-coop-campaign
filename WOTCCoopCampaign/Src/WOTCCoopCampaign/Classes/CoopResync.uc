@@ -267,7 +267,7 @@ static function Release()
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopSession'.default.bGrantPending ? 1 : 0, Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopResyncReady", Params);
-	`log("resync: ready for the host's campaign, baton grant waiting=" $ class'CoopHarness'.static.BoolStr(class'CoopSession'.default.bGrantPending),, 'CoopCampaign');
+	`log("resync: ready for the host's campaign, baton grant waiting=" $ class'CoopFormat'.static.BoolStr(class'CoopSession'.default.bGrantPending),, 'CoopCampaign');
 }
 
 // ---------------------------------------------------------------- host

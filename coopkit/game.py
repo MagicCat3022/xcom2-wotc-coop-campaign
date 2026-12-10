@@ -26,7 +26,7 @@ from pathlib import Path
 import psutil
 
 from coopkit import chl, desktop
-from coopkit.lab import MOD, Copy, LabFailure, lock, workspace
+from coopkit.lab import HARNESS, MOD, Copy, LabFailure, lock, workspace
 
 # no -log: it opens a console window, and Launch.log is written without it. No -nosound: without an audio device
 # UINarrativeMgr.FinishConversation0 hits a None AudioComponent, the conversation never ends, and the next
@@ -348,11 +348,12 @@ def ual_loads(copy: Copy) -> bool:
     return (copy.bin / UAL).exists()
 
 
-def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, extra_mods: list[str] = (),
-            normal_graphics: bool = False, end_screens: bool = False, native: Path | None = None,
-            chl_component: bool = True, normal_speed: bool = False) -> None:
-    """Install the mod package and the Community Highlander with its Alien Hunters component when the copy has that
-    DLC (coopkit.chl), make them the only active mods besides extra_mods, and give the harness its steps.
+def prepare(copy: Copy, mod_package: Path, harness_package: Path, steps: list[str], cutscenes: bool,
+            extra_mods: list[str] = (), normal_graphics: bool = False, end_screens: bool = False,
+            native: Path | None = None, chl_component: bool = True, normal_speed: bool = False) -> None:
+    """Install the mod package, its lab harness package (the test bot, which only lab copies get) and the Community
+    Highlander with its Alien Hunters component when the copy has that DLC (coopkit.chl), make them the only active
+    mods besides extra_mods, and give the harness its steps.
     cutscenes, end_screens, normal_speed: see write_steps. extra_mods: names starting with EXTRA_MOD_PREFIX of empty
     mods installed and active as well. normal_graphics: the game's Medium preset (MEDIUM_BUCKET), and the engine's
     shipped values (BaseEngine.ini) for the keys of LOW_GRAPHICS the preset lacks; the copy's XComEngine.ini keeps the
@@ -360,9 +361,10 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
     in a copy with Ultimate ASI Loader (ual_loads) they go into Binaries\\Win64\\scripts, where the loader finds them.
     chl_component: False leaves out the Alien Hunters component (chl.install)."""
     drop_cut_photobooth(copy)
-    if copy.mod.exists():
-        shutil.rmtree(copy.mod)
-    shutil.copytree(mod_package, copy.mod)
+    for folder, package in ((copy.mod, mod_package), (copy.harness, harness_package)):
+        if folder.exists():
+            shutil.rmtree(folder)
+        shutil.copytree(package, folder)
     highlanders = chl.install(copy, chl_component)
     remove_extra_mods(copy)
     for name in extra_mods:
@@ -373,7 +375,7 @@ def prepare(copy: Copy, mod_package: Path, steps: list[str], cutscenes: bool, ex
         replace_file(folder / f"{name}.XComMod",
                      f"[mod]\npublishedFileId=0\nTitle={name}\nDescription=Empty lab test mod.\nRequiresXPACK=true\n")
     # the game regenerates XComModOptions.ini from DefaultModOptions.ini
-    active = "".join(f"ActiveMods={m}\n" for m in [*highlanders, MOD, *extra_mods])
+    active = "".join(f"ActiveMods={m}\n" for m in [*highlanders, MOD, HARNESS, *extra_mods])
     replace_file(copy.game / "Config" / "DefaultModOptions.ini", f"[Engine.XComModOptions]\n{active}")
     (copy.game / "Config" / "XComModOptions.ini").unlink(missing_ok=True)
     # the hosts and slots a guest remembers (CoopGuestMemory): each run starts with none, so a guest's first hello asks
@@ -459,7 +461,7 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
     (CoopCutsceneSkip). end_screens: a guest's post-mission screens wait for a step or a key; otherwise its harness
     continues each a second after it shows (CoopEndScreenSkip). normal_speed: the copy plays mission animations at the
     game's normal speed; otherwise its harness turns on the game's Zip Mode option (CoopHarness.SetZipMode)."""
-    lines = [f"[{MOD}.CoopHarness]", f'InstanceTag="{copy.tag}"', f"bSkipCutscenes={str(not cutscenes).lower()}",
+    lines = [f"[{HARNESS}.CoopHarness]", f'InstanceTag="{copy.tag}"', f"bSkipCutscenes={str(not cutscenes).lower()}",
              f"bSkipEndScreens={str(not end_screens).lower()}", f"bZipMode={str(not normal_speed).lower()}"]
     for step in steps:
         delay, cmd = step.split("|", 1)
@@ -468,7 +470,7 @@ def write_steps(copy: Copy, steps: list[str], cutscenes: bool, end_screens: bool
         if '"' in cmd:
             raise ValueError(f"a harness step cannot hold a double quote: {step}")
         lines.append(f'.Steps=(Delay={delay},Cmd="{cmd}")')
-    replace_file(copy.mod / "Config" / "XComCoopHarness.ini", "\n".join(lines) + "\n")
+    replace_file(copy.harness / "Config" / "XComCoopHarness.ini", "\n".join(lines) + "\n")
     (copy.game / "Config" / "XComCoopHarness.ini").unlink(missing_ok=True)
 
 

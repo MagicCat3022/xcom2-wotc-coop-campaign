@@ -38,6 +38,8 @@ from pathlib import Path
 import psutil
 
 MOD = "WOTCCoopCampaign"
+# the lab's test bot (CoopHarness and its steps): a mod of its own, compiled against MOD, which only lab copies install
+HARNESS = "WOTCCoopLabHarness"
 PAIRS = (("test-install", "test-install-b"), ("test-install-c", "test-install-d"))
 BASE_PORT = 7778
 PORT_STEP = 100
@@ -125,6 +127,10 @@ class Copy:
     @property
     def mod(self) -> Path:
         return self.game / "Mods" / MOD
+
+    @property
+    def harness(self) -> Path:
+        return self.game / "Mods" / HARNESS
 
 
 @dataclass(frozen=True)

@@ -67,11 +67,12 @@ DUMP_WAIT_SECONDS = 15
 # test_guestrestart, 20261129-200533-test_lategame_soak).
 STUN_BINDING = bytes.fromhex("000100002112a442")
 # A script warning ("Accessed None 'X'", "Attempt to assign variable through None", ...) raised in a function of the
-# mod's own package: the warning, the object's line, then "Function WOTCCoopCampaign.<Class>:<Function>:<offset>". The
-# base game's own warnings name its packages (Function XComGame....) and fail no run. The shipped game logs no script
-# warning, so a player's log never shows these: a lab run is where they are seen.
-MOD_SCRIPT_WARNING = re.compile(
-    r"ScriptWarning: (?P<what>[^\r\n]*)\s*\n\t[^\r\n]*\s*\n\tFunction WOTCCoopCampaign\.(?P<at>\w+:\w+):[0-9A-F]+")
+# mod's own package or of its lab harness: the warning, the object's line, then "Function WOTCCoopCampaign.<Class>:
+# <Function>:<offset>" (WOTCCoopLabHarness.<Class>... for the harness). The base game's own warnings name its packages
+# (Function XComGame....) and fail no run. The shipped game logs no script warning, so a player's log never shows
+# these: a lab run is where they are seen.
+MOD_SCRIPT_WARNING = re.compile(r"ScriptWarning: (?P<what>[^\r\n]*)\s*\n\t[^\r\n]*\s*\n\t"
+                                r"Function (?:WOTCCoopCampaign|WOTCCoopLabHarness)\.(?P<at>\w+:\w+):[0-9A-F]+")
 # The mod's script warnings of a game that exits after its harness's last step ("done" event): its panels refresh while
 # the engine takes the screens down. In the 1582 run folders of 2026-12-01 to 2026-12-06 they came only after "done"
 # (22 of 373 passing runs); every mod warning before "done" came from the test probe CoopActionWatch.LogMatinee, which
@@ -754,7 +755,7 @@ def run(name: str, pin: build.Pin, scenario: Scenario,
             for tag, fixture in scenario.fixtures.items():
                 installed[tag] = fixtures.install(copies[tag].game, fixture)
             for tag, c in copies.items():
-                game.prepare(c, pin.package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
+                game.prepare(c, pin.package, pin.harness_package, fmt(tag, scenario.steps[tag]), scenario.cutscenes,
                              scenario.extra_mods.get(tag, []), scenario.normal_graphics, scenario.end_screens, native,
                              tag not in scenario.no_chl_component, scenario.normal_speed)
             for watcher in strangers + freezes + keys:    # after prepare has removed the last run's logs

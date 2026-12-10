@@ -55,7 +55,7 @@ static function Open()
 	View.bWaiting = true;
 	View.SetTimer(0.1, true, nameof(PushWhenReady));
 	`log("summary: waits for the mission map's UI; 2D movie inited="
-		$ class'CoopHarness'.static.BoolStr(Pres.Get2DMovie() != none && Pres.Get2DMovie().bIsInited),, 'CoopSummary');
+		$ class'CoopFormat'.static.BoolStr(Pres.Get2DMovie() != none && Pres.Get2DMovie().bIsInited),, 'CoopSummary');
 }
 
 function PushWhenReady()
@@ -132,7 +132,7 @@ simulated function InitScreen(XComPlayerController InitController, UIMovie InitM
 	bAborted = class'CoopMissionReport'.default.Result == class'CoopMissionReport'.const.RESULT_ABORTED;
 	`log("summary: up with the host's report of mission" @ class'CoopMissionReport'.default.Mission $ ":"
 		@ class'CoopMissionReport'.static.ResultText(class'CoopMissionReport'.default.Result) $ "; this machine's battle data"
-		@ BattleData.ObjectID @ "reads won=" $ class'CoopHarness'.static.BoolStr(BattleData.bLocalPlayerWon),, 'CoopSummary');
+		@ BattleData.ObjectID @ "reads won=" $ class'CoopFormat'.static.BoolStr(BattleData.bLocalPlayerWon),, 'CoopSummary');
 }
 
 // UIMissionSummary.OnInit's single-player half, with the host's result
@@ -168,7 +168,7 @@ static function string ShownText(UIMissionSummary Summary)
 
 static function string Plain(string Html)
 {
-	return class'CoopContentTests'.static.PlainText(Html);
+	return class'CoopFormat'.static.PlainText(Html);
 }
 
 // The summary's title: MISSION COMPLETE, MISSION ABANDONED or MISSION FAILED, coloured as the game colours it

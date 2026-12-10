@@ -72,7 +72,8 @@ CHAT_INPUT = re.compile(r"CoopFollow: follow: chat input [^\r\n]*")
 ASK_EVENTS = re.compile(r"CoopFollow: followbar take clicked following=\w+|CoopCampaign: baton request: the holder said no"
                         r"|CoopFollow: follow: stopped: [^\r\n]*")
 # a script warning from a CoopFollow class: the warning, the object, the function (CoopFollowArmory:Read:0754)
-FOLLOW_WARNING = re.compile(r"ScriptWarning: Accessed None[^\r\n]*\r*\n\t[^\r\n]*\r*\n\tFunction WOTCCoopCampaign\."
+FOLLOW_WARNING = re.compile(r"ScriptWarning: Accessed None[^\r\n]*\r*\n\t[^\r\n]*\r*\n\t"
+                            r"Function (?:WOTCCoopCampaign|WOTCCoopLabHarness)\."
                             r"(CoopFollow\w*:\w+):")
 # The follower opens only the latest chain it received, so it may pass over a chain the holder replaced at once (a
 # list that selects its first row a moment after it opens). Each step of the scenario (lockstep) keeps its chain for

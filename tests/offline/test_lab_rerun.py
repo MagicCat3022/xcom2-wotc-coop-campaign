@@ -1,9 +1,9 @@
 """The lab's pytest plugin (coopkit.labplugin) in a real pytest session: the session's build pin, the rerun guard and
-the end lines. The builds and the game are faked: the checkout is a folder whose build.txt names the mod's build id and
-whose native.txt holds the DLL's bytes; a run makes its folder, a log that names the build id of the package it was
-given, and loaded.txt (that build id and the DLL's bytes). The tests' lab workspace is in tmp_path. A session runs the
-test file below with `play(steps)`; its outcome and steps come from the environment, so each test sets up its history
-by running sessions, as an agent would.
+the end lines. The builds and the game are faked: the checkout is a folder whose build.txt names the mod's build id,
+whose harness.txt names the lab harness's id and whose native.txt holds the DLL's bytes; a run makes its folder, a log
+that names the build id of the package it was given, and loaded.txt (that build id and the DLL's bytes). The tests' lab
+workspace is in tmp_path. A session runs the test file below with `play(steps)`; its outcome and steps come from the
+environment, so each test sets up its history by running sessions, as an agent would.
 
 Every test names its break: the change to the code under test that turns it red.
 """
@@ -58,6 +58,12 @@ def build_native(into):
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+def build_harness(into):
+    note("harness")
+    (into / "WOTCCoopLabHarness").mkdir()
+    return (SOURCE / "harness.txt").read_text()
+
+
 def run(name, pin, scenario, on_start=None):
     runs = Path(os.environ["COOP_WORKSPACE"]) / "runs"
     runs.mkdir(parents=True, exist_ok=True)
@@ -75,6 +81,7 @@ def run(name, pin, scenario, on_start=None):
 def fakes():
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(build, "build_mod", build_mod)
+        mp.setattr(build, "build_harness", build_harness)
         mp.setattr(build, "build_native", build_native)
         mp.setattr(labplugin, "run", run)
         mp.setattr(labplugin, "keep_awake", nullcontext)
@@ -143,6 +150,7 @@ class Lab:
         self.source = tmp_path / "checkout"
         self.source.mkdir()
         (self.source / "native.txt").write_text("dll v1")
+        (self.source / "harness.txt").write_text("1a2b3c4d")
         monkeypatch.setenv("COOP_WORKSPACE", str(self.workspace))
         monkeypatch.setenv("LAB_SOURCE", str(self.source))
         monkeypatch.delenv("COOP_RERUN", raising=False)
@@ -205,6 +213,14 @@ def test_a_new_build_id_runs_the_test_again(lab):
     # break: the key leaves out the build id
     lab.session()
     lab.session(build="99999999")
+    assert len(lab.runs) == 2
+
+
+def test_a_new_lab_harness_runs_the_test_again(lab):
+    # The harness is a package of its own: its change keeps the mod's build id. break: the key leaves out the harness
+    lab.session()
+    (lab.source / "harness.txt").write_text("5e6f7a8b")
+    lab.session()
     assert len(lab.runs) == 2
 
 
@@ -274,8 +290,9 @@ def test_every_run_of_a_session_loads_the_build_the_session_pinned(lab):
     first = lab.session(args=["test_merge.py"])
     assert first.parseoutcomes() == {"passed": 2}
     assert lab.loaded() == ["abcd1234 dll v1"] * 2
-    assert lab.builds() == ["mod", "native"]
-    assert any(line.startswith("lab: pinned mod build abcd1234, native lab:") for line in first.outlines)
+    assert lab.builds() == ["mod", "harness", "native"]
+    assert any(line.startswith("lab: pinned mod build abcd1234, lab harness 1a2b3c4d, native lab:")
+               for line in first.outlines)
     lab.pytester.runpytest("-p", "no:cacheprovider", "test_merge.py::test_second")
     assert lab.loaded()[-1] == "ffff0000 dll v2"
     assert list((lab.workspace / "pins").iterdir()) == []
@@ -290,7 +307,7 @@ def test_xdist_workers_share_one_pin(lab):
     result = lab.pytester.runpytest_subprocess("-p", "no:cacheprovider", "-n", "2", "--dist", "each", "--rerun",
                                                  "test_two.py")
     assert result.parseoutcomes() == {"passed": 4}
-    assert lab.builds() == ["mod", "native"]
+    assert lab.builds() == ["mod", "harness", "native"]
     assert lab.loaded() == ["abcd1234 dll v1"] * 4
     assert len({(run / "loaded.txt").read_text().split()[-1] for run in lab.runs}) == 2    # both workers ran
     assert list((lab.workspace / "pins").iterdir()) == []
@@ -304,5 +321,5 @@ def test_a_failed_build_fails_the_session_at_its_first_lab_test_with_the_error(l
     assert result.parseoutcomes() == {"errors": 1}
     assert "error[E0425]: cannot find value `x` in this scope" in result.stdout.str()
     assert "Interrupted: the session's build failed" in result.stdout.str()
-    assert lab.builds() == ["mod", "native"]
+    assert lab.builds() == ["mod", "harness", "native"]
     assert lab.runs == []

@@ -67,12 +67,12 @@ event Tick(float DeltaTime)
 		return;
 	}
 	Objectives = HUD.m_kObjectivesControl;
-	Now = "watching=" $ class'CoopHarness'.static.BoolStr(`TACTICALRULES.IsInState('PerformingReplay')
+	Now = "watching=" $ class'CoopFormat'.static.BoolStr(`TACTICALRULES.IsInState('PerformingReplay')
 			&& class'CoopTacticalRuleset'.static.HandoffActive())
-		@ "soldier=" $ class'CoopHarness'.static.BoolStr(HUD.m_kStatsContainer.bIsVisible)
-		@ "weapon=" $ class'CoopHarness'.static.BoolStr(HUD.m_kInventory.bIsVisible)
-		@ "perks=" $ class'CoopHarness'.static.BoolStr(HUD.m_kPerks.bIsVisible)
-		@ "objectives=" $ class'CoopHarness'.static.BoolStr(Objectives != none && Objectives.bIsInited
+		@ "soldier=" $ class'CoopFormat'.static.BoolStr(HUD.m_kStatsContainer.bIsVisible)
+		@ "weapon=" $ class'CoopFormat'.static.BoolStr(HUD.m_kInventory.bIsVisible)
+		@ "perks=" $ class'CoopFormat'.static.BoolStr(HUD.m_kPerks.bIsVisible)
+		@ "objectives=" $ class'CoopFormat'.static.BoolStr(Objectives != none && Objectives.bIsInited
 			&& Objectives.Movie.GetVariableBool(string(Objectives.MCPath) $ "._visible")
 			&& Objectives.Movie.GetVariableNumber(string(Objectives.MCPath) $ "._alpha") > 0);
 	if (Now != Last)

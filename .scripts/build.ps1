@@ -4,7 +4,7 @@ Param(
     [string] $gamePath,     # ...\XCom2-WarOfTheChosen (use a TEST install)
     [string] $config,       # build configuration
     [string] $mod = "WOTCCoopCampaign",
-    [string] $include = ""  # one more source folder of script packages the mod compiles against (X2ModBuildCommon IncludeSrc)
+    [string] $include = ""  # more source folders of script packages the mod compiles against, ";" between them (X2ModBuildCommon IncludeSrc)
 )
 
 $ScriptDirectory = Split-Path $MyInvocation.MyCommand.Path
@@ -31,7 +31,7 @@ if (-not (Test-Path "$chl\X2WOTCCommunityHighlander\Src\XComGame")) {
     ThrowFailure "The Community Highlander source is missing at ${chl}: run git submodule update --init"
 }
 $builder.IncludeSrc("$chl\X2WOTCCommunityHighlander\Src")
-if ($include) { $builder.IncludeSrc($include) }
+foreach ($folder in $include -split ";") { if ($folder) { $builder.IncludeSrc($folder) } }
 # CHL's own build writes its version (VERSION.ps1) into its version classes; this one does the same, so the compiled
 # XComGame holds the version the Workshop item reports (CHXComGameVersionTemplate), and the script tests read it.
 $builder.AddPreMakeHook({

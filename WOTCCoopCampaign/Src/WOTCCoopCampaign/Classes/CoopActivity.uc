@@ -237,8 +237,8 @@ static function Tick()
 	{
 		if (Text != default.LocalShown || bEditing != default.bLocalEditing || bControl != default.bLocalControl)
 		{
-			`log("activity: player" @ class'CoopRole'.static.LocalSlot() @ Text @ "editing=" $ class'CoopHarness'.static.BoolStr(bEditing)
-				@ "control=" $ class'CoopHarness'.static.BoolStr(bControl),, 'CoopActivity');
+			`log("activity: player" @ class'CoopRole'.static.LocalSlot() @ Text @ "editing=" $ class'CoopFormat'.static.BoolStr(bEditing)
+				@ "control=" $ class'CoopFormat'.static.BoolStr(bControl),, 'CoopActivity');
 		}
 		default.LocalShown = Text;
 		default.bLocalEditing = bEditing;
@@ -387,8 +387,8 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	if (TextOf(Slot) != Text || (Slot >= 0 && Slot < default.SlotEditing.Length && (default.SlotEditing[Slot] != 0) != bEditing)
 		|| (Slot >= 0 && Slot < default.SlotControl.Length && (default.SlotControl[Slot] != 0) != bControl))
 	{
-		`log("activity of player" @ Slot $ ":" @ Text @ "editing=" $ class'CoopHarness'.static.BoolStr(bEditing)
-			@ "control=" $ class'CoopHarness'.static.BoolStr(bControl),, 'CoopActivity');
+		`log("activity of player" @ Slot $ ":" @ Text @ "editing=" $ class'CoopFormat'.static.BoolStr(bEditing)
+			@ "control=" $ class'CoopFormat'.static.BoolStr(bControl),, 'CoopActivity');
 	}
 	Note(Slot, Text, bEditing, bControl);
 	if (!class'CoopRole'.static.IsGuest() && class'CoopRole'.default.ConnectedSlots.Length > 1)

@@ -248,17 +248,17 @@ static function LogDrawn()
 	Loadout = UIArmory_Loadout(View.Movie.Stack.GetFirstInstanceOf(class'UIArmory_Loadout'));
 	if (Loadout != none && Loadout.bItemsStripped && Loadout.bWeaponsStripped && Loadout.bGearStripped && !Loadout.bUseNavHelp)
 	{
-		class'CoopContentTests'.static.LogText('GuestLoadoutTrimmed', Loadout, "no strip buttons");
+		class'CoopDrawn'.static.LogText('GuestLoadoutTrimmed', Loadout, "no strip buttons");
 	}
 	foreach class'CoopOptimism'.default.Pending(Order)
 	{
-		class'CoopContentTests'.static.LogText('GuestPreview', View, "soldier" @ Order.Edit.Soldier @ class'CoopOptimism'.static.Label(Order)
+		class'CoopDrawn'.static.LogText('GuestPreview', View, "soldier" @ Order.Edit.Soldier @ class'CoopOptimism'.static.Label(Order)
 			@ (class'CoopOptimism'.static.Shows(Order) ? "shown" : "not shown") $ ", the host has not settled it");
 	}
 	Order = class'CoopOptimism'.default.LastUndone;
 	if (Order.Edit.Seq > 0)
 	{
-		class'CoopContentTests'.static.LogText('GuestUndone', View, "soldier" @ Order.Edit.Soldier @ class'CoopOptimism'.static.Label(Order)
+		class'CoopDrawn'.static.LogText('GuestUndone', View, "soldier" @ Order.Edit.Soldier @ class'CoopOptimism'.static.Label(Order)
 			@ (class'CoopOptimism'.static.Shows(Order) ? "still shown" : "undone, the soldier holds"
 			@ class'CoopSquadEdit'.static.HeldTemplate(Order.Edit.Soldier, Order.Edit.InvSlot)));
 	}

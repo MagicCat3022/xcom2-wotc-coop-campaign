@@ -209,7 +209,7 @@ simulated function ShowLines(string S, int Y, int Margin)
 }
 
 // The part of the selected unit that stands in the box's rectangle X0, Y0, W, H on the screen or within GAP of it (its
-// flag, else its body: CoopContentTests.UnitFlagRect and UnitBodyRect), as "flag x=.. y=.. w=.. h=.."; "" for none.
+// flag, else its body: CoopDrawn.UnitFlagRect and UnitBodyRect), as "flag x=.. y=.. w=.. h=.."; "" for none.
 simulated function string UnitUnder(int X0, int Y0, int W, int H)
 {
 	local XComPresentationLayer Pres;
@@ -224,11 +224,11 @@ simulated function string UnitUnder(int X0, int Y0, int W, int H)
 	{
 		return "";
 	}
-	if (class'CoopContentTests'.static.UnitFlagRect(Pres, Unit, X, Y, UnitW, UnitH) && Covers(X0, Y0, W, H, X, Y, UnitW, UnitH))
+	if (class'CoopDrawn'.static.UnitFlagRect(Pres, Unit, X, Y, UnitW, UnitH) && Covers(X0, Y0, W, H, X, Y, UnitW, UnitH))
 	{
 		return "flag" @ RectStr(X, Y, UnitW, UnitH);
 	}
-	if (class'CoopContentTests'.static.UnitBodyRect(Pres, Unit, X, Y, UnitW, UnitH) && Covers(X0, Y0, W, H, X, Y, UnitW, UnitH))
+	if (class'CoopDrawn'.static.UnitBodyRect(Pres, Unit, X, Y, UnitW, UnitH) && Covers(X0, Y0, W, H, X, Y, UnitW, UnitH))
 	{
 		return "body" @ RectStr(X, Y, UnitW, UnitH);
 	}
@@ -255,8 +255,8 @@ static function int ObjectivesBottomY()
 
 	Pres = XComPresentationLayer(class'CoopAvengerFeed'.static.LocalPres());
 	List = (Pres != none && Pres.GetTacticalHUD() != none) ? Pres.GetTacticalHUD().m_kObjectivesControl : none;
-	if (List == none || !List.bIsInited || !class'CoopContentTests'.static.Drawn(List)
-		|| !class'CoopContentTests'.static.ClipRect(List.Movie, string(List.MCPath), X0, Y0, W, H))
+	if (List == none || !List.bIsInited || !class'CoopDrawn'.static.Drawn(List)
+		|| !class'CoopDrawn'.static.ClipRect(List.Movie, string(List.MCPath), X0, Y0, W, H))
 	{
 		return 0;
 	}
