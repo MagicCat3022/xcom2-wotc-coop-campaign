@@ -1,8 +1,11 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    UIScreenListener_CoopPauseMenu.uc
 //  PURPOSE: The pause menu pauses only when not IsMultiplayerGame() (UIPauseMenu.InitScreen);
-//           in a co-op campaign it pauses as in single player (CoopRules). Closing it unpauses
-//           in the base code either way. A paused copy keeps receiving network data.
+//           on the Avenger of a co-op campaign it pauses as in single player (CoopRules): the pause holds the world
+//           still before the menu's exits leave the Avenger (CoopDeparture). A mission runs on under the menu, as in
+//           the base game's multiplayer: a paused machine shows no frame of the other players' actions, and the host
+//           waits for its show of each one (CoopSharedTurn). Closing the menu unpauses in the base code either way. A
+//           paused copy keeps receiving network data.
 //           Exit to Main Menu and Quit to Desktop tell the other players first (CoopLeaving): the menu's question
 //           (UIDialogueBox.AddDialog) is in the dialog box's data when its push takes the focus from the top screen,
 //           and the listener hooks the player's answer there. The top screen is the menu, or a screen the stack keeps
@@ -34,7 +37,7 @@ event OnInit(UIScreen Screen)
 	{
 		return;
 	}
-	if (class'CoopRules'.static.CoopMP())
+	if (class'CoopRules'.static.CoopMP() && XComHQPresentationLayer(Screen.Movie.Pres) != none)
 	{
 		Screen.PC.SetPause(true);
 		`log("pause menu: paused (co-op campaign)",, 'CoopRules');
