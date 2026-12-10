@@ -78,9 +78,14 @@ var config int RemoteFrames;         // frames the partner's aligns and merges (
 // Two batches sent 0.23 s apart arrived as one merge callback (test "projects" in the suite:
 // two "CoopAlign" handled, one merge received; the first batch's object was lost). Frames
 // made meanwhile wait in the next batch; a merge not acknowledged in time is sent again.
+// The host's merge goes to every guest, so it is in flight until each guest it went to answered or left
+// (MergeAckSlots): with 3-4 players the first guest's answer let the next batch go out while the other guest was still
+// taking a whole-campaign merge, and that guest's next "CoopAlign" and merge came in with it (runs
+// 20261209-194437-test_debrief_three-720sy_zu and 20261209-200427-test_relay_rejoin-o8pjbr57, Launch-C.log: DESYNC).
 var config bool bMergeInFlight;
 var config float MergeSentTime;
 var config array<int> InFlightObjects;
+var config array<int> MergeAckSlots;    // host: the guests whose "CoopMergeAck" the merge in flight waits for
 const MergeAckTimeoutSeconds = 5.0;
 
 // Host: the guests' squad orders (CoopSquadEdit) whose frames are in the batch, as player and sequence pairs. The batch's
@@ -764,6 +769,7 @@ static function FlushBatch()
 		default.bMergeInFlight = false;
 		return;
 	}
+	ForgetLeftMergeAcks();
 	if (default.bMergeInFlight)
 	{
 		if (Now() - default.MergeSentTime < MergeAckTimeoutSeconds)
@@ -845,10 +851,58 @@ static function FlushBatch()
 	`XCOMNETMANAGER.SendRemoteCommand("CoopAlign", AlignParams);
 	`XCOMNETMANAGER.SendMergeGameState(History.GetGameStateFromHistory(-1));
 	default.bMergeInFlight = true;
+	default.MergeAckSlots.Length = 0;
+	if (!class'CoopRole'.static.IsGuest())
+	{
+		default.MergeAckSlots = class'CoopRole'.default.ConnectedSlots;
+	}
 	default.MergeSentTime = Now();
 	RescheduleFlush(); // polls for the ack, then sends what collected meanwhile
 	`log("sent batch of" @ Frames @ "frames," @ Batch.GetNumGameStateObjects() @ "objects, fp=" $ Fp
 		$ (default.InFlightSettles.Length > 0 ? ", settles " $ class'CoopOptimism'.static.Pairs(default.InFlightSettles) : ""),, 'CoopCampaign');
+}
+
+// A "CoopMergeAck" from player Slot. A guest's merge goes only to the host; the host's merge is in flight until every
+// guest in MergeAckSlots answered or left.
+static function MergeAcked(int Slot)
+{
+	if (!default.bMergeInFlight)
+	{
+		return;
+	}
+	if (default.MergeAckSlots.Length > 0)
+	{
+		default.MergeAckSlots.RemoveItem(Slot);
+		ForgetLeftMergeAcks();
+		if (default.MergeAckSlots.Length > 0)
+		{
+			`log("merge acknowledged by player" @ Slot $ "; waiting for player(s)" @ class'CoopLink'.static.SlotList(default.MergeAckSlots),, 'CoopCampaign');
+			return;
+		}
+	}
+	default.bMergeInFlight = false;
+}
+
+// Host: a guest that left answers no merge; the merge is acknowledged once the guests left to answer have.
+static function ForgetLeftMergeAcks()
+{
+	local int i;
+
+	if (default.MergeAckSlots.Length == 0)
+	{
+		return;
+	}
+	for (i = default.MergeAckSlots.Length - 1; i >= 0; i--)
+	{
+		if (class'CoopRole'.default.ConnectedSlots.Find(default.MergeAckSlots[i]) == INDEX_NONE)
+		{
+			default.MergeAckSlots.Remove(i, 1);
+		}
+	}
+	if (default.MergeAckSlots.Length == 0)
+	{
+		default.bMergeInFlight = false;
+	}
 }
 
 // The holder: every object of the fingerprint's parts (CoopFingerprint) whose hash differs from the snapshot joins the
@@ -960,6 +1014,7 @@ function OnReceiveMergeGameState(XComGameState InGameState)
 	default.AppliedBatch = default.PendingBatch;
 	FramesBefore = `XCOMHISTORY.GetNumGameStates();
 
+	class'XComGameStateNetworkManager'.static.AddCommandParam_Int(class'CoopRoster'.static.MySlot(), Params);
 	`XCOMNETMANAGER.SendRemoteCommand("CoopMergeAck", Params); // the sender may send its next batch
 
 	if (`XCOMHISTORY.GetCurrentHistoryIndex() != default.AlignTarget)
@@ -1066,7 +1121,7 @@ function OnRemoteCommand(string Command, array<byte> RawParams)
 	}
 	else if (Command == "CoopMergeAck")
 	{
-		default.bMergeInFlight = false;
+		MergeAcked(RawParams.Length > 0 ? class'XComGameStateNetworkManager'.static.GetCommandParam_Int(RawParams) : -1);
 	}
 	else if (Command == "CoopBatonRequest")
 	{

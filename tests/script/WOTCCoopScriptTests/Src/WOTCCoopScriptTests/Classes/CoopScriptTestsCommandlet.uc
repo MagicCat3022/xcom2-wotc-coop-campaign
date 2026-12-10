@@ -89,6 +89,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_ResyncNoResultUncounted')
 	Tests.Add(class'CoopTest_BatonTakenVoidsGrant')
 	Tests.Add(class'CoopTest_GrantWaitsForHeldBatch')
+	Tests.Add(class'CoopTest_HostMergeWaitsForEveryGuest')
 	Tests.Add(class'CoopTest_ControlHolderFromActivity')
 	Tests.Add(class'CoopTest_ResyncToastNamesGuests')
 	Tests.Add(class'CoopTest_PlayerPanelScreens')
