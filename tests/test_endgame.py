@@ -264,8 +264,15 @@ def test_transfer_during_save(play, players):
     # Solo: one copy, on its first turn. Co-op: the host's turn after one round; the host presses F5 while the
     # autosave is written, right before the transfer, and the game refuses that second save (AllowSaving is false
     # during a save); a fingerprint barrier on the showdown map ends the run.
+    # Co-op also launches the mission while a save is written: the host fills its squad on the Geoscape, @hud's
+    # switch to the Avenger starts the autosave of the 12 MB campaign, and the host launches 1 s later. The launch's
+    # departure from the Avenger waits for that save once its 1 s pause is over (CoopDeparture.WaitsForSave). Without
+    # that wait the host crashed with the same garbage collection assert in runs sm0rkssy and ifez6s8w, which launched
+    # 4 s into the save. A solo launch leaves without a departure (CoopStrategy.HoldsLaunch), so solo keeps its steps
+    # and stays the reference for the transfer's wait alone.
     expect = ["transfer to GP_FortressShowdown waits for the save being written",
               "transfer to GP_FortressShowdown frames=", "Plot_ALN_AvatarShowdown_01"]
+    match = {}
     if players == "solo":
         host = ["2|@newcampaign", "1|@waitstrategy", f"1|@growhistory {HISTORY_KB}", "1|@hud", "1|@squad 4",
                 "1|@missions", "2|@launch MissionSource_Final", "1|@waittactical", "1|@missionstart", "1|@waitmyturn",
@@ -273,16 +280,23 @@ def test_transfer_during_save(play, players):
         copies = {"A": host}
     else:
         host, guest = mission_rounds([], "MissionSource_Final", rounds=1, grown=True)
+        host.remove("1|@hud")
+        launch = host.index("2|@launch MissionSource_Final")
+        host[launch:launch + 1] = ["1|@hud", "1|@launch MissionSource_Final"]
         # the co-op save of this campaign is written 1.7-2.7 s after the turn starts
         host += ["0.1|@markloaded", "0.1|@quicksave", "0.1|@transfer", "1|@waittactical", "1|@waitloadedsince 1",
                  "1|@sendfp", "1|@histinfo"]
         guest += ["1|@passturns", "1|@waittactical", "1|@waitfp 600", "1|@histinfo"]
         copies = {"A": host, "B": guest}
         expect += ["quicksave: checkpoint serializing=true", "quicksave refused"]
+        launched = r"the launch of [^(\r\n]+ \(MissionSource_Final, map \S+\)"
+        match = {"A": launch_paused("MissionSource_Final")
+                 + [rf"leaving the Avenger: {launched} waits for the save being written",
+                    rf"leaving the Avenger: {launched} waited \d+\.\d s for the save; save written=true"]}
     result = play(Scenario(copies, timeout=TIMEOUT))
     print(f"\n{result.outdir}\nA: {save_timing(result.logs['A'])}")
-    # without the wait line the save was written before the transfer, and the run did not test the wait
-    result.check({"A": expect}, forbid={"A": ["save written=false"]})
+    # without a wait line the save was written before the transfer or the launch, and the run did not test that wait
+    result.check({"A": expect}, forbid={"A": ["save written=false"]}, match=match)
 
 
 def test_doomloss(play):

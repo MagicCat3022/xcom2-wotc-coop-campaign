@@ -436,6 +436,8 @@ Windows x64.
   `guest: leaving the Avenger for the main menu in <s> s, world paused=true`, every other one
   `leaving the Avenger: <what> waits for the world's pause under <cover>` and
   `leaving the Avenger: paused <s> s before <what>`.
+  If the game is writing a checkpoint, `CoopDeparture` keeps the loading screen up and waits up to 60 seconds for
+  the save. The save keeps the old world in memory until it finishes.
   At every map change the objects that outlive the map drop what they hold of it (`CoopWorldCleanup`): the network
   manager keeps each context of a player's input while a connection is open (a shot's context holds the mesh its
   projectile hit), and a screen listener is a class default object. A load with the connection open kept the old

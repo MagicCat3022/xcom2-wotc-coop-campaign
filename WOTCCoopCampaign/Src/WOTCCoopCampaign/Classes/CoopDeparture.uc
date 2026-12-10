@@ -28,12 +28,21 @@
 //           goes on through the map's load, so the player sees one loading movie from the departure to the next map.
 //           Before, the guest's Avenger stood still for the 1 s pause after the host's campaign came (a player joined,
 //           a resync), and the credits stood still after their Back button, before the movie of the map change.
+//           A save being written (XComOnlineEventMgr.CheckpointIsSerializing) keeps a copy of the history, outered to
+//           this world, in the root set until it completes (CoopAction_TransferToNewMission). A map load before then
+//           cannot collect the old world and crashes the game: "World ... not cleaned up by garbage collection"
+//           (UnGame.cpp:3107). In run 20261210-093000-test_transfer_during_save[coop]-ifez6s8w the host's launch left
+//           5 s into the autosave of its 12 MB campaign and crashed so. Fire waits for such a save once the pause is
+//           over (WaitsForSave); after SAVE_WAIT_SECONDS the departure leaves whatever the save does.
 //---------------------------------------------------------------------------------------
 class CoopDeparture extends Actor;
 
-// A departure whose map change has not come this many seconds after the pause (a mission map this game lacks, a save
-// that did not load, a caller that changed its mind) failed: the world runs again.
+// A departure whose map change has not come this many seconds after the pause and its wait for a save (a mission map
+// this game lacks, a save that did not load, a caller that changed its mind) failed: the world runs again.
 const STUCK_SECONDS = 30;
+// the longest a departure waits for a save being written (WaitsForSave), as the transfer does
+// (CoopAction_TransferToNewMission.MaxSaveWait)
+const SAVE_WAIT_SECONDS = 60;
 
 // Answer: what Hold does with a call while a departure is under way
 const ANSWER_WAIT = 0;     // the departure's pause runs: the call waits, and the departure leaves once it is over
@@ -49,6 +58,7 @@ var bool bPausedHere;      // the world ran until this departure paused it (not 
 var bool bDue;             // its pause is over (Fire)
 var bool bLeft;            // Hold let its caller leave
 var bool bMovieHere;       // Cover started the game's loading movie for this departure's pause
+var float SaveWaitFrom;    // WorldInfo.RealTimeSeconds when Fire found a save being written; 0: none found
 
 // What: the departure, for the log. By: the function that leaves, which calls Hold first. Caller: the object By
 // belongs to (the test bot); none for the static functions Due knows.
@@ -210,9 +220,9 @@ static function string Tenths(float Seconds)
 	return (T / 10) $ "." $ (T % 10);
 }
 
-// The departure's pause is over once its timer has fired and the wall clock has moved on by the pause (the class
-// header): its function runs again, and Hold lets it leave (Answer). The caller's own function runs from a timer in
-// the next frame, with the pause already over.
+// The departure's pause is over once its timer has fired, the wall clock has moved on by the pause and no save is
+// being written (the class header): its function runs again, and Hold lets it leave (Answer). The caller's own
+// function runs from a timer in the next frame, with the pause already over.
 function Fire()
 {
 	local float Left;
@@ -221,6 +231,10 @@ function Fire()
 	if (Left > 0)
 	{
 		SetTimer(Left, false, nameof(Fire));
+		return;
+	}
+	if (WaitsForSave())
+	{
 		return;
 	}
 	bDue = true;
@@ -232,6 +246,38 @@ function Fire()
 	{
 		Due();
 	}
+}
+
+// Fire, once the wall clock has moved on by the pause. True: a save is being written, and Fire runs again in 0.1 s.
+// False: the departure leaves; after a wait the line logged here says how long it was and whether the save was
+// written. Stuck stays armed throughout: SAVE_WAIT_SECONDS and STUCK_SECONDS after the wait's start, then
+// STUCK_SECONDS after its end.
+function bool WaitsForSave()
+{
+	local bool bWriting;
+	local float Waited;
+
+	bWriting = `ONLINEEVENTMGR.CheckpointIsSerializing;
+	if (SaveWaitFrom == 0)
+	{
+		if (!bWriting)
+		{
+			return false;
+		}
+		SaveWaitFrom = WorldInfo.RealTimeSeconds;
+		SetTimer(SAVE_WAIT_SECONDS + STUCK_SECONDS, false, nameof(Stuck));
+		`log("leaving the Avenger:" @ What @ "waits for the save being written",, 'CoopDeparture');
+	}
+	Waited = WorldInfo.RealTimeSeconds - SaveWaitFrom;
+	if (bWriting && Waited < SAVE_WAIT_SECONDS)
+	{
+		SetTimer(0.1, false, nameof(Fire));
+		return true;
+	}
+	SetTimer(STUCK_SECONDS, false, nameof(Stuck));
+	`log("leaving the Avenger:" @ What @ "waited" @ Tenths(Waited) @ "s for the save; save written="
+		$ (bWriting ? "false" : "true"),, 'CoopDeparture');
+	return false;
 }
 
 // the mod's own departures (its function calls Hold, which lets it go)
