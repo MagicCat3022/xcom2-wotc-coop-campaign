@@ -340,7 +340,8 @@ def test_host_load_mission(play, how):
     # does (run 20261207-012046-test_load_kept_contexts: the guest never got the loaded mission); after the load the
     # host tells the guest, closes its server and opens it again (CoopLink.HostLoadedKeptOpen). Either way the guest
     # leaves the mission map for the main menu ("<Host> is loading a save") and reconnects, and the host sends the
-    # mission once its guest of the load is back.
+    # mission once its guest of the load is back. Then the host ends its turn and the fingerprints are compared in the
+    # turn that follows.
     kept = how == "kept"
     if kept:
         host = HOST + [SQUAD[0], SQUAD[2]] + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@save", "1|@loadsaved",
@@ -350,6 +351,11 @@ def test_host_load_mission(play, how):
                  "host: mission ready after a load with the server open: the guests get it once they rejoin,",
                  "host: the server closed after the load on a mission; it opens again in",
                  "host: a save loaded with the server open: the server reopened on this map"]
+        # the guest was on its way at the launch, so the first turn waits for it and splits the squad (CoopSquadSplit):
+        # the save has the guest's soldiers, and the guest's turn follows the host's (runs
+        # 20261209-215319-test_host_load_mission[kept]-8awxm860, 20261209-231346-...-0nd52i4x: the guest got the turn
+        # and nothing ended it)
+        ends = (["2|@endturn", "1|@sendfp", "1|@histinfo"], ["1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"])
     else:
         host = (["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, SQUAD[0], SQUAD[2]] + LAUNCH
                 + ["1|@waitmyturn", "1|@save"] + HOST_LOAD
@@ -357,10 +363,11 @@ def test_host_load_mission(play, how):
         guest = ["1|@connect 127.0.0.1 {port}", "1|@waittactical"]
         lines = HOST_LOADS + ["host: co-op campaign loaded on a mission: hosting again",
                               "host: no hosting dialog after a load from the pause menu"]
+        # the guest joins after the first turn began, so the squad split comes with the host's next turn
+        ends = (["2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"], ["1|@waitfp 600", "1|@histinfo"])
     result = play(Scenario({
-        "A": host + ["2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"],
-        "B": guest + ["1|@waitmapchange", "1|@waitloading is loading a save", "1|@waittactical", "1|@waitfp 600",
-                      "1|@histinfo"],
+        "A": host + ends[0],
+        "B": guest + ["1|@waitmapchange", "1|@waitloading is loading a save", "1|@waittactical"] + ends[1],
     }, start_after={} if kept else LOAD_JOIN, timeout=1500))
     watched = result.logs.get("B", "").count("loading the host's mission as a watcher:")
     result.check({
