@@ -58,6 +58,7 @@ static function bool Run(string Cmd)
 	if (class'CoopCoverWatch'.static.Run(Cmd)) return true;
 	if (class'CoopSharedSteps'.static.Run(Cmd)) return true;
 	if (class'CoopPanelWatch'.static.Run(Cmd)) return true;
+	if (class'CoopViewWatch'.static.Run(Cmd)) return true;
 	if (class'CoopGallerySteps'.static.Run(Cmd)) return true;
 	if (class'CoopPresenceSteps'.static.Run(Cmd)) return true;
 	if (class'CoopGuestSquadSteps'.static.Run(Cmd)) return true;

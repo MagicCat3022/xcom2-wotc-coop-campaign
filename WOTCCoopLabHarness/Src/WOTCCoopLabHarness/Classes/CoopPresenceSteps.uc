@@ -323,7 +323,7 @@ function LogFarTile()
 		@ "tiles from first unit" @ AimFarFirst $ ":" @ `UNITSTOTILES(AimFarScore[AimFarTry]),, 'CoopPresence');
 }
 
-// The unit X2Action_InitCamera.InitCamera chains the cursor to as a replay starts (XComMPReplayMgr.StartReplay): the
+// The unit the mission's start camera (X2Action_InitCamera.InitCamera) looks at and chains the cursor to: the
 // first unit of the history whose player is not remote (a unit of no player counts, as it does there), -1 when that
 // unit has no visualizer and the cursor stays where it was.
 static function int CameraFirstUnit()
