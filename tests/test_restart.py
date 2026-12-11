@@ -12,7 +12,7 @@ import struct
 import pytest
 
 from coopkit.runner import Scenario
-from tests.test_heartbeat import GUEST_SEES_LOAD
+from tests.test_heartbeat import GUEST_SEES_LOAD, HOST_LOAD, HOST_LOADS, LOAD_JOIN
 from tests.test_mission import (ANIMATION_DOWN, ANIMATION_UP, GUEST_WINDOW_SHOWN, LAUNCH, NAME_STEP, SQUAD, line_times,
                                 second_window_problems, vis_problems)
 from tests.test_guide import CLOSE_ALERTS
@@ -210,6 +210,47 @@ def test_coopsave_tag(play):
            else [f"A: saves {saves}: tags {got}, wanted B's name {guest} on the 2nd and 4th only; loaded {picked[:1]}"])
         + ([] if [(f.strip(), mode) for f, mode in recorded] == want_recorded
            else [f"A1: save records {recorded}, wanted {want_recorded}"]))
+
+
+# @dialogokover's line: the Load screen's selection before the click and once the row under the cursor had the mouse
+CURSOR_ROW = re.compile(r"dialogokover 3 selection=\d+->(\d+) file=(.+?) focused=")
+SAVE_FRAMES = re.compile(r"CoopHarness: save slot=(\d+) frames=(\d+) fp=")
+SAVE_FILE = re.compile(r"CoopHarness: save done slot=(\d+) ok=true file=([^\r\n]+)")
+HOST_READY = re.compile(r"CoopHarness: ready tag=A .*? historyFrames=(\d+)")
+
+
+def picked_load_problems(text: str) -> list[str]:
+    """The click over row 3 (@dialogokover 3) moved the Load screen's selection to a save of other frames than the one
+    @loadscreenpick picked, and the map the host loaded next has the frames the picked save's @save logged."""
+    slot_frames = dict(SAVE_FRAMES.findall(text))
+    frames = {file.strip(): slot_frames.get(slot) for slot, file in SAVE_FILE.findall(text)}
+    picked, cursor = PICKED.search(text), CURSOR_ROW.search(text)
+    if not picked or not cursor:
+        return ["A: no @loadscreenpick or @dialogokover 3 line"]
+    pick, row = picked.group(1).strip(), cursor.group(2).strip()
+    if cursor.group(1) != "3" or frames.get(row) in (None, frames.get(pick)):
+        return [f"A: after the click over row 3: {cursor.group(0)!r}; the pick {pick}, the saves' frames {frames}"]
+    loaded = HOST_READY.search(text, cursor.end())
+    if not loaded or loaded.group(1) != frames[pick]:
+        return [f"A: the loaded map has {loaded.group(1) if loaded else 'no'} frames; the picked {pick} has"
+                f" {frames[pick]}, the cursor's row's {row} {frames[row]}"]
+    return []
+
+
+def test_loadscreen_picked_save(play):
+    # The host loads a save from its pause menu's Load screen with its guest connected: the load waits half a second
+    # for the word to leave (UIScreenListener_CoopPauseMenu.QUIT_DELAY). During the wait the row under the cursor
+    # takes the selection (UISaveLoadGameListItem.OnMouseEvent), and the question's Confirm button sits over the list's
+    # fourth row: in the live game of 2026-12-10 ten such loads read the fourth row's older save. The host saves four
+    # times with frames between the saves, picks the top row and clicks Confirm over the fourth row (@dialogokover 3):
+    # the loaded map has the frames of the picked save. The guest joins once the host's Load screen is built.
+    result = play(Scenario({
+        "A": ["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER]
+             + ["1|@save", "1|@burst 2"] * 3 + ["1|@save"] + HOST_LOAD
+             + ["1|@loadscreenpick", "1|@dialogokover 3", "1|@waitstrategy", "1|@waitguests 1", "1|@histinfo"],
+        "B": GUEST + ["1|@waitmapchange", "1|@waitstrategy", "1|@histinfo"],
+    }, start_after=LOAD_JOIN, timeout=900))
+    result.check({"A": HOST_LOADS}, also=picked_load_problems(result.logs.get("A", "")))
 
 
 def test_menu_trips(play):
