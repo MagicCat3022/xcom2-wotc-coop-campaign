@@ -32,3 +32,5 @@
 [0081.72] Warning: Redscreen: Multiplayer has encountered a problem with receiving partial history information. @ttalley Reason: 'Base size mismatch: 433005 != 432959    Base hash mismatch: [16617824485146#] != [7224823523146#]'
 # 20261209-012359-test_joinrefused_dialog-nb8ny00f/Launch-B.log line 125
 [0008.40] X2WOTCCommunityHighlander: Required packages were not loaded. Please consult https://github.com/X2CommunityCore/X2WOTCCommunityHighlander/wiki/Troubleshooting for further information
+# 20261210-202457-gatecrasher-control-reload-0dulapsl/Launch-A.log line 341 (the objective's label is the game's text)
+[0035.94] CoopObjective: objlist line complete=false failed=false checkbox=true mission=SabotageCC hidden=false gp=false group=2 index=2 label=Plant X4 charges on the monument

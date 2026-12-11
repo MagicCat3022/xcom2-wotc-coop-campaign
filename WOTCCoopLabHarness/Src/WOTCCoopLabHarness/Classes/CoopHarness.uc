@@ -66,6 +66,10 @@ var string WaitText;   // @waitline, @waittoast; the target of the acting waits 
 // gave up: a camera's arrival, the pause menu holding the focus, a button or row to click. With the 0.3 s step pause
 // they acted before it (gate runs of 20261209: a shot during the camera's move, a key while a red screen held the focus)
 const ACT_WAIT_SECONDS = 10;
+// @startwithout: how long the step looks for the Start without button. A loaded co-op mission's launch wait showed it
+// 0.01 s after the co-op HUD loaded (run 20261210-192334-gatecrasher-reload-started-x_lpeffl), and a mission no guest
+// holds shows none.
+const START_WITHOUT_SECONDS = 15;
 var X2Camera_LookAtLocation LookCam;    // @lookat, @lookmarks, @lookevac: the look the step waits for (WaitCamera)
 
 // @netwatch: queue logging
@@ -697,6 +701,15 @@ function CheckWait()
 	else if (WaitKind == 'Click')
 	{
 		bMet = ClickUI(name(WaitText), WaitLeft <= 0);
+	}
+	else if (WaitKind == 'StartWithout')
+	{
+		bMet = ClickUI('CoopStartWithoutButton', false);
+		if (!bMet && WaitLeft <= 0)
+		{
+			`log("startwithout: no Start without button in" @ START_WITHOUT_SECONDS @ "s: no guest holds the mission",, 'CoopHarness');
+			bMet = true;
+		}
 	}
 	else if (WaitKind == 'ClickRow')
 	{
@@ -1419,6 +1432,13 @@ function RunHarnessCommand(string Cmd)
 	else if (Left(Cmd, 8) ~= "clickui ")
 	{
 		StartActWait('Click', Mid(Cmd, 8));
+	}
+	else if (Cmd ~= "startwithout")
+	{
+		// "@startwithout" (host, in a mission): the launch wait's Start without button (CoopWaitPanel, CoopDropWait), pressed
+		// as a click does once it shows; when none shows in START_WITHOUT_SECONDS, the step passes with nothing pressed
+		StartActWait('StartWithout', "");
+		WaitLeft = START_WITHOUT_SECONDS;
 	}
 	else if (Left(Cmd, 12) ~= "inputaccept ")
 	{

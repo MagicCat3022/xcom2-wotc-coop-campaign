@@ -9,6 +9,7 @@ import re
 
 import pytest
 
+from coopkit import fixtures
 from coopkit.runner import Scenario, line_problems
 from tests.test_strategy import (FIXTURE_HOST, FIXTURE_START, GUEST, HOST, HOST_TIME, NEXT_PART, PER_PLAYER, SCAN_HOST,
                                  launch_paused, shot_problems, split_parts)
@@ -1251,6 +1252,43 @@ def test_story_objectives(play):
               "objlisteners T1_M3_S0_RecoverCodexBrain PostMissionLoot registered=true"],
     }, forbid={"A": ["registered=false"], "B": ["Accessed None 'PRES'", "registered=false"]},
         match={"B": [r"useability SKULLJACKAbility source=\d+ .*submitted=true"]}, also=also)
+
+
+# The Plaza Gatecrasher autosave of a live co-op game ("save_AUTOSAVE- Campaign 9, Mission 1, Turn 9", 2026-12-06): its
+# event manager holds none of the listeners the mission's state objects registered as the mission began. The host had
+# received the history of a guest that joined the running mission, and with it the guest's event manager
+# (CoopListenerRepair). Frozen: no test makes it. To make it again, put that save in <workspace>\fixtures\ under this
+# name, with a fixture.json that names its file ("file").
+GATECRASHER = "gatecrasher-plant"
+# a round toward the plant: the soldier the plant is offered to plants; else the soldier nearest the monument with
+# action points walks to one of its interaction tiles, and every soldier gets 2 points more. The save's planter stands
+# 2 tiles from the monument: it walks there in the first round and plants in the second (run
+# 20261210-202457-gatecrasher-control-reload-0dulapsl).
+PLANT_ROUND = ["1|@goobj xcom",
+               "5|@giveap xcom 2"]  # the walk's visuals; no step waits for a move to end
+
+
+def test_gatecrasher_plant(play):
+    # One copy loads the save (its guest stays away: Start without). The load registers the lost listeners again
+    # (CoopListenerRepair.RepairListeners): the monument's 'ObjectInteraction' listener is there before the plant,
+    # the plant fires the map's Kismet event (SeqEvent_OnInteractiveObjectInteracted), and the objective line "Plant
+    # X4 charges on the monument" completes, on the list and in the HUD. Without the repair the plant fired nothing,
+    # and the mission never ended (the run above).
+    if fixtures.load(GATECRASHER) is None:
+        pytest.skip(f"no fixture {GATECRASHER} in {fixtures.root()}: the comment above this test says how it is made")
+    result = play(Scenario({
+        "A": ["1|@port {port}", "1|@loadfile {fixture}", "1|@waittactical", "1|@waitmaploaded", "1|@startwithout",
+              "1|@waitmyturn", "1|@closescreen CoopHostScreen", "1|@objlist"] + PLANT_ROUND * 3
+             # the plant's Kismet (its matinee, the objective line) runs in the frames after the interaction
+             + ["15|@objlist", "1|@histinfo"],
+    }, fixtures={"A": GATECRASHER}, timeout=600, normal_speed=True, red_screens=False))
+    result.check({"A": ["objlist object=895 used=0/1 hacked=false listener=true"]}, match={"A": [
+        r"listener repair after loading the mission: effects repaired=\d+ ability listeners repaired=\d+ "
+        r"object listeners repaired=[1-9]",
+        r"goobj use Interact_PlantBomb unit=\d+ .*submitted=true",
+        r"objlist kismet SeqEvent_OnInteractiveObjectInteracted events=1 enabled=\d+ fired=1",
+        r"objlist line complete=true .*label=Plant X4 charges on the monument",
+        r"objlist hudline complete=true .*label=Plant X4 charges on the monument"]})
 
 
 # A kismet game state finds its sequence op by name in the plot's package, which holds every parcel level. On a

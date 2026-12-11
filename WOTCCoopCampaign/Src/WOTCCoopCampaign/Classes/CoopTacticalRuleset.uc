@@ -1054,11 +1054,15 @@ simulated state LoadTacticalGame
 	// The replay starts at this frame (PerformingReplay): a death in a frame that comes later plays as it played.
 	// The loading movie plays on through this sync (CoopAction_HideLoadingScreen), so the begin block then keeps the
 	// map black for 4 s under the loading screen, and the dead lie down 2 s after the sync, before the map shows.
+	// Every load first registers again the listeners the base load leaves to the save's event manager
+	// (CoopListenerRepair): from here on the players have their visualizers, which XComGameState_Player's registration
+	// calls into, and the load's Kismet event and first visibility update, which reach those listeners, come later.
 	function SyncVisualizationMgr()
 	{
 		local int Frame;
 
 		super.SyncVisualizationMgr();
+		class'CoopListenerRepair'.static.RepairListeners("loading the mission");
 		if (!class'CoopTactical'.default.bEnterMissionWatching)
 		{
 			return;

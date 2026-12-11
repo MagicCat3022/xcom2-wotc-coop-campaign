@@ -452,4 +452,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_InviteRefusedInCampaign')
 	Tests.Add(class'CoopTest_LaunchAsksOpenPreview')
 	Tests.Add(class'CoopTest_LaunchButtonAsksFirst')
+	Tests.Add(class'CoopTest_InteractionListenerRepaired')
 }
