@@ -162,7 +162,8 @@ soldier, or use the right stick on a pad.
 - On a slot that holds a soldier, the arrows only preview the next player: the strip reads
   `< BOB GIVE >`. Click **GIVE**, or press Enter (A on a pad), and the game asks "Give Rk. Karl
   Müller to Bob?" with **Keep** and **Give**. **Give** hands over the soldier and the slot together.
-  Escape (B) drops the preview.
+  Escape (B) drops the preview. **Launch** (X on a pad) asks the same question first for each
+  soldier whose strip still shows a preview, from left to right, then launches the mission.
 
 <img src="docs/media/squad-select.png" width="880" alt="Squad Select with six soldiers and, under each card, a tab with its player's name between two arrows in the player's colour: BOB, ANN, ANN, ANN, BOB, BOB; the first card is selected and shows Edit and Remove">
 

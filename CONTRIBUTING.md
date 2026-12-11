@@ -209,7 +209,11 @@ Windows x64.
   Müller to Cat?", Give or Keep). Enter or the pad's A ask, Escape or B drop the preview
   (`CoopHeadquartersInput.PreviewKey`); the dialog's own A and B answer. Give hands the soldier and the slot
   over in one frame (`CoopHostActions.HandOverSlot`), so cycling through three or four players hands nobody
-  over on the way. robojumper's Squad Select hides the game's list: no strip shows there.
+  over on the way; either answer ends that soldier's preview. The host's button under the last card (Launch,
+  or Next Squad before the last squad of a mission of two) and the pad's X ask that question first for each
+  strip that still previews a player, left to right, and each answer presses the button again
+  (`CoopSlotOwner.PressLaunch`; `UIScreenListener_CoopSquadAssign.HookLaunch` takes the button's click, and
+  `CoopHeadquartersInput` the X). robojumper's Squad Select hides the game's list: no strip shows there.
 - **Undone edit** (`CoopOptimism.Rebase`, `AfterBatch`): a guest's loadout change that lost a race is undone on its
   screen with the game's negative sound, and the notice that names the player who took the item shows at once in the
   box at the top of its Squad Select. The lab's `@refuseedit` makes the host refuse the next edit.

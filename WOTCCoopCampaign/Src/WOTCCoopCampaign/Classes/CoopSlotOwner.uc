@@ -16,7 +16,10 @@
 //           changes until the host confirms in the game's dialog (CoopSlotGive): a click on the middle of the strip, Enter
 //           or A asks, Escape or B drops the preview. Then the soldier and the slot go to the player in one frame
 //           (CoopHostActions.HandOverSlot), so a host that cycles through three or four players hands nobody over on the
-//           way. A guest sees the name alone.
+//           way. The button under the last card (Launch, or Next Squad before the last squad of a mission of two) and
+//           the pad's X ask that question first for each strip that still previews a player, left to right, and act
+//           once the host has answered each (PressLaunch): no preview ends unanswered when the squad leaves.
+//           A guest sees the name alone.
 //           Made and kept by UIScreenListener_CoopSquadAssign.
 //---------------------------------------------------------------------------------------
 class CoopSlotOwner extends UIPanel;
@@ -217,14 +220,22 @@ simulated function Refresh()
 	ShowGive(Preview >= 0);
 }
 
-// A preview ends when the slot's soldier is another one or already the previewed player's (the host gave it from
-// somewhere else, or a frame from the guests changed it).
-simulated function DropStalePreview()
+// True while a strip's preview waits for the host's answer: the previewed player (Player, -1: none) is not the owner of
+// the soldier in squad slot Index, and that soldier is the one the preview is for (UnitID). Launch asks about each open
+// preview first (PressLaunch).
+static function bool PreviewOpen(int Index, int Player, int UnitID)
 {
 	local XComGameState_Unit Unit;
 
-	Unit = UnitOfSlot(SquadIndex);
-	if (Preview >= 0 && (Unit == none || Unit.ObjectID != PreviewUnit || Preview == OwnerSlot()))
+	Unit = UnitOfSlot(Index);
+	return Player >= 0 && Unit != none && Unit.ObjectID == UnitID && Player != OwnerOfSlot(Index);
+}
+
+// A preview ends once no answer waits for it: the slot's soldier is another one or already the previewed player's (the
+// host gave it from somewhere else, or a frame from the guests changed it).
+simulated function DropStalePreview()
+{
+	if (Preview >= 0 && !PreviewOpen(SquadIndex, Preview, PreviewUnit))
 	{
 		Preview = -1;
 	}
@@ -345,17 +356,20 @@ static function bool CanChangeFocused()
 	return class'CoopRole'.static.IsHost() && !class'CoopChat'.static.IsTyping() && FocusedStrip() != none;
 }
 
-// The strip of the slot the cursor is on, in the Squad Select on top of the screen stack.
-static function CoopSlotOwner FocusedStrip()
+// The Squad Select on top of the screen stack, or none.
+static function UISquadSelect TopSquadSelect()
 {
-	local UISquadSelect Screen;
-
 	if (`HQPRES == none || `HQPRES.ScreenStack == none)
 	{
 		return none;
 	}
-	Screen = UISquadSelect(`HQPRES.ScreenStack.GetCurrentScreen());
-	return class'UIScreenListener_CoopSquadAssign'.static.FocusedStrip(Screen);
+	return UISquadSelect(`HQPRES.ScreenStack.GetCurrentScreen());
+}
+
+// The strip of the slot the cursor is on, in the Squad Select on top of the screen stack.
+static function CoopSlotOwner FocusedStrip()
+{
+	return class'UIScreenListener_CoopSquadAssign'.static.FocusedStrip(TopSquadSelect());
 }
 
 static function ChangeFocused(int Dir)
@@ -402,13 +416,102 @@ static function AnswerFocused(bool bGive)
 	}
 }
 
-// Every preview of the Squad Select's strips ends (the host kept the soldier).
-static function ClearPreviews()
+// The strip of squad slot Index drops its preview: the host answered the question for its soldier.
+static function EndPreview(int Index)
 {
 	local CoopSlotOwner Strip;
 
 	foreach class'WorldInfo'.static.GetWorldInfo().AllActors(class'CoopSlotOwner', Strip)
 	{
-		Strip.CancelPreview();
+		if (Strip.SquadIndex == Index)
+		{
+			Strip.CancelPreview();
+		}
 	}
+}
+
+// The first strip of SquadSelect, left to right, whose preview waits for the host's answer (PreviewOpen), or none.
+static function CoopSlotOwner OpenPreview(UISquadSelect SquadSelect)
+{
+	local array<UISquadSelect_ListItem> Items;
+	local UISquadSelect_ListItem Item;
+	local CoopSlotOwner Strip;
+
+	Items = class'UIScreenListener_CoopSquadAssign'.static.ShownItems(SquadSelect, class'UIScreenListener_CoopSquadAssign'.static.SquadSize());
+	foreach Items(Item)
+	{
+		Strip = class'UIScreenListener_CoopSquadAssign'.static.FindStrip(Item);
+		if (Strip != none && PreviewOpen(Strip.SquadIndex, Strip.Preview, Strip.PreviewUnit))
+		{
+			return Strip;
+		}
+	}
+	return none;
+}
+
+// True when the button under the last card of SquadSelect moves on to the next squad (a mission of two squads, before
+// its last squad); false when it launches the mission (UISquadSelect.CreateOrUpdateLaunchButton).
+static function bool NextSquad(UISquadSelect SquadSelect)
+{
+	return SquadSelect.XComHQ.AllSquads.Length < SquadSelect.SquadCount - 1;
+}
+
+// The host presses the button under the last card of SquadSelect (Launch, or Next Squad) or the pad's X. A strip whose
+// preview waits for an answer asks its question first (CoopSlotGive), and the answer presses again (LaunchAgain); with
+// no preview left, what the button does.
+static function PressLaunch(UISquadSelect SquadSelect)
+{
+	local CoopSlotOwner Strip;
+	local bool bNextSquad;
+
+	Strip = OpenPreview(SquadSelect);
+	if (Strip != none && class'CoopSlotGive'.static.Ask(Strip.SquadIndex, Strip.Preview, true))
+	{
+		return;
+	}
+	bNextSquad = NextSquad(SquadSelect);
+	`log("squad select" @ (bNextSquad ? "next squad" : "launch") $ ": no preview waits for an answer",, 'CoopSquad');
+	if (bNextSquad)
+	{
+		SquadSelect.OnNextSquad(SquadSelect.LaunchButton);
+	}
+	else
+	{
+		SquadSelect.OnLaunchMission(SquadSelect.LaunchButton);
+	}
+}
+
+// After the answer to a question that Launch asked: Launch again in the Squad Select on top. While another screen is
+// over it, nothing: the host presses Launch again.
+static function LaunchAgain()
+{
+	local UISquadSelect SquadSelect;
+
+	SquadSelect = TopSquadSelect();
+	if (SquadSelect != none)
+	{
+		PressLaunch(SquadSelect);
+	}
+}
+
+// The host's Squad Select on top when the pad's X would press its button under the last card there and that press
+// would act (UISquadSelect.OnUnrealCommand, OnNextSquad, OnLaunchMission) while a strip previews a player: X then asks
+// first, as a click on the button does. Else none.
+static function UISquadSelect LaunchKeyScreen()
+{
+	local UISquadSelect SquadSelect;
+
+	if (!class'CoopRole'.static.IsHost() || class'CoopChat'.static.IsTyping())
+	{
+		return none;
+	}
+	SquadSelect = TopSquadSelect();
+	if (SquadSelect == none || !SquadSelect.bIsVisible || !SquadSelect.bReceivedWalkupEvent || SquadSelect.bLaunched
+		|| SquadSelect.IsTimerActive('GoToBuildItemScreen')
+		|| !(NextSquad(SquadSelect) ? SquadSelect.CurrentSquadHasEnoughSoldiers() : SquadSelect.CanLaunchMission())
+		|| OpenPreview(SquadSelect) == none)
+	{
+		return none;
+	}
+	return SquadSelect;
 }

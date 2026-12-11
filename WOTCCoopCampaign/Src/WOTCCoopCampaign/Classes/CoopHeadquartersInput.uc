@@ -9,7 +9,9 @@
 //           In Squad Select the host's Page Up and Page Down and the pad's right stick, left and right, step the focused
 //           slot to the previous or the next player (CoopSlotOwner): the slot list reads the arrow keys itself. A slot
 //           with a soldier only previews the player; while it does, Enter and the pad's A ask to give the soldier
-//           (CoopSlotGive) and Escape and the pad's B drop the preview.
+//           (CoopSlotGive) and Escape and the pad's B drop the preview. The pad's X, Squad Select's key of its Launch
+//           button, asks first about each strip that still previews a player, as a click on Launch does
+//           (CoopSlotOwner.LaunchKeyScreen, PressLaunch).
 //           The keys H and C reach this class through the bindings of XComInput.ini and the exec functions of the controller.
 //---------------------------------------------------------------------------------------
 class CoopHeadquartersInput extends XComHeadquartersInput within XComHeadquartersController;
@@ -18,6 +20,7 @@ simulated function bool PreProcessCheckGameLogic(int cmd, int ActionMask)
 {
 	local name Action;
 	local int Dir, Answer;
+	local UISquadSelect Screen;
 
 	Answer = PreviewKey(cmd);
 	if (Answer != 0 && class'CoopSlotOwner'.static.PreviewFocused())
@@ -34,6 +37,15 @@ simulated function bool PreProcessCheckGameLogic(int cmd, int ActionMask)
 		if ((ActionMask & class'UIUtilities_Input'.const.FXS_ACTION_RELEASE) != 0)
 		{
 			class'CoopSlotOwner'.static.ChangeFocused(Dir);
+		}
+		return false;
+	}
+	Screen = (cmd == class'UIUtilities_Input'.const.FXS_BUTTON_X) ? class'CoopSlotOwner'.static.LaunchKeyScreen() : none;
+	if (Screen != none)
+	{
+		if ((ActionMask & class'UIUtilities_Input'.const.FXS_ACTION_RELEASE) != 0)
+		{
+			class'CoopSlotOwner'.static.PressLaunch(Screen);
 		}
 		return false;
 	}

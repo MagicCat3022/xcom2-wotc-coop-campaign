@@ -68,7 +68,8 @@ static function bool Run(string Cmd)
 	}
 	else if (Cmd ~= "squadlaunch")
 	{
-		// Squad Select's Launch button, as a click on it: the squad boards and the Skyranger leaves
+		// Squad Select's Launch button, as a click on it: the squad boards and the Skyranger leaves. A strip that still
+		// previews a player asks first (CoopSlotOwner.PressLaunch): the dialog waits for @dialogok or @dialogcancel
 		SquadLaunch();
 	}
 	else if (Left(Cmd, 11) ~= "squadowner ")
