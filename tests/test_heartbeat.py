@@ -360,8 +360,11 @@ def test_host_load_mission(play, how):
         # and nothing ended it)
         ends = (["2|@endturn", "1|@sendfp", "1|@histinfo"], ["1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"])
     else:
+        # The host loads once its guest watches the mission (@waitwatchers 1): the guest's "map loaded" (@waitloaded 1)
+        # comes before its mission map shows, and a load in between reaches the guest during its own load (run
+        # 20261211-094119-test_host_load_mission[pausemenu]-sn581gxw, 0.5 s before its map showed).
         host = (["2|@newcampaign", "1|@waitstrategy", "1|@hostcoop {port}", PER_PLAYER, SQUAD[0], SQUAD[2]] + LAUNCH
-                + ["1|@waitmyturn", "1|@save"] + HOST_LOAD
+                + ["1|@waitmyturn", "1|@save"] + HOST_LOAD + ["1|@waitwatchers 1"]
                 + ["1|@loadscreenpicksaved", "1|@dialogok", "1|@waittactical", "1|@waitmyturn", "1|@waitloaded 2"])
         guest = ["1|@connect 127.0.0.1 {port}", "1|@waittactical"]
         lines = HOST_LOADS + ["host: co-op campaign loaded on a mission: hosting again",
