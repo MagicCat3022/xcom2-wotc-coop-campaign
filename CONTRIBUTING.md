@@ -351,7 +351,9 @@ Windows x64.
   the first step of a guest's loading screen expects the connection to close (the host builds
   the mission or goes back to the Avenger); once the host has taken the guest back, a close
   shows the guest's screen for the host leaving, and the guest stays off the mission
-  (`CoopMissionLoading.WaitsForConnection`). The guest keeps reconnecting with no time limit
+  (`CoopMissionLoading.WaitsForConnection`). A close in the last seconds of the guest's load of
+  the mission map gets the same screen, which stays up as the map shows
+  (`CoopMissionLoading.MissionMapShown`). The guest keeps reconnecting with no time limit
   until it connects or the player presses **Stop waiting**. A guest whose first join loses the
   host after the host gave it a slot, before the campaign came, waits and rejoins the same way.
 - **Frozen games** (`CoopHeartbeat`): each game sends the others a beat

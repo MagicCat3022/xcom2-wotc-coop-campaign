@@ -298,6 +298,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_LoadReadsAnsweredSave')
 	Tests.Add(class'CoopTest_FirstHudKeepsServer')
 	Tests.Add(class'CoopTest_HostLeftAtJoinStep')
+	Tests.Add(class'CoopTest_MapShownKeepsHostLeft')
 	Tests.Add(class'CoopTest_OwnDropAtJoinStep')
 	Tests.Add(class'CoopTest_MenuStatusReconnect')
 	Tests.Add(class'CoopTest_HeartbeatSilentGuestDropped')

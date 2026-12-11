@@ -1107,7 +1107,8 @@ simulated state LoadTacticalGame
 	}
 
 	// The load's last step clears the camera's black fade (the map shows) and moves on: a guest's loading screen
-	// (CoopMissionLoading) covered the map until then, and a joining guest's dead lay down under it.
+	// (CoopMissionLoading) covered the map until then, and a joining guest's dead lay down under it. The screen ends
+	// here unless it waits for a host that left during the load (CoopMissionLoading.MissionMapShown).
 	simulated event EndState(name NextStateName)
 	{
 		super.EndState(NextStateName);
@@ -1115,7 +1116,7 @@ simulated state LoadTacticalGame
 		{
 			`log("joining: the mission map shows; units down still standing:" @ UnitList("standing"),, 'CoopHandoff');
 		}
-		class'CoopMissionLoading'.static.End("the mission map shows");
+		class'CoopMissionLoading'.static.MissionMapShown();
 	}
 }
 

@@ -155,9 +155,9 @@ static function BeginHostLeft(int How, optional string Reason)
 	Show();
 }
 
-// CoopLink.GuestLostHost: the screen is in its first step, where this game has no connection to the host by plan: the
-// host closed it to build the mission or for the way back, or this game has not been taken back yet (a wait for a
-// host that left, a join's first attempts). From STEP_JOINING on the host has taken this game back
+// CoopLink.GuestLostHost, MissionMapShown: the screen is in its first step, where this game has no connection to the
+// host by plan: the host closed it to build the mission or for the way back, or this game has not been taken back yet
+// (a wait for a host that left, a join's first attempts). From STEP_JOINING on the host has taken this game back
 // (CoopLink.GuestJoined), and a close is the host leaving.
 static function bool WaitsForConnection()
 {
@@ -287,12 +287,6 @@ static function End(string Why)
 		return;
 	}
 	World = class'WorldInfo'.static.GetWorldInfo();
-	if (default.BlackAt > 0)
-	{
-		`log("mission loading: the mission map was black under the load animation for"
-			@ int((World.RealTimeSeconds - default.BlackAt) * 1000) @ "ms",, 'CoopLoading');
-		default.BlackAt = 0;
-	}
 	default.bActive = false;
 	default.bHostLeft = false;
 	default.bJoin = false;
@@ -305,6 +299,28 @@ static function End(string Why)
 	{
 		Overlay.Refresh();
 	}
+}
+
+// CoopTacticalRuleset, at the end of the mission map's load: the map shows. A launch's black seconds under the load
+// animation (ShowBlackMap) end here, and the screen ends unless it waits for the host (WaitsForConnection). The host
+// can leave in the load's last seconds (X2TacticalGameRuleset.LoadTacticalGame keeps the map black for 4 s after its
+// loading movie): the screen then says how the host left (BeginHostLeft), and it stays up while this game leaves the
+// map for the main menu (CoopLink.Tick), where it offers Stop waiting until the guest rejoins.
+static function MissionMapShown()
+{
+	if (default.BlackAt > 0)
+	{
+		`log("mission loading: the mission map was black under the load animation for"
+			@ int((class'WorldInfo'.static.GetWorldInfo().RealTimeSeconds - default.BlackAt) * 1000) @ "ms",, 'CoopLoading');
+		default.BlackAt = 0;
+	}
+	if (WaitsForConnection())
+	{
+		`log("mission loading: the mission map shows; the screen stays: it waits for the host ("
+			$ StepText(default.Step) $ ")",, 'CoopLoading');
+		return;
+	}
+	End("the mission map shows");
 }
 
 // A launch or the way back: the game's own pictures show the trip, the drop-ship briefing (CoopBriefingStart,
@@ -577,7 +593,7 @@ static function ShowLoadAnimation(XComPresentationLayerBase Pres)
 // Show, the launch's mission map once its UI is built: the game's loading movie covers the map's build, and once the
 // game stops it (the visuals' HideLoadingScreen, or the load's begin block for a guest's load) the map stays black
 // until the load ends (X2TacticalGameRuleset.LoadTacticalGame keeps the camera faded about 4 s). The game's load
-// animation shows over that black, as over the game's own loads; End logs how long it lasted (spike Q4: 3 to 5 s).
+// animation shows over that black, as over the game's own loads; MissionMapShown logs its length (spike Q4: 3 to 5 s).
 static function ShowBlackMap(XComPresentationLayerBase Pres)
 {
 	if (default.BlackAt <= 0 && !class'XComEngine'.static.IsLoadingMoviePlaying())
