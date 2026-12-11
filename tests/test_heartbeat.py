@@ -343,8 +343,8 @@ def test_host_load_mission(play, how):
     # does (run 20261207-012046-test_load_kept_contexts: the guest never got the loaded mission); after the load the
     # host tells the guest, closes its server and opens it again (CoopLink.HostLoadedKeptOpen). Either way the guest
     # leaves the mission map for the main menu ("<Host> is loading a save") and reconnects, and the host sends the
-    # mission once its guest of the load is back. Then the host ends its turn and the fingerprints are compared in the
-    # turn that follows.
+    # mission once its guest of the load is back. Then the fingerprints are compared in the guest's next turn, whose
+    # hand-over brings the host's and the aliens' frames.
     kept = how == "kept"
     if kept:
         host = HOST + [SQUAD[0], SQUAD[2]] + LAUNCH + ["1|@waitmyturn", "1|@waitloaded 2", "1|@save", "1|@loadsaved",
@@ -366,8 +366,12 @@ def test_host_load_mission(play, how):
         guest = ["1|@connect 127.0.0.1 {port}", "1|@waittactical"]
         lines = HOST_LOADS + ["host: co-op campaign loaded on a mission: hosting again",
                               "host: no hosting dialog after a load from the pause menu"]
-        # the guest joins after the first turn began, so the squad split comes with the host's next turn
-        ends = (["2|@endturn", "1|@waitmyturn", "1|@sendfp", "1|@histinfo"], ["1|@waitfp 600", "1|@histinfo"])
+        # the guest joins after the first turn began, so the squad split comes with the host's next turn, and the guest
+        # gets the aliens' frames only with the hand-over that ends it (run
+        # 20261211-012457-test_host_load_mission[pausemenu]-es3hd_mw compared earlier: a will roll in the aliens' turn
+        # changed the host's soldiers)
+        ends = (["2|@endturn", "1|@waitmyturn", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+                ["1|@waitmyturn", "1|@waitfp 600", "1|@histinfo"])
     result = play(Scenario({
         "A": host + ends[0],
         "B": guest + ["1|@waitmapchange", "1|@waitloading is loading a save", "1|@waittactical"] + ends[1],
