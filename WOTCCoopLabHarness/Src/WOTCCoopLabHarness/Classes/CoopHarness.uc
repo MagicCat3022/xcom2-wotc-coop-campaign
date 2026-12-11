@@ -1596,6 +1596,12 @@ function RunHarnessCommand(string Cmd)
 			`log("dialogok: no dialog",, 'CoopHarness');
 		}
 	}
+	else if (Left(Cmd, 13) ~= "dialogokover ")
+	{
+		// "@dialogokover 3": the mouse's click on the top dialog's OK or Accept button, with the Load screen's row 3
+		// under the button
+		DialogOkOver(int(Mid(Cmd, 13)));
+	}
 	else if (Cmd ~= "panel")
 	{
 		LogPanel();
@@ -2576,6 +2582,32 @@ function LoadScreenPick(string File)
 		@ "file=" $ Screen.m_arrSaveGames[Screen.m_iCurrentSelection].Filename,, 'CoopHarness');
 	ClearShellLiveDelegates();
 	Screen.OnAccept();
+}
+
+// "@dialogokover N": a mouse click on the top dialog's OK or Accept button over the open Load screen, as the game gets
+// it: the dialog closes (UIDialogueBox.OnAccept), and the list's row N under the cursor gets the mouse once the dialog
+// is gone (UIMovie.FlashRaiseMouseEvent, FXS_L_MOUSE_IN), which selects the row (UISaveLoadGameListItem.OnMouseEvent).
+// The question about the lost progress puts its Confirm button over the fourth row (N = 3). Logs the selection before
+// the click and after the row got the mouse, the selected file, and the gates of the mouse event.
+function DialogOkOver(int Row)
+{
+	local UILoadGame Screen;
+	local int Before;
+
+	Screen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+	if (!`PRESBASE.Get2DMovie().DialogBox.ShowingDialog() || Screen == none || Row < 0 || Row >= Screen.m_arrListItems.Length)
+	{
+		`log("dialogokover" @ Row @ "failed: no dialog, no Load screen, or no such row",, 'CoopHarness');
+		return;
+	}
+	Before = Screen.m_iCurrentSelection;
+	`PRESBASE.Get2DMovie().DialogBox.OnAccept();
+	Screen.Movie.FlashRaiseMouseEvent(string(Screen.m_arrListItems[Row].MCPath), class'UIUtilities_Input'.const.FXS_L_MOUSE_IN, "");
+	`log("dialogokover" @ Row @ "selection=" $ Before $ "->" $ Screen.m_iCurrentSelection
+		@ "file=" $ Screen.m_arrSaveGames[Screen.m_iCurrentSelection].Filename
+		@ "focused=" $ class'CoopFormat'.static.BoolStr(Screen.bIsFocused)
+		@ "mouseactive=" $ class'CoopFormat'.static.BoolStr(Screen.Movie.MouseActive)
+		@ "alttab=" $ class'CoopFormat'.static.BoolStr(XComPlayerController(Screen.Movie.Pres.Owner).InAltTab()),, 'CoopHarness');
 }
 
 function LoadDone(bool bWasSuccessful)
