@@ -184,6 +184,11 @@ friend's soldiers instead of **Open Squad Select**. The button gives the friend 
 one change. The host's Squad Select waits under a dialog that names the change, and its **Take
 command back** button ends it.
 
+In a mission, the host changes who plays a soldier with **Assign soldiers** on the co-op screen
+(Escape, then **Co-op**). Pick a soldier, then a player, and answer **Give**. The new player takes
+the soldier at the start of the next XCOM turn. Until then the soldier's row reads "Ann now, Bob
+next XCOM turn". The soldier keeps its new player after the mission.
+
 ## Missions
 
 All players act in the same XCOM turn, one action at a time, and the aliens move after it. Confirm an
