@@ -447,4 +447,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_ExitEndsJoin')
 	Tests.Add(class'CoopTest_ConnectWaitsForJoin')
 	Tests.Add(class'CoopTest_InviteRefusedInCampaign')
+	Tests.Add(class'CoopTest_InteractionListenerRepaired')
 }

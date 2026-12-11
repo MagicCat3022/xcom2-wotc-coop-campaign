@@ -80,4 +80,5 @@ defaultproperties
 	Tests.Add(class'CoopTest_OptimismGuardLowered')
 	Tests.Add(class'CoopTest_OptimismSecondRollbackKeepsMerge')
 	Tests.Add(class'CoopTest_NoiseAlertVisualization')
+	Tests.Add(class'CoopTest_ChosenAlertRepaired')
 }

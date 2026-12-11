@@ -1,21 +1,28 @@
 //---------------------------------------------------------------------------------------
 //  FILE:    CoopListenerRepair.uc
-//  PURPOSE: Event listeners that state objects register during a mission are missing after a handoff.
-//           Found with the Avatar's mind control (avatarmc, 2026-11-14): the effect registers its
-//           countdown on 'PlayerTurnBegun' when it is applied on the host. After the host received the
-//           guest's partial history at the next handoff, the listener was gone (IsRegistered false), and
-//           the countdown never ran again. The guest never had it. Listeners registered at mission start
-//           (the XCom player's own turn counter) kept working.
-//           What the native partial-history receive does to the event manager is not known; this
-//           restores, after each received history, what the game itself registers:
-//           - every active effect's tick and removal listeners, see below;
-//           - ability listeners and event triggers are only counted (missing ones logged), not re-registered:
-//             some abilities unregister their own listener after it fires, and a missing ability listener
-//             has not been seen yet. The game's challenge-mode cheat (XComCheatManager) shows how to repair them.
+//  PURPOSE: Event listeners that state objects register during a mission go missing after a received history or a
+//           load. A partial history replaces the receiver's event manager with the sender's: after one partial history
+//           from a rejoined guest that took over first, the host's next save held no listener of an interactive
+//           object, a player, the battle data, the AI or a story objective (test_dropwait_rejoin, 33 runs of 33). A
+//           guest that loads a running mission from the host's whole history lacks them too (its first take-over
+//           repaired 32 to 62 ability listeners), and so does a mission loaded from a save made after such a history:
+//           the base load registers only the units' listeners again (X2TacticalGameRuleset.LoadTacticalGame,
+//           RefreshEventManagerUnitRegistration), and every other one comes from the event manager the save holds.
+//           The Gatecrasher autosave of a live game then ignored the X4 planted on the monument (no 'ObjectInteraction'
+//           listener, so no Kismet event), and the mission never ended. The Avatar's mind control lost its countdown
+//           on 'PlayerTurnBegun' the same way (avatarmc, 2026-11-14).
+//           RepairAll runs after each received history and as this machine takes the turn, RepairListeners as a
+//           mission loads (CoopTacticalRuleset.LoadTacticalGame). They register again what the game registers, for
+//           the state each object is in now, and leave a listener that is there as it is:
+//           - abilities: listeners and event triggers (RepairAbilityListeners);
+//           - effects: tick and removal listeners (RepairEffects);
+//           - the mission's other state objects: interactive objects, players, the battle data, the AI, the narrative
+//             manager, reinforcement countdowns and loot drops (RepairObjectListeners);
+//           - story objectives (CoopObjectiveRepair).
 //           Each machine repairs only effects that tick where it runs the turn: the host those that tick on a
 //           player's turn (player turns begin and end on the host), every machine those that tick on the turn of
 //           a group it runs (stun and daze on a guest's own soldiers run on that guest; stunguest, 2026-11-15:
-//           a guest's stunned soldier stayed stunned for good). See RepairAll and RepairEffects.
+//           a guest's stunned soldier stayed stunned for good). See RepairListeners and RepairEffects.
 //           Effects: tick and removal listeners as XComGameState_Effect.PostCreateInit
 //             registers them, plus the effect template's own RegisterForEvents. An effect counts as lost
 //             only when its first core listener is missing, so nothing is registered twice.
@@ -24,28 +31,37 @@ class CoopListenerRepair extends Object;
 
 static function RepairAll(string Why)
 {
-	local int Abilities, Effects;
-
-	// On a guest, only effects ticking on its own groups' turns. Repairing every effect there (all 17 of an
-	// avatarmc run, most of them ticking on the host) was followed by a native crash as the guest's first
-	// turn began (XCom2.exe+0xb158a7, 1 run of 3).
 	if (!class'CoopSession'.static.InTactical())
 	{
 		return;
 	}
-	Abilities = RepairAbilityListeners();
-	Effects = RepairEffects();
+	RepairListeners(Why);
 	CheckEffectRefs(Why);
 	CheckVisibilityCache(Why);
-	`log("listener repair after" @ Why $ ": effects repaired=" $ Effects @ "ability listeners repaired=" $ Abilities,, 'CoopHandoff');
+}
+
+// RepairAll without its checks, which read the visibility a mission load has not built yet.
+static function RepairListeners(string Why)
+{
+	local int Abilities, Effects, Objects;
+
+	Abilities = RepairAbilityListeners();
+	// On a guest, only effects ticking on its own groups' turns. Repairing every effect there (all 17 of an
+	// avatarmc run, most of them ticking on the host) was followed by a native crash as the guest's first
+	// turn began (XCom2.exe+0xb158a7, 1 run of 3).
+	Effects = RepairEffects();
+	Objects = RepairObjectListeners();
+	class'CoopObjectiveRepair'.static.Repair(Why);
+	`log("listener repair after" @ Why $ ": effects repaired=" $ Effects @ "ability listeners repaired=" $ Abilities
+		@ "object listeners repaired=" $ Objects,, 'CoopHandoff');
 }
 
 // Ability listeners and triggers (X2TacticalGameRuleset.InitAbilityForUnit registers them) that are missing on THIS
-// machine are registered again, the way the game's own fixup cheat does (XComCheatManager, FixupRegisterListener;
-// loading a save registers them all the same way). Every machine. A unit created mid-mission on another machine
+// machine are registered again, the way the game's own fixup cheat does (XComCheatManager, FixupRegisterListener).
+// Every machine. A unit created mid-mission on another machine
 // (a reinforcement, a dropped unit) reached this one as data only: on a guest its OverwatchShot trigger
 // (ObjectMoved) was not registered, so its overwatch never fired at the guest's soldiers (overwatchguest,
-// 2026-11-15; the host had it). Abilities that unregister their own listener after firing get it back, as on a load.
+// 2026-11-15; the host had it). Abilities that unregister their own listener after firing get it back.
 static function int RepairAbilityListeners()
 {
 	local XComGameStateHistory History;
@@ -98,6 +114,192 @@ static function int RepairAbilityListeners()
 		}
 	}
 	return Repaired;
+}
+
+// The listeners the mission's other state objects register on themselves, as their classes register them, for each
+// object in play (bInPlay) and the state it is in now. Most come from OnBeginTacticalPlay, which runs once, as the
+// object enters the mission; a reinforcement countdown and a loot drop's expiry come later. A handler that removes its
+// listener once its event came is not registered again after that event: an interactive object's destruction, its
+// interaction once used up and its hack, and the Chosen's alert (RepairChosenAlert). Not repaired: the listener of the
+// one event that marks an object's creation ('AIBlackboardCreated', 'ReinforcementSpawnerCreated', 'LootDropCreated'),
+// and the world narrative tracker's (private handlers; its OnBeginTacticalPlay also counts down a cooldown).
+// The players' handlers are private too: their OnBeginTacticalPlay registers them again and does nothing else
+// (XGPlayer.OnBeginTacticalPlay is empty), and registering a listener that is there adds no second one (each load
+// registers the units' listeners again, and a save made after a load holds each once). Returns how many listeners it
+// registered, the players' not counted.
+static function int RepairObjectListeners()
+{
+	local XComGameStateHistory History;
+	local XComGameState_InteractiveObject InteractiveObject;
+	local XComGameState_BattleData BattleData;
+	local XComGameState_Player PlayerState;
+	local XComGameState_AIPlayerData AIPlayerData;
+	local XComGameState_AIBlackboard Blackboard;
+	local XComGameState_AIUnitData AIUnitData;
+	local XComGameState_NarrativeManager Narrative;
+	local XComGameState_AIReinforcementSpawner Spawner;
+	local XComGameState_LootDrop LootDrop;
+	local array<name> StandardEvents, SequencedEvents;
+	local name EventID;
+	local int Repaired;
+
+	History = `XCOMHISTORY;
+	foreach History.IterateByClassType(class'XComGameState_InteractiveObject', InteractiveObject)
+	{
+		if (!InteractiveObject.bInPlay)
+		{
+			continue;
+		}
+		// Health 0: destroyed (XComGameState_Destructible); below 0: indestructible, or not read from the actor yet
+		if (InteractiveObject.Health != 0)
+		{
+			Repaired += RegisterMissing(InteractiveObject, 'ObjectDestroyed', InteractiveObject.OnObjectDestroyed, ELD_OnStateSubmitted, InteractiveObject);
+		}
+		if (InteractiveObject.MaxInteractionCount < 0 || InteractiveObject.InteractionCount < InteractiveObject.MaxInteractionCount)
+		{
+			Repaired += RegisterMissing(InteractiveObject, 'ObjectInteraction', InteractiveObject.OnObjectInteraction, ELD_OnStateSubmitted, InteractiveObject);
+		}
+		if (!InteractiveObject.bHasBeenHacked)
+		{
+			Repaired += RegisterMissing(InteractiveObject, 'ObjectHacked', InteractiveObject.OnObjectHacked, ELD_OnStateSubmitted, InteractiveObject);
+		}
+	}
+	foreach History.IterateByClassType(class'XComGameState_BattleData', BattleData)
+	{
+		if (BattleData.bInPlay)
+		{
+			Repaired += RegisterMissing(BattleData, 'PlayerTurnBegun', BattleData.OnPlayerTurnBegun, ELD_OnStateSubmitted);
+			Repaired += RegisterMissing(BattleData, 'UnitMoveFinished', BattleData.OnUnitMoveFinished, ELD_OnStateSubmitted);
+			Repaired += RegisterMissing(BattleData, 'UnitSpawned', BattleData.OnUnitSpawned, ELD_OnStateSubmitted);
+			Repaired += RegisterMissing(BattleData, 'AbilityActivated', BattleData.OnAbilityActivated, ELD_OnStateSubmitted);
+			Repaired += RepairChosenAlert(BattleData);
+		}
+	}
+	foreach History.IterateByClassType(class'XComGameState_Player', PlayerState)
+	{
+		if (PlayerState.bInPlay)
+		{
+			PlayerState.OnBeginTacticalPlay(none);
+		}
+	}
+	foreach History.IterateByClassType(class'XComGameState_AIPlayerData', AIPlayerData)
+	{
+		if (AIPlayerData.bInPlay)
+		{
+			Repaired += RegisterMissing(AIPlayerData, 'OnMissionObjectiveComplete', AIPlayerData.OnObjectiveComplete, ELD_OnStateSubmitted, AIPlayerData);
+		}
+	}
+	foreach History.IterateByClassType(class'XComGameState_AIBlackboard', Blackboard)
+	{
+		if (Blackboard.bInPlay)
+		{
+			Repaired += RegisterMissing(Blackboard, 'ForceVIPAcquisition', Blackboard.OnObjectiveComplete, ELD_OnStateSubmitted);
+			Repaired += RegisterMissing(Blackboard, 'MissionObjectiveMarkedCompleted', Blackboard.OnObjectiveComplete, ELD_OnStateSubmitted);
+			Repaired += RegisterMissing(Blackboard, 'MissionObjectiveMarkedFailed', Blackboard.OnObjectiveComplete, ELD_OnStateSubmitted);
+			Repaired += RegisterMissing(Blackboard, 'EvacZonePlaced', Blackboard.OnObjectiveComplete, ELD_OnStateSubmitted);
+		}
+	}
+	foreach History.IterateByClassType(class'XComGameState_AIUnitData', AIUnitData)
+	{
+		if (AIUnitData.bInPlay)
+		{
+			Repaired += RegisterMissing(AIUnitData, 'UnitMoveFinished', AIUnitData.OnUnitMoveFinished, ELD_OnStateSubmitted);
+		}
+	}
+	foreach History.IterateByClassType(class'XComGameState_NarrativeManager', Narrative)
+	{
+		if (!Narrative.bInPlay || class'X2TacticalGameRulesetDataStructures'.static.TacticalOnlyGameMode())
+		{
+			continue;
+		}
+		StandardEvents.Length = 0;
+		SequencedEvents.Length = 0;
+		Narrative.GetNarrativeEventNames(StandardEvents, SequencedEvents);
+		foreach StandardEvents(EventID)
+		{
+			Repaired += RegisterMissing(Narrative, EventID, Narrative.OnNarrativeEventTriggered, ELD_OnStateSubmitted);
+		}
+		foreach SequencedEvents(EventID)
+		{
+			Repaired += RegisterMissing(Narrative, EventID, Narrative.OnNarrativeEventTriggered_Immediate, ELD_Immediate);
+		}
+		Repaired += RegisterMissing(Narrative, 'PlayerTurnBegun', Narrative.OnBeginXCOMTurn, ELD_OnStateSubmitted);
+	}
+	foreach History.IterateByClassType(class'XComGameState_AIReinforcementSpawner', Spawner)
+	{
+		// OnReinforcementSpawnerCreated: the countdown ticks at its team's turns; the spawner is removed once it spawned
+		if (Spawner.bInPlay && !Spawner.bRemoved && Spawner.Countdown > 0)
+		{
+			Repaired += RegisterMissing(Spawner, 'PlayerTurnBegun', Spawner.OnTurnBegun, ELD_OnStateSubmitted,
+				class'XComGameState_Player'.static.GetPlayerState(Spawner.SpawnInfo.Team));
+		}
+	}
+	foreach History.IterateByClassType(class'XComGameState_LootDrop', LootDrop)
+	{
+		// CreateLootDrop; CheckIfEmptyAndRemoveEvents removes it once the drop is empty
+		if (LootDrop.bInPlay && !LootDrop.bRemoved && LootDrop.HasLoot())
+		{
+			Repaired += RegisterMissing(LootDrop, 'PlayerTurnBegun', LootDrop.OnPlayerTurnBegun, ELD_OnStateSubmitted);
+		}
+	}
+	return Repaired;
+}
+
+// The Chosen's alert: XComGameState_BattleData.OnBeginTacticalPlay registers it on a mission with a Chosen's spawning
+// tag; the first alert after XCom is seen replaces it with ActivatedChosenSpawnListener, which brings the Chosen at the
+// next alien turn and then removes itself. Registers the alert again while the Chosen has not come: no Chosen unit in
+// the mission, and neither listener registered. A lost spawn listener comes back as the alert, and the Chosen comes a
+// round later.
+static function int RepairChosenAlert(XComGameState_BattleData BattleData)
+{
+	local XComGameState_HeadquartersXCom XComHQ;
+	local XComGameState_Unit Unit;
+	local array<name> SpawningTags;
+	local name Tag;
+	local Object SourceObj;
+	local bool bTagged;
+
+	SourceObj = BattleData;
+	if (BattleData.bChosenSpawningDisabledViaKismet
+		|| `XEVENTMGR.IsRegistered(SourceObj, 'PlayerTurnBegun', ELD_OnStateSubmitted, BattleData.ActivatedChosenSpawnListener))
+	{
+		return 0;
+	}
+	// the tags XComGameState_BattleData.FindChosenOnMissionSpawningTag (private) looks for
+	XComHQ = `XCOMHQ;
+	SpawningTags = class'XComGameState_HeadquartersAlien'.static.GetAllChosenSpawningTags();
+	foreach XComHQ.TacticalGameplayTags(Tag)
+	{
+		bTagged = bTagged || SpawningTags.Find(Tag) != INDEX_NONE;
+	}
+	if (!bTagged)
+	{
+		return 0;
+	}
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (Unit.IsChosen())
+		{
+			return 0;
+		}
+	}
+	return RegisterMissing(BattleData, 'PlayerTurnEnded', BattleData.ActivateChosenAlert, ELD_OnStateSubmitted)
+		+ RegisterMissing(BattleData, 'UnitDied', BattleData.ActivateChosenAlertOnUnitDeath, ELD_OnStateSubmitted);
+}
+
+// Registers the listener unless it is registered: 1 when it registered it, else 0.
+static function int RegisterMissing(Object SourceObj, name EventID, delegate<X2EventManager.OnEventDelegate> EventFn,
+	EventListenerDeferral Deferral, optional Object PreFilterObj)
+{
+	local X2EventManager EventManager;
+
+	EventManager = `XEVENTMGR;
+	if (EventManager.IsRegistered(SourceObj, EventID, Deferral, EventFn))
+	{
+		return 0;
+	}
+	EventManager.RegisterForEvent(SourceObj, EventID, EventFn, Deferral, , PreFilterObj);
+	return 1;
 }
 
 // Diagnostic for the rare guest crash as its turn begins (XCom2.exe+0xb158a7, 2026-11-14 and 2026-11-15): both stacks
