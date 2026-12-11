@@ -344,10 +344,12 @@ def test_guide_campaign(play):
                     hides=(WAIT,)),
                "1|@waitmyturn", "2|@endturn", "1|@waitmyturn", "2|@endturn",
                # round 2: the host's own soldiers, once the guest watches; then the guest's turn. The ping waits for
-               # the toast that the guest is back to go (a notice stays 10 s: the ping shot hides it). The ping goes on the
+               # the toast that the guest is back to go (a notice stays 10 s: the ping shot hides it). The waits for the
+               # guest's return come before the host's turn: the guest can be back during a long alien turn, and its
+               # toast gone before the turn (run 20261211-025241-test_guide_campaign-fxymzyb4). The ping goes on the
                # tile of the soldier the camera follows: CoopPing pings where the PC's mouse points, which run
                # 20261207-220454-test_guide_campaign-2srhduic put off screen (test_mission runs CoopPing itself)
-               "1|@waitmyturn", "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back",
+               "1|@waitjoins 2", "1|@waitloaded 2", "1|@waittoast is back", "1|@waitmyturn",
                # the returned guest's camera and HUD come up before the move its ping shot follows
                "11|@move owner:0 4", "1|@pingat owner:0",
                shot("A", "ping", 1, shows=(drawn("CoopPing", "UIWorldMessageMgr", "Ann colour=FDCE2B"),
@@ -399,9 +401,11 @@ def test_guide_campaign(play):
                shot("B", "soldier-click", 2, shows=(TOAST + "Ann Moves this soldier on their turn",)),   # the notice draws about 1 s after its toast
                "2|@move owner:1 4", "1|@presskey H",
                f"1|@chatsend {chat}", shot("B", "chat-mission", 0.5, shows=(GUEST_WINDOW_SHOWN,)),
-               # the reload's animation plays in the guide's view before the turn ends
+               # the reload's animation plays in the guide's view before the turn ends. The return's briefing draws
+               # first on the mission map, during the leave's pause: the wait and the shot run on the transit map
+               # (run 20261211-005805-test_guide_campaign-lj642kql shot the transit map's first frame)
                "2|@clicksoldier owner:1", "1|@useability owner:1 Reload owner:1", "5|@endturn", "1|@passturns",
-               "1|@waitdrawn CoopBriefingEnd 300",
+               "0.2|@waitmapchange", "1|@waitdrawn CoopBriefingEnd 300",
                shot("B", "return-loading", 2, shows=(RETURN_FLIGHT, TRIP_LINE + r"\S"), hides=(LOADING,)),
                "1|@waitstrategy", "1|@waitendscreens 300",
                "1|@waitlinegone reviewing the mission", "1|@waitsynced", "1|@breaksync",
