@@ -295,6 +295,7 @@ defaultproperties
 	Tests.Add(class'CoopTest_HostLoadWaitsForGuests')
 	Tests.Add(class'CoopTest_HostLoadFailedReopens')
 	Tests.Add(class'CoopTest_HostKeptLoadRejoins')
+	Tests.Add(class'CoopTest_LoadReadsAnsweredSave')
 	Tests.Add(class'CoopTest_FirstHudKeepsServer')
 	Tests.Add(class'CoopTest_HostLeftAtJoinStep')
 	Tests.Add(class'CoopTest_OwnDropAtJoinStep')

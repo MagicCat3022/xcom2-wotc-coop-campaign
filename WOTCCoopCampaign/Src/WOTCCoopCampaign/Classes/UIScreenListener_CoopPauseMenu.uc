@@ -18,15 +18,18 @@
 //           A load from the menu's Load screen (UILoadGame's "lost progress" question) is announced to the partners
 //           first (CoopHeartbeat) and held for QUIT_DELAY. A host tells its guests that it loads a save
 //           (CoopLeaving.KIND_LOAD) and closes its server right before the load starts (CoopLink.HostCloseForLoad):
-//           the guests rejoin once the save has loaded, as after the host's Exit to Main Menu. A load that does not
-//           start (the player cancels the version or DLC question, refuses an out-of-date save, or the save fails to
-//           read) ends that phase and opens the host's server again (WatchLoad).
+//           the guests rejoin once the save has loaded, as after the host's Exit to Main Menu. The load reads the save
+//           the player answered the question for (StartLoad): during the hold the row under the cursor takes the
+//           selection. A load that does not start (the player cancels the version or DLC question, refuses an
+//           out-of-date save, or the save fails to read) ends that phase and opens the host's server again (WatchLoad).
 //           The menu has a "Co-op" item, before Exit, that opens the co-op screen (CoopLobbyScreen) while the screen is
 //           offered (CoopLobbyScreen.Offered: a co-op campaign, or the host's Avenger); CoopPauseHook adds it.
 //---------------------------------------------------------------------------------------
 class UIScreenListener_CoopPauseMenu extends UIScreenListener;
 
 const QUIT_DELAY = 0.5;    // seconds: the network manager sends queued commands on its next tick
+
+var string LoadFile;    // Answer: the save of the row the player answered the Load screen's question for
 
 event OnInit(UIScreen Screen)
 {
@@ -158,15 +161,22 @@ function OnRestartAnswer(name Action)
 
 function OnLoadAnswer(name Action)
 {
-	local UILoadGame LoadScreen;
+	LoadAnswer(UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame')), Action);
+}
+
+// The player's answer to the Load screen's question about the lost progress. A load that the partners hear of first
+// waits QUIT_DELAY (LoadNow) for the word to leave.
+function LoadAnswer(UILoadGame LoadScreen, name Action)
+{
 	local bool bTold;
 
-	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
 	if (Action != 'eUIAction_Accept')
 	{
 		LoadScreen.ProgressCheckCallback(Action);
 		return;
 	}
+	LoadFile = LoadScreen.m_arrSaveGames[LoadScreen.m_iCurrentSelection].Filename;
+	`log("pause menu: the player loads row" @ LoadScreen.m_iCurrentSelection $ ":" @ LoadFile,, 'CoopRules');
 	bTold = class'CoopHeartbeat'.static.Begin(class'CoopHeartbeat'.const.PHASE_LOADING);
 	if (class'CoopLink'.static.HostClosesForLoad())
 	{
@@ -177,16 +187,32 @@ function OnLoadAnswer(name Action)
 		LoadScreen.SetTimer(QUIT_DELAY, false, nameof(LoadNow), self);
 		return;
 	}
-	LoadNow();
+	StartLoad(LoadScreen);
 }
 
-// The word has left: the host's server closes (CoopLink.HostCloseForLoad), and the load starts.
 function LoadNow()
 {
-	local UILoadGame LoadScreen;
+	StartLoad(UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame')));
+}
 
-	LoadScreen = UILoadGame(`SCREENSTACK.GetScreen(class'UILoadGame'));
+// The word has left: the host's server closes (CoopLink.HostCloseForLoad), and the save the player answered for loads.
+// The game's own answer reads the selection at once (UILoadGame.ProgressCheckCallback). The Load screen has the focus
+// again once the question closes (UIDialogueBox.RemoveDialog), and during the hold every mouse event of a row selects
+// that row (UISaveLoadGameListItem.OnMouseEvent): the question's Confirm button sits over the list's fourth row. In the
+// live game of 2026-12-10 ten loads from the pause menu read the fourth row's older save (another campaign's, or an
+// earlier mission's) instead of the newest save the player had picked.
+function StartLoad(UILoadGame LoadScreen)
+{
+	local int Row;
+
 	class'CoopLink'.static.HostCloseForLoad();
+	Row = LoadScreen.m_arrSaveGames.Find('Filename', LoadFile);
+	if (Row != LoadScreen.m_iCurrentSelection)
+	{
+		`log("pause menu: the cursor selected row" @ LoadScreen.m_iCurrentSelection @ "during the hold; the load reads row"
+			@ Row $ ":" @ LoadFile,, 'CoopRules');
+		LoadScreen.SetSelection(Row);
+	}
 	LoadScreen.ProgressCheckCallback('eUIAction_Accept');
 	LoadScreen.SetTimer(1.0, false, nameof(WatchLoad), self);
 }
