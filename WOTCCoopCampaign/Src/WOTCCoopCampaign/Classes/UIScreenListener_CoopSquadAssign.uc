@@ -6,6 +6,8 @@
 //           question (CoopSlotGive, CoopHostActions.HandOverSlot). A guest's shows the name. The strip is a child of the slot's list
 //           item (UISquadSelect_ListItem), which holds its soldier's squad index (SlotIndex), so it stands with its
 //           soldier whatever place the game gives the slot. Only once the campaign has a co-op object.
+//           The host's Launch button asks first about each strip that still previews a player (HookLaunch,
+//           CoopSlotOwner.PressLaunch).
 //           Squad Select of robojumper's squad select mod draws its own list (m_kSlotList is hidden): no strip shows
 //           there, and the Armory's owner row assigns the soldiers.
 //---------------------------------------------------------------------------------------
@@ -39,7 +41,36 @@ function RefreshStrips()
 	if (Screen != none)
 	{
 		ShowStrips(Screen);
+		HookLaunch(Screen);
 	}
+}
+
+// The host's button under the last card goes through CoopSlotOwner.PressLaunch where the strips show (the game's list).
+// The game makes the button again at each squad change of a mission of two squads
+// (UISquadSelect.CreateOrUpdateLaunchButton: OnNextSquad, then OnLaunchMission), and the next refresh takes it again; a
+// button another mod took stays that mod's. The comparisons go through delegates: "Button.OnClickedDelegate ==
+// Screen.OnLaunchMission" reads false for the button the game made (script test LaunchButtonAsksFirst).
+function HookLaunch(UISquadSelect Screen)
+{
+	local delegate<UIButton.OnClickedDelegate> Launch, NextSquad;
+	local UIButton Button;
+
+	Button = Screen.LaunchButton;
+	if (Button == none || !class'CoopRole'.static.IsHost() || Screen.m_kSlotList == none || !Screen.m_kSlotList.bIsVisible)
+	{
+		return;
+	}
+	Launch = Screen.OnLaunchMission;
+	NextSquad = Screen.OnNextSquad;
+	if (Button.OnClickedDelegate == Launch || Button.OnClickedDelegate == NextSquad)
+	{
+		Button.OnClickedDelegate = LaunchClicked;
+	}
+}
+
+function LaunchClicked(UIButton Button)
+{
+	class'CoopSlotOwner'.static.PressLaunch(UISquadSelect(Button.Screen));
 }
 
 static function int SquadSize()

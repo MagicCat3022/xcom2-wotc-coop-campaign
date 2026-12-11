@@ -763,6 +763,10 @@ def test_guest_squadselect(play):
     # The guest logs each edit's time from the click to its screen and to its settling batch. Shots: the guest's
     # view, its loadout before and after the edit (and while the edit waits), its view after the loadout closes, the
     # race's end, and the host's Squad Select after the edits (normal graphics: the loadout is a 3D screen).
+    # Last a launch with a preview open. Once the guest's last fingerprint matched (its @signal), the host previews Bob
+    # for the soldier of squad slot 1 (@squadowner 1 next) and clicks Launch (@squadlaunch). Launch asks the strip's
+    # question first (CoopSlotOwner.PressLaunch), the host answers Give (@dialogok), and the mission launches: the split
+    # moves three soldiers, and both copies' groups (@groups) hold the given soldier in the group Bob plays.
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [f"1|AddItem {item} 1" for item in CHOSEN_WEAPONS] + SQUAD
         + ["1|@geoscape", "1|@screens"] + OPEN_MISSION
@@ -772,7 +776,9 @@ def test_guest_squadselect(play):
            "1|@holdsquadedits 1", f"1|AddItem {RACE_ITEM} 1", f"1|@singleitem {RACE_ITEM}", "2|@sendfp",
            "1|@waitsquadqueue 1", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30", "1|@ftab utility",
            f"1|@gsequip {RACE_ITEM}", "3|@applysquadedits 120", "1|@closescreen UIArmory_Loadout", "2|@squadweapons",
-           "1|@screens", "1|@sendfp", "1|@histinfo"],
+           "1|@screens", "1|@sendfp", "1|@histinfo", "1|@waitsignal 330", "1|@squadowner 1 next", "2|@squadlaunch",
+           "1|@waitdialog to Bob?", "1|@dialogok", "1|@waitscreen UISkyrangerArrives 240", "2|@clickui Button0",
+           "1|@waittactical", "1|@missionstart", "1|@waitmyturn", "1|@waitloaded 2", "1|@groups"],
         "B": [NAME_STEP["B"]] + GUEST
         + ["1|@waitfp 600", "1|@histinfo", "1|@closescreen UIRedScreen", "1|@closescreen UIRedScreen",
            "1|@guestsquad", "1|@waitlineup 120", "1|@squadweapons", "2|@shot", "1|@screens",
@@ -782,7 +788,8 @@ def test_guest_squadselect(play):
            "2|@shot", "1|@closescreen UIArmory_Loadout", "3|@shot", "1|@screens",
            "1|@waitfp 300", "1|@gsloadout", "1|@waitscreen UIArmory_Loadout 30", "1|@ftab utility",
            f"1|@gsequip {RACE_ITEM}", "1|@waitsquadedit 120", "2|@squadweapons", "2|@shot",
-           "1|@closescreen UIArmory_Loadout", "1|@waitfp 300", "1|@histinfo"],
+           "1|@closescreen UIArmory_Loadout", "1|@waitfp 300", "1|@histinfo", "1|@signal", "1|@waittactical",
+           "1|@waitwatching", "1|@groups"],
     }, normal_graphics=True, timeout=1500))
     print(f"screenshots: {result.shots}")
     print("guest frames dropped: " + "; ".join(re.findall(r"squad edit: dropped frame ([^\r\n]*)", result.logs.get("B", ""))))
@@ -790,19 +797,39 @@ def test_guest_squadselect(play):
         expect={"A": ["squad edit received: player 1 seq 1", "squad edit applied: player 1 seq 1",
                       "squad edit applied: player 1 seq 2", "squad edit applied: player 1 seq 3",
                       "squad select redrawn after the edits of 1 soldier(s)", "waitsquadedit applied",
-                      "waitsquadedit refused"],
+                      "waitsquadedit refused", "give prompt answered: given",
+                      "squad select launch: no preview waits for an answer", "split moved=3"],
                 "B": ["guestsquad opened=True", "guest squad select: opened for mission", "gsweapon: soldier",
                       "edit screen UIArmory_Loadout opened in the guest's Squad Select: its changes go to the host",
                       "squad edit sent: player 1 seq 1", "optimistic: equip seq 1 shown in frame",
                       "optimistic: rolled back", "squad edit landed: seq 1", "waitsquadedit landed",
                       "squad edit landed: seq 2", "squad edit landed: seq 3", "waitsquadedit refused"]},
         forbid={"A": ["squad select: control lent to player", "squad select: dialog up", "baton prompt", "gsequip: no",
-                      "gsweapon failed", "DESYNC", "waitsquadedit TIMEOUT"],
+                      "gsweapon failed", "DESYNC", "waitsquadedit TIMEOUT", "give prompt answered: kept"],
                 "B": ["baton requested", "guest closed", "Accessed None 'PRES'", "gsdrop: no", "gsequip: no",
                       "fdrive: @ftab utility failed", "fdrive: @fequip failed", "not drawn",
                       "with no announcement before it", "DESYNC", "resync requested", "waitsquadedit TIMEOUT"]},
+        match={"A": [r"squad slot 1 -> player 1 .*squadOwners=0111"]},
         also=edit_problems(result.logs) + optimism_problems(result.logs) + host_screen_problems(result.logs.get("A", ""))
-        + wait_dialog_problems(result.logs.get("B", "")))
+        + launch_give_problems(result.logs) + wait_dialog_problems(result.logs.get("B", "")))
+
+
+# the question Launch asks for a strip that still previews a player (CoopSlotGive.Ask)
+LAUNCH_ASKED = re.compile(r"give prompt: soldier (\d+) in squad slot 1 to player 1 before the launch")
+
+
+def launch_give_problems(logs: dict[str, str]) -> list[str]:
+    """The host's Launch asked once about the soldier of squad slot 1, whose strip previewed Bob, and the answer Give
+    handed it over before the launch: in the mission both copies' last @groups hold the soldier in the group Bob plays."""
+    asked = LAUNCH_ASKED.findall(logs.get("A", ""))
+    if len(asked) != 1:
+        return [f"A: Launch asked {len(asked)} times about the soldier of squad slot 1, not once"]
+    found = []
+    for tag in ("A", "B"):
+        dumps = group_dumps(logs.get(tag, ""))
+        if not dumps or not in_group(dumps[-1], asked[0], 1):
+            found.append(f"{tag}: soldier {asked[0]} is not in a group of player 1 in the mission")
+    return found
 
 
 def shot_count_problems(tag: str, log: str, number: int, pattern: str, count: int) -> list[str]:
