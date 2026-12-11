@@ -1245,7 +1245,8 @@ def test_gatecrasher_plant(play):
     # One copy loads the save (its guest stays away: Start without). The load registers the lost listeners again
     # (CoopListenerRepair.RepairListeners): the monument's 'ObjectInteraction' listener is there before the plant,
     # and the objective line "Plant X4 charges on the monument" completes after the plant, on the list and in the
-    # HUD. Without the repair the plant fired nothing, and the mission never ended (the run above).
+    # HUD. Without the repair the plant changed no objective, and the mission never ended (run
+    # 20261210-202457-gatecrasher-control-reload-0dulapsl).
     if fixtures.load(GATECRASHER) is None:
         pytest.skip(f"no fixture {GATECRASHER} in {fixtures.root()}: the comment above this test says how it is made")
     result = play(Scenario({
