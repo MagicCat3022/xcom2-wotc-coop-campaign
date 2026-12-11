@@ -3,7 +3,8 @@
 //  PURPOSE: Harness commands for mission turns that leave a unit's usual group (tests/test_tactical.py): the
 //           Skirmisher's interrupt step, what a unit carries (effects, group), the abilities a mind-controlled soldier
 //           uses (@mcwatch), and an ability's hit chance as the HUD reads it (@hitchance, tests/test_shared.py). Harm,
-//           kills and captures for the mission summary (tests/test_debrief.py), and how this machine shows units that
+//           kills and captures for the mission summary (tests/test_debrief.py), the kill of every enemy
+//           (@killenemies), action points for the units of a spec (@giveap), and how this machine shows units that
 //           are dead, bleeding out or removed from play (@deadpose, tests/test_restart.py). Unit specs as in
 //           CoopContentTests. Result lines use the 'CoopTacSteps' tag.
 //---------------------------------------------------------------------------------------
@@ -144,6 +145,18 @@ static function bool Run(string Cmd)
 		Args = SplitString(Mid(Cmd, 5), " ", true);
 		Kill(Args[0], Args.Length > 1 ? Args[1] : "");
 	}
+	else if (Cmd ~= "killenemies")
+	{
+		// "@killenemies": every living enemy dies as @kill kills it (KillEnemies)
+		KillEnemies();
+	}
+	else if (Left(Cmd, 7) ~= "giveap ")
+	{
+		// "@giveap SPEC N": N standard action points to each unit matching SPEC, as the GiveActionPoints cheat gives them
+		// to one unit. Between @goobj steps, the unit that walks to the objective has points again whichever it is
+		Args = SplitString(Mid(Cmd, 7), " ", true);
+		GiveActionPoints(Args[0], Args.Length > 1 ? int(Args[1]) : 1);
+	}
 	else if (Left(Cmd, 8) ~= "capture ")
 	{
 		// "@capture SPEC": that soldier is captured, as the mission's capture of the squad left on the map does
@@ -241,6 +254,83 @@ static function Kill(string Spec, string BySpec)
 	`log("kill unit=" $ Unit.ObjectID @ "owner=" $ class'CoopOwnership'.static.OwnerOf(Unit)
 		@ "dead=" $ class'CoopFormat'.static.BoolStr(Unit.IsDead()) @ "by=" $ (Killer == none ? 0 : Killer.ObjectID)
 		@ "kills=" $ (Killer == none ? 0 : Killer.GetNumKills()),, 'CoopTacSteps');
+}
+
+// A unit of the aliens' or the Lost's team, not a cosmetic unit
+static function bool IsEnemy(XComGameState_Unit Unit)
+{
+	return Unit.GetMyTemplate() != none && !Unit.GetMyTemplate().bIsCosmetic
+		&& (Unit.GetTeam() == eTeam_Alien || Unit.GetTeam() == eTeam_TheLost);
+}
+
+// Each enemy (IsEnemy) first, with what the KillAllAIs cheat reads of it: a living unit with an AI controller
+// (ControllingPlayerIsAI, IsAlive). Then each living one dies as Kill kills it, one frame each, through the damage path
+// of a shot: XComGameState_Unit.TakeDamage calls OnUnitDied, which triggers 'UnitDied'. The mission's Kismet hears of
+// a death only through that event: KismetGameRulesetEventObserver.CheckForDeadUnits fires SeqEvent_OnUnitKilled, and
+// once the last unit of a team is down, SeqEvent_TeamHasNoPlayableUnitsRemaining. The KillAllAIs cheat sets the units'
+// health to 0 in a change frame and triggers no event.
+static function KillEnemies()
+{
+	local XComGameState_Unit Unit;
+	local array<int> Living;
+	local int UnitID, Dead;
+
+	foreach `XCOMHISTORY.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (!IsEnemy(Unit))
+		{
+			continue;
+		}
+		`log("killenemies unit=" $ Unit.ObjectID @ "template=" $ Unit.GetMyTemplateName()
+			@ "team=" $ class'CoopContentTests'.static.TeamStr(Unit.GetTeam()) @ "alive=" $ class'CoopFormat'.static.BoolStr(Unit.IsAlive())
+			@ "removed=" $ class'CoopFormat'.static.BoolStr(Unit.bRemovedFromPlay)
+			@ "ai=" $ class'CoopFormat'.static.BoolStr(Unit.ControllingPlayerIsAI()),, 'CoopTacSteps');
+		if (Unit.IsAlive() && !Unit.bRemovedFromPlay)
+		{
+			Living.AddItem(Unit.ObjectID);
+		}
+	}
+	foreach Living(UnitID)
+	{
+		Kill("unit:" $ UnitID, "");
+		Unit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(UnitID));
+		Dead += Unit.IsDead() ? 1 : 0;
+	}
+	`log("killenemies living=" $ Living.Length @ "dead=" $ Dead,, 'CoopTacSteps');
+}
+
+static function GiveActionPoints(string Spec, int Points)
+{
+	local XComGameStateHistory History;
+	local XComGameState NewGameState;
+	local XComGameState_Unit Unit;
+	local string Given;
+	local int i;
+
+	History = `XCOMHISTORY;
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop test: give action points");
+	foreach History.IterateByClassType(class'XComGameState_Unit', Unit)
+	{
+		if (!class'CoopContentTests'.static.UnitMatches(Unit, Spec))
+		{
+			continue;
+		}
+		Unit = XComGameState_Unit(NewGameState.ModifyStateObject(class'XComGameState_Unit', Unit.ObjectID));
+		for (i = 0; i < Points; i++)
+		{
+			Unit.ActionPoints.AddItem(class'X2CharacterTemplateManager'.default.StandardActionPoint);
+		}
+		Given @= Unit.ObjectID $ ":" $ Unit.ActionPoints.Length;
+	}
+	if (Given == "")
+	{
+		History.CleanupPendingGameState(NewGameState);
+		`log("giveap: no unit" @ Spec,, 'CoopTacSteps');
+		return;
+	}
+	`TACTICALRULES.SubmitGameState(NewGameState);
+	// unit:points it has now, for each unit
+	`log("giveap" @ Spec @ "points=" $ Points @ "units:" $ Given,, 'CoopTacSteps');
 }
 
 static function Capture(string Spec)
