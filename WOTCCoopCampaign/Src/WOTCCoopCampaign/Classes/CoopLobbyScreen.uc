@@ -18,10 +18,12 @@
 //           (the screen and the pause menu close, then CoopMenu.HostAndShow: direct IP and the hosting dialog), the
 //           Steam row (CoopMenu.SteamFromAvenger, labelled for CoopMenu.SteamButtonState: invite, switch to Steam, or
 //           off with the hosting dialog's reason), while hosting ADDRESS AND MISSION TURNS (the hosting dialog,
-//           over this screen), and in a mission the wait box's buttons TAKE OVER NOW and START WITHOUT BOB while a
-//           guest's wait runs (CoopDropWait: no time limit ends one, and the box's buttons take only the mouse; here the
-//           keyboard and a controller reach them too). A later co-op action is one more entry in Actions
-//           (BuildActions) and one more case in RunAction; a per-player fact is one more part of a player row (PlayerRow).
+//           over this screen), in a mission ASSIGN SOLDIERS (CoopAssignScreen: the host picks who plays a soldier from
+//           the next XCOM turn; off while no other player is connected), and the wait box's buttons TAKE OVER NOW and
+//           START WITHOUT BOB while a guest's wait runs (CoopDropWait: no time limit ends one, and the box's buttons
+//           take only the mouse; here the keyboard and a controller reach them too). A later co-op action is one more
+//           entry in Actions (BuildActions) and one more case in RunAction; a per-player fact is one more part of a
+//           player row (PlayerRow).
 //           The screen follows the game each half second, also while the pause menu pauses the world (bAlwaysTick).
 //           It builds its lists again only when a row or an action comes, goes or changes its label (Signature); a
 //           row whose state alone changed, as a time away does each second, gets its new text in place (ShowValues).
@@ -40,7 +42,7 @@ const BUTTON_GAP = 16;
 const BUTTON_H = 36;
 const BOTTOM_PAD = 24;
 const CLOSE_W = 200;
-const MAX_ACTIONS = 4;
+const MAX_ACTIONS = 6;
 const MAX_SOLDIER_NAMES = 3; // more soldiers read "+N"
 const REFRESH_SECONDS = 0.5;
 const NORMAL_COLOUR = "BFBFBF";
@@ -421,6 +423,15 @@ simulated function BuildActions()
 		Entry.Why = "";
 		Actions.AddItem(Entry);
 	}
+	// the host's choice of who plays each soldier from the next XCOM turn; nobody to give a soldier to while no guest is connected
+	if (class'CoopMissionAssign'.static.CanAssign())
+	{
+		Entry.Action = 'assign';
+		Entry.Label = "Assign soldiers";
+		Entry.bDisabled = class'CoopRole'.default.ConnectedSlots.Length == 0;
+		Entry.Why = Entry.bDisabled ? "No other player is connected" : "";
+		Actions.AddItem(Entry);
+	}
 	// every guest's game sends its log into this game's Launch.log (CoopGuestLogLink); a debug action, hidden in play
 	if (bHosting && class'CoopMenu'.default.bShowDebugTools)
 	{
@@ -639,6 +650,9 @@ simulated function RunAction(name Action)
 		break;
 	case 'dialog':
 		class'CoopMenu'.static.OpenHostScreen();
+		break;
+	case 'assign':
+		class'CoopAssignScreen'.static.Open();
 		break;
 	case 'logs':
 		class'CoopGuestLogLink'.static.AskGuests();

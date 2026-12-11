@@ -555,3 +555,8 @@ static function ClearTop()
 		Top = `SCREENSTACK.GetCurrentScreen();
 	}
 }
+
+defaultproperties
+{
+	bAlwaysTick=true    // as the harness: a wait polls over a world the pause menu pauses
+}

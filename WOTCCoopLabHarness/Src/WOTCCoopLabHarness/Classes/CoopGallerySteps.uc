@@ -373,7 +373,7 @@ static function bool ClickRow(name ListName, string Which, bool bLast)
 		{
 			Item.OnButtonClickDelegate(Item.Button);
 		}
-		else if (Item != none && (CoopActionRow(Item) != none || Item.OnClickDelegate != none))
+		else if (Item != none && (CoopActionRow(Item) != none || CoopPickRow(Item) != none || Item.OnClickDelegate != none))
 		{
 			Item.Click();
 		}

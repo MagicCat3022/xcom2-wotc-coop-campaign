@@ -1330,3 +1330,119 @@ def test_guest_upgrade(play):
         forbid={"A": ["baton prompt: player 1 asks"],
                 "B": ["squad edit sent:", "opened in the guest's Squad Select", "guestsquad opened", "Accessed None 'PRES'"]},
         also=upgrade_problems(result.logs))
+
+
+# The pause menu's Co-op item, then its Assign soldiers row, which opens the assign screen (CoopAssignScreen)
+ASSIGN_OPEN = ["1|@pausemenu", "1|@pausepick Co-op", "1|@coopaction assign", "1|@waitscreen CoopAssignScreen 10"]
+ASSIGN_TITLE = r"shot: drawn CoopAssignTitle on CoopAssignScreen: ASSIGN SOLDIERS / "
+ASKED = re.compile(r"assign prompt: soldier (\d+) to player (\d)\b")
+CANCELED = re.compile(r"mission assign: unit (\d+) stays with player 0, its request is canceled")
+QUEUED = re.compile(r"mission assign: unit (\d+) (.+?) -> player \d at the next XCOM turn")
+APPLIED = re.compile(r"mission assign: soldier (\d+) .+? -> player (\d)\b")
+REGROUPED = re.compile(r"regroup unit=(\d+) owner=(\d) from=\d+ to=\d+")
+
+
+def assign_pick(soldier: int, player: int) -> list[str]:
+    """Two clicks on the assign screen: the soldier at one row of its list, then the player at one row of the list's
+    next step."""
+    return [f"1|@clickrow CoopAssignList {soldier}", f"1|@clickrow CoopAssignList {player}"]
+
+
+def assign_rows(*who: str) -> list[str]:
+    """The lines a shot of the assign screen's soldiers logs: row N reads who plays soldier N, and nothing after it."""
+    return [rf"shot: drawn CoopAssignRow{n} on CoopAssignScreen: [^\r\n]* \| {re.escape(text)}\r?(?:\n|$)"
+            for n, text in enumerate(who)]
+
+
+def group_dumps(log: str) -> list[str]:
+    """What each @groups step of a copy logged, from its "order 0" line on."""
+    return ["order 0 id=" + dump for dump in log.split("order 0 id=")[1:]]
+
+
+def in_group(dump: str, unit: str, owner: int) -> bool:
+    """The dump has an XCom group with the soldier in it, owned by the player who plays that group."""
+    return bool(re.search(rf"group team=eTeam_XCom prio=\d+ members=[^\n]* {unit}/{owner} [^\n]*runBy={owner}\b", dump))
+
+
+def assign_problems(logs: dict[str, str], parts: list[dict[str, str]]) -> list[str]:
+    """Ann's three questions are for soldier 1 (to Bob), soldier 4 (to Ann) and soldier 2 (to Bob, canceled after). The
+    picks move nothing: Ann's groups after them and Bob's in his turn hold each soldier with its first player, and the
+    first part of Ann's log (to the mark) has no change. The next XCom turn moves soldiers 1 and 4, in both machines'
+    groups, with one line and one regroup each, and names who plays whom in a toast on both."""
+    a, b = logs.get("A", ""), logs.get("B", "")
+    before, after = parts[0].get("A", ""), parts[1].get("A", "")
+    asked, canceled = ASKED.findall(a), CANCELED.findall(a)
+    if [player for _, player in asked] != ["1", "0", "1"] or canceled != [asked[-1][0] if asked else ""]:
+        return [f"A: the host answered the question for soldiers {asked} (for players 1, 0, 1) and canceled {canceled} (the last)"]
+    to_bob, to_ann, kept = (unit for unit, _ in asked)
+    dumps = {"A": group_dumps(a), "B": group_dumps(b)}
+    found = [f"{tag}: {len(dumps[tag])} @groups steps, not 2" for tag in ("A", "B") if len(dumps[tag]) != 2]
+    if found:
+        return found
+    # the picks: A's first step and B's first
+    for tag, dump in (("A", dumps["A"][0]), ("B", dumps["B"][0])):
+        found += [f"{tag}: soldier {unit} is not in a group of player {owner} before the next XCom turn"
+                  for unit, owner in ((to_bob, 0), (to_ann, 1), (kept, 0)) if not in_group(dump, unit, owner)]
+    # the next XCom turn: A's second step and B's second
+    for tag, dump in (("A", dumps["A"][1]), ("B", dumps["B"][1])):
+        found += [f"{tag}: soldier {unit} is not in a group of player {owner} in the next XCom turn"
+                  for unit, owner in ((to_bob, 1), (to_ann, 0), (kept, 0)) if not in_group(dump, unit, owner)]
+    applied, regrouped = dict(APPLIED.findall(after)), dict(REGROUPED.findall(after))
+    if applied != {to_bob: "1", to_ann: "0"}:
+        found.append(f"A: the soldiers that changed players at the next XCom turn are {applied}, not {to_bob} to 1 and {to_ann} to 0")
+    found += [f"A: soldier {unit} is regrouped into {regrouped.get(unit)}'s group, not player {owner}'s"
+              for unit, owner in ((to_bob, "1"), (to_ann, "0")) if regrouped.get(unit) != owner]
+    found += [f"A: soldier {unit} changed players or groups before the next XCom turn"
+              for unit in (to_bob, to_ann, kept) if unit in dict(APPLIED.findall(before)) or unit in dict(REGROUPED.findall(before))]
+    if kept in regrouped:
+        found.append(f"A: soldier {kept}, whose change was canceled, is regrouped")
+    names = dict((unit, name) for unit, name in QUEUED.findall(a))
+    toast = f"Soldiers assigned: Bob plays {names.get(to_bob)}. Ann plays {names.get(to_ann)}."
+    found += [f"{tag}: no line {line!r}" for tag, text, line in (("A", a, "toast: " + toast), ("B", b, "toast shown: " + toast))
+              if line not in text]
+    return found
+
+
+def test_mission_assign(play):
+    # Ann gives soldiers to Bob in a running mission, from the pause menu's Co-op item: Assign soldiers (CoopAssignScreen).
+    # The lab test covers what only the running game shows: the screen's rows and the game's question (UI and Flash
+    # drawing), and the change at the XCom turn's begin on both machines (the history relay, the turn's groups).
+    # The script tests cover who may give what to whom and the requests that go stale (CoopMissionAssign). The scenario
+    # is its own: it needs per-player turns, a tagged squad, two rounds, and the pause menu in the host's turn.
+    # Per-player turns, four soldiers (@tagsquad: soldiers 1-2 Ann's, 3-4 Bob's). In her first turn, once Bob watches the
+    # mission (@waitwatchers), Ann opens the screen. Each pick gets the answer Give (@dialogok): soldier 1 for Bob,
+    # soldier 4 for Ann, soldier 2 for Bob. A last pick of Ann for soldier 2 cancels that change. She ends her turn and
+    # Bob plays his. The picks move nothing: Ann's @groups after them and Bob's in his turn hold each soldier with its
+    # first player. The XCom turn that follows the aliens makes the changes (CoopMissionAssign.Apply, before the host's
+    # group plays): soldiers 1 and 4 change groups, soldier 2 stays, both machines list the same groups, a toast on both
+    # names who plays whom, and the fingerprints agree.
+    # Shots of Ann: the soldiers, the game's question, the players of soldier 2 while its change waits, the soldiers with
+    # two changes waiting, and the soldiers in her second turn.
+    result = play(Scenario({
+        "A": [NAME_STEP["A"]] + HOST + SQUAD + LAUNCH
+        + ["1|@waitmyturn", "1|@waitwatchers 1"] + ASSIGN_OPEN + ["2|@shot"]
+        + assign_pick(0, 1) + ["1|@waitdialog to Bob?", "1|@shot", "1|@dialogok"]
+        + assign_pick(3, 0) + ["1|@waitdialog to Ann?", "1|@dialogok"]
+        + assign_pick(1, 1) + ["1|@waitdialog to Bob?", "1|@dialogok"]
+        + ["1|@clickrow CoopAssignList 1", "2|@shot", "1|@clickrow CoopAssignList 0", "2|@shot", "1|@groups", NEXT_PART,
+           "1|@closescreen UIPauseMenu", "2|@endturn", "1|@waitmyturn", "1|@groups"] + ASSIGN_OPEN
+        + ["2|@shot", "1|@closescreen UIPauseMenu", "2|@endturn", "1|@sendfp", "1|@histinfo"],
+        "B": [NAME_STEP["B"]] + GUEST
+        + ["1|@waittactical", "1|@waitmyturn", "1|@groups", "2|@endturn", "1|@waitmyturn", "1|@groups",
+           "1|@waitfp 600", "1|@histinfo"],
+    }, timeout=1200))
+    print(f"screenshots: {result.shots}")
+    result.check(
+        {"A": ["assign screen: opened", "mission assign: 2 soldiers change players at this XCOM turn"]},
+        forbid={"A": ["assign prompt answered: kept", "mission assign: refused", "mission assign: dropped"]},
+        also=assign_problems(result.logs, split_parts(result.logs, 2))
+        + shot_problems("A", result.logs.get("A", ""), [
+            (assign_rows("Ann", "Ann", "Bob", "Bob") + [ASSIGN_TITLE + r"Pick a soldier to give to another player\."], []),
+            ([r"shot: drawn DialogTitle on UIDialogueBox: Give .+ to Bob\?",
+              r"shot: drawn DialogText on UIDialogueBox: Bob plays this soldier from the start of the next XCOM turn\. "
+              r"Until then, Ann plays it\."], []),
+            ([ASSIGN_TITLE + r"Who plays .+ from the start of the next XCOM turn\?",
+              r"shot: drawn CoopAssignRow0 on CoopAssignScreen: Ann \| plays now - pick to cancel the change",
+              r"shot: drawn CoopAssignRow1 on CoopAssignScreen: Bob \| next XCOM turn"], []),
+            (assign_rows("Ann now, Bob next XCOM turn", "Ann", "Bob", "Bob now, Ann next XCOM turn"), []),
+            (assign_rows("Bob", "Ann", "Bob", "Ann"), [])]))

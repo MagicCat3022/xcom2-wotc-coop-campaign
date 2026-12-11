@@ -2,7 +2,8 @@
 //  FILE:    X2EventListener_CoopCampaign.uc
 //  PURPOSE: Tactical start: the host writes the turn mode into the mission's history and, for per-player
 //           turns, splits the XCom initiative group by owner (CoopTactical), in a frame of its own right
-//           after begin play is submitted. Units an ability makes XCom units go to the owner of its user. A unit
+//           after begin play is submitted. At each XCom turn's begin the host's soldier assignments take effect and
+//           soldiers go to their owner's group. Units an ability makes XCom units go to the owner of its user. A unit
 //           mind-controlled in a co-op mission joins its controller's group, as in single player.
 //           Only when the campaign has a co-op object.
 //---------------------------------------------------------------------------------------
@@ -123,10 +124,14 @@ static protected function EventListenerReturn OnAbilityActivated(Object EventDat
 	return ELR_NoInterrupt;
 }
 
-// Each XCom player turn, on the host: soldiers a guest owns that entered play during the mission go to
-// that guest's group (CoopTactical.RegroupOwnedUnits); with shared turns every XCom unit goes into the one
-// XCom group (CoopTactical.MergeXComGroups). At the turn's start, so no soldier acts twice in a round.
-// A squad nobody owns yet is split between the players first (CoopSquadSplit). Guests get the frames like any other.
+// Each XCom player turn, on the host, before any XCom group's turn: the soldiers the host assigned during the last turn
+// go to their new players (CoopMissionAssign), in a frame of their own. Then soldiers a guest owns that entered play
+// during the mission, or that the host gave that guest, go to that guest's group, and soldiers the host took back to
+// the host's group (CoopTactical.RegroupOwnedUnits); with shared turns every XCom unit goes into the one XCom group
+// (CoopTactical.MergeXComGroups). At the turn's start, so no soldier acts twice in a round.
+// A squad nobody owns yet is split between the players first (CoopSquadSplit). It reads the owners after the host's
+// assignments: once the host assigned a soldier of such a squad, the squad does not split, and its other soldiers stay
+// the host's. Guests get the frames like any other.
 static protected function EventListenerReturn OnPlayerTurnBegun(Object EventData, Object EventSource, XComGameState GameState, Name Event, Object CallbackData)
 {
 	local XComGameState_Player Player;
@@ -135,10 +140,21 @@ static protected function EventListenerReturn OnPlayerTurnBegun(Object EventData
 	local bool bShared;
 
 	Player = XComGameState_Player(EventData);
+	if (Player == none || Player.GetTeam() != eTeam_XCom || !class'CoopRole'.static.IsHost() || class'XComGameState_CoopCampaign'.static.Get() == none)
+	{
+		return ELR_NoInterrupt;
+	}
+	NewGameState = class'XComGameStateContext_ChangeContainer'.static.CreateChangeState("Coop: soldiers the host assigned in the mission to their new players");
+	if (class'CoopMissionAssign'.static.Apply(NewGameState) > 0)
+	{
+		`TACTICALRULES.SubmitGameState(NewGameState);
+	}
+	else
+	{
+		`XCOMHISTORY.CleanupPendingGameState(NewGameState);
+	}
 	bShared = class'CoopTactical'.static.SharedTurns();
-	if (Player == none || Player.GetTeam() != eTeam_XCom || !class'CoopRole'.static.IsHost()
-		|| (!class'CoopTactical'.default.bSplitXComGroupAtStart && !bShared) || class'XComGameState_CoopCampaign'.static.Get() == none
-		|| !class'CoopTactical'.static.MissionHasGuests())
+	if ((!class'CoopTactical'.default.bSplitXComGroupAtStart && !bShared) || !class'CoopTactical'.static.MissionHasGuests())
 	{
 		return ELR_NoInterrupt;
 	}
