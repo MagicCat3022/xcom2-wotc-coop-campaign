@@ -12,7 +12,7 @@ const DEFAULT_WAIT_SECONDS = 60;
 const HOVER_SECONDS = 14;
 const AIM_LOOK_SECONDS = 2.0;    // @aimgrenade: the aim is read this long after the targeting opened
 const AIM_THROW_SECONDS = 90.0;  // @aimgrenade ... confirm: the throw may wait for the token
-const AIM_FAR_TRIES = 6;         // @aimgrenade far: the far tiles tried, in turn, for one the grenade's arc reaches
+const AIM_FAR_REACHES = 10;      // @aimgrenade far: the distances from the thrower tried in a direction, half a tile apart
 const AIM_FLOORS_DOWN = 6;       // @aimgrenade far: floors looked for down to this many levels under the thrower's
 
 var CoopHarness Harness;
@@ -24,8 +24,8 @@ var float AimAt;        // @aimgrenade: WaitLeft when the aim is read
 var int AimUnit, AimAbility, AimFrames;
 var name AimTemplate;
 var TTile AimTile;
-var array<TTile> AimFar;  // @aimgrenade far: the far tiles, farthest from the first unit first (FarTiles)
-var array<float> AimFarScore;
+var array<TTile> AimFar;  // @aimgrenade far: the far tiles in the order AimStep tries them (FarTiles, SpreadFarTiles)
+var array<float> AimFarScore;  // the distance of each far tile from the first unit, in units
 var int AimFarFirst, AimFarTry;
 var float AimRange;
 var bool bAimConfirm, bAimKept;
@@ -77,9 +77,10 @@ static function bool Run(string Cmd)
 	{
 		// "@aimgrenade SPEC far|X,Y,Z [confirm]": the soldier of SPEC is selected (kept when it already is, as a player
 		// keeps it), its grenade's targeting opens as a click on the ability's icon opens it, and the cursor is held at
-		// the floor of the tile (far: a tile near the grenade's range, away from the history's first soldier); after
-		// AIM_LOOK_SECONDS the step logs the aim. Without confirm it then closes the targeting; with it, it confirms
-		// the throw and logs the tile the thrown grenade's ability went to
+		// the floor of the tile (far: a tile the grenade reaches that lies beyond its range from the history's first
+		// soldier, the first of them in AimFar's order that the grenade's arc reaches); after AIM_LOOK_SECONDS the step
+		// logs the aim. Without confirm it then closes the targeting; with it, it confirms the throw and logs the tile
+		// the thrown grenade's ability went to
 		EnsureSpawned().StartAim(Parts[1], Parts[2], Parts.Length > 3 && Parts[3] ~= "confirm");
 	}
 	else if (Parts[0] ~= "waitpresence" && Parts.Length > 1)
@@ -342,23 +343,25 @@ static function int CameraFirstUnit()
 	return (Unit != none && XGUnit(Unit.GetVisualizer()) != none) ? Unit.ObjectID : -1;
 }
 
-// The floor tiles the unit's grenade reaches with a tile to spare, 3 to 1.5 tiles short of the range, in directions up
-// to 90 degrees off the line from unit First (the soldier a replay's start chains the cursor to) through the unit, at
-// the unit's floor, one above, or the first floor under it down to AIM_FLOORS_DOWN levels (a squad on a platform: run
+// The floor tiles the unit's grenade reaches with a tile to spare that lie beyond the grenade's range from unit First,
+// the soldier a replay's start chains the cursor to (a cursor left chained there stops short of them): in directions up
+// to 90 degrees off the line from First through the unit, AIM_FAR_REACHES distances from the unit (1.5 tiles short of
+// the range, each next half a tile nearer), one tile per direction and distance, at the unit's floor, one above, or the
+// first floor under it down to AIM_FLOORS_DOWN levels (a squad on a platform: run
 // 20261208-004517-test_shared_grenade-jqbcjqq0 stood on level 5 of Plot_TUN_SubwayExit_Guerilla_TLE, whose floors
-// around it lie on levels 1 and 2, found no tile and aimed at the thrower's own), in AimFar: the farthest from First
-// first (AimFarScore), at most one per direction and reach; the unit's own tile when none is. A tile whose blast
-// (Radius, in units) reaches a living soldier of the thrower's team, the thrower too, is left out: the game asks
-// "WARNING: FRIENDLY FIRE" before such a throw (FriendlyInBlast). The same tiles on every machine: they depend on the
-// units' tiles and the map only. A tile on a roof or behind a wall can be out of the grenade's arc: AimStep then tries
-// the next.
+// around it lie on levels 1 and 2, found no tile and aimed at the thrower's own), in AimFar, with AimFarScore their
+// distance from First, in the order SpreadFarTiles gives; the unit's own tile when none is. A tile whose blast (Radius,
+// in units) reaches a living soldier of the thrower's team, the thrower too, is left out: the game asks "WARNING:
+// FRIENDLY FIRE" before such a throw (FriendlyInBlast). The same tiles on every machine: they depend on the units'
+// tiles and the map only. A tile on a roof or behind a wall can be out of the grenade's arc: AimStep then tries the
+// next.
 function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First, float Radius)
 {
 	local XComGameState_Unit FirstUnit;
 	local vector From, FirstPos, Away, Dir, Spot, Floor;
 	local TTile Tile;
-	local float Angle, Score, Reach;
-	local int Turn, Step, Level, Skipped, i;
+	local float Angle, Score, Reach, MinScore;
+	local int Turn, Step, Level, Skipped, Near, i;
 
 	From = `XWORLD.GetPositionFromTileCoordinates(Unit.TileLocation);
 	FirstUnit = XComGameState_Unit(`XCOMHISTORY.GetGameStateForObjectID(First));
@@ -374,13 +377,14 @@ function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First, float Ra
 		Away = vect(1, 0, 0);
 	}
 	Away = Normal(Away);
+	MinScore = `TILESTOUNITS(RangeTiles) + 1.0f;
 	for (Turn = 0; Turn <= 18; Turn++)
 	{
 		Angle = float((Turn + 1) / 2) * 10.0f * ((Turn % 2 == 1) ? 1.0f : -1.0f) * Pi / 180.0f;
 		Dir.X = Away.X * Cos(Angle) - Away.Y * Sin(Angle);
 		Dir.Y = Away.X * Sin(Angle) + Away.Y * Cos(Angle);
 		Dir.Z = 0;
-		for (Step = 0; Step < 4; Step++)
+		for (Step = 0; Step < AIM_FAR_REACHES; Step++)
 		{
 			Reach = RangeTiles - 1.5f - Step * 0.5f;
 			Spot = From + Dir * `TILESTOUNITS(Reach);
@@ -396,12 +400,17 @@ function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First, float Ra
 				}
 				if (!`XWORLD.IsTileOccupied(Tile) && VSize(Floor - From) <= `TILESTOUNITS(RangeTiles - 1.0f))
 				{
+					Score = VSize2D(Floor - FirstPos);
+					if (Score <= MinScore)
+					{
+						Near++;
+						break;
+					}
 					if (FriendlyInBlast(Unit, Floor, Radius))
 					{
 						Skipped++;
 						break;
 					}
-					Score = VSize2D(Floor - FirstPos);
 					for (i = 0; i < AimFar.Length && AimFarScore[i] >= Score && AimFar[i] != Tile; i++)
 					{
 					}
@@ -420,11 +429,55 @@ function FarTiles(XComGameState_Unit Unit, float RangeTiles, int First, float Ra
 		}
 	}
 	`log("aimgrenade far tiles for unit" @ Unit.ObjectID $ ":" @ AimFar.Length @ "found," @ Skipped
-		@ "left out with a soldier of its team in the blast (radius" @ `UNITSTOTILES(Radius) @ "tiles)",, 'CoopPresence');
+		@ "left out with a soldier of its team in the blast (radius" @ `UNITSTOTILES(Radius) @ "tiles)," @ Near
+		@ "left out within" @ RangeTiles @ "tiles of the first unit",, 'CoopPresence');
+	SpreadFarTiles();
 	if (AimFar.Length == 0)
 	{
 		AimFar.AddItem(Unit.TileLocation);
 		AimFarScore.AddItem(-1);
+	}
+}
+
+// AimFar and AimFarScore in the order AimStep tries the tiles: the one farthest from unit First first, then each time
+// the one farthest from all those before it (ties: the one farther from First). An obstacle beside the thrower can stop
+// the arcs to a whole sector of tiles, so the tiles tried in a row lie in different sectors.
+function SpreadFarTiles()
+{
+	local array<TTile> Rest;
+	local array<float> RestScore, Gap;
+	local float Dx, Dy;
+	local int Pick, i;
+
+	Rest = AimFar;
+	RestScore = AimFarScore;
+	AimFar.Length = 0;
+	AimFarScore.Length = 0;
+	for (i = 0; i < Rest.Length; i++)
+	{
+		Gap.AddItem(100000.0f);
+	}
+	while (Rest.Length > 0)
+	{
+		Pick = 0;
+		for (i = 1; i < Rest.Length; i++)
+		{
+			if (Gap[i] > Gap[Pick])
+			{
+				Pick = i;
+			}
+		}
+		AimFar.AddItem(Rest[Pick]);
+		AimFarScore.AddItem(RestScore[Pick]);
+		for (i = 0; i < Rest.Length; i++)
+		{
+			Dx = float(Rest[i].X - Rest[Pick].X);
+			Dy = float(Rest[i].Y - Rest[Pick].Y);
+			Gap[i] = FMin(Gap[i], Dx * Dx + Dy * Dy);
+		}
+		Rest.Remove(Pick, 1);
+		RestScore.Remove(Pick, 1);
+		Gap.Remove(Pick, 1);
 	}
 }
 
@@ -458,9 +511,9 @@ static function bool FriendlyInBlast(XComGameState_Unit Thrower, vector Floor, f
 
 // @aimgrenade, then: the aim read and the targeting closed or confirmed; after a confirm, the throw. True once done.
 // A far tile out of the grenade's arc (the cursor stands on it, the target lands elsewhere) gives way to the next far
-// tile: confirmed, a throw that falls short beside the thrower raises the friendly-fire warning and is never thrown. A
-// cursor kept off the tile (a chain to another unit caps it) keeps the tile, for the test to see. A dialog that holds
-// the throw ends the wait with its title.
+// tile, until none is left: confirmed, a throw that falls short beside the thrower raises the friendly-fire warning and
+// is never thrown. A cursor kept off the tile (a chain to another unit caps it) keeps the tile, for the test to see. A
+// dialog that holds the throw ends the wait with its title.
 function bool AimStep()
 {
 	local CoopTacticalController PC;
@@ -528,15 +581,18 @@ function bool AimStep()
 		Target = Locations[0];
 		TargetTile = `XWORLD.GetTileCoordinatesFromPosition(Target);
 	}
-	if (Locations.Length > 0 && CursorTile == AimTile && TargetTile != AimTile && AimFarTry + 1 < Min(AimFar.Length, AIM_FAR_TRIES))
+	if (Locations.Length > 0 && CursorTile == AimTile && TargetTile != AimTile && AimFar.Length > 0)
 	{
 		`log("aimgrenade arc short: aimed=" $ class'CoopFormat'.static.TileStr(AimTile) @ "target="
-			$ class'CoopFormat'.static.TileStr(TargetTile) $ "; the next far tile",, 'CoopPresence');
-		AimFarTry++;
-		AimTile = AimFar[AimFarTry];
-		LogFarTile();
-		HoldAim(PC);
-		return false;
+			$ class'CoopFormat'.static.TileStr(TargetTile) @ "(far tile" @ (AimFarTry + 1) @ "of" @ AimFar.Length $ ")",, 'CoopPresence');
+		if (AimFarTry + 1 < AimFar.Length)
+		{
+			AimFarTry++;
+			AimTile = AimFar[AimFarTry];
+			LogFarTile();
+			HoldAim(PC);
+			return false;
+		}
 	}
 	if (Cursor.ChainedPawn != none)
 	{

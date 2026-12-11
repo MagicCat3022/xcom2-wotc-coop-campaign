@@ -1036,7 +1036,8 @@ def test_shared_kept_concealment(play):
 
 
 # @aimgrenade (CoopPresenceSteps): the targeting opened, the aim read after the cursor stood on the tile, the throw;
-# a far tile out of the grenade's arc logs "arc short" and the next far tile
+# a far tile out of the grenade's arc logs "arc short" and gives way to the next far tile until the arc reaches one or
+# none is left
 AIM_OPEN = re.compile(r"aimgrenade unit=(\d+) ability=(\w+) range=([\d.-]+) tile=(\S+) from \S+ first=(-?\d+) selected=(\w+) "
                       r"opened=(\w+) raised=(\w+)")
 AIM_READ = re.compile(r"aimgrenade aim unit=(\d+) ability=\w+ aimed=(\S+) target=(\S+) cursor=(\S+) at .*? chained=(-?\d+) "
@@ -1080,7 +1081,8 @@ def grenade_problems(a: str, b: str) -> list[str]:
     is chained to the thrower, and the thrown grenade goes to that tile. The far tile lies beyond the grenade's range
     from the soldier the mission's start camera chains the cursor to, so a cursor left chained there stops short of
     it. The grenade's arc reaches the far tile both aim at: a throw that falls short beside the thrower raises the
-    friendly-fire warning and is never thrown (run 20261207-110538-test_shared_grenade-wwdrbcpi)."""
+    friendly-fire warning and is never thrown (run 20261207-110538-test_shared_grenade-wwdrbcpi). @aimgrenade far goes
+    on to the next far tile while the arc falls short, so a short arc here means no far tile of the thrower was reached."""
     found = []
     opened = {key: AIM_OPEN.search(text) for key, text in (("A", a), ("B", b))}
     read = {key: AIM_READ.search(text) for key, text in (("A", a), ("B", b))}
@@ -1136,16 +1138,21 @@ def test_shared_grenade(play):
     #    not move from the return to the token being free again (view_problems): no timed look at an actor comes on
     #    either camera stack.
     # 1. Bob selects a soldier of his with a grenade and moves it 5 tiles (the token comes and goes: a replay starts).
-    # 2. Ann clicks that soldier and aims its grenade at a floor tile 1.5 to 3 tiles short of its range, the farthest
-    #    such tile from the first soldier that the grenade's arc reaches and whose blast reaches no soldier of the squad
-    #    (@aimgrenade far): the reference. A blast over a soldier raises the game's "WARNING: FRIENDLY FIRE" before the
-    #    throw (run 20261208-004517-test_shared_grenade-jqbcjqq0, where no far tile was found and the aim fell back to
-    #    the thrower's own tile). A far tile out of the arc is the base game's: in run
-    #    20261207-110538-test_shared_grenade-wwdrbcpi both copies' arc from 18,14,1 to 11,19,2 (a level up,
-    #    Plot_TUN_SubwayExit_Guerilla_TLE) ended at 17,14,1, beside the thrower, and a solo control on that map with no
-    #    co-op (one copy, no hosting, no replay, no token; the thrower put on 18,14,1 by the TeleportUnit cheat) ended at
-    #    17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test removed after: it can break only with a
-    #    game patch).
+    # 2. Ann clicks that soldier and aims its grenade at a floor tile that it reaches with a tile to spare and that
+    #    lies beyond the grenade's range from the first soldier, whose blast reaches no soldier of the squad
+    #    (@aimgrenade far): the reference. The harness tries such tiles in turn, tiles in other directions from the
+    #    thrower before tiles beside the last one, until the grenade's arc reaches one. A blast over a soldier raises
+    #    the game's "WARNING: FRIENDLY FIRE" before the throw (run 20261208-004517-test_shared_grenade-jqbcjqq0, where
+    #    no far tile was found and the aim fell back to the thrower's own tile). A far tile out of the arc is the base
+    #    game's: in run 20261207-110538-test_shared_grenade-wwdrbcpi both copies' arc from 18,14,1 to 11,19,2 (a level
+    #    up, Plot_TUN_SubwayExit_Guerilla_TLE) ended at 17,14,1, beside the thrower, and a solo control on that map with
+    #    no co-op (one copy, no hosting, no replay, no token; the thrower put on 18,14,1 by the TeleportUnit cheat)
+    #    ended at 17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test removed after: it can break
+    #    only with a game patch). Tiles in one direction fail together: in run
+    #    20261210-184533-test_shared_grenade-xdnayfkw (Plot_SLM_Vehicle_Blvd_Overpass) the arcs from 17,34,1 to six
+    #    tiles 7 to 8 tiles north of it ended 1 to 2 tiles from the thrower, at 17,35,1, 16,36,1 or 17,36,1. A single
+    #    tile can fail alone: in run 20261210-020658-test_shared_grenade-9bkg02ic the arc to 1,5,1 ended at 1,6,1 and
+    #    the next tile, 2,5,1, was reached.
     # 3. Bob, the soldier still selected, aims at the same tile and throws: the aim, his cursor's chain and the throw
     #    match Ann's reference, and both copies hold the same units after the throw. His confirm while he watches
     #    lowers the HUD and asks for the move input, which the replay refuses: it is given back (INPUT_BACK; in run
