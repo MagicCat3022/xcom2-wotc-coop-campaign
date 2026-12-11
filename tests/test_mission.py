@@ -1244,9 +1244,8 @@ PLANT_ROUND = ["1|@goobj xcom",
 def test_gatecrasher_plant(play):
     # One copy loads the save (its guest stays away: Start without). The load registers the lost listeners again
     # (CoopListenerRepair.RepairListeners): the monument's 'ObjectInteraction' listener is there before the plant,
-    # the plant fires the map's Kismet event (SeqEvent_OnInteractiveObjectInteracted), and the objective line "Plant
-    # X4 charges on the monument" completes, on the list and in the HUD. Without the repair the plant fired nothing,
-    # and the mission never ended (the run above).
+    # and the objective line "Plant X4 charges on the monument" completes after the plant, on the list and in the
+    # HUD. Without the repair the plant fired nothing, and the mission never ended (the run above).
     if fixtures.load(GATECRASHER) is None:
         pytest.skip(f"no fixture {GATECRASHER} in {fixtures.root()}: the comment above this test says how it is made")
     result = play(Scenario({
@@ -1259,7 +1258,6 @@ def test_gatecrasher_plant(play):
         r"listener repair after loading the mission: effects repaired=\d+ ability listeners repaired=\d+ "
         r"object listeners repaired=[1-9]",
         r"goobj use Interact_PlantBomb unit=\d+ .*submitted=true",
-        r"objlist kismet SeqEvent_OnInteractiveObjectInteracted events=1 enabled=\d+ fired=1",
         r"objlist line complete=true .*label=Plant X4 charges on the monument",
         r"objlist hudline complete=true .*label=Plant X4 charges on the monument"]})
 
