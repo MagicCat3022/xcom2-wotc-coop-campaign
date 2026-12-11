@@ -48,14 +48,21 @@ function RefreshStrips()
 // The host's button under the last card goes through CoopSlotOwner.PressLaunch where the strips show (the game's list).
 // The game makes the button again at each squad change of a mission of two squads
 // (UISquadSelect.CreateOrUpdateLaunchButton: OnNextSquad, then OnLaunchMission), and the next refresh takes it again; a
-// button another mod took stays that mod's.
+// button another mod took stays that mod's. The comparisons go through delegates: "Button.OnClickedDelegate ==
+// Screen.OnLaunchMission" reads false for the button the game made (script test LaunchButtonAsksFirst).
 function HookLaunch(UISquadSelect Screen)
 {
+	local delegate<UIButton.OnClickedDelegate> Launch, NextSquad;
 	local UIButton Button;
 
 	Button = Screen.LaunchButton;
-	if (Button != none && class'CoopRole'.static.IsHost() && Screen.m_kSlotList != none && Screen.m_kSlotList.bIsVisible
-		&& (Button.OnClickedDelegate == Screen.OnLaunchMission || Button.OnClickedDelegate == Screen.OnNextSquad))
+	if (Button == none || !class'CoopRole'.static.IsHost() || Screen.m_kSlotList == none || !Screen.m_kSlotList.bIsVisible)
+	{
+		return;
+	}
+	Launch = Screen.OnLaunchMission;
+	NextSquad = Screen.OnNextSquad;
+	if (Button.OnClickedDelegate == Launch || Button.OnClickedDelegate == NextSquad)
 	{
 		Button.OnClickedDelegate = LaunchClicked;
 	}
