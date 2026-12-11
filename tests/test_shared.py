@@ -1036,22 +1036,53 @@ def test_shared_kept_concealment(play):
 
 
 # @aimgrenade (CoopPresenceSteps): the targeting opened, the aim read after the cursor stood on the tile, the throw;
-# a far tile out of the grenade's arc logs "arc short" and the next far tile
+# a far tile out of the grenade's arc logs "arc short" and gives way to the next far tile until the arc reaches one or
+# none is left
 AIM_OPEN = re.compile(r"aimgrenade unit=(\d+) ability=(\w+) range=([\d.-]+) tile=(\S+) from \S+ first=(-?\d+) selected=(\w+) "
                       r"opened=(\w+) raised=(\w+)")
 AIM_READ = re.compile(r"aimgrenade aim unit=(\d+) ability=\w+ aimed=(\S+) target=(\S+) cursor=(\S+) at .*? chained=(-?\d+) "
                       r"maxchain=([\d.-]+) off=(\S+) ")
 AIM_FAR = re.compile(r"aimgrenade far tile (\S+) for unit (\d+) range ([\d.]+) tiles from first unit (-?\d+): ([\d.]+)")
 AIM_THROWN = re.compile(r"aimgrenade thrown unit=(\d+) ability=\w+ tile=([^\s:]+)(?:: ([^\r\n]*))?")
+# @viewwatch (CoopViewWatch): the view's centre, its yaw, and whether a timed look at an actor is on the camera stack
+VIEW = re.compile(r"CoopView: view: floor=\S+ yaw=-?\d+ first=-?\d+ first-tiles=([\d.]+) lookat-timed=(\w+)")
+# @viewaway scrolls the view VIEW_AWAY_TILES from the first unit, or as far as the map's bounds allow when that is less.
+# Its step ends the run when the bounds allow under 4 tiles (CoopViewWatch.MIN_AWAY_TILES) or the view ends more than
+# a tile short of the distance. VIEW_MIN_TILES is the least a met step leaves: those 4 tiles less the one.
+VIEW_AWAY_TILES = 10
+VIEW_MIN_TILES = 3
+
+
+def view_problems(key: str, text: str, start: str, end: str) -> list[str]:
+    """The view of copy KEY stays put from the first START after its @viewwatch began to the next END: no "view:" line
+    comes in between (a move of half a tile at the view's centre, a turn of a degree, or a timed look at an actor on the
+    camera stack, as the mission's start camera adds), the watch still runs at END, and the view's centre before START
+    lies VIEW_MIN_TILES tiles or more from the unit the start camera looks at (@viewaway): a jump to that unit moves
+    the view by more than the half tile the watch logs."""
+    began = text.find("CoopView: view watch begins")
+    begin = text.find(start, began) if began >= 0 else -1
+    stop = text.find(end, begin) if begin >= 0 else -1
+    if stop < 0:
+        return [f"{key}: no {start!r} then {end!r} after the view watch began (at {began})"]
+    before = list(VIEW.finditer(text, began, begin))
+    if not before or float(before[-1].group(1)) < VIEW_MIN_TILES:
+        return [f"{key}: the view before {start!r} was not {VIEW_MIN_TILES} tiles from the first unit: "
+                f"{before[-1].group(0) if before else 'no view line'}"]
+    moved = [m.group(0) for m in VIEW.finditer(text, begin, stop)]
+    found = [f"{key}: the view moved between {start!r} and {end!r} (from {before[-1].group(0)}): {moved}"] if moved else []
+    if 0 <= text.find("CoopView: view watch ends", begin) < stop:
+        found.append(f"{key}: the view watch ended before {end!r}")
+    return found
 
 
 def grenade_problems(a: str, b: str) -> list[str]:
     """Ann's aim of Bob's grenade (a soldier she clicked) is the reference: Bob, who kept that soldier selected through
     his move, aims at the same far tile with the same range, the grenade's aim lands on Ann's target tile, his cursor
     is chained to the thrower, and the thrown grenade goes to that tile. The far tile lies beyond the grenade's range
-    from the soldier a replay's start chains the cursor to, so a cursor left chained there stops short of it. The
-    grenade's arc reaches the far tile both aim at: a throw that falls short beside the thrower raises the
-    friendly-fire warning and is never thrown (run 20261207-110538-test_shared_grenade-wwdrbcpi)."""
+    from the soldier the mission's start camera chains the cursor to, so a cursor left chained there stops short of
+    it. The grenade's arc reaches the far tile both aim at: a throw that falls short beside the thrower raises the
+    friendly-fire warning and is never thrown (run 20261207-110538-test_shared_grenade-wwdrbcpi). @aimgrenade far goes
+    on to the next far tile while the arc falls short, so a short arc here means no far tile of the thrower was reached."""
     found = []
     opened = {key: AIM_OPEN.search(text) for key, text in (("A", a), ("B", b))}
     read = {key: AIM_READ.search(text) for key, text in (("A", a), ("B", b))}
@@ -1088,21 +1119,40 @@ def grenade_problems(a: str, b: str) -> list[str]:
 
 def test_shared_grenade(play):
     # A guest's grenade aim in a shared turn (live game 2026-12-06: "the aim is off, doesn't move where they want it
-    # to, and it is shorter"). Each hand-over starts a replay (XComMPReplayMgr.StartReplay), whose start camera
-    # chains the 3D cursor to the history's first soldier (X2Action_InitCamera), and a shared turn keeps the selected
-    # soldier while a machine watches: a grenade's targeting then capped the cursor at its range from that first
-    # soldier, not from the thrower (CoopReplayMgr.StartReplay chains it back).
+    # to, and it is shorter"), and the view of a player whose partner takes the token (live game of v0.3.1: the camera
+    # jumped to the squad's first soldier and turned at each hand-over). Each hand-over starts a replay
+    # (XComMPReplayMgr.StartReplay), whose mission start camera (X2Action_InitCamera) looked at the history's first
+    # soldier for 3 s, turned the view to the plot's start yaw and chained the 3D cursor to that soldier; a shared turn
+    # keeps the selected soldier while a machine watches, so a grenade's targeting then capped the cursor at its range
+    # from that first soldier, not from the thrower. A hand-over starts the replay without that camera
+    # (CoopReplayMgr.StartReplay).
+    # 0. Ann scrolls her view 10 tiles from the first soldier (@viewaway) and watches it (@viewwatch). Bob asks for the
+    #    token and keeps it without an action until it goes back by itself (TokenIdleSeconds); once he holds it he
+    #    scrolls his view away too. A scroll reaches only the free camera: the mission's start camera (a timed look at
+    #    the first soldier for 3 s, which a guest's mission entry runs) takes none, and when it ends the free camera
+    #    centres on the selected soldier (run 20261210-174325-test_shared_grenade-ea_x5jy_: Bob's scroll came 2.7 s
+    #    after his mission entry began, and his view stayed 3.14 tiles from the first soldier). So @viewaway scrolls
+    #    once no timed look at an actor is on the camera stack and the view stands still. It scrolls as far as the
+    #    map's bounds allow when that is under 10 tiles, and ends the run at its step when the view gets no nearer than
+    #    a tile short of that distance. Ann's view does not move from the grant to the token's return, and Bob's does
+    #    not move from the return to the token being free again (view_problems): no timed look at an actor comes on
+    #    either camera stack.
     # 1. Bob selects a soldier of his with a grenade and moves it 5 tiles (the token comes and goes: a replay starts).
-    # 2. Ann clicks that soldier and aims its grenade at a floor tile 1.5 to 3 tiles short of its range, the farthest
-    #    such tile from the first soldier that the grenade's arc reaches and whose blast reaches no soldier of the squad
-    #    (@aimgrenade far): the reference. A blast over a soldier raises the game's "WARNING: FRIENDLY FIRE" before the
-    #    throw (run 20261208-004517-test_shared_grenade-jqbcjqq0, where no far tile was found and the aim fell back to
-    #    the thrower's own tile). A far tile out of the arc is the base game's: in run
-    #    20261207-110538-test_shared_grenade-wwdrbcpi both copies' arc from 18,14,1 to 11,19,2 (a level up,
-    #    Plot_TUN_SubwayExit_Guerilla_TLE) ended at 17,14,1, beside the thrower, and a solo control on that map with no
-    #    co-op (one copy, no hosting, no replay, no token; the thrower put on 18,14,1 by the TeleportUnit cheat) ended at
-    #    17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test removed after: it can break only with a
-    #    game patch).
+    # 2. Ann clicks that soldier and aims its grenade at a floor tile that it reaches with a tile to spare and that
+    #    lies beyond the grenade's range from the first soldier, whose blast reaches no soldier of the squad
+    #    (@aimgrenade far): the reference. The harness tries such tiles in turn, tiles in other directions from the
+    #    thrower before tiles beside the last one, until the grenade's arc reaches one. A blast over a soldier raises
+    #    the game's "WARNING: FRIENDLY FIRE" before the throw (run 20261208-004517-test_shared_grenade-jqbcjqq0, where
+    #    no far tile was found and the aim fell back to the thrower's own tile). A far tile out of the arc is the base
+    #    game's: in run 20261207-110538-test_shared_grenade-wwdrbcpi both copies' arc from 18,14,1 to 11,19,2 (a level
+    #    up, Plot_TUN_SubwayExit_Guerilla_TLE) ended at 17,14,1, beside the thrower, and a solo control on that map with
+    #    no co-op (one copy, no hosting, no replay, no token; the thrower put on 18,14,1 by the TeleportUnit cheat)
+    #    ended at 17,14,1 too (run 20261207-113010-test_grenade_arc_solo-wfqdlq_2, test removed after: it can break
+    #    only with a game patch). Tiles in one direction fail together: in run
+    #    20261210-184533-test_shared_grenade-xdnayfkw (Plot_SLM_Vehicle_Blvd_Overpass) the arcs from 17,34,1 to six
+    #    tiles 7 to 8 tiles north of it ended 1 to 2 tiles from the thrower, at 17,35,1, 16,36,1 or 17,36,1. A single
+    #    tile can fail alone: in run 20261210-020658-test_shared_grenade-9bkg02ic the arc to 1,5,1 ended at 1,6,1 and
+    #    the next tile, 2,5,1, was reached.
     # 3. Bob, the soldier still selected, aims at the same tile and throws: the aim, his cursor's chain and the throw
     #    match Ann's reference, and both copies hold the same units after the throw. His confirm while he watches
     #    lowers the HUD and asks for the move input, which the replay refuses: it is given back (INPUT_BACK; in run
@@ -1110,21 +1160,26 @@ def test_shared_grenade(play):
     thrower = "with:ThrowGrenade:owner:1"
     result = play(Scenario({
         "A": [NAME_STEP["A"]] + HOST + [SHARED] + SQUAD6 + LAUNCH
-        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitsignal 600", "1|@waitshared",
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", f"1|@viewaway {VIEW_AWAY_TILES}", "0|@viewwatch 60",
+           "1|@signal", "1|@waitsignal 600", "1|@waitshared",
            f"1|@aimgrenade {thrower} far", "1|@signal", "1|@waitsignal 600", "1|@waitshared", "1|@ustate * any",
            "1|@histinfo"],
         "B": [NAME_STEP["B"]] + GUEST
-        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", f"1|@trysel {thrower}", f"1|@clickmove {thrower} 5",
+        + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@waitsignal 600", "1|@tokenrequest", "1|@waittoken",
+           f"1|@viewaway {VIEW_AWAY_TILES}", "0|@viewwatch 60", "1|@waitshared",
+           f"1|@trysel {thrower}", f"1|@clickmove {thrower} 5",
            "1|@waitshared", "1|@signal", "1|@waitsignal 600", f"1|@aimgrenade {thrower} far confirm", "1|@waitshared",
            "1|@ustate * any", "1|@signal", "1|@histinfo"],
     }, timeout=1200))
+    a, b = result.logs.get("A", ""), result.logs.get("B", "")
     result.check({
         "A": ["turn mode of this mission: shared", "shared turn: player 1 returned the token; the host runs the turn again"],
-        "B": ["token returned (acted), grant", "replay start: the 3D cursor chained back to the selected unit", INPUT_BACK],
+        "B": ["token returned (idle), grant", "token returned (acted), grant", INPUT_BACK],
     }, forbid={"A": [NO_ACTIVE, "visualization action timed out:"],
                "B": ["Accessed None 'PRES'", NO_ACTIVE, "visualization action timed out:"]},
-       also=grenade_problems(result.logs.get("A", ""), result.logs.get("B", ""))
-       + same_units(result.logs, "AB", "*", "any"))
+       also=view_problems("A", a, "CoopHandoff: shared turn: grant", "shared turn: player 1 returned the token")
+       + view_problems("B", b, "CoopShared: token returned (idle), grant", "CoopHarness: wait SharedFree met")
+       + grenade_problems(a, b) + same_units(result.logs, "AB", "*", "any"))
 
 
 # test_shared_show_stall's part 1 (the show stall), which test_shared_show_stall_red_screens_off runs alone
