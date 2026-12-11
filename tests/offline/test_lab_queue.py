@@ -15,6 +15,7 @@ REAL_MEMORY_WAIT = lab._memory_wait
 def queue(tmp_path, monkeypatch):
     monkeypatch.setenv("COOP_WORKSPACE", str(tmp_path))
     monkeypatch.setattr(lab, "_memory_wait", lambda ticket, pairs: "")
+    monkeypatch.setattr(lab, "MAX_COPIES", 4)
     (tmp_path / "locks" / "queue").mkdir(parents=True)
 
     def enqueue(count: int, queued_seconds_ago: float) -> lab.Ticket:
