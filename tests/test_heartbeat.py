@@ -6,7 +6,9 @@ Each game sends its partners a beat every 2 s, and a partner silent for 25 s is 
 frozen guest's connection, and its roll call starts the drop wait 5 s later; a guest whose host froze shows "Connection
 lost" and that the host stopped responding, and reconnects. A game that announced a map load is waited for up to the
 load's bound (300 s). A host that loads a save says so and closes its server for the load, also after a load that kept
-it open; its guests show "<Host> is loading a save" and rejoin once the save has loaded.
+it open; its guests show "<Host> is loading a save" and rejoin once the save has loaded. A guest's pause menu in a
+mission leaves its game running, as the base game's multiplayer does: it shows the host's actions behind the menu's
+Options screen, and the host's next action does not wait for it.
 """
 import json
 import re
@@ -19,6 +21,7 @@ from tests.test_exit import HINT, MISSION
 from tests.test_guide import LOADING, STOP, Shots
 from tests.test_mission import HOST_LEFT, LAUNCH, SQUAD
 from tests.test_strategy import BATON_RULES, GUEST, HOST, PER_PLAYER
+from tests.test_tactical import SQUAD6
 
 # the host's line once a guest's drop wait starts in a mission
 DROP_WAIT = "guest slot 1 disconnected; its soldiers wait for it in the mission"
@@ -431,3 +434,54 @@ def test_restart_mission(play):
         "B": ["the host is building the mission; the connection closes until its first turn",
               "entering the mission as a watcher", "turn banner: YOUR TURN (player 1)"],
     }, forbid={"A": ["alien=0 lost="], "B": ["heartbeat: no word from the host"]})
+
+
+# Ann's move without the token in a shared turn (CoopSharedTurn.MayCommit)
+HOST_MOVE = "commit allowed: player 0 took the free token: StandardMove"
+# the end of the host's wait for its guests' show of an action (CoopSharedTurn), and a guest's answer to the host's
+# show query (CoopSharedTurn.SendShown)
+HOST_SHOWN = re.compile(r"CoopShared: shared turn: every watching guest has shown frames up to (\d+) after")
+GUEST_SHOWN = re.compile(r"CoopShared: shown frames up to (\d+) \(query")
+OPTIONS_PICKED = "pausepick Edit Options disabled=false"
+OPTIONS_CLOSED = "closescreen UIOptionsPCScreen"
+
+
+def options_show_problems(a: str, b: str) -> list[str]:
+    """Ann moved twice, and between Bob's pick of Edit Options and the close of the Options screen Bob's copy showed
+    the frames up to the last one Ann's host counted as shown after her second move."""
+    moves = [m.start() for m in re.finditer(re.escape(HOST_MOVE), a)]
+    if len(moves) < 2:
+        return [f"A: {len(moves)} moves of Ann's, expected two"]
+    host = HOST_SHOWN.search(a, moves[1])
+    start = b.find(OPTIONS_PICKED)
+    end = b.find(OPTIONS_CLOSED, start)
+    if host is None or start < 0 or end < 0:
+        return [f"no show of Ann's second move ({host is not None}), or no Options screen on B picked ({start}) and "
+                f"closed ({end})"]
+    shown = [int(n) for n in GUEST_SHOWN.findall(b, start, end)]
+    if not shown or max(shown) < int(host.group(1)):
+        return [f"B: showed frames up to {max(shown, default=None)} with its Options screen open; Ann's second move "
+                f"was shown up to frame {host.group(1)}"]
+    return []
+
+
+def test_guest_options_mission(play):
+    # Live game of v0.3.1 (2026-12-10): the guest opened Edit Options on its pause menu in a shared turn; its game
+    # received the host's frames but showed none until the menu closed, and the host waited 22 s for its show of
+    # frame 773. A mission with its connection open runs on under the pause menu (UIScreenListener_CoopPauseMenu).
+    # 1. The shared turn has begun and nobody acts (@waitshared on both). Bob opens the pause menu and its Options
+    #    screen, then signals Ann.
+    # 2. Ann moves twice. Each move waits for Bob's show of it (@waitshared), which Bob's copy gives with its Options
+    #    screen open, so the host never stops waiting for him (ShownWaitSeconds), and Ann's second move goes out.
+    # 3. Ann signals; Bob closes the Options screen, still open, and the pause menu.
+    result = play(Scenario({
+        "A": HOST + ["1|@turnmode shared"] + SQUAD6 + LAUNCH
+        + ["1|@waitmyturn", "1|@waitloaded 2", "1|@waitshared", "1|@waitsignal 600", "1|@move owner:0 2",
+           "1|@waitshared", "1|@move owner:0 2", "1|@waitshared", "1|@signal", "1|@histinfo"],
+        "B": GUEST + ["1|@waittactical", "1|@waitturn 1", "1|@waitshared", "1|@pausemenu", "1|@pausepick Edit Options",
+                      "1|@waitscreen UIOptionsPCScreen 60", "1|@signal", "1|@waitsignal 600",
+                      "1|@closescreen UIOptionsPCScreen", "1|@closescreen UIPauseMenu", "1|@histinfo"],
+    }, timeout=1200))
+    result.check({"A": ["turn mode of this mission: shared"], "B": [OPTIONS_CLOSED]},
+                 forbid={"A": ["shared turn: stopped waiting after"], "B": [f"{OPTIONS_CLOSED} not open"]},
+                 also=options_show_problems(result.logs.get("A", ""), result.logs.get("B", "")))

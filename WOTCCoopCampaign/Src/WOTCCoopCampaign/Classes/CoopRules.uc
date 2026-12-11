@@ -6,7 +6,7 @@
 //             CoopToHitCalc_StandardAim        flank crit: the shooter's own stat, not MP_FLANKING_CRIT_BONUS
 //             CoopEffect_Suppression           suppression aim penalty by side, not the PvP one
 //             CoopEffect_SpawnShadowbindUnit   a shadow keeps its action points on the turn it appears
-//             UIScreenListener_CoopPauseMenu   the pause menu pauses
+//             UIScreenListener_CoopPauseMenu   the pause menu pauses on the Avenger
 //           CoopToHitCalc_StasisLance has no ini line: SwapAimCalcs puts it into the Skulljack and Skullmine
 //           templates, and it gives them the single-player hit chance instead of 0.
 //           Quickload stays blocked on purpose: it would rewind the host under the guests' feet.
