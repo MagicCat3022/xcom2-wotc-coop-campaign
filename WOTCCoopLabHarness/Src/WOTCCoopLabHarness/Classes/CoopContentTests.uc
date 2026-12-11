@@ -202,7 +202,8 @@ static function bool Run(string Cmd)
 	{
 		// "@goobj SPEC": if a unit matching SPEC is offered an ability on the mission's (unhacked) objective
 		// object, use it through the HUD's call (normal validation); otherwise the matching unit nearest the
-		// object walks toward it. Repeat each turn until it logs "goobj use"
+		// object walks to the nearest reachable tile holding one of the object's interaction points, or toward the
+		// object when it reaches none. Repeat each turn until it logs "goobj use"
 		GoToObjective(Mid(Cmd, 6));
 	}
 	else if (Cmd ~= "hackscreen")
@@ -1702,10 +1703,14 @@ static function GoToObjective(string Spec)
 	local GameRulesCache_Unit Cache;
 	local AvailableAction Action;
 	local XGUnit Vis;
+	local XComWorldData World;
+	local XComInteractiveLevelActor GoalActor;
+	local array<XComInteractPoint> Points;
+	local XComInteractPoint Point;
 	local array<int> ObjIDs;
 	local array<TTile> All, Path, Sides;
 	local TTile Best, T;
-	local int i, Score, BestScore, Gap, MoverGap;
+	local int i, Score, BestScore, Gap, MoverGap, Spots;
 	local bool bFound, bSubmitted;
 	local string Seen;
 
@@ -1777,10 +1782,40 @@ static function GoToObjective(string Spec)
 	}
 	Vis.m_kReachableTilesCache.UpdateTileCacheIfNeeded();
 	Vis.m_kReachableTilesCache.GetAllPathableTiles(All);
-	BestScore = (MoverGap + Abs(Mover.TileLocation.Z - Goal.TileLocation.Z)) * 10;
-	if (MoverGap <= 1)
+	// an interaction ability (Interact_PlantBomb) targets the object only from a tile that holds one of the object's
+	// interaction points (X2Condition_Interactive, with the radius and height of X2Condition_UnitInteractions); that
+	// tile can be the object's own tile. Walk to the nearest such tile the unit can reach
+	GoalActor = XComInteractiveLevelActor(Goal.GetVisualizer());
+	World = `XWORLD;
+	BestScore = 1000000;
+	foreach All(T)
 	{
-		// next to it but not offered the interaction: it works only from some sides; try another side
+		if (GoalActor == none || (T.X == Mover.TileLocation.X && T.Y == Mover.TileLocation.Y && T.Z == Mover.TileLocation.Z))
+		{
+			continue;
+		}
+		Points.Length = 0;
+		World.GetInteractionPoints(World.GetPositionFromTileCoordinates(T), 8.0f, 90.0f, Points);
+		foreach Points(Point)
+		{
+			if (Point.InteractiveActor == GoalActor && Goal.IsLocationValidForInteraction(Point.Location))
+			{
+				Spots++;
+				Score = Max(Abs(T.X - Mover.TileLocation.X), Abs(T.Y - Mover.TileLocation.Y)) + Abs(T.Z - Mover.TileLocation.Z);
+				if (Score < BestScore)
+				{
+					Best = T;
+					BestScore = Score;
+					bFound = true;
+				}
+				break;
+			}
+		}
+	}
+	BestScore = (MoverGap + Abs(Mover.TileLocation.Z - Goal.TileLocation.Z)) * 10;
+	if (!bFound && MoverGap <= 1)
+	{
+		// next to it, no reachable interaction tile and not offered the interaction: try another side
 		foreach All(T)
 		{
 			if (Max(Abs(T.X - Goal.TileLocation.X), Abs(T.Y - Goal.TileLocation.Y)) == 1 && Abs(T.Z - Goal.TileLocation.Z) <= 1
@@ -1795,7 +1830,7 @@ static function GoToObjective(string Spec)
 			bFound = true;
 		}
 	}
-	else
+	else if (!bFound)
 	{
 		foreach All(T)
 		{
@@ -1810,7 +1845,7 @@ static function GoToObjective(string Spec)
 		}
 	}
 	`log("goobj walk unit=" $ Mover.ObjectID @ "object=" $ Goal.ObjectID @ "at=" $ class'CoopFormat'.static.TileStr(Goal.TileLocation) @ "gap=" $ MoverGap
-		@ "best=" $ (bFound ? class'CoopFormat'.static.TileStr(Best) : "none") @ "offered:" $ Seen,, 'CoopContent');
+		@ "spots=" $ Spots @ "best=" $ (bFound ? class'CoopFormat'.static.TileStr(Best) : "none") @ "offered:" $ Seen,, 'CoopContent');
 	if (bFound)
 	{
 		Vis.m_kReachableTilesCache.BuildPathToTile(Best, Path);
